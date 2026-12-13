@@ -29,18 +29,18 @@ func TestCrossRepoDeadCodeClipsDocstringsWithinBudget(t *testing.T) {
 		store.Entities[id] = entity
 	}
 
-	result, err := dispatchTool(context.Background(), deadCodeBudgetMux(store), "find_cross_repo_dead_code",
+	result, err := dispatchRouteSized(context.Background(), deadCodeBudgetMux(store), "find_cross_repo_dead_code",
 		map[string]any{"repo_id": deadCodeBudgetProducerRepoID}, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil || result == nil || result.Envelope == nil {
-		t.Fatalf("dispatchTool() = %#v, %v; want a canonical result", result, err)
+		t.Fatalf("dispatchRouteSized() = %#v, %v; want a canonical result", result, err)
 	}
 	if result.IsError {
 		t.Fatalf("default-args reply is an error %#v, want a success within budget", result.Envelope.Error)
 	}
 	size := estimateResponseBytes(result)
-	t.Logf("find_cross_repo_dead_code 16 KiB docstring: response_bytes=%d budget=%d resource_only=%v", size, defaultToolResponseByteBudget, result.ResourceOnly)
-	if size > defaultToolResponseByteBudget {
-		t.Fatalf("response = %d bytes, want <= %d", size, defaultToolResponseByteBudget)
+	t.Logf("find_cross_repo_dead_code 16 KiB docstring: response_bytes=%d budget=%d resource_only=%v", size, routeSizedResponseByteBudget, result.ResourceOnly)
+	if size > routeSizedResponseByteBudget {
+		t.Fatalf("response = %d bytes, want <= %d", size, routeSizedResponseByteBudget)
 	}
 
 	data, _ := result.Envelope.Data.(map[string]any)

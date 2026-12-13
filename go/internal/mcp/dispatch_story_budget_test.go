@@ -35,14 +35,15 @@ func serviceStoryLargeHandler(t *testing.T, wantDetail string) http.Handler {
 	})
 }
 
-// dispatchServiceStory dispatches get_service_story with the default response
-// budget.
+// dispatchServiceStory dispatches get_service_story under
+// routeSizedResponseByteBudget, the ceiling its handles mode was sized against.
+// TestDefaultBudgetRefusalRecoversWithFields covers the default budget.
 func dispatchServiceStory(t *testing.T, handler http.Handler, args map[string]any) *dispatchResult {
 	t.Helper()
 	result, err := dispatchToolWithOptions(
 		context.Background(), handler, "get_service_story", args, "",
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		dispatchOptions{responseByteBudget: defaultToolResponseByteBudget},
+		dispatchOptions{responseByteBudget: routeSizedResponseByteBudget},
 	)
 	if err != nil {
 		t.Fatalf("dispatchToolWithOptions(get_service_story) error = %v", err)
@@ -51,8 +52,8 @@ func dispatchServiceStory(t *testing.T, handler http.Handler, args map[string]an
 }
 
 // TestServiceStoryHandlesAnsweredAsOneCopy drives get_service_story through
-// the real dispatch path on the every-list-at-cap fixture (#8798). Under the MCP
-// default (handles) the dual result is over the budget but one copy fits, so
+// the real dispatch path on the every-list-at-cap fixture (#8798). Under the
+// default evidence detail (handles) the dual result is over the budget but one copy fits, so
 // the dispatch answers with the resource copy alone: no error envelope, and the
 // fallback counter records it. Under full even one copy is over the budget, so
 // the dispatch returns mcp_response_over_budget, the failure #8798 reported.
@@ -68,8 +69,8 @@ func TestServiceStoryHandlesAnsweredAsOneCopy(t *testing.T) {
 	if handles.Envelope == nil || handles.Envelope.Error != nil {
 		t.Fatalf("handles story envelope = %+v, want a success envelope, not %s", handles.Envelope, errorCodeResponseOverBudget)
 	}
-	if emitted := estimateResponseBytes(handles); emitted > defaultToolResponseByteBudget {
-		t.Fatalf("handles story emitted %d bytes, want <= the %d-byte budget", emitted, defaultToolResponseByteBudget)
+	if emitted := estimateResponseBytes(handles); emitted > routeSizedResponseByteBudget {
+		t.Fatalf("handles story emitted %d bytes, want <= the %d-byte budget", emitted, routeSizedResponseByteBudget)
 	}
 	if got := collectResourceFallbacks(t, reader, "get_service_story"); got != 1 {
 		t.Fatalf("resource fallback counter = %d, want 1", got)

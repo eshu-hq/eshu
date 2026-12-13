@@ -166,17 +166,16 @@ func TestDispatchToolResponseDoubledWireUsesFullResource(t *testing.T) {
 
 	// handleMessage serializes an envelope-backed result onto the wire twice:
 	// once as the embedded resource.Text block and again as StructuredContent.
-	// A response whose single envelope marshal sits in the 130-256 KiB band
-	// passes a naive single-marshal guard yet ships ~2x that on the wire. The
+	// A response whose single envelope marshal sits in the upper half of the
+	// budget passes a naive single-marshal guard yet ships ~2x that on the wire. The
 	// budget must account for the duplicate copy and retain the full resource.
-	const budget = defaultToolResponseByteBudget // 256 KiB
+	const budget = defaultToolResponseByteBudget // 64 KiB
 
-	// 300 rows * 512 bytes marshals to ~156 KiB once: comfortably under the
-	// 256 KiB budget and inside the 130-256 KiB danger band, so a naive
-	// single-marshal guard would wave it through. The doubled wire payload
-	// (resource.Text + structuredContent) lands near ~320 KiB, so the
+	// 100 rows * 512 bytes marshals to ~53 KiB once: under the 64 KiB budget,
+	// so a naive single-marshal guard would wave it through. The doubled wire
+	// payload (resource.Text + structuredContent) lands near ~110 KiB, so the
 	// structured copy must be omitted.
-	handler := bigRowsHandler(t, 300, 512)
+	handler := bigRowsHandler(t, 100, 512)
 
 	result, err := dispatchWithBudget(t, handler, budget)
 	if err != nil {
@@ -201,9 +200,9 @@ func TestDispatchToolResponseDoubledWireUsesFullResource(t *testing.T) {
 func TestLargeSecretInvestigationKeepsFullResourceWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	// Twenty-five findings with long redacted excerpts fit as one canonical
-	// envelope but exceed the wire budget when sent twice.
-	handler := bigRowsHandler(t, 25, 5500)
+	// Ten findings with long redacted excerpts fit as one canonical envelope
+	// but exceed the wire budget when sent twice.
+	handler := bigRowsHandler(t, 10, 5500)
 	request := &jsonrpcRequest{JSONRPC: "2.0", ID: float64(7), Method: "tools/call"}
 	params, err := json.Marshal(map[string]any{
 		"name":      "investigate_hardcoded_secrets",
@@ -240,8 +239,8 @@ func TestLargeSecretInvestigationKeepsFullResourceWithinBudget(t *testing.T) {
 		t.Fatalf("data type = %T, want map", envelope.Data)
 	}
 	rows, ok := data["results"].([]any)
-	if !ok || len(rows) != 25 {
-		t.Fatalf("resource rows = %d, want 25", len(rows))
+	if !ok || len(rows) != 10 {
+		t.Fatalf("resource rows = %d, want 10", len(rows))
 	}
 	for i, value := range rows {
 		row, ok := value.(map[string]any)
@@ -275,7 +274,7 @@ func TestPlainJSONResponseKeepsEscapedPayloadInResource(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"results": []any{map[string]any{"body": strings.Repeat("\"", 50000)}},
+			"results": []any{map[string]any{"body": strings.Repeat("\"", 12000)}},
 		})
 	})
 	result, err := dispatchWithBudget(t, handler, defaultToolResponseByteBudget)
@@ -404,7 +403,9 @@ func TestRemediationProgressDispatchWithinMCPDualBudgetPreservesPrimarySlices(t 
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
 	}
-	server := NewServer(mux, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// The handler sizes its warning trim to routeSizedResponseByteBudget.
+	server := NewServer(mux, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		WithResponseByteBudget(routeSizedResponseByteBudget))
 	resp := server.handleMessage(context.Background(), &jsonrpcRequest{
 		JSONRPC: "2.0", ID: float64(42), Method: "tools/call", Params: params,
 	}, "")
@@ -422,8 +423,8 @@ func TestRemediationProgressDispatchWithinMCPDualBudgetPreservesPrimarySlices(t 
 	if err != nil {
 		t.Fatalf("marshal mcpToolResult: %v", err)
 	}
-	if len(encoded) > defaultToolResponseByteBudget {
-		t.Fatalf("rendered mcpToolResult = %d bytes, want <= %d", len(encoded), defaultToolResponseByteBudget)
+	if len(encoded) > routeSizedResponseByteBudget {
+		t.Fatalf("rendered mcpToolResult = %d bytes, want <= %d", len(encoded), routeSizedResponseByteBudget)
 	}
 	if len(toolRes.Content) < 2 || toolRes.Content[1].Resource == nil {
 		t.Fatalf("expected embedded envelope resource in dual result, got %#v", toolRes.Content)

@@ -67,7 +67,7 @@ func TestDocstringToolsDefaultResponseStaysWithinBudget(t *testing.T) {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			result := requireDefaultResponseWithinBudget(t, tt.tool, sourceCacheBudgetMux(newDocstringBudgetStore()), tt.args)
+			result := requireRouteSizedResponse(t, tt.tool, sourceCacheBudgetMux(newDocstringBudgetStore()), tt.args)
 			data, ok := result.Envelope.Data.(map[string]any)
 			if !ok {
 				t.Fatalf("%s data type = %T, want map[string]any", tt.tool, result.Envelope.Data)

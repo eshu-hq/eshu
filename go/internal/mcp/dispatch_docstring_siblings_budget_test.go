@@ -129,7 +129,7 @@ func TestDocstringSiblingToolsDefaultResponseStaysWithinBudget(t *testing.T) {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			result := requireDefaultResponseWithinBudget(t, tt.tool, siblingDocstringMux(), tt.args)
+			result := requireRouteSizedResponse(t, tt.tool, siblingDocstringMux(), tt.args)
 			data, ok := result.Envelope.Data.(map[string]any)
 			if !ok {
 				t.Fatalf("%s data type = %T, want map[string]any", tt.tool, result.Envelope.Data)
@@ -173,7 +173,7 @@ func TestDocstringSiblingToolsDefaultResponseStaysWithinBudget(t *testing.T) {
 func TestCyclomaticComplexityStaysWithinBudgetOverALongDocstring(t *testing.T) {
 	t.Parallel()
 
-	requireDefaultResponseWithinBudget(t, "calculate_cyclomatic_complexity", siblingDocstringMux(),
+	requireRouteSizedResponse(t, "calculate_cyclomatic_complexity", siblingDocstringMux(),
 		map[string]any{"repo_id": "repo-1", "entity_id": "fn-000"})
 }
 
@@ -192,7 +192,7 @@ func TestInvestigateDeadCodeFullSuppressedBucketStaysWithinBudget(t *testing.T) 
 			row["decorators"] = []any{"@cached"}
 		}
 	})
-	result := requireDefaultResponseWithinBudget(t, "investigate_dead_code", mux,
+	result := requireRouteSizedResponse(t, "investigate_dead_code", mux,
 		map[string]any{"repo_id": "repo-1", "exclude_decorated_with": []any{"@cached"}})
 	data, ok := result.Envelope.Data.(map[string]any)
 	if !ok {

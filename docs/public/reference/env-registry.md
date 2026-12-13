@@ -10,7 +10,7 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 
 | Page | Covers | Variables |
 | --- | --- | --- |
-| [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 67 |
+| [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 68 |
 | [Runtime and storage](env-registry/runtime-and-storage.md) | Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. | 70 |
 | [Reducer and projection](env-registry/reducer-and-projection.md) | The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. | 180 |
 | [Ingester and collector framework](env-registry/collectors-platform.md) | The ingester's git collector, the component package manager, and the component-extension collector. | 49 |
@@ -31,7 +31,7 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | [`component`](env-registry/collectors-platform.md#component) | 7 | Ingester and collector framework |
 | [`coordinator`](env-registry/reducer-and-projection.md#coordinator) | 25 | Reducer and projection |
 | [`graph`](env-registry/runtime-and-storage.md#graph) | 18 | Runtime and storage |
-| [`mcp`](env-registry/api-and-auth.md#mcp) | 6 | API, auth, and MCP |
+| [`mcp`](env-registry/api-and-auth.md#mcp) | 7 | API, auth, and MCP |
 | [`postgres`](env-registry/runtime-and-storage.md#postgres) | 25 | Runtime and storage |
 | [`projector`](env-registry/reducer-and-projection.md#projector) | 3 | Reducer and projection |
 | [`push-hooks`](env-registry/reducer-and-projection.md#push-hooks) | 5 | Reducer and projection |

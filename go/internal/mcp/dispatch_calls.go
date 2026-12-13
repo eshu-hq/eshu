@@ -6,6 +6,8 @@ package mcp
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
 	"sync"
 
 	"go.opentelemetry.io/otel"
@@ -188,4 +190,24 @@ func errorCallOutcome(err error) string {
 func isOverBudget(result *dispatchResult) bool {
 	env := result.Envelope
 	return env != nil && env.Error != nil && env.Error.Code == querycontract.ErrorCode(errorCodeResponseOverBudget)
+}
+
+// dispatchToolWithOptions counts the call at entry and runs it. The counter is
+// written by a defer opened before any validation, so every ending counts,
+// including a timeout, a cancellation, an early refusal, and a panic.
+func dispatchToolWithOptions(
+	ctx context.Context,
+	handler http.Handler,
+	toolName string,
+	args map[string]any,
+	authHeader string,
+	logger *slog.Logger,
+	options dispatchOptions,
+) (result *dispatchResult, err error) {
+	call := startDispatchCall(toolName)
+	completed := false
+	defer func() { call.finish(ctx, result, err, completed) }()
+	result, err = runDispatch(ctx, handler, toolName, args, authHeader, logger, options, &call)
+	completed = true
+	return result, err
 }

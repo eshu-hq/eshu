@@ -177,7 +177,7 @@ func TestDeadCodeToolsDefaultResponseStaysWithinBudget(t *testing.T) {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			result, err := dispatchTool(
+			result, err := dispatchRouteSized(
 				context.Background(),
 				deadCodeBudgetMux(newDeadCodeBudgetStore(tt.evidencePerEntity)),
 				tt.tool,
@@ -186,20 +186,20 @@ func TestDeadCodeToolsDefaultResponseStaysWithinBudget(t *testing.T) {
 				slog.New(slog.NewTextHandler(io.Discard, nil)),
 			)
 			if err != nil {
-				t.Fatalf("dispatchTool(%s) error = %v, want nil", tt.tool, err)
+				t.Fatalf("dispatchRouteSized(%s) error = %v, want nil", tt.tool, err)
 			}
 			if result == nil {
-				t.Fatalf("dispatchTool(%s) = nil, want a result", tt.tool)
+				t.Fatalf("dispatchRouteSized(%s) = nil, want a result", tt.tool)
 			}
 			if result.IsError {
-				t.Fatalf("dispatchTool(%s) default-args reply is an error %#v, want a success within budget",
+				t.Fatalf("dispatchRouteSized(%s) default-args reply is an error %#v, want a success within budget",
 					tt.tool, result.Envelope.Error)
 			}
 			size := estimateResponseBytes(result)
-			if size > defaultToolResponseByteBudget {
-				t.Fatalf("%s default-args response = %d bytes, want <= %d", tt.tool, size, defaultToolResponseByteBudget)
+			if size > routeSizedResponseByteBudget {
+				t.Fatalf("%s default-args response = %d bytes, want <= %d", tt.tool, size, routeSizedResponseByteBudget)
 			}
-			t.Logf("%s default-args response_bytes=%d budget=%d", tt.tool, size, defaultToolResponseByteBudget)
+			t.Logf("%s default-args response_bytes=%d budget=%d", tt.tool, size, routeSizedResponseByteBudget)
 		})
 	}
 }
@@ -218,7 +218,7 @@ func TestDeadCodeToolsOldDefaultFixtureExceedsBudget(t *testing.T) {
 			if tool == "find_cross_repo_dead_code" {
 				evidence = 2
 			}
-			result, err := dispatchTool(
+			result, err := dispatchRouteSized(
 				context.Background(),
 				deadCodeBudgetMux(newDeadCodeBudgetStore(evidence)),
 				tool,
@@ -227,7 +227,7 @@ func TestDeadCodeToolsOldDefaultFixtureExceedsBudget(t *testing.T) {
 				slog.New(slog.NewTextHandler(io.Discard, nil)),
 			)
 			if err != nil {
-				t.Fatalf("dispatchTool(%s) error = %v, want nil", tool, err)
+				t.Fatalf("dispatchRouteSized(%s) error = %v, want nil", tool, err)
 			}
 			if result == nil || result.Envelope == nil {
 				t.Fatalf("%s limit=100 = %#v, want a canonical envelope", tool, result)
@@ -237,7 +237,7 @@ func TestDeadCodeToolsOldDefaultFixtureExceedsBudget(t *testing.T) {
 				t.Fatalf("%s limit=100 = %#v, want full-resource fallback or canonical over-budget error", tool, result)
 			}
 			if result.ResourceOnly && (result.IsError || result.Envelope.Error != nil ||
-				estimateResponseBytes(result) > defaultToolResponseByteBudget) {
+				estimateResponseBytes(result) > routeSizedResponseByteBudget) {
 				t.Fatalf("%s limit=100 = %#v, want complete in-budget resource", tool, result)
 			}
 		})

@@ -244,19 +244,15 @@ in the `postgres.store.error` log (`postgres_store.operation`,
 `admin-status` pools are not bounded and still return the driver's text on their
 own admin endpoints.
 
-The two routes that run a caller-authored statement, `POST /api/v0/code/cypher`
-(`execute_cypher_query`) and `POST /api/v0/code/visualize`, treat a statement
-the graph rejects as malformed (`Neo.ClientError.Statement.*`) as the caller's
-fault: they answer `400 invalid_argument` with the first line of the graph's
-message, every numeric and string literal replaced by `<REDACTED>`, so the
-author can fix the query. The quoted copy of the statement that follows the
-message is not returned. Any other failure on those routes is the same `500` as
-above. Because the redaction reads the message as Cypher, the offending token
-and the numbers in a `line 1, column 24` position are replaced too.
+The two routes that run a caller-authored statement, `POST /api/v0/code/cypher` (`execute_cypher_query`) and `POST /api/v0/code/visualize`, treat a statement the graph rejects as malformed (`Neo.ClientError.Statement.*`) as the caller's fault: they answer `400 invalid_argument` with the first line of the graph's message, every numeric and string literal replaced by `<REDACTED>`, so the author can fix the query. The quoted copy of the statement that follows the message is not returned. Any other failure on those routes is the same `500` as above. Because the redaction reads the message as Cypher, the offending token and the numbers in a `line 1, column 24` position are replaced too.
 
 ### Deployment-trace typed 404
 
 Moved to [Deployment trace and influence](http-api/deployment-trace-and-influence.md#deployment-trace-typed-404).
+
+### Sparse fieldsets
+
+A read response written through the shared success writer accepts `?fields=a,b.c` (comma-separated or repeated): at most 64 dot paths of at most four segments of letters, digits, `_`, or `-`. A 2xx body keeps only those fields of each row and always keeps pagination, truncation, and cursor keys. A response with no rows is narrowed by its top-level keys. A malformed value returns `400` with `invalid_argument`. Routes that write plain JSON ignore the parameter, and the OpenAPI document does not list it per route. The MCP `fields` argument uses the same rules; see [Narrow a response](mcp-reference.md#narrow-a-response-with-fields).
 
 ## Shared Model Rules
 
