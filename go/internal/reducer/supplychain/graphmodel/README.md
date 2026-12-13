@@ -73,7 +73,12 @@ makes no graph call.
   `ambiguous_skipped`. Both keep the provider id on `repository_id`, as do
   two facts for one alert at the same fence that resolve to different
   repositories; that conflict writes no `FLAGS_REPOSITORY` edge and counts
-  as `ambiguous_skipped`. A nil resolver keeps the decoded `repository_id`.
+  as `ambiguous_skipped`. Each alert node counts its repository skip at most
+  once, after the newest fence wins: same-fence facts whose outcomes
+  disagree (resolved against unresolved, or unresolved against ambiguous)
+  count one `ambiguous_skipped`, and an outranked fact or a winning
+  tombstone counts nothing. A nil resolver keeps the decoded
+  `repository_id`.
 
 ## Telemetry
 

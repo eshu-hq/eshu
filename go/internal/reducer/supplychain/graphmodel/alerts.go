@@ -105,9 +105,9 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 			stats.UndecodableSkipped++
 			continue
 		}
-		anchor := alert.repositoryID
+		anchor, skip := alert.repositoryID, ""
 		if in.ResolveRepository != nil && !env.IsTombstone {
-			anchor = resolveAlertRepository(in.ResolveRepository, alert, &stats)
+			anchor, skip = resolveAlertRepository(in.ResolveRepository, alert)
 		}
 		alert.props["alert_kind"] = alert.kind
 		alert.props["provider"] = alert.provider
@@ -120,7 +120,8 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 		merge(nodes, env, Node{
 			Label: LabelSecurityAlert, ID: SecurityAlertNodeID(alert.kind, alert.provider, alert.repositoryID, alert.key),
 			Fence: FenceOf(env), Properties: alert.props,
-		}, map[string]string{AnchorRepository: anchor, anchorAdvisories: strings.Join(alert.advisories, "\x00")})
+		}, map[string]string{AnchorRepository: anchor, anchorAdvisories: strings.Join(alert.advisories, "\x00")},
+			map[string]string{AnchorRepository: skip})
 	}
 	write.Nodes, write.Deletions = finish(nodes, &stats, func(c *candidate) []Edge {
 		var edges []Edge
@@ -143,19 +144,20 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 }
 
 // resolveAlertRepository returns the alert's canonical repository anchor,
-// or "" when the resolver names none or more than one; each such alert is
-// counted, never guessed.
-func resolveAlertRepository(resolve RepositoryResolver, alert alertFact, stats *BuildStats) string {
+// or "" and the skip outcome (RepositoryAmbiguous or RepositoryUnresolved)
+// when the resolver names more than one or none. The anchor is never
+// guessed; finish counts the skip once per alert node, after the newest
+// fence wins and same-fence conflicts are found.
+func resolveAlertRepository(resolve RepositoryResolver, alert alertFact) (string, string) {
 	res := resolve(alert.repositoryID, alert.repositoryName)
 	switch {
 	case res.Outcome == RepositoryResolved && strings.TrimSpace(res.RepositoryID) != "":
-		return strings.TrimSpace(res.RepositoryID)
+		return strings.TrimSpace(res.RepositoryID), ""
 	case res.Outcome == RepositoryAmbiguous:
-		stats.AmbiguousSkipped++
+		return "", RepositoryAmbiguous
 	default:
-		stats.UnresolvedSkipped++
+		return "", RepositoryUnresolved
 	}
-	return ""
 }
 
 // decodeAlert decodes one alert fact. A live fact that fails decode returns

@@ -182,3 +182,78 @@ func TestBuildSecurityAlertGraphSameFenceRepositoryConflictKeepsProviderID(t *te
 		t.Fatalf("stats = %#v, want the conflict counted once", stats)
 	}
 }
+
+// TestBuildSecurityAlertGraphCountsEachAlertSkipOnce proves the repository
+// resolution skip is recorded once per alert node, after the newest fence
+// wins and same-fence conflicts are found: never once per envelope. An
+// outranked older fact and a winning tombstone count nothing; same-fence facts
+// whose resolutions disagree count one ambiguous skip and no unresolved skip.
+func TestBuildSecurityAlertGraphCountsEachAlertSkipOnce(t *testing.T) {
+	resolve := func(_, repositoryName string) RepositoryResolution {
+		switch repositoryName {
+		case "api":
+			return RepositoryResolution{RepositoryID: "repository:r_1", Outcome: RepositoryResolved}
+		case "api-fork":
+			return RepositoryResolution{RepositoryID: "repository:r_2", Outcome: RepositoryResolved}
+		case "amb":
+			return RepositoryResolution{Outcome: RepositoryAmbiguous}
+		}
+		return RepositoryResolution{Outcome: RepositoryUnresolved}
+	}
+	type fact struct {
+		name      string
+		token     int64
+		tombstone bool
+	}
+	for name, tc := range map[string]struct {
+		facts                 []fact
+		unresolved, ambiguous int
+		flags                 []string
+		deleted               bool
+	}{
+		"single unresolved":              {facts: []fact{{"unk", 1, false}}, unresolved: 1},
+		"single ambiguous":               {facts: []fact{{"amb", 1, false}}, ambiguous: 1},
+		"resolved then unresolved":       {facts: []fact{{"api", 1, false}, {"unk", 1, false}}, ambiguous: 1},
+		"unresolved then resolved":       {facts: []fact{{"unk", 1, false}, {"api", 1, false}}, ambiguous: 1},
+		"two unresolved":                 {facts: []fact{{"unk", 1, false}, {"unk", 1, false}}, unresolved: 1},
+		"two ambiguous":                  {facts: []fact{{"amb", 1, false}, {"amb", 1, false}}, ambiguous: 1},
+		"unresolved then ambiguous":      {facts: []fact{{"unk", 1, false}, {"amb", 1, false}}, ambiguous: 1},
+		"ambiguous then unresolved":      {facts: []fact{{"amb", 1, false}, {"unk", 1, false}}, ambiguous: 1},
+		"two resolved repositories":      {facts: []fact{{"api", 1, false}, {"api-fork", 1, false}}, ambiguous: 1},
+		"older unresolved outranked":     {facts: []fact{{"unk", 1, false}, {"api", 2, false}}, flags: []string{"repository:r_1"}},
+		"newer unresolved wins":          {facts: []fact{{"api", 1, false}, {"unk", 2, false}}, unresolved: 1},
+		"older ambiguous outranked":      {facts: []fact{{"api", 2, false}, {"amb", 1, false}}, flags: []string{"repository:r_1"}},
+		"same-fence tombstone wins":      {facts: []fact{{"unk", 1, false}, {"unk", 1, true}}, deleted: true},
+		"tombstone then same-fence live": {facts: []fact{{"unk", 1, true}, {"unk", 1, false}}, deleted: true},
+		"newer tombstone wins":           {facts: []fact{{"amb", 1, false}, {"unk", 2, true}}, deleted: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var envelopes []facts.Envelope
+			for i, f := range tc.facts {
+				env := providerScopedAlert(facts.SecurityAlertRepositoryAlertFactKind, "1", map[string]any{"repository_name": f.name})
+				env.FactID = env.FactID + "-" + string(rune('a'+i))
+				env.FencingToken = f.token
+				env.IsTombstone = f.tombstone
+				envelopes = append(envelopes, env)
+			}
+			write, stats := BuildSecurityAlertGraph(SecurityAlertInput{
+				ScopeID: testScope, GenerationID: testGen, ResolveRepository: resolve, Envelopes: envelopes,
+			})
+			if stats.UnresolvedSkipped != tc.unresolved || stats.AmbiguousSkipped != tc.ambiguous {
+				t.Fatalf("stats = %#v, want unresolved=%d ambiguous=%d", stats, tc.unresolved, tc.ambiguous)
+			}
+			if tc.deleted {
+				if len(write.Nodes) != 0 || len(write.Deletions) != 1 {
+					t.Fatalf("write = %#v, want only the deletion", write)
+				}
+				return
+			}
+			if len(write.Nodes) != 1 || len(write.Deletions) != 0 {
+				t.Fatalf("write = %#v, want one node", write)
+			}
+			if got := flagsRepositoryTargets(write.Nodes[0]); len(got) != len(tc.flags) || (len(got) == 1 && got[0] != tc.flags[0]) {
+				t.Fatalf("FLAGS_REPOSITORY = %v, want %v", got, tc.flags)
+			}
+		})
+	}
+}
