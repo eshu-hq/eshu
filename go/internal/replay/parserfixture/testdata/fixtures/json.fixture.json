@@ -76,6 +76,11 @@
             "lang": "json",
             "module_inclusions": [],
             "modules": [],
+            "package_manifest": {
+              "ecosystem": "npm",
+              "name": "@example/json-fixture-service",
+              "raw_name": "@example/json-fixture-service"
+            },
             "path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/json/package.json",
             "query_executions": [],
             "repo_path": "{{REPO_ROOT}}/go/internal/replay/parserfixture/testdata/trees/json",

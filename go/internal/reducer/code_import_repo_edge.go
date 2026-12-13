@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
@@ -450,6 +451,48 @@ func buildCodeImportOwnerIndex(
 				}
 				byKey[key] = owner.RepoID
 			}
+		}
+	}
+	return codeImportOwnerIndex{byKey: byKey, ambiguous: ambiguous}
+}
+
+// mergeManifestOwnersIntoCodeImportIndex folds unambiguous in-tree manifest
+// package owners into the code-import owner index so source-code imports
+// resolve even without an external package-registry collector (issue #12707).
+// Any multi-repo collision — either within manifests or between a registry
+// owner and a manifest owner — marks the key ambiguous and fails closed.
+func mergeManifestOwnersIntoCodeImportIndex(
+	base codeImportOwnerIndex,
+	manifestOwners manifestdep.OwnerIndex,
+) codeImportOwnerIndex {
+	if manifestOwners.Empty() {
+		return base
+	}
+	byKey := make(map[string]string, len(base.byKey))
+	for k, v := range base.byKey {
+		byKey[k] = v
+	}
+	ambiguous := make(map[string]struct{}, len(base.ambiguous))
+	for k := range base.ambiguous {
+		ambiguous[k] = struct{}{}
+	}
+	for _, ambKey := range manifestOwners.AmbiguousKeys() {
+		for _, key := range correlation.PackageConsumptionKeys(ambKey.Ecosystem, ambKey.PackageName) {
+			delete(byKey, key)
+			ambiguous[key] = struct{}{}
+		}
+	}
+	for _, entry := range manifestOwners.UniqueOwners() {
+		for _, key := range correlation.PackageConsumptionKeys(entry.Ecosystem, entry.PackageName) {
+			if _, bad := ambiguous[key]; bad {
+				continue
+			}
+			if existing, seen := byKey[key]; seen && existing != entry.RepoID {
+				delete(byKey, key)
+				ambiguous[key] = struct{}{}
+				continue
+			}
+			byKey[key] = entry.RepoID
 		}
 	}
 	return codeImportOwnerIndex{byKey: byKey, ambiguous: ambiguous}

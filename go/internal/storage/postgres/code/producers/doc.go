@@ -21,7 +21,10 @@
 // line-ending normalization, the first line of exactly two fields whose first is
 // "module"), so the anchor and the import paths on definitions share one rule.
 //
-// Store runs the three manifest reads over an injected db.Queryer. This package
+// Store runs the manifest reads over an injected db.Queryer, including
+// ListActiveManifestOwnerDeclarations over InTreePackageManifestsQuery for
+// in-tree package manifest ownership (package.json, pom.xml, composer.json,
+// pyproject.toml, issue #12707). This package
 // must not import the parent internal/storage/postgres package from non-test
 // code (#6693).
 //

@@ -78,6 +78,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 		codeImport.Handler = CodeImportRepoEdgeHandler{
 			FactLoader:                 handlers.FactLoader,
 			OwnershipLoader:            ownershipLoader,
+			ManifestOwnerLoader:        inTreeManifestOwnerLoader(handlers.FactLoader),
 			RepoDependencyIntentWriter: handlers.RepoDependencyIntentWriter,
 			Instruments:                handlers.Instruments,
 			Tracer:                     handlers.Tracer,

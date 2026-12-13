@@ -216,3 +216,59 @@ func findRowByName(rows []map[string]any, name string) map[string]any {
 	}
 	return nil
 }
+
+func TestParsePyProjectEmitsPEP503ManifestOwner(t *testing.T) {
+	t.Parallel()
+
+	pep621Body := `
+[project]
+name = "Acme_Core.Utils"
+dependencies = ["requests>=2.0"]
+`
+	payload, err := ParsePyProject(writeTempFile(t, "pyproject.toml", pep621Body))
+	if err != nil {
+		t.Fatalf("ParsePyProject(pep621) error = %v", err)
+	}
+	manifest, ok := payload["package_manifest"].(map[string]any)
+	if !ok {
+		t.Fatalf("package_manifest = %#v, want map[string]any", payload["package_manifest"])
+	}
+	if got, want := manifest["ecosystem"], "pypi"; got != want {
+		t.Fatalf("ecosystem = %#v, want %q", got, want)
+	}
+	if got, want := manifest["name"], "acme-core-utils"; got != want {
+		t.Fatalf("name = %#v, want %q", got, want)
+	}
+	if got, want := manifest["raw_name"], "Acme_Core.Utils"; got != want {
+		t.Fatalf("raw_name = %#v, want %q", got, want)
+	}
+	if got, want := ExtractPyProjectPackageName([]byte(pep621Body)), "acme-core-utils"; got != want {
+		t.Fatalf("ExtractPyProjectPackageName(pep621) = %q, want %q", got, want)
+	}
+
+	poetryBody := `
+[tool.poetry]
+name = "Acme__Data..SDK"
+version = "0.1.0"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+`
+	poetryPayload, err := ParsePyProject(writeTempFile(t, "pyproject.toml", poetryBody))
+	if err != nil {
+		t.Fatalf("ParsePyProject(poetry) error = %v", err)
+	}
+	poetryManifest, ok := poetryPayload["package_manifest"].(map[string]any)
+	if !ok {
+		t.Fatalf("poetry package_manifest = %#v, want map[string]any", poetryPayload["package_manifest"])
+	}
+	if got, want := poetryManifest["name"], "acme-data-sdk"; got != want {
+		t.Fatalf("poetry name = %#v, want %q", got, want)
+	}
+	if got, want := ExtractPyProjectPackageName([]byte(poetryBody)), "acme-data-sdk"; got != want {
+		t.Fatalf("ExtractPyProjectPackageName(poetry) = %q, want %q", got, want)
+	}
+	if got, want := NormalizePEP503Name("  My_Pkg..Name---V2  "), "my-pkg-name-v2"; got != want {
+		t.Fatalf("NormalizePEP503Name() = %q, want %q", got, want)
+	}
+}

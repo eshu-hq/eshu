@@ -33,7 +33,7 @@ const contentContainmentEdgeReason = "generic File->entity containment writer (c
 // registry to actually know they have writers instead of reporting them as a
 // silent gap.
 var structuralEdgeTypes = map[string]string{
-	"DEPENDS_ON":                 "repository dependency edge writer (reducer/code_import_repo_edge.go, reducer/package_consumption_repo_edge.go, reducer/dependency_domain.go)",
+	"DEPENDS_ON":                 "repository dependency edge writer (reducer/code_import_repo_edge.go, reducer/manifestdep/repo_edge.go, reducer/package_consumption_repo_edge.go, reducer/dependency_domain.go)",
 	"REPO_CONTAINS":              "generic Repository->File containment writer (cypher/canonical_node_cypher.go MERGE (r)-[:REPO_CONTAINS]->(f))",
 	"DEPLOYS_FROM":               "canonical repository relationship edge writer (cypher/canonical/node/relationships_edges.go)",
 	"DISCOVERS_CONFIG_IN":        "canonical repository relationship edge writer (cypher/canonical/node/relationships_edges.go)",

@@ -133,6 +133,22 @@ const (
 	// depended-on package (issue #12641), resolved under the same fail-closed
 	// rules as EvidenceKindCrossplanePackageInstall.
 	EvidenceKindCrossplanePackageDependency EvidenceKind = "CROSSPLANE_PACKAGE_DEPENDENCY"
+	// EvidenceKindNpmManifestDependency is a cross-repository DEPENDS_ON edge
+	// from a package.json dependency entry resolved to a unique in-tree npm
+	// package owner repository (issue #12707).
+	EvidenceKindNpmManifestDependency EvidenceKind = "NPM_MANIFEST_DEPENDENCY"
+	// EvidenceKindMavenManifestDependency is a cross-repository DEPENDS_ON edge
+	// from a pom.xml dependency entry resolved to a unique in-tree Maven
+	// coordinate owner repository (issue #12707).
+	EvidenceKindMavenManifestDependency EvidenceKind = "MAVEN_MANIFEST_DEPENDENCY"
+	// EvidenceKindComposerManifestDependency is a cross-repository DEPENDS_ON
+	// edge from a composer.json require/require-dev entry resolved to a unique
+	// in-tree Composer package owner repository (issue #12707).
+	EvidenceKindComposerManifestDependency EvidenceKind = "COMPOSER_MANIFEST_DEPENDENCY"
+	// EvidenceKindPyPIManifestDependency is a cross-repository DEPENDS_ON edge
+	// from a pyproject.toml dependency entry resolved to a unique in-tree PyPI
+	// PEP 503 package owner repository (issue #12707).
+	EvidenceKindPyPIManifestDependency EvidenceKind = "PYPI_MANIFEST_DEPENDENCY"
 )
 
 // RelationshipType classifies the kind of link between two entities.

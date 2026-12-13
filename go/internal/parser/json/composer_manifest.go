@@ -3,6 +3,74 @@
 
 package json
 
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
+)
+
+func attachPackageManifestMetadata(payload map[string]any, filename string, document map[string]any) {
+	raw, ok := document["name"].(string)
+	if !ok {
+		return
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return
+	}
+	normalized := strings.ToLower(trimmed)
+	switch filename {
+	case "package.json":
+		payload["package_manifest"] = map[string]any{
+			"ecosystem": "npm",
+			"name":      normalized,
+			"raw_name":  trimmed,
+		}
+	case "composer.json":
+		if !composer.ValidPackageName(normalized) {
+			return
+		}
+		payload["package_manifest"] = map[string]any{
+			"ecosystem": "composer",
+			"name":      normalized,
+			"raw_name":  trimmed,
+		}
+	}
+}
+
+func packageJSONDependencyVariables(
+	document map[string]any,
+	lang string,
+	topLevelEntries []orderedJSONEntry,
+	idx *newlineIndex,
+) []map[string]any {
+	sections := []struct {
+		name  string
+		scope string
+		dev   bool
+	}{
+		{name: "dependencies", scope: "runtime"},
+		{name: "devDependencies", scope: "dev", dev: true},
+		{name: "optionalDependencies", scope: "optional"},
+		{name: "peerDependencies", scope: "peer"},
+	}
+	rows := make([]map[string]any, 0)
+	for _, section := range sections {
+		sectionRows := dependencyVariablesWithScope(
+			document,
+			lang,
+			section.name,
+			"npm",
+			topLevelEntries,
+			idx,
+			section.scope,
+			section.dev,
+		)
+		rows = append(rows, sectionRows...)
+	}
+	return rows
+}
+
 func composerManifestDependencyVariables(
 	document map[string]any,
 	lang string,

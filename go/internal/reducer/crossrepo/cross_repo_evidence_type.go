@@ -51,6 +51,10 @@ var evidenceKindToType = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindHelmTemplateValueReference:           "helm_template_value_reference",
 	relationships.EvidenceKindCrossplanePackageInstall:             "crossplane_package_install",
 	relationships.EvidenceKindCrossplanePackageDependency:          "crossplane_package_dependency",
+	relationships.EvidenceKindNpmManifestDependency:                "npm_manifest_dependency",
+	relationships.EvidenceKindMavenManifestDependency:              "maven_manifest_dependency",
+	relationships.EvidenceKindComposerManifestDependency:           "composer_manifest_dependency",
+	relationships.EvidenceKindPyPIManifestDependency:               "pypi_manifest_dependency",
 }
 
 func resolvedRelationshipEvidenceType(r relationships.ResolvedRelationship) string {
@@ -99,6 +103,10 @@ var evidenceKindToSourceTool = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindFluxGitRepositorySource:              "flux",
 	relationships.EvidenceKindCrossplanePackageInstall:             "crossplane",
 	relationships.EvidenceKindCrossplanePackageDependency:          "crossplane",
+	relationships.EvidenceKindNpmManifestDependency:                "npm",
+	relationships.EvidenceKindMavenManifestDependency:              "maven",
+	relationships.EvidenceKindComposerManifestDependency:           "composer",
+	relationships.EvidenceKindPyPIManifestDependency:               "pip",
 	relationships.EvidenceKindArgoCDApplicationSetDiscovery:        "argocd",
 	relationships.EvidenceKindArgoCDApplicationSetDeploySource:     "argocd",
 	relationships.EvidenceKindArgoCDApplicationSetTemplateSource:   "argocd",

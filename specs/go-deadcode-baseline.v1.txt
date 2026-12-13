@@ -2377,11 +2377,11 @@ internal/reducer/workload_signal_confidence.go:75:29: unreachable func: Workload
 internal/reduceradmission/reducer_admission.go:262:6: unreachable func: loadReducerAdmissionConfig
 internal/reduceradmission/reducer_admission_depth.go:318:34: unreachable func: admissionSharedRead.waiting
 internal/relationships/catalog_matcher.go:274:6: unreachable func: matchesEntry
-internal/relationships/confidence.go:308:30: unreachable func: ConfidenceRegistry.Lookup
-internal/relationships/confidence.go:344:30: unreachable func: ConfidenceRegistry.entries
-internal/relationships/confidence.go:354:30: unreachable func: ConfidenceRegistry.WithOverrides
-internal/relationships/confidence.go:387:6: unreachable func: tierForConfidence
-internal/relationships/confidence.go:405:6: unreachable func: sortedOverrideKeys
+internal/relationships/confidence.go:328:30: unreachable func: ConfidenceRegistry.Lookup
+internal/relationships/confidence.go:364:30: unreachable func: ConfidenceRegistry.entries
+internal/relationships/confidence.go:374:30: unreachable func: ConfidenceRegistry.WithOverrides
+internal/relationships/confidence.go:407:6: unreachable func: tierForConfidence
+internal/relationships/confidence.go:425:6: unreachable func: sortedOverrideKeys
 internal/relationships/confidence.go:64:25: unreachable func: ConfidenceTier.Floor
 internal/replay/canonical.go:130:27: unreachable func: CanonicalOptions.WithRedactedKeys
 internal/replay/canonical.go:149:27: unreachable func: CanonicalOptions.Clone

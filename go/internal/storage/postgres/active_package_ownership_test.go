@@ -154,3 +154,32 @@ func makeActivePackageOwnershipRows(count int, start int) [][]any {
 	}
 	return rows
 }
+
+func TestFactStoreListActiveInTreeManifestOwners(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{
+				rows: [][]any{
+					{"repo-sdk", "package.json", `{"name":"@acme/shared-sdk"}`},
+					{"repo-core", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>core-lib</artifactId></project>`},
+				},
+			},
+		},
+	}
+	store := NewFactStore(db)
+	got, err := store.ListActiveInTreeManifestOwners(context.Background())
+	if err != nil {
+		t.Fatalf("ListActiveInTreeManifestOwners() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d declarations (%+v), want 2", len(got), got)
+	}
+	if got[0].RepoID != "repo-sdk" || got[0].Ecosystem != "npm" || got[0].PackageName != "@acme/shared-sdk" {
+		t.Errorf("got[0] = %+v, want npm @acme/shared-sdk -> repo-sdk", got[0])
+	}
+	if got[1].RepoID != "repo-core" || got[1].Ecosystem != "maven" || got[1].PackageName != "com.acme:core-lib" {
+		t.Errorf("got[1] = %+v, want maven com.acme:core-lib -> repo-core", got[1])
+	}
+}

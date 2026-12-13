@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
 )
 
 // The first page and the cursor pages are separate statements on purpose,
@@ -235,4 +237,29 @@ func (s FactStore) listActivePackageOwnershipFactsPage(
 	}
 
 	return loaded, nil
+}
+
+// ListActiveInTreeManifestOwners loads active in-tree package manifest owner
+// declarations (package.json, pom.xml, composer.json, pyproject.toml) across
+// indexed repositories so first-party manifest dependencies resolve to
+// repo-to-repo DEPENDS_ON edges without an external package-registry collector
+// (issue #12707).
+func (s FactStore) ListActiveInTreeManifestOwners(ctx context.Context) ([]manifestdep.OwnerDeclaration, error) {
+	if s.database == nil {
+		return nil, fmt.Errorf("fact store database is required")
+	}
+	rows, err := producerstore.New(s.database).ListActiveManifestOwnerDeclarations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	declarations := make([]manifestdep.OwnerDeclaration, 0, len(rows))
+	for _, row := range rows {
+		declarations = append(declarations, manifestdep.OwnerDeclaration{
+			RepoID:       row.RepoID,
+			Ecosystem:    row.Ecosystem,
+			PackageName:  row.PackageName,
+			RelativePath: row.RelativePath,
+		})
+	}
+	return declarations, nil
 }

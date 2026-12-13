@@ -137,9 +137,10 @@ addition, never by free-form values.
 | `crossplane` | `CROSSPLANE_PACKAGE_INSTALL`, `CROSSPLANE_PACKAGE_DEPENDENCY` evidence kinds (issue #12641) | Tier 2 |
 | `gitlab` | `DEFINES_JOB`, `NEEDS` edge types | Tier 1 |
 | `gomod` | `HAS_VERSION`/`DECLARES_DEPENDENCY`/`DEPENDS_ON_PACKAGE` (Go ecosystem) | Tier 1 |
-| `npm` | package-registry edges (npm ecosystem) | Tier 1 |
-| `pip` | package-registry edges (PyPI ecosystem) | Tier 1 |
-| `maven` | package-registry edges (Maven ecosystem) | Tier 1 |
+| `npm` | package-registry edges and `NPM_MANIFEST_DEPENDENCY` in-tree manifest dependencies (npm ecosystem, issue #12707) | Tier 1 / Tier 2 |
+| `pip` | package-registry edges and `PYPI_MANIFEST_DEPENDENCY` in-tree manifest dependencies (PyPI ecosystem, issue #12707) | Tier 1 / Tier 2 |
+| `maven` | package-registry edges and `MAVEN_MANIFEST_DEPENDENCY` in-tree manifest dependencies (Maven ecosystem, issue #12707) | Tier 1 / Tier 2 |
+| `composer` | `COMPOSER_MANIFEST_DEPENDENCY` in-tree manifest dependencies (Composer/PHP ecosystem, issue #12707) | Tier 2 |
 | `cargo` | package-registry edges (crates.io ecosystem) | Tier 1 |
 | `aws` | AWS cloud-resource writers / SDK-call analysis | Tier 1 |
 | `azure` | Azure cloud-resource writers | Tier 1 |
@@ -171,8 +172,8 @@ same enum across both axes.
 
 ## `EvidenceKind` → `source_tool` mapping
 
-The 41 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
-collapse to 17 tools; 40 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
+The 45 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
+collapse to 21 tools; 44 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
 resolves to `helm` through the `HELM_` prefix fallback. This is the family→tool map #3999 implements (distinct
 from the existing `evidenceKindToType` sub-kind map, which keeps each kind
 separate).
@@ -187,6 +188,10 @@ separate).
 | `ARGOCD_APPLICATION_SOURCE`, `ARGOCD_APPLICATIONSET_DISCOVERY`, `ARGOCD_APPLICATIONSET_DEPLOY_SOURCE`, `ARGOCD_APPLICATIONSET_TEMPLATE_SOURCE`, `ARGOCD_DESTINATION_PLATFORM` | `argocd` |
 | `FLUX_GIT_REPOSITORY_SOURCE` | `flux` |
 | `CROSSPLANE_PACKAGE_INSTALL`, `CROSSPLANE_PACKAGE_DEPENDENCY` | `crossplane` |
+| `NPM_MANIFEST_DEPENDENCY` | `npm` |
+| `MAVEN_MANIFEST_DEPENDENCY` | `maven` |
+| `COMPOSER_MANIFEST_DEPENDENCY` | `composer` |
+| `PYPI_MANIFEST_DEPENDENCY` | `pip` |
 | `GITHUB_ACTIONS_REUSABLE_WORKFLOW`, `GITHUB_ACTIONS_LOCAL_REUSABLE_WORKFLOW`, `GITHUB_ACTIONS_CHECKOUT_REPOSITORY`, `GITHUB_ACTIONS_WORKFLOW_INPUT_REPOSITORY`, `GITHUB_ACTIONS_ACTION_REPOSITORY` | `github_actions` |
 | `JENKINS_SHARED_LIBRARY`, `JENKINS_GITHUB_REPOSITORY` | `jenkins` |
 | `DOCKER_COMPOSE_BUILD_CONTEXT`, `DOCKER_COMPOSE_IMAGE`, `DOCKER_COMPOSE_DEPENDS_ON` | `docker_compose` |
