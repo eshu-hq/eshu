@@ -237,9 +237,13 @@ func componentIdentity(decoded sbomv1.Component) (component, bool) {
 }
 
 // purlVersion returns the version segment of a purl: the text after the last
-// '@' that follows the last '/', with qualifiers and subpath cut first.
+// '@' that follows the last '/', with qualifiers and subpath cut first. A
+// string without the pkg: scheme is not a purl and yields no version.
 func purlVersion(purl string) string {
 	base := strings.TrimSpace(purl)
+	if !strings.HasPrefix(base, "pkg:") {
+		return ""
+	}
 	if cut := strings.IndexAny(base, "?#"); cut >= 0 {
 		base = base[:cut]
 	}

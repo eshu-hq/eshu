@@ -151,9 +151,16 @@ Alert facts carry a provider-scoped `repository_id`
 canonical (`repository:r_<hex>`). The hook therefore hands the builder a
 resolver over the active repository catalog (`ListActiveRepositoryFacts`,
 the same index the reconciliation's #12420 repository mapping reads). An
-already canonical id is kept. Otherwise the resolver tries the exact catalog
-id, the provider `org/repo` slug, the alert's `repository_name`, and the
-slug's last segment, in that order; the first key that names any repository
+already canonical id (`repository:` plus a non-empty suffix) is kept.
+Otherwise the resolver tries the exact catalog id, then the alert's
+org-qualified slug (the provider `org/repo` slug or an `org/repo`
+`repository_name`) against catalog slugs only. A qualified alert that misses
+falls back to its short names (`repository_name`, then the slug's last
+segment) only against repositories that carry no org-qualified slug, so
+`other-org/api` never attaches to `example-org/api` through the short name
+`api`. An alert with no org qualifier matches its short name against the
+whole catalog, and an alert whose id and name qualify different
+repositories is unresolved. The first key that names any repository
 decides, and two or more repositories are ambiguous. A resolved alert carries
 the canonical id on `SecurityAlert.repository_id` and its `FLAGS_REPOSITORY`
 anchor, so the repository retirement cascade

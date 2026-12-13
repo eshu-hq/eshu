@@ -96,9 +96,11 @@ func hasNonCanonicalAlertRepository(envelopes []facts.Envelope) bool {
 }
 
 // canonicalRepositoryID reports whether id is a canonical repository id
-// (repository:r_<hex>, internal/repositoryidentity).
+// (repository:r_<hex>, internal/repositoryidentity): the repository: prefix
+// followed by a non-empty suffix.
 func canonicalRepositoryID(id string) bool {
-	return strings.HasPrefix(strings.TrimSpace(id), "repository:")
+	rest, ok := strings.CutPrefix(strings.TrimSpace(id), "repository:")
+	return ok && rest != ""
 }
 
 // securityAlertGraphRepositoryResolver resolves an alert's provider
@@ -107,7 +109,7 @@ func canonicalRepositoryID(id string) bool {
 // each distinct identity once for the projection's resolution log. It is
 // used by one projection call at a time and is not safe for concurrent use.
 type securityAlertGraphRepositoryResolver struct {
-	index         securityAlertActiveRepoIndex
+	index         securityAlertGraphRepoIndex
 	catalogLoaded bool
 	repositories  int
 	seen          map[string]string
@@ -119,17 +121,22 @@ type securityAlertGraphRepositorySummary struct {
 
 func newSecurityAlertGraphRepositoryResolver(repositories []facts.Envelope) *securityAlertGraphRepositoryResolver {
 	return &securityAlertGraphRepositoryResolver{
-		index:        newSecurityAlertActiveRepoIndex(repositories),
+		index:        newSecurityAlertGraphRepoIndex(repositories),
 		repositories: len(repositories),
 		seen:         map[string]string{},
 	}
 }
 
-// resolve keeps an already canonical repository id; otherwise it tries, in
-// order, an exact catalog id, the provider org/repo slug
-// (security-alert:<provider>:<org>/<repo>), the alert's repository name, and
-// the slug's last segment. The first key that names any repository decides:
-// exactly one is resolved, more than one is ambiguous.
+// resolve keeps an already canonical repository id; otherwise it tries an
+// exact catalog id, then the alert's org-qualified slug (from
+// security-alert:<provider>:<org>/<repo> or an org/repo repository name)
+// against catalog slugs only. A qualified alert falls back to its short names
+// (repository name, then the slug's last segment) only against repositories
+// that carry no org-qualified slug, so other-org/api never attaches to
+// example-org/api; an alert with no org qualifier matches short names
+// against the whole catalog. Two different org-qualified slugs on one alert
+// are unresolved. The first key that names any repository decides: exactly
+// one is resolved, more than one is ambiguous.
 func (r *securityAlertGraphRepositoryResolver) resolve(repositoryID, repositoryName string) graphmodel.RepositoryResolution {
 	res := r.lookup(repositoryID, repositoryName)
 	r.seen[strings.TrimSpace(repositoryID)+"\x00"+strings.TrimSpace(repositoryName)] = res.Outcome
@@ -146,15 +153,82 @@ func (r *securityAlertGraphRepositoryResolver) lookup(repositoryID, repositoryNa
 			return res
 		}
 	}
-	slug := providerRepositorySlug(id)
-	for _, key := range []string{slug, repositoryName, securityAlertRepositoryNameFromID(slug)} {
-		if name := normalizeSecurityAlertRepositoryName(key); name != "" {
-			if res, decided := decideRepositoryCandidates(r.index.byName[name]); decided {
-				return res
+	unresolved := graphmodel.RepositoryResolution{Outcome: graphmodel.RepositoryUnresolved}
+	var qualified string
+	var shortNames []string
+	for _, key := range []string{providerRepositorySlug(id), repositoryName} {
+		switch key = normalizeSecurityAlertRepositoryName(key); {
+		case key == "":
+		case strings.Contains(key, "/"):
+			if qualified != "" && qualified != key {
+				// The id and the name qualify two different repositories.
+				return unresolved
+			}
+			qualified = key
+		default:
+			shortNames = append(shortNames, key)
+		}
+	}
+	byShortName := r.index.byName
+	if qualified != "" {
+		if res, decided := decideRepositoryCandidates(r.index.bySlug[qualified]); decided {
+			return res
+		}
+		shortNames = append(shortNames, normalizeSecurityAlertRepositoryName(securityAlertRepositoryNameFromID(qualified)))
+		byShortName = r.index.slugless
+	}
+	for _, name := range shortNames {
+		if name == "" {
+			continue
+		}
+		if res, decided := decideRepositoryCandidates(byShortName[name]); decided {
+			return res
+		}
+	}
+	return unresolved
+}
+
+// securityAlertGraphRepoIndex indexes the active repository catalog for the
+// graph resolver. It keeps org-qualified slugs (org/repo) apart from bare
+// short names, so a qualified alert never reaches a repository that carries
+// a different qualified slug through a short name alone.
+type securityAlertGraphRepoIndex struct {
+	byID, bySlug, byName map[string][]string
+	// slugless holds the short names of repositories that carry no
+	// org-qualified slug, the only short-name targets a qualified alert may
+	// fall back to.
+	slugless map[string][]string
+}
+
+func newSecurityAlertGraphRepoIndex(envelopes []facts.Envelope) securityAlertGraphRepoIndex {
+	idx := securityAlertGraphRepoIndex{
+		byID: map[string][]string{}, bySlug: map[string][]string{},
+		byName: map[string][]string{}, slugless: map[string][]string{},
+	}
+	hasSlug := map[string]bool{}
+	for _, repo := range extractActiveSecurityAlertRepositories(envelopes) {
+		id := strings.TrimSpace(repo.RepositoryID)
+		if id == "" {
+			continue
+		}
+		idx.byID[id] = append(idx.byID[id], id)
+		switch name := normalizeSecurityAlertRepositoryName(repo.RepositoryName); {
+		case name == "":
+		case strings.Contains(name, "/"):
+			idx.bySlug[name] = append(idx.bySlug[name], id)
+			hasSlug[id] = true
+		default:
+			idx.byName[name] = append(idx.byName[name], id)
+		}
+	}
+	for name, ids := range idx.byName {
+		for _, id := range ids {
+			if !hasSlug[id] {
+				idx.slugless[name] = append(idx.slugless[name], id)
 			}
 		}
 	}
-	return graphmodel.RepositoryResolution{Outcome: graphmodel.RepositoryUnresolved}
+	return idx
 }
 
 // decideRepositoryCandidates reports the outcome of one index key's

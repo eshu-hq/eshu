@@ -90,7 +90,9 @@ type alertFact struct {
 // Properties are copied by name from the typed contracts and never include a
 // summary, description, message, snippet, or raw secret. Fail closed: two
 // facts for one alert at the same fence that disagree on the advisory set
-// drop every REFERENCES_ADVISORY edge of that alert.
+// drop every REFERENCES_ADVISORY edge of that alert, and two that resolve to
+// different repositories drop FLAGS_REPOSITORY and keep the provider id on
+// repository_id.
 func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 	write := Write{Family: FamilySecurityAlert, ScopeID: in.ScopeID, GenerationID: in.GenerationID}
 	var stats BuildStats
@@ -122,7 +124,11 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 	}
 	write.Nodes, write.Deletions = finish(nodes, &stats, func(c *candidate) []Edge {
 		var edges []Edge
-		if repo := c.anchors[AnchorRepository]; repo != "" && !c.conflicts[AnchorRepository] {
+		if c.conflicts[AnchorRepository] {
+			// Equal-fence facts resolved to different repositories: keep
+			// the provider id, never the first fact's canonical id.
+			c.node.Properties["repository_id"] = c.node.Properties["provider_repository_id"]
+		} else if repo := c.anchors[AnchorRepository]; repo != "" {
 			edges = append(edges, Edge{Type: RelFlagsRepository, TargetLabel: AnchorRepository, TargetKey: repo})
 		}
 		if c.conflicts[anchorAdvisories] || c.anchors[anchorAdvisories] == "" {

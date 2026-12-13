@@ -61,7 +61,7 @@ makes no graph call.
 - An SBOM component with no `package_id` falls back to
   `packageidentity.PackageIDFromPURL(purl)`, the canonical id the package
   registry writer keys `Package.uid` by, and its version falls back to the
-  purl version. A component with no `package_id` and no parseable purl
+  purl version (only for a `pkg:` string; anything else yields none). A component with no `package_id` and no parseable purl
   names no package, writes no component edge, and counts as
   `unresolved_skipped`; the document stays retractable.
 - A SecurityAlert's `FLAGS_REPOSITORY` anchor and `repository_id` are the
@@ -70,8 +70,10 @@ makes no graph call.
   repository id, so a tombstone always deletes the node its live fact
   wrote. An unresolved repository writes no `FLAGS_REPOSITORY` edge and
   counts as `unresolved_skipped`; an ambiguous one counts as
-  `ambiguous_skipped`. Both keep the provider id on `repository_id`. A nil
-  resolver keeps the decoded `repository_id`.
+  `ambiguous_skipped`. Both keep the provider id on `repository_id`, as do
+  two facts for one alert at the same fence that resolve to different
+  repositories; that conflict writes no `FLAGS_REPOSITORY` edge and counts
+  as `ambiguous_skipped`. A nil resolver keeps the decoded `repository_id`.
 
 ## Telemetry
 

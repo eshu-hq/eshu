@@ -146,3 +146,35 @@ func TestBuildSecurityAlertGraphWithoutResolverKeepsRepositoryID(t *testing.T) {
 		t.Fatalf("FLAGS_REPOSITORY = %v", got)
 	}
 }
+
+// TestBuildSecurityAlertGraphSameFenceRepositoryConflictKeepsProviderID
+// proves two facts for one alert at the same fence that resolve to different
+// canonical repositories own no FLAGS_REPOSITORY edge and keep the provider
+// repository id on SecurityAlert.repository_id, never the first fact's
+// canonical id.
+func TestBuildSecurityAlertGraphSameFenceRepositoryConflictKeepsProviderID(t *testing.T) {
+	byName := map[string]string{"api": "repository:r_0a1b2c3d", "api-fork": "repository:r_9f8e7d6c"}
+	resolve := func(_, repositoryName string) RepositoryResolution {
+		return RepositoryResolution{RepositoryID: byName[repositoryName], Outcome: RepositoryResolved}
+	}
+	first := providerScopedAlert(facts.SecurityAlertRepositoryAlertFactKind, "1", nil)
+	second := providerScopedAlert(facts.SecurityAlertRepositoryAlertFactKind, "1", map[string]any{"repository_name": "api-fork"})
+	second.FactID = "second"
+	write, stats := BuildSecurityAlertGraph(SecurityAlertInput{
+		ScopeID: testScope, GenerationID: testGen, ResolveRepository: resolve,
+		Envelopes: []facts.Envelope{first, second},
+	})
+	if len(write.Nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1", len(write.Nodes))
+	}
+	node := write.Nodes[0]
+	if got := flagsRepositoryTargets(node); len(got) != 0 {
+		t.Fatalf("FLAGS_REPOSITORY = %v, want none on a same-fence conflict", got)
+	}
+	if got := node.Properties["repository_id"]; got != providerRepoID {
+		t.Fatalf("repository_id = %v, want the provider id %q on a conflict", got, providerRepoID)
+	}
+	if stats.AmbiguousSkipped != 1 {
+		t.Fatalf("stats = %#v, want the conflict counted once", stats)
+	}
+}

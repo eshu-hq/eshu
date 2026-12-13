@@ -249,3 +249,20 @@ func TestBuildSBOMGraphPURLOnlyComponentFallsBackToCanonicalPackageID(t *testing
 		t.Fatal("a decoded component without an anchor identity must not block retraction")
 	}
 }
+
+// TestPURLVersion proves purlVersion reads the version segment of a purl
+// only, so a non-purl string carrying '@' never yields a version.
+func TestPURLVersion(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"pkg:npm/lodash@4.17.21", "4.17.21"},
+		{"pkg:npm/%40scope/pkg@1.2.3?arch=x86#sub/path", "1.2.3"},
+		{"pkg:npm/lodash", ""},
+		{"user@host", ""},
+		{"lodash@4.17.21", ""},
+		{"", ""},
+	} {
+		if got := purlVersion(tc.in); got != tc.want {
+			t.Errorf("purlVersion(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
