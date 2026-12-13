@@ -229,8 +229,11 @@ func (r *Reader) serveLegacyAfterFTError(ctx context.Context, run Runner, req Re
 
 // cappedStatement builds the capped full-text statement for req.
 func (*Reader) cappedStatement(req Request) string {
+	var stmt string
 	if req.Scoped {
-		return CappedScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+		stmt = CappedScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+	} else {
+		stmt = CappedUnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
 	}
-	return CappedUnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
+	return statementWithOffset(stmt, req.Offset)
 }

@@ -56,6 +56,22 @@ func relationshipGraphRowCypherFromAnchor(anchorClause string, access repository
 	return codemodel.RelationshipGraphRowCypherFromAnchor(anchorClause, access)
 }
 
+func relationshipGraphRowCypherFromAnchorFiltered(anchorClause string, access repositoryAccessFilter, direction, relationshipType string) string {
+	return codemodel.RelationshipGraphRowCypherFromAnchorFiltered(anchorClause, access, direction, relationshipType)
+}
+
+func buildTransitiveRelationshipRowsCypherPaged(
+	entityID string,
+	direction string,
+	maxDepth int,
+	limit int,
+	offset int,
+	backend GraphBackend,
+	access repositoryAccessFilter,
+) (string, map[string]any) {
+	return codemodel.BuildTransitiveRelationshipRowsCypherPaged(entityID, direction, maxDepth, limit, offset, backend, access)
+}
+
 // neo4jEntityIDAnchor forwards to the leaf-owned indexed Neo4j entity-id
 // anchor (issue #7057).
 func neo4jEntityIDAnchor(alias string, param string) string {

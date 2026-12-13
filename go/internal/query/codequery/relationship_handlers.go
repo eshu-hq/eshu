@@ -42,6 +42,10 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusBadRequest, "entity_id or name is required")
 		return
 	}
+	if err := req.ValidatePage(); err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if !h.applyRepositorySelectorForCapability(w, r, &req.RepoID, relationshipCapability(req.Direction, req.RelationshipType)) {
 		return
 	}
@@ -86,7 +90,7 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	row, err := h.relationshipsGraphRow(ctx, req.EntityID, req.Name, req.RepoID, direction, relationshipType)
+	row, err := h.relationshipsGraphRowPaged(ctx, req.EntityID, req.Name, req.RepoID, direction, relationshipType, req.NormalizedLimit(), req.Offset)
 	if err != nil {
 		if WriteGraphReadError(w, r, err, capability) {
 			return
@@ -110,25 +114,23 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 			WriteError(w, http.StatusNotFound, "entity not found")
 			return
 		}
-		WriteSuccess(w, r, http.StatusOK, scopeContentTruncationToType(filterRelationshipResponse(response, direction, relationshipType), relationshipType), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from content-backed relationship fallback"))
+		shaped := scopeContentTruncationToType(filterRelationshipResponse(response, direction, relationshipType), relationshipType)
+		WriteSuccess(w, r, http.StatusOK, paginateRelationshipResponse(shaped, direction, req.NormalizedLimit(), req.Offset, true), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from content-backed relationship fallback"))
 		return
 	}
 
 	response := map[string]any{
-		"entity_id":  StringVal(row, "id"),
-		"name":       StringVal(row, "name"),
-		"labels":     StringSliceVal(row, "labels"),
-		"file_path":  StringVal(row, "file_path"),
-		"repo_id":    StringVal(row, "repo_id"),
-		"repo_name":  StringVal(row, "repo_name"),
-		"language":   StringVal(row, "language"),
-		"start_line": IntVal(row, "start_line"),
-		"end_line":   IntVal(row, "end_line"),
-		"outgoing":   querycontract.FilterNullRelationships(row["outgoing"]),
-		"incoming":   querycontract.FilterNullRelationships(row["incoming"]),
-		// The NornicDB leaf read one row past the ceiling and reports whether
-		// it clipped; the Neo4j row carries no flag because its collect has no
-		// ceiling (#7151). filterRelationshipResponse normalizes both.
+		"entity_id":          StringVal(row, "id"),
+		"name":               StringVal(row, "name"),
+		"labels":             StringSliceVal(row, "labels"),
+		"file_path":          StringVal(row, "file_path"),
+		"repo_id":            StringVal(row, "repo_id"),
+		"repo_name":          StringVal(row, "repo_name"),
+		"language":           StringVal(row, "language"),
+		"start_line":         IntVal(row, "start_line"),
+		"end_line":           IntVal(row, "end_line"),
+		"outgoing":           querycontract.FilterNullRelationships(row["outgoing"]),
+		"incoming":           querycontract.FilterNullRelationships(row["incoming"]),
 		"outgoing_truncated": BoolVal(row, "outgoing_truncated"),
 		"incoming_truncated": BoolVal(row, "incoming_truncated"),
 	}
@@ -144,6 +146,7 @@ func (h *CodeHandler) handleRelationships(w http.ResponseWriter, r *http.Request
 	}
 	codemodel.NormalizeGraphRelationships(response)
 	response = filterRelationshipResponse(response, direction, relationshipType)
+	response = paginateRelationshipResponse(response, direction, req.NormalizedLimit(), req.Offset, h.graphBackend() == GraphBackendNornicDB)
 	enriched, err := h.enrichGraphSearchResultsWithContentMetadata(
 		ctx,
 		[]map[string]any{response},
@@ -243,6 +246,7 @@ func (h *CodeHandler) serveTransitiveRelationships(
 	}
 	codemodel.NormalizeGraphRelationships(response)
 	response = filterRelationshipResponse(response, direction, relationshipType)
+	response = paginateRelationshipResponse(response, direction, req.NormalizedLimit(), req.Offset, h.graphBackend() == GraphBackendNornicDB)
 	enriched, err := h.enrichGraphSearchResultsWithContentMetadata(
 		ctx,
 		[]map[string]any{response},
@@ -290,13 +294,15 @@ func (h *CodeHandler) hydrateRelationshipResponseRepoIdentity(ctx context.Contex
 // relationships leaf. The pinned readers stay here under their
 // queryplan source_sha256 pins.
 
-func (h *CodeHandler) relationshipsGraphRow(
+func (h *CodeHandler) relationshipsGraphRowPaged(
 	ctx context.Context,
 	entityID string,
 	name string,
 	repoID string,
 	direction string,
 	relationshipType string,
+	limit int,
+	offset int,
 ) (map[string]any, error) {
 	if h == nil || h.Neo4j == nil {
 		return nil, nil
@@ -304,35 +310,38 @@ func (h *CodeHandler) relationshipsGraphRow(
 	if h.graphBackend() == GraphBackendNornicDB {
 		return h.nornicDBRelationshipsGraphRow(ctx, entityID, name, repoID, direction, relationshipType)
 	}
+	if limit <= 0 {
+		limit = codemodel.RelationshipsDefaultLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
 
 	access := codeGrantAccessFilter(ctx)
+	baseParams := map[string]any{"offset": offset, "edge_limit": limit + 1}
+	if relationshipType != "" {
+		baseParams["relationship_type"] = relationshipType
+	}
 	if strings.TrimSpace(entityID) != "" {
-		return h.Neo4j.RunSingle(ctx, relationshipGraphRowCypherFromAnchor(neo4jEntityIDAnchor("e", "$entity_id"), access), access.GraphParams(map[string]any{
-			"entity_id": entityID,
-		}))
+		baseParams["entity_id"] = entityID
+		return h.Neo4j.RunSingle(ctx, relationshipGraphRowCypherFromAnchorFiltered(neo4jEntityIDAnchor("e", "$entity_id"), access, direction, relationshipType), access.GraphParams(baseParams))
 	}
 	if strings.TrimSpace(name) == "" {
 		return nil, nil
 	}
 	if strings.TrimSpace(repoID) != "" {
-		// Anchor on the repository instead of filtering a global name scan
-		// with a backward multi-hop EXISTS: NornicDB v1.3.3 silently ignores
-		// that EXISTS and returns a same-named entity from any repository
-		// (issue #6786 defect 2). The anchored MATCH mirrors
-		// entity.BuildResolveEntityGraphQuery's repository-anchored shape.
-		return h.Neo4j.RunSingle(ctx, relationshipGraphRowCypherAnchored(
-			"MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)",
-			"e.name = $name",
+		baseParams["name"] = name
+		baseParams["repo_id"] = repoID
+		return h.Neo4j.RunSingle(ctx, relationshipGraphRowCypherFromAnchorFiltered(
+			"MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e) WHERE e.name = $name",
 			access,
-		), access.GraphParams(map[string]any{
-			"name":    name,
-			"repo_id": repoID,
-		}))
+			direction,
+			relationshipType,
+		), access.GraphParams(baseParams))
 	}
 
-	rows, err := h.Neo4j.Run(ctx, relationshipGraphRowCypher("e.name = $name", access), access.GraphParams(map[string]any{
-		"name": name,
-	}))
+	baseParams["name"] = name
+	rows, err := h.Neo4j.Run(ctx, relationshipGraphRowCypherFromAnchorFiltered("MATCH (e) WHERE e.name = $name", access, direction, relationshipType), access.GraphParams(baseParams))
 	if err != nil {
 		return nil, err
 	}
@@ -366,15 +375,17 @@ func (h *CodeHandler) transitiveRelationshipsGraphRow(
 		return buildTransitiveRelationshipGraphResponse(metadataRow, rows, req.Direction), nil
 	}
 
-	metadataRow, err := h.relationshipsGraphRow(ctx, req.EntityID, req.Name, req.RepoID, "", "")
+	metadataRow, err := h.relationshipsGraphRowPaged(ctx, req.EntityID, req.Name, req.RepoID, "", "", 1, 0)
 	if err != nil || metadataRow == nil {
 		return metadataRow, err
 	}
 
-	cypher, params := buildTransitiveRelationshipRowsCypher(
+	cypher, params := buildTransitiveRelationshipRowsCypherPaged(
 		StringVal(metadataRow, "id"),
 		req.Direction,
 		req.MaxDepth,
+		req.NormalizedLimit(),
+		req.Offset,
 		h.graphBackend(),
 		codeGrantAccessFilter(ctx),
 	)

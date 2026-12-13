@@ -124,3 +124,54 @@ func TestSearchInfraResourcesRejectsUnboundedRequestWithoutQueryOrFilters(t *tes
 		t.Fatalf("detail = %#v, want %#v", got, want)
 	}
 }
+
+func TestSearchInfraResourcesOffsetPaginationAndBounds(t *testing.T) {
+	t.Parallel()
+
+	reader := &recordingInfraGraphReader{
+		runRows: []map[string]any{
+			{"id": "cloud:1", "name": "alpha", "labels": []any{"CloudResource"}, "kind": "aws_instance", "provider": "aws"},
+			{"id": "cloud:2", "name": "beta", "labels": []any{"CloudResource"}, "kind": "aws_instance", "provider": "aws"},
+			{"id": "cloud:3", "name": "gamma", "labels": []any{"CloudResource"}, "kind": "aws_instance", "provider": "aws"},
+		},
+	}
+	handler := &InfraHandler{Neo4j: reader}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/infra/resources/search",
+		bytes.NewBufferString(`{"category":"cloud","limit":2,"offset":5}`))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(reader.lastCypher, "SKIP $offset") {
+		t.Fatalf("cypher missing SKIP $offset:\n%s", reader.lastCypher)
+	}
+	if reader.lastParams["offset"] != 5 || reader.lastParams["limit"] != 3 {
+		t.Fatalf("params offset/limit = %v/%v, want 5/3", reader.lastParams["offset"], reader.lastParams["limit"])
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	for k, want := range map[string]any{
+		"count": float64(2), "limit": float64(2), "offset": float64(5),
+		"truncated": true, "next_offset": float64(7),
+	} {
+		if got := resp[k]; got != want {
+			t.Fatalf("resp[%q] = %#v, want %#v", k, got, want)
+		}
+	}
+	if page, _ := resp["pagination"].(map[string]any); page["mode"] != "offset" || page["has_more"] != true {
+		t.Fatalf("pagination = %#v", page)
+	}
+	for _, bad := range []string{`{"category":"cloud","offset":-1}`, `{"category":"cloud","offset":10001}`} {
+		badW := httptest.NewRecorder()
+		mux.ServeHTTP(badW, httptest.NewRequest(http.MethodPost, "/api/v0/infra/resources/search", bytes.NewBufferString(bad)))
+		if badW.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400", bad, badW.Code)
+		}
+	}
+}

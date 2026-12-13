@@ -129,7 +129,8 @@ func TestBuildCallChainCypherCrossRepoUsesEndpointRepositorySelectors(t *testing
 		"start.repo_id = $start_repo_id",
 		"end.repo_id = $end_repo_id",
 		"(()-[:CALLS]->(node) WHERE coalesce(node.repo_id, '') IN $traversal_repo_ids){1,4}",
-		"LIMIT 5",
+		"SKIP $offset",
+		"LIMIT $limit",
 	} {
 		if !strings.Contains(cypher, fragment) {
 			t.Fatalf("cross-repo call-chain cypher missing %q:\n%s", fragment, cypher)
@@ -334,4 +335,83 @@ func TestHandleCallChainRejectsCrossRepoEndpointSelectorOutsideGrant(t *testing.
 	if !strings.Contains(w.Body.String(), "repo-team-b") {
 		t.Fatalf("body = %q, want denied repository selector", w.Body.String())
 	}
+}
+
+func TestHandleCallChainPaginationAndBounds(t *testing.T) {
+	t.Parallel()
+
+	var capturedCypher string
+	var capturedParams map[string]any
+	handler := &codequery.CodeHandler{
+		GraphBackend: querycontract.GraphBackendNeo4j,
+		Neo4j: &fakeCallChainPaginationGraph{
+			run: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+				capturedCypher = cypher
+				capturedParams = params
+				return []map[string]any{
+					{"depth": int64(1), "chain": []any{map[string]any{"id": "a", "name": "a"}}},
+					{"depth": int64(2), "chain": []any{map[string]any{"id": "a", "name": "a"}, map[string]any{"id": "b", "name": "b"}}},
+					{"depth": int64(3), "chain": []any{map[string]any{"id": "a", "name": "a"}, map[string]any{"id": "c", "name": "c"}}},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/code/call-chain",
+		bytes.NewBufferString(`{"start_entity_id":"entity:a","end_entity_id":"entity:b","limit":2,"offset":10}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{"SKIP $offset", "LIMIT $limit"} {
+		if !strings.Contains(capturedCypher, want) {
+			t.Fatalf("cypher missing %q:\n%s", want, capturedCypher)
+		}
+	}
+	if capturedParams["offset"] != 10 || capturedParams["limit"] != 3 {
+		t.Fatalf("params offset/limit = %v/%v, want 10/3", capturedParams["offset"], capturedParams["limit"])
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	for k, want := range map[string]any{
+		"count": float64(2), "limit": float64(2), "offset": float64(10),
+		"truncated": true, "next_offset": float64(12),
+	} {
+		if got := resp[k]; got != want {
+			t.Fatalf("resp[%q] = %#v, want %#v", k, got, want)
+		}
+	}
+	if page, _ := resp["pagination"].(map[string]any); page["mode"] != "offset" || page["has_more"] != true {
+		t.Fatalf("pagination = %#v", page)
+	}
+	for _, bad := range []string{
+		`{"start_entity_id":"entity:a","end_entity_id":"entity:b","offset":-1}`,
+		`{"start_entity_id":"entity:a","end_entity_id":"entity:b","offset":1001}`,
+	} {
+		badRec := httptest.NewRecorder()
+		mux.ServeHTTP(badRec, httptest.NewRequest(http.MethodPost, "/api/v0/code/call-chain", bytes.NewBufferString(bad)))
+		if badRec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400", bad, badRec.Code)
+		}
+	}
+}
+
+type fakeCallChainPaginationGraph struct {
+	run func(context.Context, string, map[string]any) ([]map[string]any, error)
+}
+
+func (g *fakeCallChainPaginationGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	return g.run(ctx, cypher, params)
+}
+
+func (g *fakeCallChainPaginationGraph) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := g.run(ctx, cypher, params)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
 }

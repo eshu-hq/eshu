@@ -74,6 +74,8 @@ func (h *InfraHandler) getRelationships(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		EntityID         string `json:"entity_id"`
 		RelationshipType string `json:"relationship_type"`
+		Limit            int    `json:"limit"`
+		Offset           int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
@@ -82,6 +84,11 @@ func (h *InfraHandler) getRelationships(w http.ResponseWriter, r *http.Request) 
 
 	if req.EntityID == "" {
 		WriteError(w, http.StatusBadRequest, "entity_id is required")
+		return
+	}
+	limit, offset, pageErr := normalizeInfraRelationshipsPage(req.Limit, req.Offset)
+	if pageErr != nil {
+		WriteError(w, http.StatusBadRequest, pageErr.Error())
 		return
 	}
 
@@ -139,35 +146,13 @@ func (h *InfraHandler) getRelationships(w http.ResponseWriter, r *http.Request) 
 		sourceClause = " WHERE NOT ('CloudResource' IN labels(source) AND (coalesce(source.resource_type, '') = 'aws_appsync_api_key' OR coalesce(source.data_type, '') = 'aws_appsync_api_key')) AND " + infraResourceScopeListPredicate("source")
 	}
 	buildCypher := func(anchor string) string {
-		return `
-		MATCH ` + anchor + ` WHERE n.id = $entity_id` + anchorClause + `
-		OPTIONAL MATCH (n)-[r` + typeFilter + `]->(target)` + targetClause + `
-		OPTIONAL MATCH (source)-[r2` + typeFilter + `]->(n)` + sourceClause + `
-		RETURN n.id as id, n.name as name, labels(n) as labels,
-		       n.resource_type as anchor_resource_type, n.data_type as anchor_data_type,
-		       collect(DISTINCT {
-		           direction: 'outgoing',
-		           type: type(r),
-		           target_name: target.name,
-		           target_id: target.id,
-		           target_labels: labels(target),
-		           target_resource_type: target.resource_type,
-		           target_data_type: target.data_type
-		       }) as outgoing,
-		       collect(DISTINCT {
-		           direction: 'incoming',
-		           type: type(r2),
-		           source_name: source.name,
-		           source_id: source.id,
-		           source_labels: labels(source),
-		           source_resource_type: source.resource_type,
-		           source_data_type: source.data_type
-		       }) as incoming
-	`
+		return infraRelationshipCypher(anchor, anchorClause, typeFilter, targetClause, sourceClause)
 	}
 
 	params := map[string]any{
-		"entity_id": req.EntityID,
+		"entity_id":  req.EntityID,
+		"offset":     offset,
+		"edge_limit": limit + 1,
 	}
 	if neo4jScoped {
 		bindInfraNeo4jScopeParams(params, access)
@@ -229,13 +214,26 @@ func (h *InfraHandler) getRelationships(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, http.StatusNotFound, "entity not found")
 		return
 	}
+	outgoing, incoming, outgoingTruncated, incomingTruncated, truncated, nextOffset, pageMeta := paginateInfraRelationships(
+		outgoing,
+		incoming,
+		limit,
+		offset,
+	)
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"id":       StringVal(row, "id"),
-		"name":     StringVal(row, "name"),
-		"labels":   StringSliceVal(row, "labels"),
-		"outgoing": outgoing,
-		"incoming": incoming,
+		"id":                 StringVal(row, "id"),
+		"name":               StringVal(row, "name"),
+		"labels":             StringSliceVal(row, "labels"),
+		"outgoing":           outgoing,
+		"incoming":           incoming,
+		"limit":              limit,
+		"offset":             offset,
+		"truncated":          truncated,
+		"outgoing_truncated": outgoingTruncated,
+		"incoming_truncated": incomingTruncated,
+		"next_offset":        nextOffset,
+		"pagination":         pageMeta,
 	}, BuildTruthEnvelope(h.profile(), "platform_impact.deployment_chain", TruthBasisHybrid, "resolved from infrastructure relationship graph"))
 }
 

@@ -399,3 +399,78 @@ func TestResolveInfraRelationshipTypes(t *testing.T) {
 		})
 	}
 }
+
+// TestInfraRelationshipsPaginationAndBounds verifies bounded Cypher reads,
+// deterministic ordering, truncation flags, next_offset, canonical pagination
+// metadata, and offset validation for POST /api/v0/infra/relationships (#12742).
+func TestInfraRelationshipsPaginationAndBounds(t *testing.T) {
+	t.Parallel()
+
+	var capturedCypher string
+	var capturedParams map[string]any
+	handler := &InfraHandler{
+		Profile: ProfileLocalAuthoritative,
+		Neo4j: fakeRepoGraphReader{
+			runSingle: func(_ context.Context, cypher string, params map[string]any) (map[string]any, error) {
+				capturedCypher = cypher
+				capturedParams = params
+				return map[string]any{
+					"id":     "workload:eshu",
+					"name":   "eshu",
+					"labels": []any{"Workload"},
+					"outgoing": []any{
+						map[string]any{"direction": "outgoing", "type": "USES_MODULE", "target_id": "mod:c", "target_name": "c", "target_labels": []any{"TerraformModule"}},
+						map[string]any{"direction": "outgoing", "type": "DEPLOYS_FROM", "target_id": "repo:b", "target_name": "b", "target_labels": []any{"Repository"}},
+						map[string]any{"direction": "outgoing", "type": "DEPLOYS_FROM", "target_id": "repo:a", "target_name": "a", "target_labels": []any{"Repository"}},
+					},
+					"incoming": []any{
+						map[string]any{"direction": "incoming", "type": "DEPENDS_ON", "source_id": "svc:1", "source_name": "one", "source_labels": []any{"Workload"}},
+					},
+				}, nil
+			},
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/infra/relationships", strings.NewReader(`{"entity_id":"workload:eshu","limit":2,"offset":4}`))
+	rec := httptest.NewRecorder()
+	handler.getRelationships(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{"SKIP $offset", "LIMIT $edge_limit", "ORDER BY"} {
+		if !strings.Contains(capturedCypher, want) {
+			t.Fatalf("cypher missing %q:\n%s", want, capturedCypher)
+		}
+	}
+	if capturedParams["offset"] != 4 || capturedParams["edge_limit"] != 3 {
+		t.Fatalf("params offset/edge_limit = %v/%v, want 4/3", capturedParams["offset"], capturedParams["edge_limit"])
+	}
+	payload := decodeInfraData(t, rec.Body.Bytes())
+	outgoing, _ := payload["outgoing"].([]any)
+	if len(outgoing) != 2 {
+		t.Fatalf("len(outgoing) = %d, want 2", len(outgoing))
+	}
+	firstEdge, _ := outgoing[0].(map[string]any)
+	if got := StringVal(firstEdge, "target_id"); got != "repo:a" {
+		t.Fatalf("outgoing[0].target_id = %q, want deterministic repo:a", got)
+	}
+	for key, want := range map[string]any{
+		"limit": float64(2), "offset": float64(4), "truncated": true,
+		"outgoing_truncated": true, "incoming_truncated": false, "next_offset": float64(6),
+	} {
+		if got := payload[key]; got != want {
+			t.Fatalf("payload[%q] = %#v, want %#v", key, got, want)
+		}
+	}
+	page, _ := payload["pagination"].(map[string]any)
+	if page["mode"] != "offset" || page["has_more"] != true || page["returned"] != float64(2) {
+		t.Fatalf("pagination = %#v, want offset/has_more=true/returned=2", page)
+	}
+	for _, bad := range []string{`{"entity_id":"workload:eshu","offset":-1}`, `{"entity_id":"workload:eshu","offset":10001}`} {
+		badRec := httptest.NewRecorder()
+		handler.getRelationships(badRec, httptest.NewRequest(http.MethodPost, "/api/v0/infra/relationships", strings.NewReader(bad)))
+		if badRec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400", bad, badRec.Code)
+		}
+	}
+}

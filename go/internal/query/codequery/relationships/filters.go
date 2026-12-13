@@ -5,8 +5,11 @@ package relationships
 
 import (
 	"errors"
+	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -44,6 +47,101 @@ func FilterResponse(
 	filtered["outgoing_truncated"] = direction != "incoming" && querycontract.BoolVal(response, "outgoing_truncated")
 	filtered["incoming_truncated"] = direction != "outgoing" && querycontract.BoolVal(response, "incoming_truncated")
 	return filtered
+}
+
+// PaginateResponse deterministically sorts and bounds outgoing and incoming
+// relationship slices and attaches canonical pagination metadata (#12742).
+// When applyOffset is true (content fallback and NornicDB paths where the
+// backend did not execute SKIP $offset), offset slicing runs in Go before
+// truncation detection.
+func PaginateResponse(
+	response map[string]any,
+	direction string,
+	limit int,
+	offset int,
+	applyOffset bool,
+) map[string]any {
+	if limit <= 0 {
+		limit = codemodel.RelationshipsDefaultLimit
+	}
+	if limit > codemodel.RelationshipsMaxLimit {
+		limit = codemodel.RelationshipsMaxLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	outgoing := MapRelationships(response["outgoing"])
+	incoming := MapRelationships(response["incoming"])
+	if outgoing == nil {
+		outgoing = []map[string]any{}
+	}
+	if incoming == nil {
+		incoming = []map[string]any{}
+	}
+	sortRelationshipRows(outgoing, "target")
+	sortRelationshipRows(incoming, "source")
+
+	if applyOffset {
+		outgoing = sliceRelationshipOffset(outgoing, offset)
+		incoming = sliceRelationshipOffset(incoming, offset)
+	}
+	outTrunc := direction != "incoming" && (len(outgoing) > limit || querycontract.BoolVal(response, "outgoing_truncated"))
+	if len(outgoing) > limit {
+		outgoing = outgoing[:limit]
+	}
+	inTrunc := direction != "outgoing" && (len(incoming) > limit || querycontract.BoolVal(response, "incoming_truncated"))
+	if len(incoming) > limit {
+		incoming = incoming[:limit]
+	}
+	truncated := outTrunc || inTrunc
+	returned := len(outgoing)
+	if len(incoming) > returned {
+		returned = len(incoming)
+	}
+	page := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && returned > 0 && offset+returned <= codemodel.RelationshipsMaxOffset {
+		nextOffset = offset + returned
+	} else if offset+returned > codemodel.RelationshipsMaxOffset {
+		page.NextArgs = nil
+	}
+	response["outgoing"] = outgoing
+	response["incoming"] = incoming
+	response["limit"] = limit
+	response["offset"] = offset
+	response["truncated"] = truncated
+	response["outgoing_truncated"] = outTrunc
+	response["incoming_truncated"] = inTrunc
+	response["next_offset"] = nextOffset
+	response["pagination"] = page
+	return response
+}
+
+func sliceRelationshipOffset(rows []map[string]any, offset int) []map[string]any {
+	if offset <= 0 {
+		return rows
+	}
+	if offset >= len(rows) {
+		return []map[string]any{}
+	}
+	return rows[offset:]
+}
+
+func sortRelationshipRows(rows []map[string]any, prefix string) {
+	idKey := prefix + "_id"
+	nameKey := prefix + "_name"
+	sort.SliceStable(rows, func(i, j int) bool {
+		if di, dj := querycontract.IntVal(rows[i], "depth"), querycontract.IntVal(rows[j], "depth"); di != dj {
+			return di < dj
+		}
+		if ti, tj := querycontract.StringVal(rows[i], "type"), querycontract.StringVal(rows[j], "type"); ti != tj {
+			return ti < tj
+		}
+		if idi, idj := querycontract.StringVal(rows[i], idKey), querycontract.StringVal(rows[j], idKey); idi != idj {
+			return idi < idj
+		}
+		return querycontract.StringVal(rows[i], nameKey) < querycontract.StringVal(rows[j], nameKey)
+	})
 }
 
 // FilterRelationships drops relationships whose type does not match,

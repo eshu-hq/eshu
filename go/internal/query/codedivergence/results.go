@@ -42,13 +42,19 @@ func ResultMap(finding Finding) map[string]any {
 			"value":    reason.Value,
 		})
 	}
+	totalMembers := finding.TotalMembers
+	if totalMembers < len(finding.Members) {
+		totalMembers = len(finding.Members)
+	}
 	result := map[string]any{
-		"finding_id":  finding.ID,
-		"kind":        string(finding.Kind),
-		"fingerprint": finding.Fingerprint,
-		"score":       finding.Score,
-		"members":     members,
-		"reasons":     reasons,
+		"finding_id":        finding.ID,
+		"kind":              string(finding.Kind),
+		"fingerprint":       finding.Fingerprint,
+		"score":             finding.Score,
+		"members":           members,
+		"total_members":     totalMembers,
+		"members_truncated": finding.MembersTruncated,
+		"reasons":           reasons,
 	}
 	if finding.Confidence > 0 {
 		result["confidence"] = finding.Confidence

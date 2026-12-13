@@ -369,11 +369,16 @@ func (h *CodeHandler) nornicDBCallChainRows(ctx context.Context, req callChainRe
 		chain:  []map[string]any{chain.NornicDBCallChainNode(start)},
 	}}
 	seen := map[string]struct{}{StringVal(start, "id"): {}}
-	rows := make([]map[string]any, 0, 1)
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	targetCount := offset + req.NormalizedLimit() + 1
+	rows := make([]map[string]any, 0, min(targetCount, req.NormalizedLimit()+1))
 
 	// Keep NornicDB traversal breadth-first so the first returned rows are the
 	// shortest paths, and stop once the response cap is satisfied.
-	for depth := 1; depth <= req.MaxDepth && len(frontier) > 0 && len(rows) < 5; depth++ {
+	for depth := 1; depth <= req.MaxDepth && len(frontier) > 0 && len(rows) < targetCount; depth++ {
 		next := make([]nornicDBCallChainPath, 0)
 		for _, path := range frontier {
 			targets, err := h.nornicDBCallChainOneHopRows(ctx, path.nodeID, path.label, callChainAllowedTraversalRepoIDs(&req))
@@ -391,7 +396,7 @@ func (h *CodeHandler) nornicDBCallChainRows(ctx context.Context, req callChainRe
 						"chain": chain,
 						"depth": depth,
 					})
-					if len(rows) >= 5 {
+					if len(rows) >= targetCount {
 						break
 					}
 					continue
@@ -409,7 +414,10 @@ func (h *CodeHandler) nornicDBCallChainRows(ctx context.Context, req callChainRe
 		}
 		frontier = next
 	}
-	return rows, nil
+	if offset >= len(rows) {
+		return nil, nil
+	}
+	return rows[offset:], nil
 }
 
 func (h *CodeHandler) nornicDBCallChainOneHopRows(

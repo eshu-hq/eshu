@@ -9,8 +9,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
+
+const infraSearchMaxOffset = 10000
 
 const argoCDCategoryProjection = `
 	RETURN coalesce(n.id, '') as id, coalesce(n.name, '') as name, labels(n) as labels,
@@ -107,4 +110,56 @@ func infraSearchRowSortKey(row map[string]any) string {
 		StringVal(row, "config_path"),
 		strings.Join(StringSliceVal(row, "labels"), "\x00"),
 	}, "\x00")
+}
+
+func (h *InfraHandler) searchArgoCDCategoryRowsWithOffset(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	limit int,
+	offset int,
+) ([]map[string]any, error) {
+	if offset <= 0 {
+		return h.searchArgoCDCategoryRows(ctx, access, limit)
+	}
+	rows, err := h.searchArgoCDCategoryRows(ctx, access, offset+limit)
+	if err != nil || offset >= len(rows) {
+		return nil, err
+	}
+	return rows[offset:], nil
+}
+
+func infraSearchOffsetClause(offset int) string {
+	if offset <= 0 {
+		return ""
+	}
+	return "\n\t\tSKIP $offset"
+}
+
+func validateInfraSearchOffset(offset int) error {
+	if offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if offset > infraSearchMaxOffset {
+		return fmt.Errorf("offset must be <= %d", infraSearchMaxOffset)
+	}
+	return nil
+}
+
+func buildInfraSearchResponse(results []map[string]any, limit, offset int, truncated bool) map[string]any {
+	page := pagination.OffsetLowerBound(len(results), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(results) > 0 && offset+len(results) <= infraSearchMaxOffset {
+		nextOffset = offset + len(results)
+	} else if offset+len(results) > infraSearchMaxOffset {
+		page.NextArgs = nil
+	}
+	return map[string]any{
+		"results":     results,
+		"count":       len(results),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffset,
+		"pagination":  page,
+	}
 }

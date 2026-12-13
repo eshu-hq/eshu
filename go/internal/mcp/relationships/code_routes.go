@@ -95,15 +95,16 @@ func resolveAnalyzeCodeRelationshipsRequest(args routecontract.Arguments) (route
 // find_functions_by_argument, find_functions_by_decorator). It forwards the
 // caller's repo_id so the route's grant selector can reject an ungranted
 // repository, sends target as the name to resolve (the way the
-// relationship-story query types treat it), and forwards an explicit
-// entity_id, which the route prefers over the name. The route has no limit
-// field, so limit is not forwarded; the route bounds its own row ceiling.
+// relationship-story query types treat it), forwards an explicit entity_id,
+// and forwards bounded limit/offset defaults (50/0) (#12742).
 func analyzeCodeRelationshipsRouteRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/code/relationships", Body: map[string]any{
 		"name":       args.String("target"),
 		"entity_id":  args.String("entity_id"),
 		"repo_id":    args.String("repo_id"),
 		"query_type": args.String("query_type"),
+		"limit":      args.IntOr("limit", 50),
+		"offset":     args.IntOr("offset", 0),
 	}}
 }
 
@@ -133,6 +134,8 @@ func analyzeCodeRelationshipsCallChainRequest(args routecontract.Arguments) (rou
 		"start_entity_id": startEntityID,
 		"end_entity_id":   endEntityID,
 		"max_depth":       parseCodeRelationshipMaxDepth(args, 5),
+		"limit":           args.IntOr("limit", 5),
+		"offset":          args.IntOr("offset", 0),
 	}}, nil
 }
 

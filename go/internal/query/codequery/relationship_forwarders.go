@@ -6,6 +6,7 @@ package codequery
 import (
 	"context"
 
+	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/relationships"
 )
 
@@ -48,6 +49,16 @@ func filterRelationshipResponse(
 	return relationships.FilterResponse(response, direction, relationshipType)
 }
 
+func paginateRelationshipResponse(
+	response map[string]any,
+	direction string,
+	limit int,
+	offset int,
+	applyOffset bool,
+) map[string]any {
+	return relationships.PaginateResponse(response, direction, limit, offset, applyOffset)
+}
+
 // mapRelationships coerces a response leg to relationship rows. Tests
 // name this spelling.
 func mapRelationships(value any) []map[string]any {
@@ -87,4 +98,15 @@ func (h *CodeHandler) nornicDBRelationshipMetadataRow(
 		return nil, err
 	}
 	return relationships.MetadataRow(ctx, h.Neo4j, entityID, name, repoID, codeGrantAccessFilter(ctx), label)
+}
+
+func (h *CodeHandler) relationshipsGraphRow(
+	ctx context.Context,
+	entityID string,
+	name string,
+	repoID string,
+	direction string,
+	relationshipType string,
+) (map[string]any, error) {
+	return h.relationshipsGraphRowPaged(ctx, entityID, name, repoID, direction, relationshipType, codemodel.RelationshipsDefaultLimit, 0)
 }

@@ -36,9 +36,10 @@ func TestRelationshipGraphRowCypherBindsAnchorAndNeighbours(t *testing.T) {
 		"name_repo": RelationshipGraphRowCypherAnchored("MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)", "e.name = $name", scoped),
 	} {
 		norm := querycontract.NormalizeCypherWhitespace(cypher)
-		// The entity-id anchor is a CALL () { ... RETURN e } subquery; the
-		// read's own RETURN is the one that projects the row.
-		ret, limit := strings.Index(norm, " RETURN coalesce(e.id, e.uid) as id"), strings.Index(norm, " LIMIT ")
+		// The entity-id anchor is a CALL () { ... RETURN e } subquery and each
+		// direction runs inside its own CALL (e, f, repo) subquery with SKIP/LIMIT;
+		// the read's own RETURN projects the row ahead of the outer LIMIT 2.
+		ret, limit := strings.Index(norm, " RETURN coalesce(e.id, e.uid) as id"), strings.LastIndex(norm, " LIMIT ")
 		for _, clause := range []string{
 			"WITH e WHERE " + relGrantCond("e") + " OPTIONAL MATCH (e)<-[:CONTAINS]-(f:File)",
 			"OPTIONAL MATCH (e)-[outgoingRel]->(target) WHERE " + relGrantCond("target") + " OPTIONAL MATCH",

@@ -28,6 +28,12 @@ const WrapperFamilyMinMembers = 5
 // judges them differently from small utilities.
 const LargeBodyTokens = 200
 
+// MaxMembersPerFinding caps the members (and per-member reasons) serialized on
+// a single divergence finding so large duplicate clusters cannot blow response
+// budgets (#12742). Score, package span, and total_members still reflect the
+// full post-suppression cluster.
+const MaxMembersPerFinding = 50
+
 // Kind is a finding kind: exact token-stream equality, alpha-renamed
 // equality, reducer-verified Jaccard drift, graph-qualified wrapper bypass,
 // or graph-selected convention outlier. Drifted findings assemble in
@@ -95,16 +101,55 @@ type Reason struct {
 // omitted for the content-index kinds, which have no edge evidence. Outlier
 // carries the cohort evidence for the convention_outlier kind only.
 type Finding struct {
-	ID           string         `json:"finding_id"`
-	RepoID       string         `json:"repo_id"`
-	Kind         Kind           `json:"kind"`
-	Fingerprint  string         `json:"fingerprint"`
-	Members      []Member       `json:"members"`
-	Reasons      []Reason       `json:"reasons"`
-	Score        int            `json:"score"`
-	Confidence   float64        `json:"confidence,omitempty"`
-	Suppressions map[string]int `json:"suppressions"`
-	Outlier      *OutlierDetail `json:"outlier,omitempty"`
+	ID               string         `json:"finding_id"`
+	RepoID           string         `json:"repo_id"`
+	Kind             Kind           `json:"kind"`
+	Fingerprint      string         `json:"fingerprint"`
+	Members          []Member       `json:"members"`
+	TotalMembers     int            `json:"total_members"`
+	MembersTruncated bool           `json:"members_truncated"`
+	Reasons          []Reason       `json:"reasons"`
+	Score            int            `json:"score"`
+	Confidence       float64        `json:"confidence,omitempty"`
+	Suppressions     map[string]int `json:"suppressions"`
+	Outlier          *OutlierDetail `json:"outlier,omitempty"`
+}
+
+func capFindingMembers(members []Member) (kept []Member, total int, truncated bool) {
+	total = len(members)
+	if total <= MaxMembersPerFinding {
+		return members, total, false
+	}
+	return members[:MaxMembersPerFinding], total, true
+}
+
+func appendBoundedCopyReasons(
+	reasons []Reason,
+	code string,
+	memberCount int,
+	tokenCount int,
+	perCopySentence func(copyNumber int) string,
+	omittedSentence func(omitted int) string,
+) []Reason {
+	shown := memberCount
+	if shown > MaxMembersPerFinding {
+		shown = MaxMembersPerFinding
+	}
+	for i := 1; i < shown; i++ {
+		reasons = append(reasons, Reason{
+			Code:     code,
+			Sentence: perCopySentence(i + 1),
+			Value:    tokenCount,
+		})
+	}
+	if omitted := memberCount - shown; omitted > 0 {
+		reasons = append(reasons, Reason{
+			Code:     code,
+			Sentence: omittedSentence(omitted),
+			Value:    omitted * tokenCount,
+		})
+	}
+	return reasons
 }
 
 // findingID derives a stable id from (repo_id, kind, fingerprint) so a
@@ -191,21 +236,25 @@ func AssembleFinding(repoID string, kind Kind, fingerprint string, members []Mem
 	}
 	score := len(survivors) * tokenCount
 	reasons := buildReasons(kind, len(survivors), tokenCount, survivors)
+	keptMembers, totalMembers, membersTruncated := capFindingMembers(survivors)
 	return Finding{
-		ID:           findingID(repoID, kind, fingerprint),
-		RepoID:       repoID,
-		Kind:         kind,
-		Fingerprint:  fingerprint,
-		Members:      survivors,
-		Reasons:      reasons,
-		Score:        score,
-		Suppressions: suppressions,
+		ID:               findingID(repoID, kind, fingerprint),
+		RepoID:           repoID,
+		Kind:             kind,
+		Fingerprint:      fingerprint,
+		Members:          keptMembers,
+		TotalMembers:     totalMembers,
+		MembersTruncated: membersTruncated,
+		Reasons:          reasons,
+		Score:            score,
+		Suppressions:     suppressions,
 	}, true
 }
 
 // buildReasons decomposes members × tokens without remainder: one stream
-// reason plus one additional-copy reason per extra member, then zero-weight
-// signal reasons for package span and large bodies.
+// reason plus bounded additional-copy reasons (with a rolled-up remainder when
+// memberCount exceeds MaxMembersPerFinding), then zero-weight signal reasons
+// for package span and large bodies.
 func buildReasons(kind Kind, memberCount, tokenCount int, members []Member) []Reason {
 	streamCode := ReasonIdenticalStream
 	streamSentence := fmt.Sprintf("identical token stream across %d members (%d tokens each)", memberCount, tokenCount)
@@ -214,13 +263,18 @@ func buildReasons(kind Kind, memberCount, tokenCount int, members []Member) []Re
 		streamSentence = fmt.Sprintf("identical token stream up to identifier renaming across %d members (%d tokens each)", memberCount, tokenCount)
 	}
 	reasons := []Reason{{Code: streamCode, Sentence: streamSentence, Value: tokenCount}}
-	for i := 1; i < memberCount; i++ {
-		reasons = append(reasons, Reason{
-			Code:     ReasonAdditionalCopy,
-			Sentence: fmt.Sprintf("additional identical copy %d of %d (%d tokens)", i+1, memberCount, tokenCount),
-			Value:    tokenCount,
-		})
-	}
+	reasons = appendBoundedCopyReasons(
+		reasons,
+		ReasonAdditionalCopy,
+		memberCount,
+		tokenCount,
+		func(copyNumber int) string {
+			return fmt.Sprintf("additional identical copy %d of %d (%d tokens)", copyNumber, memberCount, tokenCount)
+		},
+		func(omitted int) string {
+			return fmt.Sprintf("%d additional identical copies omitted above the %d-member cap (%d tokens each)", omitted, MaxMembersPerFinding, tokenCount)
+		},
+	)
 	packages := map[string]struct{}{}
 	for _, member := range members {
 		packages[PackageOf(member.RelativePath)] = struct{}{}

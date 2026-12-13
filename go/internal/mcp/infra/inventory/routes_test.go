@@ -130,6 +130,8 @@ func TestRouteCarriesEveryAnalyzeInfraRelationshipsBodyKey(t *testing.T) {
 	request, handled := Route("analyze_infra_relationships", routecontract.Arguments{
 		"query_type": "what_runs_lambda_image",
 		"target":     "arn:aws:lambda:us-east-1:000000000000:function:image-consumer",
+		"limit":      float64(25),
+		"offset":     int64(10),
 	})
 	if !handled {
 		t.Fatal("Route(analyze_infra_relationships) handled = false, want true")
@@ -141,6 +143,8 @@ func TestRouteCarriesEveryAnalyzeInfraRelationshipsBodyKey(t *testing.T) {
 	want := map[string]any{
 		"entity_id":         "arn:aws:lambda:us-east-1:000000000000:function:image-consumer",
 		"relationship_type": "what_runs_lambda_image",
+		"limit":             25,
+		"offset":            10,
 	}
 	if !reflect.DeepEqual(body, want) {
 		t.Errorf("Route(analyze_infra_relationships) body = %#v, want %#v", body, want)

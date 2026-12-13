@@ -390,17 +390,20 @@ func AssembleOutlierFinding(
 	if len(mediated) == 0 {
 		detail.Mediated = nil
 	}
+	keptMembers, totalMembers, membersTruncated := capFindingMembers(ordered)
 	return Finding{
-		ID:           partial.ID,
-		RepoID:       repoID,
-		Kind:         KindConventionOutlier,
-		Fingerprint:  partial.Fingerprint,
-		Members:      ordered,
-		Reasons:      buildOutlierReasons(cohort, detail, len(ordered), tokenCount),
-		Score:        len(ordered) * tokenCount,
-		Confidence:   confidence,
-		Suppressions: partial.Suppressions,
-		Outlier:      detail,
+		ID:               partial.ID,
+		RepoID:           repoID,
+		Kind:             KindConventionOutlier,
+		Fingerprint:      partial.Fingerprint,
+		Members:          keptMembers,
+		TotalMembers:     totalMembers,
+		MembersTruncated: membersTruncated,
+		Reasons:          buildOutlierReasons(cohort, detail, len(ordered), tokenCount),
+		Score:            len(ordered) * tokenCount,
+		Confidence:       confidence,
+		Suppressions:     partial.Suppressions,
+		Outlier:          detail,
 	}, true
 }
 
@@ -419,13 +422,18 @@ func buildOutlierReasons(cohort OutlierCohort, detail *OutlierDetail, memberCoun
 		),
 		Value: tokenCount,
 	}}
-	for i := 1; i < memberCount; i++ {
-		reasons = append(reasons, Reason{
-			Code:     ReasonOutlierMissing,
-			Sentence: fmt.Sprintf("cohort member %d of %d does not call %s (%d tokens)", i+1, memberCount, detail.CalleeID, tokenCount),
-			Value:    tokenCount,
-		})
-	}
+	reasons = appendBoundedCopyReasons(
+		reasons,
+		ReasonOutlierMissing,
+		memberCount,
+		tokenCount,
+		func(copyNumber int) string {
+			return fmt.Sprintf("cohort member %d of %d does not call %s (%d tokens)", copyNumber, memberCount, detail.CalleeID, tokenCount)
+		},
+		func(omitted int) string {
+			return fmt.Sprintf("%d additional cohort members omitted above the %d-member cap (%d tokens each)", omitted, MaxMembersPerFinding, tokenCount)
+		},
+	)
 	reasons = append(reasons, Reason{
 		Code:     ReasonOutlierCohort,
 		Sentence: fmt.Sprintf("cohort %s %q holds %d analyzed members (judgment signal, no score weight)", string(cohort.Source), cohort.Label, memberCount),

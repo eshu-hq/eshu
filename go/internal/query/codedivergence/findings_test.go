@@ -3,7 +3,10 @@
 
 package codedivergence
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // fixtureMembers returns the positive fixture: the same 210-token body in
 // two files, plus a third copy in another package.
@@ -133,5 +136,50 @@ func TestAssembleFindingDropsSingletonsAfterSuppression(t *testing.T) {
 	_, ok := AssembleFinding("repo-x", KindExact, "fp-abc", members, false)
 	if ok {
 		t.Fatal("group reduced below two surviving members must not assemble")
+	}
+}
+
+func TestAssembleFindingCapsMembersAndPreservesScoreInvariant(t *testing.T) {
+	t.Parallel()
+
+	members := make([]Member, 0, 75)
+	for i := 0; i < 75; i++ {
+		members = append(members, Member{
+			EntityID:     fmt.Sprintf("e-%03d", i),
+			EntityName:   fmt.Sprintf("cloneFn%03d", i),
+			EntityType:   "Function",
+			RelativePath: fmt.Sprintf("pkg%02d/file.go", i),
+			Language:     "go",
+			StartLine:    10,
+			EndLine:      40,
+			TokenCount:   100,
+		})
+	}
+	finding, ok := AssembleFinding("repo-x", KindExact, "fp-large", members, false)
+	if !ok {
+		t.Fatal("75-member exact group must assemble")
+	}
+	if len(finding.Members) != MaxMembersPerFinding {
+		t.Fatalf("len(Members) = %d, want %d", len(finding.Members), MaxMembersPerFinding)
+	}
+	if finding.TotalMembers != 75 || !finding.MembersTruncated {
+		t.Fatalf("TotalMembers/MembersTruncated = %d/%v, want 75/true", finding.TotalMembers, finding.MembersTruncated)
+	}
+	if finding.Score != 7500 {
+		t.Fatalf("Score = %d, want 7500", finding.Score)
+	}
+	if len(finding.Reasons) > MaxMembersPerFinding+5 {
+		t.Fatalf("len(Reasons) = %d, want bounded <= %d", len(finding.Reasons), MaxMembersPerFinding+5)
+	}
+	sum := 0
+	for _, r := range finding.Reasons {
+		sum += r.Value
+	}
+	if sum != finding.Score {
+		t.Fatalf("reasons sum = %d, want Score = %d", sum, finding.Score)
+	}
+	mapped := ResultMap(finding)
+	if mapped["total_members"] != 75 || mapped["members_truncated"] != true {
+		t.Fatalf("ResultMap metadata = %v/%v, want 75/true", mapped["total_members"], mapped["members_truncated"])
 	}
 }
