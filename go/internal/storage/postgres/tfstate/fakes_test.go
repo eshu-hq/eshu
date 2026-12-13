@@ -97,10 +97,22 @@ func (r *queueFakeRows) Next() bool {
 	return r.index < len(r.rows)
 }
 
+// Scan fills dest from the current row. Like a real result set, the cursor
+// moves past a row whose scan failed, so a caller that ignored the error would
+// see the next row (or the end) instead of looping on the same one forever.
 func (r *queueFakeRows) Scan(dest ...any) error {
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
+	row := r.index
+	err := r.scanRow(dest...)
+	if err != nil && r.index == row {
+		r.index++
+	}
+	return err
+}
+
+func (r *queueFakeRows) scanRow(dest ...any) error {
 	row := fixtures.PadQueueFakeRow(r.rows[r.index], len(dest))
 	if len(dest) != len(row) {
 		return fmt.Errorf("scan destination count = %d, want %d", len(dest), len(row))
