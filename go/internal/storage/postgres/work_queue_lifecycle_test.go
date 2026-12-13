@@ -248,6 +248,12 @@ func (f *fakeExecQueryer) QueryContext(
 		return &queueFakeRows{}, nil
 	}
 
+	// The #12701 remote-state reader scan answers "no reads" (see
+	// remote_state_fakes_test.go).
+	if isTerraformRemoteStateReaderScan(query) {
+		return &queueFakeRows{}, nil
+	}
+
 	// The partition memo write's ArgoCD-bearing check (issue #3624 Track 1 / B')
 	// always resolves to "no ArgoCD-bearing partitions" here, independent of
 	// FIFO order: none of the shared fixture's facts carry an ArgoCD marker, so

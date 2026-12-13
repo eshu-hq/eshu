@@ -126,6 +126,11 @@ reconciliation, plus the anchors scanner.
 - `LatestGenerationCTE`, `List*Query`, `Active*Query` constants and the
   `DeferredRelationshipFamily*SQL` fragments — the shipped SQL the root
   differential proofs derive from, never hand-copy
+- `TerraformRemoteStateLoader`, `Store.LoadTerraformRemoteState`,
+  `Store.LoadTerraformRemoteStateIndex`,
+  `ErrTerraformRemoteStateLoaderRequired`,
+  `RecordTerraformRemoteStateResolution` — the required remote-state port
+  (#12701) both passes call once per pass, and its shared signal
 - `ScanFactEnvelope` — shared fact-envelope row scanner;
   `ScanFactEnvelopeWithPayloadSize` also returns the raw payload byte length
   for loaders that report scanned bytes (#9567)
@@ -162,6 +167,13 @@ See `doc.go` for the full contract.
   `block_telemetry.go`; the `Block*` constants are the closed set, and
   `docs/public/reference/telemetry/deferred-backfill-blocks.md` lists the
   attributes.
+- Remote state (#12701): one `deferred_backfill_terraform_remote_state` log
+  line per pass (`pass`, `reads`, `evidence`, and forward/reverse
+  linked/ambiguous/unresolved counts), span attributes
+  `terraform_remote_state_reads` and `terraform_remote_state_evidence`, and
+  `eshu_dp_terraform_remote_state_resolution_total{direction,outcome}` from
+  both passes. A rising `ambiguous` count means two repositories declare the
+  same state key.
 - Metrics: served through the `Instruments` the root supplies on `Store`.
   `eshu_dp_deferred_backfill_block_duration_seconds{block}` records one
   sample per block per whole pass (#8082); the partition-scoped pass passes

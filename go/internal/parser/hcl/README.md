@@ -4,8 +4,10 @@
 
 This package owns Terraform and Terragrunt HCL parsing for the parser engine.
 It reads HCL source, extracts Terraform blocks, resources, variables, outputs,
-modules, providers, data sources (including curated literal-only locator
-metadata for `data "terraform_remote_state"`), locals, backends, imports, moved blocks,
+modules, providers, data sources (including curated non-secret locator
+metadata for `data "terraform_remote_state"`: literal-only
+`remote_state_config` plus `remote_state_locator`, which keeps interpolated
+allowlisted values with `<attr>_is_literal` flags), locals, backends, imports, moved blocks,
 removed blocks, checks, lockfile providers, declared PagerDuty
 module/tfvars evidence, declared Grafana Terraform resource metadata,
 Terragrunt configs, dependencies, inputs, local config asset paths, and

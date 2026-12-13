@@ -45,6 +45,20 @@ flowchart LR
 - `ErrAmbiguousBackendOwner` (`resolver.go:87`) — more than one repo
   claims the join key; drift candidate must be rejected as
   `structural_mismatch`.
+- `MatchStateKeyOwners(req, owners)` (`state_key.go`) — the
+  `terraform_remote_state` ownership rule (issue #12701): drop the
+  consumer's own repo, take owners whose literal bucket and key equal the
+  request's first (`StateKeyModeExactLocator`), else owners of the same
+  `(backend_kind, key)` where either bucket is not a literal
+  (`StateKeyModeUniqueKeyFallback`). Two literal buckets that disagree never
+  match; 2+ repos return `*AmbiguousBackendOwnerError`.
+- `Resolver.ResolveStateKeyOwners(ctx, reqs)` (`state_key.go`) — batches
+  the requests into one `StateKeyBackendQuery.ListTerraformBackendsByStateKeys`
+  read and applies `MatchStateKeyOwners`. A query port without that optional
+  read resolves every request to `ErrNoConfigRepoOwnsBackend`.
+- `StateKeyBackendQuery`, `BackendStateKey`, `StateKeyOwner`,
+  `StateKeyRequest`, `StateKeyResolution`, `StateKeyResolutionMode`
+  (`state_key.go`) — the port and value types for that rule.
 
 ## Selection rule
 

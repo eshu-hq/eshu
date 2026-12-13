@@ -385,6 +385,11 @@ func (f *fakeTransactionalDB) ExecContext(_ context.Context, query string, _ ...
 
 func (f *fakeTransactionalDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	f.queries = append(f.queries, fakeQueryCall{query: query, args: args})
+	// The #12701 remote-state reader scan answers "no reads" outside the FIFO,
+	// so staged snapshot reads keep their order.
+	if isTerraformRemoteStateReaderScan(query) {
+		return &queueFakeRows{}, nil
+	}
 	if len(f.queryResponses) == 0 {
 		// The repository catalog now loads through the store's base connection
 		// (issue #3481 shared cache), not the per-commit transaction. Answer it

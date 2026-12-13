@@ -103,6 +103,9 @@ type TargetedMaintenanceResult struct {
 	SnapshotConflicts []string
 	// EvidenceFacts counts evidence facts handed to the batch writer.
 	EvidenceFacts int
+	// RemoteStateEvidenceFacts counts the terraform_remote_state evidence
+	// facts among them (#12701).
+	RemoteStateEvidenceFacts int
 	// Published counts phase rows the fan-in published.
 	Published int
 	// InboundRows and InboundBytes count the anchor-scoped inbound facts the
@@ -212,6 +215,12 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		}
 	}
 
+	// One canonical remote-state read per pass serves the closure (reverse
+	// readers) and the write (every affected reader's evidence), #12701.
+	remoteState, err := s.Backfill.LoadTerraformRemoteStateIndex(ctx)
+	if err != nil {
+		return result, err
+	}
 	catalog, _, err := backfill.LoadRepositoryCatalog(ctx, s.Backfill.DB)
 	if err != nil {
 		return result, fmt.Errorf("load repository catalog for partition-scoped maintenance: %w", err)
@@ -223,7 +232,7 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		len(requested), len(owedRepos), len(params.NonRepoIDLike)+len(params.RepoIDValues), s.InboundBudget.MaxBytes,
 	)
 
-	closure, inboundStats, err := s.resolveTargetedMaintenanceClosure(ctx, catalog, params, hasAnchors, active)
+	closure, inboundStats, err := s.resolveTargetedMaintenanceClosure(ctx, catalog, params, hasAnchors, active, remoteState)
 	result.InboundRows = inboundStats.Rows
 	result.InboundBytes = inboundStats.Bytes
 	if err != nil {
@@ -235,11 +244,11 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	affectedList := sortedPartitions(affected)
 	result.Affected = owedPartitionsOf(affectedList)
 
-	var snapshot map[string]string
 	var discovered []relationships.EvidenceFact
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{}
+	snapshot, snapshotConflicts := targetedMaintenanceSnapshotForPass(closure)
+	result.SnapshotConflicts = snapshotConflicts
 	if hasAnchors {
-		snapshot, result.SnapshotConflicts = buildTargetedMaintenanceSnapshot(closure.load, affected)
 		loaded, loadSkipped, err := s.Backfill.LoadDeferredScopedFactsAcrossPartitions(
 			ctx, s.Backfill.DB, params, sortedPartitions(closure.load), nil)
 		if err != nil {
@@ -255,6 +264,14 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		skipped = s.targetedMaintenanceSkipSet(ctx, catalogFingerprint, loadSkipped, closure.load, affected)
 		result.SkipSetUnavailable = skipped == nil
 	}
+
+	// Remote-state evidence is memo-exempt: it comes from the canonical index,
+	// not the loaded facts, and a memo-hit partition that gains a row is
+	// un-skipped by the batch writer's inserted-row revision.
+	remoteStateEvidence, remoteStateTallies := remoteStateAffectedEvidence(remoteState, closure.affectedRepos, owedRepos)
+	backfill.RecordTerraformRemoteStateResolution(ctx, instruments, "targeted", len(remoteState.Reads), remoteStateTallies)
+	result.RemoteStateEvidenceFacts = len(remoteStateEvidence)
+	discovered = append(discovered, remoteStateEvidence...)
 
 	evidenceBySourceRepo := make(map[string][]relationships.EvidenceFact)
 	for _, evidence := range discovered {

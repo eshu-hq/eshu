@@ -3929,6 +3929,16 @@ type Instruments struct {
 	// package's repository name.
 	CrossplanePackageResolution metric.Int64Counter
 
+	// TerraformRemoteStateResolution counts every data "terraform_remote_state"
+	// read the deferred relationship backfill resolved against the canonical
+	// backend owners (go/internal/storage/postgres/backfill, issue #12701),
+	// labeled by direction (forward: the reader's partition is in the pass;
+	// reverse: only a key owner's partition is) and outcome (linked,
+	// ambiguous, unresolved). A sustained ambiguous rate means two indexed
+	// repositories declare the same S3 state key; a sustained unresolved rate
+	// means stacks read state no indexed repository owns.
+	TerraformRemoteStateResolution metric.Int64Counter
+
 	// ArgoCDApplicationSetTemplateSource counts the ApplicationSet template
 	// sources that resolved to a catalog repository during evidence discovery
 	// (go/internal/storage/postgres/ingestion.go), labeled by outcome
@@ -9339,6 +9349,16 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register CrossplanePackageResolution counter: %w", err)
+	}
+
+	inst.TerraformRemoteStateResolution, err = meter.Int64Counter(
+		"eshu_dp_terraform_remote_state_resolution_total",
+		metric.WithDescription(
+			"Total terraform_remote_state read resolution attempts to an owning repository by direction (forward, reverse) and outcome (linked, ambiguous, unresolved)",
+		),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register TerraformRemoteStateResolution counter: %w", err)
 	}
 
 	inst.ArgoCDApplicationSetTemplateSource, err = meter.Int64Counter(

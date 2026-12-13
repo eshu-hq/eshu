@@ -63,6 +63,12 @@ leaving this package is a redacted fact, warning, identity, or bounded summary.
   unambiguous literal value. Duplicate names, `module.*` references,
   `terraform.workspace`, functions, and unresolved interpolations stay
   non-candidates because `DiscoveryCandidate` is an exact state object.
+- `EvaluateBackendStateKeys` (`backend_state_key.go`, issue #12701) is the
+  owner side of the `terraform_remote_state` unique-key fallback. It returns
+  one `BackendStateKeyCandidate` per S3 backend whose key resolves exactly,
+  with the same variable/local resolution, and keeps the candidate when the
+  bucket does not resolve (`BucketExact == false`). Unresolved keys, keys
+  ending in `/`, and `workspace_key_prefix` backends yield nothing.
 - `EvaluateBackendConfig` is a second, separate consumer of the same
   `terraform_backends` parser facts: the config-vs-state drift resolver's
   ownership join (`go/internal/storage/postgres/tfstate/backend_canonical.go`,

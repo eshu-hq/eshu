@@ -54,8 +54,26 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   `prefix`, `region`, `storage_account_name`, `workspace_key_prefix`) on its
   `terraform_data_sources` row so cross-stack remote-state resolution can match
   target `:TerraformBackend` nodes when state attributes are redacted.
-  Interpolations, dynamic expressions, and sensitive keys (`role_arn`,
-  `access_key`, `token`, etc.) are never captured.
+  `remote_state_config` holds literal values only. A sibling
+  `remote_state_locator` map holds the same allowlisted keys whether literal
+  or interpolated (raw expression text), each with an `<attr>_is_literal`
+  flag, so an interpolated bucket such as `"${var.aws_profile}-terraform-state"`
+  is distinguishable from an absent one. Sensitive and non-allowlisted keys
+  (`role_arn`, `access_key`, `secret_key`, `token`, `profile`, and others) are
+  never captured in either map.
+- A remote-state read resolves to its owning repository by exact literal
+  `(backend, bucket, key)` first. When either side's bucket is not a literal,
+  it falls back to the one repository, other than the reader's own, whose S3
+  backend declares the same literal `key`. Two or more such repositories fail
+  closed as ambiguous, and two literal buckets that disagree never match. The
+  owner side comes from the active canonical backend rows, so a bucket set
+  from a variable default or local counts as literal. The deferred
+  relationship backfill records a match as a `READS_CONFIG_FROM` edge
+  (`evidence_type: terraform_remote_state`, `source_tool: terraform`) under
+  the reader repository's active generation. It runs after each repository
+  activates, so the edge appears whichever repository is ingested first. The
+  tfstate cross-stack lookup applies the same rule to redacted state reads and
+  marks those edges `resolution_mode: unique_key_fallback`.
 
 ## Dead-code Support
 

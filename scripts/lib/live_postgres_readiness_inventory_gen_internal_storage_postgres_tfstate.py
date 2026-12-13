@@ -19,5 +19,8 @@ TABLE = {
         "go/internal/storage/postgres/tfstate/drift_delta_overlay_live_test.go": (
             "TestDriftReadsLiveBaselineSingleGeneration",
         ),
+        "go/internal/storage/postgres/tfstate/remote_state_readers_live_test.go": (
+            "TestRemoteStateReadersQueryUsesPartialIndexLive",
+        ),
     },
 }

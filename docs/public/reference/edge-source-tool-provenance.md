@@ -172,15 +172,15 @@ same enum across both axes.
 
 ## `EvidenceKind` → `source_tool` mapping
 
-The 45 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
-collapse to 21 tools; 44 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
+The 46 `EvidenceKind` constants (the constant block in `go/internal/relationships/models.go`)
+collapse to 21 tools; 45 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
 resolves to `helm` through the `HELM_` prefix fallback. This is the family→tool map #3999 implements (distinct
 from the existing `evidenceKindToType` sub-kind map, which keeps each kind
 separate).
 
 | `EvidenceKind` (string value) | `source_tool` |
 | --- | --- |
-| `TERRAFORM_APP_REPO`, `TERRAFORM_APP_NAME`, `TERRAFORM_GITHUB_REPOSITORY`, `TERRAFORM_GITHUB_ACTIONS_REPOSITORY`, `TERRAFORM_CONFIG_PATH`, `TERRAFORM_IAM_PERMISSION` | `terraform` |
+| `TERRAFORM_APP_REPO`, `TERRAFORM_APP_NAME`, `TERRAFORM_GITHUB_REPOSITORY`, `TERRAFORM_GITHUB_ACTIONS_REPOSITORY`, `TERRAFORM_CONFIG_PATH`, `TERRAFORM_IAM_PERMISSION`, `TERRAFORM_REMOTE_STATE` | `terraform` |
 | `TERRAFORM_MODULE_SOURCE` | `terraform` ¹ |
 | `TERRAGRUNT_DEPENDENCY_CONFIG_PATH`, `TERRAGRUNT_CONFIG_ASSET_PATH` | `terragrunt` |
 | `HELM_CHART_REFERENCE`, `HELM_VALUES_REFERENCE` | `helm` |

@@ -18,6 +18,15 @@
 // package dependsOn entry to the repository that builds the package only
 // through an exact owner/name slug or repository-name match against exactly
 // one other catalog repository, never the fuzzy alias matcher.
+// Terraform remote-state evidence (issue #12701) is not part of
+// DiscoverEvidence: a discovery pass sees a partial owner set and evaluates no
+// variables. ExtractTerraformRemoteStateReads turns parsed
+// terraform_data_sources rows into reads, and
+// ResolveTerraformRemoteStateEvidence links each read to the repository whose
+// S3 backend owns its state key with tfstatebackend.MatchStateKeyOwners over
+// the canonical, full owner set the caller supplies: exact literal
+// (bucket, key) first, then the unique non-self owner of the key when either
+// bucket is not an exact literal.
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

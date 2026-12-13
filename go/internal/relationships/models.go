@@ -30,6 +30,10 @@ const (
 	EvidenceKindTerraformConfigPath EvidenceKind = "TERRAFORM_CONFIG_PATH"
 	// EvidenceKindTerraformIAMPermission is a Terraform IAM permission reference.
 	EvidenceKindTerraformIAMPermission EvidenceKind = "TERRAFORM_IAM_PERMISSION"
+	// EvidenceKindTerraformRemoteState is a `data "terraform_remote_state"`
+	// read resolved to the repository whose backend block owns that state
+	// (issue #12701).
+	EvidenceKindTerraformRemoteState EvidenceKind = "TERRAFORM_REMOTE_STATE"
 	// EvidenceKindTerraformModuleSource is a Terraform or Terragrunt module source reference.
 	EvidenceKindTerraformModuleSource EvidenceKind = "TERRAFORM_MODULE_SOURCE"
 	// EvidenceKindTerragruntDependencyConfigPath is a Terragrunt dependency config_path reference.

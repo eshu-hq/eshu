@@ -14,4 +14,10 @@
 // V1 single-owner policy: at most one config repo may claim a given
 // (backend_kind, locator_hash). Ambiguous ownership returns a typed error and
 // the drift handler rejects the candidate with structural_mismatch.
+//
+// MatchStateKeyOwners and Resolver.ResolveStateKeyOwners resolve a
+// terraform_remote_state read by (backend_kind, state key) when its bucket
+// is not a literal (issue #12701): exact literal locator first, then the one
+// repository other than the reader's that owns the key. Self rows never
+// match and two or more owners return AmbiguousBackendOwnerError.
 package tfstatebackend

@@ -21,6 +21,11 @@ TABLE = {
         "go/internal/storage/postgres/backfill/targeted/outcomes_live_test.go": (
             "TestTargetedMaintenanceOutcomesMatchWholePass",
         ),
+        "go/internal/storage/postgres/backfill/targeted/remote_state_live_test.go": (
+            "TestTargetedMaintenanceResolvesTerraformRemoteState",
+            "TestTargetedMaintenanceRemoteStateReaderSupersededMidPass",
+            "TestTargetedMaintenanceRemoteStateReaderAdvancesBeforeClosureRead",
+        ),
         "go/internal/storage/postgres/backfill/targeted/sql_live_test.go": (
             "TestBoundedRepositoryGenerationReadsMatchShippedRead",
         ),

@@ -35,6 +35,7 @@ func TestClassifyEdge(t *testing.T) {
 		{"terraform module", edgeFact{relType: "USES_MODULE", evidenceType: "terraform_module_source", sourceTool: "terraform"}, sectionPackage},
 		{"package dependency", edgeFact{relType: "DEPENDS_ON", evidenceType: "docker_compose_depends_on", sourceTool: "docker_compose"}, sectionPackage},
 		{"config read", edgeFact{relType: "READS_CONFIG_FROM", evidenceType: "terraform_config_path", sourceTool: "terraform"}, sectionPackage},
+		{"terraform remote state read", edgeFact{relType: "READS_CONFIG_FROM", evidenceType: "terraform_remote_state", sourceTool: "terraform"}, sectionPackage},
 		{"runs on a repository", edgeFact{relType: "RUNS_ON", evidenceType: "argocd_destination_platform", sourceTool: "argocd"}, sectionOther},
 		{"unknown type", edgeFact{relType: "SOMETHING_NEW"}, sectionOther},
 	}

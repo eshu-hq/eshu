@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
 
 // validatePassConfig rejects a partial store before the pass starts its span
@@ -15,6 +17,9 @@ import (
 func (s Store) validatePassConfig() error {
 	if s.PhaseCommitted == nil {
 		return errors.New("partition-scoped maintenance phase callback is required")
+	}
+	if s.Backfill.LoadTerraformRemoteState == nil {
+		return backfill.ErrTerraformRemoteStateLoaderRequired
 	}
 	if s.Backfill.RecordReopenOwed != nil && s.ClearReopenOwed == nil {
 		// An owed writer without its clear would leave every replayed

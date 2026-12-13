@@ -324,13 +324,17 @@ func buildReadsRemoteStateRows(reads []RemoteStateReadEvidence) ([]map[string]an
 		}
 		outputs := slicesCloneStrings(r.OutputNames)
 		sort.Strings(outputs)
+		mode := strings.TrimSpace(r.ResolutionMode)
+		if mode == "" {
+			mode = "locator_hash_exact"
+		}
 		rows = append(rows, map[string]any{
 			"source_uid":      sourceUID,
 			"target_uid":      r.TargetBackendUID,
 			"backend_kind":    r.BackendKind,
 			"locator_hash":    r.LocatorHash,
 			"output_names":    outputs,
-			"resolution_mode": "locator_hash_exact",
+			"resolution_mode": mode,
 		})
 	}
 	return rows, ambiguous, unresolved

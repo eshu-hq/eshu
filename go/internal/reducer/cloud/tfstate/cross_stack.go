@@ -99,6 +99,12 @@ type RemoteStateReadEvidence struct {
 	OutputNames      []string
 	TargetBackendUID string
 	Ambiguous        bool
+	// ResolutionMode names how TargetBackendUID was chosen: "" for an exact
+	// locator-hash match (rows report "locator_hash_exact"), or
+	// "unique_key_fallback" when the HCL read's bucket was unresolved and
+	// exactly one other repository owns the (backend_kind, key) pair
+	// (issue #12701).
+	ResolutionMode string
 }
 
 // TagStateCandidateEvidence carries merged unredacted state tags/metadata for

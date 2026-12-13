@@ -179,6 +179,10 @@ func defaultConfidenceEntries() map[EvidenceKind]ConfidenceEntry {
 			Confidence: 0.93, Tier: TierStrongReference,
 			Rationale: "a reusable workflow ref names the repository hosting the deployment logic",
 		},
+		EvidenceKindTerraformRemoteState: {
+			Confidence: 0.93, Tier: TierStrongReference,
+			Rationale: "a remote-state read names a state key exactly one other repository's backend owns",
+		},
 		EvidenceKindTerraformIAMPermission: {
 			Confidence: 0.92, Tier: TierStrongReference,
 			Rationale: "an IAM permission subject ties provisioning to a named principal repository",

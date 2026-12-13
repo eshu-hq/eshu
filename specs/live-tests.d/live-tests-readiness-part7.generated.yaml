@@ -189,6 +189,11 @@ tests:
     class: postgres_ci
     reason: "#10006 live PostgreSQL proof that the active-only Terraform drift readers return the base generation rows for a single-generation scope: the backend anchor resolves and no removed_from_config candidate appears without a delta; builds its own live schema on ESHU_POSTGRES_DSN"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/tfstate/remote_state_readers_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12701 live PostgreSQL proof for listActiveTerraformRemoteStateReadersQuery: returns only active, non-tombstoned terraform_remote_state reader files, and EXPLAIN shows the plan reads fact_records through the migration-496 partial index fact_records_terraform_remote_state_readers_idx instead of scanning every file fact"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/tla_trace_live_test.go
     tag: ~
     class: postgres_ci

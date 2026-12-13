@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -39,7 +40,9 @@ func (p *configProbe) Begin(context.Context) (db.Transaction, error) {
 
 func configuredStore(p *configProbe, callbacks *int) Store {
 	return Store{
-		Backfill: backfill.Store{DB: p, Beginner: p},
+		Backfill: backfill.Store{DB: p, Beginner: p, LoadTerraformRemoteState: func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+			return relationships.TerraformRemoteStateIndex{}, nil
+		}},
 		PhaseCommitted: func(context.Context, db.ExecQueryer, backfill.ScopeGenerationPartition) (bool, error) {
 			*callbacks++
 			return false, nil
@@ -70,6 +73,7 @@ func TestTargetedPassRejectsIncompleteStoreBeforeDatabase(t *testing.T) {
 		want string
 	}{
 		{"phase callback", func(s *Store) { s.PhaseCommitted = nil }, "partition-scoped maintenance phase callback is required"},
+		{"remote-state loader", func(s *Store) { s.Backfill.LoadTerraformRemoteState = nil }, backfill.ErrTerraformRemoteStateLoaderRequired.Error()},
 		{"gate callback", func(s *Store) { s.GateReopen = nil }, "partition-scoped maintenance reopen gate callback is required"},
 		{"reopen callback", func(s *Store) { s.ReopenSucceeded = nil }, "partition-scoped maintenance reopen callback is required"},
 		{"deployment query empty", func(s *Store) { s.Queries.DeploymentMapping = "" }, "partition-scoped maintenance deployment mapping query is required"},

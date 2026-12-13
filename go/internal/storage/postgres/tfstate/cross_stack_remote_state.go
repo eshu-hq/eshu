@@ -131,6 +131,7 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		commitID string
 	}
 	pendingByCommit := make(map[commitKey][]int)
+	consumerRepoByCommit := make(map[commitKey]string)
 	for i, rr := range evidence.RemoteStateReads {
 		if rr.BackendKind != "" && rr.LocatorHash != "" {
 			continue
@@ -150,6 +151,7 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		}
 		ck := commitKey{scopeID: sc, commitID: cm}
 		pendingByCommit[ck] = append(pendingByCommit[ck], i)
+		consumerRepoByCommit[ck] = strings.TrimSpace(res.Anchor.RepoID)
 	}
 	if len(pendingByCommit) == 0 {
 		return nil
@@ -167,6 +169,7 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 	})
 
 	extraKeys := make(map[tfstatebackend.BackendLocatorKey]struct{})
+	keyFallback := make(map[int]tfstatebackend.StateKeyRequest)
 	for _, ck := range commits {
 		indices := pendingByCommit[ck]
 		needsPrefix := false
@@ -198,6 +201,17 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 				continue
 			}
 			rr.BackendKind = cand.backendKind
+			if cand.stateKey != "" {
+				keyFallback[idx] = tfstatebackend.StateKeyRequest{
+					Key:            tfstatebackend.BackendStateKey{BackendKind: cand.backendKind, StateKey: cand.stateKey},
+					Bucket:         cand.bucket,
+					BucketExact:    cand.bucketExact,
+					ConsumerRepoID: consumerRepoByCommit[ck],
+				}
+			}
+			if cand.locatorHash == "" {
+				continue
+			}
 			rr.LocatorHash = cand.locatorHash
 			bKey := tfstatebackend.BackendLocatorKey{BackendKind: cand.backendKind, LocatorHash: cand.locatorHash}
 			if _, exists := resolutions[bKey]; !exists {
@@ -216,13 +230,71 @@ func (s CrossStackStore) enrichRedactedRemoteStateFromHCL(
 		}
 	}
 	applyRemoteStateBackendResolutions(resolutions, evidence.RemoteStateReads)
-	return nil
+	return s.applyRemoteStateKeyFallback(ctx, keyFallback, evidence.RemoteStateReads)
 }
 
+// hclRemoteStateLocator is the HCL-side locator for one remote-state address.
+// locatorHash is set when bucket and key are both literal; stateKey (with
+// bucket/bucketExact) is set whenever the key is a literal, so the
+// unique-key fallback can run when the exact locator finds no owner.
 type hclRemoteStateLocator struct {
 	backendKind string
 	locatorHash string
+	stateKey    string
+	bucket      string
+	bucketExact bool
 	ambiguous   bool
+}
+
+// applyRemoteStateKeyFallback resolves reads the exact locator left without a
+// target through the unique (backend_kind, key) owner rule
+// (tfstatebackend.MatchStateKeyOwners, issue #12701): one non-self owner
+// resolves with resolution_mode=unique_key_fallback, more than one marks the
+// read ambiguous, none leaves it unresolved.
+func (s CrossStackStore) applyRemoteStateKeyFallback(
+	ctx context.Context,
+	requests map[int]tfstatebackend.StateKeyRequest,
+	reads []tfstatecloud.RemoteStateReadEvidence,
+) error {
+	pending := make([]int, 0, len(requests))
+	for idx := range requests {
+		rr := reads[idx]
+		if rr.Ambiguous || strings.TrimSpace(rr.TargetBackendUID) != "" {
+			continue
+		}
+		pending = append(pending, idx)
+	}
+	if len(pending) == 0 || s.BackendResolver == nil {
+		return nil
+	}
+	sort.Ints(pending)
+	reqs := make([]tfstatebackend.StateKeyRequest, 0, len(pending))
+	for _, idx := range pending {
+		reqs = append(reqs, requests[idx])
+	}
+	resolved, err := s.BackendResolver.ResolveStateKeyOwners(ctx, reqs)
+	if err != nil {
+		return fmt.Errorf("resolve hcl remote_state state-key owners: %w", err)
+	}
+	for _, idx := range pending {
+		rr := &reads[idx]
+		res := resolved[requests[idx]]
+		switch {
+		case errors.Is(res.Err, tfstatebackend.ErrAmbiguousBackendOwner):
+			rr.Ambiguous = true
+		case res.Err != nil:
+			continue
+		case strings.TrimSpace(res.Anchor.BackendUID) == "":
+			rr.Ambiguous = true
+		default:
+			rr.LocatorHash = strings.TrimSpace(res.Anchor.LocatorHash)
+			rr.TargetBackendUID = strings.TrimSpace(res.Anchor.BackendUID)
+			if res.Mode == tfstatebackend.StateKeyModeUniqueKeyFallback {
+				rr.ResolutionMode = string(res.Mode)
+			}
+		}
+	}
+	return nil
 }
 
 func (s CrossStackStore) loadPrefixMapForCommit(
@@ -278,8 +350,16 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 			backendKind := strings.ToLower(strings.TrimSpace(CoerceJSONString(entry["backend"])))
 			cfg, _ := entry["remote_state_config"].(map[string]any)
 			locatorHash := remoteStateLocatorHash(backendKind, cfg)
-			if dataName == "" || backendKind == "" || locatorHash == "" {
+			stateKey, bucket, bucketExact := remoteStateKeyLocator(backendKind, entry)
+			if dataName == "" || backendKind == "" || (locatorHash == "" && stateKey == "") {
 				continue
+			}
+			next := hclRemoteStateLocator{
+				backendKind: backendKind,
+				locatorHash: locatorHash,
+				stateKey:    stateKey,
+				bucket:      bucket,
+				bucketExact: bucketExact,
 			}
 
 			filePath := strings.TrimSpace(CoerceJSONString(entry["path"]))
@@ -296,14 +376,11 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				if prefix != "" {
 					addr = prefix + "." + addr
 				}
-				if prev, exists := out[addr]; exists && (prev.backendKind != backendKind || prev.locatorHash != locatorHash) {
+				if prev, exists := out[addr]; exists && prev != next {
 					out[addr] = hclRemoteStateLocator{ambiguous: true}
 					continue
 				}
-				out[addr] = hclRemoteStateLocator{
-					backendKind: backendKind,
-					locatorHash: locatorHash,
-				}
+				out[addr] = next
 			}
 		}
 	}
@@ -311,4 +388,27 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 		return nil, err
 	}
 	return out, nil
+}
+
+// remoteStateKeyLocator reads the S3 state key, and the bucket when literal,
+// from a terraform_data_sources row's remote_state_locator map (issue
+// #12701). It returns an empty key unless the key is a literal: the unique-key
+// fallback never resolves an interpolated key. Only S3 is supported, matching
+// terraformstate.EvaluateBackendStateKeys on the owner side.
+func remoteStateKeyLocator(backendKind string, entry map[string]any) (stateKey, bucket string, bucketExact bool) {
+	if backendKind != string(terraformstate.BackendS3) {
+		return "", "", false
+	}
+	locator, _ := entry["remote_state_locator"].(map[string]any)
+	if literal, _ := locator["key_is_literal"].(bool); !literal {
+		return "", "", false
+	}
+	stateKey = strings.TrimSpace(CoerceJSONString(locator["key"]))
+	if stateKey == "" || strings.HasSuffix(stateKey, "/") {
+		return "", "", false
+	}
+	if literal, _ := locator["bucket_is_literal"].(bool); literal {
+		bucket = strings.TrimSpace(CoerceJSONString(locator["bucket"]))
+	}
+	return stateKey, bucket, bucket != ""
 }

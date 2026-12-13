@@ -76,6 +76,7 @@ func (s Store) resolveTargetedMaintenanceClosure(
 	params backfill.DeferredScopedFactQueryParams,
 	hasAnchors bool,
 	active map[backfill.ScopeGenerationPartition]struct{},
+	remoteState relationships.TerraformRemoteStateIndex,
 ) (targetedMaintenanceClosure, backfill.RelationshipFactLoadStats, error) {
 	// The inbound anchor load and the owned-partition loads below run the
 	// shared backfill loaders; name them as the targeted path (#11460).
@@ -101,6 +102,13 @@ func (s Store) resolveTargetedMaintenanceClosure(
 			load[partition] = struct{}{}
 		}
 		for repoID := range owedRepos {
+			sourceRepoIDs[repoID] = struct{}{}
+		}
+		// terraform_remote_state readers touching an owed repository (#12701),
+		// forward and reverse. They resolve from the canonical index, not from
+		// loaded facts, so they are found with or without catalog anchors.
+		remoteStateReaders := remoteStateClosureReaders(remoteState, owedRepos)
+		for repoID := range remoteStateReaders {
 			sourceRepoIDs[repoID] = struct{}{}
 		}
 
@@ -146,6 +154,24 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		affected, err := loadActiveRepositoryGenerationsForRepos(ctx, s.Backfill.DB, ids)
 		if err != nil {
 			return closure, inboundStats, fmt.Errorf("load affected repository generations: %w", err)
+		}
+		// A remote-state reader's partition is loaded like an inbound source's,
+		// so its own evidence is re-derived exactly as the whole pass derives it.
+		// The partition loaded is the one the index observed the read in, not the
+		// reader's current active one: a reader that advanced since the index load
+		// then shows two generations of one scope to the snapshot, which skips it
+		// (#12701). A reader with no observed partition falls back to its active one.
+		observedReaders := remoteStateReaderPartitions(remoteState, remoteStateReaders)
+		for repoID := range remoteStateReaders {
+			if observed := observedReaders[repoID]; len(observed) > 0 {
+				for partition := range observed {
+					load[partition] = struct{}{}
+				}
+				continue
+			}
+			if identity, ok := affected[repoID]; ok {
+				load[backfill.ScopeGenerationPartition{ScopeID: identity.ScopeID, GenerationID: identity.GenerationID}] = struct{}{}
+			}
 		}
 
 		promotedThisRound := 0

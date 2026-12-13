@@ -43,7 +43,12 @@ increments `DriftUnresolvedModuleCalls` plus a structured log per
 unresolved module call when `Instruments` is wired, and logs WARN on payload
 decode failures and snapshots missing `lineage` or `serial` metadata
 (`failure_class="state_snapshot_metadata_missing"`) via `Logger`. All three
-are optional; nil disables emission. `CrossStackStore` optionally accepts
+are optional; nil disables emission. `LoadTerraformRemoteStateIndex`
+records its reader scan on
+`eshu_dp_terraform_backend_canonical_read_duration_seconds{read="remote_state_readers"}`
+and its owner lookup under `read="canonical"`; it skips the owner scan when
+no reader exists. Each read carries the `(scope_id, generation_id)` it was
+observed in, so a consumer can refuse a read whose reader generation advanced. `CrossStackStore` optionally accepts
 `Instruments` and `Logger`, logging WARN (`tfstate cross-stack lookup reached max_rows safety ceiling`), setting span attribute `tfstate_cross_stack_truncated=true`, and incrementing `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` when tag-candidate or tag-observation pagination reaches `MaxRows`.
 
 ## Gotchas / invariants
@@ -63,6 +68,8 @@ are optional; nil disables emission. `CrossStackStore` optionally accepts
   `tfconfigstate.StripTrailingIndexSuffix` so Postgres drift pairing and canonical
   `MATCHES_STATE` projection share one normalizer.
 - `CrossStackStore` recovers snapshot `lineage` from active `terraform_state_snapshot` facts via bounded `page_matches AS MATERIALIZED (... LIMIT $pageLimit)` lateral joins across state queries, pushes keyset cursors `(scope_id, fact_id)` inside the indexed probes (avoiding full-set per-page re-materialization), filters `crossStackTagObservationsSQL` to loaded candidate `(scope_id, generation_id, resource_address)` triples with keyset pagination, `remaining+1` boundary lookahead (firing `CrossStackEvidence.Truncated`, `tfstate_cross_stack_truncated` span attribute, WARN log, and `eshu_dp_tfstate_tag_correlations_total{outcome="truncated"}` only when `MaxRows+1` exists), handles redacted `tag_key`/`tag_value` and `data.terraform_remote_state` attributes fail-safely (with literal-only HCL `terraform_data_sources` locator fallback), and excludes `is_tombstone = TRUE` rows.
+- The HCL remote-state fallback (`cross_stack_remote_state.go`, issue #12701) also reads the parser's `remote_state_locator`. When the read has a literal S3 key and the exact locator finds no owner (or the bucket is interpolated), `applyRemoteStateKeyFallback` calls `tfstatebackend.Resolver.ResolveStateKeyOwners` with the consumer repo excluded: one other owner sets `ResolutionMode = "unique_key_fallback"`, 2+ owners mark the read `Ambiguous`, none leaves it unresolved. When the owner's bucket is also unresolved, the read carries `StateKeyLocatorHash(kind, key)`, which hashes `key:<state key>` and cannot equal an exact locator hash.
+- `PostgresTerraformBackendQuery.ListTerraformBackendsByStateKeys` (`backend_state_key.go`) answers that fallback from the same `listTerraformBackendCanonicalRowsQuery` scan `ListTerraformBackendsByLocators` runs (`loadCanonicalContexts`), so it adds no SQL statement; the delta-overlay equivalent lives in the parent `postgres` package (`drift_overlay_tfstate_reads.go`).
 - `LoadExternalModuleCalls` honors `OverlaidConfig` when wired (delta-active repository generations).
 - Do not import the parent `postgres` package: that is an import cycle.
 

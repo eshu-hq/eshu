@@ -16,6 +16,7 @@ var evidenceKindToType = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindTerraformGitHubActions:               "terraform_github_actions_repository",
 	relationships.EvidenceKindTerraformConfigPath:                  "terraform_config_path",
 	relationships.EvidenceKindTerraformIAMPermission:               "terraform_iam_permission",
+	relationships.EvidenceKindTerraformRemoteState:                 "terraform_remote_state",
 	relationships.EvidenceKindTerraformModuleSource:                "terraform_module_source",
 	relationships.EvidenceKindTerragruntDependencyConfigPath:       "terragrunt_dependency_config_path",
 	relationships.EvidenceKindTerragruntConfigAssetPath:            "terragrunt_config_asset_path",
@@ -87,6 +88,7 @@ var evidenceKindToSourceTool = map[relationships.EvidenceKind]string{
 	relationships.EvidenceKindTerraformGitHubActions: "terraform",
 	relationships.EvidenceKindTerraformConfigPath:    "terraform",
 	relationships.EvidenceKindTerraformIAMPermission: "terraform",
+	relationships.EvidenceKindTerraformRemoteState:   "terraform",
 	// TERRAFORM_MODULE_SOURCE is shared by Terraform and Terragrunt module
 	// sources (models.go); the kind alone cannot distinguish them, so it defaults
 	// to terraform (#3998 note 1). Splitting it needs a second discriminator,

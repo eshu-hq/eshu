@@ -100,6 +100,23 @@ any ECR path, matches only an exact repository name. It never uses
 `DiscoveryStats.CrossplanePackageResolution`. The exact slug/name index is
 built once per matcher on first use.
 
+Terraform remote-state evidence (`terraform_remote_state_evidence.go`, issue
+#12701) is not emitted by `DiscoverEvidence`: a discovery pass sees only the
+envelopes it was handed and evaluates no variables, so it could call a key
+uniquely owned when an unloaded repository also owns it. Instead
+`ExtractTerraformRemoteStateReads` turns a file's `terraform_remote_state`
+`terraform_data_sources` rows (backend `s3`, literal `remote_state_locator.key`)
+into reads stamped with the reader's scope and generation, and
+`ResolveTerraformRemoteStateEvidence` resolves them through
+`tfstatebackend.MatchStateKeyOwners` against owners from the canonical
+active-only backend adapter (`storage/postgres/tfstate`), which evaluates
+variable defaults and locals. A match becomes `TERRAFORM_REMOTE_STATE`
+(`READS_CONFIG_FROM`) sourced at the reader, with `resolution_mode`
+`exact_locator` or `unique_key_fallback`; ambiguous and unowned reads emit
+nothing and are tallied. With a repository scope, a read is in play when its
+reader is scoped (forward) or a scoped repository owns its key (reverse). The
+deferred backfill passes (`storage/postgres/backfill`) call it after activation.
+
 GCP cloud relationship evidence is routed before the file/content guard because
 `gcp_cloud_relationship` facts are cloud facts, not repository files. The
 extractor emits `EvidenceKindGCPCloudRelationship` only for supported provider
