@@ -198,4 +198,20 @@ describe("vulnDetailMockResponse", () => {
       },
     });
   });
+
+  it("surfaces Go plain WriteError detail through EshuApiClient and workbench loaders", async () => {
+    const client = mockClient();
+
+    const missing = await loadVulnerabilityDetail(client, "CVE-1999-99999");
+    expect(missing.provenance).toBe("unavailable");
+    expect(missing.errorDetail).toBe("HTTP 404: vulnerability not found");
+
+    await expect(
+      loadVulnerabilityImpactFindingsPage(client, "CVE-2024-0001", { limit: 201 }),
+    ).rejects.toThrow("HTTP 400: limit must be between 1 and 200");
+
+    await expect(loadAdvisoryCveCorrelation(client, "not-a-cve")).rejects.toThrow(
+      "cve_id must match CVE-YYYY-NNNN (at least 4 digits)",
+    );
+  });
 });

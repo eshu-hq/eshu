@@ -301,7 +301,7 @@ export class EshuApiClient {
   private async httpError(response: Response): Promise<EshuApiHttpError> {
     try {
       const parsed = (await response.clone().json()) as unknown;
-      const plain = plainStructuredError(parsed);
+      const plain = plainStructuredError(parsed, response.status);
       if (plain !== null) {
         return new EshuApiHttpError(response.status, plain);
       }
@@ -339,20 +339,41 @@ function absoluteBaseUrl(baseUrl: string): string {
   return new URL(baseUrl, origin).toString();
 }
 
-// plainStructuredError reads the non-envelope shape of a structured API error:
-// {"error": "<status text>", "detail": "<message>", "code": "<stable code>"}
-// with the verdict's fields beside them (#10655, #12492). It returns null for
-// an envelope and for a plain body without a code, so those keep their
-// existing handling; the remaining top-level fields become error.details.
-function plainStructuredError(value: unknown): EshuError | null {
-  if (typeof value !== "object" || value === null) {
+const HTTP_STATUS_ERROR_CODES: Readonly<Record<number, string>> = {
+  400: "invalid_argument",
+  401: "unauthenticated",
+  403: "permission_denied",
+  404: "not_found",
+  429: "overloaded",
+  500: "internal_error",
+  501: "unsupported_capability",
+  503: "backend_unavailable",
+  504: "backend_timeout",
+};
+
+// plainStructuredError reads non-envelope Go JSON error bodies: both
+// structured responses carrying a stable `code` (#10655, #12492) and plain
+// `querycontract.WriteError` bodies `{"error": "<status>", "detail": "<msg>"}`
+// (#12764), synthesizing a Go-canonical status code when `code` is absent.
+// Returns null for envelopes and for code-less bodies without non-empty detail.
+function plainStructuredError(value: unknown, status: number): EshuError | null {
+  if (typeof value !== "object" || value === null || "data" in value || "truth" in value) {
     return null;
   }
   const { error, detail, code, ...details } = value as Record<string, unknown>;
-  if (typeof error !== "string" || typeof detail !== "string" || typeof code !== "string") {
+  if (typeof error !== "string" || typeof detail !== "string") {
     return null;
   }
-  return { code, message: detail, details };
+  if (typeof code === "string" && code.trim() !== "") {
+    return { code: code.trim(), message: detail, details };
+  }
+  if (detail.trim() === "") {
+    return null;
+  }
+  const synthesizedCode = HTTP_STATUS_ERROR_CODES[status] ?? `http_${status}`;
+  return Object.keys(details).length > 0
+    ? { code: synthesizedCode, message: detail, details }
+    : { code: synthesizedCode, message: detail };
 }
 
 function isEnvelope(value: unknown): boolean {

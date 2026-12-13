@@ -250,6 +250,9 @@ describe("impactMockResponse", () => {
     const { client } = mockClient();
     await expect(
       loadDeployableUnitPacket(client, { generationId: "", scopeId: "scope-demo" }),
-    ).rejects.toThrow("HTTP 400");
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "invalid_argument: scope_id and generation_id are required",
+    });
   });
 });
