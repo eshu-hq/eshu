@@ -4,15 +4,24 @@
 // Package v1 defines the schema-version-1 typed payload struct for the
 // "security_alert" fact family (Contract System v1 §3.1,
 // docs/internal/design/contract-system-v1.md), decoded through the parent
-// factschema package's kind-keyed seam (decode.go, decode_securityalert.go).
+// factschema package's kind-keyed seam (decode.go, decode_securityalert.go,
+// decode_securityalert_scanning.go).
 //
-// One fact kind lives here:
+// Three fact kinds live here:
 //
 //   - RepositoryAlert (security_alert.repository_alert): one repository-scoped
 //     security alert reported by an external provider (for example GitHub
 //     Dependabot). It is reconciled provider evidence only.
+//   - CodeScanningAlert (security_alert.code_scanning_alert): one static
+//     analysis alert (rule, severity, CWEs, tool, SARIF location). Added by
+//     eshu-sdk#110; no reducer consumer yet.
+//   - SecretScanningAlert (security_alert.secret_scanning_alert): one leaked
+//     credential alert, metadata only. Added by eshu-sdk#110; no reducer
+//     consumer yet. Its struct declares no field that can carry the raw
+//     secret or a snippet, and its decode seam rejects any undeclared key, so
+//     a raw value cannot pass even if a collector forwards one.
 //
-// This family has a deliberate accuracy boundary. The single decode site on
+// RepositoryAlert has a deliberate accuracy boundary. The single decode site on
 // the reducer side (ExtractProviderSecurityAlerts,
 // go/internal/reducer/securityalert/reconciliation.go) feeds TWO consumers:
 // the security-alert reconciliation read surface

@@ -101,7 +101,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.FactLoader != nil && handlers.CICDRunCorrelationWriter != nil {
 		cicdRun := cicdRunCorrelationDomainDefinition()
-		cicdRun.Handler = cicdrun.CICDRunCorrelationHandler{
+		handler := cicdrun.CICDRunCorrelationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.CICDRunCorrelationWriter,
 			Instruments:          handlers.Instruments,
@@ -110,6 +110,10 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 			ReadinessWaits:       handlers.ReadinessWaits,
 			Logger:               handlers.CrossScopeReadinessLogger,
 		}
+		if handlers.SupplyChainReadModelProjector != nil {
+			handler.ReadModelProjector = handlers.SupplyChainReadModelProjector
+		}
+		cicdRun.Handler = handler
 		definitions = append(definitions, cicdRun)
 	}
 	if handlers.FactLoader != nil && handlers.ServiceCatalogCorrelationWriter != nil {

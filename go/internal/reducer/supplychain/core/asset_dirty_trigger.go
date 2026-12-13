@@ -395,7 +395,10 @@ func ExtractAssetKeys(envelopes []facts.Envelope) ([]AssetDependencyKey, []Asset
 				addDep(CatalogAssetKeyKindPURLKey, "", pk)
 			}
 		case chain.SBOMComponentFactKind:
-			comp := supplyChainSBOMComponentFromEnvelope(env)
+			comp, err := supplyChainSBOMComponentFromEnvelope(env)
+			if err != nil {
+				continue
+			}
 			if canon := canonicalSupplyChainAffectedPackageID(comp.PackageID, comp.PURL); canon != "" {
 				addDep(CatalogAssetKeyKindPackageID, "", canon)
 			}

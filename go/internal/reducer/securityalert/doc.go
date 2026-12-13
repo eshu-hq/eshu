@@ -154,4 +154,10 @@
 // handler's own attempt cap it writes unmatched decisions and says so: a
 // counter outcome, a WARN log, a sub signal, and (#8956) the closed
 // impact_wait_outcome on each waiting row.
+//
+// An optional ScanningAlertProjector hook projects the generation's code and
+// secret scanning alert facts into security_scanning_alerts_current before
+// evaluation, on an unpartitioned intent or partition 0 only (#12257). Its
+// error fails the intent, and its quarantined facts merge into the handler's
+// list through factdecode.DedupeQuarantined.
 package securityalert

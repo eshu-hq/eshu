@@ -42,12 +42,135 @@
         "null"
       ]
     },
+    "head_commit": {
+      "additionalProperties": true,
+      "properties": {
+        "author_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "committer_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timestamp": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tree_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "provider": {
       "type": "string"
     },
     "provider_repository_id": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "pull_requests": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "base_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_pull_request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "referenced_workflows": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -96,6 +219,12 @@
         "null"
       ]
     },
+    "triggering_actor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "updated_at": {
       "type": [
         "string",
@@ -108,7 +237,19 @@
         "null"
       ]
     },
+    "workflow_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "workflow_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workflow_path": {
       "type": [
         "string",
         "null"

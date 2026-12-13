@@ -1,0 +1,18 @@
+{
+  "go/internal/storage/postgres/supply/readmodel/plans_live_test.go": {
+    "group": "supply_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
+    "tests": [
+      "TestSupplyChainReadModelsIndexPlansLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/readmodel/store_live_test.go": {
+    "group": "supply_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
+    "tests": [
+      "TestCICDRunsAndDeploymentsLive",
+      "TestSBOMComponentsReplayPruneAndFencingLive",
+      "TestScanningAlertsStateChangeAndMetadataOnlyLive"
+    ]
+  }
+}

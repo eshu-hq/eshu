@@ -79,9 +79,11 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 
 ## Gotchas / invariants
 
-- Alert reconciliation accepts exactly provider-alert and package-registry
-  package kinds, while security-group builders accept exactly AWS
-  security-group-rule facts.
+- Alert reconciliation accepts exactly provider-alert, provider code and
+  secret scanning alert (#12257), and package-registry package kinds, while
+  security-group builders accept exactly AWS security-group-rule facts.
+  Scanning alert kinds never enter repository partition buckets; partition 0
+  carries them.
 - The earliest accepted fact in original generation order anchors `FactID`;
   duplicates do not create duplicate family intents. On partitioned org-wide
   alert generations, each partition anchors on its own earliest alert fact and

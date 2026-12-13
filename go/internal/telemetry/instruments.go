@@ -2437,6 +2437,12 @@ type Instruments struct {
 	// outcomes (#12230) per cluster generation projection by bounded outcome
 	// (projected, stale_skipped, deleted, pruned, quarantined).
 	KubernetesLiveObjectRows metric.Int64Counter
+	// SupplyChainReadModelRows counts supply-chain read model row outcomes
+	// (#12257) by bounded table (sbom_components_current,
+	// security_scanning_alerts_current, cicd_runs_current,
+	// cicd_deployments_current) and outcome (projected, stale_skipped,
+	// deleted, pruned, quarantined, superseded).
+	SupplyChainReadModelRows metric.Int64Counter
 	// ObservabilityAssetRows counts observability_assets_current row outcomes
 	// (#12235) per scope generation projection by bounded outcome
 	// (projected, stale_skipped, deleted, pruned, quarantined).
@@ -7096,6 +7102,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register KubernetesLiveObjectRows counter: %w", err)
 	}
 
+	inst.SupplyChainReadModelRows, err = meter.Int64Counter(
+		"eshu_dp_supply_chain_read_model_rows_total",
+		metric.WithDescription("Total supply-chain read model row outcomes by table (sbom_components_current, security_scanning_alerts_current, cicd_runs_current, cicd_deployments_current) and outcome (projected, stale_skipped, deleted, pruned, quarantined, superseded)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register SupplyChainReadModelRows counter: %w", err)
+	}
+
 	inst.ObservabilityAssetRows, err = meter.Int64Counter(
 		"eshu_dp_observability_assets_rows_total",
 		metric.WithDescription("Total observability_assets_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
@@ -11561,6 +11575,16 @@ func (i *Instruments) RecordKubernetesLiveObjectRows(ctx context.Context, outcom
 		return
 	}
 	i.KubernetesLiveObjectRows.Add(ctx, count, metric.WithAttributes(AttrOutcome(outcome)))
+}
+
+// RecordSupplyChainReadModelRows adds count to SupplyChainReadModelRows for a
+// bounded table and outcome (projected, stale_skipped, deleted, pruned,
+// quarantined, superseded).
+func (i *Instruments) RecordSupplyChainReadModelRows(ctx context.Context, table, outcome string, count int64) {
+	if i == nil || i.SupplyChainReadModelRows == nil || count <= 0 {
+		return
+	}
+	i.SupplyChainReadModelRows.Add(ctx, count, metric.WithAttributes(AttrTable(table), AttrOutcome(outcome)))
 }
 
 // RecordObservabilityAssetRows adds count to ObservabilityAssetRows for a

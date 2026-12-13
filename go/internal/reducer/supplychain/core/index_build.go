@@ -236,7 +236,10 @@ func addSupplyChainImpactIndexEntry(
 			index.hosts[host.InstanceID] = append(index.hosts[host.InstanceID], host)
 		}
 	case chain.SBOMComponentFactKind:
-		component := supplyChainSBOMComponentFromEnvelope(envelope)
+		component, err := supplyChainSBOMComponentFromEnvelope(envelope)
+		if err != nil {
+			return factdecode.PartitionDecodeFailures(envelope, err)
+		}
 		if component.PURL != "" || component.PackageID != "" || component.CPE != "" {
 			index.components = append(index.components, component)
 		}

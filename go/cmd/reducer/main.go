@@ -39,6 +39,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/obscoverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -48,6 +49,7 @@ import (
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
+	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -500,6 +502,7 @@ func buildReducerServiceWithLSNReader(
 		ContainerImageProvenanceEdgeWriter:  graphWriters.provenanceEdge,
 		ContainerImageDerivedFromEdgeWriter: graphWriters.provenanceEdge,
 		CICDRunCorrelationWriter:            newCICDRunCorrelationWriter(database),
+		SupplyChainReadModelProjector:       newSupplyChainReadModelProjector(database, instruments),
 		ServiceCatalogCorrelationWriter: servicecatalog.PostgresServiceCatalogCorrelationWriter{
 			DB: database,
 		},
@@ -688,3 +691,9 @@ func buildReducerServiceWithLSNReader(
 
 // reducerDomainStrings lives in main_helpers.go to keep this file within the
 // repo file-size budget.
+
+// newSupplyChainReadModelProjector builds the #12257 supply-chain read model
+// projector over the transactional Postgres store.
+func newSupplyChainReadModelProjector(database db.ExecQueryer, instruments *telemetry.Instruments) *supplyreadmodel.Projector {
+	return supplyreadmodel.NewProjector(pgsupply.NewStore(database), instruments)
+}

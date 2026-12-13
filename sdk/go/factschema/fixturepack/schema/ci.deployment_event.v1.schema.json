@@ -48,6 +48,12 @@
     "provider": {
       "type": "string"
     },
+    "provider_repository_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "ref": {
       "type": [
         "string",

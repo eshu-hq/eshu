@@ -1,0 +1,86 @@
+# internal/storage/postgres/supply/readmodel
+
+Postgres write store for the supply-chain current-state read models created
+by migration `497_supply_chain_read_models.sql` (#12257):
+
+- `sbom_components_current` — one row per SBOM component per document.
+- `security_scanning_alerts_current` — Code Scanning alerts and
+  metadata-only Secret Scanning alerts.
+- `cicd_runs_current` — one row per CI run attempt.
+- `cicd_deployments_current` — one row per provider deployment.
+
+Reducer projectors decode the facts and call these writers. This package
+does not import reducer, projector, or query packages.
+
+## Exported Surface
+
+- `Store` / `NewStore` — transaction-required writer.
+- `Store.ReplaceSBOMComponents` — upserts components, applies tombstones,
+  and prunes absent components of each fully replaced document.
+- `Store.UpsertScanningAlerts` — upserts alerts and applies tombstones. It
+  never prunes.
+- `Store.UpsertCICD` — upserts runs and deployments in one transaction and
+  applies tombstones. It never prunes.
+- `Fence`, `SBOMComponent`, `SBOMComponentDeletion`, `SBOMDocumentReplace`,
+  `SBOMComponentWrite`, `ScanningAlert`, `ScanningAlertKey`,
+  `ScanningAlertDeletion`, `ScanningAlertWrite`, `CICDRun`,
+  `CICDRunDeletion`, `CICDDeployment`, `CICDDeploymentDeletion`,
+  `CICDWrite` — typed write model.
+- `TableResult`, `WriteResult` — per-table counts (`Upserted`,
+  `StaleSkipped`, `Deleted`, `Pruned`) and `Superseded`.
+- `AlertKindCodeScanning`, `AlertKindSecretScanning` — the only accepted
+  `alert_kind` values.
+- `Table*` constants — table names, used as `WriteResult.Tables` keys.
+- `ErrTransactionRequired` — the database cannot open a transaction.
+
+## Write Order
+
+Each write method runs one transaction:
+
+1. `pg_advisory_xact_lock(hashtextextended(<table> || '|' || scope_id, 0))`.
+   `UpsertCICD` uses one `cicd_current` key for both CI/CD tables. One lock
+   per transaction gives no lock-order cycle.
+2. Read `ingestion_scopes.active_generation_id`. If another generation is
+   active, the write is stale: it changes nothing and reports `Superseded`.
+3. Batched `UNNEST` upsert (500 rows per statement), deduplicated by key
+   (fencing winner kept) and sorted by key. `ON CONFLICT ... WHERE` keeps a
+   stored row unless the new row has a higher `fencing_token`, or the same
+   token and an `observed_at` no older than the stored one.
+4. Tombstone deletes under the same fencing rule.
+5. SBOM only: for each `SBOMDocumentReplace`, delete that document's stored
+   components that the write does not list and that are strictly older than
+   the document fence.
+
+## Invariants
+
+- Validation (blank keys, zero `observed_at`, unknown `alert_kind`) fails
+  before any SQL runs.
+- A stale retry never regresses a newer row, and an identical replay
+  converges to the same rows.
+- A document is pruned only when the caller lists it as fully replaced. The
+  SBOM projector lists a document only when none of its component facts were
+  quarantined.
+- Scanning alerts and CI/CD rows are never pruned by absence: alerts change
+  state in place, one alert generation can be split across reducer
+  partitions, and CI/CD generations can be partial deltas.
+- `security_scanning_alerts_current` holds metadata only. No column stores a
+  raw secret value, a matched snippet, a SARIF message, or a free-text
+  comment. The migration test and a hermetic spec test both guard this.
+- Driver errors are wrapped with the failing step (`%w`).
+- `scope_id` references `ingestion_scopes ON DELETE CASCADE`, so scope
+  retirement removes the rows at phase 3.
+
+## Verification
+
+```bash
+go -C go test -race -count=1 ./internal/storage/postgres/supply/readmodel
+```
+
+Live PostgreSQL proofs (behavior, replay idempotency, fencing, prune, and
+EXPLAIN index plans):
+
+```bash
+ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DSN='postgres://...' \
+ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE=1 \
+  go -C go test -race -count=1 -run Live ./internal/storage/postgres/supply/readmodel
+```

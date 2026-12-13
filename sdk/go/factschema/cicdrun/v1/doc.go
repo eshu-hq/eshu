@@ -56,6 +56,11 @@
 // carrying omitempty, so an absent value decodes to nil and stays distinct
 // from an observed zero.
 //
+// eshu-sdk#110 added optional fields to Run (workflow_id, workflow_path,
+// triggering_actor, head_commit, pull_requests, referenced_workflows; nested
+// shapes in run_refs.go) and provider_repository_id to DeploymentEvent. The
+// reducer does not read them yet.
+//
 // The reducer decodes only the latest struct for each kind. Version shims for
 // an older schema major live in the parent factschema package's decode seam
 // (decodeLatestMajor in decode.go), never in this package or in reducer

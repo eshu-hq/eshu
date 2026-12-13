@@ -833,6 +833,8 @@ var migrationShippedChecksums = map[string]string{
 	"495_fact_records_secrets_iam_trust_chain_idx.sql": "a80f1fbff691a102c01fb09c050950dd7a6ec6752bdf892554f6080afe9a27b7",
 	// #12701: terraform_remote_state reader partial index.
 	"496_fact_records_terraform_remote_state_readers_idx.sql": "15e9c37d352afa32deceff55e696fbbf379fcc7dba2364f2afd1756cfc0a59e1",
+	// #12257: SBOM component, scanning alert, and CI/CD run/deployment read models.
+	"497_supply_chain_read_models.sql": "1b6d876ffb6db2491154e2a97a7044add0ca439c75994b29c72caa776d5d2b13",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

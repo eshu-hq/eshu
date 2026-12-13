@@ -31,3 +31,31 @@ func DecodeSecurityAlertRepositoryAlert(env facts.Envelope) (securityalertv1.Rep
 	}
 	return alert, nil
 }
+
+// DecodeSecurityAlertCodeScanningAlert decodes one
+// security_alert.code_scanning_alert envelope into the typed
+// securityalertv1.CodeScanningAlert struct through the contracts seam. A
+// missing required repository_id or rule_id returns a self-classifying
+// *factDecodeError, so the supply-chain scanning-alert read-model projector
+// quarantines the fact as input_invalid instead of writing a blank-identity
+// row.
+func DecodeSecurityAlertCodeScanningAlert(env facts.Envelope) (securityalertv1.CodeScanningAlert, error) {
+	alert, err := factschema.DecodeSecurityAlertCodeScanningAlert(FactschemaEnvelope(env))
+	if err != nil {
+		return securityalertv1.CodeScanningAlert{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertCodeScanningAlert, err)
+	}
+	return alert, nil
+}
+
+// DecodeSecurityAlertSecretScanningAlert decodes one
+// security_alert.secret_scanning_alert envelope into the typed, metadata-only
+// securityalertv1.SecretScanningAlert struct. The struct declares no raw
+// secret field; a missing required repository_id or secret_type returns a
+// self-classifying *factDecodeError for per-fact quarantine.
+func DecodeSecurityAlertSecretScanningAlert(env facts.Envelope) (securityalertv1.SecretScanningAlert, error) {
+	alert, err := factschema.DecodeSecurityAlertSecretScanningAlert(FactschemaEnvelope(env))
+	if err != nil {
+		return securityalertv1.SecretScanningAlert{}, factdecode.NewFactDecodeError(factschema.FactKindSecurityAlertSecretScanningAlert, err)
+	}
+	return alert, nil
+}

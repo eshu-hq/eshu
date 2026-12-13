@@ -44,6 +44,10 @@
 // already established, matching how the terraform_state family staged
 // candidate/provider_binding/warning the same way.
 //
+// eshu-sdk#110 added optional DSSE envelope and Cosign/Sigstore verification
+// evidence to SignatureVerification (verifier identity, issuer, SAN, Rekor log
+// index/id/integrated time, transparency log result).
+//
 // The reducer decodes only the latest struct for each kind. Version shims for
 // an older schema major live in the parent factschema package's decode seam
 // (decodeLatestMajor in decode.go), never in this package or in reducer

@@ -10,4 +10,5 @@ producers:
 reducer_bindings:
     - cicdrun/cicdrun_handle
     - containerimage/containerimage_handle_ci_cd_run
+    - readmodel/readmodel_project_cicd
 declaration: go/internal/facts/ci_cd_run.go:105

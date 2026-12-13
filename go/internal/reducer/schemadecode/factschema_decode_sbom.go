@@ -30,9 +30,10 @@ func DecodeSBOMDocument(env facts.Envelope) (sbomv1.Document, error) {
 // sbomv1.Component struct through the contracts seam, returning a
 // self-classifying *factDecodeError when the payload is missing its required
 // document_id field or is otherwise malformed. It is the single decode site
-// for the WIRED sbom.component consumer (sbomAttachmentIndex); the
-// supply_chain_impact matcher (supplyChainSBOMComponentFromEnvelope) still
-// reads this kind raw, pending its own migration.
+// for sbom.component on the reducer side: sbomAttachmentIndex and the
+// supply_chain_impact matcher (supplyChainSBOMComponentFromEnvelope) both
+// decode through here, and each routes a decode failure to a per-fact
+// input_invalid quarantine.
 func DecodeSBOMComponent(env facts.Envelope) (sbomv1.Component, error) {
 	component, err := factschema.DecodeSBOMComponent(FactschemaEnvelope(env))
 	if err != nil {

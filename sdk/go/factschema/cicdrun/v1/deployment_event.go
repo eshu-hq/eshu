@@ -151,4 +151,10 @@ type DeploymentEvent struct {
 	// not populate it keeps the previous behaviour rather than losing its
 	// events.
 	RepositoryID *string `json:"repository_id,omitempty"`
+
+	// ProviderRepositoryID preserves the raw provider-level repository
+	// locator (for example "github.com/eshu-hq/eshu") as provenance beside
+	// RepositoryID, matching Run.ProviderRepositoryID. Optional; added by
+	// eshu-sdk#110.
+	ProviderRepositoryID *string `json:"provider_repository_id,omitempty"`
 }

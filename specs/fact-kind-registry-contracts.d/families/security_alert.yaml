@@ -10,13 +10,17 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/supply-chain/security-alerts/reconciliations
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/security_alert.go:48
+declaration: go/internal/facts/security_alert.go:63
 kinds:
+    - security_alert.code_scanning_alert
     - security_alert.repository_alert
+    - security_alert.secret_scanning_alert
 producers:
     - id: collector-security-alerts
       repository: eshu-hq/eshu-collector-security-alerts
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - security_alert.code_scanning_alert
         - security_alert.repository_alert
+        - security_alert.secret_scanning_alert

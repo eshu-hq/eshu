@@ -124,6 +124,19 @@ defer and the settled write log at INFO and the give-up at WARN with
 
 ## Gotchas / invariants
 
+### Scanning alert read model (#12257)
+
+An optional `ScanningAlertProjector` hook projects
+`security_alert.code_scanning_alert` and
+`security_alert.secret_scanning_alert` facts into
+`security_scanning_alerts_current` (`scanning_alert_projection.go`). It runs
+after partition filtering and before evaluation, so an impact-wait deferral
+cannot skip it, and only on an unpartitioned intent or partition 0, so a
+partitioned generation projects once. It loads its kinds separately through
+`factload.LoadFactsForKinds`. Its quarantine merges into the handler's list
+with `factdecode.DedupeQuarantined`. Rows are metadata only; a secret scanning
+payload with an undeclared key, such as a raw secret, is quarantined.
+
 ### Org-wide partitioning, bounded batching, and incremental ready writes (#12475)
 
 Large multi-repository `security_alert` generations emit deterministic `:part:`

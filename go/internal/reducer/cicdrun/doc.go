@@ -36,4 +36,10 @@
 // generated sdk/go/factschema/cicdrun/v1 package. It must never import the
 // parent reducer package or a sibling domain-family subpackage, so the
 // dependency direction stays one-way.
+//
+// An optional CICDReadModelProjector hook (ReadModelProjector) runs after the
+// correlation write with the generation's own facts, captured before the
+// cross-scope patch load, and projects runs and deployments into
+// cicd_runs_current and cicd_deployments_current (#12257). Its error fails
+// the intent; its quarantine is deduplicated with the handler's.
 package cicdrun

@@ -54,6 +54,20 @@ func EncodeOCIImageManifest(manifest ociregistryv1.ImageManifest) (map[string]an
 	}
 	addStringSlice(payload, "correlation_anchors", manifest.CorrelationAnchors)
 	addStringPtr(payload, "collector_instance_id", manifest.CollectorInstanceID)
+	addStringMap(payload, "annotations", manifest.Annotations)
+	if manifest.Subject != nil {
+		payload["subject"] = encodeOCIDescriptor(*manifest.Subject)
+	}
+	addStringPtr(payload, "os", manifest.OS)
+	addStringPtr(payload, "architecture", manifest.Architecture)
+	addStringPtr(payload, "variant", manifest.Variant)
+	addStringPtr(payload, "created", manifest.Created)
+	addStringPtr(payload, "licenses", manifest.Licenses)
+	addStringPtr(payload, "vendor", manifest.Vendor)
+	addStringPtr(payload, "base_image_name", manifest.BaseImageName)
+	addStringPtr(payload, "base_image_digest", manifest.BaseImageDigest)
+	addStringPtr(payload, "source_repository", manifest.SourceRepository)
+	addStringPtr(payload, "source_revision", manifest.SourceRevision)
 	return payload, nil
 }
 

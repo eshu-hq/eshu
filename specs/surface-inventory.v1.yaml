@@ -198,7 +198,7 @@ surfaces:
       the coordinator still plans security-alert claims and the
       reducer/query surfaces still serve the fact kinds.
     collector_contract:
-      fact_kinds: [security_alert.repository_alert]
+      fact_kinds: [security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.secret_scanning_alert]
       projection_surfaces: [security_alert_reconciliation, supply_chain_impact]
       read_surfaces: [GET /api/v0/supply-chain/security-alerts/reconciliations, GET /api/v0/supply-chain/security-alerts/reconciliations/count, GET /api/v0/supply-chain/security-alerts/reconciliations/inventory, list_security_alert_reconciliations, count_security_alert_reconciliations, get_security_alert_reconciliation_inventory]
       proof_gates: [cd go && go test ./internal/coordinator/security/alert ./internal/reducer ./internal/query ./internal/mcp -count=1]

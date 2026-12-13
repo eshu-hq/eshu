@@ -107,6 +107,33 @@ type Run struct {
 
 	// CollectorInstanceID is the collector boundary token. Optional.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// The fields below were added by eshu-sdk#110. All are optional, so a
+	// payload from an older collector still decodes, and the reducer's
+	// correlation does not read them yet.
+
+	// WorkflowID is the provider's identifier of the workflow definition the
+	// run executed, stringified. Optional.
+	WorkflowID *string `json:"workflow_id,omitempty"`
+
+	// WorkflowPath is the repository-relative path of the workflow
+	// definition (for example ".github/workflows/ci.yml"). Optional.
+	WorkflowPath *string `json:"workflow_path,omitempty"`
+
+	// TriggeringActor is the login of the actor that triggered this run
+	// attempt, which differs from Actor on a re-run. Optional.
+	TriggeringActor *string `json:"triggering_actor,omitempty"`
+
+	// HeadCommit is the run's head commit metadata. Optional.
+	HeadCommit *HeadCommit `json:"head_commit,omitempty"`
+
+	// PullRequests are the pull requests the provider associates with the
+	// run. Optional.
+	PullRequests []PullRequestRef `json:"pull_requests,omitempty"`
+
+	// ReferencedWorkflows are the reusable workflows the run called.
+	// Optional.
+	ReferencedWorkflows []ReferencedWorkflow `json:"referenced_workflows,omitempty"`
 }
 
 // Artifact is the schema-version-1 typed payload for the "ci.artifact" fact

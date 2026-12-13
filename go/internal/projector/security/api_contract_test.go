@@ -59,6 +59,32 @@ func TestBuildSecurityIntentsPreserveContracts(t *testing.T) {
 			wantSource:    "package-registry",
 		},
 		{
+			name: "code scanning alert triggers reconciliation",
+			fact: facts.Envelope{
+				FactID:        "code-1",
+				FactKind:      facts.SecurityAlertCodeScanningAlertFactKind,
+				CollectorKind: "security-alert-collector",
+			},
+			build:         BuildSecurityAlertReconciliationReducerIntent,
+			wantDomain:    reducer.DomainSecurityAlertReconciliation,
+			wantEntityKey: "security_alert_reconciliation:" + scopeID,
+			wantReason:    "provider scanning alert evidence observed",
+			wantSource:    "security-alert-collector",
+		},
+		{
+			name: "secret scanning alert triggers reconciliation",
+			fact: facts.Envelope{
+				FactID:        "secret-1",
+				FactKind:      facts.SecurityAlertSecretScanningAlertFactKind,
+				CollectorKind: "security-alert-collector",
+			},
+			build:         BuildSecurityAlertReconciliationReducerIntent,
+			wantDomain:    reducer.DomainSecurityAlertReconciliation,
+			wantEntityKey: "security_alert_reconciliation:" + scopeID,
+			wantReason:    "provider scanning alert evidence observed",
+			wantSource:    "security-alert-collector",
+		},
+		{
 			name:          "security group endpoint",
 			fact:          facts.Envelope{FactID: "rule-1", FactKind: cloud.AWSSecurityGroupRuleFactKind},
 			build:         BuildSecurityGroupEndpointMaterializationReducerIntent,

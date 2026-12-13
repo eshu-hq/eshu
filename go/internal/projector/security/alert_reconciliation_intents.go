@@ -41,9 +41,13 @@ const (
 )
 
 // securityAlertReconciliationCandidateFactKinds are the fact kinds
-// securityAlertReconciliationTriggerFact accepts.
+// securityAlertReconciliationTriggerFact accepts. The Code Scanning and Secret
+// Scanning kinds (#12257) trigger the domain so its scanning-alert read-model
+// projection runs; they never join a partition's repository buckets, so a
+// partitioned generation projects them once, in partition 0.
 var securityAlertReconciliationCandidateFactKinds = []string{
 	facts.SecurityAlertRepositoryAlertFactKind, chain.PackageRegistryPackageFactKind,
+	facts.SecurityAlertCodeScanningAlertFactKind, facts.SecurityAlertSecretScanningAlertFactKind,
 }
 
 // BuildSecurityAlertReconciliationReducerIntent builds the single
@@ -231,7 +235,9 @@ func securityAlertPartitionDigest(repoIDs []string) string {
 func securityAlertReconciliationTriggerFact(envelope facts.Envelope) bool {
 	switch envelope.FactKind {
 	case facts.SecurityAlertRepositoryAlertFactKind,
-		chain.PackageRegistryPackageFactKind:
+		chain.PackageRegistryPackageFactKind,
+		facts.SecurityAlertCodeScanningAlertFactKind,
+		facts.SecurityAlertSecretScanningAlertFactKind:
 		return true
 	default:
 		return false
@@ -239,8 +245,11 @@ func securityAlertReconciliationTriggerFact(envelope facts.Envelope) bool {
 }
 
 func securityAlertReconciliationReason(envelope facts.Envelope) string {
-	if envelope.FactKind == chain.PackageRegistryPackageFactKind {
+	switch envelope.FactKind {
+	case chain.PackageRegistryPackageFactKind:
 		return "package registry identity observed"
+	case facts.SecurityAlertCodeScanningAlertFactKind, facts.SecurityAlertSecretScanningAlertFactKind:
+		return "provider scanning alert evidence observed"
 	}
 	return "provider security alert evidence observed"
 }

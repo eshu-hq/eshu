@@ -294,6 +294,11 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// supply-chain-impact seeder, but both read the same decoded struct, so one
 	// mapping covers the gate for every field either consumer reads.
 	"FactKindSecurityAlertRepositoryAlert": "security_alert.repository_alert.v1.schema.json",
+	// Provider scanning alerts (#12257): the supply-chain read-model projector
+	// decodes both through their schemadecode wrappers. The secret-scanning
+	// schema is closed-world and carries metadata only, never the secret.
+	"FactKindSecurityAlertCodeScanningAlert":   "security_alert.code_scanning_alert.v1.schema.json",
+	"FactKindSecurityAlertSecretScanningAlert": "security_alert.secret_scanning_alert.v1.schema.json",
 	// reducer_derived package-correlation family: all three kinds are emitted
 	// through typed reducer-derived encoders and read back through reducer decode
 	// seams (package_correlation_writer.go, factschema_decode_reducerderived.go).

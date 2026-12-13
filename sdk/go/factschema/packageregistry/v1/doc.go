@@ -116,6 +116,9 @@
 // identity value was simply dropped as non-materializable rather than errored.
 // Only an ABSENT key (or explicit null) dead-letters.
 //
+// eshu-sdk#110 added optional licenses and maintainers to Package, and
+// licenses and attestations_present to PackageVersion.
+//
 // The reducer/projector decodes only the latest struct for each kind. Version
 // shims for an older schema major live in the parent factschema package's
 // decode seam (decodeLatestMajor in decode.go), never in this package or in

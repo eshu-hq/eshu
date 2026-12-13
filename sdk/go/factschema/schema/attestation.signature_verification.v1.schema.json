@@ -9,6 +9,36 @@
         "null"
       ]
     },
+    "dsse_envelope_verified": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "issuer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rekor_integrated_time": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rekor_log_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rekor_log_index": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "statement_digest": {
       "type": [
         "string",
@@ -17,6 +47,18 @@
     },
     "statement_id": {
       "type": "string"
+    },
+    "subject_alternative_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "transparency_log_verified": {
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "verification_policy": {
       "type": [
@@ -37,6 +79,12 @@
       ]
     },
     "verification_subject": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "verifier_identity": {
       "type": [
         "string",
         "null"

@@ -109,6 +109,8 @@ var factSchemaWireKindCases = []struct {
 	{"k8s_service_account_token_posture", factschema.FactKindKubernetesServiceAccountTokenPosture, factsidentity.KubernetesServiceAccountTokenPostureFactKind},
 	{"secrets_iam_coverage_warning", factschema.FactKindSecretsIAMCoverageWarning, factsidentity.SecretsIAMCoverageWarningFactKind},
 	{"security_alert.repository_alert", factschema.FactKindSecurityAlertRepositoryAlert, facts.SecurityAlertRepositoryAlertFactKind},
+	{"security_alert.code_scanning_alert", factschema.FactKindSecurityAlertCodeScanningAlert, facts.SecurityAlertCodeScanningAlertFactKind},
+	{"security_alert.secret_scanning_alert", factschema.FactKindSecurityAlertSecretScanningAlert, facts.SecurityAlertSecretScanningAlertFactKind},
 	{"ref_overlay.branch_observation", factschema.FactKindRefOverlayBranchObservation, facts.RefOverlayBranchObservationFactKind},
 	{"runtime_declaration.version", factschema.FactKindRuntimeDeclarationVersion, facts.RuntimeDeclarationVersionFactKind},
 	{"config_key_divergence", factschema.FactKindConfigKeyDivergence, facts.ConfigKeyDivergenceFactKind},

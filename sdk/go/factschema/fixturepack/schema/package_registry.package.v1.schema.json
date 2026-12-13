@@ -36,6 +36,24 @@
         "null"
       ]
     },
+    "licenses": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "maintainers": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "namespace": {
       "type": [
         "string",

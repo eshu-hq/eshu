@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -172,6 +173,10 @@ type SBOMAttestationAttachmentHandler struct {
 	FactLoader  factload.FactLoader
 	Writer      SBOMAttestationAttachmentWriter
 	Instruments *telemetry.Instruments
+	// ComponentProjector, when set, also projects the generation's
+	// sbom.component facts into sbom_components_current after the
+	// attachment write. Nil skips it.
+	ComponentProjector SBOMComponentProjector
 }
 
 // Handle executes one SBOM/attestation attachment reducer intent.
@@ -196,6 +201,8 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load sbom attestation attachment facts: %w", err)
 	}
+	// The generation's own facts, before cross-scope evidence is appended.
+	ownFacts := envelopes
 	envelopes, err = h.loadActiveSBOMAttestationAttachmentFactsUntilStable(ctx, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load active sbom attachment evidence facts: %w", err)
@@ -218,7 +225,6 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 	// visible input_invalid dead-letter — counter + structured error log —
 	// while every valid document/statement still produces an attachment
 	// decision below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
 	counts := sbomAttestationAttachmentCounts(decisions)
 	writeResult, err := h.Writer.WriteSBOMAttestationAttachments(ctx, SBOMAttestationAttachmentWrite{
 		IntentID:     intent.IntentID,
@@ -231,6 +237,17 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("write sbom attestation attachments: %w", err)
 	}
+	if h.ComponentProjector != nil {
+		projected, err := h.ComponentProjector.ProjectSBOMComponents(ctx, supplyreadmodel.SBOMRequest{
+			ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: ownFacts,
+			Documents: sbomDocumentContexts(decisions),
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project sbom component read model: %w", err)
+		}
+		quarantinedFacts = factdecode.DedupeQuarantined(quarantinedFacts, projected.Quarantined)
+	}
+	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
 	h.emitCounters(ctx, counts)
 
 	return reducercontract.Result{

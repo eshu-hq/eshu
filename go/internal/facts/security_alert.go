@@ -15,6 +15,16 @@ const (
 	// Dependabot. It is source evidence only.
 	SecurityAlertRepositoryAlertFactKind = "security_alert.repository_alert"
 
+	// SecurityAlertCodeScanningAlertFactKind identifies one repository-scoped
+	// code scanning alert (for example GitHub Code Scanning). It is source
+	// evidence only and carries no snippet or SARIF message text.
+	SecurityAlertCodeScanningAlertFactKind = "security_alert.code_scanning_alert"
+
+	// SecurityAlertSecretScanningAlertFactKind identifies one repository-scoped
+	// secret scanning alert. Its payload is metadata only: the contract
+	// declares no field that can carry the raw secret or a snippet.
+	SecurityAlertSecretScanningAlertFactKind = "security_alert.secret_scanning_alert"
+
 	// SecurityAlertSchemaVersionV1 is the first repository security-alert fact
 	// schema.
 	SecurityAlertSchemaVersionV1 = "1.0.0"
@@ -22,14 +32,19 @@ const (
 
 var securityAlertFactKinds = []string{
 	SecurityAlertRepositoryAlertFactKind,
+	SecurityAlertCodeScanningAlertFactKind,
+	SecurityAlertSecretScanningAlertFactKind,
 }
 
 var securityAlertSchemaVersions = map[string]string{
-	SecurityAlertRepositoryAlertFactKind: SecurityAlertSchemaVersionV1,
+	SecurityAlertRepositoryAlertFactKind:     SecurityAlertSchemaVersionV1,
+	SecurityAlertCodeScanningAlertFactKind:   SecurityAlertSchemaVersionV1,
+	SecurityAlertSecretScanningAlertFactKind: SecurityAlertSchemaVersionV1,
 }
 
 // SecurityAlertFactKinds returns the accepted repository security-alert fact
-// kinds in source-contract order.
+// kinds (Dependabot repository alerts plus code and secret scanning alerts) in
+// source-contract order.
 func SecurityAlertFactKinds() []string {
 	return slices.Clone(securityAlertFactKinds)
 }
@@ -59,8 +74,10 @@ var SecurityAlertFamilyDeclaration = contract.Declare(contract.Family{
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
 		{Kind: "security_alert.repository_alert", PayloadSchema: "sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json"},
+		{Kind: "security_alert.code_scanning_alert", ReadSurface: "none", PayloadSchema: "sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json"},
+		{Kind: "security_alert.secret_scanning_alert", ReadSurface: "none", PayloadSchema: "sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-security-alerts", Repository: "eshu-hq/eshu-collector-security-alerts", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"security_alert.repository_alert"}},
+		{ID: "collector-security-alerts", Repository: "eshu-hq/eshu-collector-security-alerts", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"security_alert.code_scanning_alert", "security_alert.repository_alert", "security_alert.secret_scanning_alert"}},
 	},
 })

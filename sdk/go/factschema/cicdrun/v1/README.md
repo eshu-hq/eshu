@@ -47,6 +47,19 @@ fields (`provider`, `deployment_id`, `environment`, `sha`) are required
 because GitHub's Deployments API always returns all four AND because `sha`
 is this kind's own reducer join key — see `DeploymentEvent`'s own godoc.
 
+## Additive run and deployment fields (eshu-sdk#110)
+
+`Run` adds optional `workflow_id`, `workflow_path`, `triggering_actor`,
+`head_commit` (`HeadCommit`: `sha`, `tree_id`, `timestamp`, `author_name`,
+`committer_name`), `pull_requests` (`PullRequestRef`: `number`,
+`provider_pull_request_id`, `url`, `head_ref`, `head_sha`, `base_ref`,
+`base_sha`), and `referenced_workflows` (`ReferencedWorkflow`: `path`, `sha`,
+`ref`). `Run` already carried `repository_id` and `provider_repository_id`.
+`DeploymentEvent` adds optional `provider_repository_id` beside its existing
+`repository_id`. `HeadCommit` omits the commit message and email addresses on
+purpose. The reducer does not read the new fields yet. `ci.pipeline_definition`
+stays untyped (see below).
+
 ## Deferred kinds
 
 `ci.job`, `ci.pipeline_definition`, and `ci.warning` are emitted by the

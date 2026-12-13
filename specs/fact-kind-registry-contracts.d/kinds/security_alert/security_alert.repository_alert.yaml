@@ -10,4 +10,4 @@ producers:
 reducer_bindings:
     - core/core_handle_security_alert
     - securityalert/securityalert_handle_security_alert
-declaration: go/internal/facts/security_alert.go:61
+declaration: go/internal/facts/security_alert.go:76

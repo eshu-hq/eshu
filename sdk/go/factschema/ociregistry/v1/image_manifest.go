@@ -69,4 +69,55 @@ type ImageManifest struct {
 	// CollectorInstanceID is the emitting collector instance's boundary id.
 	// Optional control-plane metadata.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// The fields below were added by eshu-sdk#110. All are optional, so a
+	// payload from an older collector still decodes.
+
+	// Annotations are the manifest's top-level annotations, limited by the
+	// collector to redaction-safe metadata (see ProvenanceAnnotationKeys).
+	// Optional.
+	Annotations map[string]string `json:"annotations,omitempty"`
+
+	// Subject is the manifest's OCI subject descriptor, set when the manifest
+	// is an artifact (signature, SBOM, attestation) attached to another
+	// manifest. Optional.
+	Subject *Descriptor `json:"subject,omitempty"`
+
+	// OS is the image config's operating system (for example "linux").
+	// Optional.
+	OS *string `json:"os,omitempty"`
+
+	// Architecture is the image config's CPU architecture (for example
+	// "arm64"). Optional.
+	Architecture *string `json:"architecture,omitempty"`
+
+	// Variant is the image config's CPU variant (for example "v8"). Optional.
+	Variant *string `json:"variant,omitempty"`
+
+	// Created is the image build timestamp (RFC 3339), from the image config
+	// or AnnotationCreated. Optional.
+	Created *string `json:"created,omitempty"`
+
+	// Licenses is the SPDX license expression from AnnotationLicenses.
+	// Optional.
+	Licenses *string `json:"licenses,omitempty"`
+
+	// Vendor is the distributing entity from AnnotationVendor. Optional.
+	Vendor *string `json:"vendor,omitempty"`
+
+	// BaseImageName is the base image reference from AnnotationBaseName.
+	// Optional.
+	BaseImageName *string `json:"base_image_name,omitempty"`
+
+	// BaseImageDigest is the base image digest from AnnotationBaseDigest.
+	// Optional.
+	BaseImageDigest *string `json:"base_image_digest,omitempty"`
+
+	// SourceRepository is the source code URL from AnnotationSource.
+	// Optional.
+	SourceRepository *string `json:"source_repository,omitempty"`
+
+	// SourceRevision is the source revision from AnnotationRevision.
+	// Optional.
+	SourceRevision *string `json:"source_revision,omitempty"`
 }

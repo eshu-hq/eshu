@@ -16,8 +16,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// CICDReadModelProjector projects one scope generation's runs and
+// deployments into cicd_runs_current and cicd_deployments_current (#12257).
+// *supplyreadmodel.Projector implements it.
+type CICDReadModelProjector interface {
+	ProjectCICD(ctx context.Context, req supplyreadmodel.CICDRequest) (supplyreadmodel.Result, error)
+}
 
 // CICDRunCorrelationOutcome names the reducer decision for one CI/CD run.
 type CICDRunCorrelationOutcome string
@@ -127,6 +135,10 @@ type CICDRunCorrelationHandler struct {
 	// class freezes attempt_count, so the queue row alone cannot tell an
 	// operator how long this consumer has been waiting.
 	Logger *slog.Logger
+	// ReadModelProjector, when set, also projects the generation's ci.run,
+	// ci.deployment_event, and ci.environment_observation facts into the
+	// CI/CD read models after the correlation write. Nil skips it.
+	ReadModelProjector CICDReadModelProjector
 }
 
 // Handle executes one CI/CD run correlation reducer intent.
@@ -145,6 +157,9 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load ci/cd run correlation facts: %w", err)
 	}
+	// The generation's own facts, before the patch rebuild and the
+	// cross-scope loads append other generations' evidence.
+	ownFacts := envelopes
 	envelopes, patchGeneration, err := h.loadCICDRunCorrelationPatchFacts(ctx, intent, envelopes)
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -224,6 +239,15 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	}
 	if err := h.ProjectCICDWorkflowImageBuiltFromEdges(ctx, intent, decisions); err != nil {
 		return reducercontract.Result{}, err
+	}
+	if h.ReadModelProjector != nil {
+		projected, err := h.ReadModelProjector.ProjectCICD(ctx, supplyreadmodel.CICDRequest{
+			ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: ownFacts,
+		})
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project ci/cd read models: %w", err)
+		}
+		quarantined = factdecode.DedupeQuarantined(quarantined, projected.Quarantined)
 	}
 	h.emitCounters(ctx, counts)
 	h.emitDeploymentEventSkips(ctx, deploymentEventsSkipped)

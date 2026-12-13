@@ -139,6 +139,13 @@ identical.
 
 ## Gotchas / invariants
 
+- **The read-model hook sees only the generation's own facts.** The optional
+  `ReadModelProjector` (`CICDReadModelProjector`, #12257) runs after the
+  correlation write with the envelopes captured before the cross-scope patch
+  load, and projects `ci.run`, `ci.deployment_event`, and
+  `ci.environment_observation` into `cicd_runs_current` and
+  `cicd_deployments_current`. A deployment-only generation reaches it. Its
+  error fails the intent; its quarantine is deduplicated with the handler's.
 - **The cross-scope readiness signal is sampled BEFORE the cross-scope load,
   never after.** `Handle` calls `crossscope.CheckProducerReadinessBeforeLoad`
   with `readinessSampledAt` taken before `loadActiveCICDRunCorrelationFacts`

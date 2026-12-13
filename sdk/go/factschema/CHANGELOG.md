@@ -22,6 +22,44 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `securityalert/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.24`
+  (eshu-hq/eshu-sdk#110, core eshu-hq/eshu#12257): adds
+  `security_alert.code_scanning_alert` (`CodeScanningAlert`,
+  `FactKindSecurityAlertCodeScanningAlert`,
+  `DecodeSecurityAlertCodeScanningAlert`,
+  `EncodeSecurityAlertCodeScanningAlert`) and
+  `security_alert.secret_scanning_alert` (`SecretScanningAlert`,
+  `FactKindSecurityAlertSecretScanningAlert`,
+  `DecodeSecurityAlertSecretScanningAlert`,
+  `EncodeSecurityAlertSecretScanningAlert`, `KnownSecretValidities`,
+  `KnownSecretResolutions`), both at schema `1.0.0`. Decode rejects a blank
+  `repository_id`, `rule_id`, or `secret_type` as `input_invalid`. The secret
+  scanning contract is metadata only: no field can carry a raw secret or
+  snippet, `validity` and `resolution` are closed enums, and its decode rejects
+  any undeclared payload key as `input_invalid` without echoing the value.
+  Value rejections set `DecodeError.Field` to the offending key, matching the
+  in-tree `invalidFieldDecodeError` contract the reducer dead letter reads.
+  Adopting the secret scanning kind requires the lockstep
+  `github.com/eshu-hq/eshu-sdk/collector` pin that closes the kind's root-key
+  set at host admission.
+- Optional, backward-compatible fields mirrored from eshu-hq/eshu-sdk#110:
+  `oci_registry.image_manifest` (`annotations`, `subject`, `os`,
+  `architecture`, `variant`, `created`, `licenses`, `vendor`,
+  `base_image_name`, `base_image_digest`, `source_repository`,
+  `source_revision`); `oci_registry.image_index` (the same provenance fields
+  without the platform triple, plus `platform_manifests` of
+  `PlatformManifest`); `oci_registry.image_descriptor` (`annotations`,
+  `subject`, `os`, `architecture`, `variant`); `ci.run` (`workflow_id`,
+  `workflow_path`, `triggering_actor`, `head_commit`, `pull_requests`,
+  `referenced_workflows`); `ci.deployment_event` (`provider_repository_id`);
+  `attestation.signature_verification` (`dsse_envelope_verified`,
+  `verifier_identity`, `issuer`, `subject_alternative_name`,
+  `rekor_log_index`, `rekor_log_id`, `rekor_integrated_time`,
+  `transparency_log_verified`); `package_registry.package` (`licenses`,
+  `maintainers`); `package_registry.package_version` (`licenses`,
+  `attestations_present`). `ociregistryv1.ProvenanceAnnotationKeys` lists the
+  standard OCI provenance annotation keys.
+
 - `aws/v1` adds `aws_service_attempt` (`ServiceAttempt`,
   `FactKindAWSServiceAttempt`, `DecodeAWSServiceAttempt`,
   `EncodeAWSServiceAttempt`): one service collection attempt per account and

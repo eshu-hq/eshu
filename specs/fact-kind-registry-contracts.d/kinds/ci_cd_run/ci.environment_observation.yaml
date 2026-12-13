@@ -9,4 +9,5 @@ producers:
     - collector-cicd-run
 reducer_bindings:
     - cicdrun/cicdrun_handle
+    - readmodel/readmodel_project_cicd
 declaration: go/internal/facts/ci_cd_run.go:102

@@ -583,9 +583,11 @@ import (
 // unmerged #12614 branch, which changed only its checksum.
 // 496 (#12701) adds the concurrent terraform_remote_state reader partial
 // index (521 = 520 + 1).
+// 497 (#12257) adds the SBOM component, scanning alert, and CI/CD
+// run/deployment read models (522 = 521 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f80dc891180476fe1aec0c1ff2fd8a8c2bcb9730700254a4d1092ab20830a8d2"
-	goldenBootstrapDefinitionsCount  = 521
+	goldenBootstrapDefinitionsDigest = "523f75faea3ced5ff7f591d7682646f08422c9d8c88aeab53443661468d93367"
+	goldenBootstrapDefinitionsCount  = 522
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
