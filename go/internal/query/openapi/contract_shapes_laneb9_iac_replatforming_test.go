@@ -139,14 +139,14 @@ func TestContractShapesLaneB9IaCReplatforming(t *testing.T) {
 			"finding_kinds", "plan", "plan_truth_level", "items_count",
 			"ready_import_count", "refused_import_count", "wave_summaries",
 			"blast_radius_summaries", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "recommended_next_calls", "truth_basis",
+			"truncated", "next_offset", "pagination", "recommended_next_calls", "truth_basis",
 			"analysis_status", "limitations")
 		requireDescribed(t, top, where,
 			"story", "scope_kind", "account_id", "scope_id", "region", "arn",
 			"finding_kinds", "plan", "plan_truth_level", "items_count",
 			"ready_import_count", "refused_import_count", "wave_summaries",
 			"blast_radius_summaries", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "recommended_next_calls", "truth_basis",
+			"truncated", "next_offset", "pagination", "recommended_next_calls", "truth_basis",
 			"analysis_status", "limitations")
 		plan := propsOf(t, top["plan"].(map[string]any), where+" plan")
 		// Owner: iac.ReplatformingPlan via composeReplatformingPlan.
@@ -275,13 +275,13 @@ func TestContractShapesLaneB9IaCReplatforming(t *testing.T) {
 			"scope_id", "account_id", "region", "finding_kinds", "story",
 			"ownership_packets", "packets_count", "ambiguous_count",
 			"unattributed_count", "rejected_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis",
 			"analysis_status", "recommended_next_checks", "limitations")
 		requireDescribed(t, top, where,
 			"scope_id", "account_id", "region", "finding_kinds", "story",
 			"ownership_packets", "packets_count", "ambiguous_count",
 			"unattributed_count", "rejected_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis",
 			"analysis_status", "recommended_next_checks", "limitations")
 		// ownership_packets items are a shared-component $ref outside this
 		// lane's scope (components_replatforming.go); the route contract pins
@@ -297,13 +297,13 @@ func TestContractShapesLaneB9IaCReplatforming(t *testing.T) {
 			"scope_id", "account_id", "region", "finding_kinds", "story",
 			"dimensions", "source_state_totals", "readiness_totals",
 			"rollup_findings_count", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "truth_basis", "analysis_status",
+			"truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"recommended_next_checks", "limitations")
 		requireDescribed(t, top, where,
 			"scope_id", "account_id", "region", "finding_kinds", "story",
 			"dimensions", "source_state_totals", "readiness_totals",
 			"rollup_findings_count", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "truth_basis", "analysis_status",
+			"truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"recommended_next_checks", "limitations")
 		dims := propsOf(t, top["dimensions"].(map[string]any), where+" dimensions")
 		// Owner: replatforming rollups handler dimensions map; account,
@@ -323,10 +323,10 @@ func TestContractShapesLaneB9IaCReplatforming(t *testing.T) {
 		where := "GET /api/v0/replatforming/selectors"
 		top := propsOf(t, schema200(t, "/api/v0/replatforming/selectors", "get"), where)
 		requireExactKeys(t, top, where,
-			"scopes", "count", "limit", "truncated", "empty_scope_count",
+			"scopes", "count", "limit", "offset", "truncated", "next_offset", "pagination", "empty_scope_count",
 			"supported_scope_kinds", "finding_kinds", "page_sizes", "readiness")
 		requireDescribed(t, top, where,
-			"scopes", "count", "limit", "truncated", "empty_scope_count",
+			"scopes", "count", "limit", "offset", "truncated", "next_offset", "pagination", "empty_scope_count",
 			"supported_scope_kinds", "finding_kinds", "page_sizes", "readiness")
 		items := itemsOf(t, top["scopes"].(map[string]any), where+" scopes")
 		sprops := propsOf(t, items, where+" scopes[]")

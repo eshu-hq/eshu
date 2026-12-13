@@ -37,7 +37,20 @@ func (f *fakeLiveObjectStore) ListLiveObjects(_ context.Context, filter Resource
 func (f *fakeLiveObjectStore) SummarizeLiveObjects(_ context.Context, filter ResourceSummaryFilter) (ResourceSummary, error) {
 	f.calls++
 	f.lastSummary = &filter
-	return f.summary, nil
+	out := f.summary
+	if filter.Offset >= len(out.Buckets) {
+		out.Buckets = []ResourceSummaryBucket{}
+		out.TotalBuckets = 0
+		out.TotalObjects = 0
+		out.MaxObservedAt = time.Time{}
+		return out, nil
+	}
+	buckets := out.Buckets[filter.Offset:]
+	if filter.Limit > 0 && len(buckets) > filter.Limit {
+		buckets = buckets[:filter.Limit]
+	}
+	out.Buckets = append([]ResourceSummaryBucket(nil), buckets...)
+	return out, nil
 }
 
 func (f *fakeLiveObjectStore) LookupLiveObjects(_ context.Context, l LiveObjectLookup) ([]ResourceRow, error) {
@@ -125,6 +138,10 @@ func TestListResourcesEmptyScopedGrantSkipsStore(t *testing.T) {
 	if basis := body["truth"].(map[string]any)["basis"]; basis != "no_backend_read" {
 		t.Fatalf("basis = %v", basis)
 	}
+	pageMeta := body["data"].(map[string]any)["pagination"].(map[string]any)
+	if pageMeta["mode"] != "cursor" || pageMeta["total_count"].(float64) != 0 || pageMeta["total_count_accuracy"] != "exact" || pageMeta["has_more"] != false {
+		t.Fatalf("empty grant pagination = %+v", pageMeta)
+	}
 }
 
 func TestListResourcesPagesWithBoundCursor(t *testing.T) {
@@ -162,6 +179,13 @@ func TestListResourcesPagesWithBoundCursor(t *testing.T) {
 		t.Error("resource leaked scope_id")
 	}
 	token := data["next_cursor"].(string)
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["mode"] != "cursor" || pageMeta["has_more"] != true || pageMeta["total_count_accuracy"] != "lower_bound" || pageMeta["suggested_rollup_tool"] != "count_kubernetes_resources" {
+		t.Fatalf("first page pagination = %+v", pageMeta)
+	}
+	if nextArgs := pageMeta["next_args"].(map[string]any); nextArgs["cursor"] != token {
+		t.Fatalf("pagination.next_args = %+v, want cursor=%q", nextArgs, token)
+	}
 	w, _ = serve(t, h, "/api/v0/kubernetes/resources?limit=2&kind=Deployment&label=app=api&cursor="+token, nil)
 	if w.Code != http.StatusOK || store.lastList.After == nil || store.lastList.After.ObjectID != "o2" {
 		t.Fatalf("second page status=%d after=%+v", w.Code, store.lastList.After)
@@ -306,5 +330,111 @@ func TestSummarizeResourcesGroupByKindCoversAllPlatformResourceKinds(t *testing.
 		if !strings.Contains(q, "GROUP BY kind") || !strings.Contains(q, "kind = $1") || len(args) != 2 || args[0] != k {
 			t.Fatalf("BuildResourceSummaryQuery(%q) = %q args=%v", k, q, args)
 		}
+	}
+}
+
+func TestSummarizeResourcesOffsetPaginationAndValidation(t *testing.T) {
+	t.Parallel()
+	observed := time.Date(2026, 12, 3, 4, 5, 6, 0, time.UTC)
+	store := &fakeLiveObjectStore{
+		summary: ResourceSummary{
+			Buckets: []ResourceSummaryBucket{
+				{Value: "Deployment", Count: 3, LatestObservedAt: observed},
+				{Value: "Pod", Count: 12, LatestObservedAt: observed},
+				{Value: "Service", Count: 5, LatestObservedAt: observed},
+			},
+			TotalBuckets:  3,
+			TotalObjects:  20,
+			MaxObservedAt: observed,
+		},
+	}
+	h := &Handler{LiveObjects: store}
+
+	for _, bad := range []string{
+		"/api/v0/kubernetes/resources/summary?limit=2&group_by=kind&offset=-1",
+		"/api/v0/kubernetes/resources/summary?limit=2&group_by=kind&offset=10001",
+		"/api/v0/kubernetes/resources/summary?limit=2&group_by=kind&offset=abc",
+	} {
+		w, _ := serve(t, h, bad, nil)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d, want 400", bad, w.Code)
+		}
+	}
+
+	w, body := serve(t, h, "/api/v0/kubernetes/resources/summary?limit=2&group_by=kind", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("page 1 status=%d body=%s", w.Code, w.Body.String())
+	}
+	data := body["data"].(map[string]any)
+	if data["offset"].(float64) != 0 || data["next_offset"].(float64) != 2 || data["truncated"] != true {
+		t.Fatalf("page 1 data = %+v", data)
+	}
+	page1Meta := data["pagination"].(map[string]any)
+	if page1Meta["mode"] != "offset" || page1Meta["total_count"].(float64) != 3 || page1Meta["total_count_accuracy"] != "exact" || page1Meta["has_more"] != true {
+		t.Fatalf("page 1 pagination = %+v", page1Meta)
+	}
+	if nextArgs := page1Meta["next_args"].(map[string]any); nextArgs["offset"].(float64) != 2 {
+		t.Fatalf("page 1 next_args = %+v", nextArgs)
+	}
+
+	w, body = serve(t, h, "/api/v0/kubernetes/resources/summary?limit=2&group_by=kind&offset=2", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("page 2 status=%d body=%s", w.Code, w.Body.String())
+	}
+	data2 := body["data"].(map[string]any)
+	if data2["count"].(float64) != 1 || data2["offset"].(float64) != 2 || data2["truncated"] != false {
+		t.Fatalf("page 2 data = %+v", data2)
+	}
+	if _, hasNext := data2["next_offset"]; hasNext {
+		t.Fatalf("terminal page should omit next_offset: %+v", data2)
+	}
+	if bucket := data2["buckets"].([]any)[0].(map[string]any); bucket["value"] != "Service" {
+		t.Fatalf("page 2 bucket = %+v, want Service", bucket)
+	}
+	page2Meta := data2["pagination"].(map[string]any)
+	if page2Meta["current_page"].(float64) != 2 || page2Meta["total_pages"].(float64) != 2 || page2Meta["has_more"] != false {
+		t.Fatalf("page 2 pagination = %+v", page2Meta)
+	}
+}
+
+func TestSummarizeResourcesWithholdsNextOffsetPastMaxOffsetCap(t *testing.T) {
+	t.Parallel()
+	observed := time.Date(2026, 12, 3, 4, 5, 6, 0, time.UTC)
+	const totalBuckets = resourceSummaryMaxOffset + 6
+	buckets := make([]ResourceSummaryBucket, 0, totalBuckets)
+	for i := 0; i < totalBuckets; i++ {
+		buckets = append(buckets, ResourceSummaryBucket{
+			Value:            "ns",
+			Count:            1,
+			LatestObservedAt: observed,
+		})
+	}
+	store := &fakeLiveObjectStore{
+		summary: ResourceSummary{
+			Buckets:       buckets,
+			TotalBuckets:  int64(totalBuckets),
+			TotalObjects:  int64(totalBuckets),
+			MaxObservedAt: observed,
+		},
+	}
+	h := &Handler{LiveObjects: store}
+
+	w, body := serve(t, h, "/api/v0/kubernetes/resources/summary?limit=10&group_by=namespace&offset=9995", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	data := body["data"].(map[string]any)
+	if data["truncated"] != true {
+		t.Fatalf("expected truncated=true near offset cap: %+v", data)
+	}
+	if _, hasNext := data["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past cap %d, got %v", resourceSummaryMaxOffset, data["next_offset"])
+	}
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true: %+v", pageMeta)
+	}
+	if _, hasNextArgs := pageMeta["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past cap, got %+v", pageMeta["next_args"])
 	}
 }

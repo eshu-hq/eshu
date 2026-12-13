@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/eshu-hq/eshu/go/internal/query/iac"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -381,6 +382,7 @@ func writeTerraformConfigStateDriftFindings(
 	findings []FindingRow,
 	totalFindings int,
 ) {
+	truncated := iac.ManagementTruncated(filter.Offset, len(findings), totalFindings)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":              filter.ScopeID,
 		"address":               filter.Address,
@@ -393,8 +395,9 @@ func writeTerraformConfigStateDriftFindings(
 		"total_findings_count":  totalFindings,
 		"limit":                 filter.Limit,
 		"offset":                filter.Offset,
-		"truncated":             iac.ManagementTruncated(filter.Offset, len(findings), totalFindings),
+		"truncated":             truncated,
 		"next_offset":           iac.ManagementNextOffset(filter.Offset, len(findings), totalFindings),
+		"pagination":            pagination.OffsetExact(len(findings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "materialized_terraform_config_state_drift",
 		"graph_projection_note": "read-model-backed drift surface; graph projection remains deferred, mirroring the AWS and multi-cloud runtime drift domains",

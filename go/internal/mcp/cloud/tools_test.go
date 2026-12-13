@@ -151,7 +151,7 @@ func TestSSMHostInventoryToolsIncludePlatformFiltersAndSummary(t *testing.T) {
 		}
 	}
 	summaryProps := tools[1].InputSchema.(map[string]any)["properties"].(map[string]any)
-	for _, key := range []string{"group_by", "platform_name", "platform_version", "eol_only"} {
+	for _, key := range []string{"group_by", "platform_name", "platform_version", "eol_only", "offset"} {
 		if _, ok := summaryProps[key]; !ok {
 			t.Fatalf("count_ssm_host_inventory missing property %q", key)
 		}

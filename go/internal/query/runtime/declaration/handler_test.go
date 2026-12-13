@@ -21,6 +21,13 @@ type listBody struct {
 		BySpecKind map[string]int `json:"by_spec_kind"`
 	} `json:"excluded_from_comparison"`
 	PartialReasons []string `json:"partial_reasons"`
+	Pagination     struct {
+		Mode               string         `json:"mode"`
+		TotalCount         int            `json:"total_count"`
+		TotalCountAccuracy string         `json:"total_count_accuracy"`
+		HasMore            bool           `json:"has_more"`
+		NextArgs           map[string]any `json:"next_args"`
+	} `json:"pagination"`
 }
 
 func decodeList(t *testing.T, body []byte) listBody {
@@ -140,6 +147,9 @@ func TestListTruncatesAtLimitAndIssuesACursorThatResumesAfterTheLastRow(t *testi
 	got := decodeList(t, w.Body.Bytes())
 	if got.Count != 2 || !got.Truncated || got.NextCursor == "" {
 		t.Fatalf("page = %+v", got)
+	}
+	if got.Pagination.Mode != "cursor" || !got.Pagination.HasMore || got.Pagination.TotalCountAccuracy != "lower_bound" || got.Pagination.NextArgs["cursor"] != got.NextCursor {
+		t.Fatalf("pagination = %+v", got.Pagination)
 	}
 	if page := graph.callContaining(t, "ORDER BY d.repo_id"); page.params["limit"] != 3 {
 		t.Errorf("limit param = %v, want limit+1 = 3", page.params["limit"])

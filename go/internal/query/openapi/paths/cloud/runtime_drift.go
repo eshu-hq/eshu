@@ -97,6 +97,7 @@ const RuntimeDrift = `
                     "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by query.writeCloudRuntimeDriftFindings from MultiCloudRuntimeDriftFilter.Offset."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by query.cloudRuntimeDriftTruncated."},
                     "next_offset": {"type": "integer", "description": "Offset to fetch the next page (0 when not truncated), emitted by query.cloudRuntimeDriftNextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudRuntimeDriftFindings."},
                     "truth_basis": {"type": "string", "description": "Truth-basis label for this readback, emitted by query.writeCloudRuntimeDriftFindings (always materialized_reducer_rows)."},
                     "analysis_status": {"type": "string", "description": "Read-model status label for this readback, emitted by query.writeCloudRuntimeDriftFindings (always materialized_multi_cloud_runtime_drift)."},
                     "limitations": {"type": "array", "items": {"type": "string"}, "description": "Fixed limitation strings for this readback, emitted by query.writeCloudRuntimeDriftFindings."},

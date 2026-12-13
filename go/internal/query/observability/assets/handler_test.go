@@ -251,6 +251,10 @@ func TestHandlerThreeEndpointsAndPaginationCursor(t *testing.T) {
 			if cursor == "" {
 				t.Fatal("missing next_cursor on truncated page")
 			}
+			pm, ok := data["pagination"].(map[string]any)
+			if !ok || pm["mode"] != "cursor" || pm["has_more"] != true || pm["next_args"].(map[string]any)["cursor"] != cursor {
+				t.Fatalf("truncated pagination = %+v", pm)
+			}
 
 			// Following the cursor with the same filters succeeds and forwards After.
 			w, _ = serveRequest(t, h, tc.path+"?limit=1&cursor="+cursor, nil)

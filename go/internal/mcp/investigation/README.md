@@ -45,8 +45,8 @@ transport and dispatch signals, while the HTTP handlers retain
   `investigationtools`. The root uses an explicit import alias.
 - Both constructors return fresh definitions. A caller may modify one result
   without changing a later result.
-- The combined serialized definitions are 4,824 bytes with SHA-256
-  `393e7901eda034e7a18a8a043895e2cde337dc0b103f994126bcc7ae972b8a82`.
+- The combined serialized definitions are 5,648 bytes with SHA-256
+  `bb746c719c64cd49a0da6e043b9252fbb90ceba953dda7d07e35e34185fb7fd7`.
 - The root registry keeps the workflow pair followed by the packet trio, after
   query playbooks and before semantic evidence. The complete registry remains
   162 tools in the same order.

@@ -144,8 +144,14 @@ func TestQueryDeploymentConfigServiceLookupIntersectsGrantsAndWithholdsSourceCac
 
 	var env struct {
 		Data struct {
-			Items []pgdeployconfig.Item `json:"items"`
-			Count int                   `json:"count"`
+			Items      []pgdeployconfig.Item `json:"items"`
+			Count      int                   `json:"count"`
+			Pagination struct {
+				Mode               string `json:"mode"`
+				TotalCount         int    `json:"total_count"`
+				TotalCountAccuracy string `json:"total_count_accuracy"`
+				HasMore            bool   `json:"has_more"`
+			} `json:"pagination"`
 		} `json:"data"`
 		Truth map[string]any `json:"truth"`
 	}
@@ -154,6 +160,9 @@ func TestQueryDeploymentConfigServiceLookupIntersectsGrantsAndWithholdsSourceCac
 	}
 	if env.Data.Count != 1 || len(env.Data.Items) != 1 || env.Data.Items[0].SourceCache != "" {
 		t.Fatalf("unexpected decoded envelope: %+v", env)
+	}
+	if env.Data.Pagination.Mode != "cursor" || env.Data.Pagination.TotalCount != 1 || env.Data.Pagination.TotalCountAccuracy != "exact" || env.Data.Pagination.HasMore {
+		t.Fatalf("unexpected pagination: %+v", env.Data.Pagination)
 	}
 	if env.Truth == nil {
 		t.Fatalf("missing truth envelope")

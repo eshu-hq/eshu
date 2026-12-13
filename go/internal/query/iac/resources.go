@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -250,11 +251,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		}
 		body["summary"] = summary
 	}
-	if truncated {
-		if cursor := iacResourceNextCursor(hasMoreRows, results, resolved.lastScanned); cursor != nil {
-			body["next_cursor"] = cursor
-		}
-	}
+	attachIaCResourcePagination(body, results, limit, filter, truncated, hasMoreRows, resolved.lastScanned)
 
 	metrics.recordDuration(r.Context(), string(kind), time.Since(start).Seconds())
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -263,6 +260,26 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisHybrid,
 		"current inventory identities selected in Postgres (active-generation CTE for scoped and pre-ready reads, infra_resource_entities once the read-model marker exists) and hydrated from the authoritative Terraform/IaC graph; bounded list ordered by name then id",
 	))
+}
+
+func attachIaCResourcePagination(
+	body map[string]any,
+	results []resourceRow,
+	limit int,
+	filter resourceFilter,
+	truncated bool,
+	hasMoreRows bool,
+	lastScanned *InventoryCandidate,
+) {
+	var nextArgs map[string]any
+	if truncated {
+		if cursor := iacResourceNextCursor(hasMoreRows, results, lastScanned); cursor != nil {
+			body["next_cursor"] = cursor
+			nextArgs = map[string]any{"after_name": cursor["after_name"], "after_id": cursor["after_id"]}
+		}
+	}
+	hasCursor := filter.AfterName != "" || filter.AfterID != ""
+	body["pagination"] = pagination.CursorLowerBoundScan(len(results), limit, hasCursor, truncated, hasMoreRows, nextArgs, "")
 }
 
 // searchHydrationMatches checks the graph hydration against the candidate

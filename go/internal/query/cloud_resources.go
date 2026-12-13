@@ -268,6 +268,10 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
+	offset, ok := parseCloudResourceSummaryOffset(w, r)
+	if !ok {
+		return
+	}
 	filter := cloudResourceListFilterFromRequest(r)
 	if !validateCloudResourceFilter(w, filter) {
 		return
@@ -276,13 +280,13 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() || (filter.OwningRepoID != "" && access.Scoped() && !access.AllowsRepositoryID(filter.OwningRepoID)) {
 		recordCloudResourceList(r.Context(), start, 0, 0, false, "ok")
-		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, CloudResourceSummary{}, cloudResourceSummaryPostgresReason)
+		writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, CloudResourceSummary{HasTotalGroups: true}, cloudResourceSummaryPostgresReason)
 		return
 	}
 
 	if canUseNeo4jCloudResourceSummary(h.Neo4j, access, groupBy, filter) {
 		span.SetAttributes(attribute.String("eshu.cloud_resource_summary.source", "neo4j"))
-		h.summarizeCloudResourcesFromNeo4j(w, r, start, groupBy, filter, limit)
+		h.summarizeCloudResourcesFromNeo4j(w, r, start, groupBy, filter, limit, offset)
 		return
 	}
 
@@ -316,6 +320,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		ExtraOwningRepoUIDs:  extraOwningRepoUIDs,
 		Query:                filter.Query,
 		Limit:                limit,
+		Offset:               offset,
 		AllScopes:            !access.Scoped(),
 		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
 		AllowedScopeIDs:      access.GrantedScopeIDs(),
@@ -327,9 +332,10 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 	}
 	if graphTruncated {
 		summary.Truncated = true
+		summary.HasTotalGroups = false
 	}
 	recordCloudResourceList(r.Context(), start, len(summary.Groups), len(summary.Groups), summary.Truncated, "ok")
-	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary, cloudResourceSummaryPostgresReason)
+	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, summary, cloudResourceSummaryPostgresReason)
 }
 
 func writeCloudResourceListResponse(

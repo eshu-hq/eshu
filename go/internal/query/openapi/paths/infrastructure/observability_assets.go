@@ -84,9 +84,10 @@ const ObservabilityAssets = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the observability assets handler."}
                   },
-                  "required": ["dashboards", "count", "limit", "truncated"]
+                  "required": ["dashboards", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -116,9 +117,10 @@ const ObservabilityAssets = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the observability assets handler."}
                   },
-                  "required": ["rules", "count", "limit", "truncated"]
+                  "required": ["rules", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -148,9 +150,10 @@ const ObservabilityAssets = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the observability assets handler."}
                   },
-                  "required": ["signals", "count", "limit", "truncated"]
+                  "required": ["signals", "count", "limit", "truncated", "pagination"]
                 }
               }
             }

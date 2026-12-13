@@ -72,6 +72,7 @@ const ReplatformingRollups = `
                     "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the iac rollups handler from ManagementFilter.Offset."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by iac.ManagementTruncated."},
                     "next_offset": {"type": ["integer", "null"], "description": "Offset to fetch the next page (0 when not truncated), emitted by iac.ManagementNextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac rollups handler."},
                     "truth_basis": {"type": "string", "description": "Truth-basis label for this rollup, emitted by the iac rollups handler (always materialized_reducer_rows)."},
                     "analysis_status": {"type": "string", "description": "Rollup status label emitted by the iac rollups handler (always replatforming_rollups)."},
                     "recommended_next_checks": {"type": "array", "items": {"type": "string"}, "description": "Fixed follow-up checks for this rollup, emitted by the iac rollups handler."},

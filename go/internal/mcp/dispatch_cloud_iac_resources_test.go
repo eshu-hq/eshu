@@ -62,6 +62,7 @@ func TestCloudAndIaCResourceToolsRegisteredAndRouted(t *testing.T) {
 			"region":            "us-east-1",
 			"management_origin": "observed",
 			"limit":             50,
+			"offset":            25,
 		})
 		if err != nil {
 			t.Fatalf("resolveRoute(count_cloud_resources) error = %v", err)
@@ -71,8 +72,25 @@ func TestCloudAndIaCResourceToolsRegisteredAndRouted(t *testing.T) {
 		}
 		if route.Query["group_by"] != "management_origin" || route.Query["provider"] != "aws" ||
 			route.Query["region"] != "us-east-1" || route.Query["management_origin"] != "observed" ||
-			route.Query["limit"] != "50" {
+			route.Query["limit"] != "50" || route.Query["offset"] != "25" {
 			t.Fatalf("unexpected summary query: %#v", route.Query)
+		}
+	})
+
+	t.Run("count_ssm_host_inventory forwards offset", func(t *testing.T) {
+		t.Parallel()
+		_ = requireToolDefinition(t, "count_ssm_host_inventory")
+		route, err := resolveRoute("count_ssm_host_inventory", map[string]any{
+			"group_by": "platform_name",
+			"limit":    20,
+			"offset":   10,
+		})
+		if err != nil {
+			t.Fatalf("resolveRoute(count_ssm_host_inventory) error = %v", err)
+		}
+		if route.Method != "GET" || route.Path != "/api/v0/cloud/ssm-host-inventory/summary" ||
+			route.Query["group_by"] != "platform_name" || route.Query["limit"] != "20" || route.Query["offset"] != "10" {
+			t.Fatalf("unexpected ssm summary route: %+v", route)
 		}
 	})
 

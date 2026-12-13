@@ -9,6 +9,6 @@
 //
 // The Postgres reads behind the snapshots live in incident/store/, the query
 // text in incident/sql/, and the HTTP surface in incident/. This package
-// imports only querycontract, so every leaf can share its types without a
-// cycle back through the query root.
+// imports only querycontract, so every leaf can share its types without a cycle
+// back through the query root.
 package model

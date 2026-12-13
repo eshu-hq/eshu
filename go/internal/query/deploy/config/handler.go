@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -248,8 +249,15 @@ func (h *Handler) writePage(
 		"truncated": page.Truncated,
 		"filters":   req.filtersEcho(),
 	}
+	var nextArgs map[string]any
 	if next := encodeCursor(page.NextCursor); next != "" {
 		body["next_cursor"] = next
+		nextArgs = map[string]any{"cursor": next}
+	}
+	if basis == querycontract.TruthBasisNoBackendRead {
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(len(items), req.limit, req.cursor != nil, page.Truncated, nextArgs, "")
 	}
 	querycontract.WriteSuccess(
 		w, r, http.StatusOK, body,

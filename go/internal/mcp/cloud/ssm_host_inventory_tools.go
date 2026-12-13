@@ -111,6 +111,13 @@ func SSMHostInventoryTools() []toolcontract.ToolDefinition {
 						"maximum":     200,
 						"description": "Maximum grouped buckets returned (1..200, default 50).",
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+						"description": "Zero-based grouped bucket offset for continuation (0..10000, default 0).",
+					},
 				},
 				"required": []string{},
 			},

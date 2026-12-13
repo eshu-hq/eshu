@@ -66,6 +66,8 @@ func TestResolveRouteMapsExportCloudRuntimeDriftPacket(t *testing.T) {
 	route, err := resolveRoute("export_cloud_runtime_drift_packet", map[string]any{
 		"scope_id": "aws:123:us-east-1",
 		"provider": "aws",
+		"limit":    float64(50),
+		"offset":   float64(100),
 	})
 	if err != nil {
 		t.Fatalf("resolveRoute() error = %v, want nil", err)
@@ -75,5 +77,8 @@ func TestResolveRouteMapsExportCloudRuntimeDriftPacket(t *testing.T) {
 	}
 	if got, want := route.Path, "/api/v0/investigations/drift/packet"; got != want {
 		t.Fatalf("route.Path = %q, want %q", got, want)
+	}
+	if route.Query["limit"] != "50" || route.Query["offset"] != "100" {
+		t.Fatalf("route.Query = %#v, want limit=50 offset=100", route.Query)
 	}
 }

@@ -62,6 +62,9 @@ ORDER BY fact.payload->>'created_at' ASC, fact.fact_id ASC
 LIMIT $4
 `
 
+// ListTimelineOffsetQuery lists lifecycle events starting at zero-based offset $5.
+const ListTimelineOffsetQuery = ListTimelineQuery + "OFFSET $5\n"
+
 // ListChangeCandidatesQuery lists related change candidates for one incident anchor.
 const ListChangeCandidatesQuery = FactSelect + `
 FROM fact_records AS fact
@@ -75,3 +78,6 @@ WHERE fact.payload @> jsonb_build_object('services', jsonb_build_array(jsonb_bui
 ORDER BY fact.payload->>'timestamp' ASC, fact.fact_id ASC
 LIMIT $6
 `
+
+// ListChangeCandidatesOffsetQuery lists related change candidates starting at zero-based offset $7.
+const ListChangeCandidatesOffsetQuery = ListChangeCandidatesQuery + "OFFSET $7\n"
