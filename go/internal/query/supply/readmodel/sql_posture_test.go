@@ -332,7 +332,7 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	workloads := []string{"workload:w_a", "workload:w_b"}
 
 	// Shared row read by tenant A -> tenant B's repo and unverified workloads stripped.
-	gotRepos, gotWorkloads := filterSBOMTenantIDs("scope-shared", repos, workloads, Grant{
+	gotRepos, gotWorkloads := filterSBOMTenantIDs(repos, workloads, Grant{
 		AllowedRepositoryIDs: []string{"repository:r_a"},
 	})
 	if len(gotRepos) != 1 || gotRepos[0] != "repository:r_a" {
@@ -343,7 +343,7 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	}
 
 	// Single-tenant row owned only by tenant A -> keeps repo and workloads.
-	gotRepos, gotWorkloads = filterSBOMTenantIDs("scope-shared", []string{"repository:r_a"}, []string{"workload:w_a"}, Grant{
+	gotRepos, gotWorkloads = filterSBOMTenantIDs([]string{"repository:r_a"}, []string{"workload:w_a"}, Grant{
 		AllowedRepositoryIDs: []string{"repository:r_a"},
 	})
 	if len(gotRepos) != 1 || gotRepos[0] != "repository:r_a" || len(gotWorkloads) != 1 || gotWorkloads[0] != "workload:w_a" {
@@ -351,7 +351,7 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	}
 
 	// Unscoped caller -> keeps full arrays.
-	gotRepos, gotWorkloads = filterSBOMTenantIDs("scope-shared", repos, workloads, Grant{AllScopes: true})
+	gotRepos, gotWorkloads = filterSBOMTenantIDs(repos, workloads, Grant{AllScopes: true})
 	if len(gotRepos) != 2 || len(gotWorkloads) != 2 {
 		t.Fatalf("unscoped row = (%v, %v), want full arrays", gotRepos, gotWorkloads)
 	}
@@ -359,7 +359,6 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	// Scope-grant + non-matching repo-grant MUST NOT fall through and leak
 	// ungranted repositories or workloads from a shared scope.
 	gotRepos, gotWorkloads = filterSBOMTenantIDs(
-		"scope-shared",
 		[]string{"repository:r_b"},
 		[]string{"workload:w_b"},
 		Grant{
@@ -372,5 +371,61 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	}
 	if len(gotWorkloads) != 0 {
 		t.Fatalf("scope-grant + non-matching repo-grant leaked workloads = %v, want empty", gotWorkloads)
+	}
+
+	// Scope-only grant (no repo grants) must fail closed on repository_ids and
+	// workload_ids and remain strictly monotone as repo grants are added.
+	scopeOnlyRepos, scopeOnlyWorkloads := filterSBOMTenantIDs(
+		repos,
+		workloads,
+		Grant{AllowedScopeIDs: []string{"scope-shared"}},
+	)
+	if len(scopeOnlyRepos) != 0 {
+		t.Fatalf("scope-only grant leaked repos = %v, want empty", scopeOnlyRepos)
+	}
+	if len(scopeOnlyWorkloads) != 0 {
+		t.Fatalf("scope-only grant leaked workloads = %v, want empty", scopeOnlyWorkloads)
+	}
+
+	// Monotonicity: adding a repo grant to a scope-only grant must never show
+	// fewer repos or workloads than the scope-only grant.
+	withOneRepo, withOneWorkloads := filterSBOMTenantIDs(
+		repos,
+		workloads,
+		Grant{
+			AllowedScopeIDs:      []string{"scope-shared"},
+			AllowedRepositoryIDs: []string{"repository:r_a"},
+		},
+	)
+	if len(withOneRepo) < len(scopeOnlyRepos) || len(withOneRepo) != 1 || withOneRepo[0] != "repository:r_a" {
+		t.Fatalf("monotonicity violated for repos: scope-only=%v, +r_a=%v", scopeOnlyRepos, withOneRepo)
+	}
+	if len(withOneWorkloads) < len(scopeOnlyWorkloads) || len(withOneWorkloads) != 0 {
+		t.Fatalf("monotonicity violated for workloads on partial repo grant: scope-only=%v, +r_a=%v", scopeOnlyWorkloads, withOneWorkloads)
+	}
+
+	withAllRepos, withAllWorkloads := filterSBOMTenantIDs(
+		repos,
+		workloads,
+		Grant{
+			AllowedScopeIDs:      []string{"scope-shared"},
+			AllowedRepositoryIDs: []string{"repository:r_a", "repository:r_b"},
+		},
+	)
+	if len(withAllRepos) != 2 || len(withAllWorkloads) != 2 {
+		t.Fatalf("full repo grant = (%v, %v), want all repos and workloads", withAllRepos, withAllWorkloads)
+	}
+
+	// Empty original repository_ids must never leak workload_ids for scoped callers.
+	emptyRepoRes, emptyRepoWorkloads := filterSBOMTenantIDs(
+		nil,
+		workloads,
+		Grant{
+			AllowedScopeIDs:      []string{"scope-shared"},
+			AllowedRepositoryIDs: []string{"repository:r_a"},
+		},
+	)
+	if len(emptyRepoRes) != 0 || len(emptyRepoWorkloads) != 0 {
+		t.Fatalf("empty repository_ids row leaked (%v, %v), want empty", emptyRepoRes, emptyRepoWorkloads)
 	}
 }

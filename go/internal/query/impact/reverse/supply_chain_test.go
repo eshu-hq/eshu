@@ -251,17 +251,26 @@ func TestSupplyChainCypherPreLimitGrantsRealEdgesAndFailClosedEmptyOwner(t *test
 				t.Fatalf("%s trace Cypher contains unwritten edge %q:\n%s", label, forbidden, cypher)
 			}
 		}
-		limitIdx := strings.LastIndex(cypher, "LIMIT $limit")
-		if limitIdx < 0 {
-			t.Fatalf("%s trace Cypher missing LIMIT $limit:\n%s", label, cypher)
+		callStart := strings.Index(cypher, "CALL {")
+		callEnd := strings.LastIndex(cypher, "\n}")
+		if callStart < 0 || callEnd <= callStart {
+			t.Fatalf("%s trace Cypher missing CALL { ... } block:\n%s", label, cypher)
 		}
-		if !strings.Contains(cypher, "ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END") {
+		callBody := cypher[callStart:callEnd]
+		outer := cypher[callEnd:]
+		if !strings.Contains(outer, "[0..$limit]") {
+			t.Fatalf("%s trace Cypher outer query missing per-kind [0..$limit] quota:\n%s", label, cypher)
+		}
+		if !strings.Contains(outer, "ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END") {
 			t.Fatalf("%s trace Cypher missing repo/workload priority ordering:\n%s", label, cypher)
 		}
-		branches := strings.Split(cypher[:limitIdx], "UNION")
+		branches := strings.Split(callBody, "UNION")
 		for idx, branch := range branches {
 			if !strings.Contains(branch, "$allowed_repository_ids") {
 				t.Fatalf("%s trace UNION branch %d missing pre-LIMIT grant filter:\n%s", label, idx, branch)
+			}
+			if !strings.Contains(branch, "WITH kind, id,") {
+				t.Fatalf("%s trace UNION branch %d missing per-(kind,id) collapse before LIMIT:\n%s", label, idx, branch)
 			}
 			if !strings.Contains(branch, "LIMIT $limit") {
 				t.Fatalf("%s trace UNION branch %d missing per-branch LIMIT $limit:\n%s", label, idx, branch)

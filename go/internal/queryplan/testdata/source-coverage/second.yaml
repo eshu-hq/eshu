@@ -24,7 +24,7 @@ source_coverage:
   - file: impact/reverse/supply_chain.go
     calls:
       - {symbol: "AdmittedSupplyChainAnchorKeys", count: 1, non_hot: {class: keyed_support, source_sha256: c09cbac004d7f5e5b2647d6f63ee3cf3a34e8b25f7e9ba24e6bcded042b56c87, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
-      - {symbol: "LoadSupplyChainTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: 77648084fc59bcd3559108d1e8ed832c22601a087cb1237a2db8cd22352f28ed, key_bound: single_key, max_results: 201}}
+      - {symbol: "LoadSupplyChainTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: a0153ce837420f08f3f572c3b627183db2c010c22b8dc597035d326f114e4efc, key_bound: single_key, max_results: 1005}}
   - file: impact/reverse/trace.go
     calls:
       - {symbol: "admittedContainerImageUIDs", count: 1, non_hot: {class: keyed_support, source_sha256: c365b03fddb681234db280e6d4ffeaf1293b9ce0bf59b5d7c58783b3772ef252, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}

@@ -411,3 +411,157 @@ CREATE (img)-[:CONTAINS_COMPONENT {document_id: $sbom_id}]->(pkg)
 		})
 	}
 }
+
+// TestLiveSupplyChainHighImageFanoutPerRepoDoesNotStarveOtherReposOrWorkloads
+// proves two non-starvation invariants on live Neo4j:
+//  1. A Package present in 40 distinct ContainerImages built from repo-a plus
+//     1 image built from repo-z running a workload MUST collapse per (kind, id)
+//     before branch LIMIT so at limit=25 BOTH repo-a and repo-z are returned
+//     AND workloads == 1 (for both scoped and unscoped callers).
+//  2. A Package present across 30 distinct repos (> limit=25) plus 1 running
+//     workload MUST still return the workload because each kind receives its
+//     own per-kind quota.
+func TestLiveSupplyChainHighImageFanoutPerRepoDoesNotStarveOtherReposOrWorkloads(t *testing.T) {
+	ctx, reader := openSupplyChainLiveNeo4j(t)
+	const prefix = "sc-live-repofanout-12259:"
+	cleanup := func() {
+		reader.exec(context.Background(), t, `MATCH (n) WHERE coalesce(n.test_prefix, '') = $p DETACH DELETE n`, map[string]any{"p": prefix})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	pkgUID := prefix + "pkg:npm/shared-core"
+	repoA := prefix + "repository:repo-a"
+	repoZ := prefix + "repository:repo-z"
+	wlZ := prefix + "workload:wl-z"
+	wiZ := prefix + "wi:wl-z"
+	imgZ := prefix + "img:repo-z@sha256:zzz"
+
+	reader.exec(ctx, t, `
+CREATE (p:Package {uid: $pkg_uid, name: 'shared-core', normalized_name: 'shared-core', ecosystem: 'npm', test_prefix: $p})
+CREATE (ra:Repository {id: $repo_a, name: 'repo-a', test_prefix: $p})
+CREATE (rz:Repository {id: $repo_z, name: 'repo-z', test_prefix: $p})
+CREATE (imgZ:ContainerImage {uid: $img_z, digest: 'sha256:zzz', name: 'repo-z/app', test_prefix: $p})
+CREATE (wZ:Workload {id: $wl_z, name: 'repo-z-svc', repo_id: $repo_z, test_prefix: $p})
+CREATE (wiZ:WorkloadInstance {id: $wi_z, repo_id: $repo_z, environment: 'prod', test_prefix: $p})
+CREATE (imgZ)-[:BUILT_FROM]->(rz)
+CREATE (imgZ)-[:CONTAINS_COMPONENT]->(p)
+CREATE (wiZ)-[:RUNS_IMAGE]->(imgZ)
+CREATE (wiZ)-[:INSTANCE_OF]->(wZ)
+`, map[string]any{
+		"p":       prefix,
+		"pkg_uid": pkgUID,
+		"repo_a":  repoA,
+		"repo_z":  repoZ,
+		"img_z":   imgZ,
+		"wl_z":    wlZ,
+		"wi_z":    wiZ,
+	})
+
+	// Seed 40 distinct ContainerImages built from repo-a, all containing pkgUID.
+	reader.exec(ctx, t, `
+MATCH (p:Package {uid: $pkg_uid}), (ra:Repository {id: $repo_a})
+UNWIND range(1, 40) AS i
+CREATE (img:ContainerImage {
+  uid: $p + 'img:repo-a-' + toString(i),
+  digest: 'sha256:aaa' + toString(i),
+  name: 'repo-a/app',
+  test_prefix: $p
+})
+CREATE (img)-[:BUILT_FROM]->(ra)
+CREATE (img)-[:CONTAINS_COMPONENT]->(p)
+`, map[string]any{
+		"p":       prefix,
+		"pkg_uid": pkgUID,
+		"repo_a":  repoA,
+	})
+
+	// Also seed a second package with 30 distinct repos (> limit=25) + 1 workload
+	// to prove >limit distinct repos cannot starve workload rows.
+	manyPkgUID := prefix + "pkg:npm/many-repos"
+	manyWL := prefix + "workload:many-wl-01"
+	manyWI := prefix + "wi:many-wl-01"
+	manyRepoIDs := make([]string, 0, 30)
+	for i := 1; i <= 30; i++ {
+		manyRepoIDs = append(manyRepoIDs, fmt.Sprintf("%srepository:many-%02d", prefix, i))
+	}
+	reader.exec(ctx, t, `
+CREATE (p:Package {uid: $pkg_uid, name: 'many-repos', normalized_name: 'many-repos', ecosystem: 'npm', test_prefix: $p})
+WITH p
+UNWIND $repo_ids AS rid
+CREATE (r:Repository {id: rid, name: rid, test_prefix: $p})
+CREATE (img:ContainerImage {uid: rid + ':img', digest: 'sha256:' + rid, name: rid, test_prefix: $p})
+CREATE (img)-[:BUILT_FROM]->(r)
+CREATE (img)-[:CONTAINS_COMPONENT]->(p)
+`, map[string]any{
+		"p":        prefix,
+		"pkg_uid":  manyPkgUID,
+		"repo_ids": manyRepoIDs,
+	})
+	reader.exec(ctx, t, `
+MATCH (img:ContainerImage {uid: $img_uid})
+CREATE (w:Workload {id: $wl_id, name: 'many-svc', repo_id: $repo_id, test_prefix: $p})
+CREATE (wi:WorkloadInstance {id: $wi_id, repo_id: $repo_id, environment: 'prod', test_prefix: $p})
+CREATE (wi)-[:RUNS_IMAGE]->(img)
+CREATE (wi)-[:INSTANCE_OF]->(w)
+`, map[string]any{
+		"p":       prefix,
+		"img_uid": manyRepoIDs[0] + ":img",
+		"repo_id": manyRepoIDs[0],
+		"wl_id":   manyWL,
+		"wi_id":   manyWI,
+	})
+
+	grants := []struct {
+		name       string
+		access     querycontract.RepositoryAccessFilter
+		manyAccess querycontract.RepositoryAccessFilter
+	}{
+		{
+			name:       "unscoped",
+			access:     querycontract.RepositoryAccessFilter{AllScopes: true},
+			manyAccess: querycontract.RepositoryAccessFilter{AllScopes: true},
+		},
+		{
+			name:       "scoped",
+			access:     querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{repoA, repoZ}},
+			manyAccess: querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: manyRepoIDs},
+		},
+	}
+
+	for _, tc := range grants {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := LoadSupplyChainTraceProvenance(ctx, reader, tc.access, "Package", pkgUID, 25)
+			if err != nil {
+				t.Fatalf("LoadSupplyChainTraceProvenance(40-image fanout): %v", err)
+			}
+			foundRepos := map[string]bool{}
+			for _, path := range res.Paths {
+				foundRepos[querycontract.StringVal(path, "repo_id")] = true
+			}
+			if !foundRepos[repoA] || !foundRepos[repoZ] {
+				t.Fatalf("paths = %#v, want BOTH %q and %q (40 images on repo-a starved repo-z)", res.Paths, repoA, repoZ)
+			}
+			if len(res.Workloads) != 1 || res.Workloads[0]["workload_id"] != wlZ {
+				t.Fatalf("workloads = %#v, want 1 workload %q (40 images on repo-a starved workload)", res.Workloads, wlZ)
+			}
+			if res.Truncated {
+				t.Fatalf("expected Truncated=false after collapsing 40 repo-a images to 1 row: %+v", res)
+			}
+
+			manyRes, err := LoadSupplyChainTraceProvenance(ctx, reader, tc.manyAccess, "Package", manyPkgUID, 25)
+			if err != nil {
+				t.Fatalf("LoadSupplyChainTraceProvenance(30 distinct repos): %v", err)
+			}
+			if len(manyRes.Paths) != 25 {
+				t.Fatalf("30-repo paths len = %d, want 25", len(manyRes.Paths))
+			}
+			if len(manyRes.Workloads) != 1 || manyRes.Workloads[0]["workload_id"] != manyWL {
+				t.Fatalf("30-repo workloads = %#v, want 1 workload %q (>limit distinct repos starved workload)", manyRes.Workloads, manyWL)
+			}
+			if !manyRes.Truncated {
+				t.Fatalf("30-repo trace at limit=25 expected Truncated=true")
+			}
+		})
+	}
+}

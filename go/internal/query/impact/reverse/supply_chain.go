@@ -219,14 +219,13 @@ func LoadSupplyChainTraceProvenance(
 	if err != nil {
 		return SupplyChainTraceResult{}, fmt.Errorf("load supply-chain trace provenance (%s): %w", label, err)
 	}
-	truncated := len(rows) > limit
-	if truncated {
-		rows = rows[:limit]
-	}
 
 	var paths, workloads []map[string]any
 	related := map[string][]map[string]any{}
 	seenRepo := map[string]struct{}{}
+	seenWorkload := map[string]struct{}{}
+	seenRelated := map[string]map[string]struct{}{}
+	truncated := false
 	for _, row := range rows {
 		kind := querycontract.StringVal(row, "kind")
 		id := querycontract.StringVal(row, "id")
@@ -246,6 +245,10 @@ func LoadSupplyChainTraceProvenance(
 			if _, dup := seenRepo[id]; dup {
 				continue
 			}
+			if len(paths) >= limit {
+				truncated = true
+				continue
+			}
 			seenRepo[id] = struct{}{}
 			paths = append(paths, map[string]any{
 				"repo_id":   id,
@@ -254,6 +257,17 @@ func LoadSupplyChainTraceProvenance(
 				"hops":      []map[string]any{{"type": relType, "reason": "supply_chain_graph"}},
 			})
 		case "workload":
+			if id == "" {
+				continue
+			}
+			if _, dup := seenWorkload[id]; dup {
+				continue
+			}
+			if len(workloads) >= limit {
+				truncated = true
+				continue
+			}
+			seenWorkload[id] = struct{}{}
 			w := querycontract.CompactStringMap(map[string]any{
 				"workload_id":       id,
 				"workload_name":     name,
@@ -264,6 +278,17 @@ func LoadSupplyChainTraceProvenance(
 			workloads = append(workloads, w)
 		default:
 			if kind != "" && id != "" {
+				if seenRelated[kind] == nil {
+					seenRelated[kind] = map[string]struct{}{}
+				}
+				if _, dup := seenRelated[kind][id]; dup {
+					continue
+				}
+				if len(related[kind]) >= limit {
+					truncated = true
+					continue
+				}
+				seenRelated[kind][id] = struct{}{}
 				related[kind] = append(related[kind], querycontract.CompactStringMap(map[string]any{
 					"id":                id,
 					"name":              name,

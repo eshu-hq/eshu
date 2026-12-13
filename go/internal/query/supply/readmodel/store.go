@@ -57,7 +57,7 @@ func (s *PostgresStore) ListSBOMComponents(ctx context.Context, filter SBOMCompo
 			return nil, fmt.Errorf("scan sbom_components_current row: %w", err)
 		}
 		row.Licenses = []string(licenses)
-		row.RepositoryIDs, row.WorkloadIDs = filterSBOMTenantIDs(row.ScopeID, []string(repoIDs), []string(workloadIDs), filter.Grant)
+		row.RepositoryIDs, row.WorkloadIDs = filterSBOMTenantIDs([]string(repoIDs), []string(workloadIDs), filter.Grant)
 		row.ObservedAt = row.ObservedAt.UTC()
 		out = append(out, row)
 	}
@@ -192,25 +192,24 @@ func nullTimePtr(v sql.NullTime) *time.Time {
 }
 
 // filterSBOMTenantIDs intersects a shared sbom_components_current row's
-// repository_ids and workload_ids with a scoped caller's grants so tenant A
-// never observes tenant B's repository or workload IDs on a shared component
-// row. When any owning repository on the row is outside the caller's grants,
+// repository_ids and workload_ids with a scoped caller's repository grants so
+// tenant A never observes tenant B's repository or workload IDs on a shared
+// component row. Filtering is strictly monotone in grant: when scoped
+// (!grant.AllScopes), repository_ids is always intersected with
+// grant.AllowedRepositoryIDs (returning []string{} when empty), and
 // workload_ids (which carry no per-repository ownership column in this table)
-// are omitted fail-closed.
-func filterSBOMTenantIDs(scopeID string, repoIDs, workloadIDs []string, grant Grant) ([]string, []string) {
+// are retained only when len(repoIDs) > 0 and every owning repository on the
+// row is allowed.
+func filterSBOMTenantIDs(repoIDs, workloadIDs []string, grant Grant) ([]string, []string) {
 	if grant.AllScopes {
 		return repoIDs, workloadIDs
 	}
-	scopeGranted := slices.Contains(grant.AllowedScopeIDs, scopeID)
-	if len(grant.AllowedRepositoryIDs) == 0 {
-		if !scopeGranted {
-			return nil, nil
-		}
-		return repoIDs, workloadIDs
+	if len(repoIDs) == 0 || len(grant.AllowedRepositoryIDs) == 0 {
+		return []string{}, nil
 	}
 	allowedRepos := make([]string, 0, len(repoIDs))
 	for _, repoID := range repoIDs {
-		if slices.Contains(grant.AllowedRepositoryIDs, repoID) || slices.Contains(grant.AllowedScopeIDs, repoID) {
+		if slices.Contains(grant.AllowedRepositoryIDs, repoID) {
 			allowedRepos = append(allowedRepos, repoID)
 		}
 	}
