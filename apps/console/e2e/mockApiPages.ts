@@ -175,30 +175,6 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: vulnerabilities detail ──
-  if (method === "GET" && path.includes("/supply-chain/vulnerabilities/")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            id: "CVE-2024-0001",
-            package: "sample-lib",
-            severity: "high",
-            cvss: 8.1,
-            summary: "Remote code execution in sample-lib",
-            affected_services: ["checkout-service"],
-            fixed_version: "2.0.1",
-            kev: false,
-          },
-          "vulnerabilities.detail",
-        ),
-      ),
-    });
-    return true;
-  }
-
   // ── Page-level: freshness causality ──
   if (method === "GET" && path === "/api/v0/status/freshness-causality") {
     await route.fulfill({

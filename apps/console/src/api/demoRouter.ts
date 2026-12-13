@@ -333,7 +333,32 @@ export async function demoResponse(
           : fixtures.demoSupplyChainCveInventory,
     };
   }
+  if (method === "GET" && path.startsWith("/api/v0/supply-chain/vulnerabilities/")) {
+    const advisoryId = decodeURIComponent(
+      path.slice("/api/v0/supply-chain/vulnerabilities/".length),
+    );
+    const { demoVulnerabilityDetail } = await import("./demoVulnDetailFixtures");
+    const row = demoVulnerabilityDetail(advisoryId);
+    if (row === null) {
+      return {
+        capability: "supply_chain.advisory_evidence.list",
+        data: null,
+        error: {
+          code: "not_found",
+          message: `vulnerability ${advisoryId} not found in demo corpus`,
+        },
+      };
+    }
+    return { capability: "supply_chain.advisory_evidence.list", data: row };
+  }
   if (method === "GET" && path === "/api/v0/supply-chain/impact/findings") {
+    if (params.has("cve_id") || params.has("advisory_id")) {
+      const { demoImpactFindingsForAdvisory } = await import("./demoVulnDetailFixtures");
+      return {
+        capability: "supply_chain.impact.findings",
+        data: demoImpactFindingsForAdvisory(params),
+      };
+    }
     const { demoSupplyChainKevFindings } = await import("./demoSecurityCommandFixtures");
     return { capability: "supply_chain.impact.findings", data: demoSupplyChainKevFindings };
   }

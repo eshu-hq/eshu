@@ -1,0 +1,411 @@
+/* pages/vuln/vulnDetailPage.css
+ * Layout, banners, responsive grids, inspector, and WCAG AA light-theme
+ * contrast overrides for the 3-tab Vulnerability Detail Workbench.
+ */
+
+.vuln-page {
+  min-width: 0;
+}
+
+.vuln-intro-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vuln-intro-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.vuln-intro-head h2 {
+  margin: 0;
+}
+
+.vuln-truth-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vuln-tabs {
+  margin-bottom: 14px;
+}
+
+.vuln-alerts {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.vuln-banner {
+  align-items: flex-start;
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.vuln-banner p {
+  margin: 4px 0 0;
+}
+
+.vuln-banner-stack {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vuln-banner-meta {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  gap: 12px;
+}
+
+.vuln-banner-detail {
+  color: var(--muted);
+}
+
+.vuln-banner-info {
+  border-left: 3px solid var(--teal);
+  color: var(--bone-dim);
+}
+
+.vuln-banner-warn {
+  border-left: 3px solid var(--med);
+  color: var(--bone-dim);
+}
+
+.vuln-banner-kev {
+  border-left: 3px solid var(--crit);
+  color: var(--bone);
+}
+
+.vuln-workbench-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+}
+
+.vuln-rail {
+  align-content: start;
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.vuln-id-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.vuln-pkg-list {
+  display: grid;
+  gap: 10px;
+}
+
+.vuln-pkg-item {
+  display: grid;
+  gap: 4px;
+}
+
+.vuln-pkg-head {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.vuln-pkg-btn {
+  font-size: 0.78rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.vuln-pkg-btn.active {
+  font-weight: 700;
+}
+
+.vuln-fix-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.vuln-pkg-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  gap: 6px;
+}
+
+.vuln-ref-list {
+  display: grid;
+  gap: 6px;
+}
+
+.vuln-ref-link {
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.vuln-findings-body {
+  padding: 14px;
+}
+
+.vuln-filter-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.vuln-filter-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vuln-empty-note {
+  font-size: 0.82rem;
+}
+
+.vuln-table-wrap {
+  overflow-x: auto;
+}
+
+.vuln-findings-table,
+.vuln-evidence-table {
+  width: 100%;
+}
+
+.vuln-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vuln-wrap-cell {
+  overflow-wrap: anywhere;
+}
+
+.vuln-row.selected td {
+  background: var(--accent-soft);
+}
+
+.vuln-inspect-btn {
+  padding: 4px 10px;
+}
+
+.vuln-pager {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.vuln-pager-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vuln-inspector {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  margin-top: 14px;
+  padding: 14px 16px;
+}
+
+.vuln-inspector-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.vuln-inspector-head h4 {
+  color: var(--bone);
+  font-size: 0.92rem;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.vuln-inspector-kicker {
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.vuln-inspector-fields {
+  display: grid;
+  gap: 10px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 12px 0 0;
+}
+
+.vuln-inspector-fields dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.vuln-inspector-fields dd {
+  color: var(--bone);
+  font-size: 0.8rem;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.vuln-packet-section {
+  display: grid;
+  gap: 10px;
+}
+
+.vuln-packet-picker label {
+  align-items: center;
+  color: var(--subtle);
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  font-weight: 700;
+  gap: 8px;
+  text-transform: uppercase;
+}
+
+.vuln-corr-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.vuln-corr-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vuln-corr-stats {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.vuln-corr-grid,
+.vuln-evidence-cards {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vuln-stage-list,
+.vuln-stage-stack {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vuln-stage-item {
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+}
+
+.vuln-stage-item-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.vuln-bridge-detail {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin: 0;
+}
+
+.vuln-disagreement-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vuln-fact-list {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vuln-fact-list li {
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--bone-dim);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+}
+
+.vuln-unavailable-detail {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 6px;
+}
+
+/* Light-theme WCAG AA contrast overrides (>= 4.5:1) for teal-accent text. */
+:root[data-theme="light"] .vuln-pkg-btn,
+:root[data-theme="light"] .vuln-ref-link,
+:root[data-theme="light"] .vuln-id-links .link-btn,
+:root[data-theme="light"] .vuln-banner-info strong,
+:root[data-theme="light"] .vuln-corr-meta .mono {
+  color: var(--deep-teal);
+}
+
+@media (max-width: 1100px) {
+  .vuln-workbench-grid,
+  .vuln-corr-grid,
+  .vuln-evidence-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

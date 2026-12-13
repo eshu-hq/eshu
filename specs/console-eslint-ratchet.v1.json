@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 92,
+      "useEffect": 90,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -135,9 +135,6 @@
       },
       "apps/console/src/pages/TopologyPage.tsx": {
         "useEffect": 3
-      },
-      "apps/console/src/pages/VulnDetailPage.tsx": {
-        "useEffect": 2
       },
       "apps/console/src/pages/WorkspacePage.tsx": {
         "useEffect": 1

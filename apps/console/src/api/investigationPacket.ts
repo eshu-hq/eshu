@@ -74,19 +74,25 @@ interface InvestigationEvidencePacketWire {
 export async function loadSupplyChainImpactPacket(
   client: EshuApiClient,
   query: SupplyChainImpactPacketQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<InvestigationPacketResult> {
-  return loadPacket(client, "/api/v0/investigations/supply-chain/impact/packet", {
-    finding_id: query.findingId,
-    advisory_id: query.advisoryId,
-    cve_id: query.cveId,
-    package_id: query.packageId,
-    repository_id: query.repositoryId,
-    subject_digest: query.subjectDigest,
-    image_ref: query.imageRef,
-    workload_id: query.workloadId,
-    service_id: query.serviceId,
-    max_source_facts: query.maxSourceFacts,
-  });
+  return loadPacket(
+    client,
+    "/api/v0/investigations/supply-chain/impact/packet",
+    {
+      finding_id: query.findingId,
+      advisory_id: query.advisoryId,
+      cve_id: query.cveId,
+      package_id: query.packageId,
+      repository_id: query.repositoryId,
+      subject_digest: query.subjectDigest,
+      image_ref: query.imageRef,
+      workload_id: query.workloadId,
+      service_id: query.serviceId,
+      max_source_facts: query.maxSourceFacts,
+    },
+    options,
+  );
 }
 
 export async function loadDeployableUnitPacket(

@@ -10,6 +10,7 @@ import { createDemoApiClient } from "./demoClient";
 import { demoRepositories } from "./demoFixtures";
 import { loadImpactReview } from "./impactReview";
 import { loadTerraformModules, loadTerraformProviders } from "./terraformCatalog";
+import { loadVulnerabilityDetail, loadVulnerabilityImpactFindingsPage } from "./vulnerability";
 
 describe("demoClient", () => {
   it("returns checkout demo evidence for the supported impact scope", async () => {
@@ -421,5 +422,25 @@ describe("demoClient", () => {
     );
     expect(env.data).toBeNull();
     expect(env.error?.message).toBe("send major_below or version_below, not both");
+  });
+
+  it("serves wire-shaped demo vulnerability detail and advisory-scoped impact findings", async () => {
+    const client = createDemoApiClient();
+    const detail = await loadVulnerabilityDetail(client, "CVE-2025-55182");
+    expect(detail.provenance).toBe("live");
+    expect(detail.kev).toBe(true);
+    expect(detail.packages[0]?.name).toBe("pkg:npm/react-server-dom");
+    expect(detail.sourceDisagreements).toHaveLength(1);
+
+    const missing = await loadVulnerabilityDetail(client, "CVE-1999-99999");
+    expect(missing.provenance).toBe("unavailable");
+    expect(missing.errorDetail).toContain("not_found");
+
+    const findings = await loadVulnerabilityImpactFindingsPage(client, "CVE-2025-55182", {
+      limit: 1,
+    });
+    expect(findings.rows).toHaveLength(1);
+    expect(findings.truncated).toBe(true);
+    expect(findings.nextCursor).toBe("imp-demo-1");
   });
 });
