@@ -4,8 +4,8 @@
 package readmodel
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestRecordSignalsFenceRejectionReason proves the completion log and span
@@ -32,10 +33,9 @@ func TestRecordSignalsFenceRejectionReason(t *testing.T) {
 		{"none", Result{WriteResult: pgsupply.WriteResult{Tables: map[string]pgsupply.TableResult{table: {Upserted: 3}}}}, "level=INFO", "none"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var buf bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-			t.Cleanup(func() { slog.SetDefault(prev) })
+			buf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewTextHandler(w, nil)
+			})
 			recorder := tracetest.NewSpanRecorder()
 			ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test").Start(context.Background(), "projection")
 			(&Projector{}).record(ctx, "scanning_alerts", "scope-1", "gen-1", []string{table}, tc.result, 0)
