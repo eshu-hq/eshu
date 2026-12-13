@@ -5,9 +5,12 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -109,12 +112,15 @@ func infraRelationshipNeighborClause(access querycontract.RepositoryAccessFilter
 // scoped token without reading the graph, so an authenticated-but-ungranted
 // token never triggers a whole-graph scan. The shape matches searchResources'
 // success body (results / count / limit / truncated).
-func (h *InfraHandler) writeEmptyInfraSearch(w http.ResponseWriter, r *http.Request, limit int) {
+func (h *InfraHandler) writeEmptyInfraSearch(w http.ResponseWriter, r *http.Request, limit, offset int) {
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"results":   []map[string]any{},
-		"count":     0,
-		"limit":     limit,
-		"truncated": false,
+		"results":     []map[string]any{},
+		"count":       0,
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   false,
+		"next_offset": nil,
+		"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, ""),
 	}, BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.deployment_chain",
@@ -234,12 +240,12 @@ func bindInfraNeo4jScopeParams(params map[string]any, access querycontract.Repos
 	params[infraScopeGrantsParam] = append([]string{}, scalars...)
 }
 
-// infraSearchNeo4jScopedCypher builds the hoisted Neo4j search: one
+// infraSearchNeo4jScopedCypherWithOffset builds the hoisted Neo4j search: one
 // single-label branch per label returning n (still inside CALL, for the same
 // reasons the SHAPE-A search wraps its UNION), the grant predicate applied once
 // after the CALL, and one projection. whereExtra must NOT carry the scope
 // clause. Plain UNION over n de-duplicates by node.
-func infraSearchNeo4jScopedCypher(labels []string, whereExtra string) string {
+func infraSearchNeo4jScopedCypherWithOffset(labels []string, whereExtra string, offset int) string {
 	branches := make([]string, 0, len(labels))
 	for _, label := range labels {
 		legacyCloudKeyClause := infraSearchLegacyCloudKeyClause(label)
@@ -255,7 +261,7 @@ func infraSearchNeo4jScopedCypher(labels []string, whereExtra string) string {
 	WHERE ` + infraResourceScopeListPredicate("n") + `
 	WITH n
 	RETURN ` + strings.Join(infraSearchReturnExprs(), ",\n\t       ") + `
-		ORDER BY name
+		ORDER BY name, id` + infraSearchOffsetClause(offset) + `
 		LIMIT $limit
 	`
 }
@@ -318,4 +324,128 @@ func (h *InfraHandler) resolveNeo4jScopedRelationshipAnchor(
 	row, err := h.Neo4j.RunSingle(ctx, scopedCypher("(n)"), params)
 	read.row = row
 	return read, err
+}
+
+const (
+	infraRelationshipsDefaultLimit = 50
+	infraRelationshipsMaxLimit     = 200
+	infraRelationshipsMaxOffset    = 10000
+)
+
+func normalizeInfraRelationshipsPage(limit, offset int) (int, int, error) {
+	if limit < 0 {
+		return 0, 0, fmt.Errorf("limit must be >= 0")
+	}
+	if limit == 0 {
+		limit = infraRelationshipsDefaultLimit
+	}
+	if limit > infraRelationshipsMaxLimit {
+		limit = infraRelationshipsMaxLimit
+	}
+	if offset < 0 {
+		return 0, 0, fmt.Errorf("offset must be >= 0")
+	}
+	if offset > infraRelationshipsMaxOffset {
+		return 0, 0, fmt.Errorf("offset must be <= %d", infraRelationshipsMaxOffset)
+	}
+	return limit, offset, nil
+}
+
+// infraRelationshipCypher builds the bounded per-direction relationship read
+// for POST /api/v0/infra/relationships. Each direction runs inside its own
+// CALL (n) subquery with deterministic ORDER BY, SKIP $offset, and LIMIT
+// $edge_limit (limit+1 lookahead) before collect(rel), avoiding both
+// unbounded collection and outgoing x incoming Cartesian products.
+func infraRelationshipCypher(anchor, anchorClause, typeFilter, targetClause, sourceClause string) string {
+	return `
+		MATCH ` + anchor + ` WHERE n.id = $entity_id` + anchorClause + `
+		CALL (n) {
+			MATCH (n)-[r` + typeFilter + `]->(target)` + targetClause + `
+			WITH DISTINCT {
+			    direction: 'outgoing',
+			    type: type(r),
+			    target_name: target.name,
+			    target_id: coalesce(target.id, target.uid),
+			    target_labels: labels(target),
+			    target_resource_type: target.resource_type,
+			    target_data_type: target.data_type
+			} AS rel
+			WHERE rel.type IS NOT NULL
+			WITH rel
+			ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, '')
+			SKIP $offset
+			LIMIT $edge_limit
+			RETURN collect(rel) AS outgoing
+		}
+		CALL (n) {
+			MATCH (source)-[r2` + typeFilter + `]->(n)` + sourceClause + `
+			WITH DISTINCT {
+			    direction: 'incoming',
+			    type: type(r2),
+			    source_name: source.name,
+			    source_id: coalesce(source.id, source.uid),
+			    source_labels: labels(source),
+			    source_resource_type: source.resource_type,
+			    source_data_type: source.data_type
+			} AS rel
+			WHERE rel.type IS NOT NULL
+			WITH rel
+			ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, '')
+			SKIP $offset
+			LIMIT $edge_limit
+			RETURN collect(rel) AS incoming
+		}
+		RETURN n.id as id, n.name as name, labels(n) as labels,
+		       n.resource_type as anchor_resource_type, n.data_type as anchor_data_type,
+		       outgoing,
+		       incoming
+	`
+}
+
+func sortInfraRelationships(entries []map[string]any, prefix string) {
+	idKey := prefix + "_id"
+	nameKey := prefix + "_name"
+	sort.SliceStable(entries, func(i, j int) bool {
+		if ti, tj := StringVal(entries[i], "type"), StringVal(entries[j], "type"); ti != tj {
+			return ti < tj
+		}
+		if idi, idj := StringVal(entries[i], idKey), StringVal(entries[j], idKey); idi != idj {
+			return idi < idj
+		}
+		return StringVal(entries[i], nameKey) < StringVal(entries[j], nameKey)
+	})
+}
+
+func paginateInfraRelationships(
+	outgoing, incoming []map[string]any,
+	limit, offset int,
+) (out, in []map[string]any, outTrunc, inTrunc, truncated bool, nextOffset any, page pagination.Metadata) {
+	if outgoing == nil {
+		outgoing = []map[string]any{}
+	}
+	if incoming == nil {
+		incoming = []map[string]any{}
+	}
+	sortInfraRelationships(outgoing, "target")
+	sortInfraRelationships(incoming, "source")
+	outTrunc = len(outgoing) > limit
+	if outTrunc {
+		outgoing = outgoing[:limit]
+	}
+	inTrunc = len(incoming) > limit
+	if inTrunc {
+		incoming = incoming[:limit]
+	}
+	truncated = outTrunc || inTrunc
+	returned := len(outgoing)
+	if len(incoming) > returned {
+		returned = len(incoming)
+	}
+	page = pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	if truncated && returned > 0 && offset+returned <= infraRelationshipsMaxOffset {
+		nextOffset = offset + returned
+	} else if offset+returned > infraRelationshipsMaxOffset {
+		page.NextArgs = nil
+	}
+	return outgoing, incoming, outTrunc, inTrunc, truncated, nextOffset, page
 }

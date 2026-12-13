@@ -28,13 +28,24 @@ func TestCodeToolsPreserveRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal code relationship tools: %v", err)
 	}
-	const wantDefinitionBytes = 7500
+	const wantDefinitionBytes = 7486
 	if got := len(encoded); got != wantDefinitionBytes {
 		t.Fatalf("serialized code relationship definitions = %d bytes, want %d", got, wantDefinitionBytes)
 	}
-	const wantDefinitionsHash = "d7b03f1cb176de14053e5f13e02be07b2569c5e7239a8e9301334481812236dc"
+	const wantDefinitionsHash = "ed9fab97179fe4070a873e81fe8236a62b48a61c0424d8d5a7ea1bd1fdc5f4b1"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("code relationship definitions hash = %s, want %s", got, wantDefinitionsHash)
+	}
+	for _, toolDef := range tools {
+		props := codeToolSchema(t, toolDef)["properties"].(map[string]any)
+		lim := props["limit"].(map[string]any)
+		off := props["offset"].(map[string]any)
+		if lim["minimum"] != 1 || lim["maximum"] != 200 {
+			t.Fatalf("%s limit bounds = %v..%v, want 1..200", toolDef.Name, lim["minimum"], lim["maximum"])
+		}
+		if off["minimum"] != 0 || off["maximum"] != 10000 {
+			t.Fatalf("%s offset bounds = %v..%v, want 0..10000", toolDef.Name, off["minimum"], off["maximum"])
+		}
 	}
 
 	wantRelationshipTypes := []string{"CALLS", "IMPORTS", "REFERENCES", "INHERITS", "OVERRIDES", "TAINT_FLOWS_TO"}

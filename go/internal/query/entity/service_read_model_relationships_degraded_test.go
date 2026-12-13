@@ -103,3 +103,55 @@ func TestGetServiceContextReadModelFallbackHealthyDependenciesReadAddsNoReason(t
 		t.Fatalf("partial_reasons = %#v, want no %q for a healthy empty read", reasons, repository.RelationshipsReadDegradedReason)
 	}
 }
+
+func TestGetServiceContextReadModelFallbackReportsRelationshipsTruncated(t *testing.T) {
+	t.Parallel()
+
+	overflow := make([]map[string]any, 501)
+	for i := range overflow {
+		overflow[i] = map[string]any{
+			"type":        "DEPENDS_ON",
+			"target_name": "dep",
+			"target_id":   "repository:dep",
+		}
+	}
+	store := content.FakePortContentStore{
+		Repositories: []querycontract.RepositoryCatalogEntry{{ID: "repo-1", Name: "order-service"}},
+		Summary: repositorycontract.RepositoryReadModelSummary{
+			Available:     true,
+			WorkloadNames: []string{"order-service"},
+		},
+	}
+	reader := graph.FakeWorkloadGraphReader{
+		RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "AS target_name,") {
+				return overflow, nil
+			}
+			return nil, nil
+		},
+	}
+	handler := &Handler{Neo4j: reader, Content: store}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/services/order-service/context", nil)
+	req.SetPathValue("service_name", "order-service")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	reasons := testutil.RequireStringAnySlice(t, body, "partial_reasons")
+	if !testutil.AnySliceContains(reasons, "relationships_truncated") {
+		t.Fatalf("partial_reasons = %#v, want %q", reasons, "relationships_truncated")
+	}
+	limits, ok := body["result_limits"].(map[string]any)
+	if !ok || limits["truncated"] != true {
+		t.Fatalf("result_limits = %#v, want truncated=true", body["result_limits"])
+	}
+}

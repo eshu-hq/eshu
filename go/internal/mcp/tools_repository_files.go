@@ -28,7 +28,7 @@ func repositoryFilesTool() ToolDefinition {
 			"sizes (line counts), and languages. " +
 			"language filters entries to a single language family (e.g. go, typescript, python, terraform). " +
 			"path scopes the listing to a subdirectory; recursive expands the full subtree. " +
-			"truncated is set when the repository has more than 50 000 indexed files." + indexedFilesRule,
+			"Results are paginated with limit (default 200, max 1000) and keyset cursor; pass next_cursor as cursor while truncated is true (truncated also reflects the 50,000-file index scan cap)." + indexedFilesRule,
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -52,6 +52,17 @@ func repositoryFilesTool() ToolDefinition {
 				"ref": map[string]any{
 					"type":        "string",
 					"description": "Optional commit SHA or ref to validate the indexed ref against. An unknown ref is rejected.",
+				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "Maximum tree entries to return per page.",
+					"default":     200,
+					"minimum":     1,
+					"maximum":     1000,
+				},
+				"cursor": map[string]any{
+					"type":        "string",
+					"description": "Opaque next_cursor token from a previous truncated page to continue listing entries.",
 				},
 			},
 			"required": []string{"repo_id"},

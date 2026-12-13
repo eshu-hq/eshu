@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/codequery/chain"
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
 	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
 )
 
@@ -123,13 +125,29 @@ func writeCallChainResponse(
 	req callChainRequest,
 	rows []map[string]any,
 ) {
+	limit := req.NormalizedLimit()
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	truncated := len(rows) > limit
+	if truncated {
+		rows = rows[:limit]
+	}
 	chains := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		chain := attachCallChainNodeSemantics(normalizeCallChainNodes(row["chain"]))
+		chainNodes := attachCallChainNodeSemantics(normalizeCallChainNodes(row["chain"]))
 		chains = append(chains, map[string]any{
-			"chain": chain,
+			"chain": chainNodes,
 			"depth": IntVal(row, "depth"),
 		})
+	}
+	pageMeta := pagination.OffsetLowerBound(len(chains), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(chains) > 0 && offset+len(chains) <= chain.MaxOffset {
+		nextOffset = offset + len(chains)
+	} else if offset+len(chains) > chain.MaxOffset {
+		pageMeta.NextArgs = nil
 	}
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
@@ -142,6 +160,12 @@ func writeCallChainResponse(
 		"start_repo_id":   req.StartRepoID,
 		"end_repo_id":     req.EndRepoID,
 		"chains":          chains,
+		"count":           len(chains),
+		"limit":           limit,
+		"offset":          offset,
+		"truncated":       truncated,
+		"next_offset":     nextOffset,
+		"pagination":      pageMeta,
 	}, BuildTruthEnvelope(h.profile(), "call_graph.call_chain_path", TruthBasisAuthoritativeGraph, "resolved from authoritative call graph traversal"))
 }
 

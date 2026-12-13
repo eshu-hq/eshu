@@ -105,6 +105,8 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"start_entity_id": args.String("start_entity_id"),
 			"end_entity_id":   args.String("end_entity_id"),
 			"max_depth":       args.IntOr("max_depth", 5),
+			"limit":           args.IntOr("limit", 5),
+			"offset":          args.IntOr("offset", 0),
 		}}, true
 	case "compare_code_paths":
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/call-chain/compare", Body: map[string]any{

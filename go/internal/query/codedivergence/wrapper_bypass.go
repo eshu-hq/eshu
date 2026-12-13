@@ -119,16 +119,19 @@ func AssembleWrapperBypassFinding(repoID, targetID string, members []Member, inc
 		}
 	}
 	ordered := orderWrapperMembers(survivors, sel.CanonicalID)
+	keptMembers, totalMembers, membersTruncated := capFindingMembers(ordered)
 	return Finding{
-		ID:           partial.ID,
-		RepoID:       repoID,
-		Kind:         KindWrapperBypass,
-		Fingerprint:  targetID,
-		Members:      ordered,
-		Reasons:      buildWrapperBypassReasons(sel, len(ordered), tokenCount, ordered),
-		Score:        len(ordered) * tokenCount,
-		Confidence:   sel.Confidence,
-		Suppressions: partial.Suppressions,
+		ID:               partial.ID,
+		RepoID:           repoID,
+		Kind:             KindWrapperBypass,
+		Fingerprint:      targetID,
+		Members:          keptMembers,
+		TotalMembers:     totalMembers,
+		MembersTruncated: membersTruncated,
+		Reasons:          buildWrapperBypassReasons(sel, len(ordered), tokenCount, ordered),
+		Score:            len(ordered) * tokenCount,
+		Confidence:       sel.Confidence,
+		Suppressions:     partial.Suppressions,
 	}, true
 }
 
@@ -198,13 +201,18 @@ func buildWrapperBypassReasons(sel BypassSelection, memberCount, tokenCount int,
 		),
 		Value: tokenCount,
 	}}
-	for i := 1; i < memberCount; i++ {
-		reasons = append(reasons, Reason{
-			Code:     ReasonWrapperBypassCopy,
-			Sentence: fmt.Sprintf("additional direct caller %d of %d bypassing the canonical wrapper (%d tokens)", i+1, memberCount, tokenCount),
-			Value:    tokenCount,
-		})
-	}
+	reasons = appendBoundedCopyReasons(
+		reasons,
+		ReasonWrapperBypassCopy,
+		memberCount,
+		tokenCount,
+		func(copyNumber int) string {
+			return fmt.Sprintf("additional direct caller %d of %d bypassing the canonical wrapper (%d tokens)", copyNumber, memberCount, tokenCount)
+		},
+		func(omitted int) string {
+			return fmt.Sprintf("%d additional direct callers omitted above the %d-member cap (%d tokens each)", omitted, MaxMembersPerFinding, tokenCount)
+		},
+	)
 	if sel.Ambiguous {
 		reasons = append(reasons, Reason{
 			Code:     ReasonCanonicalAmbiguous,

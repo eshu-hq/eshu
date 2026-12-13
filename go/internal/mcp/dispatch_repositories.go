@@ -157,7 +157,9 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 	case "get_repository_stats":
 		repoID := str(args, "repo_id")
 		if repoID == "" {
-			return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories"}, true, nil
+			query := paginationQuery(args, 100)
+			query["projection"] = "compact"
+			return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories", Query: query}, true, nil
 		}
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/repositories/" + url.PathEscape(repoID) + "/stats"}, true, nil
 	case "get_repo_context":

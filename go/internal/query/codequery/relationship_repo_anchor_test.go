@@ -12,7 +12,7 @@ import (
 )
 
 // TestRelationshipsGraphRowAnchorsOnRepositoryForRepoIDBranch proves the
-// name+repo_id branch of relationshipsGraphRow renders a repository-anchored
+// name+repo_id branch of relationshipsGraphRowPaged renders a repository-anchored
 // MATCH instead of the backward multi-hop EXISTS filter issue #6786 defect 2
 // found NornicDB v1.3.3 silently ignores. The anchor must bind $repo_id
 // inside the MATCH pattern itself (REPO_CONTAINS -> CONTAINS -> e), matching
@@ -32,12 +32,12 @@ func TestRelationshipsGraphRowAnchorsOnRepositoryForRepoIDBranch(t *testing.T) {
 	}
 	handler := &CodeHandler{Neo4j: reader, Profile: ProfileLocalAuthoritative}
 
-	row, err := handler.relationshipsGraphRow(context.Background(), "", "Run", "repository:a", "", "")
+	row, err := handler.relationshipsGraphRowPaged(context.Background(), "", "Run", "repository:a", "", "", 50, 0)
 	if err != nil {
-		t.Fatalf("relationshipsGraphRow() error = %v", err)
+		t.Fatalf("relationshipsGraphRowPaged() error = %v", err)
 	}
 	if row == nil {
-		t.Fatal("relationshipsGraphRow() = nil row, want the fake's row")
+		t.Fatal("relationshipsGraphRowPaged() = nil row, want the fake's row")
 	}
 
 	if strings.Contains(capturedCypher, "EXISTS") {

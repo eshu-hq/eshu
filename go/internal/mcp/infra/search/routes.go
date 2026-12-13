@@ -48,5 +48,6 @@ func resourceSearchRequest(args routecontract.Arguments) routecontract.Request {
 		"resource_service":  args.String("resource_service"),
 		"resource_category": args.String("resource_category"),
 		"limit":             args.IntOr("limit", 50),
+		"offset":            args.IntOr("offset", 0),
 	}}
 }

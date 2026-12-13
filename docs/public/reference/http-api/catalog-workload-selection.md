@@ -11,14 +11,21 @@ OpenAPI remains canonical for the complete request and response schemas.
 
 ## Catalog truncation
 
-`GET /api/v0/catalog` returns bounded `repositories`, `workloads`, and
-`services` collections. `limit` applies independently to each collection.
+`GET /api/v0/catalog` returns bounded, offset-paginated `repositories`,
+`workloads`, and `services` collections. `limit` (default `2000`, maximum
+`5000`) and `offset` (default `0`, maximum `10000`) apply independently to each
+collection after repository grant filtering, graph/identity merge deduplication,
+and ghost/shadowed workload normalization, so `next_offset` advances cleanly
+over surviving visible rows. Each response includes `limit`, `offset`,
+`pagination`, and (when `truncated` is true and rows were returned within the
+offset cap) `next_offset`. Per-workload `environments` arrays are capped at 50
+entries with `environments_truncated: true` when clipped.
 
 The response has two truncation signals:
 
 - `truncated` is true when any catalog collection (repositories, or
   workloads/services) is itself a bounded partial page -- i.e. more rows
-  exist beyond `limit`.
+  exist beyond `offset + limit`.
 - `workloads_truncated` is true only when the workload collection, and
   therefore the derived service collection, is partial.
 

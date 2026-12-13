@@ -49,6 +49,13 @@ func infraResourceSearchTool() toolcontract.ToolDefinition {
 					"minimum":     1,
 					"maximum":     200,
 				},
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based result offset for paging",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 			},
 			"required": []string{},
 		},

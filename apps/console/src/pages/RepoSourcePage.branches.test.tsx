@@ -130,7 +130,7 @@ describe("RepoSourcePage branch selector", () => {
 
     expect(await screen.findByRole("combobox", { name: "Repository ref" })).toHaveValue("main");
     await waitFor(() => {
-      expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree?ref=main");
+      expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree?ref=main&limit=1000");
       expect(calls).toContain(
         "/api/v0/repositories/repository%3Ar_1/content?path=README.md&ref=main",
       );
@@ -144,7 +144,7 @@ describe("RepoSourcePage branch selector", () => {
       expect(screen.getByTestId("source-location")).toHaveTextContent(
         "/repositories/repository%3Ar_1/source?path=README.md&ref=release",
       );
-      expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree?ref=release");
+      expect(calls).toContain("/api/v0/repositories/repository%3Ar_1/tree?ref=release&limit=1000");
       expect(calls).toContain(
         "/api/v0/repositories/repository%3Ar_1/content?path=README.md&ref=release",
       );

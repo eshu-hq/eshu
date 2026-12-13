@@ -15,9 +15,14 @@ func queryRepoDeployableUnitRelationshipOverview(
 	ctx context.Context,
 	reader querycontract.GraphQuery,
 	params map[string]any,
-) ([]map[string]any, bool) {
-	outgoing, outgoingDegraded := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
+) ([]map[string]any, bool, bool) {
+	access := querycontract.RepositoryAccessFilterFromContext(ctx)
+	if access.Empty() {
+		return make([]map[string]any, 0), false, false
+	}
+	outgoing, outgoingDegraded, outgoingTruncated := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
 		MATCH (r:Repository {id: $repo_id})-[rel:CORRELATES_DEPLOYABLE_UNIT]->(target:Repository)
+		`+access.GraphWhereClause("target")+`
 		RETURN 'outgoing' AS direction,
 		       type(rel) AS type,
 		       r.name AS source_name,
@@ -32,10 +37,12 @@ func queryRepoDeployableUnitRelationshipOverview(
 		       rel.evidence_kinds AS evidence_kinds,
 		       rel.resolution_source AS resolution_source,
 		       rel.rationale AS rationale
-		ORDER BY target_name
+		ORDER BY target_name, target_id, resolved_id
+		LIMIT $limit
 	`)
-	incoming, incomingDegraded := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
+	incoming, incomingDegraded, incomingTruncated := queryRepoRelationshipOverviewDirection(ctx, reader, params, `
 		MATCH (r:Repository {id: $repo_id})<-[rel:CORRELATES_DEPLOYABLE_UNIT]-(source:Repository)
+		`+access.GraphWhereClause("source")+`
 		RETURN 'incoming' AS direction,
 		       type(rel) AS type,
 		       source.name AS source_name,
@@ -50,13 +57,15 @@ func queryRepoDeployableUnitRelationshipOverview(
 		       rel.evidence_kinds AS evidence_kinds,
 		       rel.resolution_source AS resolution_source,
 		       rel.rationale AS rationale
-		ORDER BY source_name
+		ORDER BY source_name, source_id, resolved_id
+		LIMIT $limit
 	`)
 	degraded := outgoingDegraded || incomingDegraded
+	truncated := outgoingTruncated || incomingTruncated
 	if len(outgoing) == 0 {
-		return incoming, degraded
+		return incoming, degraded, truncated
 	}
-	return append(outgoing, incoming...), degraded
+	return append(outgoing, incoming...), degraded, truncated
 }
 
 func mergeRepositoryDeployableUnitRelationships(
@@ -133,4 +142,47 @@ func repositoryConsumersFromRelationships(relationships []map[string]any) []map[
 		})
 	}
 	return consumers
+}
+
+// filterRepositoryRelationshipReadModelForAccess binds every related-repository
+// endpoint carried by the read-model relationship rows and consumers to the
+// caller's grant (#5167 W3 P0, fourth vector).
+func filterRepositoryRelationshipReadModelForAccess(
+	readModel *repository.RepositoryRelationshipReadModel,
+	anchorRepoID string,
+	access querycontract.RepositoryAccessFilter,
+) *repository.RepositoryRelationshipReadModel {
+	if readModel == nil || !access.Scoped() {
+		return readModel
+	}
+	return &repository.RepositoryRelationshipReadModel{
+		Available:     readModel.Available,
+		Relationships: filterRepoRelationshipOverviewRowsForAccess(readModel.Relationships, anchorRepoID, access),
+		Consumers:     filterRepoRelationshipTargetRowsForAccess(readModel.Consumers, "id", access),
+	}
+}
+
+// repositoryReadModelDependencies returns outgoing rows in the legacy
+// repository dependency shape.
+func repositoryReadModelDependencies(readModel *repository.RepositoryRelationshipReadModel) []map[string]any {
+	if readModel == nil {
+		return nil
+	}
+	dependencies := make([]map[string]any, 0, len(readModel.Relationships))
+	for _, row := range readModel.Relationships {
+		if querycontract.StringVal(row, "direction") != "outgoing" {
+			continue
+		}
+		dependency := map[string]any{
+			"type":        querycontract.StringVal(row, "type"),
+			"target_name": querycontract.StringVal(row, "target_name"),
+			"target_id":   querycontract.StringVal(row, "target_id"),
+		}
+		if evidenceType := querycontract.StringVal(row, "evidence_type"); evidenceType != "" {
+			dependency["evidence_type"] = evidenceType
+		}
+		copyRelationshipEvidenceMetadata(dependency, row)
+		dependencies = append(dependencies, dependency)
+	}
+	return dependencies
 }

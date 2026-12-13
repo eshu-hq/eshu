@@ -156,13 +156,13 @@ RETURN r.path AS path, r.evidence_source AS evidence_source, collect(type(rel)) 
 
 	// Query truth: the repository dependency read returns the target by the
 	// id the graph holds (the stub), and nothing at the re-keyed path.
-	deps, degraded := repository.QueryRepoDependencies(ctx, liveEdgeReader{exec: l.exec},
+	deps, degraded, _ := repository.QueryRepoDependenciesBounded(ctx, liveEdgeReader{exec: l.exec},
 		map[string]any{"repo_id": l.repoID(retryFixtureOther.name)})
 	if degraded {
-		t.Fatal("QueryRepoDependencies degraded")
+		t.Fatal("QueryRepoDependenciesBounded degraded")
 	}
 	if len(deps) != 1 || deps[0]["type"] != "DEPENDS_ON" || deps[0]["target_id"] != p.oldID {
-		t.Fatalf("QueryRepoDependencies = %v, want one DEPENDS_ON to %s", deps, p.oldID)
+		t.Fatalf("QueryRepoDependenciesBounded = %v, want one DEPENDS_ON to %s", deps, p.oldID)
 	}
 
 	// Negative: a repo_dependency to a live projected id creates no node.
