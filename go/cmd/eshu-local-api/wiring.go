@@ -231,6 +231,9 @@ func wireAPI(
 			StoreName:   "identity_bootstrap_credential",
 		}
 	}
+	if err := pgstatus.NewIdentitySubjectStore(seedIdentityDB).ReconcileBuiltInAuthorizationCatalog(ctx); err != nil {
+		return nil, nil, nil, fmt.Errorf("reconcile authorization catalog: %w", err)
+	}
 	if err := seedInitialAdmin(ctx, seedIdentityDB, getenv, instruments, logger, adminRecoveryAuditAppender(governanceAudit)); err != nil {
 		return nil, nil, nil, fmt.Errorf("seed initial admin: %w", err)
 	}

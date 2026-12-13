@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// ReconcileBuiltInAuthorizationCatalog backfills the catalog roles and grants
+// for every active tenant. It only inserts missing built-in rows; custom rows,
+// existing grants, and deliberately inactive built-in rows are left unchanged.
+func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.Context) error {
+	if s.database == nil {
+		return errors.New("identity subject store database is required")
+	}
+	rows, err := s.database.QueryContext(ctx, listActiveTenantPolicyRevisionsQuery)
+	if err != nil {
+		return fmt.Errorf("list tenants for authorization catalog reconciliation: %w", err)
+	}
+	tenants, err := scanAuthorizationCatalogTenants(rows)
+	if err != nil {
+		return err
+	}
+	for _, tenant := range tenants {
+		if err := seedBuiltInAuthorizationCatalog(
+			ctx,
+			s.database,
+			tenant.tenantID,
+			tenant.policyRevisionHash,
+			time.Now().UTC(),
+		); err != nil {
+			return fmt.Errorf("reconcile authorization catalog for tenant %q: %w", tenant.tenantID, err)
+		}
+	}
+	return nil
+}
+
+// SeedBuiltInAuthorizationCatalog inserts the generated catalog's built-in
+// roles and grants for one tenant. Inserts are conflict-safe and never update
+// an existing role or grant, so retries do not overwrite operator changes.
+func (s *IdentitySubjectStore) SeedBuiltInAuthorizationCatalog(
+	ctx context.Context,
+	tenantID string,
+	policyRevisionHash string,
+	createdAt time.Time,
+) error {
+	if s.database == nil {
+		return errors.New("identity subject store database is required")
+	}
+	return seedBuiltInAuthorizationCatalog(ctx, s.database, tenantID, policyRevisionHash, createdAt)
+}
+
+type authorizationCatalogTenant struct {
+	tenantID           string
+	policyRevisionHash string
+}
+
+func scanAuthorizationCatalogTenants(rows db.Rows) ([]authorizationCatalogTenant, error) {
+	defer func() { _ = rows.Close() }()
+	tenants := make([]authorizationCatalogTenant, 0)
+	for rows.Next() {
+		var tenant authorizationCatalogTenant
+		if err := rows.Scan(&tenant.tenantID, &tenant.policyRevisionHash); err != nil {
+			return nil, fmt.Errorf("scan tenants for authorization catalog reconciliation: %w", err)
+		}
+		tenant.tenantID = strings.TrimSpace(tenant.tenantID)
+		tenant.policyRevisionHash = strings.TrimSpace(tenant.policyRevisionHash)
+		if tenant.tenantID == "" || tenant.policyRevisionHash == "" {
+			return nil, errors.New("active tenant authorization catalog row requires tenant_id and policy_revision_hash")
+		}
+		tenants = append(tenants, tenant)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("scan tenants for authorization catalog reconciliation: %w", err)
+	}
+	return tenants, nil
+}
+
+func seedBuiltInAuthorizationCatalog(
+	ctx context.Context,
+	database db.ExecQueryer,
+	tenantID string,
+	policyRevisionHash string,
+	createdAt time.Time,
+) error {
+	tenantID = strings.TrimSpace(tenantID)
+	policyRevisionHash = strings.TrimSpace(policyRevisionHash)
+	if tenantID == "" || policyRevisionHash == "" || createdAt.IsZero() {
+		return errors.New("tenant_id, policy_revision_hash, and created_at are required for authorization catalog seeding")
+	}
+	catalog, err := capabilitycatalog.Load()
+	if err != nil {
+		return fmt.Errorf("load embedded authorization catalog: %w", err)
+	}
+	for _, role := range catalog.Authorization.Roles {
+		if _, err := database.ExecContext(
+			ctx,
+			seedBuiltInAuthorizationRoleQuery,
+			tenantID,
+			role.Role,
+			localIdentityRoleKeyHash(role.Role),
+			policyRevisionHash,
+			createdAt,
+		); err != nil {
+			return fmt.Errorf("seed authorization catalog role %q: %w", role.Role, err)
+		}
+	}
+	for _, grant := range catalogAuthorizationGrants(catalog.Authorization) {
+		if _, err := database.ExecContext(
+			ctx,
+			seedBuiltInAuthorizationGrantQuery,
+			tenantID,
+			grant.roleID,
+			grant.grantID,
+			grant.action,
+			grant.feature,
+			grant.dataClass,
+			grant.scopeClass,
+			policyRevisionHash,
+			createdAt,
+		); err != nil {
+			return fmt.Errorf("seed authorization catalog grant %q/%q: %w", grant.roleID, grant.grantID, err)
+		}
+	}
+	return nil
+}
+
+type authorizationCatalogGrant struct {
+	roleID     string
+	grantID    string
+	action     string
+	feature    string
+	dataClass  string
+	scopeClass string
+}
+
+func catalogAuthorizationGrants(catalog capabilitycatalog.AuthorizationCatalog) []authorizationCatalogGrant {
+	familiesByAction := make(map[string][]capabilitycatalog.PermissionFamily)
+	for _, family := range catalog.PermissionFamilies {
+		familiesByAction[family.Action] = append(familiesByAction[family.Action], family)
+	}
+	grants := make([]authorizationCatalogGrant, 0)
+	for _, role := range catalog.Roles {
+		for _, roleGrant := range role.Grants {
+			features := matchingAuthorizationFamilies(familiesByAction[roleGrant.Action], roleGrant)
+			if len(features) == 0 {
+				features = []string{roleGrant.Action}
+			}
+			for _, feature := range features {
+				for _, dataClass := range roleGrant.DataClasses {
+					for _, scopeClass := range roleGrant.ScopeLevels {
+						grantID := authorizationCatalogGrantID(role.Role, feature, dataClass, scopeClass)
+						grants = append(grants, authorizationCatalogGrant{
+							roleID:     role.Role,
+							grantID:    grantID,
+							action:     roleGrant.Action,
+							feature:    feature,
+							dataClass:  dataClass,
+							scopeClass: scopeClass,
+						})
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(grants, func(i, j int) bool {
+		if grants[i].roleID != grants[j].roleID {
+			return grants[i].roleID < grants[j].roleID
+		}
+		return grants[i].grantID < grants[j].grantID
+	})
+	return grants
+}
+
+func matchingAuthorizationFamilies(
+	families []capabilitycatalog.PermissionFamily,
+	roleGrant capabilitycatalog.RoleGrant,
+) []string {
+	matched := make([]string, 0, len(families))
+	for _, family := range families {
+		if !containsAll(roleGrant.DataClasses, family.DataClasses) ||
+			!containsAll(roleGrant.ScopeLevels, family.ScopeLevels) {
+			continue
+		}
+		matched = append(matched, family.Family)
+	}
+	sort.Strings(matched)
+	return matched
+}
+
+func containsAll(have, wants []string) bool {
+	values := make(map[string]struct{}, len(have))
+	for _, value := range have {
+		values[value] = struct{}{}
+	}
+	for _, want := range wants {
+		if _, ok := values[want]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func authorizationCatalogGrantID(roleID, feature, dataClass, scopeClass string) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{roleID, feature, dataClass, scopeClass}, "\x00")))
+	return "catalog:" + hex.EncodeToString(sum[:])
+}

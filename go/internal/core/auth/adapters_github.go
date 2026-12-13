@@ -81,7 +81,8 @@ func (r coreGitHubGrantResolverAdapter) ResolveGroupGrants(
 			return githublogin.GrantResolution{
 				RoleIDs:                      append([]string(nil), resolution.RoleIDs...),
 				PolicyRevisionHash:           resolution.PolicyRevisionHash,
-				PermissionCatalogEnforced:    true,
+				AllScopes:                    resolution.AllScopes,
+				PermissionCatalogEnforced:    !resolution.AllScopes,
 				AllowedScopeIDs:              append([]string(nil), resolution.AllowedScopeIDs...),
 				AllowedRepositoryIDs:         append([]string(nil), resolution.AllowedRepositoryIDs...),
 				AllowedPermissionFeatures:    append([]string(nil), resolution.AllowedPermissionFeatures...),

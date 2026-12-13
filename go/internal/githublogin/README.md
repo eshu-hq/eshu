@@ -93,6 +93,11 @@ teams whose org is in `AllowedOrgs` — a team in a non-allowed org is dropped
 before hashing, so a stray mapping row can never grant access through an org
 outside the connector's boundary.
 
+For DB-backed mappings, only an active `owner` role produces an all-scope
+session. Other active roles carry the resolved permission-catalog snapshot and
+remain catalog-enforced; the shared browser-session issuer records SSO-admin
+proof only for the all-scope path.
+
 ## MCP posture (recorded decision)
 
 A GitHub access token is opaque: unlike an OIDC bearer token there is no

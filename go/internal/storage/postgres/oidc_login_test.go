@@ -230,6 +230,9 @@ func TestOIDCLoginStoreResolvesGroupsThroughRolesToGrants(t *testing.T) {
 	if got, want := resolution.AllowedPermissionDataClasses, []string{"ask_reasoning", "source_content"}; !equalStringSlices(got, want) {
 		t.Fatalf("AllowedPermissionDataClasses = %#v, want %#v", got, want)
 	}
+	if resolution.AllScopes {
+		t.Fatal("AllScopes = true, want false for a non-owner catalog role")
+	}
 	if resolution.PolicyRevisionHash != "sha256:policy" {
 		t.Fatalf("PolicyRevisionHash = %q, want sha256:policy", resolution.PolicyRevisionHash)
 	}
@@ -243,6 +246,173 @@ func TestOIDCLoginStoreResolvesGroupsThroughRolesToGrants(t *testing.T) {
 		!strings.Contains(db.queries[0].query, "external_group_hash = ANY($5::text[])") {
 		t.Fatalf("role query uses unsafe group shape:\n%s", db.queries[0].query)
 	}
+}
+
+func TestOIDCLoginStoreOwnerRoleGetsAllScopesWithoutCatalogEnforcement(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 11, 35, 0, 0, time.UTC)
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"owner", "sha256:policy"}}},
+			{rows: [][]any{{"scope_a"}}},
+			{rows: [][]any{{"repo_a", "scope_a"}}},
+			{rows: [][]any{{"repository_content", "source_content"}}},
+		},
+	}
+
+	resolution, ok, err := NewOIDCLoginStore(db).ResolveGroupRoleGrants(
+		context.Background(),
+		OIDCGroupGrantQuery{
+			ProviderConfigID:    "okta-dev",
+			TenantID:            "tenant_a",
+			WorkspaceID:         "workspace_a",
+			ExternalGroupHashes: []string{"sha256:owner-group"},
+			AsOf:                now,
+		},
+	)
+	if err != nil {
+		t.Fatalf("ResolveGroupRoleGrants() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("ResolveGroupRoleGrants() ok = false, want true")
+	}
+	if !resolution.AllScopes {
+		t.Fatal("AllScopes = false, want true for an active owner role")
+	}
+	if len(resolution.AllowedPermissionFeatures) != 0 ||
+		len(resolution.AllowedPermissionDataClasses) != 0 {
+		t.Fatalf("owner resolution retained catalog grants: %#v/%#v", resolution.AllowedPermissionFeatures, resolution.AllowedPermissionDataClasses)
+	}
+}
+
+func TestOIDCLoginStoreRevokedOwnerRoleDoesNotGetAllScopes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 11, 40, 0, 0, time.UTC)
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"developer", "sha256:policy"}}},
+			{rows: [][]any{{"scope_a"}}},
+			{rows: [][]any{{"repo_a", "scope_a"}}},
+			{rows: [][]any{{"repository_content", "source_content"}}},
+		},
+	}
+
+	resolution, ok, err := NewOIDCLoginStore(db).ResolveGroupRoleGrants(
+		context.Background(),
+		OIDCGroupGrantQuery{
+			ProviderConfigID:    "okta-dev",
+			TenantID:            "tenant_a",
+			WorkspaceID:         "workspace_a",
+			ExternalGroupHashes: []string{"sha256:revoked-owner-group"},
+			AsOf:                now,
+		},
+	)
+	if err != nil {
+		t.Fatalf("ResolveGroupRoleGrants() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("ResolveGroupRoleGrants() ok = false, want true for the remaining active role")
+	}
+	if resolution.AllScopes {
+		t.Fatal("AllScopes = true, want false when owner is inactive/revoked")
+	}
+}
+
+func TestSeedBuiltInAuthorizationCatalogIsIdempotentAndCatalogBacked(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	store := NewIdentitySubjectStore(db)
+	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
+
+	if err := store.SeedBuiltInAuthorizationCatalog(
+		context.Background(),
+		"tenant_a",
+		"sha256:policy",
+		now,
+	); err != nil {
+		t.Fatalf("SeedBuiltInAuthorizationCatalog() error = %v", err)
+	}
+	if err := store.SeedBuiltInAuthorizationCatalog(
+		context.Background(),
+		"tenant_a",
+		"sha256:policy",
+		now,
+	); err != nil {
+		t.Fatalf("SeedBuiltInAuthorizationCatalog() second call error = %v", err)
+	}
+
+	if got := countFakeExecsContaining(db.execs, "INSERT INTO identity_roles"); got != 14 {
+		t.Fatalf("role seed exec count = %d, want 14 (seven roles per idempotent call)", got)
+	}
+	if got := countFakeExecsContaining(db.execs, "INSERT INTO identity_role_grants"); got < 2 {
+		t.Fatalf("grant seed exec count = %d, want grants from both idempotent calls", got)
+	}
+	for _, role := range []string{
+		"tenant_admin", "developer", "operator", "security_analyst",
+		"auditor", "sensitive_data_reader", "owner",
+	} {
+		if !fakeExecArgsContainAny(db.execs, role) {
+			t.Fatalf("role seed args missing catalog role %q: %#v", role, db.execs)
+		}
+	}
+	for _, value := range []string{
+		"repository_content", "service_runtime", "cloud_iac",
+		"source_content", "tenant", "source_scope",
+	} {
+		if !fakeExecArgsContainAny(db.execs, value) {
+			t.Fatalf("grant seed args missing catalog value %q: %#v", value, db.execs)
+		}
+	}
+	for _, exec := range db.execs {
+		if strings.Contains(exec.query, "INSERT INTO identity_role_grants") &&
+			!strings.Contains(exec.query, "ON CONFLICT (tenant_id, role_id, grant_id) DO NOTHING") {
+			t.Fatalf("grant seed is not insert-only:\n%s", exec.query)
+		}
+	}
+}
+
+func TestReconcileBuiltInAuthorizationCatalogBackfillsActiveTenants(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{{
+			rows: [][]any{{"tenant_existing", "sha256:existing-policy"}},
+		}},
+	}
+	if err := NewIdentitySubjectStore(db).ReconcileBuiltInAuthorizationCatalog(context.Background()); err != nil {
+		t.Fatalf("ReconcileBuiltInAuthorizationCatalog() error = %v", err)
+	}
+	if len(db.queries) != 1 || !strings.Contains(db.queries[0].query, "FROM tenants") {
+		t.Fatalf("tenant reconciliation query = %#v, want active tenant scan", db.queries)
+	}
+	if countFakeExecsContaining(db.execs, "INSERT INTO identity_roles") != 7 {
+		t.Fatalf("backfill role exec count = %d, want seven built-in roles", countFakeExecsContaining(db.execs, "INSERT INTO identity_roles"))
+	}
+	if countFakeExecsContaining(db.execs, "INSERT INTO identity_role_grants") == 0 {
+		t.Fatal("backfill inserted no catalog grants")
+	}
+}
+
+func countFakeExecsContaining(execs []fakeExecCall, want string) int {
+	count := 0
+	for _, exec := range execs {
+		if strings.Contains(exec.query, want) {
+			count++
+		}
+	}
+	return count
+}
+
+func fakeExecArgsContainAny(execs []fakeExecCall, want string) bool {
+	for _, exec := range execs {
+		if fakeExecArgsContain(exec.args, want) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestOIDCLoginStoreReturnsNotMappedWhenNoGroupRoleRowsMatch(t *testing.T) {

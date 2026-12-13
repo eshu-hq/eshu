@@ -71,6 +71,10 @@ state, or policy revision resolution fails.
 Group claims are never permissions. They map to Eshu role IDs first; roles then
 resolve to explicit scope and repository grants.
 
+For DB-backed mappings, only an active `owner` role produces an all-scope
+session. Other active roles carry the resolved permission-catalog snapshot and
+remain catalog-enforced.
+
 `StaticGrantResolver` never populates `GrantResolution.PolicyRevisionHash`
 (#5038), even when a static config file's `role_grants[].policy_revision_hash`
 is set. That field is deprecated and ignored: an operator-supplied value could
