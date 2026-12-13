@@ -156,14 +156,14 @@ function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
     };
   }
 
-  const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
+  const cveId = (params.get("cve_id") ?? "").trim();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
   const packageId = (params.get("package_id") ?? "").trim();
   const afterId = (params.get("after_finding_id") ?? "").trim();
 
   const matched = MOCK_VULN_IMPACT_FINDINGS.filter((row) => {
     const idMatch =
-      (cveId !== "" && row.cve_id.toUpperCase() === cveId) ||
+      (cveId !== "" && row.cve_id === cveId) ||
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!idMatch) return false;

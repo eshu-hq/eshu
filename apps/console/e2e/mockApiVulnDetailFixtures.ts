@@ -331,7 +331,7 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
   },
   {
     finding_id: "finding:005",
-    cve_id: "CVE-2024-medium",
+    cve_id: "CVE-2024-MEDIUM",
     advisory_id: "GHSA-med-4444",
     repository_id: "repository:payments-api",
     repository_name: "acme/payments-api",

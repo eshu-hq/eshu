@@ -107,12 +107,18 @@ describe("vulnDetailMockResponse", () => {
     });
     expect(pkgScoped.rows.map((r) => r.findingId)).toEqual(["finding:002"]);
 
-    // Exact case-sensitive package_id match (matches Go SQL predicate)
+    // Exact case-sensitive cve_id and package_id match (matches Go SQL predicates)
     const wrongCase = await loadVulnerabilityImpactFindingsPage(client, "CVE-2024-0001", {
       limit: 10,
       packageId: "PKG:NPM/UNDICI",
     });
     expect(wrongCase.rows).toHaveLength(0);
+    const lowercaseCveRaw = vulnDetailMockResponse(
+      "/api/v0/supply-chain/impact/findings",
+      "GET",
+      new URLSearchParams("cve_id=cve-2024-0001&limit=10"),
+    );
+    expect(((lowercaseCveRaw?.body.data as { findings: unknown[] }).findings ?? []).length).toBe(0);
 
     // detail=handles omits service_ids, workload_ids, and environments like Go FindingHandleRow
     const handlesRes = vulnDetailMockResponse(

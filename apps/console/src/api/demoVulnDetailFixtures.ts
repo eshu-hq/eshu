@@ -328,7 +328,7 @@ export function demoVulnerabilityDetail(id: string): Record<string, unknown> | n
 }
 
 export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<string, unknown> {
-  const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
+  const cveId = (params.get("cve_id") ?? "").trim();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
   const packageId = (params.get("package_id") ?? "").trim();
   const detailMode = (params.get("detail") ?? "").trim();
@@ -338,7 +338,7 @@ export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<s
 
   const filtered = DEMO_ADVISORY_FINDINGS.filter((row) => {
     const matchesId =
-      (cveId !== "" && row.cve_id.toUpperCase() === cveId) ||
+      (cveId !== "" && row.cve_id === cveId) ||
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!matchesId) return false;
