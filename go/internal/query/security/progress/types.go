@@ -26,12 +26,18 @@ const (
 	// MaxOffset caps offset-based pagination depth for remediation progress slices.
 	MaxOffset = 10000
 
-	SectionAll                 = "all"
-	SectionDeltas              = "deltas"
-	SectionTicketVerdicts      = "ticket_verdicts"
+	// SectionAll returns every remediation progress section.
+	SectionAll = "all"
+	// SectionDeltas targets only the longitudinal delta rows.
+	SectionDeltas = "deltas"
+	// SectionTicketVerdicts targets only ticket verdict rows.
+	SectionTicketVerdicts = "ticket_verdicts"
+	// SectionUnticketedExposures targets only unticketed exposure rows.
 	SectionUnticketedExposures = "unticketed_exposures"
-	SectionScanLapseWarnings   = "scan_lapse_warnings"
-	SectionByAccount           = "by_account"
+	// SectionScanLapseWarnings targets only scan-lapse warning rows.
+	SectionScanLapseWarnings = "scan_lapse_warnings"
+	// SectionByAccount targets only per-account rollup rows.
+	SectionByAccount = "by_account"
 	// MaxBaselineWindowDays caps baseline_window_days.
 	MaxBaselineWindowDays = 365
 	// MaxResponseBytes enforces the canonical 256 KiB response byte ceiling.
@@ -204,8 +210,9 @@ func (r *Response) recomputePagination() {
 	secPages := make(map[string]SectionPage, len(sections))
 	hasMore := false
 	advStep := 0
-	leadIdx := -1
-	for i, sec := range sections {
+	leadKey := ""
+	leadTotal := -1
+	for _, sec := range sections {
 		if !includesSection(sec.key) {
 			continue
 		}
@@ -235,34 +242,37 @@ func (r *Response) recomputePagination() {
 			Truncated:  secHasMore,
 			Pagination: secMeta,
 		}
-		if leadIdx < 0 {
-			leadIdx = i
+		if leadKey == "" {
+			leadKey = sec.key
+			leadTotal = sec.total
 		}
 		if secHasMore {
 			if !hasMore {
 				hasMore = true
-				leadIdx = i
+				leadKey = sec.key
+				leadTotal = sec.total
 			}
 			if sec.ret > 0 && (advStep == 0 || sec.ret < advStep) {
 				advStep = sec.ret
-				leadIdx = i
+				leadKey = sec.key
+				leadTotal = sec.total
 			}
-		} else if !hasMore && sec.total > sections[leadIdx].total {
-			leadIdx = i
+		} else if !hasMore && sec.total > leadTotal {
+			leadKey = sec.key
+			leadTotal = sec.total
 		}
 	}
 	r.SectionPagination = secPages
 
-	if leadIdx < 0 {
-		leadIdx = 0
+	if leadKey == "" {
+		leadKey = SectionDeltas
 	}
-	leadKey := sections[leadIdx].key
 	lead := secPages[leadKey]
 	r.NextOffset = lead.NextOffset
 	r.Pagination = lead.Pagination
 	r.Pagination.HasMore = hasMore
 	if targeted {
-		r.Truncated = lead.Truncated
+		r.Truncated = lead.Truncated || r.lowerBoundTotal
 	}
 }
 

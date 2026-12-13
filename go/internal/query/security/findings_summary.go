@@ -129,25 +129,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 			}
 		}
 	}
-	nextOff := nextSecurityOffset(pq.Offset, len(agg.Groups), agg.Truncated, MaxFindingsSummaryOffset)
-	pg := pagination.OffsetExact(len(agg.Groups), pq.Limit, pq.Offset, agg.TotalGroups, agg.Truncated, "")
-	if nextOff == nil {
-		pg.NextArgs = nil
-	}
-	resp := SecurityFindingsSummaryResponse{
-		GroupBy:       string(pq.GroupBy),
-		TotalFindings: agg.TotalFindings,
-		Groups:        agg.Groups,
-		Count:         len(agg.Groups),
-		Limit:         pq.Limit,
-		Offset:        pq.Offset,
-		NextOffset:    nextOff,
-		Totals:        agg.Totals,
-		Truncated:     agg.Truncated,
-		Pagination:    pg,
-		Filters:       pq.Filters,
-		Scoped:        access.Scoped(),
-	}
+	resp := buildFindingsSummaryResponse(pq, agg, access)
 
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -175,6 +157,32 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		)
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func buildFindingsSummaryResponse(
+	pq parsedFindingsSummaryQuery,
+	agg decodedSummaryAggregate,
+	access querycontract.RepositoryAccessFilter,
+) SecurityFindingsSummaryResponse {
+	nextOff := nextSecurityOffset(pq.Offset, len(agg.Groups), agg.Truncated, MaxFindingsSummaryOffset)
+	pg := pagination.OffsetExact(len(agg.Groups), pq.Limit, pq.Offset, agg.TotalGroups, agg.Truncated, "")
+	if nextOff == nil {
+		pg.NextArgs = nil
+	}
+	return SecurityFindingsSummaryResponse{
+		GroupBy:       string(pq.GroupBy),
+		TotalFindings: agg.TotalFindings,
+		Groups:        agg.Groups,
+		Count:         len(agg.Groups),
+		Limit:         pq.Limit,
+		Offset:        pq.Offset,
+		NextOffset:    nextOff,
+		Totals:        agg.Totals,
+		Truncated:     agg.Truncated,
+		Pagination:    pg,
+		Filters:       pq.Filters,
+		Scoped:        access.Scoped(),
+	}
 }
 
 func enforceSummaryByteBudget(
