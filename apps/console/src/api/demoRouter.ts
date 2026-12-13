@@ -333,17 +333,52 @@ export async function demoResponse(
           : fixtures.demoSupplyChainCveInventory,
     };
   }
+  if (method === "GET" && path.startsWith("/api/v0/supply-chain/vulnerabilities/")) {
+    const advisoryId = decodeURIComponent(
+      path.slice("/api/v0/supply-chain/vulnerabilities/".length),
+    );
+    const { demoVulnerabilityDetail } = await import("./demoVulnDetailFixtures");
+    const row = demoVulnerabilityDetail(advisoryId);
+    if (row === null) {
+      return {
+        capability: "supply_chain.advisory_evidence.list",
+        data: null,
+        error: {
+          code: "not_found",
+          message: `vulnerability ${advisoryId} not found in demo corpus`,
+        },
+      };
+    }
+    return { capability: "supply_chain.advisory_evidence.list", data: row };
+  }
   if (method === "GET" && path === "/api/v0/supply-chain/impact/findings") {
+    if (params.has("cve_id") || params.has("advisory_id")) {
+      const { demoImpactFindingsForAdvisory } = await import("./demoVulnDetailFixtures");
+      return {
+        capability: "supply_chain.impact.findings",
+        data: demoImpactFindingsForAdvisory(params),
+      };
+    }
     const { demoSupplyChainKevFindings } = await import("./demoSecurityCommandFixtures");
     return { capability: "supply_chain.impact.findings", data: demoSupplyChainKevFindings };
+  }
+  if (method === "GET" && path === "/api/v0/investigations/supply-chain/impact/packet") {
+    const { demoSupplyChainImpactPacket } = await import("./demoVulnCorrelationFixtures");
+    return {
+      capability: "supply_chain.impact_explanation.read",
+      data: demoSupplyChainImpactPacket(params),
+    };
   }
   if (
     method === "GET" &&
     path.startsWith("/api/v0/security/cve/") &&
     path.endsWith("/correlation")
   ) {
-    const { demoCveCorrelation } = await import("./demoSecurityCommandFixtures");
-    return { capability: "security.cve.correlation", data: demoCveCorrelation };
+    const cveId = decodeURIComponent(
+      path.slice("/api/v0/security/cve/".length, path.length - "/correlation".length),
+    );
+    const { demoCveCorrelationForId } = await import("./demoVulnCorrelationFixtures");
+    return invalidOr("security.cve.correlation", demoCveCorrelationForId(cveId));
   }
   return null;
 }

@@ -332,6 +332,123 @@ func TestFreshnessGenerationLifecycleExposesPriorFailure(t *testing.T) {
 	}
 }
 
+type pagedGenerationLifecycleReader struct {
+	records []generation.LifecycleRecord
+	filters []generation.LifecycleFilter
+}
+
+func (r *pagedGenerationLifecycleReader) ListGenerationLifecycle(
+	_ context.Context,
+	filter generation.LifecycleFilter,
+) (generation.LifecyclePage, error) {
+	r.filters = append(r.filters, filter)
+	var matched []generation.LifecycleRecord
+	for _, rec := range r.records {
+		if filter.ScopeID != "" && rec.ScopeID != filter.ScopeID {
+			continue
+		}
+		if filter.GenerationID != "" && rec.GenerationID != filter.GenerationID {
+			continue
+		}
+		matched = append(matched, rec)
+	}
+	if filter.Offset >= len(matched) {
+		return generation.LifecyclePage{
+			Records:   []generation.LifecycleRecord{},
+			Limit:     filter.Limit,
+			Truncated: false,
+		}, nil
+	}
+	sliced := matched[filter.Offset:]
+	truncated := len(sliced) > filter.Limit
+	if truncated {
+		sliced = sliced[:filter.Limit]
+	}
+	return generation.LifecyclePage{
+		Records:   sliced,
+		Limit:     filter.Limit,
+		Truncated: truncated,
+	}, nil
+}
+
+func TestFreshnessGenerationLifecycleOffsetPaginationAndMetadata(t *testing.T) {
+	t.Parallel()
+
+	reader := &pagedGenerationLifecycleReader{
+		records: []generation.LifecycleRecord{
+			{ScopeID: "scope-1", GenerationID: "gen-3", Status: "active", IsActive: true},
+			{ScopeID: "scope-1", GenerationID: "gen-2", Status: "superseded"},
+			{ScopeID: "scope-1", GenerationID: "gen-1", Status: "superseded"},
+		},
+	}
+	mux := newFreshnessMux(reader)
+
+	// Page 1: limit=2, offset=0 -> 2 records, truncated=true, next_offset=2.
+	w1 := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?scope_id=scope-1&limit=2&offset=0")
+	if w1.Code != http.StatusOK {
+		t.Fatalf("page 1 status = %d, want 200; body = %s", w1.Code, w1.Body.String())
+	}
+	data1 := decodeFreshnessEnvelope(t, w1).Data.(map[string]any)
+	if data1["offset"] != float64(0) {
+		t.Fatalf("page 1 offset = %#v, want 0", data1["offset"])
+	}
+	if data1["next_offset"] != float64(2) {
+		t.Fatalf("page 1 next_offset = %#v, want 2", data1["next_offset"])
+	}
+	pg1, ok := data1["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("page 1 missing pagination metadata: %#v", data1)
+	}
+	if pg1["mode"] != "offset" || pg1["has_more"] != true || pg1["returned"] != float64(2) || pg1["current_page"] != float64(1) {
+		t.Fatalf("page 1 unexpected pagination metadata: %#v", pg1)
+	}
+	nextArgs1, _ := pg1["next_args"].(map[string]any)
+	if nextArgs1["offset"] != float64(2) {
+		t.Fatalf("page 1 next_args = %#v, want offset=2", nextArgs1)
+	}
+
+	// Page 2: limit=2, offset=2 -> 1 record, truncated=false, no next_offset.
+	w2 := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?scope_id=scope-1&limit=2&offset=2")
+	if w2.Code != http.StatusOK {
+		t.Fatalf("page 2 status = %d, want 200; body = %s", w2.Code, w2.Body.String())
+	}
+	data2 := decodeFreshnessEnvelope(t, w2).Data.(map[string]any)
+	if data2["count"] != float64(1) || data2["offset"] != float64(2) {
+		t.Fatalf("page 2 count/offset = %#v/%#v, want 1/2", data2["count"], data2["offset"])
+	}
+	if _, hasNext := data2["next_offset"]; hasNext {
+		t.Fatalf("page 2 expected no next_offset on terminal page: %#v", data2)
+	}
+	pg2 := data2["pagination"].(map[string]any)
+	if pg2["has_more"] != false || pg2["total_count"] != float64(3) || pg2["total_count_accuracy"] != "exact" {
+		t.Fatalf("page 2 unexpected pagination metadata: %#v", pg2)
+	}
+
+	// Page 3 (past end of valid scope): returns 200 empty page, NOT 404.
+	w3 := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?scope_id=scope-1&limit=2&offset=10")
+	if w3.Code != http.StatusOK {
+		t.Fatalf("past-end valid scope status = %d, want 200; body = %s", w3.Code, w3.Body.String())
+	}
+	data3 := decodeFreshnessEnvelope(t, w3).Data.(map[string]any)
+	if data3["count"] != float64(0) || data3["offset"] != float64(10) {
+		t.Fatalf("past-end valid scope count/offset = %#v/%#v, want 0/10", data3["count"], data3["offset"])
+	}
+
+	// Unknown scope with offset > 0 still returns 404 (no existence oracle).
+	w4 := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?scope_id=missing-scope&limit=2&offset=10")
+	if w4.Code != http.StatusNotFound {
+		t.Fatalf("unknown scope with offset > 0 status = %d, want 404; body = %s", w4.Code, w4.Body.String())
+	}
+
+	// Invalid offsets rejected with 400.
+	for _, bad := range []string{"-1", "10001", "abc"} {
+		wb := doFreshnessRequest(t, mux, "/api/v0/freshness/generations?offset="+bad)
+		if wb.Code != http.StatusBadRequest {
+			t.Fatalf("offset=%s status = %d, want 400", bad, wb.Code)
+		}
+	}
+}
+
 func TestFreshnessGenerationLifecycleSurfacesAWSWarningFields(t *testing.T) {
 	t.Parallel()
 

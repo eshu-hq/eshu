@@ -82,6 +82,7 @@ const ContainerImages = `
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listContainerImageIdentities only when truncated carries the last identity id forward; absent otherwise.", "properties": {
                       "after_identity_id": {"type": "string", "description": "Identity id of the last row, emitted by listContainerImageIdentities for the next page cursor."}
                     }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_container_image_identities as suggested_rollup_tool."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   }
                 }

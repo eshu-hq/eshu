@@ -21,12 +21,14 @@
 // Postgres reads implemented by the status store and never require the graph
 // backend, so every capability is exact at every profile.
 //
-// This package imports querycontract (profiles, envelopes, capability
-// registration, HTTP helpers, RepositoryAccessFilterFromContext), auth
-// (AuthContext, only in tests), tracing (the shared handler-span seam), and
-// status (the Postgres-status-store filter/summary/page shapes each reader
-// port exchanges; since #6475 the service reader binds the caller's grant in
-// SQL on each lineage row's scope_id); it MUST NOT import the query root, or
+// This package imports pagination (canonical pagination.Metadata blocks),
+// querycontract (profiles, envelopes, capability registration, HTTP helpers,
+// RepositoryAccessFilterFromContext), auth (AuthContext, only in tests),
+// tracing (the shared handler-span seam), and status (the Postgres-status-store
+// filter/summary/page shapes each reader port exchanges, including zero-based
+// offset continuation across lifecycle rows and changed-since sample buckets;
+// since #6475 the service reader binds the caller's grant in SQL on each
+// lineage row's scope_id); it MUST NOT import the query root, or
 // root would cycle back through its own compatibility aliases in
 // freshness_alias.go, which import this package for the type aliases and
 // forwarders that root and the cmd/api and cmd/mcp-server wiring still use. See

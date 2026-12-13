@@ -21,7 +21,9 @@ const securityRemediationProgressRoutes = `
           {"name": "baseline_window_days", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 365}, "description": "Lookback window in days when baseline_date is omitted (1-365, default 30)."},
           {"name": "current_date", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Optional comparison snapshot date (YYYY-MM-DD); defaults to live current state."},
           {"name": "max_deltas", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum finding delta items returned (1-500, default 100)."},
-          {"name": "max_tickets", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ticket verdicts and unticketed exposures returned (1-500, default 100)."}
+          {"name": "max_tickets", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ticket verdicts and unticketed exposures returned (1-500, default 100)."},
+          {"name": "section", "in": "query", "required": false, "schema": {"type": "string", "enum": ["all", "deltas", "ticket_verdicts", "unticketed_exposures", "scan_lapse_warnings", "by_account"], "default": "all"}, "description": "Optional target remediation progress slice to paginate independently without repeating sibling slices (default all)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based pagination offset applied to the active section or bounded slices (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -55,7 +57,27 @@ const securityRemediationProgressRoutes = `
                     "verdict_summary": {"type": "object", "description": "Automated Jira ticket verification verdict counts.", "additionalProperties": true},
                     "ticket_verdicts": {"type": "array", "description": "Bounded automated Jira ticket verification verdicts.", "items": {"type": "object", "description": "One correlated Jira ticket verification verdict.", "additionalProperties": true}},
                     "unticketed_exposures": {"type": "array", "description": "Bounded high/critical cloud resources lacking an assigned Jira work item.", "items": {"type": "object", "description": "One unticketed high/critical cloud resource exposure.", "additionalProperties": true}},
+                    "offset": {"type": "integer", "description": "Applied zero-based pagination offset."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based pagination offset when bounded slices were truncated; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when any store read, result cap, or response byte budget truncated output."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for the active/leading remediation progress slice."},
+                    "section_pagination": {
+                      "type": "object",
+                      "description": "Independent per-section offset pagination metadata for deltas, ticket_verdicts, unticketed_exposures, scan_lapse_warnings, and by_account.",
+                      "additionalProperties": {
+                        "type": "object",
+                        "description": "Pagination state for one remediation progress section.",
+                        "required": ["count", "limit", "offset", "truncated", "pagination"],
+                        "properties": {
+                          "count": {"type": "integer", "description": "Items returned in this section."},
+                          "limit": {"type": "integer", "description": "Applied section page limit."},
+                          "offset": {"type": "integer", "description": "Applied section offset."},
+                          "next_offset": {"type": ["integer", "null"], "description": "Next section offset when truncated is true; null when complete or past the maximum offset."},
+                          "truncated": {"type": "boolean", "description": "True when additional items exist in this section."},
+                          "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for this section."}
+                        }
+                      }
+                    },
                     "report_truth": {"type": "object", "description": "Source evaluation and completeness metadata from ProgressService.", "additionalProperties": true},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}

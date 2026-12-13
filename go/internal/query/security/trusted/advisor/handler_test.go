@@ -326,5 +326,44 @@ func TestSummarizeChecksListChecksAndListResources(t *testing.T) {
 		if !env.Data.Truncated || env.Truth == nil || !env.Truth.Truncated || len(env.Data.Groups) >= len(groups) {
 			t.Fatalf("expected truncated summary, got data.truncated=%v truth=%+v groups=%d", env.Data.Truncated, env.Truth, len(env.Data.Groups))
 		}
+		if env.Data.NextOffset == nil || *env.Data.NextOffset != len(env.Data.Groups) || !env.Data.Pagination.HasMore {
+			t.Fatalf("expected advancing next_offset and pagination after summary budget trim: next_offset=%v pagination=%+v", env.Data.NextOffset, env.Data.Pagination)
+		}
+	})
+
+	t.Run("summary forwards offset and emits next_offset and pagination", func(t *testing.T) {
+		t.Parallel()
+		store := &stubStore{
+			summary: cloudposture.TrustedAdvisorCheckSummary{
+				TotalChecks: 10,
+				Truncated:   true,
+				Groups: []cloudposture.TrustedAdvisorCheckGroup{
+					{Key: "ec2", CheckCount: 4},
+					{Key: "rds", CheckCount: 3},
+				},
+			},
+		}
+		h := &Handler{Store: store, Profile: querycontract.ProfileProduction}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/trusted-advisor/checks/summary?group_by=aws_service&limit=2&offset=4", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if store.lastCheckFilt.Offset != 4 {
+			t.Fatalf("CountChecks filter.Offset = %d, want 4", store.lastCheckFilt.Offset)
+		}
+		var env struct {
+			Data CheckSummaryResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Offset != 4 || env.Data.NextOffset == nil || *env.Data.NextOffset != 6 || !env.Data.Pagination.HasMore {
+			t.Fatalf("advisor summary pagination = %+v", env.Data)
+		}
 	})
 }

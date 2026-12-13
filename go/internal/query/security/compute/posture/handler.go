@@ -201,11 +201,13 @@ func (h *Handler) summarizeComputePosture(w http.ResponseWriter, r *http.Request
 		recordSummaryDuration(r.Context(), start, "empty_grant")
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		resp := SummaryResponse{
-			GroupBy: pq.GroupBy,
-			Groups:  []cloudposture.PostureRollupGroup{},
-			Limit:   pq.Limit,
-			Filters: pq.Summary,
-			Scoped:  true,
+			GroupBy:    pq.GroupBy,
+			Groups:     []cloudposture.PostureRollupGroup{},
+			Limit:      pq.Limit,
+			Offset:     pq.Offset,
+			Pagination: pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
+			Filters:    pq.Summary,
+			Scoped:     true,
 		}
 		truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilityComputePostureSummary, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
@@ -250,14 +252,27 @@ func (h *Handler) summarizeComputePosture(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	nextOff := nextPostureOffset(pq.Offset, len(groups), truncated)
+	var pageMeta pagination.Metadata
+	if pq.GroupBy == "" {
+		pageMeta = pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, "")
+	} else {
+		pageMeta = pagination.OffsetLowerBound(len(groups), pq.Limit, pq.Offset, truncated, "")
+		if nextOff == nil {
+			pageMeta.NextArgs = nil
+		}
+	}
 	resp := SummaryResponse{
-		Totals:    totals,
-		GroupBy:   pq.GroupBy,
-		Groups:    groups,
-		Limit:     pq.Limit,
-		Truncated: truncated,
-		Filters:   pq.Summary,
-		Scoped:    access.Scoped(),
+		Totals:     totals,
+		GroupBy:    pq.GroupBy,
+		Groups:     groups,
+		Limit:      pq.Limit,
+		Offset:     pq.Offset,
+		NextOffset: nextOff,
+		Truncated:  truncated,
+		Pagination: pageMeta,
+		Filters:    pq.Summary,
+		Scoped:     access.Scoped(),
 	}
 	truth := querycontract.BuildTruthEnvelope(h.profile(), CapabilityComputePostureSummary, querycontract.TruthBasisSemanticFacts, "aggregated from indexed cloud_vulnerability_posture_current read model")
 	if truncated {

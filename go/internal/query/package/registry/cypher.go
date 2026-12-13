@@ -3,20 +3,36 @@
 
 package registry
 
-func packageRegistryPackagesCypher(packageID, ecosystem, name string, limit int) (string, map[string]any) {
+func packageRegistryPackagesCypher(packageID, ecosystem, name string, after *packageListCursor, limit int) (string, map[string]any) {
 	params := map[string]any{"limit": limit}
 	var match string
-	switch {
-	case packageID != "":
-		match = "MATCH (p:Package {uid: $package_id})"
-		params["package_id"] = packageID
-	case name != "":
-		match = "MATCH (p:Package {ecosystem: $ecosystem, normalized_name: $name})"
-		params["ecosystem"] = ecosystem
-		params["name"] = name
-	default:
-		match = "MATCH (p:Package {ecosystem: $ecosystem})"
-		params["ecosystem"] = ecosystem
+	if after == nil {
+		switch {
+		case packageID != "":
+			match = "MATCH (p:Package {uid: $package_id})"
+			params["package_id"] = packageID
+		case name != "":
+			match = "MATCH (p:Package {ecosystem: $ecosystem, normalized_name: $name})"
+			params["ecosystem"] = ecosystem
+			params["name"] = name
+		default:
+			match = "MATCH (p:Package {ecosystem: $ecosystem})"
+			params["ecosystem"] = ecosystem
+		}
+	} else {
+		cursorPred := applyPackageCursorPredicate(params, after)
+		switch {
+		case packageID != "":
+			match = "MATCH (p:Package)\nWHERE p.uid = $package_id AND " + cursorPred
+			params["package_id"] = packageID
+		case name != "":
+			match = "MATCH (p:Package)\nWHERE p.ecosystem = $ecosystem AND p.normalized_name = $name AND " + cursorPred
+			params["ecosystem"] = ecosystem
+			params["name"] = name
+		default:
+			match = "MATCH (p:Package)\nWHERE p.ecosystem = $ecosystem AND " + cursorPred
+			params["ecosystem"] = ecosystem
+		}
 	}
 	return match + `
 RETURN p.uid AS package_id,
@@ -33,6 +49,15 @@ RETURN p.uid AS package_id,
        p.source_confidence AS source_confidence
 ORDER BY p.ecosystem, p.normalized_name, p.uid
 LIMIT $limit`, params
+}
+
+func applyPackageCursorPredicate(params map[string]any, after *packageListCursor) string {
+	params["after_package_id"] = after.PackageID
+	if after.NameNull {
+		return "(p.normalized_name IS NULL AND p.uid > $after_package_id)"
+	}
+	params["after_name"] = after.NormalizedName
+	return "((p.normalized_name > $after_name OR (p.normalized_name = $after_name AND p.uid > $after_package_id)) OR p.normalized_name IS NULL)"
 }
 
 // packageRegistryVersionCountsCypher resolves version counts for an explicit
@@ -107,10 +132,41 @@ RETURN package_id, version_count`, map[string]any{"package_ids": packageIDs}
 // page. The caller resolves version_count for the returned page via
 // packageRegistryVersionCountsCypher/attachPackageVersionCounts, exactly like
 // the unscoped packageRegistryPackagesCypher branches.
-func packageRegistryPackagesScopedEcosystemCypher(ecosystem string, limit int) (string, map[string]any) {
+func packageRegistryPackagesScopedEcosystemCypher(ecosystem string, after *packageListCursor, limit int) (string, map[string]any) {
 	params := map[string]any{"limit": limit, "ecosystem": ecosystem}
-	return `MATCH (p:Package)
-WHERE p.ecosystem = $ecosystem AND p.visibility = 'public'
+	whereClause := "WHERE p.ecosystem = $ecosystem AND p.visibility = 'public'"
+	if after != nil {
+		whereClause += " AND " + applyPackageCursorPredicate(params, after)
+	}
+	return "MATCH (p:Package)\n" + whereClause + `
+RETURN p.uid AS package_id,
+       p.ecosystem AS ecosystem,
+       p.registry AS registry,
+       p.namespace AS namespace,
+       p.normalized_name AS normalized_name,
+       p.purl AS purl,
+       p.bom_ref AS bom_ref,
+       p.package_manager AS package_manager,
+       p.source_path AS source_path,
+       p.source_specific_id AS source_specific_id,
+       p.visibility AS visibility,
+       p.source_confidence AS source_confidence
+ORDER BY p.ecosystem, p.normalized_name, p.uid
+LIMIT $limit`, params
+}
+
+func packageRegistryPackagesScopedNameCypher(ecosystem, name string, allowedPackageIDs []string, after *packageListCursor, limit int) (string, map[string]any) {
+	params := map[string]any{
+		"limit":               limit,
+		"ecosystem":           ecosystem,
+		"name":                name,
+		"allowed_package_ids": allowedPackageIDs,
+	}
+	whereClause := "WHERE p.uid IN $allowed_package_ids AND p.ecosystem = $ecosystem AND p.normalized_name = $name"
+	if after != nil {
+		whereClause += " AND " + applyPackageCursorPredicate(params, after)
+	}
+	return "MATCH (p:Package)\n" + whereClause + `
 RETURN p.uid AS package_id,
        p.ecosystem AS ecosystem,
        p.registry AS registry,
@@ -167,8 +223,24 @@ const packageRegistryNameAnchorVisibilityCypher = `MATCH (p:Package {ecosystem: 
 // package_id anchor of its own.
 const packageRegistryVersionAnchorPackageIDCypher = `MATCH (v:PackageVersion {uid: $version_id}) RETURN v.package_id AS package_id`
 
-func packageRegistryVersionsCypher() string {
-	return `MATCH (p:Package {uid: $package_id})-[:HAS_VERSION]->(v:PackageVersion)
+func packageRegistryVersionsCypher(packageID string, after *versionListCursor, limit int) (string, map[string]any) {
+	params := map[string]any{
+		"package_id": packageID,
+		"limit":      limit,
+	}
+	matchClause := "MATCH (p:Package {uid: $package_id})-[:HAS_VERSION]->(v:PackageVersion)"
+	if after != nil {
+		params["after_version_id"] = after.VersionID
+		var cursorPred string
+		if after.VersionNull {
+			cursorPred = "(v.version IS NULL AND v.uid > $after_version_id)"
+		} else {
+			params["after_version"] = after.Version
+			cursorPred = "((v.version > $after_version OR (v.version = $after_version AND v.uid > $after_version_id)) OR v.version IS NULL)"
+		}
+		matchClause = "MATCH (p:Package)-[:HAS_VERSION]->(v:PackageVersion)\nWHERE p.uid = $package_id AND " + cursorPred
+	}
+	return matchClause + `
 RETURN v.uid AS version_id,
        v.package_id AS package_id,
        v.version AS version,
@@ -181,7 +253,7 @@ RETURN v.uid AS version_id,
        coalesce(v.is_deprecated, false) AS is_deprecated,
        coalesce(v.is_retracted, false) AS is_retracted
 ORDER BY v.version, v.uid
-LIMIT $limit`
+LIMIT $limit`, params
 }
 
 // DependenciesCypher builds the Cypher and parameters for the

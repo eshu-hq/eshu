@@ -24,7 +24,8 @@ const securityComputePostureRoutes = `
           {"name": "image_digest", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional OCI image sha256 digest filter."},
           {"name": "scan_status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["ACTIVE", "INACTIVE", "UNSUPPORTED", "SUSPENDED", "TRUNCATED", "UNKNOWN"]}, "description": "Optional scanner coverage status filter."},
           {"name": "group_by", "in": "query", "required": false, "schema": {"type": "string", "enum": ["platform", "account_id", "env", "resource_type", "exposure_tier", "eol_status"]}, "description": "Optional rollup grouping dimension."},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum grouped buckets returned (1-200, default 50)."}
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum grouped buckets returned (1-200, default 50)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based grouped bucket pagination offset (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -85,7 +86,10 @@ const securityComputePostureRoutes = `
                       }
                     },
                     "limit": {"type": "integer", "description": "Applied group limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based group offset."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based group offset when truncated is true; null when complete or past the maximum offset."},
                     "truncated": {"type": "boolean", "description": "True when additional groups exist beyond limit."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for grouped compute posture buckets."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

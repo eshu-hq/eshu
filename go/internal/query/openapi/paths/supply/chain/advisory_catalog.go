@@ -64,7 +64,8 @@ const AdvisoryCatalog = `
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listAdvisoryCatalog only when truncated carries the last row forward; absent otherwise.", "properties": {
                       "after_cvss": {"type": "number", "description": "CVSS score of the last row, emitted by listAdvisoryCatalog for the next page cursor."},
                       "after_advisory_key": {"type": "string", "description": "Advisory key of the last row, emitted by listAdvisoryCatalog for the next page cursor."}
-                    }}
+                    }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["advisories", "count", "limit", "scope", "truncated"]
                 }

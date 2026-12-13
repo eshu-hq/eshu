@@ -26,7 +26,7 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/advisories", "get")
 		props := lane2PropsOf(t, schema, "advisories")
 		lane2RequireExactKeys(t, props, "advisories",
-			"advisories", "count", "limit", "scope", "truncated", "next_cursor")
+			"advisories", "count", "limit", "scope", "truncated", "next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "advisories", map[string]string{
 			"advisories": "array", "count": "integer", "limit": "integer",
 			"scope": "object", "truncated": "boolean", "next_cursor": "object",
@@ -87,7 +87,7 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/advisories/evidence", "get")
 		props := lane2PropsOf(t, schema, "evidence")
 		lane2RequireExactKeys(t, props, "evidence",
-			"advisories", "count", "detail", "detail_drilldown", "limit", "scope", "truncated", "next_cursor")
+			"advisories", "count", "detail", "detail_drilldown", "limit", "scope", "truncated", "next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "evidence", map[string]string{
 			"advisories": "array", "count": "integer", "detail": "string",
 			"detail_drilldown": "object", "limit": "integer",

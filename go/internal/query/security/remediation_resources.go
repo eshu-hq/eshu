@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -61,12 +62,13 @@ func (h *Handler) listRemediationResources(w http.ResponseWriter, r *http.Reques
 		recordRemResourcesDuration(r.Context(), start, "empty_grant")
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		resp := RemediationResourcesResponse{
-			Resources: []RemediationResourceItem{},
-			Count:     0,
-			Limit:     pq.Limit,
-			Offset:    pq.Offset,
-			Filters:   pq.Filters,
-			Scoped:    true,
+			Resources:  []RemediationResourceItem{},
+			Count:      0,
+			Limit:      pq.Limit,
+			Offset:     pq.Offset,
+			Pagination: pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
+			Filters:    pq.Filters,
+			Scoped:     true,
 		}
 		truth := querycontract.BuildTruthEnvelope(
 			h.profile(),
@@ -117,12 +119,19 @@ func (h *Handler) listRemediationResources(w http.ResponseWriter, r *http.Reques
 	h.applyRemediationAccountMetadata(r.Context(), access, items, cappedAccounts, cappedAccountSet, accountIDs)
 
 	anyCapReached := len(cappedAccounts) > 0
+	nextOff := nextSecurityOffset(pq.Offset, len(items), truncated, maxOffset)
+	pg := pagination.OffsetLowerBound(len(items), pq.Limit, pq.Offset, truncated, "")
+	if nextOff == nil {
+		pg.NextArgs = nil
+	}
 	resp := RemediationResourcesResponse{
 		Resources:           items,
 		Count:               len(items),
 		Limit:               pq.Limit,
 		Offset:              pq.Offset,
+		NextOffset:          nextOff,
 		Truncated:           truncated,
+		Pagination:          pg,
 		CollectorCapReached: anyCapReached,
 		CappedAccounts:      cappedAccounts,
 		Filters:             pq.Filters,

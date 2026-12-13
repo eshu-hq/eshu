@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -53,7 +54,10 @@ type TopRemediationActionsResponse struct {
 	Count           int                    `json:"count"`
 	TotalCandidates int                    `json:"total_candidates"`
 	Limit           int                    `json:"limit"`
+	Offset          int                    `json:"offset"`
+	NextOffset      *int                   `json:"next_offset"`
 	Truncated       bool                   `json:"truncated,omitempty"`
+	Pagination      pagination.Metadata    `json:"pagination"`
 	Filters         SecurityPostureFilters `json:"filters"`
 	Scoped          bool                   `json:"scoped,omitempty"`
 }
@@ -100,10 +104,12 @@ func (h *Handler) getTopRemediationActions(w http.ResponseWriter, r *http.Reques
 		recordRemediationDuration(r.Context(), start, "empty_grant")
 		span.SetAttributes(attribute.String("eshu.outcome", "empty_grant"))
 		resp := TopRemediationActionsResponse{
-			Actions: []RemediationAction{},
-			Limit:   pq.Limit,
-			Filters: pq.Filters,
-			Scoped:  true,
+			Actions:    []RemediationAction{},
+			Limit:      pq.Limit,
+			Offset:     pq.Offset,
+			Pagination: pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
+			Filters:    pq.Filters,
+			Scoped:     true,
 		}
 		truth := querycontract.BuildTruthEnvelope(
 			h.profile(),
@@ -218,21 +224,39 @@ func (h *Handler) executeTopRemediationActions(
 
 	ranked := rankRemediationActions(state.codeRows, state.cloudRows, state.edgeRows, state.toxicRows, state.secretRows)
 	totalCandidates := len(ranked)
-	truncated := len(ranked) > pq.Limit
-	if truncated {
-		ranked = ranked[:pq.Limit]
+	var page []RemediationAction
+	truncated := false
+	if pq.Offset >= totalCandidates {
+		page = []RemediationAction{}
+	} else {
+		window := ranked[pq.Offset:]
+		if len(window) > pq.Limit {
+			truncated = true
+			window = window[:pq.Limit]
+		}
+		page = make([]RemediationAction, len(window))
+		copy(page, window)
 	}
-	for i := range ranked {
-		ranked[i].Rank = i + 1
+	for i := range page {
+		page[i].Rank = pq.Offset + i + 1
+	}
+
+	nextOff := nextSecurityOffset(pq.Offset, len(page), truncated, MaxRemediationOffset)
+	pg := pagination.OffsetExact(len(page), pq.Limit, pq.Offset, totalCandidates, truncated, "")
+	if nextOff == nil {
+		pg.NextArgs = nil
 	}
 
 	sortTruthOmissions(state.omissions)
 	return TopRemediationActionsResponse{
-		Actions:         ranked,
-		Count:           len(ranked),
+		Actions:         page,
+		Count:           len(page),
 		TotalCandidates: totalCandidates,
 		Limit:           pq.Limit,
+		Offset:          pq.Offset,
+		NextOffset:      nextOff,
 		Truncated:       truncated,
+		Pagination:      pg,
 		Filters:         pq.Filters,
 		Scoped:          access.Scoped(),
 	}, state.omissions, nil

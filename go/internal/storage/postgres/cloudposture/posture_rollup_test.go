@@ -247,3 +247,37 @@ func TestPostureStoreCountAndRollup(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildPostureRollupSQLOffset(t *testing.T) {
+	t.Parallel()
+
+	t.Run("offset zero omits OFFSET clause", func(t *testing.T) {
+		t.Parallel()
+
+		query, args, err := buildPostureRollupSQL(PostureFilter{Offset: 0}, "platform", 10)
+		if err != nil {
+			t.Fatalf("buildPostureRollupSQL() error = %v", err)
+		}
+		if strings.Contains(query, " OFFSET $") {
+			t.Fatalf("offset 0 query unexpectedly contains OFFSET clause:\n%s", query)
+		}
+		if len(args) != 1 || args[0] != 10 {
+			t.Fatalf("args = %#v, want [10]", args)
+		}
+	})
+
+	t.Run("positive offset appends OFFSET clause and arg", func(t *testing.T) {
+		t.Parallel()
+
+		query, args, err := buildPostureRollupSQL(PostureFilter{Offset: 10}, "platform", 10)
+		if err != nil {
+			t.Fatalf("buildPostureRollupSQL() error = %v", err)
+		}
+		if !strings.Contains(query, " OFFSET $") {
+			t.Fatalf("offset 10 query missing OFFSET clause:\n%s", query)
+		}
+		if len(args) != 2 || args[0] != 10 || args[1] != 10 {
+			t.Fatalf("args = %#v, want [10 10]", args)
+		}
+	})
+}

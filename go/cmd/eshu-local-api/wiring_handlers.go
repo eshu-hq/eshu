@@ -239,7 +239,7 @@ func newPackageRegistryHandler(
 
 // newCICDHandler builds the CI/CD read handler over the content store and the
 // Postgres run-correlation and aggregate stores.
-func newCICDHandler(reader db.ReadStore, contentReader query.ContentStore, profile query.QueryProfile) *query.CICDHandler {
+func newCICDHandler(reader db.ReadStore, contentReader query.ContentStore, profile query.QueryProfile, logger *slog.Logger) *query.CICDHandler {
 	return &query.CICDHandler{
 		Content:            contentReader,
 		Correlations:       cicd.NewPostgresRunCorrelationStoreWithReadStore(reader),
@@ -247,6 +247,7 @@ func newCICDHandler(reader db.ReadStore, contentReader query.ContentStore, profi
 		ReadModel:          cicd.NewPostgresReadModelStoreWithReadStore(reader),
 		CollectorReadiness: query.NewPostgresCollectorListReadinessStoreWithReadStore(reader),
 		Profile:            profile,
+		Logger:             logger,
 	}
 }
 

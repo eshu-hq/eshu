@@ -59,6 +59,13 @@ func trustedAdvisorTools() []toolcontract.ToolDefinition {
 		"maximum":     200,
 		"description": "Maximum grouped buckets returned (1..200, default 50).",
 	}
+	summaryProps["offset"] = map[string]any{
+		"type":        "integer",
+		"default":     0,
+		"minimum":     0,
+		"maximum":     100000,
+		"description": "Zero-based pagination offset for grouped rollup buckets.",
+	}
 
 	listCheckProps := checkProps()
 	listCheckProps["limit"] = map[string]any{

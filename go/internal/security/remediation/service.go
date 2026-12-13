@@ -44,9 +44,12 @@ type ProgressRequest struct {
 	CurrentDate          time.Time
 	ScanFreshnessWindow  time.Duration
 	StallThreshold       time.Duration
+	Section              string
 	MaxDeltas            int
 	MaxTickets           int
 	MaxScanLapseWarnings int
+	MaxAccounts          int
+	Offset               int
 }
 
 // ProgressReport is the deterministic, Wave-3-ready output returned by
@@ -56,16 +59,20 @@ type ProgressReport struct {
 	CurrentDate                *time.Time           `json:"current_date,omitempty"`
 	Totals                     DiffCounts           `json:"totals"`
 	ByAccount                  []AccountRollup      `json:"by_account"`
+	TotalByAccount             int                  `json:"total_by_account,omitempty"`
 	ByResourceType             []ResourceTypeRollup `json:"by_resource_type"`
 	BySeverity                 []SeverityRollup     `json:"by_severity"`
 	Deltas                     []FindingDelta       `json:"deltas"`
+	TotalDeltas                int                  `json:"total_deltas,omitempty"`
 	ScanLapseWarnings          []ScanLapseWarning   `json:"scan_lapse_warnings"`
 	TotalScanLapseWarnings     int                  `json:"total_scan_lapse_warnings,omitempty"`
 	ScanLapseWarningsTruncated bool                 `json:"scan_lapse_warnings_truncated,omitempty"`
 	CorrelationSummary         CorrelationSummary   `json:"correlation_summary"`
 	VerdictSummary             VerdictSummary       `json:"verdict_summary"`
 	TicketVerdicts             []TicketVerification `json:"ticket_verdicts"`
+	TotalTicketVerdicts        int                  `json:"total_ticket_verdicts,omitempty"`
 	UnticketedExposures        []UnticketedExposure `json:"unticketed_exposures"`
+	TotalUnticketedExposures   int                  `json:"total_unticketed_exposures,omitempty"`
 	Truncated                  bool                 `json:"truncated"`
 	Truth                      TruthMetadata        `json:"truth"`
 }
@@ -274,6 +281,7 @@ func assembleProgressReport(
 	maxDeltas := clampResultLimit(req.MaxDeltas, DefaultMaxDeltas)
 	maxTickets := clampResultLimit(req.MaxTickets, DefaultMaxTickets)
 	maxWarnings := clampResultLimit(req.MaxScanLapseWarnings, DefaultMaxScanLapseWarnings)
+	maxAccounts := clampResultLimit(req.MaxAccounts, DefaultMaxAccounts)
 
 	truncReasons := append([]string(nil), diffRes.TruncationReasons...)
 	if loaded.accountsTrunc {
@@ -289,28 +297,55 @@ func assembleProgressReport(
 		truncReasons = append(truncReasons, "work_items_truncated")
 	}
 
-	deltas := diffRes.Deltas
-	if len(deltas) > maxDeltas {
-		deltas = deltas[:maxDeltas]
-		truncReasons = append(truncReasons, "deltas_limit_reached")
+	offset := max(req.Offset, 0)
+	sec := strings.TrimSpace(req.Section)
+	inc := func(target string) bool {
+		return sec == "" || sec == "all" || sec == target
 	}
-	verdicts := verRes.Verdicts
-	if len(verdicts) > maxTickets {
-		verdicts = verdicts[:maxTickets]
-		truncReasons = append(truncReasons, "tickets_limit_reached")
+	totalDeltas := len(diffRes.Deltas)
+	var deltas []FindingDelta
+	var deltasTrunc bool
+	if inc("deltas") {
+		deltas, deltasTrunc = sliceOffsetLimit(diffRes.Deltas, offset, maxDeltas)
+		if deltasTrunc {
+			truncReasons = append(truncReasons, "deltas_limit_reached")
+		}
 	}
-	unticketed := verRes.UnticketedExposures
-	if len(unticketed) > maxTickets {
-		unticketed = unticketed[:maxTickets]
-		truncReasons = append(truncReasons, "unticketed_exposures_limit_reached")
+	totalVerdicts := len(verRes.Verdicts)
+	var verdicts []TicketVerification
+	var verdictsTrunc bool
+	if inc("ticket_verdicts") {
+		verdicts, verdictsTrunc = sliceOffsetLimit(verRes.Verdicts, offset, maxTickets)
+		if verdictsTrunc {
+			truncReasons = append(truncReasons, "tickets_limit_reached")
+		}
 	}
-	warnings := diffRes.ScanLapseWarnings
-	totalWarnings := len(warnings)
-	warningsTruncated := false
-	if len(warnings) > maxWarnings {
-		warnings = warnings[:maxWarnings]
-		warningsTruncated = true
-		truncReasons = append(truncReasons, "scan_lapse_warnings_limit_reached")
+	totalUnticketed := len(verRes.UnticketedExposures)
+	var unticketed []UnticketedExposure
+	var unticketedTrunc bool
+	if inc("unticketed_exposures") {
+		unticketed, unticketedTrunc = sliceOffsetLimit(verRes.UnticketedExposures, offset, maxTickets)
+		if unticketedTrunc {
+			truncReasons = append(truncReasons, "unticketed_exposures_limit_reached")
+		}
+	}
+	totalWarnings := len(diffRes.ScanLapseWarnings)
+	var warnings []ScanLapseWarning
+	var warningsTruncated bool
+	if inc("scan_lapse_warnings") {
+		warnings, warningsTruncated = sliceOffsetLimit(diffRes.ScanLapseWarnings, offset, maxWarnings)
+		if warningsTruncated {
+			truncReasons = append(truncReasons, "scan_lapse_warnings_limit_reached")
+		}
+	}
+	totalByAccount := len(diffRes.ByAccount)
+	var byAccount []AccountRollup
+	var accountsTrunc bool
+	if inc("by_account") {
+		byAccount, accountsTrunc = sliceOffsetLimit(diffRes.ByAccount, offset, maxAccounts)
+		if accountsTrunc {
+			truncReasons = append(truncReasons, "by_account_limit_reached")
+		}
 	}
 	truncReasons = dedupeSortStrings(truncReasons)
 	truncated := len(truncReasons) > 0
@@ -329,17 +364,21 @@ func assembleProgressReport(
 		BaselineDate:               baseDatePtr,
 		CurrentDate:                currDatePtr,
 		Totals:                     diffRes.Totals,
-		ByAccount:                  diffRes.ByAccount,
+		ByAccount:                  byAccount,
+		TotalByAccount:             totalByAccount,
 		ByResourceType:             diffRes.ByResourceType,
 		BySeverity:                 diffRes.BySeverity,
 		Deltas:                     deltas,
+		TotalDeltas:                totalDeltas,
 		ScanLapseWarnings:          warnings,
 		TotalScanLapseWarnings:     totalWarnings,
 		ScanLapseWarningsTruncated: warningsTruncated,
 		CorrelationSummary:         corrRes.Summary,
 		VerdictSummary:             verRes.Summary,
 		TicketVerdicts:             verdicts,
+		TotalTicketVerdicts:        totalVerdicts,
 		UnticketedExposures:        unticketed,
+		TotalUnticketedExposures:   totalUnticketed,
 		Truncated:                  truncated,
 		Truth: TruthMetadata{
 			BaselineAvailable:       loaded.baselineAvailable,
@@ -374,6 +413,9 @@ func (s *ProgressService) logProgressSummary(ctx context.Context, report Progres
 }
 
 func validateRequest(req ProgressRequest) error {
+	if req.Offset < 0 {
+		return fmt.Errorf("%w: offset must be non-negative", ErrInvalidRequest)
+	}
 	if req.BaselineWindowDays < 0 {
 		return fmt.Errorf("%w: baseline_window_days must be non-negative", ErrInvalidRequest)
 	}
@@ -395,6 +437,17 @@ func clampResultLimit(requested, fallback int) int {
 		return MaxResultLimit
 	}
 	return requested
+}
+
+func sliceOffsetLimit[T any](items []T, offset, limit int) ([]T, bool) {
+	if offset >= len(items) {
+		return nil, false
+	}
+	window := items[offset:]
+	if len(window) > limit {
+		return window[:limit], true
+	}
+	return window, false
 }
 
 func dedupeSortStrings(in []string) []string {

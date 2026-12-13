@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -153,6 +154,7 @@ func (h *Handler) listIdentityTrustChains(w http.ResponseWriter, r *http.Request
 	for _, row := range rows {
 		results = append(results, IAMIdentityTrustChainResult(row))
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"identity_trust_chains": results,
 		"count":                 len(results),
@@ -160,10 +162,15 @@ func (h *Handler) listIdentityTrustChains(w http.ResponseWriter, r *http.Request
 		"truncated":             truncated,
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].ChainID
 		body["next_cursor"] = map[string]string{
-			"after_chain_id": results[len(results)-1].ChainID,
+			"after_chain_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_chain_id": lastID,
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterChainID != "", truncated, nextArgs, "count_secrets_iam_posture")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		IAMIdentityTrustChainsCapability,

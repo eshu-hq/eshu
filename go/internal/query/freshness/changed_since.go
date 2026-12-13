@@ -7,8 +7,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -124,14 +126,25 @@ func (h *Handler) listChangedSince(w http.ResponseWriter, r *http.Request) {
 
 	span.SetAttributes(changedSinceSpanAttributes(summary)...)
 
+	effectiveSampleLimit := summary.SampleLimit
+	if effectiveSampleLimit <= 0 {
+		effectiveSampleLimit = filter.SampleLimit
+	}
+	meta, nextOffset := changedSincePagination(summary.Categories, effectiveSampleLimit, filter.Offset, summary.Unavailable)
+
 	body := map[string]any{
 		"scope_id":                     summary.ScopeID,
 		"scope_kind":                   summary.ScopeKind,
 		"since_generation_id":          summary.SinceGenerationID,
 		"current_active_generation_id": summary.CurrentActiveGenerationID,
-		"sample_limit":                 summary.SampleLimit,
+		"sample_limit":                 effectiveSampleLimit,
+		"offset":                       filter.Offset,
 		"categories":                   summary.Categories,
 		"unavailable":                  summary.Unavailable,
+		"pagination":                   meta,
+	}
+	if nextOffset != nil {
+		body["next_offset"] = *nextOffset
 	}
 	if summary.UnavailableReason != "" {
 		body["unavailable_reason"] = summary.UnavailableReason
@@ -187,6 +200,12 @@ func (h *Handler) parseChangedSinceFilter(w http.ResponseWriter, r *http.Request
 	}
 	filter.SampleLimit = limit
 
+	offset, ok := h.parseChangedSinceOffset(w, r)
+	if !ok {
+		return changedsince.Filter{}, false
+	}
+	filter.Offset = offset
+
 	return filter.Normalize(), true
 }
 
@@ -201,6 +220,69 @@ func (h *Handler) parseChangedSinceLimit(w http.ResponseWriter, r *http.Request)
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *Handler) parseChangedSinceOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := querycontract.QueryParam(r, "offset")
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > changedsince.MaxSampleOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be between 0 and %d", changedsince.MaxSampleOffset))
+		return 0, false
+	}
+	return offset, true
+}
+
+func changedSincePagination(
+	categories []changedsince.CategoryDelta,
+	sampleLimit int,
+	offset int,
+	unavailable bool,
+) (pagination.Metadata, *int) {
+	if unavailable {
+		return pagination.OffsetExact(0, sampleLimit, offset, 0, false, ""), nil
+	}
+	maxBucketCount := 0
+	maxBucketReturned := 0
+	anyTruncated := false
+	for _, cat := range categories {
+		for _, c := range []int{
+			cat.Counts.Added,
+			cat.Counts.Updated,
+			cat.Counts.Unchanged,
+			cat.Counts.Retired,
+			cat.Counts.Superseded,
+		} {
+			if c > maxBucketCount {
+				maxBucketCount = c
+			}
+		}
+		for _, bucket := range cat.Samples {
+			if len(bucket) > maxBucketReturned {
+				maxBucketReturned = len(bucket)
+			}
+		}
+		for _, trunc := range cat.Truncated {
+			if trunc {
+				anyTruncated = true
+			}
+		}
+	}
+	if anyTruncated && maxBucketReturned == 0 {
+		maxBucketReturned = sampleLimit
+	}
+	meta := pagination.OffsetExact(maxBucketReturned, sampleLimit, offset, maxBucketCount, anyTruncated, "")
+	if !anyTruncated || maxBucketReturned <= 0 {
+		return meta, nil
+	}
+	nextOffset := offset + maxBucketReturned
+	if nextOffset > changedsince.MaxSampleOffset {
+		meta.NextArgs = nil
+		return meta, nil
+	}
+	return meta, &nextOffset
 }
 
 func (h *Handler) changedSinceTruthEnvelope(summary changedsince.Summary) *querycontract.TruthEnvelope {

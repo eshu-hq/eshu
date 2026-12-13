@@ -4,11 +4,13 @@
 package chain
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -176,6 +178,9 @@ func (h *Handler) listSBOMAttachments(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		results = append(results, buildSBOMAttestationAttachmentResult(row))
 	}
+	const suggestedRollupTool = "count_sbom_attestation_attachments"
+	hasCursor := filter.AfterAttachmentID != ""
+	var nextArgs map[string]any
 	body := map[string]any{
 		"attachments": results,
 		"count":       len(results),
@@ -186,10 +191,15 @@ func (h *Handler) listSBOMAttachments(w http.ResponseWriter, r *http.Request) {
 		body["missing_evidence"] = page.MissingEvidence
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].AttachmentID
 		body["next_cursor"] = map[string]string{
-			"after_attachment_id": results[len(results)-1].AttachmentID,
+			"after_attachment_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_attachment_id": lastID,
 		}
 	}
+	body["pagination"] = h.buildSBOMAttachmentPagination(r.Context(), filter, len(results), limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorSBOMAttestation, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -197,6 +207,43 @@ func (h *Handler) listSBOMAttachments(w http.ResponseWriter, r *http.Request) {
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned SBOM and attestation attachment facts; parse validity and verification trust remain separate",
 	))
+}
+
+func (h *Handler) buildSBOMAttachmentPagination(
+	ctx context.Context,
+	filter SBOMAttestationAttachmentFilter,
+	returned int,
+	limit int,
+	hasCursor bool,
+	truncated bool,
+	nextArgs map[string]any,
+	suggestedRollupTool string,
+) pagination.Metadata {
+	if !truncated && !hasCursor {
+		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
+	}
+	if h != nil && h.SBOMAttachmentAggregates != nil &&
+		(filter.AttachmentStatus == "" || isSupportedSBOMAttachmentStatus(filter.AttachmentStatus)) &&
+		(filter.ArtifactKind == "" || isSupportedSBOMArtifactKind(filter.ArtifactKind)) {
+		aggFilter := SBOMAttestationAttachmentAggregateFilter{
+			SubjectDigest:              filter.SubjectDigest,
+			DocumentID:                 filter.DocumentID,
+			DocumentDigest:             filter.DocumentDigest,
+			RepositoryID:               filter.RepositoryID,
+			WorkloadID:                 filter.WorkloadID,
+			ServiceID:                  filter.ServiceID,
+			AttachmentStatus:           filter.AttachmentStatus,
+			ArtifactKind:               filter.ArtifactKind,
+			AllowedSourceRepositoryIDs: filter.AllowedSourceRepositoryIDs,
+		}
+		countTimer := startSupplyChainQueryStage(ctx, h.Logger, supplyChainSBOMAttachmentOperation, filter.RepositoryID, "sbom_attachment_count")
+		count, err := h.SBOMAttachmentAggregates.CountSBOMAttestationAttachments(ctx, aggFilter)
+		donePaginationCountStage(ctx, countTimer, err, count.TotalAttachments)
+		if err == nil {
+			return pagination.CursorExact(returned, limit, count.TotalAttachments, hasCursor, truncated, nextArgs, suggestedRollupTool)
+		}
+	}
+	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 }
 
 func requiredSBOMAttestationAttachmentLimit(w http.ResponseWriter, r *http.Request) (int, bool) {

@@ -10,6 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -72,8 +73,10 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
+		hasCursor := querycontract.QueryParam(r, "cursor") != ""
 		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 			"runs": []RunRow{}, "count": 0, "limit": limit, "truncated": false,
+			"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
 		}, querycontract.BuildTruthEnvelope(h.profile(), CapabilityRuns, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
 		return
 	}
@@ -115,6 +118,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"runs":      rows,
 		"count":     len(rows),
@@ -131,8 +135,10 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 			RunAttempt: last.RunAttempt,
 		}); err == nil {
 			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.cicd_runs.count", len(rows)), attribute.Bool("eshu.cicd_runs.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilityRuns, querycontract.TruthBasisSemanticFacts,
@@ -153,8 +159,10 @@ func (h *Handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
+		hasCursor := querycontract.QueryParam(r, "cursor") != ""
 		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 			"deployments": []DeploymentRow{}, "count": 0, "limit": limit, "truncated": false,
+			"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
 		}, querycontract.BuildTruthEnvelope(h.profile(), CapabilityDeployments, querycontract.TruthBasisNoBackendRead, querycontract.ReasonEmptyGrantNoBackendRead))
 		return
 	}
@@ -195,6 +203,7 @@ func (h *Handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 	if truncated {
 		rows = rows[:limit]
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"deployments": rows,
 		"count":       len(rows),
@@ -210,8 +219,10 @@ func (h *Handler) listDeployments(w http.ResponseWriter, r *http.Request) {
 			DeploymentID:      last.DeploymentID,
 		}); err == nil {
 			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(rows), limit, after != nil, truncated, nextArgs, "")
 	span.SetAttributes(attribute.Int("eshu.cicd_deployments.count", len(rows)), attribute.Bool("eshu.cicd_deployments.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), CapabilityDeployments, querycontract.TruthBasisSemanticFacts,

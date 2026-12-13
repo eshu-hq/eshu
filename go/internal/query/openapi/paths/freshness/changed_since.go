@@ -20,7 +20,8 @@ const ChangedSince = `
           {"name": "repository", "in": "query", "schema": {"type": "string"}, "description": "Canonical repository id matched to repository-kind scopes by source_key. Mutually exclusive with scope_id; exactly one selector is required."},
           {"name": "since_generation_id", "in": "query", "schema": {"type": "string"}, "description": "Prior generation id to diff from (required unless since_observed_at is set)."},
           {"name": "since_observed_at", "in": "query", "schema": {"type": "string", "format": "date-time"}, "description": "RFC3339 instant; the diff baseline is the generation observed at or before this time (required unless since_generation_id is set)."},
-          {"name": "sample_limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25}, "description": "Maximum sample handles returned per classification per category."}
+          {"name": "sample_limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25}, "description": "Maximum sample handles returned per classification per category."},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based pagination offset applied per classification sample bucket."}
         ],
         "responses": {
           "200": {
@@ -39,6 +40,9 @@ const ChangedSince = `
                     "current_active_generation_id": {"type": "string", "description": "Current active generation the diff was read to, per the changed-since handler."},
                     "current_observed_at": {"type": "string", "description": "Observed-at of the current active generation, per the changed-since handler."},
                     "sample_limit": {"type": "integer", "description": "Sample cap applied per classification per category, per the changed-since handler."},
+                    "offset": {"type": "integer", "description": "Zero-based sample offset applied per classification bucket."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based sample offset when any classification bucket is truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata across the deepest classification sample bucket."},
                     "unavailable": {"type": "boolean", "description": "True when no comparable diff exists (no active generation, pruned baseline, or delta baseline), per the changed-since handler."},
                     "unavailable_reason": {"type": "string", "enum": ["retention_expired", "baseline_not_comparable"], "description": "Closed unavailable reason. retention_expired: the requested prior generation was known for the scope but pruned by generation retention. baseline_not_comparable: the since generation or the current active generation is a delta generation, which holds only the changed files' facts plus tombstones, so the raw diff is refused rather than reporting untouched keys as removed or added."},
                     "since_is_delta": {"type": "boolean", "description": "Present and true only on a baseline_not_comparable answer whose since generation is a delta generation; choose a full generation as the since reference."},

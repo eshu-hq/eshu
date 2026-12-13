@@ -143,6 +143,60 @@ func TestServiceChangedSinceRequiresSinceReference(t *testing.T) {
 	}
 }
 
+func TestServiceChangedSinceOffsetPaginationAndMetadata(t *testing.T) {
+	t.Parallel()
+
+	reader := &recordingServiceChangedSinceReader{summary: changedsince.ServiceSummary{
+		ServiceID:                 "svc-checkout",
+		ScopeID:                   "scope-a",
+		SinceGenerationID:         "gen-prior",
+		CurrentActiveGenerationID: "gen-current",
+		SampleLimit:               2,
+		Categories: []changedsince.CategoryDelta{
+			{
+				Category: changedsince.CategoryDependencies,
+				Counts:   changedsince.Counts{Added: 4},
+				Samples: map[changedsince.Classification][]changedsince.Sample{
+					changedsince.Added: {
+						{StableFactKey: "dep:1", FactKind: "dependencies"},
+						{StableFactKey: "dep:2", FactKind: "dependencies"},
+					},
+				},
+				Truncated: map[changedsince.Classification]bool{
+					changedsince.Added: true,
+				},
+			},
+		},
+	}}
+	mux := newServiceChangedSinceMux(reader)
+
+	w := doFreshnessRequest(t, mux, "/api/v0/freshness/services/changed-since?service_id=svc-checkout&since_generation_id=gen-prior&sample_limit=2&offset=0")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	if reader.lastFilter.Offset != 0 || reader.lastFilter.SampleLimit != 2 {
+		t.Fatalf("filter offset/sample_limit = %d/%d, want 0/2", reader.lastFilter.Offset, reader.lastFilter.SampleLimit)
+	}
+	data := decodeFreshnessEnvelope(t, w).Data.(map[string]any)
+	if data["offset"] != float64(0) || data["next_offset"] != float64(2) {
+		t.Fatalf("offset/next_offset = %#v/%#v, want 0/2", data["offset"], data["next_offset"])
+	}
+	pg, ok := data["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing pagination metadata: %#v", data)
+	}
+	if pg["mode"] != "offset" || pg["has_more"] != true || pg["total_count"] != float64(4) || pg["total_pages"] != float64(2) {
+		t.Fatalf("unexpected pagination metadata: %#v", pg)
+	}
+
+	for _, bad := range []string{"-1", "10001", "abc"} {
+		wb := doFreshnessRequest(t, mux, "/api/v0/freshness/services/changed-since?service_id=svc-checkout&since_generation_id=gen-prior&offset="+bad)
+		if wb.Code != http.StatusBadRequest {
+			t.Fatalf("offset=%s status = %d, want 400", bad, wb.Code)
+		}
+	}
+}
+
 func TestServiceChangedSinceReaderNotConfigured(t *testing.T) {
 	t.Parallel()
 

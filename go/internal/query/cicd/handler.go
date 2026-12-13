@@ -4,17 +4,28 @@
 package cicd
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
-const cicdRunCorrelationMaxLimit = 200
+const (
+	cicdRunCorrelationMaxLimit    = 200
+	cicdRunCorrelationOperation   = "cicd_run_correlation_read"
+	cicdRunCorrelationErrMaxBytes = 256
+)
 
 // Handler exposes reducer-owned CI/CD run correlation reads.
 type Handler struct {
@@ -30,6 +41,7 @@ type Handler struct {
 	// leaves the collector_readiness envelope off the response.
 	CollectorReadiness querycontract.CollectorListReadinessStore
 	Profile            querycontract.QueryProfile
+	Logger             *slog.Logger
 }
 
 // Mount registers CI/CD query routes.
@@ -142,6 +154,9 @@ func (h *Handler) listRunCorrelations(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		results = append(results, querycontract.CICDRunCorrelationResult(row))
 	}
+	const suggestedRollupTool = "count_ci_cd_run_correlations"
+	hasCursor := filter.AfterCorrelationID != ""
+	var nextArgs map[string]any
 	body := map[string]any{
 		"correlations":     results,
 		"count":            len(results),
@@ -150,10 +165,15 @@ func (h *Handler) listRunCorrelations(w http.ResponseWriter, r *http.Request) {
 		"evidence_summary": h.runCorrelationEvidenceSummary(r.Context(), repositoryID, results, truncated),
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].CorrelationID
 		body["next_cursor"] = map[string]string{
-			"after_correlation_id": results[len(results)-1].CorrelationID,
+			"after_correlation_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_correlation_id": lastID,
 		}
 	}
+	body["pagination"] = h.buildRunCorrelationPagination(r.Context(), filter, len(results), limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -168,11 +188,13 @@ func (h *Handler) writeEmptyRunCorrelationPage(
 	r *http.Request,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_correlation_id") != ""
 	body := map[string]any{
 		"correlations":     []querycontract.CICDRunCorrelationResult{},
 		"count":            0,
 		"limit":            limit,
 		"truncated":        false,
+		"pagination":       pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_ci_cd_run_correlations"),
 		"evidence_summary": h.runCorrelationEvidenceSummary(r.Context(), "", nil, false),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorCICDRun, 0, false)
@@ -194,6 +216,70 @@ func runCorrelationFilterWithRepositoryAccess(
 	filter.AllowedRepositoryIDs = append([]string(nil), access.AllowedRepositoryIDs...)
 	filter.AllowedScopeIDs = append([]string(nil), access.AllowedScopeIDs...)
 	return filter
+}
+
+func (h *Handler) buildRunCorrelationPagination(
+	ctx context.Context,
+	filter querycontract.CICDRunCorrelationFilter,
+	returned int,
+	limit int,
+	hasCursor bool,
+	truncated bool,
+	nextArgs map[string]any,
+	suggestedRollupTool string,
+) pagination.Metadata {
+	if !truncated && !hasCursor {
+		return pagination.CursorExact(returned, limit, returned, false, false, nil, suggestedRollupTool)
+	}
+	if h != nil && h.Aggregates != nil && filter.ProviderRunID == "" &&
+		(filter.Outcome == "" || isSupportedRunCorrelationOutcome(filter.Outcome)) {
+		aggFilter := RunCorrelationAggregateFilter{
+			ScopeID:              filter.ScopeID,
+			RepositoryID:         filter.RepositoryID,
+			CommitSHA:            filter.CommitSHA,
+			Provider:             filter.Provider,
+			ArtifactDigest:       filter.ArtifactDigest,
+			ImageRef:             filter.ImageRef,
+			Environment:          filter.Environment,
+			Outcome:              filter.Outcome,
+			AllowedRepositoryIDs: filter.AllowedRepositoryIDs,
+			AllowedScopeIDs:      filter.AllowedScopeIDs,
+		}
+		count, err := h.Aggregates.CountRunCorrelations(ctx, aggFilter)
+		if err == nil {
+			return pagination.CursorExact(returned, limit, count.TotalCorrelations, hasCursor, truncated, nextArgs, suggestedRollupTool)
+		}
+		h.warnRunCorrelationCountFallback(ctx, filter.RepositoryID, err)
+	}
+	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
+}
+
+func (h *Handler) warnRunCorrelationCountFallback(ctx context.Context, repoID string, err error) {
+	if err == nil {
+		return
+	}
+	trace.SpanFromContext(ctx).RecordError(err)
+	logger := slog.Default()
+	if h != nil && h.Logger != nil {
+		logger = h.Logger
+	}
+	errText := err.Error()
+	if len(errText) > cicdRunCorrelationErrMaxBytes {
+		cut := cicdRunCorrelationErrMaxBytes
+		for cut > 0 && !utf8.RuneStart(errText[cut]) {
+			cut--
+		}
+		errText = errText[:cut]
+	}
+	logger.WarnContext(ctx, "CI/CD run correlation count failed; degrading pagination to lower_bound",
+		telemetry.EventAttr("cicd_query.stage_completed"),
+		log.Operation(cicdRunCorrelationOperation),
+		slog.String("stage", "cicd_run_correlation_count"),
+		slog.String("repo_id", repoID),
+		slog.Bool("error", true),
+		slog.String("count_error", errText),
+		slog.String("pagination_fallback", string(pagination.AccuracyLowerBound)),
+	)
 }
 
 func requiredRunCorrelationLimit(w http.ResponseWriter, r *http.Request) (int, bool) {

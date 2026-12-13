@@ -6,6 +6,7 @@ package secrets
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -125,6 +126,7 @@ func (h *Handler) listPrivilegePostureObservations(w http.ResponseWriter, r *htt
 	for _, row := range rows {
 		results = append(results, IAMPrivilegePostureObservationResult(row))
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"privilege_posture_observations": results,
 		"count":                          len(results),
@@ -132,10 +134,15 @@ func (h *Handler) listPrivilegePostureObservations(w http.ResponseWriter, r *htt
 		"truncated":                      truncated,
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].ObservationID
 		body["next_cursor"] = map[string]string{
-			"after_observation_id": results[len(results)-1].ObservationID,
+			"after_observation_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_observation_id": lastID,
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterObservationID != "", truncated, nextArgs, "count_secrets_iam_posture")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), IAMPrivilegePostureObservationsCapability, querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned secrets/IAM privilege posture observations; risky broad or partial posture evidence that the reducer keeps provenance-only and never promotes to an exact path",
@@ -199,6 +206,7 @@ func (h *Handler) listSecretAccessPaths(w http.ResponseWriter, r *http.Request) 
 	for _, row := range rows {
 		results = append(results, IAMSecretAccessPathResult(row))
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"secret_access_paths": results,
 		"count":               len(results),
@@ -206,10 +214,15 @@ func (h *Handler) listSecretAccessPaths(w http.ResponseWriter, r *http.Request) 
 		"truncated":           truncated,
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].PathID
 		body["next_cursor"] = map[string]string{
-			"after_path_id": results[len(results)-1].PathID,
+			"after_path_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_path_id": lastID,
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterPathID != "", truncated, nextArgs, "count_secrets_iam_posture")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), IAMSecretAccessPathsCapability, querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned secrets/IAM secret access paths; a Vault policy-to-KV metadata path is reported only as reachable from an exact identity chain, never as a secret value",
@@ -273,6 +286,7 @@ func (h *Handler) listPostureGaps(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		results = append(results, IAMPostureGapResult(row))
 	}
+	var nextArgs map[string]any
 	body := map[string]any{
 		"posture_gaps": results,
 		"count":        len(results),
@@ -280,10 +294,15 @@ func (h *Handler) listPostureGaps(w http.ResponseWriter, r *http.Request) {
 		"truncated":    truncated,
 	}
 	if truncated && len(results) > 0 {
+		lastID := results[len(results)-1].GapID
 		body["next_cursor"] = map[string]string{
-			"after_gap_id": results[len(results)-1].GapID,
+			"after_gap_id": lastID,
+		}
+		nextArgs = map[string]any{
+			"after_gap_id": lastID,
 		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterGapID != "", truncated, nextArgs, "count_secrets_iam_posture")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), IAMPostureGapsCapability, querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned secrets/IAM posture gaps; missing, stale, permission_hidden, or unsupported evidence that blocks exact trust-chain truth, surfaced rather than silently dropped",
