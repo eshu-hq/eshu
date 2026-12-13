@@ -6,6 +6,7 @@ package mcp
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
@@ -108,10 +109,25 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 	switch toolName {
 	case "list_indexed_repositories":
 		query := paginationQuery(args, 100)
-		// The name filter composes with the grant on the handler; an empty
-		// or whitespace-only value means absent and is not forwarded.
+		// The name and org filters compose with the grant on the handler; an
+		// empty or whitespace-only value means absent and is not forwarded.
 		if name := strings.TrimSpace(str(args, "name")); name != "" {
 			query["name"] = name
+		}
+		if org := strings.TrimSpace(str(args, "org")); org != "" {
+			query["org"] = org
+		}
+		// Forward include_stubs when explicitly present so true/false and
+		// invalid values reach the handler rather than being silently dropped.
+		if raw, present := args["include_stubs"]; present && raw != nil {
+			switch value := raw.(type) {
+			case bool:
+				query["include_stubs"] = strconv.FormatBool(value)
+			case string:
+				query["include_stubs"] = value
+			default:
+				query["include_stubs"] = fmt.Sprint(value)
+			}
 		}
 		// Compact is the MCP default when the argument is absent; an
 		// explicit value wins, and the handler rejects an unknown one.

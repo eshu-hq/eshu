@@ -39,13 +39,15 @@ const Routes = `
       "get": {
         "tags": ["repositories"],
         "summary": "List repositories",
-        "description": "Returns a bounded page of indexed repositories. This route also serves the inventory (empty-selector) form of get_repository_stats, so the response carries an additive result_limits drilldown block and an explicit partial_reasons slot alongside the existing truncated paging field. The optional name filter is a case-insensitive substring matched against the repository name or repo slug before count and page; with name present total counts the filtered set. The optional projection selects the row shape: full (the default here) returns every row, compact returns identity rows only (id, name, repo_slug, index_state) for large pages.",
+        "description": "Returns a bounded page of indexed repositories. Unindexed stub and empty-name placeholder Repository nodes are excluded by default; set include_stubs=true for diagnostic callers. This route also serves the inventory (empty-selector) form of get_repository_stats, so the response carries an additive result_limits drilldown block and an explicit partial_reasons slot alongside the existing truncated paging field. The optional name filter is a case-insensitive substring matched against the repository name or repo slug before count and page; the optional org filter matches repositories by normalized organization/owner prefix against repo_slug or remote_url before count and page; with either filter present total counts the filtered set. The optional projection selects the row shape: full (the default here) returns every row, compact returns identity rows only (id, name, repo_slug, index_state) for large pages.",
         "operationId": "listRepositories",
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}},
           {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}},
           {"name": "name", "in": "query", "schema": {"type": "string", "maxLength": 200}, "description": "Optional case-insensitive substring filter matched against repository name or repo slug. Empty or whitespace-only means absent."},
+          {"name": "org", "in": "query", "schema": {"type": "string", "maxLength": 200}, "description": "Optional case-insensitive organization/owner prefix filter matched against repo_slug (org/...) or remote_url owner boundaries. Empty or whitespace-only means absent."},
+          {"name": "include_stubs", "in": "query", "schema": {"type": "boolean", "default": false}, "description": "When true, include unindexed stub and empty-name placeholder Repository nodes for diagnostics. Defaults to false."},
           {"name": "projection", "in": "query", "schema": {"type": "string", "enum": ["full", "compact"], "default": "full"}, "description": "Row shape. Compact returns identity rows only (id, name, repo_slug, index_state). Defaults to full on this route."}
         ],
         "responses": {
@@ -62,7 +64,7 @@ const Routes = `
                       "items": {"$ref": "#/components/schemas/Repository"}
                     },
                     "count": {"type": "integer", "description": "Number of repositories returned in this page."},
-                    "total": {"type": "integer", "description": "True total repository count independent of page size. Use this field — not count — to display the overall repository count on dashboards and sidebars. With the name filter present, counts the filtered set: omit name for the full inventory count."},
+                    "total": {"type": "integer", "description": "True total repository count independent of page size. Use this field — not count — to display the overall repository count on dashboards and sidebars. Reflects active name, org, and include_stubs filters: omit name and org for the full indexed inventory count."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the repository list handler from the normalized limit."},
                     "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the repository list handler from the normalized offset."},
                     "truncated": {"type": "boolean", "description": "True when more repositories exist past this page, emitted by the repository list handler from the lookahead row."},

@@ -166,4 +166,25 @@ func TestDeployedInfrastructureAndStorySchemas(t *testing.T) {
 	if desc, _ := deployedBlock["description"].(string); desc == "" {
 		t.Errorf("%s deployed_infrastructure missing description", storyPath)
 	}
+
+	routesDoc := parseFragment(Routes, "Routes")
+	const listPath = "/api/v0/repositories"
+	listGet := child(child(routesDoc, listPath, "Routes"), "get", listPath)
+	listParams, ok := listGet["parameters"].([]any)
+	if !ok {
+		t.Fatalf("%s get parameters missing", listPath)
+	}
+	listParamNames := map[string]bool{}
+	for _, rawParam := range listParams {
+		if m, ok := rawParam.(map[string]any); ok {
+			if name, _ := m["name"].(string); name != "" {
+				listParamNames[name] = true
+			}
+		}
+	}
+	for _, wantParam := range []string{"limit", "offset", "name", "org", "include_stubs", "projection"} {
+		if !listParamNames[wantParam] {
+			t.Errorf("%s get missing parameter %q", listPath, wantParam)
+		}
+	}
 }

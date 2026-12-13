@@ -225,7 +225,7 @@ func codebaseTools() []ToolDefinition {
 		},
 		{
 			Name:        "list_indexed_repositories",
-			Description: "List a bounded page of indexed repositories. For an exact indexed-repository count, use the authoritative total field, which is independent of page size; count is only the number of rows in the current page. Omit the name filter for the full inventory count: with name present total counts the filtered set. This tool is discovery (finding candidates from a partial name), not resolution: first hit is not identity, drill down with get_repository_stats. Full rows are for small limits; request compact (the default) for large pages such as limit=500. Cite list_indexed_repositories.total as the evidence source.",
+			Description: "List a bounded page of indexed repositories. Unindexed stub and empty-name placeholder nodes are excluded by default; set include_stubs=true only for diagnostic inspection. For an exact indexed-repository count, use the authoritative total field, which is independent of page size; count is only the number of rows in the current page. Omit the name and org filters for the full inventory count: with name or org present total counts the filtered set. This tool is discovery (finding candidates from a partial name or organization), not resolution: first hit is not identity, drill down with get_repository_stats. Full rows are for small limits; request compact (the default) for large pages such as limit=500. Cite list_indexed_repositories.total as the evidence source.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -234,6 +234,15 @@ func codebaseTools() []ToolDefinition {
 					"name": map[string]any{
 						"type":        "string",
 						"description": "Optional case-insensitive substring filter matched against the repository name or repo slug before count and page. Empty or whitespace-only means absent. At most 200 characters; longer input answers an error.",
+					},
+					"org": map[string]any{
+						"type":        "string",
+						"description": "Optional case-insensitive organization/owner prefix filter matched against repo_slug (org/...) or remote_url before count and page. Empty or whitespace-only means absent. At most 200 characters.",
+					},
+					"include_stubs": map[string]any{
+						"type":        "boolean",
+						"default":     false,
+						"description": "When true, include unindexed stub and empty-name placeholder Repository nodes for diagnostic callers. Defaults to false (canonically indexed named repositories only).",
 					},
 					// No "default" is advertised on purpose. The MCP default
 					// is compact when the argument is absent and the HTTP

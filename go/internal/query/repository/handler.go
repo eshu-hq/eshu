@@ -121,14 +121,14 @@ func (h *Handler) profile() querycontract.QueryProfile {
 func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 	page := readmodel.ListPageFromRequest(r)
 	// The filter guards answer 400 before any read, on every path below.
-	name, projection, ok := parseRepositoryListFilter(w, r)
+	filter, ok := parseRepositoryListFilter(w, r)
 	if !ok {
 		return
 	}
-	compact := projection == repositoryListProjectionCompact
+	compact := filter.Projection == repositoryListProjectionCompact
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if h == nil {
-		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection([]map[string]any{}, page, false, 0, projection), nil)
+		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection([]map[string]any{}, page, false, 0, filter.Projection), nil)
 		return
 	}
 	if h.Neo4j == nil {
@@ -138,7 +138,7 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		repos = access.FilterRepositoryMaps(repos)
-		repos = filterRepositoryMapsByName(repos, name)
+		repos = filterRepositoryMaps(repos, filter)
 		// Capture total before paging so it reflects the filtered set.
 		total := len(repos)
 		repos, truncated := readmodel.PageRepositoryMaps(repos, page)
@@ -154,20 +154,19 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 			writeReadFailure(w, r, err, "platform_impact.context_overview", stage.failureMessage())
 			return
 		}
-		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisContentIndex, "resolved from bounded repository content catalog"))
+		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, filter.Projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisContentIndex, "resolved from bounded repository content catalog"))
 		return
 	}
 	if access.Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection([]map[string]any{}, page, false, 0, projection), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
+		querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection([]map[string]any{}, page, false, 0, filter.Projection), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
 		return
 	}
 
 	// Run the total COUNT and the page query. The COUNT is a cheap label scan
 	// that resolves in a few milliseconds; it does not need to be parallelised
-	// with the page query on any graph backend at production scale. With a
-	// name filter both carry the same predicate, so total stays exact for
-	// the filtered set.
-	total, err := queryRepositoryTotal(r.Context(), h.Neo4j, access, name)
+	// with the page query on any graph backend at production scale. Both carry
+	// the same predicate, so total stays exact for the filtered set.
+	total, err := queryRepositoryTotal(r.Context(), h.Neo4j, access, filter)
 	if err != nil {
 		writeReadFailure(w, r, err, "platform_impact.context_overview", repositoryListCountFailedMessage)
 		return
@@ -184,9 +183,9 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 		ORDER BY r.name, r.id
 		SKIP $offset
 		LIMIT $limit
-	`, repositoryListWhereClause(access, name), repository.RepoProjection("r"))
+	`, repositoryListWhereClause(access, filter), repository.RepoProjection("r"))
 
-	rows, err := h.Neo4j.Run(r.Context(), cypher, repositoryListGraphParams(access, page, name))
+	rows, err := h.Neo4j.Run(r.Context(), cypher, repositoryListGraphParams(access, page, filter))
 	if err != nil {
 		writeReadFailure(w, r, err, "platform_impact.context_overview", repositoryListPageFailedMessage)
 		return
@@ -236,7 +235,7 @@ func (h *Handler) listRepositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
+	querycontract.WriteSuccess(w, r, http.StatusOK, repositoryInventoryResponseWithProjection(repos, page, truncated, total, filter.Projection, extraReasons...), querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.context_overview", querycontract.TruthBasisAuthoritativeGraph, "resolved from bounded repository graph catalog"))
 }
 
 func (h *Handler) GetRepositoryStory(w http.ResponseWriter, r *http.Request) {

@@ -35,6 +35,12 @@ const (
 	// repositoryListNameFailedMessage covers the #10603 name filter bound:
 	// over-long input fails closed instead of scanning unbounded text.
 	repositoryListNameFailedMessage = "repository list name must be at most 200 characters"
+	// repositoryListOrgFailedMessage covers the #12710 org filter bound and
+	// delimiter validation: over-long or malformed input fails closed.
+	repositoryListOrgFailedMessage = "repository list org must be at most 200 characters and must not contain invalid delimiters"
+	// repositoryListIncludeStubsFailedMessage covers the #12710 include_stubs
+	// boolean flag: invalid boolean values fail closed with 400.
+	repositoryListIncludeStubsFailedMessage = "repository list include_stubs must be true or false"
 	// repositoryListProjectionFailedMessage covers the #10603 closed
 	// projection enum: anything but full|compact fails closed.
 	repositoryListProjectionFailedMessage = "repository list projection must be compact or full"

@@ -299,7 +299,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 1b45e2dc77a1d3d389ffb1dac2042d3c9973a1627ac1a9b3384c29725c50fa98
+          source_sha256: 3b26da426543d87936369e17fe06269332364e500dac7777840f221da2cfca1d
           label: "Repository"
           max_results: 501
   - file: repository/list_filter.go
@@ -308,7 +308,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 92cc0924d6b71e217679f478ecb823689a735470b831ff0e9c2ee7c857efadbb
+          source_sha256: 99934638633d3f5b945a5d273feccd25e0df99885373544665283fc9ab2fb577
           label: "Repository"
           max_results: 1
       - symbol: "queryRepositoryRoleGraphSummary"
