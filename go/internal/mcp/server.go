@@ -120,6 +120,9 @@ type Server struct {
 	transportAuth func(http.Handler) http.Handler
 
 	router router.Host // serves find_tool and call_tool (#8757); ranker set by WithRouterRanker (#8771)
+
+	// responseByteBudget caps every tools/call result (see byteBudget).
+	responseByteBudget int
 }
 
 // NewServer creates an MCP server backed by the given HTTP handler.
@@ -133,6 +136,8 @@ func NewServer(handler http.Handler, logger *slog.Logger, opts ...ServerOption) 
 		tools:    ReadOnlyTools(),
 		logger:   logger,
 		sessions: make(map[string]*sseSession),
+
+		responseByteBudget: responseByteBudgetFromEnv(os.Getenv(responseByteBudgetEnv), logger),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -332,9 +337,10 @@ func (s *Server) callTool(ctx context.Context, params mcpToolCallParams, authHea
 	mode := s.shapeFor(ctx)
 	ctx = resultshape.WithOverride(ctx, mode)
 	run := func(ctx context.Context, name string, args map[string]any) (any, error) {
-		result, err := dispatchTool(ctx, s.handler, name, args, authHeader, s.logger)
+		result, err := dispatchToolWithOptions(ctx, s.handler, name, args, authHeader, s.logger,
+			dispatchOptions{timeout: defaultToolDispatchTimeout, responseByteBudget: s.byteBudget()})
 		if err != nil {
-			return mcpToolErrorResultForCall(mode, name, err, s.logger, defaultToolResponseByteBudget), nil
+			return mcpToolErrorResultForCall(mode, name, err, s.logger, s.byteBudget()), nil
 		}
 		return renderToolResult(name, result), nil
 	}
@@ -346,7 +352,12 @@ func (s *Server) callTool(ctx context.Context, params mcpToolCallParams, authHea
 		return router.Config{Registry: ReadOnlyTools(), Resolve: resolveRoute, Logger: s.logger}
 	}
 	req := router.Request{Visible: s.tools, Session: authPrincipalKey(ctx), Dispatch: run}
-	return s.router.Serve(ctx, newConfig, req, params.Name, params.Arguments)
+	args, fieldSet, err := routerArguments(params.Name, params.Arguments)
+	if err != nil {
+		return renderToolResult(params.Name, invalidFieldsResult(mode, params.Name, err, s.logger, s.byteBudget()))
+	}
+	out := s.router.Serve(ctx, newConfig, req, params.Name, args)
+	return boundRouterResult(mode, params.Name, out, fieldSet, s.logger, s.byteBudget())
 }
 
 func (s *Server) errorResponse(id any, code int, msg string) *jsonrpcResponse {

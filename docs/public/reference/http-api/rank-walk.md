@@ -109,7 +109,7 @@ walks read no scores.
 
 ## MCP response budget
 
-When a walk page is over the 262,144-byte MCP reply cap, the reply keeps the
+When a walk page is over the MCP reply cap (65,536 bytes by default), the reply keeps the
 first rows of the page in walk order, sets `budget_page`, and replaces
 `rank_walk.next_cursor` with a cursor that resumes at the first dropped row.
 It never adds `next_offset` to a walk page.

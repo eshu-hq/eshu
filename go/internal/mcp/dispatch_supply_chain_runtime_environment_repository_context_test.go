@@ -58,7 +58,7 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceDefaultPageDoesNotDefa
 	}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
-	result, err := dispatchTool(
+	result, err := dispatchRouteSized(
 		context.Background(),
 		mux,
 		"list_supply_chain_impact_findings",
@@ -67,13 +67,13 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceDefaultPageDoesNotDefa
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	if err != nil {
-		t.Fatalf("dispatchTool() error = %v, want nil", err)
+		t.Fatalf("dispatchRouteSized() error = %v, want nil", err)
 	}
 	if result == nil || result.IsError || result.Envelope == nil || result.Envelope.Error != nil {
 		t.Fatalf("default production dispatch = %#v, want success", result)
 	}
-	if got := estimateResponseBytes(result); got > defaultToolResponseByteBudget {
-		t.Fatalf("MCP response bytes = %d, want <= %d", got, defaultToolResponseByteBudget)
+	if got := estimateResponseBytes(result); got > routeSizedResponseByteBudget {
+		t.Fatalf("MCP response bytes = %d, want <= %d", got, routeSizedResponseByteBudget)
 	}
 
 	data, ok := result.Envelope.Data.(map[string]any)

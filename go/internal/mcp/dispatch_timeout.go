@@ -67,7 +67,7 @@ const partialCapableToolName = "investigate_code_topic"
 // data-nil timeout verdict. A parent cancellation
 // (not a deadline) never takes this path: the client is gone, so there is no
 // one to read the partial.
-func deadlinePartialDispatchResult(rec *httptest.ResponseRecorder, toolName string, mode resultshape.Mode, responseByteBudget int, logger *slog.Logger) (*dispatchResult, bool) {
+func deadlinePartialDispatchResult(rec *httptest.ResponseRecorder, toolName string, mode resultshape.Mode, responseByteBudget int, logger *slog.Logger, shaping ...callShaping) (*dispatchResult, bool) {
 	if rec == nil {
 		return nil, false
 	}
@@ -89,12 +89,11 @@ func deadlinePartialDispatchResult(rec *httptest.ResponseRecorder, toolName stri
 	if logger != nil {
 		logger.Debug("mcp tool dispatch deadline exceeded; surfacing bounded partial", "tool", toolName)
 	}
-	return applyResponseBudget(&dispatchResult{
-		Value:    envelope,
-		Envelope: envelope,
-		IsError:  rec.Code >= 400,
-		Shape:    mode,
-	}, toolName, responseByteBudget, logger), true
+	partial := &dispatchResult{Value: envelope, Envelope: envelope, IsError: rec.Code >= 400, Shape: mode}
+	if len(shaping) > 0 {
+		partial.callShaping = shaping[0]
+	}
+	return applyResponseBudget(partial, toolName, responseByteBudget, logger), true
 }
 
 func dispatchErrorStructuredContent(err error) (map[string]any, bool) {

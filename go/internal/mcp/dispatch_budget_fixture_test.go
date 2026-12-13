@@ -11,13 +11,35 @@ import (
 	"testing"
 )
 
-// requireDefaultResponseWithinBudget dispatches toolName through the real
-// dispatcher with the default response budget and fails when the reply is the
-// canonical mcp_response_over_budget error or is larger than the budget by the
+// routeSizedResponseByteBudget is the ceiling the per-route clips, handles
+// modes, and default page sizes were measured against. It is larger than
+// defaultToolResponseByteBudget: tests of those route guarantees name it
+// explicitly, and dispatch_budget_default_test.go pins what the same handlers
+// answer at the default.
+const routeSizedResponseByteBudget = 256 * 1024
+
+// dispatchRouteSized is dispatchTool under routeSizedResponseByteBudget.
+func dispatchRouteSized(
+	ctx context.Context,
+	handler http.Handler,
+	toolName string,
+	args map[string]any,
+	authHeader string,
+	logger *slog.Logger,
+) (*dispatchResult, error) {
+	return dispatchToolWithOptions(ctx, handler, toolName, args, authHeader, logger, dispatchOptions{
+		timeout:            defaultToolDispatchTimeout,
+		responseByteBudget: routeSizedResponseByteBudget,
+	})
+}
+
+// requireRouteSizedResponse dispatches toolName through the real dispatcher
+// under routeSizedResponseByteBudget and fails when the reply is the canonical
+// mcp_response_over_budget error or is larger than that budget by the
 // dispatcher's own estimateResponseBytes. It returns the dispatch result so a
 // caller can also assert the payload's markers. Fixtures behind handler must be
 // real query handlers over fake readers, never a synthetic oversized body.
-func requireDefaultResponseWithinBudget(
+func requireRouteSizedResponse(
 	t *testing.T,
 	toolName string,
 	handler http.Handler,
@@ -25,7 +47,7 @@ func requireDefaultResponseWithinBudget(
 ) *dispatchResult {
 	t.Helper()
 
-	result, err := dispatchTool(
+	result, err := dispatchRouteSized(
 		context.Background(),
 		handler,
 		toolName,
@@ -48,9 +70,9 @@ func requireDefaultResponseWithinBudget(
 			toolName, code, details)
 	}
 	size := estimateResponseBytes(result)
-	if size > defaultToolResponseByteBudget {
-		t.Fatalf("%s default-args response = %d bytes, want <= %d", toolName, size, defaultToolResponseByteBudget)
+	if size > routeSizedResponseByteBudget {
+		t.Fatalf("%s default-args response = %d bytes, want <= %d", toolName, size, routeSizedResponseByteBudget)
 	}
-	t.Logf("%s default-args response_bytes=%d budget=%d", toolName, size, defaultToolResponseByteBudget)
+	t.Logf("%s default-args response_bytes=%d budget=%d", toolName, size, routeSizedResponseByteBudget)
 	return result
 }

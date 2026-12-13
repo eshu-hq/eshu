@@ -258,6 +258,18 @@ and the numbers in a `line 1, column 24` position are replaced too.
 
 Moved to [Deployment trace and influence](http-api/deployment-trace-and-influence.md#deployment-trace-typed-404).
 
+### Sparse fieldsets
+
+A read response written through the shared success writer accepts
+`?fields=a,b.c` (comma-separated or repeated): at most 64 dot paths of at most
+four segments of letters, digits, `_`, or `-`. A 2xx body keeps only those
+fields of each row and always keeps pagination, truncation, and cursor keys. A
+response with no rows is narrowed by its top-level keys. A malformed value
+returns `400` with `invalid_argument`. Routes that write plain JSON ignore the
+parameter, and the OpenAPI document does not list it per route. The MCP `fields`
+argument uses the same rules; see
+[Narrow a response](mcp-reference.md#narrow-a-response-with-fields).
+
 ## Shared Model Rules
 
 - `workload` is the canonical deployable compute model.

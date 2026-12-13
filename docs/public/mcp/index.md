@@ -142,7 +142,7 @@ Every `tools/call` result uses either `dual` (the default: summary text, an
 embedded resource copy, and `structuredContent`) or `structured` (one copy:
 summary text plus `structuredContent`, with no embedded resource). `structured`
 cuts wire payload size roughly in half for clients that read `structuredContent`
-directly without changing the 256 KiB server response budget.
+directly without changing the 64 KiB server response budget.
 
 - `eshu mcp setup --platform claude` and `--platform codex` opt into
   `structured` automatically (`?shape=structured` for hosted HTTP,

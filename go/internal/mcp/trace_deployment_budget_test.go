@@ -54,15 +54,15 @@ func TestTraceDeploymentChainDefaultArgumentsFitBudget(t *testing.T) {
 		context.Background(), handler, "trace_deployment_chain",
 		map[string]any{"service_name": "payments-api"}, "",
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		dispatchOptions{responseByteBudget: defaultToolResponseByteBudget},
+		dispatchOptions{responseByteBudget: routeSizedResponseByteBudget},
 	)
 	if err != nil {
 		t.Fatalf("dispatchToolWithOptions() error = %v", err)
 	}
 	counted := estimateResponseBytes(result)
-	ceiling := defaultToolResponseByteBudget * 8 / 10
+	ceiling := routeSizedResponseByteBudget * 8 / 10
 	t.Logf("trace_deployment_chain MCP default at cap: %d counted bytes (%.1f%% of %d; ceiling %d)",
-		counted, 100*float64(counted)/float64(defaultToolResponseByteBudget), defaultToolResponseByteBudget, ceiling)
+		counted, 100*float64(counted)/float64(routeSizedResponseByteBudget), routeSizedResponseByteBudget, ceiling)
 	if result.IsError || result.ResourceOnly {
 		t.Fatalf("result IsError=%v ResourceOnly=%v, want a structured success within budget", result.IsError, result.ResourceOnly)
 	}

@@ -96,15 +96,15 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceMaximumPageStaysRowBou
 	}
 	stripRuntimeEnvironmentProofFields(t, result)
 	legacySize := estimateResponseBytes(result)
-	if legacySize <= defaultToolResponseByteBudget {
+	if legacySize <= routeSizedResponseByteBudget {
 		t.Fatalf(
 			"maximum page without #5835 fields = %d bytes, want > pre-existing %d byte budget",
 			legacySize,
-			defaultToolResponseByteBudget,
+			routeSizedResponseByteBudget,
 		)
 	}
 
-	guarded, err := dispatchTool(
+	guarded, err := dispatchRouteSized(
 		context.Background(),
 		repeatedDigestEnvironmentMux(),
 		"list_supply_chain_impact_findings",
@@ -113,13 +113,13 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceMaximumPageStaysRowBou
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	if err != nil {
-		t.Fatalf("guarded dispatchTool() error = %v, want nil", err)
+		t.Fatalf("guarded dispatchRouteSized() error = %v, want nil", err)
 	}
 	if guarded == nil || guarded.IsError || guarded.Envelope == nil || guarded.Envelope.Error != nil || !guarded.ResourceOnly {
 		t.Fatalf("guarded maximum page = %#v, want complete resource fallback", guarded)
 	}
-	if size := estimateResponseBytes(guarded); size > defaultToolResponseByteBudget {
-		t.Fatalf("resource-only maximum page = %d bytes, want <= %d", size, defaultToolResponseByteBudget)
+	if size := estimateResponseBytes(guarded); size > routeSizedResponseByteBudget {
+		t.Fatalf("resource-only maximum page = %d bytes, want <= %d", size, routeSizedResponseByteBudget)
 	}
 	t.Logf(
 		"maximum page evidence_entries=%d legacy_response_bytes=%d resource_only_bytes=%d",
@@ -132,7 +132,7 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceMaximumPageStaysRowBou
 func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceDefaultPageStaysWithinBudget(t *testing.T) {
 	t.Parallel()
 
-	result, err := dispatchTool(
+	result, err := dispatchRouteSized(
 		context.Background(),
 		repeatedDigestEnvironmentMux(),
 		"list_supply_chain_impact_findings",
@@ -141,14 +141,14 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceDefaultPageStaysWithin
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	if err != nil {
-		t.Fatalf("dispatchTool() error = %v, want nil", err)
+		t.Fatalf("dispatchRouteSized() error = %v, want nil", err)
 	}
 	if result == nil || result.IsError || result.Envelope == nil || result.Envelope.Error != nil {
 		t.Fatalf("default repeated-digest page must remain a success, got %#v", result)
 	}
 	responseBytes := estimateResponseBytes(result)
-	if responseBytes > defaultToolResponseByteBudget {
-		t.Fatalf("MCP response bytes = %d, want <= %d", responseBytes, defaultToolResponseByteBudget)
+	if responseBytes > routeSizedResponseByteBudget {
+		t.Fatalf("MCP response bytes = %d, want <= %d", responseBytes, routeSizedResponseByteBudget)
 	}
 	totalEvidence := requireRepeatedDigestEnvironmentPage(
 		t,
@@ -158,7 +158,7 @@ func TestDispatchToolSupplyChainRuntimeEnvironmentEvidenceDefaultPageStaysWithin
 	t.Logf(
 		"default repeated-digest page response_bytes=%d budget=%d evidence_entries=%d",
 		responseBytes,
-		defaultToolResponseByteBudget,
+		routeSizedResponseByteBudget,
 		totalEvidence,
 	)
 }

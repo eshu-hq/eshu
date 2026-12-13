@@ -22,6 +22,7 @@ import (
 	contenttools "github.com/eshu-hq/eshu/go/internal/mcp/content"
 	routecontract "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 	entityresolutiontools "github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	iacmanagementtools "github.com/eshu-hq/eshu/go/internal/mcp/iac/management"
 	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
@@ -36,26 +37,6 @@ func dispatchTool(ctx context.Context, handler http.Handler, toolName string, ar
 	})
 }
 
-// dispatchToolWithOptions counts the call at entry and runs it. The counter is
-// written by a defer opened before any validation, so every ending counts,
-// including a timeout, a cancellation, an early refusal, and a panic.
-func dispatchToolWithOptions(
-	ctx context.Context,
-	handler http.Handler,
-	toolName string,
-	args map[string]any,
-	authHeader string,
-	logger *slog.Logger,
-	options dispatchOptions,
-) (result *dispatchResult, err error) {
-	call := startDispatchCall(toolName)
-	completed := false
-	defer func() { call.finish(ctx, result, err, completed) }()
-	result, err = runDispatch(ctx, handler, toolName, args, authHeader, logger, options, &call)
-	completed = true
-	return result, err
-}
-
 func runDispatch(
 	ctx context.Context,
 	handler http.Handler,
@@ -66,14 +47,26 @@ func runDispatch(
 	options dispatchOptions,
 	call *dispatchCall,
 ) (*dispatchResult, error) {
-	route, err := resolveRoute(toolName, args)
+	mode, _ := resultshape.FromContext(ctx)
+	mode = resultshape.OrDual(mode)
+
+	// fields is split off before routing: no route accepts it.
+	routeArgs, fieldSet, err := mcpfields.Split(args)
+	if err != nil {
+		call.outcome = callOutcomeInvalidRequest
+		return invalidFieldsResult(mode, toolName, err, logger, options.responseByteBudget), nil
+	}
+	shaping := callShaping{Fields: fieldSet, Args: args}
+	bound := func(result *dispatchResult) *dispatchResult {
+		result.Shape, result.callShaping = mode, shaping
+		return applyResponseBudget(result, toolName, options.responseByteBudget, logger)
+	}
+
+	route, err := resolveRoute(toolName, routeArgs)
 	if err != nil {
 		call.routeRejected(err)
 		return nil, err
 	}
-
-	mode, _ := resultshape.FromContext(ctx)
-	mode = resultshape.OrDual(mode)
 
 	timeout := options.timeout
 	if timeout <= 0 {
@@ -124,7 +117,7 @@ func runDispatch(
 		// truth into the recorder; surface it instead of the data-nil
 		// timeout error. Anything else keeps the error-only verdict.
 		if errors.Is(err, context.DeadlineExceeded) {
-			if partial, ok := deadlinePartialDispatchResult(rec, toolName, mode, options.responseByteBudget, logger); ok {
+			if partial, ok := deadlinePartialDispatchResult(rec, toolName, mode, options.responseByteBudget, logger, shaping); ok {
 				call.partialAnswer()
 				return partial, nil
 			}
@@ -143,12 +136,11 @@ func runDispatch(
 	}
 
 	if envelope, ok := parseCanonicalEnvelope(rec.Body.Bytes()); ok {
-		return applyResponseBudget(&dispatchResult{
+		return bound(&dispatchResult{
 			Value:    envelope,
 			Envelope: envelope,
 			IsError:  !dispatchStatusSucceeded(rec.Code),
-			Shape:    mode,
-		}, toolName, options.responseByteBudget, logger), nil
+		}), nil
 	}
 
 	if !dispatchStatusSucceeded(rec.Code) {
@@ -164,13 +156,9 @@ func runDispatch(
 		// Validate only non-object candidates before retaining raw JSON.
 		if len(body) == 0 || body[0] != '{' {
 			if !json.Valid(body) {
-				return applyResponseBudget(&dispatchResult{
-					Value: rec.Body.String(), NonObjectEncoding: "text", Shape: mode,
-				}, toolName, options.responseByteBudget, logger), nil
+				return bound(&dispatchResult{Value: rec.Body.String(), NonObjectEncoding: "text"}), nil
 			}
-			return applyResponseBudget(&dispatchResult{
-				Value: json.RawMessage(bytes.Clone(body)), NonObjectEncoding: "json", Shape: mode,
-			}, toolName, options.responseByteBudget, logger), nil
+			return bound(&dispatchResult{Value: json.RawMessage(bytes.Clone(body)), NonObjectEncoding: "json"}), nil
 		}
 	}
 
@@ -180,11 +168,9 @@ func runDispatch(
 		if mode == resultshape.Structured {
 			encoding = "text"
 		}
-		return applyResponseBudget(&dispatchResult{
-			Value: rec.Body.String(), NonObjectEncoding: encoding, Shape: mode,
-		}, toolName, options.responseByteBudget, logger), nil
+		return bound(&dispatchResult{Value: rec.Body.String(), NonObjectEncoding: encoding}), nil
 	}
-	return applyResponseBudget(&dispatchResult{Value: result, Shape: mode}, toolName, options.responseByteBudget, logger), nil
+	return bound(&dispatchResult{Value: result}), nil
 }
 
 // resolveRoute maps a tool name and its arguments to an internal HTTP route.

@@ -99,8 +99,8 @@ func TestToolRegistryCensusDispatchBounds(t *testing.T) {
 	if defaultToolDispatchTimeout != 30*time.Second {
 		t.Errorf("defaultToolDispatchTimeout = %v, want 30s", defaultToolDispatchTimeout)
 	}
-	if defaultToolResponseByteBudget != 256*1024 {
-		t.Errorf("defaultToolResponseByteBudget = %d, want %d", defaultToolResponseByteBudget, 256*1024)
+	if defaultToolResponseByteBudget != 64*1024 {
+		t.Errorf("defaultToolResponseByteBudget = %d, want %d", defaultToolResponseByteBudget, 64*1024)
 	}
 }
 
