@@ -50,34 +50,52 @@ const (
 	FamilySecurityAlert   = "security_alert_graph"
 )
 
-// Fence orders writes for one node id: a write replaces a stored node only
-// with a strictly higher Token, or the same Token and an ObservedAt no older
-// than the stored one. It is the same rule the #12257 read models use.
+// Fence orders writes for one node id (#12769). Token is the fact's lease
+// fencing token, monotonic only within one generation's work item (it
+// restarts at 1 every generation), so the order depends on the generation:
+//
+//   - Same GenerationID: the higher Token wins, then the later ObservedAt, so
+//     a generation's own lease retry outranks its stale lease even under
+//     clock skew.
+//   - Different GenerationID: the later ObservedAt wins, then the higher
+//     Token, so a newer generation on its first lease outranks an older
+//     generation that retried, and a late retry of the older generation
+//     never regresses the newer one.
+//
+// It is the same rule the #12257 read models use. The writer treats an empty
+// GenerationID as the write's own generation.
 type Fence struct {
-	Token      int64
-	ObservedAt time.Time
+	GenerationID string
+	Token        int64
+	ObservedAt   time.Time
 }
 
 // After reports whether f is strictly newer than other.
 func (f Fence) After(other Fence) bool {
-	if f.Token != other.Token {
-		return f.Token > other.Token
+	if f.GenerationID == other.GenerationID {
+		if f.Token != other.Token {
+			return f.Token > other.Token
+		}
+		return f.ObservedAt.After(other.ObservedAt)
 	}
-	return f.ObservedAt.After(other.ObservedAt)
+	if !f.ObservedAt.Equal(other.ObservedAt) {
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	return f.Token > other.Token
 }
 
-// Equal reports whether f and other are the same fence: the same Token and
-// the same ObservedAt instant. It compares instants with time.Time.Equal, so
+// Equal reports whether f and other are the same fence: the same
+// GenerationID, the same Token, and the same ObservedAt instant. It compares instants with time.Time.Equal, so
 // one instant in two locations (time.UTC and a zero-offset zone, or a
 // monotonic and a stripped reading) is one fence. Never compare Fence values
 // with ==, which also compares the location and monotonic reading.
 func (f Fence) Equal(other Fence) bool {
-	return f.Token == other.Token && f.ObservedAt.Equal(other.ObservedAt)
+	return f.GenerationID == other.GenerationID && f.Token == other.Token && f.ObservedAt.Equal(other.ObservedAt)
 }
 
 // FenceOf returns the envelope's fence.
 func FenceOf(env facts.Envelope) Fence {
-	return Fence{Token: env.FencingToken, ObservedAt: env.ObservedAt}
+	return Fence{GenerationID: env.GenerationID, Token: env.FencingToken, ObservedAt: env.ObservedAt}
 }
 
 // Edge is one desired edge a node owns. TargetLabel and TargetKey name the
@@ -138,6 +156,11 @@ type WriteStats struct {
 	EdgesCreated  int
 	EdgesDeleted  int
 	PropertiesSet int
+	// FenceRejected counts node updates and node deletions the stored node's
+	// fence outranked, so the write left the node unchanged (#12769). The
+	// writer reports it only when its executor supports counted writes;
+	// otherwise it stays 0.
+	FenceRejected int
 }
 
 // Writer persists the supply-chain graph families. The storage/cypher

@@ -72,7 +72,7 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 	if err := requireIdentity(TableSecurityScanningAlerts, write.ScopeID, write.GenerationID); err != nil {
 		return WriteResult{}, err
 	}
-	alerts, err := normalizeScanningAlerts(write.Alerts)
+	alerts, err := normalizeScanningAlerts(write.Alerts, write.GenerationID)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -85,10 +85,9 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 		if err := requireFence(TableSecurityScanningAlerts, alertKeyString(key), d.Fence); err != nil {
 			return WriteResult{}, err
 		}
-		deletions = append(deletions, []string{
+		deletions = append(deletions, append([]string{
 			key.AlertKind, key.Provider, key.RepositoryID, key.AlertKey,
-			formatToken(d.Token), formatTime(d.ObservedAt),
-		})
+		}, fenceCells(d.Fence, write.GenerationID)...))
 	}
 	var table TableResult
 	superseded, err := s.scopeTx(ctx, "supply_chain_read_models.upsert_scanning_alerts", TableSecurityScanningAlerts,
@@ -155,8 +154,9 @@ func normalizeAlertKey(k ScanningAlertKey) (ScanningAlertKey, error) {
 }
 
 // normalizeScanningAlerts validates identity, deduplicates by key keeping the
-// fencing winner, and sorts by key for a stable row-lock order.
-func normalizeScanningAlerts(in []ScanningAlert) ([]ScanningAlert, error) {
+// fencing winner (an empty fence generation is generationID), and sorts by
+// key for a stable row-lock order.
+func normalizeScanningAlerts(in []ScanningAlert, generationID string) ([]ScanningAlert, error) {
 	byKey := make(map[string]ScanningAlert, len(in))
 	for _, a := range in {
 		key, err := normalizeAlertKey(ScanningAlertKey{AlertKind: a.AlertKind, Provider: a.Provider, RepositoryID: a.RepositoryID, AlertKey: a.AlertKey})
@@ -168,6 +168,7 @@ func normalizeScanningAlerts(in []ScanningAlert) ([]ScanningAlert, error) {
 		if err := requireFence(TableSecurityScanningAlerts, k, a.Fence); err != nil {
 			return nil, err
 		}
+		a.Fence = a.orGeneration(generationID)
 		if existing, ok := byKey[k]; ok && !a.newerOrEqual(existing.Fence) {
 			continue
 		}

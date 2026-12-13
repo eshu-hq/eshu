@@ -70,10 +70,14 @@ quarantined facts once, deduplicated with its own list.
 
 Each call emits `eshu_dp_supply_chain_read_model_rows_total{table,outcome}`
 with outcomes `projected`, `stale_skipped`, `deleted`, `pruned`,
-`quarantined`, and `superseded`, and logs INFO
+`quarantined`, and `superseded`, and logs
 `supply chain read model projection completed` with `scope_id`,
-`generation_id`, `read_model`, the counts, `superseded`, and
-`duration_seconds`.
+`generation_id`, `read_model`, the counts, `superseded`,
+`fence_rejection_reason`, and `duration_seconds`. `fence_rejection_reason`
+is `superseded_generation` (another generation was active; INFO),
+`stale_fence` (stored rows outranked some rows under the generation-aware
+fence, #12769; WARN), or `none` (INFO). The caller's active span gets
+`supply_chain.stale_skipped` and `supply_chain.fence_rejection_reason`.
 
 ## Verification
 

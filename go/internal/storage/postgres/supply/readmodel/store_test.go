@@ -120,7 +120,7 @@ func TestNormalizeSBOMComponentsKeepsFencingWinner(t *testing.T) {
 		{Fence: Fence{Token: 7, ObservedAt: testTime}, DocumentID: "d", ComponentKey: "b", PURL: "new"},
 		{Fence: Fence{Token: 3, ObservedAt: testTime.Add(time.Hour)}, DocumentID: "d", ComponentKey: "b", PURL: "old"},
 		{Fence: Fence{Token: 1, ObservedAt: testTime}, DocumentID: "d", ComponentKey: "a", PURL: "only"},
-	})
+	}, "g")
 	if err != nil {
 		t.Fatalf("normalize: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestRowsMatchTableSpecs(t *testing.T) {
 		}
 		upsert := tc.spec.upsertSQL()
 		if !strings.Contains(upsert, "ON CONFLICT ("+strings.Join(tc.spec.keys, ", ")+")") ||
-			!strings.Contains(upsert, "WHERE EXCLUDED.fencing_token > "+tc.spec.table+".fencing_token") {
+			!strings.Contains(upsert, "WHERE ((coalesce("+tc.spec.table+".generation_id, '') = EXCLUDED.generation_id") {
 			t.Errorf("%s upsert lacks the key conflict target or fencing guard:\n%s", tc.spec.table, upsert)
 		}
 	}

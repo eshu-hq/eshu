@@ -44,8 +44,12 @@ Each write method runs one transaction:
    active, the write is stale: it changes nothing and reports `Superseded`.
 3. Batched `UNNEST` upsert (500 rows per statement), deduplicated by key
    (fencing winner kept) and sorted by key. `ON CONFLICT ... WHERE` keeps a
-   stored row unless the new row has a higher `fencing_token`, or the same
-   token and an `observed_at` no older than the stored one.
+   stored row unless the new row's fence outranks or equals it under the
+   generation-aware rule (#12769): when the stored `generation_id` equals the
+   write's, a higher `fencing_token` wins, then a later `observed_at`; when
+   it differs, a later `observed_at` wins, then a higher `fencing_token`.
+   The token is the work item's lease token and restarts at 1 every
+   generation, so it cannot order two generations.
 4. Tombstone deletes under the same fencing rule, batched at 500 keys per
    statement.
 5. SBOM only: for each `SBOMDocumentReplace`, delete that document's stored
@@ -58,7 +62,9 @@ Each write method runs one transaction:
 - Validation (blank keys, zero `observed_at`, unknown `alert_kind`) fails
   before any SQL runs.
 - A stale retry never regresses a newer row, and an identical replay
-  converges to the same rows.
+  converges to the same rows. A newer generation on its first lease
+  replaces, deletes, and prunes rows an older retried generation wrote.
+- `Fence.GenerationID` empty means the write's own generation.
 - A document is pruned only when the caller lists it as fully replaced. The
   SBOM projector lists a document only when none of its component facts were
   quarantined.

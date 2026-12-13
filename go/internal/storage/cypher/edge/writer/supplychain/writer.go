@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -59,6 +60,13 @@ func (w *Writer) WriteSecurityAlertGraph(ctx context.Context, write graphmodel.W
 // last. Every image-anchored step runs once per image label
 // (:ContainerImage, then :ContainerImageIndex), each a digest-index seek. Statements execute one at a time: the retracts complement a keep
 // parameter, so they must not ride a grouped transaction retry.
+//
+// The node update and node delete statements report how many rows the stored
+// fence rejected. When the executor implements
+// sourcecypher.CountedWriteExecutor they run through ExecuteCountedWrite and
+// the sum is WriteStats.FenceRejected; otherwise, or once the chain reports
+// sourcecypher.ErrCountedWriteUnsupported, they run through Execute and the
+// count stays 0. Either path stamps the same driver counters.
 func (w *Writer) write(ctx context.Context, family string, write graphmodel.Write) (graphmodel.WriteStats, error) {
 	if w == nil || w.executor == nil {
 		return graphmodel.WriteStats{}, fmt.Errorf("supply-chain graph writer executor is required")
@@ -75,13 +83,35 @@ func (w *Writer) write(ctx context.Context, family string, write graphmodel.Writ
 		func(sourcecypher.WriteCountEntry) bool { return true },
 	)
 	ctx = sourcecypher.WithWriteCountsCollector(ctx, collector)
+	counter, canCount := w.executor.(sourcecypher.CountedWriteExecutor)
+	var rejected int64
 	for _, stmt := range stmts {
+		if canCount && stmt.Parameters[fenceCountedKey] == true {
+			delete(stmt.Parameters, fenceCountedKey)
+			n, err := counter.ExecuteCountedWrite(ctx, stmt)
+			if err == nil {
+				rejected += n
+				continue
+			}
+			if !errors.Is(err, sourcecypher.ErrCountedWriteUnsupported) {
+				return graphmodel.WriteStats{}, sourcecypher.WrapRetryableNeo4jError(err)
+			}
+			canCount = false
+		}
+		delete(stmt.Parameters, fenceCountedKey)
 		if err := w.executor.Execute(ctx, stmt); err != nil {
 			return graphmodel.WriteStats{}, sourcecypher.WrapRetryableNeo4jError(err)
 		}
 	}
-	return collectStats(collector), nil
+	stats := collectStats(collector)
+	stats.FenceRejected = int(rejected)
+	return stats, nil
 }
+
+// fenceCountedKey marks, inside the writer only, a statement that returns
+// the fence-rejected count. It is removed before the statement executes, so
+// it never reaches the graph.
+const fenceCountedKey = "_supply_chain_fence_counted"
 
 func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, error) {
 	nodesByLabel := map[string][]graphmodel.Node{}
@@ -131,7 +161,7 @@ func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, e
 			stmts = append(stmts, w.batch(ComponentIndexRetractCypher, retractRows, spec.label, "component_retract ContainerImageIndex")...)
 		}
 		stmts = append(stmts, w.batch(render(NodeCreateCypherTemplate, spec.label), rows, spec.label, "node_create")...)
-		stmts = append(stmts, w.batch(render(NodeUpdateCypherTemplate, spec.label), rows, spec.label, "node_update")...)
+		stmts = append(stmts, fenceCounted(w.batch(render(NodeUpdateCypherTemplate, spec.label), rows, spec.label, "node_update"))...)
 		for _, edge := range spec.edges {
 			edgeRowSet := edgeRows(write, nodes, edge)
 			targets := imageTargets(edge.targetLabel)
@@ -150,7 +180,7 @@ func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, e
 			stmts = append(stmts, w.batch(ComponentVersionMergeCypher, versionRows, spec.label, "component_merge PackageVersion ContainerImage")...)
 			stmts = append(stmts, w.batch(ComponentIndexVersionMergeCypher, versionRows, spec.label, "component_merge PackageVersion ContainerImageIndex")...)
 		}
-		stmts = append(stmts, w.batch(renderEdgeRetract(spec), keepRows(nodes), spec.label, "edge_retract")...)
+		stmts = append(stmts, w.batch(renderEdgeRetract(spec), keepRows(write, nodes), spec.label, "edge_retract")...)
 	}
 	for _, spec := range labelSpecs {
 		dels := deletionsByLabel[spec.label]
@@ -161,14 +191,15 @@ func (w *Writer) statements(write graphmodel.Write) ([]sourcecypher.Statement, e
 		rows := make([]map[string]any, 0, len(dels))
 		for _, del := range dels {
 			rows = append(rows, map[string]any{
-				"id": del.ID, "fencing_token": del.Fence.Token, "observed_at_ns": del.Fence.ObservedAt.UnixNano(),
+				"id": del.ID, "generation_id": fenceGeneration(del.Fence, write),
+				"fencing_token": del.Fence.Token, "observed_at_ns": del.Fence.ObservedAt.UnixNano(),
 			})
 		}
 		if spec.label == graphmodel.LabelSBOMDocument {
 			stmts = append(stmts, w.batch(ComponentDeleteCypher, rows, spec.label, "component_delete ContainerImage")...)
 			stmts = append(stmts, w.batch(ComponentIndexDeleteCypher, rows, spec.label, "component_delete ContainerImageIndex")...)
 		}
-		stmts = append(stmts, w.batch(render(NodeDeleteCypherTemplate, spec.label), rows, spec.label, "node_delete")...)
+		stmts = append(stmts, fenceCounted(w.batch(render(NodeDeleteCypherTemplate, spec.label), rows, spec.label, "node_delete"))...)
 	}
 	return stmts, nil
 }
@@ -213,8 +244,28 @@ func (w *Writer) batch(cypher string, rows []map[string]any, label, step string)
 	return stmts
 }
 
+// fenceCounted marks stmts as returning the fence-rejected count.
+func fenceCounted(stmts []sourcecypher.Statement) []sourcecypher.Statement {
+	for i := range stmts {
+		stmts[i].Parameters[fenceCountedKey] = true
+	}
+	return stmts
+}
+
+// fenceGeneration is the generation a fence belongs to: its own, or the
+// write's when the builder left it empty.
+func fenceGeneration(f graphmodel.Fence, write graphmodel.Write) string {
+	if f.GenerationID != "" {
+		return f.GenerationID
+	}
+	return write.GenerationID
+}
+
+// fenceFields binds the fence every fenced statement compares: id,
+// generation_id, fencing_token, and observed_at_ns.
 func fenceFields(row map[string]any, node graphmodel.Node, write graphmodel.Write) map[string]any {
 	row["id"] = node.ID
+	row["generation_id"] = fenceGeneration(node.Fence, write)
 	row["fencing_token"] = node.Fence.Token
 	row["observed_at_ns"] = node.Fence.ObservedAt.UnixNano()
 	row["scope_id"] = write.ScopeID
@@ -229,7 +280,7 @@ func nodeRows(write graphmodel.Write, nodes []graphmodel.Node) ([]map[string]any
 		for key, value := range node.Properties {
 			props[key] = value
 		}
-		row := fenceFields(map[string]any{"props": props, "generation_id": write.GenerationID}, node, write)
+		row := fenceFields(map[string]any{"props": props}, node, write)
 		hash, err := contentHash(row)
 		if err != nil {
 			return nil, fmt.Errorf("hash supply-chain graph %s node %q: %w", node.Label, node.ID, err)
@@ -311,7 +362,7 @@ func componentRetractRows(write graphmodel.Write, nodes []graphmodel.Node) []map
 // keepRows lists every node with its owned-edge keys type|anchor-identity,
 // excluding CONTAINS_COMPONENT, which ComponentRetractCypher owns. A node
 // with no desired edge keeps nothing, so all its owned edges retract.
-func keepRows(nodes []graphmodel.Node) []map[string]any {
+func keepRows(write graphmodel.Write, nodes []graphmodel.Node) []map[string]any {
 	rows := make([]map[string]any, 0, len(nodes))
 	for _, node := range nodes {
 		keep := []string{}
@@ -322,7 +373,7 @@ func keepRows(nodes []graphmodel.Node) []map[string]any {
 		}
 		sort.Strings(keep)
 		rows = append(rows, map[string]any{
-			"id": node.ID, "fencing_token": node.Fence.Token,
+			"id": node.ID, "generation_id": fenceGeneration(node.Fence, write), "fencing_token": node.Fence.Token,
 			"observed_at_ns": node.Fence.ObservedAt.UnixNano(), "keep": keep,
 		})
 	}

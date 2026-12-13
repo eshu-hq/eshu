@@ -21,10 +21,10 @@ func TestSupplyChainGraphWritesContract(t *testing.T) {
 		SupplyChainGraphOutcomeEdgesDesired, SupplyChainGraphOutcomeAmbiguousSkipped,
 		SupplyChainGraphOutcomeUndecodableSkipped, SupplyChainGraphOutcomeUnresolvedSkipped, SupplyChainGraphOutcomeNodesCreated,
 		SupplyChainGraphOutcomeNodesDeleted, SupplyChainGraphOutcomeEdgesCreated,
-		SupplyChainGraphOutcomeEdgesDeleted, SupplyChainGraphOutcomeFailed,
+		SupplyChainGraphOutcomeEdgesDeleted, SupplyChainGraphOutcomeFenceRejected, SupplyChainGraphOutcomeFailed,
 	}, []string{
 		"edges_desired", "ambiguous_skipped", "undecodable_skipped", "unresolved_skipped",
-		"nodes_created", "nodes_deleted", "edges_created", "edges_deleted", "failed",
+		"nodes_created", "nodes_deleted", "edges_created", "edges_deleted", "fence_rejected", "failed",
 	}; !slices.Equal(got, want) {
 		t.Fatalf("outcomes = %v, want the closed set %v", got, want)
 	}

@@ -5,20 +5,55 @@ package readmodel
 
 import "time"
 
-// Fence orders writes for one row key: a write replaces a stored row only
-// with a strictly higher Token, or the same Token and an ObservedAt no older
-// than the stored one.
+// Fence orders writes for one row key (#12769). Token is the fact's lease
+// fencing token, which is monotonic only within one generation's work item:
+// it restarts at 1 for every new generation. So the order depends on whether
+// the two writes share a generation:
+//
+//   - Same GenerationID: the higher Token wins, then the later ObservedAt. A
+//     generation's own lease retry outranks its stale lease even under clock
+//     skew.
+//   - Different GenerationID: the later ObservedAt wins, then the higher
+//     Token. A newer generation on its first lease outranks an older
+//     generation that retried, and a late retry of the older generation
+//     never regresses the newer one.
+//
+// An empty GenerationID means the write's own generation; the store fills it
+// from the write before it compares or binds the fence.
 type Fence struct {
-	Token      int64
-	ObservedAt time.Time
+	GenerationID string
+	Token        int64
+	ObservedAt   time.Time
 }
 
-// newerOrEqual applies the fencing rule to two candidate writes.
+// newerOrEqual reports whether f outranks or equals other under the
+// generation-aware fencing rule.
 func (f Fence) newerOrEqual(other Fence) bool {
-	if f.Token != other.Token {
-		return f.Token > other.Token
+	if f.GenerationID == other.GenerationID {
+		if f.Token != other.Token {
+			return f.Token > other.Token
+		}
+		return !f.ObservedAt.Before(other.ObservedAt)
 	}
-	return !f.ObservedAt.Before(other.ObservedAt)
+	if !f.ObservedAt.Equal(other.ObservedAt) {
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	return f.Token >= other.Token
+}
+
+// After reports whether f strictly outranks other under the
+// generation-aware fencing rule.
+func (f Fence) After(other Fence) bool {
+	return !other.newerOrEqual(f)
+}
+
+// orGeneration returns f with an empty GenerationID set to generationID,
+// the generation of the write that carries it.
+func (f Fence) orGeneration(generationID string) Fence {
+	if f.GenerationID == "" {
+		f.GenerationID = generationID
+	}
+	return f
 }
 
 // SBOMComponent is one sbom_components_current row.
@@ -224,8 +259,9 @@ type CICDWrite struct {
 type TableResult struct {
 	// Upserted counts rows inserted or updated.
 	Upserted int64
-	// StaleSkipped counts rows whose stored row was newer under the fencing
-	// rule, so the upsert left it unchanged.
+	// StaleSkipped counts rows whose stored row outranked them under the
+	// generation-aware fencing rule (or, when the write is Superseded, every
+	// row of the write), so the upsert left the stored row unchanged.
 	StaleSkipped int64
 	// Deleted counts rows removed by tombstone deletions.
 	Deleted int64

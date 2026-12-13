@@ -232,8 +232,8 @@ func TestLiveSupplyChainSBOMIdempotentRetractAndAmbiguity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stale != (graphmodel.WriteStats{}) {
-		t.Fatalf("stale write = %#v, want zero writes", stale)
+	if stale != (graphmodel.WriteStats{FenceRejected: 1}) {
+		t.Fatalf("stale write = %#v, want zero writes and one fence rejection", stale)
 	}
 
 	// Incomplete components keep the current-digest edges.

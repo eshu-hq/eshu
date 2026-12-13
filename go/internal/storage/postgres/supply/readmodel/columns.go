@@ -60,11 +60,27 @@ func (c column) selectExpr() string {
 	}
 }
 
+// fenceWinsSQL renders the generation-aware fencing rule (see [Fence]) as a
+// predicate that is true when the incoming fence (gen, tok, obs) outranks
+// the stored fence (sGen, sTok, sObs). orEqual admits an equal fence, so an
+// identical replay converges; without it the incoming fence must be strictly
+// newer. Same generation: token, then observed_at. Different generation:
+// observed_at, then token.
+func fenceWinsSQL(sGen, sTok, sObs, gen, tok, obs string, orEqual bool) string {
+	cmp := " > "
+	if orEqual {
+		cmp = " >= "
+	}
+	return "((coalesce(" + sGen + ", '') = " + gen + "\n        AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + obs + cmp + sObs + ")))" +
+		"\n    OR (coalesce(" + sGen + ", '') <> " + gen + "\n        AND (" + obs + " > " + sObs + " OR (" + obs + " = " + sObs + " AND " + tok + cmp + sTok + "))))"
+}
+
 // upsertSQL renders the spec's single-statement batched upsert. The ON
-// CONFLICT WHERE clause is the monotonic fencing guard: a stored row is
-// replaced only by a strictly higher fencing_token, or the same token and an
-// observed_at no older than the stored one, so a stale retry never regresses
-// newer state and an identical replay converges.
+// CONFLICT WHERE clause is the generation-aware fencing guard (#12769): a
+// stored row is replaced only by a write whose fence outranks or equals it,
+// so a stale lease or a late retry of an older generation never regresses
+// newer state, a newer generation always replaces an older one whatever its
+// lease token, and an identical replay converges.
 func (s tableSpec) upsertSQL() string {
 	params := make([]string, len(s.columns))
 	names := make([]string, len(s.columns))
@@ -90,30 +106,31 @@ func (s tableSpec) upsertSQL() string {
 		strings.Join(names, ", ") + ")\n)\nINSERT INTO " + s.table + " (" + strings.Join(names, ", ") +
 		", updated_at)\nSELECT " + strings.Join(selects, ", ") + ", NOW()\nFROM input AS i\nON CONFLICT (" +
 		strings.Join(s.keys, ", ") + ") DO UPDATE SET\n    " + strings.Join(updates, ",\n    ") +
-		"\nWHERE EXCLUDED.fencing_token > " + s.table + ".fencing_token\n   OR (EXCLUDED.fencing_token = " +
-		s.table + ".fencing_token\n       AND EXCLUDED.observed_at >= " + s.table + ".observed_at)"
+		"\nWHERE " + fenceWinsSQL(s.table+".generation_id", s.table+".fencing_token", s.table+".observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 }
 
 // deleteSQL renders the spec's tombstone delete. $1 is scope_id; the
-// remaining key columns, then fencing_token and observed_at, arrive as
-// parallel text[] parameters. A deletion removes a stored row only when the
-// row is not newer than the deletion under the fencing rule, so a deletion
-// never removes a newer recreation.
+// remaining key columns, then generation_id, fencing_token, and observed_at,
+// arrive as parallel text[] parameters. A deletion removes a stored row only
+// when the deletion's fence outranks or equals the row's under the
+// generation-aware fencing rule, so a deletion never removes a newer
+// recreation.
 func (s tableSpec) deleteSQL() string {
 	keys := s.keys[1:]
-	params := make([]string, 0, len(keys)+2)
-	for i := range keys {
-		params = append(params, fmt.Sprintf("$%d::text[]", i+2))
+	names := append(append([]string{}, keys...), "generation_id", "fencing_token_raw", "observed_at_raw")
+	params := make([]string, len(names))
+	for i := range names {
+		params[i] = fmt.Sprintf("$%d::text[]", i+2)
 	}
-	params = append(params, fmt.Sprintf("$%d::text[]", len(keys)+2), fmt.Sprintf("$%d::text[]", len(keys)+3))
-	names := append(append([]string{}, keys...), "fencing_token_raw", "observed_at_raw")
 	predicates := make([]string, 0, len(keys))
 	for _, k := range keys {
 		predicates = append(predicates, "t."+k+" = d."+k)
 	}
 	return "DELETE FROM " + s.table + " AS t\nUSING UNNEST(" + strings.Join(params, ", ") + ") AS d(" +
 		strings.Join(names, ", ") + ")\nWHERE t.scope_id = $1\n  AND " + strings.Join(predicates, "\n  AND ") +
-		"\n  AND (t.fencing_token < d.fencing_token_raw::bigint\n       OR (t.fencing_token = d.fencing_token_raw::bigint\n           AND t.observed_at <= d.observed_at_raw::timestamptz))"
+		"\n  AND " + fenceWinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", true)
 }
 
 // textColumns turns rows of per-column string values into the parallel
@@ -136,6 +153,13 @@ func textColumns(width int, rows [][]string) []any {
 }
 
 func formatToken(token int64) string { return strconv.FormatInt(token, 10) }
+
+// fenceCells renders a tombstone's or replaced document's fence as the
+// generation_id, fencing_token, and observed_at text inputs deleteSQL and
+// pruneSBOMDocumentsSQL bind. An empty fence generation is the write's own.
+func fenceCells(f Fence, writeGenerationID string) []string {
+	return []string{f.orGeneration(writeGenerationID).GenerationID, formatToken(f.Token), formatTime(f.ObservedAt)}
+}
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 

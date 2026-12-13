@@ -41,6 +41,12 @@ const (
 	SupplyChainGraphOutcomeEdgesCreated = "edges_created"
 	// SupplyChainGraphOutcomeEdgesDeleted counts stale edges retracted.
 	SupplyChainGraphOutcomeEdgesDeleted = "edges_deleted"
+	// SupplyChainGraphOutcomeFenceRejected counts node updates and node
+	// deletions the stored node's generation-aware fence outranked, so the
+	// write left the node unchanged (#12769). A steady non-zero rate for a
+	// family whose generations keep advancing means stale leases or late
+	// retries are arriving; a frozen projection shows here, not as an error.
+	SupplyChainGraphOutcomeFenceRejected = "fence_rejected"
 	// SupplyChainGraphOutcomeFailed counts writes that returned an error.
 	SupplyChainGraphOutcomeFailed = "failed"
 )
@@ -51,7 +57,7 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.SupplyChainGraphWrites, err = meter.Int64Counter(
 		"eshu_dp_supply_chain_graph_writes_total",
-		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, failed) (#12258)"),
+		metric.WithDescription("Supply-chain graph projection outcomes by family (sbom_attestation_graph, cicd_graph, security_alert_graph, advisory_group_impact) and outcome (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed) (#12258, #12769)"),
 	); err != nil {
 		return fmt.Errorf("register SupplyChainGraphWrites counter: %w", err)
 	}

@@ -283,12 +283,13 @@ func TestSBOMTombstonedDocumentRetractsComponentsLive(t *testing.T) {
 	docA := `SELECT count(*) FROM sbom_components_current WHERE scope_id = $1 AND document_id = 'doc-a'`
 	docB := `SELECT count(*) FROM sbom_components_current WHERE scope_id = $1 AND document_id = 'doc-b'`
 
-	// A stale-fenced tombstone (lower token) retracts nothing.
+	// A stale-fenced tombstone retracts nothing: gen-1's stale lease (lower
+	// token) loses to the lease that wrote the rows even though it observed a
+	// later clock reading (#12769 same-generation rule).
 	t1 := t0.Add(time.Hour)
-	seedScope(ctx, t, db, scope, "gen-2", "gen-2", t1)
 	stale, err := projector.ProjectSBOMComponents(ctx, supplyreadmodel.SBOMRequest{
-		ScopeID: scope, GenerationID: "gen-2",
-		Envelopes: []facts.Envelope{sbomDocumentFact(scope, "gen-2", "doc-a", 4, t1, true)},
+		ScopeID: scope, GenerationID: "gen-1",
+		Envelopes: []facts.Envelope{sbomDocumentFact(scope, "gen-1", "doc-a", 4, t1, true)},
 	})
 	if err != nil {
 		t.Fatalf("stale tombstone: %v", err)

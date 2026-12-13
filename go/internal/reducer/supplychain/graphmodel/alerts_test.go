@@ -112,7 +112,7 @@ func TestBuildSecurityAlertGraphTombstoneAndScope(t *testing.T) {
 		ScopeID: testScope, GenerationID: testGen,
 		Envelopes: []facts.Envelope{dependencyAlertFact("7", 1), tomb, foreign},
 	})
-	want := []Deletion{{Label: LabelSecurityAlert, ID: SecurityAlertNodeID(AlertKindDependency, "github", "repository:r1", "7"), Fence: Fence{Token: 2, ObservedAt: t0}}}
+	want := []Deletion{{Label: LabelSecurityAlert, ID: SecurityAlertNodeID(AlertKindDependency, "github", "repository:r1", "7"), Fence: Fence{GenerationID: testGen, Token: 2, ObservedAt: t0}}}
 	if len(write.Nodes) != 0 || !reflect.DeepEqual(write.Deletions, want) {
 		t.Fatalf("write = %#v", write)
 	}

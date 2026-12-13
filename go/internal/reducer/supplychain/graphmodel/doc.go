@@ -10,7 +10,11 @@
 // for a run-less CI/CD delta, the rebuilt run snapshot) and return a [Write]:
 // the full desired state of every node the generation names, plus a
 // [Deletion] for every tombstoned one. Each node carries its fact's [Fence]
-// so the writer can refuse an older write after a newer one.
+// (generation, lease fencing token, observed_at) so the writer can refuse an
+// older write after a newer one. The order is generation-aware (#12769): the
+// lease token orders writes of one generation only, because it restarts at 1
+// every generation; across generations observed_at decides, so a newer
+// generation's first lease replaces an older generation that retried.
 //
 // Edges name their anchor by exact identity only: a full sha256 image digest,
 // a Repository id, an exact package_id (and version), an Environment name, or
@@ -30,5 +34,9 @@
 //
 // A [Projector] runs a builder and the [Writer] port inside an existing
 // reducer handler. It emits eshu_dp_supply_chain_graph_writes_total{family,
-// outcome} and the INFO log "supply chain graph projection completed".
+// outcome} (outcome fence_rejected counts node updates and deletions a
+// stored fence outranked), the span attributes supply_chain.fence_rejected
+// and supply_chain.fence_rejection_reason, and the log "supply chain graph
+// projection completed": INFO, or WARN with fence_rejection_reason
+// stale_fence when any write was fence-rejected.
 package graphmodel
