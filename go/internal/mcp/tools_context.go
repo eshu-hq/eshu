@@ -53,10 +53,6 @@ func entityWorkloadContextTools() []ToolDefinition {
 						"type":        "string",
 						"description": "Canonical entity identifier",
 					},
-					"environment": map[string]any{
-						"type":        "string",
-						"description": "Optional environment context",
-					},
 				},
 				"required": []string{"entity_id"},
 			},

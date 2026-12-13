@@ -64,6 +64,7 @@ func emptyNotObservedResponse(query QueryEcho, scoped bool) Response {
 		resp.Scoped = true
 		resp.WithheldSections = []string{withheldLateralAndCodePeers, withheldUnownedHostSignals}
 	}
+	attachPage(&resp, 0, query.Offset, query.Limit, false)
 	return resp
 }
 

@@ -54,6 +54,13 @@ func validateRequest(req *Request) (QueryEcho, error) {
 		}
 		limit = *req.Limit
 	}
+	offset := 0
+	if req.Offset != nil {
+		if *req.Offset < 0 || *req.Offset > MaxOffset {
+			return QueryEcho{}, fmt.Errorf("offset must be between 0 and %d", MaxOffset)
+		}
+		offset = *req.Offset
+	}
 
 	return QueryEcho{
 		InstanceID: req.InstanceID,
@@ -61,6 +68,7 @@ func validateRequest(req *Request) (QueryEcho, error) {
 		Hostname:   req.Hostname,
 		UID:        req.UID,
 		Limit:      limit,
+		Offset:     offset,
 	}, nil
 }
 
@@ -165,10 +173,13 @@ func Serve(w http.ResponseWriter, r *http.Request, deps Dependencies) {
 		return
 	}
 
-	resp, sectionsTruncated, ok := readHostDossierSections(w, r, deps, cand, echo, access, checker, grantIDs, finishErr)
+	resp, sectionsTruncated, ok := readHostDossierSections(w, r, deps, cand, sectionReadEcho(echo), access, checker, grantIDs, finishErr)
 	if !ok {
 		return
 	}
+	resp.Query = echo
+	pageDossier(&resp, echo.Offset, echo.Limit, sectionsTruncated)
+	span.SetAttributes(attribute.Int("eshu.query.offset", echo.Offset), attribute.Bool("eshu.has_more", resp.Pagination.HasMore))
 
 	truth := querycontract.BuildTruthEnvelope(
 		profile,

@@ -53,9 +53,12 @@ func changeSurfaceEnvironmentClause(environment string) string {
 	return "\n  AND (impacted.environment = $environment OR coalesce(impacted.environment, '') = '')"
 }
 
-// ChangeSurfaceImpactRows resolves the impacted rows for one anchored
-// target. Exported because the root live-backend proof test calls it; the
-// home stays this package. See #6060.
+// ChangeSurfaceImpactRows resolves one page of impacted rows for one anchored
+// target: req.Offset rows are skipped and at most req.Limit are returned from
+// the deterministic (depth, name, id) order. The traversal reads
+// req.Offset+req.Limit+1 rows so the boolean reports whether rows remain past
+// the page (#12741). Exported because the root live-backend proof test calls
+// it; the home stays this package. See #6060.
 func (h *Handler) ChangeSurfaceImpactRows(
 	ctx context.Context,
 	req ChangeSurfaceInvestigationRequest,
@@ -71,7 +74,7 @@ func (h *Handler) ChangeSurfaceImpactRows(
 		return nil, false, nil
 	}
 	rows, rawTruncated, err := h.changeSurfaceTraversalRows(
-		ctx, target, req.Environment, req.MaxDepth, req.Limit, access,
+		ctx, target, req.Environment, req.MaxDepth, req.Offset+req.Limit, access,
 	)
 	if err != nil {
 		return nil, false, err
@@ -89,11 +92,8 @@ func (h *Handler) ChangeSurfaceImpactRows(
 		seen[id] = struct{}{}
 		filtered = append(filtered, row)
 	}
-	truncated := rawTruncated || len(filtered) > req.Limit
-	if len(filtered) > req.Limit {
-		filtered = filtered[:req.Limit]
-	}
-	return filtered, truncated, nil
+	page, hasMore := pageImpactRows(filtered, req.Offset, req.Limit, rawTruncated)
+	return page, hasMore, nil
 }
 
 // changeSurfaceImpactedRowRepoID resolves the owning repository id for an
@@ -194,6 +194,9 @@ func (h *Handler) changeSurfaceResponse(
 	if req.Environment != "" {
 		resp["environment"] = req.Environment
 	}
+	// Offset pages the graph impact rows only; the code surface stays bounded
+	// by limit, so its truncation feeds the legacy truncated flag, not has_more.
+	attachImpactPagination(resp, len(impactRows), req.Limit, req.Offset, graphTruncated)
 	return answer.AttachAnswerMetadata(resp)
 }
 

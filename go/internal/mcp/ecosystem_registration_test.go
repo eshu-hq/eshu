@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	ecosystemtools "github.com/eshu-hq/eshu/go/internal/mcp/ecosystem"
 )
 
@@ -28,7 +29,7 @@ func TestReadOnlyToolsKeepsEcosystemRegistrationPosition(t *testing.T) {
 	if got, want := tools[ecosystemEnd].Name, "count_infra_resources"; got != want {
 		t.Fatalf("ecosystem successor = %q, want %q", got, want)
 	}
-	if got := tools[ecosystemStart:ecosystemEnd]; !reflect.DeepEqual(got, wantEcosystem) {
+	if got := tools[ecosystemStart:ecosystemEnd]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantEcosystem)) {
 		t.Fatal("ReadOnlyTools ecosystem definitions drifted from ecosystem.Tools")
 	}
 

@@ -129,6 +129,38 @@ func TestGoldenToolDefinition(t *testing.T) {
 	}
 }
 
+// TestGoldenAnnotatedToolDefinition pins annotations and outputSchema. An
+// explicit false hint must stay on the wire: an absent destructiveHint means
+// true to an MCP client.
+func TestGoldenAnnotatedToolDefinition(t *testing.T) {
+	t.Parallel()
+	want := readGolden(t, "tool_definition_annotated.json")
+	yes, no := true, false
+	canonical := ToolDefinition{
+		Name:        "search_code",
+		Description: "Search code across repositories",
+		InputSchema: map[string]any{"type": "object"},
+		Annotations: &ToolAnnotations{
+			Title:           "Search Code",
+			ReadOnlyHint:    &yes,
+			DestructiveHint: &no,
+			IdempotentHint:  &yes,
+			OpenWorldHint:   &no,
+		},
+		OutputSchema: map[string]any{"type": "object"},
+	}
+	if got := marshalCanonical(t, canonical); string(got) != string(want) {
+		t.Fatalf("SDK ToolDefinition marshal differs:\n got: %s\nwant: %s", got, want)
+	}
+	var decoded ToolDefinition
+	if err := json.Unmarshal(want, &decoded); err != nil {
+		t.Fatalf("unmarshal annotated tool golden into SDK type: %v", err)
+	}
+	if !reflect.DeepEqual(decoded, canonical) {
+		t.Fatalf("annotated tool golden round-trip mismatch:\n got: %+v\nwant: %+v", decoded, canonical)
+	}
+}
+
 // TestClientEntriesMatchGolden pins the published client variable table to
 // the envregistry subset the core generator snapshotted. Adding, dropping, or
 // retyping an entry fails here; the core drift test fails first when the

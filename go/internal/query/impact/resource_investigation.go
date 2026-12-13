@@ -48,6 +48,7 @@ type ResourceInvestigationRequest struct {
 	Environment  string `json:"environment"`
 	MaxDepth     int    `json:"max_depth"`
 	Limit        int    `json:"limit"`
+	Offset       int    `json:"offset"`
 }
 
 // ResourceInvestigationCandidate is a resolved resource anchor. Exported
@@ -113,7 +114,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	// running the resolver query, and resolveResourceInvestigationTarget filters
 	// the resolved candidates by the caller's grant below.
 	if access := querycontract.RepositoryAccessFilterFromContext(r.Context()); access.Empty() {
-		resp := resourceInvestigationResponse(req, resourceInvestigationEmptyGrantResolution(req), nil, nil, nil, nil, false)
+		resp := resourceInvestigationPage{pager: impactSectionPager{offset: req.Offset, limit: req.Limit}}.response(req, resourceInvestigationEmptyGrantResolution(req), nil)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -132,7 +133,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if selected == nil {
-		resp := resourceInvestigationResponse(req, resolution, nil, nil, nil, nil, false)
+		resp := resourceInvestigationPage{pager: impactSectionPager{offset: req.Offset, limit: req.Limit}}.response(req, resolution, nil)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			resourceInvestigationCapability,
@@ -145,7 +146,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if resourceInvestigationAnchorLabel(selected) == "DNSRecord" {
 		workloads, incomingPaths, outgoingPaths, dnsMeta, dnsTargets, prov, dnsTruncated, err := h.loadDNSResourceInvestigation(
-			r.Context(), req, selected, access,
+			r.Context(), req.sectionRead(), selected, access,
 		)
 		if err != nil {
 			if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
@@ -154,7 +155,14 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
 			return
 		}
-		resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, dnsTruncated)
+		// dns_targets and consuming_workloads page with the workload section;
+		// the reverse reads stop at their fetch ceiling, so no continuation
+		// may start at or past it.
+		page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, dnsTruncated, dnsTruncated, dnsTruncated)
+		dnsTargets = page.pager.page(dnsTargets, dnsTruncated)
+		prov.ConsumingWorkloads = page.workloads
+		resp := page.response(req, resolution, selected)
+		withholdImpactContinuationAt(resp, reverse.ProvenanceFetchCeiling)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
 		targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
@@ -173,7 +181,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		if anchorLabel == "SBOMDocument" || anchorLabel == "AdvisoryGroup" {
 			anchorKey = selected.ID
 		}
-		sc, err := reverse.LoadSupplyChainTraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.Limit)
+		sc, err := reverse.LoadSupplyChainTraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.sectionRead().Limit)
 		if err != nil {
 			if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
 				return
@@ -181,11 +189,12 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
 			return
 		}
-		resp := resourceInvestigationResponse(req, resolution, selected, sc.Workloads, nil, sc.Paths, sc.Truncated)
+		page := pageResourceInvestigationSections(req, sc.Workloads, nil, sc.Paths, sc.Truncated, false, sc.Truncated)
+		resp := page.response(req, resolution, selected)
 		if len(sc.SupplyChainContext) > 0 {
 			resp["supply_chain_context"] = sc.SupplyChainContext
 		}
-		prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, sc.Workloads, nil, sc.Paths, access)
+		prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, nil, page.outgoing, access)
 		attachInvestigationReverseExtras(resp, nil, nil, prov)
 		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 			h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
@@ -195,7 +204,7 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 	}
 
 	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(
-		r.Context(), req, selected, access,
+		r.Context(), req.sectionRead(), selected, access,
 	)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
@@ -205,9 +214,9 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	truncated := workloadsTruncated || incomingTruncated || outgoingTruncated
-	resp := resourceInvestigationResponse(req, resolution, selected, workloads, incomingPaths, outgoingPaths, truncated)
-	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, workloads, incomingPaths, outgoingPaths, access)
+	page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, workloadsTruncated, incomingTruncated, outgoingTruncated)
+	resp := page.response(req, resolution, selected)
+	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, page.incoming, page.outgoing, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
 	targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 	h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)
@@ -307,6 +316,9 @@ func (r *ResourceInvestigationRequest) normalize() error {
 	}
 	if r.selector() == "" {
 		return fmt.Errorf("query or resource_id is required")
+	}
+	if err := validateImpactOffset(r.Offset); err != nil {
+		return err
 	}
 	return nil
 }

@@ -30,12 +30,14 @@ const (
 	satelliteFetchTimeout = 15 * time.Second
 	// satelliteOpenAPILimit caps the served OpenAPI document (156 spec
 	// fragments assemble to a few megabytes); satelliteMCPToolsLimit caps
-	// the tools/list payload the same way discovery caps selector reads.
-	satelliteOpenAPILimit  = 16 << 20
-	satelliteMCPToolsLimit = 8 << 20
-	satelliteOpenAPIPath   = "/api/v0/openapi.json"
-	mcpToolsListMethod     = "tools/list"
-	jsonRPCVersion         = "2.0"
+	// the tools/list payload, summed over its pages, the same way discovery
+	// caps selector reads. satelliteMCPToolsMaxPages bounds the cursor walk.
+	satelliteOpenAPILimit     = 16 << 20
+	satelliteMCPToolsLimit    = 8 << 20
+	satelliteMCPToolsMaxPages = 100
+	satelliteOpenAPIPath      = "/api/v0/openapi.json"
+	mcpToolsListMethod        = "tools/list"
+	jsonRPCVersion            = "2.0"
 )
 
 // satelliteMCPTool is one tools/list entry: the name the probe registry
@@ -91,9 +93,11 @@ func fetchSatelliteOpenAPISpec(client *http.Client, apiBaseURL, apiToken string)
 }
 
 // fetchSatelliteMCPTools lists the MCP tools the satellite serves via
-// JSON-RPC tools/list. The user token is least privilege for catalog
-// enumeration: tools/list advertises the deployment surface without a
-// per-tool scope check, and per-probe execution auth is unchanged.
+// JSON-RPC tools/list, following nextCursor until the last page. A partial
+// list is never returned: a repeated cursor, too many pages, or too many bytes
+// fails the fetch. The user token is least privilege for catalog enumeration:
+// tools/list advertises the deployment surface without a per-tool scope check,
+// and per-probe execution auth is unchanged.
 func fetchSatelliteMCPTools(client *http.Client, mcpURL, userToken string) ([]satelliteMCPTool, error) {
 	if client == nil {
 		return nil, fmt.Errorf("satellite MCP HTTP client is required")
@@ -101,11 +105,55 @@ func fetchSatelliteMCPTools(client *http.Client, mcpURL, userToken string) ([]sa
 	if _, err := url.ParseRequestURI(mcpURL); err != nil {
 		return nil, fmt.Errorf("invalid MCP URL")
 	}
+	var tools []satelliteMCPTool
+	seen := map[string]bool{}
+	remaining := int64(satelliteMCPToolsLimit)
+	cursor := ""
+	for range satelliteMCPToolsMaxPages {
+		body, err := fetchSatelliteMCPToolsPage(client, mcpURL, userToken, cursor, remaining)
+		if err != nil {
+			return nil, err
+		}
+		remaining -= int64(len(body))
+		var envelope struct {
+			Error  json.RawMessage `json:"error"`
+			Result struct {
+				Tools      []satelliteMCPTool `json:"tools"`
+				NextCursor string             `json:"nextCursor"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(body, &envelope); err != nil {
+			return nil, fmt.Errorf("decode MCP tools/list response: %w", err)
+		}
+		if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
+			return nil, fmt.Errorf("MCP tools/list JSON-RPC error")
+		}
+		tools = append(tools, envelope.Result.Tools...)
+		cursor = envelope.Result.NextCursor
+		if cursor == "" {
+			return tools, nil
+		}
+		if seen[cursor] {
+			return nil, fmt.Errorf("MCP tools/list repeated its cursor")
+		}
+		seen[cursor] = true
+	}
+	return nil, fmt.Errorf("MCP tools/list exceeded %d pages", satelliteMCPToolsMaxPages)
+}
+
+// fetchSatelliteMCPToolsPage returns the response body of one tools/list page,
+// failing when it is larger than limit. An empty cursor asks for the first
+// page. Errors never carry the URL, the token, or the body.
+func fetchSatelliteMCPToolsPage(client *http.Client, mcpURL, userToken, cursor string, limit int64) ([]byte, error) {
+	params := map[string]any{}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
 	payload, err := json.Marshal(map[string]any{
 		"jsonrpc": jsonRPCVersion,
 		"id":      1,
 		"method":  mcpToolsListMethod,
-		"params":  map[string]any{},
+		"params":  params,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encode MCP tools/list request: %w", err)
@@ -127,19 +175,14 @@ func fetchSatelliteMCPTools(client *http.Client, mcpURL, userToken string) ([]sa
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return nil, fmt.Errorf("MCP tools/list HTTP status %d", response.StatusCode)
 	}
-	var envelope struct {
-		Error  json.RawMessage `json:"error"`
-		Result struct {
-			Tools []satelliteMCPTool `json:"tools"`
-		} `json:"result"`
+	body, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read MCP tools/list response failed")
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, satelliteMCPToolsLimit)).Decode(&envelope); err != nil {
-		return nil, fmt.Errorf("decode MCP tools/list response: %w", err)
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("MCP tools/list response exceeds the size limit")
 	}
-	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
-		return nil, fmt.Errorf("MCP tools/list JSON-RPC error")
-	}
-	return envelope.Result.Tools, nil
+	return body, nil
 }
 
 // httpOperationMethods is the set of OpenAPI path-item keys that are HTTP

@@ -120,6 +120,15 @@
 // advertisement only -- tools/call still enforces the per-call capability
 // gate, so a direct call to an unlisted tool fails closed.
 //
+// Every advertised tool carries read-only MCP annotations (mcp/annotation).
+// No tool declares an outputSchema: clients reject a successful result with no
+// structuredContent from a tool that declares one, and the dual shape omits it
+// over budget (below). tools/list is paged by mcp/paging: a page holds at most
+// 50 tools and 64 KiB, nextCursor names the following page, and a cursor that
+// names no page is JSON-RPC -32602. The full surface spans several pages, so a
+// client that ignores nextCursor sees only the first; router and core_router
+// fit in one.
+//
 // WithToolSurface (#8758) chooses what tools/list advertises from that
 // profile-filtered list: the full registry (default), the router pair, or a
 // core set plus the router pair. It is advertisement only; tools/call is

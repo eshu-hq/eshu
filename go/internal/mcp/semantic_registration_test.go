@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	semantictools "github.com/eshu-hq/eshu/go/internal/mcp/semantic"
 )
 
@@ -36,7 +37,7 @@ func TestReadOnlyToolsKeepsSemanticRegistrationPosition(t *testing.T) {
 		if got := tools[semanticEnd].Name; got != "count_documentation_findings" {
 			break
 		}
-		if got := tools[semanticStart:semanticEnd]; !reflect.DeepEqual(got, wantSemantic) {
+		if got := tools[semanticStart:semanticEnd]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantSemantic)) {
 			t.Fatal("ReadOnlyTools semantic definitions drifted from semantic constructors")
 		}
 		return

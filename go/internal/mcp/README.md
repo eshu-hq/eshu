@@ -145,13 +145,26 @@ representative HTTP route mappings, and route-specific dispatch notes.
 
 | Identifier | File | Notes |
 |---|---|---|
-| `Server` | `server.go:93` | MCP server struct; fields `handler`, `tools`, `surface`, `logger`, `sessions`, `transportAuth`. `tools` stays the profile-filtered registry; `surface` is applied only when `tools/list` is built |
-| `NewServer` | `server.go:112` | constructs `Server`; calls `ReadOnlyTools()`; accepts `...ServerOption` (e.g. `WithTransportAuth`, `WithQueryProfile`, `WithToolSurface`, `WithRouterRanker`); `WithRouterRanker` (#8771, in `transport_auth.go`) sets the `find_tool` ranker builder, which `NewServer` runs once after every option over the profile-filtered tool list; `WithToolSurface` sets the process tool surface (advertisement only) and `Server.ToolSurfaceSummary` reports surface, tool count, and `tools/list` bytes for the startup log (see [tool-surface.md](tool-surface.md)) |
+| `Server` | `server.go:100` | MCP server struct; fields `handler`, `tools`, `surface`, `logger`, `sessions`, `transportAuth`. `tools` stays the profile-filtered registry; `surface` is applied only when `tools/list` is built |
+| `NewServer` | `server.go:127` | constructs `Server`; calls `ReadOnlyTools()`; accepts `...ServerOption` (e.g. `WithTransportAuth`, `WithQueryProfile`, `WithToolSurface`, `WithRouterRanker`); `WithRouterRanker` (#8771, in `transport_auth.go`) sets the `find_tool` ranker builder, which `NewServer` runs once after every option over the profile-filtered tool list; `WithToolSurface` sets the process tool surface (advertisement only) and `Server.ToolSurfaceSummary` reports surface, tool count, and `tools/list` bytes for the startup log (see [tool-surface.md](tool-surface.md)) |
 | `ServerOption` / `WithTransportAuth` | `transport_auth.go:24,28` | option that wraps the HTTP transport (`GET /sse`, `POST /mcp/message`) with a credential chain (#5168) |
-| `Server.Run` (`Run`) | `server.go:190` | stdio transport; reads stdin, writes stdout; never authenticated (process/filesystem trust boundary) |
-| `Server.RunHTTP` (`RunHTTP`) | `server.go:137` | HTTP+SSE transport; listens on `addr` |
-| `ToolDefinition` | `types.go:12` | `Name`, `Description`, `InputSchema` |
-| `ReadOnlyTools` | `types.go:15` | returns all registered tool definitions in stable order |
+| `Server.Run` (`Run`) | `server.go:217` | stdio transport; reads stdin, writes stdout; never authenticated (process/filesystem trust boundary) |
+| `Server.RunHTTP` (`RunHTTP`) | `server.go:153` | HTTP+SSE transport; listens on `addr` |
+| `ToolDefinition` | `types.go:49` | `Name`, `Description`, `InputSchema`, optional `Annotations` and `OutputSchema` |
+| `ReadOnlyTools` | `types.go:53` | returns all registered tool definitions in stable order, each with read-only annotations |
+
+## tools/list pages and annotations
+
+`ReadOnlyTools` and `router.Tools` set read-only MCP annotations through
+[`annotation`](annotation/README.md). `tools/list` returns one page from
+[`paging`](paging/README.md): at most 50 tools and 64 KiB, with `nextCursor`
+while tools remain. A cursor that names no page gets `-32602` and an info log,
+`mcp tools/list rejected its params`; each served page has a debug log with
+offset, tool count, bytes, and whether another page follows.
+
+No tool declares `outputSchema`. A client rejects a successful result without
+`structuredContent` from a tool that declares one, and the `dual` shape omits
+`structuredContent` when both copies exceed the response budget.
 
 ## SSE session model
 

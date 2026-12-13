@@ -245,7 +245,7 @@ source_coverage:
       - {symbol: "(*Handler).fetchWorkloadByName", count: 1, non_hot: {class: keyed_support, source_sha256: edef6c93aa4b0e4991ede6bfff9ced501b2a8d98d3b63162dac639b3c652c921, key_bound: single_key, max_results: 51}}
   - file: impact/contract.go
     calls:
-      - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 674df6290fa12d5ea54f15c195290cbf01524cf0a9edf0e56b513331b849b590, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 8cb808babba9119be1feaea73c3cbf09ffe1bdab1b2a84c325125c163934cc42, key_bound: single_key, max_results: 101}}
   - file: dependency/handler.go
     calls:
       - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 8808b3a8d2e04cf947946ca9e20eaf14df4de4246028f32b3326fe8daa0df800, entry_ids: [QP-SC-DEPS]}
@@ -292,7 +292,7 @@ source_coverage:
       - {symbol: "(*Handler).resolveEntityMapStart", count: 1, source_sha256: 22bdd85f44cc8a34fcb2fcd615b18af975affbe65bf8322e16a3bf822e748b72, entry_ids: [QP-ENTITY-MAP-RESOLVE-REPOSITORY]}
   - file: impact/entity_map_traversal.go
     calls:
-      - {symbol: "(*Handler).entityMapNeighborhoodRows", count: 1, source_sha256: b27f562e0e5b05bae8b52d618e61fbebbfff6026e94db8d3f48ef598bff726aa, entry_ids: [QP-ENTITY-MAP-DIRECT-REPOSITORY, QP-ENTITY-MAP-BOUNDED-REPOSITORY]}
+      - {symbol: "(*Handler).entityMapNeighborhoodRows", count: 1, source_sha256: 26d18f9cbc9d9daca0d49d20d6396b158f6f38e554e228105602202120f8490c, entry_ids: [QP-ENTITY-MAP-DIRECT-REPOSITORY, QP-ENTITY-MAP-BOUNDED-REPOSITORY]}
   - file: resource_list_hydration.go
     calls:
       - {symbol: "(*InfraHandler).hydrateCloudResourcePage", count: 1, source_sha256: ce5881779731ac057f50c6fe19742cd1af61a3c4b53652dd8c6ec1c3537001ab, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}

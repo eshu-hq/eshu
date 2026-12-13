@@ -5,7 +5,7 @@ source_coverage:
       - {symbol: "(*Handler).resolveServiceRepositories", count: 1, non_hot: {class: keyed_support, source_sha256: 429a07705d94887f1bcca8b83cae94b49ee63507dbd8afa4b1973e3ff6321459, key_bound: single_key, max_results: 51}}
   - file: impact/bounds.go
     calls:
-      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 6ff7a9123ffa3b25eea0694a469af4129008842242b36906cb70f84558f6c38b, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 56897ee4c3032bafea209ea39f9687ffc026c73d8ecadf8db00e43a54f8e54dc, key_bound: single_key, max_results: 201}}
   - file: impact/resource_investigation_selector.go
     calls:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}
@@ -17,10 +17,10 @@ source_coverage:
   - file: impact/reverse/dns.go
     calls:
       - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}
-      - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 9b41c85d1515ebe7f06fa520762b6e61ecb92833ca2094ab4b4799be7194f19d, key_bound: single_key, max_results: 201}}
+      - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 6cac41d743b909c2834ec9d6a5e5c087e42d4df5ce47440307b58842f07a1686, key_bound: single_key, max_results: 201}}
   - file: impact/reverse/provenance.go
     calls:
-      - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: 9856f3c86c4ddbe368a4bf74fb36ea19f162abeca1be7b6f9f6464f3866b43d3, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
+      - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: a925d24a2b3559a019ac9aa0b90245e7a1ac70e967a4cc4c0892158f4308f181, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
   - file: impact/reverse/supply_chain.go
     calls:
       - {symbol: "AdmittedSupplyChainAnchorKeys", count: 1, non_hot: {class: keyed_support, source_sha256: c09cbac004d7f5e5b2647d6f63ee3cf3a34e8b25f7e9ba24e6bcded042b56c87, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}

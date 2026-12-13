@@ -101,6 +101,53 @@ export const mcpPing = (mcpBase: string, credential?: string): Promise<McpJsonRp
 export const mcpToolsList = (mcpBase: string, credential?: string): Promise<McpJsonRpcResult> =>
   callMcpMessage(mcpBase, "tools/list", {}, credential, 2);
 
+export interface McpListedTool {
+  readonly name?: string;
+  readonly description?: string;
+}
+
+export interface McpToolsListAll {
+  readonly httpStatus: number;
+  readonly bodyText: string;
+  readonly tools: readonly McpListedTool[];
+}
+
+// mcpToolsListAll follows tools/list nextCursor to the last page. When any
+// page is not a 200 with a tools array it returns that page's status and body
+// with no tools, so a caller never judges a partial catalog.
+export async function mcpToolsListAll(
+  mcpBase: string,
+  credential?: string,
+): Promise<McpToolsListAll> {
+  const maxPages = 100;
+  const tools: McpListedTool[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  let pages = 0;
+  for (;;) {
+    pages += 1;
+    if (pages > maxPages) {
+      throw new Error(`tools/list exceeded ${maxPages} pages`);
+    }
+    const params: Record<string, unknown> = cursor === undefined ? {} : { cursor };
+    const page = await callMcpMessage(mcpBase, "tools/list", params, credential, 2);
+    const result = page.json?.result as
+      { tools?: readonly McpListedTool[]; nextCursor?: string } | undefined;
+    if (page.httpStatus !== 200 || !Array.isArray(result?.tools)) {
+      return { httpStatus: page.httpStatus, bodyText: page.bodyText, tools: [] };
+    }
+    tools.push(...result.tools);
+    cursor = result.nextCursor;
+    if (!cursor) {
+      return { httpStatus: page.httpStatus, bodyText: page.bodyText, tools };
+    }
+    if (seen.has(cursor)) {
+      throw new Error(`tools/list repeated its cursor: ${page.bodyText}`);
+    }
+    seen.add(cursor);
+  }
+}
+
 export const mcpToolsCall = (
   mcpBase: string,
   toolName: string,
