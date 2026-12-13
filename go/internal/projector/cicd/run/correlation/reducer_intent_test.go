@@ -16,7 +16,7 @@ func TestBuildReducerIntentNoFactNoIntent(t *testing.T) {
 
 	lookup := projectorintent.NewFactLookup([]facts.Envelope{{FactKind: "file"}})
 	if _, ok := BuildReducerIntent("scope-1", "gen-1", lookup); ok {
-		t.Fatal("queued a ci_cd_run_correlation intent without any ci.run or ci.artifact fact")
+		t.Fatal("queued a ci_cd_run_correlation intent without any trigger fact")
 	}
 }
 
@@ -143,5 +143,42 @@ func TestBuildReducerIntentSourceSystemPrefersSourceRef(t *testing.T) {
 	if intent.SourceSystem != "github_actions" {
 		t.Fatalf("intent.SourceSystem = %q, want the trimmed SourceRef.SourceSystem to win over CollectorKind %q",
 			intent.SourceSystem, "gitlab_ci")
+	}
+}
+
+// TestBuildReducerIntentFromDeploymentAndEnvironmentEvidence proves a
+// generation carrying only deployment events or only environment
+// observations still triggers the correlation intent, so the CI/CD read
+// models (cicd_deployments_current, cicd_runs_current environment) are
+// populated (#12257), and that a run or artifact stays the preferred anchor.
+func TestBuildReducerIntentFromDeploymentAndEnvironmentEvidence(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		facts  []facts.Envelope
+		wantID string
+	}{
+		{"deployment only", []facts.Envelope{{FactKind: facts.CICDDeploymentEventFactKind, FactID: "deploy-1"}}, "deploy-1"},
+		{"environment only", []facts.Envelope{{FactKind: facts.CICDEnvironmentObservationFactKind, FactID: "env-1"}}, "env-1"},
+		{"deployment then environment", []facts.Envelope{
+			{FactKind: facts.CICDEnvironmentObservationFactKind, FactID: "env-2"},
+			{FactKind: facts.CICDDeploymentEventFactKind, FactID: "deploy-2"},
+		}, "deploy-2"},
+		{"artifact beats deployment", []facts.Envelope{
+			{FactKind: facts.CICDDeploymentEventFactKind, FactID: "deploy-3"},
+			{FactKind: facts.CICDArtifactFactKind, FactID: "artifact-3"},
+		}, "artifact-3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			intent, ok := BuildReducerIntent("scope-1", "gen-1", projectorintent.NewFactLookup(tc.facts))
+			if !ok {
+				t.Fatal("no intent queued")
+			}
+			if intent.Domain != reducer.DomainCICDRunCorrelation || intent.FactID != tc.wantID {
+				t.Fatalf("intent = %+v, want ci_cd_run_correlation anchored on %s", intent, tc.wantID)
+			}
+		})
 	}
 }

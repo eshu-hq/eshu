@@ -335,6 +335,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 496 (#12701) adds the terraform_remote_state reader partial
 	// index.
 	"fact_records_terraform_remote_state_readers_idx",
+	// Migration 497 (#12257) adds the sbom_components_current,
+	// security_scanning_alerts_current, cicd_runs_current, and
+	// cicd_deployments_current read models.
+	"supply_chain_read_models",
 }
 
 var orderedBootstrapDefinitionNames = append(

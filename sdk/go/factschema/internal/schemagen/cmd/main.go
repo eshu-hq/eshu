@@ -252,6 +252,10 @@ func run() error {
 		// seeder, so the typed struct mirrors the existing payload exactly
 		// (Contract System v1 Wave 4e, #4566/#4582).
 		{name: "security_alert.repository_alert.v1.schema.json", generate: schemagen.SecurityAlertRepositoryAlertSchema},
+		// Code and secret scanning alerts (eshu-sdk#110). Secret scanning is
+		// metadata only; its decode seam enforces a closed key set.
+		{name: "security_alert.code_scanning_alert.v1.schema.json", generate: schemagen.SecurityAlertCodeScanningAlertSchema},
+		{name: "security_alert.secret_scanning_alert.v1.schema.json", generate: schemagen.SecurityAlertSecretScanningAlertSchema},
 		{name: "cloud_security_finding.v1.schema.json", generate: schemagen.CloudSecurityFindingSchema},
 		{name: "cloud_resource_vulnerability_posture.v1.schema.json", generate: schemagen.CloudResourceVulnerabilityPostureSchema},
 		{name: "cloud_trusted_advisor_check.v1.schema.json", generate: schemagen.CloudTrustedAdvisorCheckSchema},

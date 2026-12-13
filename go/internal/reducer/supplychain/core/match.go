@@ -51,38 +51,36 @@ func supplyChainConsumptionFromEnvelope(envelope facts.Envelope) (supplychainmod
 	}, nil
 }
 
-// supplyChainSBOMComponentFromEnvelope reads sbom.component raw
-// (payloadcore.PayloadStr), NOT through the sdk/go/factschema typed decode seam
-// (schemadecode.DecodeSBOMComponent, used by the sbom_attestation family in
-// internal/reducer/sbomattest): this is the supply_chain_impact domain's own
-// read of the sbom_attestation family's wire kind, and that domain carries
-// zero existing quarantine plumbing
-// across ANY of its many vulnerability/OS-package/deployment-context kinds
-// today. Converting only this one field-read in isolation would be a hollow,
-// half-typed contract rather than a real accuracy fix; it is deferred to the
-// supply_chain_impact family's own future migration (Contract System v1
-// #4566), matching how the GCP wave deferred its shared cross-provider
-// consumers to their own conversion. The WIRED sbom.component consumer that
-// IS typed this wave is sbom_attestation_attachment_index.go's
-// buildSBOMAttachmentIndex.
-func supplyChainSBOMComponentFromEnvelope(envelope facts.Envelope) supplychainmodel.SBOMComponent {
-	purl := payloadcore.PayloadStr(envelope.Payload, "purl")
-	payloadVersion := payloadcore.PayloadStr(envelope.Payload, "version")
+// supplyChainSBOMComponentFromEnvelope decodes one sbom.component through the
+// typed contract seam (schemadecode.DecodeSBOMComponent, #12257). A component
+// missing its required document_id or carrying a wrongly typed field returns a
+// classified *FactDecodeError. The authoritative index build
+// (addSupplyChainImpactIndexEntry) routes that error through
+// factdecode.PartitionDecodeFailures so it dead-letters as a per-fact
+// input_invalid quarantine; the dirty-trigger and criteria probes skip the
+// fact, because the index build owns its operator signal.
+func supplyChainSBOMComponentFromEnvelope(envelope facts.Envelope) (supplychainmodel.SBOMComponent, error) {
+	component, err := schemadecode.DecodeSBOMComponent(envelope)
+	if err != nil {
+		return supplychainmodel.SBOMComponent{}, err
+	}
+	purl := strings.TrimSpace(payloadcore.DerefString(component.PURL))
+	payloadVersion := strings.TrimSpace(payloadcore.DerefString(component.Version))
 	purlVersion := versionFromPURL(purl)
 	return supplychainmodel.SBOMComponent{
 		FactID:     envelope.FactID,
-		DocumentID: payloadcore.PayloadStr(envelope.Payload, "document_id"),
+		DocumentID: strings.TrimSpace(component.DocumentID),
 		PURL:       purl,
-		CPE:        payloadcore.PayloadStr(envelope.Payload, "cpe"),
+		CPE:        strings.TrimSpace(payloadcore.DerefString(component.CPE)),
 		// Prefer the canonical package_id the collector now emits so the
 		// component joins vulnerability facts on the same identity every
 		// other package fact uses; fall back to the version-stripped purl for
 		// components ingested before the collector carried package_id.
-		PackageID:      payloadcore.FirstNonBlank(payloadcore.PayloadStr(envelope.Payload, "package_id"), packageIDFromPURL(purl)),
+		PackageID:      payloadcore.FirstNonBlank(payloadcore.DerefString(component.PackageID), packageIDFromPURL(purl)),
 		Version:        payloadcore.FirstNonBlank(payloadVersion, purlVersion),
 		PayloadVersion: payloadVersion,
 		PURLVersion:    purlVersion,
-	}
+	}, nil
 }
 
 func supplyChainAttachmentFromEnvelope(envelope facts.Envelope) supplychainmodel.Attachment {

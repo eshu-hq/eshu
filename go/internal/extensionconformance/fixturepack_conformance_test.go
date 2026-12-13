@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,7 +72,16 @@ func TestFixturePackPayloadsAgreeWithConformance(t *testing.T) {
 				t.Fatalf("fixturepack ships no valid payload for %q", kind)
 			}
 			validReport := conformance.Run(packRequest(emittedKind, valid, schemas))
-			if !validReport.OK() {
+			if detectorKey, kindBound := kindBoundDetectorCarveOuts[kind]; kindBound {
+				// The SDK admits this kind's detector-name keys only under the
+				// core kind itself, so the same payload re-emitted under a
+				// namespaced kind must fail closed on the sensitive-looking
+				// key. TestSecretScanningAlertHostAdmission proves the core
+				// kind admits it.
+				if validReport.OK() || !hasFindingMessage(validReport, `sensitive-looking key "`+detectorKey) {
+					t.Fatalf("valid payload for %q under %q: findings = %#v, want fail closed on %q", kind, emittedKind, validReport.Findings, detectorKey)
+				}
+			} else if !validReport.OK() {
 				t.Fatalf("valid payload for %q: findings = %#v, want passed", kind, validReport.Findings)
 			}
 
@@ -88,6 +98,24 @@ func TestFixturePackPayloadsAgreeWithConformance(t *testing.T) {
 			}
 		})
 	}
+}
+
+// kindBoundDetectorCarveOuts names fixture-pack kinds whose detector-name
+// keys the collector SDK admits only under the core kind, mapped to the key
+// prefix every such key shares. The validator walks payload keys in map
+// order, so the namespaced re-emission may trip on any one of them.
+var kindBoundDetectorCarveOuts = map[string]string{
+	"security_alert.secret_scanning_alert": "secret_type",
+}
+
+// hasFindingMessage reports whether any finding message contains fragment.
+func hasFindingMessage(report conformance.Report, fragment string) bool {
+	for _, finding := range report.Findings {
+		if strings.Contains(finding.Message, fragment) {
+			return true
+		}
+	}
+	return false
 }
 
 // packRequest builds a conformance request whose single fixture emits emittedKind

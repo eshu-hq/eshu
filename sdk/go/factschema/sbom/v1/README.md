@@ -75,6 +75,15 @@ Missing a required identity field dead-letters as `input_invalid` rather than
 silently orphaning a component, warning, or verification result from its
 document/statement — this is the accuracy fix this package exists to add.
 
+## DSSE and Sigstore verification fields (eshu-sdk#110)
+
+`SignatureVerification` adds optional `dsse_envelope_verified`,
+`verifier_identity`, `issuer`, `subject_alternative_name`, `rekor_log_index`,
+`rekor_log_id`, `rekor_integrated_time`, and `transparency_log_verified`. They
+record what the verifier checked, never signature, certificate, or envelope
+bytes. A nil bool means the check was not attempted. The reducer does not read
+them yet.
+
 ## No polymorphic Attributes pass-through
 
 Unlike `awsv1.Resource`/`gcpv1.Resource`, no struct here carries an untyped

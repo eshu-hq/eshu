@@ -12,6 +12,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -552,6 +553,12 @@ type DefaultHandlers struct {
 	// cicdrun.CICDRunCorrelationWriter persists provider run, artifact, and
 	// environment correlation decisions for CI/CD evidence.
 	CICDRunCorrelationWriter cicdrun.CICDRunCorrelationWriter
+
+	// SupplyChainReadModelProjector, when non-nil, makes
+	// sbom_attestation_attachment, security_alert_reconciliation, and
+	// ci_cd_run_correlation also project their facts into the #12257
+	// supply-chain read models. Nil leaves those domains unchanged.
+	SupplyChainReadModelProjector *supplyreadmodel.Projector
 
 	// ServiceCatalogCorrelationWriter persists service-catalog ownership and
 	// repository correlation decisions.

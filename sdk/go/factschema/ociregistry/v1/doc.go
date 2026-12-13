@@ -57,6 +57,12 @@
 // vocabulary; the collector rejects codes outside it, and the reducer gives
 // every known code an explicit retirement disposition.
 //
+// eshu-sdk#110 added optional multi-arch and provenance fields to
+// ImageManifest, ImageIndex, and ImageDescriptor (annotations, subject,
+// platform, created, licenses, vendor, base image, source repository and
+// revision) and the nested PlatformManifest summary on ImageIndex. The
+// standard OCI annotation keys they mirror live in annotations.go.
+//
 // The reducer and projector decode only the latest struct for each kind.
 // Version shims for an older schema major live in the parent factschema
 // package's decode seam (decodeLatestMajor in decode.go), never in this package

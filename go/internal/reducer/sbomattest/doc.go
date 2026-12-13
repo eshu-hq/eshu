@@ -49,4 +49,10 @@
 // eshu_dp_reducer_input_invalid_facts_total counter instead, and the reducer
 // executions that run this handler stay covered by
 // eshu_dp_reducer_executions_total and eshu_dp_reducer_run_duration_seconds.
+//
+// An optional SBOMComponentProjector hook (ComponentProjector) runs after the
+// attachment write and projects the generation's own sbom.component facts
+// into sbom_components_current, with document context taken only from
+// attached decisions (#12257). Its error fails the intent; its quarantine is
+// recorded once with the handler's own.
 package sbomattest

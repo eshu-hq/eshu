@@ -3,7 +3,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "annotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "artifact_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "base_image_digest": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "base_image_name": {
       "type": [
         "string",
         "null"
@@ -24,6 +45,12 @@
         "null"
       ]
     },
+    "created": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "descriptor_id": {
       "type": [
         "string",
@@ -32,6 +59,12 @@
     },
     "digest": {
       "type": "string"
+    },
+    "licenses": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "manifests": {
       "items": {
@@ -93,12 +126,165 @@
         "null"
       ]
     },
+    "platform_manifests": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "architecture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_image_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_image_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config_digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "repository_id": {
       "type": "string"
     },
     "size_bytes": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "source_repository": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_revision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "subject": {
+      "additionalProperties": true,
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "artifact_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "media_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "vendor": {
+      "type": [
+        "string",
         "null"
       ]
     }

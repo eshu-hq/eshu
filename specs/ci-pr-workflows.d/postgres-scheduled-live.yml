@@ -424,6 +424,9 @@ workflows:
   - go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
   - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
   - go/internal/storage/postgres/supply/chain/index/parity_live_test.go
+  - go/internal/storage/postgres/supply/readmodel/*.go
+  - go/internal/storage/postgres/supply/readmodel/plans_live_test.go
+  - go/internal/storage/postgres/supply/readmodel/store_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go

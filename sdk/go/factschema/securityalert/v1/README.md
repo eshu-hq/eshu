@@ -9,6 +9,8 @@ Schema-version-1 typed payload struct for the `security_alert` fact family
 | Fact kind | Struct | Wired consumer(s) |
 | --- | --- | --- |
 | `security_alert.repository_alert` | `RepositoryAlert` | reducer `security_alert_reconciliation` + `supply_chain_impact` |
+| `security_alert.code_scanning_alert` | `CodeScanningAlert` | none yet (eshu-sdk#110) |
+| `security_alert.secret_scanning_alert` | `SecretScanningAlert` | none yet (eshu-sdk#110) |
 
 `security_alert.repository_alert` is one repository-scoped security alert
 reported by an external provider (GitHub Dependabot today). It is **provider
@@ -17,9 +19,64 @@ graph truth. It does drive the reconciliation read surface and seed
 supply-chain-impact findings (see the accuracy boundary below), but the typed
 decode is output-preserving on both.
 
+## Code and secret scanning alerts
+
+`CodeScanningAlert` and `SecretScanningAlert` reuse `RepositoryAlert`'s
+identity conventions (`repository_id`, `provider`, `provider_alert_id`,
+`provider_alert_number`, `provider_state`, `repository_name`, `source_url`,
+RFC 3339 timestamps, `correlation_anchors`, `collector_instance_id`) and add
+`provider_repository_id`. Both are net-new strict kinds: decode rejects a blank
+required field as `input_invalid`.
+
+| Struct | Required | Notes |
+| --- | --- | --- |
+| `CodeScanningAlert` | `repository_id`, `rule_id` | No snippet, SARIF message text, or dismissal comment. |
+| `SecretScanningAlert` | `repository_id`, `secret_type` | Metadata only. `validity` and `resolution` are closed enums. |
+
+`SecretScanningAlert` is metadata only, enforced three ways:
+
+1. The struct declares no field that can carry the raw secret, a snippet, or
+   free text (`secret`, `secret_value`, `match`, `snippet`, `token`,
+   `resolution_comment`, ...), and no open map or nested object.
+2. `DecodeSecurityAlertSecretScanningAlert` is closed-world: any payload key
+   the struct does not declare dead-letters as `input_invalid`. Its errors name
+   the key, never the value.
+3. The collector module closes the root key set on the schema `1.x` line
+   (prereleases included): only the fields `SecretScanningAlert` declares are
+   admitted, values must be a scalar, null, or an array of strings, and any
+   undeclared root key fails closed before the context-free redaction
+   allowlist (`token_count`, `token_policy_join_keys`, ...) can exempt it. It
+   admits `secret_type` and `secret_type_display_name` only on this kind at
+   schema release versions `1.x.y`, as string or null, and rejects
+   raw-value-shaped keys (`snippet`, `match`, `value`, `raw`, `plaintext`,
+   `resolution_comment`) at any depth. A drift test in the collector module
+   keeps its allowlist equal to this schema's properties.
+
+### Reader-first rollout and the collector pin
+
+`security_alert.secret_scanning_alert` is **reader-first / admission-first**.
+A new field must land in both the `collector` closed root-key allowlist
+(`collector/security_alert_validation.go`) and this package's struct and
+decoder, and that version must be deployed to the host, before any collector
+emits the field. A collector that emits it earlier is rejected at host
+admission, and a field admitted without the decoder change dead-letters as
+`input_invalid`.
+
+Any producer or host adopting this kind must pin
+`github.com/eshu-hq/eshu-sdk/collector` at or after the eshu-hq/eshu-sdk#110
+merge commit, in lockstep with this `factschema` version. An older `collector`
+pin does not enforce the closed allowlist, so it would admit undeclared root
+keys (for example `excerpt` or `token_count`) and commit them to fact storage
+before this decoder rejects them.
+
+The JSON Schema stays open at the top level like every other schema here:
+collector conformance refuses `additionalProperties: false`. The schema
+declares no raw-secret property; `decode_secret_scanning_canary_test.go` locks
+the struct, schema, decode, and fixtures.
+
 ## Required field
 
-`repository_id` is the only required field. It is the repository/provider join
+For `RepositoryAlert`, `repository_id` is the only required field. It is the repository/provider join
 anchor both reducer consumers key on:
 
 - the reconciliation read surface
@@ -64,7 +121,7 @@ stays a faithful mirror of the wire payload.
 
 ## Regeneration
 
-After changing `RepositoryAlert`, from the module root:
+After changing any struct here, from the module root:
 
 ```bash
 cd sdk/go/factschema
@@ -72,8 +129,7 @@ go generate ./...
 go test ./... -count=1
 ```
 
-`go generate` rewrites `schema/security_alert.repository_alert.v1.schema.json`;
-copy it to `fixturepack/schema/` in lockstep (the fixture pack embeds a copy
-because `go:embed` cannot reach a sibling directory), and keep the
-`fixturepack/payloads/security_alert.repository_alert.{valid,invalid}.json`
-fixtures current.
+`go generate` rewrites `schema/security_alert.*.v1.schema.json`; copy each to
+`fixturepack/schema/` in lockstep (the fixture pack embeds a copy because
+`go:embed` cannot reach a sibling directory), and keep the
+`fixturepack/payloads/security_alert.*.{valid,invalid}.json` fixtures current.

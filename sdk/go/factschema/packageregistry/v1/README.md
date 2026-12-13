@@ -113,6 +113,15 @@ decode-site conversion, `input_invalid` regression test, and No-Regression
 benchmark land in the change that first reads each kind through the typed seam
 — there is no read path to convert or benchmark in this wave.
 
+## Additive metadata fields (eshu-sdk#110)
+
+`Package` adds optional `licenses` and `maintainers` (registry account names,
+never email addresses). `PackageVersion` adds optional `licenses` and
+`attestations_present`; it already carried `published_at`. Presence of
+attestations is not verification evidence; that belongs on
+`attestation.signature_verification`. The projector does not read the new
+fields yet.
+
 ## Contract shape
 
 - Required fields are non-pointer with no `omitempty`; the decode seam rejects a

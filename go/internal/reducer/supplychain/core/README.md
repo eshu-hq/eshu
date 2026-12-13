@@ -84,6 +84,17 @@ rank below dated ones. Probability, percentile, score date, optional model
 version, and evidence fact ID remain one observation. Invalid dates are
 quarantined with the input-invalid signal. KEV remains independent.
 
+## SBOM component decode
+
+`supplyChainSBOMComponentFromEnvelope` decodes `sbom.component` through
+`schemadecode.DecodeSBOMComponent` (#12257). A component missing its required
+`document_id`, or carrying a wrongly typed field such as a numeric `purl`, is
+quarantined per fact by the index build with the input-invalid signal; it
+never enters the index with a blank or stringified identity, and valid
+siblings in the batch still index. The asset dirty trigger and the criteria
+bound skip such a component, because the index build owns its operator
+signal.
+
 ## Severity derivation
 
 A source that publishes only a CVSS vector or only a severity label used to

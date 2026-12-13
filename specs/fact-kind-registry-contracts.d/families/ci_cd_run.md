@@ -19,11 +19,11 @@
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
 | `ci.artifact` | `collector-cicd-run` | `cicdrun/cicdrun_handle, containerimage/containerimage_handle_ci_cd_run` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.artifact.v1.schema.json` |
-| `ci.deployment_event` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.deployment_event.v1.schema.json` |
-| `ci.environment_observation` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.environment_observation.v1.schema.json` |
+| `ci.deployment_event` | `collector-cicd-run` | `cicdrun/cicdrun_handle, readmodel/readmodel_project_cicd` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.deployment_event.v1.schema.json` |
+| `ci.environment_observation` | `collector-cicd-run` | `cicdrun/cicdrun_handle, readmodel/readmodel_project_cicd` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.environment_observation.v1.schema.json` |
 | `ci.job` | `collector-cicd-run` | `none (unconsumed)` | `GET /api/v0/ci-cd/run-correlations` | `none (disclosed: no schema registration)` |
 | `ci.pipeline_definition` | `collector-cicd-run` | `none (unconsumed)` | `GET /api/v0/ci-cd/run-correlations` | `none (disclosed: no schema registration)` |
-| `ci.run` | `collector-cicd-run` | `cicdrun/cicdrun_handle, containerimage/containerimage_handle_ci_cd_run` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.run.v1.schema.json` |
+| `ci.run` | `collector-cicd-run` | `cicdrun/cicdrun_handle, containerimage/containerimage_handle_ci_cd_run, readmodel/readmodel_project_cicd` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.run.v1.schema.json` |
 | `ci.step` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.step.v1.schema.json` |
 | `ci.trigger_edge` | `collector-cicd-run` | `cicdrun/cicdrun_handle` | `GET /api/v0/ci-cd/run-correlations` | `sdk/go/factschema/schema/ci.trigger_edge.v1.schema.json` |
 | `ci.warning` | `collector-cicd-run` | `none (unconsumed)` | `GET /api/v0/ci-cd/run-correlations` | `none (disclosed: no schema registration)` |

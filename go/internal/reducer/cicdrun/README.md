@@ -16,7 +16,7 @@ unsafe (shell text with no artifact anchor).
 
 **Owns:** `CICDRunCorrelationHandler` (the reducer intent handler), its
 writer port and Postgres implementation, the decision/outcome types, the
-typed decode of the seven `ci.*` fact kinds, the artifact-only
+typed decode of the seven `ci.*` fact kinds, the run-less delta
 cross-generation patch rebuild (`ci_cd_run_correlation_patch*.go`), the
 workflow-image and deployment-event evidence bridges, and the exact
 workflow-image `BUILT_FROM` provenance-edge projection.
@@ -139,6 +139,18 @@ identical.
 
 ## Gotchas / invariants
 
+- **The read-model hook sees only the generation's own facts.** The optional
+  `ReadModelProjector` (`CICDReadModelProjector`, #12257) runs after the
+  correlation write with the envelopes captured before the cross-scope patch
+  load, and projects `ci.run`, `ci.deployment_event`, and
+  `ci.environment_observation` into `cicd_runs_current` and
+  `cicd_deployments_current`. A deployment-only generation reaches it. A
+  run-less delta generation (artifact, deployment event, or environment
+  observation without `ci.run`) also hands it the rebuilt `PatchSnapshot`;
+  when the delta observes environments the projector re-projects the
+  retained runs with the recomputed environment under each run fact's own
+  fence. Its error fails the intent; its quarantine is deduplicated with the
+  handler's.
 - **The cross-scope readiness signal is sampled BEFORE the cross-scope load,
   never after.** `Handle` calls `crossscope.CheckProducerReadinessBeforeLoad`
   with `readinessSampledAt` taken before `loadActiveCICDRunCorrelationFacts`

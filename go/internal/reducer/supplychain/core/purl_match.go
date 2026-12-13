@@ -121,10 +121,8 @@ func cpeVersionSatisfiesBounds(version string, product supplychainmodel.Affected
 	return true
 }
 
-// sbomComponentEffectiveVersion resolves the version for CPE 2.3 range
-// comparison (#11098): prefers the pinned CPE version over component.Version.
-// When CPE version is wildcarded and PayloadVersion and PURLVersion disagree,
-// fails closed.
+// sbomComponentVersionsConflict reports whether PayloadVersion and PURLVersion
+// are both set and do not compare equal.
 func sbomComponentVersionsConflict(component supplychainmodel.SBOMComponent) bool {
 	pv := strings.TrimSpace(component.PayloadVersion)
 	uv := strings.TrimSpace(component.PURLVersion)
@@ -135,6 +133,10 @@ func sbomComponentVersionsConflict(component supplychainmodel.SBOMComponent) boo
 	return !ok || c != 0
 }
 
+// sbomComponentEffectiveVersion returns (ver, true) iff a non-empty effective version exists; ok is always false when ver == "".
+// It resolves the version for CPE 2.3 range comparison (#11098): the pinned CPE
+// version wins over component.Version. When the CPE version is wildcarded and
+// PayloadVersion and PURLVersion disagree, it fails closed.
 func sbomComponentEffectiveVersion(component supplychainmodel.SBOMComponent) (string, bool) {
 	if cpeVer := versionFromCPE23Criteria(component.CPE); cpeVer != "" {
 		return cpeVer, true

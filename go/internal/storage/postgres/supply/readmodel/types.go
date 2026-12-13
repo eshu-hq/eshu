@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package readmodel
+
+import "time"
+
+// Fence orders writes for one row key: a write replaces a stored row only
+// with a strictly higher Token, or the same Token and an ObservedAt no older
+// than the stored one.
+type Fence struct {
+	Token      int64
+	ObservedAt time.Time
+}
+
+// newerOrEqual applies the fencing rule to two candidate writes.
+func (f Fence) newerOrEqual(other Fence) bool {
+	if f.Token != other.Token {
+		return f.Token > other.Token
+	}
+	return !f.ObservedAt.Before(other.ObservedAt)
+}
+
+// SBOMComponent is one sbom_components_current row.
+type SBOMComponent struct {
+	Fence
+	DocumentID      string
+	ComponentKey    string
+	FactID          string
+	ComponentID     string
+	PURL            string
+	PackageName     string
+	Ecosystem       string
+	Version         string
+	Licenses        []string
+	PackageID       string
+	CPE             string
+	ComponentType   string
+	DependencyScope string
+	SupplierName    string
+	SubjectDigest   string
+	RepositoryIDs   []string
+	WorkloadIDs     []string
+}
+
+// SBOMComponentDeletion is positive evidence (a tombstoned sbom.component
+// fact) that one component left its document.
+type SBOMComponentDeletion struct {
+	Fence
+	DocumentID   string
+	ComponentKey string
+}
+
+// SBOMDocumentReplace marks a document whose component set the write fully
+// replaces: stored components of that document absent from the write and
+// strictly older than Fence are pruned. A projector lists a document only
+// when every one of its component facts decoded.
+type SBOMDocumentReplace struct {
+	Fence
+	DocumentID string
+}
+
+// SBOMComponentWrite is one scope generation's projection into
+// sbom_components_current.
+type SBOMComponentWrite struct {
+	ScopeID      string
+	GenerationID string
+	Components   []SBOMComponent
+	Deletions    []SBOMComponentDeletion
+	Documents    []SBOMDocumentReplace
+}
+
+// Alert kinds stored in security_scanning_alerts_current.alert_kind.
+const (
+	AlertKindCodeScanning   = "code_scanning"
+	AlertKindSecretScanning = "secret_scanning"
+)
+
+// ScanningAlert is one security_scanning_alerts_current row. It is metadata
+// only: no field may carry a raw secret value, a matched snippet, a SARIF
+// message, or a free-text comment.
+type ScanningAlert struct {
+	Fence
+	AlertKind              string
+	Provider               string
+	RepositoryID           string
+	AlertKey               string
+	FactID                 string
+	ProviderRepositoryID   string
+	RepositoryName         string
+	ProviderAlertID        string
+	ProviderAlertNumber    *int64
+	State                  string
+	Severity               string
+	RuleID                 string
+	RuleName               string
+	RuleSeverity           string
+	CWEs                   []string
+	ToolName               string
+	ToolVersion            string
+	Category               string
+	DismissedReason        string
+	SecretType             string
+	SecretTypeDisplayName  string
+	Validity               string
+	Resolution             string
+	PushProtectionBypassed *bool
+	PubliclyLeaked         *bool
+	MultiRepo              *bool
+	LocationType           string
+	FilePath               string
+	StartLine              *int64
+	EndLine                *int64
+	CommitSHA              string
+	Ref                    string
+	SourceURL              string
+	ProviderCreatedAt      *time.Time
+	ProviderUpdatedAt      *time.Time
+	ClosedAt               *time.Time
+}
+
+// ScanningAlertKey identifies one security_scanning_alerts_current row inside
+// a scope.
+type ScanningAlertKey struct {
+	AlertKind    string
+	Provider     string
+	RepositoryID string
+	AlertKey     string
+}
+
+// ScanningAlertDeletion is positive evidence (a tombstoned alert fact) that
+// one alert no longer exists.
+type ScanningAlertDeletion struct {
+	Fence
+	ScanningAlertKey
+}
+
+// ScanningAlertWrite is one scope generation's projection into
+// security_scanning_alerts_current.
+type ScanningAlertWrite struct {
+	ScopeID      string
+	GenerationID string
+	Alerts       []ScanningAlert
+	Deletions    []ScanningAlertDeletion
+}
+
+// CICDRun is one cicd_runs_current row.
+type CICDRun struct {
+	Fence
+	Provider             string
+	RunID                string
+	RunAttempt           string
+	FactID               string
+	RunNumber            string
+	RepositoryID         string
+	ProviderRepositoryID string
+	WorkflowName         string
+	WorkflowID           string
+	WorkflowPath         string
+	Event                string
+	Status               string
+	Result               string
+	Branch               string
+	CommitSHA            string
+	Environment          string
+	Actor                string
+	TriggeringActor      string
+	URL                  string
+	StartedAt            *time.Time
+	ProviderUpdatedAt    *time.Time
+}
+
+// CICDRunDeletion is positive evidence (a tombstoned ci.run fact) that one run
+// attempt no longer exists.
+type CICDRunDeletion struct {
+	Fence
+	Provider   string
+	RunID      string
+	RunAttempt string
+}
+
+// CICDDeployment is one cicd_deployments_current row.
+type CICDDeployment struct {
+	Fence
+	Provider              string
+	DeploymentID          string
+	FactID                string
+	RepositoryID          string
+	Environment           string
+	OriginalEnvironment   string
+	CommitSHA             string
+	Branch                string
+	Task                  string
+	Status                string
+	StatusID              string
+	ProductionEnvironment *bool
+	TransientEnvironment  *bool
+	EnvironmentURL        string
+	LogURL                string
+	ProviderCreatedAt     *time.Time
+	ProviderUpdatedAt     *time.Time
+}
+
+// CICDDeploymentDeletion is positive evidence (a tombstoned
+// ci.deployment_event fact) that one deployment no longer exists.
+type CICDDeploymentDeletion struct {
+	Fence
+	Provider     string
+	DeploymentID string
+}
+
+// CICDWrite is one scope generation's projection into cicd_runs_current and
+// cicd_deployments_current. Both tables commit in one transaction.
+type CICDWrite struct {
+	ScopeID             string
+	GenerationID        string
+	Runs                []CICDRun
+	RunDeletions        []CICDRunDeletion
+	Deployments         []CICDDeployment
+	DeploymentDeletions []CICDDeploymentDeletion
+}
+
+// TableResult reports what one write changed in one table.
+type TableResult struct {
+	// Upserted counts rows inserted or updated.
+	Upserted int64
+	// StaleSkipped counts rows whose stored row was newer under the fencing
+	// rule, so the upsert left it unchanged.
+	StaleSkipped int64
+	// Deleted counts rows removed by tombstone deletions.
+	Deleted int64
+	// Pruned counts rows removed because a replaced document no longer lists
+	// them (sbom_components_current only).
+	Pruned int64
+}
+
+// WriteResult reports what one write changed.
+type WriteResult struct {
+	// Tables maps table name to its outcome counts.
+	Tables map[string]TableResult
+	// Superseded reports that another generation was active for the scope
+	// when the scope lock was taken, so the write changed nothing.
+	Superseded bool
+}
+
+// Table names reported in WriteResult.Tables.
+const (
+	TableSBOMComponents         = "sbom_components_current"
+	TableSecurityScanningAlerts = "security_scanning_alerts_current"
+	TableCICDRuns               = "cicd_runs_current"
+	TableCICDDeployments        = "cicd_deployments_current"
+)

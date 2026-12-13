@@ -2389,7 +2389,9 @@
       "notes": "The in-tree producer (go/cmd/collector-security-alerts, go/internal/collector/securityalerts) was removed after the satellite cutover (eshu-hq/eshu#10620); collection runs from eshu-hq/eshu-collector-security-alerts through the extension host while the coordinator still plans security-alert claims and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
-          "security_alert.repository_alert"
+          "security_alert.code_scanning_alert",
+          "security_alert.repository_alert",
+          "security_alert.secret_scanning_alert"
         ],
         "projection_surfaces": [
           "security_alert_reconciliation",

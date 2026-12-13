@@ -449,6 +449,8 @@ var payloadContracts = []struct {
 	{FactKindWorkItemFieldMetadata, "work_item.field_metadata.v1.schema.json", reflect.TypeOf(workitemv1.WorkItemFieldMetadata{})},
 	{FactKindWorkItemMetadataWarning, "work_item.metadata_warning.v1.schema.json", reflect.TypeOf(workitemv1.WorkItemMetadataWarning{})},
 	{FactKindSecurityAlertRepositoryAlert, "security_alert.repository_alert.v1.schema.json", reflect.TypeOf(securityalertv1.RepositoryAlert{})},
+	{FactKindSecurityAlertCodeScanningAlert, "security_alert.code_scanning_alert.v1.schema.json", reflect.TypeOf(securityalertv1.CodeScanningAlert{})},
+	{FactKindSecurityAlertSecretScanningAlert, "security_alert.secret_scanning_alert.v1.schema.json", reflect.TypeOf(securityalertv1.SecretScanningAlert{})},
 	{FactKindCloudSecurityFinding, "cloud_security_finding.v1.schema.json", reflect.TypeOf(securityfindingv1.CloudSecurityFinding{})},
 	{FactKindCloudResourceVulnerabilityPosture, "cloud_resource_vulnerability_posture.v1.schema.json", reflect.TypeOf(securityfindingv1.CloudResourceVulnerabilityPosture{})},
 	{FactKindCloudTrustedAdvisorCheck, "cloud_trusted_advisor_check.v1.schema.json", reflect.TypeOf(securityfindingv1.CloudTrustedAdvisorCheck{})},

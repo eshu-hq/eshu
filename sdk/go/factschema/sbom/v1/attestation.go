@@ -130,6 +130,47 @@ type SignatureVerification struct {
 	// when the collector reports it separately from the statement's own
 	// subject fields. Optional.
 	VerificationSubject *string `json:"verification_subject,omitempty"`
+
+	// The fields below were added by eshu-sdk#110 for DSSE envelope and
+	// Cosign/Sigstore keyless verification evidence. All are optional, so a
+	// payload from an older collector still decodes. They record what the
+	// verifier checked; they never carry the signature, certificate, or
+	// envelope bytes.
+
+	// DSSEEnvelopeVerified reports whether the DSSE envelope signature over
+	// the statement payload verified. Optional: nil means the collector did
+	// not attempt envelope verification.
+	DSSEEnvelopeVerified *bool `json:"dsse_envelope_verified,omitempty"`
+
+	// VerifierIdentity is the signer identity the verifier accepted (for
+	// Sigstore keyless signing, the certificate identity such as a workflow
+	// URI). Optional.
+	VerifierIdentity *string `json:"verifier_identity,omitempty"`
+
+	// Issuer is the OIDC issuer bound into the signing certificate (for
+	// example "https://token.actions.githubusercontent.com"). Optional.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// SubjectAlternativeName is the signing certificate's subject
+	// alternative name. Optional.
+	SubjectAlternativeName *string `json:"subject_alternative_name,omitempty"`
+
+	// RekorLogIndex is the transparency log index of the signature's Rekor
+	// entry. Optional pointer so nil (no entry) stays distinct from index 0.
+	RekorLogIndex *int64 `json:"rekor_log_index,omitempty"`
+
+	// RekorLogID is the Rekor log identifier (the log's public key hash).
+	// Optional.
+	RekorLogID *string `json:"rekor_log_id,omitempty"`
+
+	// RekorIntegratedTime is the time Rekor integrated the entry (RFC 3339).
+	// Optional.
+	RekorIntegratedTime *string `json:"rekor_integrated_time,omitempty"`
+
+	// TransparencyLogVerified reports whether the Rekor inclusion proof or
+	// signed entry timestamp verified. Optional: nil means the collector did
+	// not check the transparency log.
+	TransparencyLogVerified *bool `json:"transparency_log_verified,omitempty"`
 }
 
 // SLSAProvenance is the schema-version-1 typed payload for the

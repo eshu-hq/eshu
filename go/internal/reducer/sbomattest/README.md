@@ -20,6 +20,7 @@ else in the reducer depends on its internals.
 | SLSA index | `sbom_attestation_attachment_slsa_index.go` | the same for SLSA provenance statements |
 | evidence bounds | `sbom_attestation_attachment_evidence_bounds.go` | caps and orders the evidence a decision carries |
 | `PostgresSBOMAttestationAttachmentWriter` | `sbom_attestation_attachment_writer.go` | persists admitted decisions |
+| `SBOMComponentProjector` hook | `read_model_projection.go` | optional `ComponentProjector`: after the attachment write, projects this generation's `sbom.component` facts into `sbom_components_current` with the attached documents' subject digest, repositories, and workloads (#12257). Its error fails the intent; its quarantine is recorded once with the handler's own. |
 
 `SBOMAttachmentStatus` is a status rather than a boolean on purpose. "Attached",
 "unverified" and "rejected" are three answers a caller acts on differently, and

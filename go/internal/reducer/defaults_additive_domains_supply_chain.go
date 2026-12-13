@@ -49,11 +49,15 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 	}
 	if handlers.FactLoader != nil && handlers.SBOMAttestationAttachmentWriter != nil {
 		attachments := sbomAttestationAttachmentDomainDefinition()
-		attachments.Handler = sbomattest.SBOMAttestationAttachmentHandler{
+		handler := sbomattest.SBOMAttestationAttachmentHandler{
 			FactLoader:  handlers.FactLoader,
 			Writer:      handlers.SBOMAttestationAttachmentWriter,
 			Instruments: handlers.Instruments,
 		}
+		if handlers.SupplyChainReadModelProjector != nil {
+			handler.ComponentProjector = handlers.SupplyChainReadModelProjector
+		}
+		attachments.Handler = handler
 		definitions = append(definitions, attachments)
 	}
 	// #7142: registration requires the fencing-token issuer as well as the
@@ -106,7 +110,7 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 	}
 	if handlers.FactLoader != nil && handlers.SecurityAlertReconciliationWriter != nil {
 		securityAlerts := securityalert.SecurityAlertReconciliationDomainDefinition()
-		securityAlerts.Handler = securityalert.SecurityAlertReconciliationHandler{
+		handler := securityalert.SecurityAlertReconciliationHandler{
 			FactLoader:                  handlers.FactLoader,
 			Writer:                      handlers.SecurityAlertReconciliationWriter,
 			Instruments:                 handlers.Instruments,
@@ -117,6 +121,10 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 			// either side of this line is dropped.
 			ImpactProducerReadiness: handlers.SecurityAlertImpactProducerReadiness,
 		}
+		if handlers.SupplyChainReadModelProjector != nil {
+			handler.ScanningAlertProjector = handlers.SupplyChainReadModelProjector
+		}
+		securityAlerts.Handler = handler
 		definitions = append(definitions, securityAlerts)
 	}
 	return definitions

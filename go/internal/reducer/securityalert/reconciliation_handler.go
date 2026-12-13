@@ -83,6 +83,10 @@ type SecurityAlertReconciliationHandler struct {
 	// Logger receives the impact-wait defer and give-up lines; nil uses
 	// slog.Default.
 	Logger *slog.Logger
+	// ScanningAlertProjector, when set, also projects the generation's Code
+	// Scanning and Secret Scanning alerts into
+	// security_scanning_alerts_current (#12257). Nil skips it.
+	ScanningAlertProjector ScanningAlertProjector
 }
 
 // Handle executes one provider alert reconciliation reducer intent.
@@ -136,12 +140,19 @@ func (h SecurityAlertReconciliationHandler) Handle(ctx context.Context, intent r
 
 	partition := parseSecurityAlertPartitionSpec(intent.Payload)
 	envelopes = filterEnvelopesForPartition(envelopes, partition)
+	// Projected before evaluation, so an impact-wait deferral below never
+	// skips it; a retried pass re-projects idempotently.
+	scanningQuarantined, err := h.projectScanningAlerts(ctx, intent, partition)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 
 	decisions, quarantined, batchCount, alertsLoaded, extraLoadDur, matchDur, err := h.evaluateEnvelopes(ctx, envelopes, partition.active)
 	loadDur += extraLoadDur
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	quarantined = factdecode.DedupeQuarantined(quarantined, scanningQuarantined)
 	// Per-fact isolation: a malformed security_alert.repository_alert fact (one
 	// missing its required repository_id identity anchor) is quarantined as a
 	// visible input_invalid dead-letter — counter + structured error log — while

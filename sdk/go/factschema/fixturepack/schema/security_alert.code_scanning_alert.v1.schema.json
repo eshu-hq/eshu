@@ -1,0 +1,193 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/securityalert/v1/code_scanning_alert.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "category": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commit_sha": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cwes": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "dismissed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dismissed_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "end_column": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "end_line": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "file_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fixed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider_alert_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider_alert_number": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "provider_repository_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository_id": {
+      "type": "string"
+    },
+    "repository_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_id": {
+      "type": "string"
+    },
+    "rule_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "start_column": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "start_line": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tool_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "repository_id",
+    "rule_id"
+  ],
+  "title": "Eshu security_alert.code_scanning_alert Payload (schema version 1)",
+  "type": "object"
+}

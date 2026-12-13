@@ -11,6 +11,8 @@ func TestSecurityAlertFactKindsAndSchemaVersions(t *testing.T) {
 	kinds := SecurityAlertFactKinds()
 	wantKinds := []string{
 		SecurityAlertRepositoryAlertFactKind,
+		SecurityAlertCodeScanningAlertFactKind,
+		SecurityAlertSecretScanningAlertFactKind,
 	}
 	if len(kinds) != len(wantKinds) {
 		t.Fatalf("len(SecurityAlertFactKinds()) = %d, want %d", len(kinds), len(wantKinds))
@@ -34,5 +36,24 @@ func TestSecurityAlertFactKindsReturnsCopy(t *testing.T) {
 
 	if got := SecurityAlertFactKinds()[0]; got != SecurityAlertRepositoryAlertFactKind {
 		t.Fatalf("SecurityAlertFactKinds()[0] = %q, want %q", got, SecurityAlertRepositoryAlertFactKind)
+	}
+}
+
+// TestSecurityAlertScanningKindsAreAdmitted proves the code and secret
+// scanning kinds (eshu-hq/eshu#12257) pass schema-version admission at 1.x and
+// reject an unsupported major.
+func TestSecurityAlertScanningKindsAreAdmitted(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []string{
+		SecurityAlertCodeScanningAlertFactKind,
+		SecurityAlertSecretScanningAlertFactKind,
+	} {
+		if err := ValidateSchemaVersion(kind, "1.0.0"); err != nil {
+			t.Fatalf("ValidateSchemaVersion(%q, 1.0.0) error = %v", kind, err)
+		}
+		if err := ValidateSchemaVersion(kind, "2.0.0"); err == nil {
+			t.Fatalf("ValidateSchemaVersion(%q, 2.0.0) error = nil, want unsupported", kind)
+		}
 	}
 }

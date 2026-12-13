@@ -206,6 +206,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
          "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN", (1, 2)),
         ("cloud_posture", "storage/postgres/cloudposture",
          "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN", (1, 2)),
+        ("supply_readmodel", "storage/postgres/supply/readmodel",
+         "ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DSN", (2, 5)),
         ("ssmhost", "storage/postgres/facts/ssmhost",
          "ESHU_SSM_HOST_STORE_PROOF_DSN", (1, 1)),
     )

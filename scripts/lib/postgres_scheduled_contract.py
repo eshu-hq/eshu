@@ -36,6 +36,7 @@ PACKAGES = {
     "observability_assets": "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets",
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
+    "supply_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
     "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
@@ -112,6 +113,7 @@ DSNS = {
     "observability_assets": "ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DSN",
     "pagerduty_entities": "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
     "cloud_posture": "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN",
+    "supply_readmodel": "ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DSN",
 }
 
 DATABASES = {
@@ -147,6 +149,7 @@ DATABASES = {
     "observability_assets": "eshu_observability_assets_scheduled",
     "pagerduty_entities": "eshu_pagerduty_entities_scheduled",
     "cloud_posture": "eshu_cloud_posture_scheduled",
+    "supply_readmodel": "eshu_supply_readmodel_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -214,6 +217,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
+    "supply_readmodel": (2, 5),
     "reducer_lock_session": (1, 1),
     "coordinator": (1, 2),
 }
@@ -416,6 +420,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/status_aws_cloud.go",
     "go/internal/storage/postgres/status_aws_freshness.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
+    "go/internal/storage/postgres/supply/readmodel/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/tfstate/backend_canonical.go",

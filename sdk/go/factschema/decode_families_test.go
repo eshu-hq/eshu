@@ -611,6 +611,12 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindSecurityAlertRepositoryAlert:
 		_, err := DecodeSecurityAlertRepositoryAlert(env)
 		return err
+	case FactKindSecurityAlertCodeScanningAlert:
+		_, err := DecodeSecurityAlertCodeScanningAlert(env)
+		return err
+	case FactKindSecurityAlertSecretScanningAlert:
+		_, err := DecodeSecurityAlertSecretScanningAlert(env)
+		return err
 	case FactKindCloudSecurityFinding:
 		_, err := DecodeCloudSecurityFinding(env)
 		return err
@@ -966,6 +972,8 @@ var allDecodedKinds = []string{
 	FactKindWorkItemFieldMetadata,
 	FactKindWorkItemMetadataWarning,
 	FactKindSecurityAlertRepositoryAlert,
+	FactKindSecurityAlertCodeScanningAlert,
+	FactKindSecurityAlertSecretScanningAlert,
 	FactKindCloudSecurityFinding,
 	FactKindCloudResourceVulnerabilityPosture,
 	FactKindCloudTrustedAdvisorCheck,
@@ -1138,7 +1146,9 @@ func isStrictNonEmptyRequiredKind(factKind string) bool {
 		FactKindIncidentRoutingObservedPagerDutySchedule,
 		FactKindIncidentRoutingObservedPagerDutyServiceDependency,
 		FactKindIncidentAlert,
-		FactKindAWSServiceAttempt:
+		FactKindAWSServiceAttempt,
+		FactKindSecurityAlertCodeScanningAlert,
+		FactKindSecurityAlertSecretScanningAlert:
 		return true
 	default:
 		return false
@@ -1464,6 +1474,10 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeWorkItemMetadataWarning(env)
 			case FactKindSecurityAlertRepositoryAlert:
 				_, err = DecodeSecurityAlertRepositoryAlert(env)
+			case FactKindSecurityAlertCodeScanningAlert:
+				_, err = DecodeSecurityAlertCodeScanningAlert(env)
+			case FactKindSecurityAlertSecretScanningAlert:
+				_, err = DecodeSecurityAlertSecretScanningAlert(env)
 			case FactKindCloudSecurityFinding:
 				_, err = DecodeCloudSecurityFinding(env)
 			case FactKindCloudResourceVulnerabilityPosture:

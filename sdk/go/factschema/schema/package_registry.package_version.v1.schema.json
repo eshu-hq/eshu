@@ -12,6 +12,12 @@
         "null"
       ]
     },
+    "attestations_present": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "bom_ref": {
       "type": [
         "string",
@@ -69,6 +75,15 @@
     "is_yanked": {
       "type": [
         "boolean",
+        "null"
+      ]
+    },
+    "licenses": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },

@@ -78,6 +78,27 @@ behavior.
 synthesizes it from `(RepositoryID, Digest)` when absent, so its absence must
 stay a valid decode, not a dead-letter.
 
+## Multi-arch and provenance fields (eshu-sdk#110)
+
+These optional fields let multi-arch builds carry platform and source/revision
+provenance. All are additive: an older payload without them still decodes.
+
+| Struct | Added fields |
+| --- | --- |
+| `ImageManifest` | `annotations`, `subject`, `os`, `architecture`, `variant`, `created`, `licenses`, `vendor`, `base_image_name`, `base_image_digest`, `source_repository`, `source_revision` |
+| `ImageIndex` | `annotations`, `subject`, `created`, `licenses`, `vendor`, `base_image_name`, `base_image_digest`, `source_repository`, `source_revision`, `platform_manifests` |
+| `ImageDescriptor` | `annotations`, `subject`, `os`, `architecture`, `variant` |
+
+`platform_manifests` is a list of `PlatformManifest` summaries (`digest`,
+`media_type`, `os`, `architecture`, `variant`, `os_version`, `config_digest`,
+`created`, `base_image_name`, `base_image_digest`, `source_repository`,
+`source_revision`), one per child manifest; `manifests` stays the authoritative
+child descriptor list. The structured provenance fields mirror the standard OCI
+annotation keys in `annotations.go`; `ProvenanceAnnotationKeys` is the
+suggested allowlist for the `annotations` maps, which must hold only
+redaction-safe metadata. Nothing in the reducer or projector reads these fields
+yet.
+
 ## The warning consumer
 
 `oci_registry.warning` (`Warning`) is decoded by the container-image-identity

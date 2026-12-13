@@ -36,4 +36,22 @@ type ImageDescriptor struct {
 	// CollectorInstanceID is the emitting collector instance's boundary id.
 	// Optional control-plane metadata.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// The fields below were added by eshu-sdk#110. All are optional.
+
+	// Annotations are the descriptor's annotations, limited by the collector
+	// to redaction-safe metadata (see ProvenanceAnnotationKeys). Optional.
+	Annotations map[string]string `json:"annotations,omitempty"`
+
+	// Subject is the descriptor's OCI subject, when set. Optional.
+	Subject *Descriptor `json:"subject,omitempty"`
+
+	// OS is the descriptor's platform operating system. Optional.
+	OS *string `json:"os,omitempty"`
+
+	// Architecture is the descriptor's platform CPU architecture. Optional.
+	Architecture *string `json:"architecture,omitempty"`
+
+	// Variant is the descriptor's platform CPU variant. Optional.
+	Variant *string `json:"variant,omitempty"`
 }

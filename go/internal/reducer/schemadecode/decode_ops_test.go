@@ -158,6 +158,18 @@ func opsDecodeCases() []decodeCase {
 			requiredField: "repository_id",
 			spotFields:    map[string]any{"repository_id": "github.com/example/repo"},
 		},
+		{
+			name: "SecurityAlertCodeScanningAlert", kind: "security_alert.code_scanning_alert", target: &securityalertv1.CodeScanningAlert{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeSecurityAlertCodeScanningAlert(env) },
+			requiredField: "rule_id",
+			spotFields:    map[string]any{"repository_id": "repository:r_1", "rule_id": "js/sql-injection"},
+		},
+		{
+			name: "SecurityAlertSecretScanningAlert", kind: "security_alert.secret_scanning_alert", target: &securityalertv1.SecretScanningAlert{},
+			decode:        func(env facts.Envelope) (any, error) { return DecodeSecurityAlertSecretScanningAlert(env) },
+			requiredField: "secret_type",
+			spotFields:    map[string]any{"repository_id": "repository:r_1", "secret_type": "example_token"},
+		},
 	}
 }
 

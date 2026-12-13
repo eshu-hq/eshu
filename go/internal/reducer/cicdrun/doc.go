@@ -9,7 +9,8 @@
 // [CICDRunCorrelationDecision] per provider run.
 //
 // [CICDRunCorrelationHandler.Handle]: loads the scope generation's ci.* facts
-// (expanding an artifact-only generation into a bounded historical rebuild
+// (expanding a run-less artifact, deployment-event, or environment-observation
+// delta generation into a bounded historical rebuild
 // when needed, see ci_cd_run_correlation_patch.go), decodes them through the
 // sdk/go/factschema typed seam, joins them against reducer-owned
 // container-image identity evidence loaded across scopes, and writes exact,
@@ -36,4 +37,10 @@
 // generated sdk/go/factschema/cicdrun/v1 package. It must never import the
 // parent reducer package or a sibling domain-family subpackage, so the
 // dependency direction stays one-way.
+//
+// An optional CICDReadModelProjector hook (ReadModelProjector) runs after the
+// correlation write with the generation's own facts, captured before the
+// cross-scope patch load, and projects runs and deployments into
+// cicd_runs_current and cicd_deployments_current (#12257). Its error fails
+// the intent; its quarantine is deduplicated with the handler's.
 package cicdrun

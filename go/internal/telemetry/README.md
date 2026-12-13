@@ -320,6 +320,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `DNSRecordMaterializationRecords` | `eshu_dp_dns_record_materialization_records_total` (labels: `provider`, `outcome` = `materialized` \| `fingerprinted` \| `skipped_invalid`; #12224) |
 | `DNSRecordMaterializationEdges` | `eshu_dp_dns_record_materialization_edges_total` (labels: `provider`, `outcome` = `in_zone` \| `routes_to` \| `zone_unresolved` \| `target_unresolved` \| `target_ambiguous`; #12224) |
 | `KubernetesLiveObjectRows` | `eshu_dp_kubernetes_live_objects_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12230) |
+| `SupplyChainReadModelRows` | `eshu_dp_supply_chain_read_model_rows_total` (labels: `table` = `sbom_components_current` \| `security_scanning_alerts_current` \| `cicd_runs_current` \| `cicd_deployments_current`, `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined` \| `superseded`; #12257) |
 | `ObservabilityAssetRows` | `eshu_dp_observability_assets_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `PagerDutyEntityRows` | `eshu_dp_pagerduty_entities_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `IncidentsCurrentRows` | `eshu_dp_incidents_current_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |

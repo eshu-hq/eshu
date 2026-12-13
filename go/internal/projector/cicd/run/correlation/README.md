@@ -9,13 +9,18 @@ that evidence into the `ci_cd_run_correlation` decision (#5710:
 `cmd/reducer/main.go` since the domain was added, but no builder ever emitted
 `Domain=ci_cd_run_correlation`, so the handler was unreachable in production
 and `list_ci_cd_run_correlations` always returned zero outside unit tests).
-The trigger fires on a `ci.run` fact, else a `ci.artifact` fact — a run
+The trigger fires on a `ci.run` fact, else a `ci.artifact` fact, else a
+`ci.deployment_event` fact, else a `ci.environment_observation` fact. A run
 anchors a normal authoritative snapshot, and an artifact without a
 co-located run starts the reducer's bounded historical-run patch (#5770): it
 rebuilds the newest older run-window snapshot from source evidence, unions
 exact current artifact routing keys, applies current-generation live and
 tombstone control rows, and publishes the complete target generation without
-depending on a prior derived result.
+depending on a prior derived result. A deployment-only or environment-only
+generation starts the same patch rebuild (#12257): the prior runs stay
+correlated under the delta generation, and the handler's read model projector
+writes `cicd_deployments_current` and the `cicd_runs_current` environment
+from it.
 
 ## Ownership boundary
 
@@ -25,7 +30,7 @@ constructs and owns the immutable fact lookup, preserves family order, and
 owns projection lifecycle, queue writes, retries, and telemetry. The
 reducer's `DomainCICDRunCorrelation` handler
 (`CICDRunCorrelationHandler`, `go/internal/reducer/cicdrun/ci_cd_run_correlation.go`)
-owns the full-snapshot correlation, the bounded artifact-only patch, the
+owns the full-snapshot correlation, the bounded run-less delta patch, the
 cross-scope read of `reducer_container_image_identity` rows
 (`go/internal/reducer/crossscope/dependencies.go`'s `dependencyCatalog`), and
 the durable decision write (exact/derived/ambiguous/unresolved/rejected);
@@ -35,7 +40,8 @@ none of that happens here.
 
 - `BuildReducerIntent` builds the `ci_cd_run_correlation`
   intent, anchored to the earliest `ci.run` fact in original input order,
-  else the earliest `ci.artifact` fact.
+  else the earliest `ci.artifact`, `ci.deployment_event`, or
+  `ci.environment_observation` fact, in that order.
 
 See `doc.go` for the full godoc contract.
 
@@ -56,21 +62,24 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 
 ## Gotchas / invariants
 
-- A `ci.run` fact always outranks a `ci.artifact` fact, regardless of which
-  appears earlier in the generation. The two kinds are looked up
-  independently through `FirstOfKind`; there is no cross-kind
-  original-order merge, unlike the families that anchor with
-  `FirstAcrossKinds`.
-- The trigger is deliberately narrower than the full set of fact kinds
+- Anchor order is `ci.run`, `ci.artifact`, `ci.deployment_event`,
+  `ci.environment_observation`, regardless of which appears earlier in the
+  generation. Each kind is looked up independently through `FirstOfKind`;
+  there is no cross-kind original-order merge, unlike the families that
+  anchor with `FirstAcrossKinds`.
+- The trigger is narrower than the full set of fact kinds
   `CICDRunCorrelationHandler.Handle` loads for one intent
   (`cicdRunCorrelationFactKinds` in
   `go/internal/reducer/cicdrun/ci_cd_run_correlation.go`: `ci.run`,
   `ci.artifact`, `ci.workflow_image_evidence`, `ci.environment_observation`,
-  `ci.trigger_edge`, `ci.step`) — only `ci.run` and `ci.artifact` trigger
-  here. The other loaded kinds cannot independently establish the
-  artifact-only patch contract: workflow-image evidence is
-  repository-scoped, and environment, trigger, and step evidence do not
-  provide the artifact arrival signal #5770 addresses.
+  `ci.deployment_event`, `ci.trigger_edge`, `ci.step`).
+  `ci.workflow_image_evidence`, `ci.trigger_edge`, and `ci.step` stay
+  load-only: they feed no read model, and workflow-image evidence is
+  repository-scoped while trigger and step evidence do not provide the
+  artifact arrival signal #5770 addresses. Deployment and environment
+  evidence trigger so the #12257 read models see deployment-only
+  generations, and a run-less generation carrying them starts the same
+  delta patch an artifact-only generation does.
 - The `Reason` string (`ci/cd run-scoped evidence observed`) and the
   `ci_cd_run_correlation:<scope>` entity key are pinned byte-identical by this
   package's tests; one intent per scope generation. The root fan-out parity

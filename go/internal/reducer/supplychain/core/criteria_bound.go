@@ -406,7 +406,10 @@ func applyWildcardAffectedProductFilter(
 				continue
 			}
 		}
-		comp := supplyChainSBOMComponentFromEnvelope(env)
+		comp, err := supplyChainSBOMComponentFromEnvelope(env)
+		if err != nil {
+			continue
+		}
 		componentCount++
 		if parsed, ok := parseCPE23(comp.CPE); ok {
 			key := parsed.identityKey()
