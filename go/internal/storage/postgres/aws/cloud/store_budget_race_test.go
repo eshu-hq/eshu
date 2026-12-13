@@ -18,22 +18,27 @@ import (
 // 3.7-10.93ms p95, so the cached p95 ceiling is clamp(WAF uncached p50 / 2,
 // 10ms, 25ms).
 //
-// Each uncached series' p95 ceiling is min(its own p50 + 300ms, 500ms). The
-// slow samples seen on #12583 sat about 200ms above their series median, so
-// the ceiling tolerates that offset with about 100ms to spare. It fails a run
-// with two or more samples at or above the ceiling; one sample of any size
-// passes, because the slowest sample has no limit of its own. The 250ms p80
-// budget (which lets up to 5 of 25 uncached samples run slower) and the p95
-// ceiling are provisional until the cause of the slow samples on #12583 is
-// attributed. A change may tighten them; it must not loosen them.
+// Each uncached series' p95 ceiling is min(its own p50 + 50ms, 260ms). It
+// fails a run with two or more samples at or above the ceiling; one sample of
+// any size passes, because the slowest sample has no limit of its own. The
+// 250ms p80 budget can break on its own only when a series median is above
+// 200ms; below that, a run that breaks p80 also breaks p95.
+//
+// The slow samples on #12583, about 200ms over their series median, were a TCP
+// zero-window stall in the test transport: under -race the client reads slowly
+// enough to fill its initial 128 KiB receive buffer (tcp_rmem default), and the
+// server recovers by window probe no sooner than TCP_RTO_MIN (200ms). These
+// limits therefore depend on the proof opening its database with
+// postgresproof.WithClientReceiveBuffer(2 << 20); without it they can fail on
+// that stall. RE:12583-arb4 set them and supersedes RE:12583-arb3 condition 4.
 // PostgreSQL SQL execution stays strictly below 50ms inside runExplainJSON
 // regardless of -race.
 func scaledLatencyBudgets() latencyBudgets {
 	return latencyBudgets{
 		UncachedMedian:        210 * time.Millisecond,
 		UncachedP80:           250 * time.Millisecond,
-		UncachedP95OverMedian: 300 * time.Millisecond,
-		UncachedP95Cap:        500 * time.Millisecond,
+		UncachedP95OverMedian: 50 * time.Millisecond,
+		UncachedP95Cap:        260 * time.Millisecond,
 		CachedMedian:          8 * time.Millisecond,
 		CachedP95Floor:        10 * time.Millisecond,
 		CachedP95Cap:          25 * time.Millisecond,
@@ -53,5 +58,5 @@ func TestScaledLatencyBudgetsJudgeRaceShapes(t *testing.T) {
 	t.Parallel()
 	budgets := scaledLatencyBudgets()
 	checkRaceRegressionShapes(t, budgets)
-	checkRaceAcceptedShape(t, budgets)
+	checkRaceFormerAcceptedShape(t, budgets)
 }

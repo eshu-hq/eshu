@@ -4,20 +4,20 @@
 package cloud_test
 
 import (
-	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
 // wantRaceLatencyBudgets is the -race limit set the binding #12583 rulings
-// set. The race-tagged TestScaledLatencyBudgets pins scaledLatencyBudgets to
+// set; RE:12583-arb4 gave the two uncached p95 values. The race-tagged TestScaledLatencyBudgets pins scaledLatencyBudgets to
 // it, so the hermetic cases below exercise the limits CI applies.
 var wantRaceLatencyBudgets = latencyBudgets{
 	UncachedMedian:        210 * time.Millisecond,
 	UncachedP80:           250 * time.Millisecond,
-	UncachedP95OverMedian: 300 * time.Millisecond,
-	UncachedP95Cap:        500 * time.Millisecond,
+	UncachedP95OverMedian: 50 * time.Millisecond,
+	UncachedP95Cap:        260 * time.Millisecond,
 	CachedMedian:          8 * time.Millisecond,
 	CachedP95Floor:        10 * time.Millisecond,
 	CachedP95Cap:          25 * time.Millisecond,
@@ -82,33 +82,50 @@ func TestPercentileDurationRanksForTwentyFiveUnsortedSamples(t *testing.T) {
 	}
 }
 
-func TestScaledLatencyViolationsPassesObservedFailingRunShapes(t *testing.T) {
+// The three postgres-scheduled jobs that failed the first p95 gate on #12583,
+// rebuilt from each job's logged p50/p95 per series (two slow samples where p95
+// sat far above p50). These use the fewest slow samples consistent with the
+// logs. The logs recorded only p50 and p95, so they do not show how many slow
+// samples each run had.
+//
+// RE:12583-arb4 attributed the two uncached shapes to a TCP zero-window stall
+// that WithClientReceiveBuffer removes, so they fail the p95 ceiling again. The
+// cached run still passes.
+func TestScaledLatencyViolationsJudgesObservedFailingRunShapes(t *testing.T) {
 	t.Parallel()
-	// The three postgres-scheduled jobs that failed the old p95 gate on #12583,
-	// rebuilt from each job's logged p50/p95 per series (two slow samples where
-	// p95 sat far above p50). These use the fewest slow samples consistent with
-	// the logs. The logs recorded only p50 and p95, so they do not show how
-	// many slow samples each run had; the worst-case rebuilds below fail p80.
-	tests := map[string]latencySeries{
+	tests := map[string]struct {
+		series latencySeries
+		want   []string
+	}{
 		"job 150269716611 WAF uncached p95 282.3ms": {
-			Global:      repeatMS(23, 74.2, 87.0, 87.0),
-			WAFUncached: repeatMS(23, 82.5, 282.3, 283.0),
-			WAFCached:   repeatMS(25, 3.1),
+			latencySeries{
+				Global:      repeatMS(23, 74.2, 87.0, 87.0),
+				WAFUncached: repeatMS(23, 82.5, 282.3, 283.0),
+				WAFCached:   repeatMS(25, 3.1),
+			},
+			[]string{"LoadCloudflareWAFRulesets uncached p95=282.3ms exceeded 132.5ms p95 ceiling"},
 		},
 		"job 150120628012 global p95 278.5ms": {
-			Global:      repeatMS(23, 74.4, 278.5, 279.0),
-			WAFUncached: repeatMS(23, 82.6, 95.0, 95.0),
-			WAFCached:   repeatMS(23, 3.7, 5.1, 5.1),
+			latencySeries{
+				Global:      repeatMS(23, 74.4, 278.5, 279.0),
+				WAFUncached: repeatMS(23, 82.6, 95.0, 95.0),
+				WAFCached:   repeatMS(23, 3.7, 5.1, 5.1),
+			},
+			[]string{"LoadGlobalExposureTargets p95=278.5ms exceeded 124.4ms p95 ceiling"},
 		},
 		"job 150128480973 cached p95 10.93ms": {
-			Global:      repeatMS(25, 113.0),
-			WAFUncached: repeatMS(25, 123.8),
-			WAFCached:   repeatMS(23, 4.5, 10.93, 11.0),
+			latencySeries{
+				Global:      repeatMS(25, 113.0),
+				WAFUncached: repeatMS(25, 123.8),
+				WAFCached:   repeatMS(23, 4.5, 10.93, 11.0),
+			},
+			nil,
 		},
 	}
-	for name, series := range tests {
-		if got := scaledLatencyViolations(series, wantRaceLatencyBudgets); len(got) != 0 {
-			t.Errorf("%s: flagged %v", name, got)
+	for name, tc := range tests {
+		got := scaledLatencyViolations(tc.series, wantRaceLatencyBudgets)
+		if !hasViolationPrefixes(got, tc.want) {
+			t.Errorf("%s: violations = %q, want one per prefix %q", name, got, tc.want)
 		}
 	}
 }
@@ -117,75 +134,66 @@ func TestScaledLatencyViolationsFailsWorstCaseRebuildsOfFailingRuns(t *testing.T
 	t.Parallel()
 	// The two uncached failing jobs rebuilt with the most slow samples their
 	// logged p50/p95 allow: 13 samples at p50 and 12 at p95. Then sorted[19]
-	// is the logged p95, so each run fails p80. Those runs pass the new gate
-	// only if at most 5 of their 25 samples were at or above 250ms.
+	// is the logged p95, so each run fails p80 as well as p95.
 	tests := map[string]struct {
 		series latencySeries
-		want   string
+		want   []string
 	}{
 		"job 150269716611 WAF uncached 13@82.5ms + 12@282.3ms": {
 			latencySeries{
 				Global:      repeatMS(23, 74.2, 87.0, 87.0),
-				WAFUncached: repeatMS(13, 82.5, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3, 282.3),
+				WAFUncached: repeatMS(13, 82.5, slices.Repeat([]float64{282.3}, 12)...),
 				WAFCached:   repeatMS(25, 3.1),
 			},
-			fmt.Sprintf("LoadCloudflareWAFRulesets uncached p80=%s exceeded 250ms p80 budget", ms(282.3)[0]),
+			[]string{
+				"LoadCloudflareWAFRulesets uncached p80=282.3ms exceeded 250ms p80 budget",
+				"LoadCloudflareWAFRulesets uncached p95=282.3ms exceeded 132.5ms p95 ceiling",
+			},
 		},
 		"job 150120628012 global 13@74.4ms + 12@278.5ms": {
 			latencySeries{
-				Global:      repeatMS(13, 74.4, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5, 278.5),
+				Global:      repeatMS(13, 74.4, slices.Repeat([]float64{278.5}, 12)...),
 				WAFUncached: repeatMS(23, 82.6, 95.0, 95.0),
 				WAFCached:   repeatMS(23, 3.7, 5.1, 5.1),
 			},
-			fmt.Sprintf("LoadGlobalExposureTargets p80=%s exceeded 250ms p80 budget", ms(278.5)[0]),
+			[]string{
+				"LoadGlobalExposureTargets p80=278.5ms exceeded 250ms p80 budget",
+				"LoadGlobalExposureTargets p95=278.5ms exceeded 124.4ms p95 ceiling",
+			},
 		},
 	}
 	for name, tc := range tests {
 		got := scaledLatencyViolations(tc.series, wantRaceLatencyBudgets)
-		if len(got) != 1 || got[0] != tc.want {
-			t.Errorf("%s: violations = %q, want exactly %q", name, got, tc.want)
+		if !hasViolationPrefixes(got, tc.want) {
+			t.Errorf("%s: violations = %q, want one per prefix %q", name, got, tc.want)
 		}
 	}
 }
 
-func TestScaledLatencyViolationsAcceptedProvisionalShape(t *testing.T) {
+// hasViolationPrefixes reports whether got holds exactly one violation per
+// prefix, in order.
+func hasViolationPrefixes(got, prefixes []string) bool {
+	return slices.EqualFunc(got, prefixes, strings.HasPrefix)
+}
+
+func TestScaledLatencyViolationsFailsFormerAcceptedShape(t *testing.T) {
 	t.Parallel()
-	checkRaceAcceptedShape(t, wantRaceLatencyBudgets)
+	checkRaceFormerAcceptedShape(t, wantRaceLatencyBudgets)
 }
 
-// checkRaceAcceptedShape pins the shape ruling RE:12583-arb3 accepted on
-// #12583. Because the p95 ceiling rises with the series median, 20 samples
-// at 200ms and 5 at 499ms pass the race limits, although main failed that
-// series on p95 < 250ms. A later tightening must flip the passing case on
-// purpose. One more slow sample fails p80, and 1ms more on the 5 slow
-// samples fails p95.
-func checkRaceAcceptedShape(t *testing.T, budgets latencyBudgets) {
+// checkRaceFormerAcceptedShape pins the shape ruling RE:12583-arb3 accepted on
+// #12583, 20 samples at 200ms and 5 at 499ms, as a FAILURE. RE:12583-arb4
+// attributed the +200ms samples to a TCP zero-window stall in the test
+// transport and tightened the p95 ceiling to min(series p50 + 50ms, 260ms), so
+// this shape now breaks p95 on purpose.
+func checkRaceFormerAcceptedShape(t *testing.T, budgets latencyBudgets) {
 	t.Helper()
-	accepted := quietSeries()
-	accepted.Global = repeatMS(20, 200, 499, 499, 499, 499, 499)
-	if got := scaledLatencyViolations(accepted, budgets); len(got) != 0 {
-		t.Errorf("arb3 accepted shape 20@200ms + 5@499ms: flagged %q", got)
-	}
-	tests := map[string]struct {
-		global []time.Duration
-		want   string
-	}{
-		"20@200ms + 5@500ms": {
-			repeatMS(20, 200, 500, 500, 500, 500, 500),
-			"LoadGlobalExposureTargets p95=500ms exceeded 500ms p95 ceiling (min(series p50 200ms + 300ms, 500ms))",
-		},
-		"19@200ms + 6@499ms": {
-			repeatMS(19, 200, 499, 499, 499, 499, 499, 499),
-			"LoadGlobalExposureTargets p80=499ms exceeded 250ms p80 budget",
-		},
-	}
-	for name, tc := range tests {
-		series := quietSeries()
-		series.Global = tc.global
-		got := scaledLatencyViolations(series, budgets)
-		if len(got) != 1 || got[0] != tc.want {
-			t.Errorf("%s: violations = %q, want exactly %q", name, got, tc.want)
-		}
+	series := quietSeries()
+	series.Global = repeatMS(20, 200, 499, 499, 499, 499, 499)
+	got := scaledLatencyViolations(series, budgets)
+	want := "LoadGlobalExposureTargets p95=499ms exceeded 250ms p95 ceiling (min(series p50 200ms + 50ms, 260ms))"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("arb3 shape 20@200ms + 5@499ms: violations = %q, want exactly %q", got, want)
 	}
 }
 
@@ -210,28 +218,29 @@ func checkRaceRegressionShapes(t *testing.T, budgets latencyBudgets) {
 			"LoadCloudflareWAFRulesets uncached p50=210ms exceeded 210ms median budget",
 		},
 		"six uncached samples at 250ms": {
-			func(s *latencySeries) { s.Global = repeatMS(19, 74, 250, 250, 250, 250, 250, 250) },
+			// p50 209ms keeps p95 under its 259ms ceiling, so only p80 breaks.
+			func(s *latencySeries) { s.Global = repeatMS(19, 209, 250, 250, 250, 250, 250, 250) },
 			"LoadGlobalExposureTargets p80=250ms exceeded 250ms p80 budget",
 		},
-		"two uncached samples at series p50 + 300ms": {
-			func(s *latencySeries) { s.WAFUncached = repeatMS(23, 82, 382, 382) },
-			"LoadCloudflareWAFRulesets uncached p95=382ms exceeded 382ms p95 ceiling (min(series p50 82ms + 300ms, 500ms))",
+		"two uncached samples at series p50 + 50ms": {
+			func(s *latencySeries) { s.WAFUncached = repeatMS(23, 82, 132, 132) },
+			"LoadCloudflareWAFRulesets uncached p95=132ms exceeded 132ms p95 ceiling (min(series p50 82ms + 50ms, 260ms))",
 		},
-		"two uncached samples at series p50 + 300ms with p80 far above p50": {
+		"two uncached samples above series p50 + 50ms with p80 far above p50": {
 			// sorted[12] = 82ms and sorted[19] = 200ms, so a ceiling keyed on
-			// p80 instead of p50 would pass this run.
+			// p80 instead of p50 (250ms) would pass this run.
 			func(s *latencySeries) {
-				s.WAFUncached = repeatMS(13, 82, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 382, 382)
+				s.WAFUncached = repeatMS(13, 82, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 220, 220)
 			},
-			"LoadCloudflareWAFRulesets uncached p95=382ms exceeded 382ms p95 ceiling (min(series p50 82ms + 300ms, 500ms))",
+			"LoadCloudflareWAFRulesets uncached p95=220ms exceeded 132ms p95 ceiling (min(series p50 82ms + 50ms, 260ms))",
 		},
 		"five uncached samples at series p50 + 400ms": {
 			func(s *latencySeries) { s.Global = repeatMS(20, 74, 474, 474, 474, 474, 474) },
-			"LoadGlobalExposureTargets p95=474ms exceeded 374ms p95 ceiling",
+			"LoadGlobalExposureTargets p95=474ms exceeded 124ms p95 ceiling",
 		},
 		"two uncached samples at 500ms with series p50 200ms": {
 			func(s *latencySeries) { s.Global = repeatMS(23, 200, 500, 500) },
-			"LoadGlobalExposureTargets p95=500ms exceeded 500ms p95 ceiling (min(series p50 200ms + 300ms, 500ms))",
+			"LoadGlobalExposureTargets p95=500ms exceeded 250ms p95 ceiling (min(series p50 200ms + 50ms, 260ms))",
 		},
 		"cached median 8ms": {
 			func(s *latencySeries) { s.WAFCached = repeatMS(25, 8) },
@@ -245,11 +254,11 @@ func checkRaceRegressionShapes(t *testing.T, budgets latencyBudgets) {
 			"LoadCloudflareWAFRulesets cached p95=20ms exceeded 20ms p95 ceiling",
 		},
 		"two cached samples at half the uncached WAF median with WAF p80 far above p50": {
-			// WAF uncached sorted[12] = 40ms and sorted[19] = 100ms, so a cached
+			// WAF uncached sorted[12] = 40ms and sorted[19] = 80ms, so a cached
 			// ceiling keyed on the WAF p80 (25ms) instead of its p50 (20ms)
 			// would pass this run.
 			func(s *latencySeries) {
-				s.WAFUncached = repeatMS(13, 40, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+				s.WAFUncached = repeatMS(13, 40, slices.Repeat([]float64{80}, 12)...)
 				s.WAFCached = repeatMS(23, 3, 20, 20)
 			},
 			"LoadCloudflareWAFRulesets cached p95=20ms exceeded 20ms p95 ceiling",
@@ -282,83 +291,19 @@ func TestScaledLatencyViolationsLabelsTheBrokenSeries(t *testing.T) {
 	// to the wrong slot fails here.
 	series := latencySeries{
 		Global:      repeatMS(25, 300),
-		WAFUncached: repeatMS(19, 82, 260, 260, 260, 260, 260, 260),
+		WAFUncached: repeatMS(19, 209, 255, 255, 255, 255, 255, 255),
 		WAFCached:   repeatMS(25, 9),
 	}
 	got := scaledLatencyViolations(series, wantRaceLatencyBudgets)
 	want := []string{
 		"LoadGlobalExposureTargets p50=300ms exceeded 210ms median budget",
 		"LoadGlobalExposureTargets p80=300ms exceeded 250ms p80 budget",
-		"LoadCloudflareWAFRulesets uncached p80=260ms exceeded 250ms p80 budget",
+		"LoadGlobalExposureTargets p95=300ms exceeded 260ms p95 ceiling (min(series p50 300ms + 50ms, 260ms))",
+		"LoadCloudflareWAFRulesets uncached p80=255ms exceeded 250ms p80 budget",
 		"LoadCloudflareWAFRulesets cached p50=9ms exceeded 8ms median budget",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("violations =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
-func TestScaledLatencyViolationsBoundariesAndEmptySeries(t *testing.T) {
-	t.Parallel()
-	// Just under every limit: uniform 209.999ms global; WAF with six samples
-	// at the p80 rank or above (sorted[19..24]) just under 250ms, two of them
-	// (sorted[23..24]) just under the 82ms median + 300ms; cached with two
-	// samples at 24.9ms, under the 25ms cap.
-	under := quietSeries()
-	under.Global = repeatMS(25, 209.999)
-	under.WAFUncached = repeatMS(19, 82, 249.999, 249.999, 249.999, 249.999, 381.999, 381.999)
-	under.WAFCached = repeatMS(23, 7.999, 24.9, 24.9)
-	if got := scaledLatencyViolations(under, wantRaceLatencyBudgets); len(got) != 0 {
-		t.Fatalf("values just under every limit flagged: %q", got)
-	}
-	// Five samples at the series median + 299ms sit at sorted[20..24], so p80
-	// and p95 hold; a sixth moves sorted[19] and fails p80 only.
-	five := quietSeries()
-	five.WAFUncached = repeatMS(20, 82, 381, 381, 381, 381, 381)
-	if got := scaledLatencyViolations(five, wantRaceLatencyBudgets); len(got) != 0 {
-		t.Fatalf("five samples at p50 + 299ms flagged: %q", got)
-	}
-	five.WAFUncached[0] = 381 * time.Millisecond
-	if got := scaledLatencyViolations(five, wantRaceLatencyBudgets); len(got) != 1 ||
-		!strings.HasPrefix(got[0], "LoadCloudflareWAFRulesets uncached p80=381ms exceeded 250ms") {
-		t.Fatalf("six slow samples: violations = %q, want only the p80 breach", got)
-	}
-	// One sample of any size passes: it sits at sorted[24], above p95. With
-	// four more at the median + 299ms, five samples sit past the p80 limit.
-	one := quietSeries()
-	one.Global = repeatMS(24, 74, 60000)
-	one.WAFUncached = repeatMS(20, 82, 381, 381, 381, 381, 60000)
-	one.WAFCached = repeatMS(24, 3, 60000)
-	if got := scaledLatencyViolations(one, wantRaceLatencyBudgets); len(got) != 0 {
-		t.Fatalf("one sample of any size flagged: %q", got)
-	}
-	// With the series median at 200ms or more the p95 ceiling caps at 500ms.
-	capped := quietSeries()
-	capped.Global = repeatMS(23, 200, 499.999, 499.999)
-	if got := scaledLatencyViolations(capped, wantRaceLatencyBudgets); len(got) != 0 {
-		t.Fatalf("p50 200ms with two samples at 499.999ms flagged: %q", got)
-	}
-	empty := scaledLatencyViolations(latencySeries{}, wantRaceLatencyBudgets)
-	if len(empty) != 3 {
-		t.Fatalf("empty series: violations = %q, want one per series", empty)
-	}
-}
-
-func TestUncachedP95CeilingTracksSeriesMedianUpToCap(t *testing.T) {
-	t.Parallel()
-	for p50, want := range map[time.Duration]time.Duration{
-		0:                       300 * time.Millisecond,
-		82 * time.Millisecond:   382 * time.Millisecond,
-		199 * time.Millisecond:  499 * time.Millisecond,
-		200 * time.Millisecond:  500 * time.Millisecond,
-		210 * time.Millisecond:  500 * time.Millisecond,
-		2000 * time.Millisecond: 500 * time.Millisecond,
-	} {
-		if got := wantRaceLatencyBudgets.uncachedP95Ceiling(p50); got != want {
-			t.Errorf("race uncachedP95Ceiling(%s) = %s, want %s", p50, got, want)
-		}
-		if got := wantNoRaceLatencyBudgets.uncachedP95Ceiling(p50); got != 50*time.Millisecond {
-			t.Errorf("no-race uncachedP95Ceiling(%s) = %s, want flat 50ms", p50, got)
-		}
 	}
 }
 
