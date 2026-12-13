@@ -38,15 +38,21 @@ type cicdArtifactPatchDirectives struct {
 	tombstoneStableKeys []string
 }
 
-// loadCICDRunCorrelationPatchFacts expands an artifact-only generation into a
-// bounded source-derived snapshot rebuild. Normal generations containing
-// ci.run remain exact generation snapshots and do not make a historical query.
+// loadCICDRunCorrelationPatchFacts expands a delta generation that carries no
+// ci.run into a bounded source-derived snapshot rebuild. A delta is any
+// generation holding ci.artifact, ci.deployment_event, or
+// ci.environment_observation facts without a run (#5770, #12257): each joins
+// to runs the delta does not carry, and writing its generation without them
+// would publish an empty correlation set that hides every prior run once the
+// delta is active and fails the completion verdict open to an unbounded
+// cross-scope fan-out. Normal generations containing ci.run remain exact
+// generation snapshots and do not make a historical query.
 func (h CICDRunCorrelationHandler) loadCICDRunCorrelationPatchFacts(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	current []facts.Envelope,
 ) ([]facts.Envelope, bool, error) {
-	if hasCICDFactKind(current, facts.CICDRunFactKind) || !hasCICDFactKind(current, facts.CICDArtifactFactKind) {
+	if hasCICDFactKind(current, facts.CICDRunFactKind) || !hasCICDPatchFactKind(current) {
 		return current, false, nil
 	}
 	loader, ok := h.FactLoader.(cicdRunCorrelationPatchFactLoader)
@@ -84,6 +90,23 @@ func (h CICDRunCorrelationHandler) loadCICDRunCorrelationPatchFacts(
 	combined = append(combined, historical...)
 	combined = append(combined, current...)
 	return combined, true, nil
+}
+
+// cicdPatchFactKinds are the run-scoped kinds that make a run-less generation
+// a delta patch: each references runs by identity or commit.
+var cicdPatchFactKinds = []string{
+	facts.CICDArtifactFactKind,
+	facts.CICDDeploymentEventFactKind,
+	facts.CICDEnvironmentObservationFactKind,
+}
+
+func hasCICDPatchFactKind(envelopes []facts.Envelope) bool {
+	for _, kind := range cicdPatchFactKinds {
+		if hasCICDFactKind(envelopes, kind) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasCICDFactKind(envelopes []facts.Envelope, factKind string) bool {

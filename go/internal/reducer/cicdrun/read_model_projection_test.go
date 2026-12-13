@@ -75,7 +75,8 @@ func TestCICDRunCorrelationHandlerProjectsReadModel(t *testing.T) {
 
 // TestCICDRunCorrelationHandlerProjectsDeploymentOnlyGeneration proves a
 // generation with deployment events but no runs still reaches the projector:
-// it yields no correlation decisions, but cicd_deployments_current needs it.
+// cicd_deployments_current needs it. With no retained runs the delta rebuild
+// yields no correlation decisions.
 func TestCICDRunCorrelationHandlerProjectsDeploymentOnlyGeneration(t *testing.T) {
 	t.Parallel()
 
@@ -85,7 +86,7 @@ func TestCICDRunCorrelationHandlerProjectsDeploymentOnlyGeneration(t *testing.T)
 	}
 	projector := &recordingCICDReadModelProjector{}
 	handler := CICDRunCorrelationHandler{
-		FactLoader:         &stubCICDRunCorrelationFactLoader{scopeFacts: []facts.Envelope{deployment}},
+		FactLoader:         &crossGenerationCICDRunFactLoader{currentFacts: []facts.Envelope{deployment}},
 		Writer:             &recordingCICDRunCorrelationWriter{},
 		ReadModelProjector: projector,
 	}

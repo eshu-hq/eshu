@@ -586,7 +586,7 @@ import (
 // 497 (#12257) adds the SBOM component, scanning alert, and CI/CD
 // run/deployment read models (522 = 521 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "523f75faea3ced5ff7f591d7682646f08422c9d8c88aeab53443661468d93367"
+	goldenBootstrapDefinitionsDigest = "30b39862e2d0a165e6741f0bf3c9dfb99726d3336416341381d83b441c7f0b31"
 	goldenBootstrapDefinitionsCount  = 522
 )
 

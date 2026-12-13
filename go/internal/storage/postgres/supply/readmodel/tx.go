@@ -14,7 +14,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// upsertBatchSize bounds one UNNEST upsert statement's row count.
+// upsertBatchSize bounds one UNNEST upsert or tombstone delete statement's
+// row count.
 const upsertBatchSize = 500
 
 // ErrTransactionRequired reports a Store built over a database that cannot
@@ -140,23 +141,29 @@ func execUpserts(ctx context.Context, exec db.Executor, spec tableSpec, rows [][
 	return total, nil
 }
 
-// execDeletes applies tombstone deletions. rows hold the non-scope key
-// values, then the fencing token and observed_at, per deletion.
+// execDeletes applies tombstone deletions in batches of upsertBatchSize, so
+// a large deletion wave never binds one unbounded UNNEST array. rows hold
+// the non-scope key values, then the fencing token and observed_at, per
+// deletion. Every batch runs in the caller's transaction, so the wave still
+// commits or rolls back whole.
 func execDeletes(ctx context.Context, exec db.Executor, spec tableSpec, scopeID string, rows [][]string) (int64, error) {
-	if len(rows) == 0 {
-		return 0, nil
-	}
 	width := len(spec.keys) - 1 + 2
-	args := append([]any{scopeID}, textColumns(width, rows)...)
-	res, err := exec.ExecContext(ctx, spec.deleteSQL(), args...)
-	if err != nil {
-		return 0, fmt.Errorf("delete tombstoned %s rows: %w", spec.table, err)
+	query := spec.deleteSQL()
+	var total int64
+	for start := 0; start < len(rows); start += upsertBatchSize {
+		end := min(start+upsertBatchSize, len(rows))
+		args := append([]any{scopeID}, textColumns(width, rows[start:end])...)
+		res, err := exec.ExecContext(ctx, query, args...)
+		if err != nil {
+			return 0, fmt.Errorf("delete tombstoned %s batch (%d rows): %w", spec.table, end-start, err)
+		}
+		deleted, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("read %s tombstone row count: %w", spec.table, err)
+		}
+		total += deleted
 	}
-	deleted, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("read %s tombstone row count: %w", spec.table, err)
-	}
-	return deleted, nil
+	return total, nil
 }
 
 func stringArray(values []string) array.StringArray { return array.StringArray(values) }

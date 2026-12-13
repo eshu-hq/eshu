@@ -24,7 +24,7 @@ non-nil:
 | --- | --- | --- | --- |
 | `sbomattest` attachment | `ComponentProjector` | `ProjectSBOMComponents` | After the attachment write, with the attached documents' subject digest, repositories, and workloads. |
 | `securityalert` reconciliation | `ScanningAlertProjector` | `ProjectScanningAlerts` | Before evaluation, on an unpartitioned intent or partition 0, from its own kind load. |
-| `cicdrun` correlation | `ReadModelProjector` | `ProjectCICD` | After the correlation write, with the generation's own facts only. |
+| `cicdrun` correlation | `ReadModelProjector` | `ProjectCICD` | After the correlation write, with the generation's own facts and, for a run-less delta, the rebuilt run snapshot. |
 
 A projection error fails the intent. The handler records the projector's
 quarantined facts once, deduplicated with its own list.
@@ -48,13 +48,21 @@ quarantined facts once, deduplicated with its own list.
   blank identity, or an unparseable timestamp is quarantined as
   input_invalid; the rest of the batch still projects.
 - An SBOM document is listed for prune only when it was decoded in this
-  generation and none of its components were quarantined. A quarantined
+  generation and none of its components were quarantined. A tombstoned
+  `sbom.document` is listed the same way with no live components, so the
+  store prunes every component of the retracted document its fence
+  outranks. Duplicate document facts keep the highest fence. A quarantined
   component with no readable `document_id` blocks every prune in the call.
 - Scanning alert rows carry metadata only. The Secret Scanning contract is
   closed: a payload with an undeclared key, such as a raw secret, fails
   decode and is quarantined, so it never reaches a row.
 - A CI run's environment is the lexically first environment observation for
   its (provider, run, attempt). A blank attempt reads as `"1"`.
+- A run-less delta generation that observes environments carries a
+  `CICDRequest.PatchSnapshot`. `ProjectCICD` then reads environments from the
+  snapshot and re-projects its retained runs under each run fact's own
+  fence, so an environment-only delta updates `cicd_runs_current.environment`.
+  A deployment-only delta re-projects no run.
 - A call with no rows or deletions makes no store call. An SBOM call that
   lists a fully replaced document still writes, so the store can prune it.
 

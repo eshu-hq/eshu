@@ -55,7 +55,7 @@ func TestSupplyChainReadModelsMigrationShape(t *testing.T) {
 		// severity, rule_id, secret_type, state.
 		"ON security_scanning_alerts_current (repository_id, alert_kind, state);",
 		"ON security_scanning_alerts_current (alert_kind, state, severity);",
-		"ON security_scanning_alerts_current (severity) WHERE severity <> '';",
+		"ON security_scanning_alerts_current (alert_kind, severity, provider_updated_at DESC, alert_key) WHERE severity <> '';",
 		"ON security_scanning_alerts_current (rule_id) WHERE rule_id <> '';",
 		"ON security_scanning_alerts_current (secret_type) WHERE secret_type <> '';",
 		// cicd_runs_current / cicd_deployments_current: repository_id,

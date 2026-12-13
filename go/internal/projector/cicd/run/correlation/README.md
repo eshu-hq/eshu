@@ -17,9 +17,10 @@ rebuilds the newest older run-window snapshot from source evidence, unions
 exact current artifact routing keys, applies current-generation live and
 tombstone control rows, and publishes the complete target generation without
 depending on a prior derived result. A deployment-only or environment-only
-generation yields no correlation decision, but the handler's read model
-projector writes `cicd_deployments_current` and the `cicd_runs_current`
-environment from it (#12257).
+generation starts the same patch rebuild (#12257): the prior runs stay
+correlated under the delta generation, and the handler's read model projector
+writes `cicd_deployments_current` and the `cicd_runs_current` environment
+from it.
 
 ## Ownership boundary
 
@@ -29,7 +30,7 @@ constructs and owns the immutable fact lookup, preserves family order, and
 owns projection lifecycle, queue writes, retries, and telemetry. The
 reducer's `DomainCICDRunCorrelation` handler
 (`CICDRunCorrelationHandler`, `go/internal/reducer/cicdrun/ci_cd_run_correlation.go`)
-owns the full-snapshot correlation, the bounded artifact-only patch, the
+owns the full-snapshot correlation, the bounded run-less delta patch, the
 cross-scope read of `reducer_container_image_identity` rows
 (`go/internal/reducer/crossscope/dependencies.go`'s `dependencyCatalog`), and
 the durable decision write (exact/derived/ambiguous/unresolved/rejected);
@@ -76,8 +77,9 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   load-only: they feed no read model, and workflow-image evidence is
   repository-scoped while trigger and step evidence do not provide the
   artifact arrival signal #5770 addresses. Deployment and environment
-  evidence trigger only so the #12257 read models see deployment-only
-  generations; they never start the artifact-only patch.
+  evidence trigger so the #12257 read models see deployment-only
+  generations, and a run-less generation carrying them starts the same
+  delta patch an artifact-only generation does.
 - The `Reason` string (`ci/cd run-scoped evidence observed`) and the
   `ci_cd_run_correlation:<scope>` entity key are pinned byte-identical by this
   package's tests; one intent per scope generation. The root fan-out parity

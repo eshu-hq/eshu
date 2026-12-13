@@ -38,12 +38,13 @@ var triggerFactKinds = []string{
 // publishing (#5770).
 //
 // #12257: a generation carrying only deployment events or environment
-// observations also triggers the intent. It yields no correlation decisions
-// (no run to correlate, and the patch rebuild keys on an artifact only), but
-// the handler's read model projector writes cicd_deployments_current and the
-// run environment column from it; before #12257 those facts were loaded only
-// when a run or artifact co-arrived, so a deployment-only generation never
-// reached the reducer. ci.workflow_image_evidence, ci.trigger_edge, and
+// observations also triggers the intent. The handler treats it as a run-less
+// delta and rebuilds the prior run snapshot exactly as it does for an
+// artifact-only generation, so prior correlations survive the delta's
+// activation, and its read model projector writes cicd_deployments_current
+// and the run environment column from it; before #12257 those facts were
+// loaded only when a run or artifact co-arrived, so a deployment-only
+// generation never reached the reducer. ci.workflow_image_evidence, ci.trigger_edge, and
 // ci.step stay load-only: they feed no read model and cannot establish a
 // patch contract.
 //

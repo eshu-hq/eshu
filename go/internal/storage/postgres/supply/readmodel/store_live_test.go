@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -242,5 +245,76 @@ func TestCICDRunsAndDeploymentsLive(t *testing.T) {
 	}
 	if n := countRows(ctx, t, db, `SELECT count(*) FROM cicd_deployments_current WHERE scope_id = 'scope-ci'`); n != 2 {
 		t.Fatalf("deployments = %d, want 2", n)
+	}
+}
+
+func sbomDocumentFact(scopeID, generationID, documentID string, token int64, observed time.Time, tombstone bool) facts.Envelope {
+	return facts.Envelope{
+		FactID: "doc-fact-" + generationID, ScopeID: scopeID, GenerationID: generationID,
+		FactKind: chain.SBOMDocumentFactKind, StableFactKey: "sbom-document:" + documentID,
+		FencingToken: token, ObservedAt: observed, IsTombstone: tombstone,
+		Payload: map[string]any{"document_id": documentID},
+	}
+}
+
+// TestSBOMTombstonedDocumentRetractsComponentsLive proves, through the
+// reducer projector and the real store, that a tombstoned sbom.document
+// prunes every stored component of the retracted document, leaves other
+// documents alone, and that a stale-fenced tombstone retracts nothing.
+func TestSBOMTombstonedDocumentRetractsComponentsLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	projector := supplyreadmodel.NewProjector(store, nil)
+	const scope = "scope-sbom-tombstone"
+	t0 := time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)
+	seedScope(ctx, t, db, scope, "gen-1", "gen-1", t0)
+	if _, err := store.ReplaceSBOMComponents(ctx, readmodel.SBOMComponentWrite{
+		ScopeID: scope, GenerationID: "gen-1",
+		Components: []readmodel.SBOMComponent{
+			sbomComponent("doc-a", "c1", "pkg:npm/lib-c1@1.0.0", fence(5, t0)),
+			sbomComponent("doc-a", "c2", "pkg:npm/lib-c2@1.0.0", fence(5, t0)),
+			sbomComponent("doc-b", "c3", "pkg:npm/lib-c3@1.0.0", fence(5, t0)),
+		},
+		Documents: []readmodel.SBOMDocumentReplace{{Fence: fence(5, t0), DocumentID: "doc-a"}, {Fence: fence(5, t0), DocumentID: "doc-b"}},
+	}); err != nil {
+		t.Fatalf("seed components: %v", err)
+	}
+	docA := `SELECT count(*) FROM sbom_components_current WHERE scope_id = $1 AND document_id = 'doc-a'`
+	docB := `SELECT count(*) FROM sbom_components_current WHERE scope_id = $1 AND document_id = 'doc-b'`
+
+	// A stale-fenced tombstone (lower token) retracts nothing.
+	t1 := t0.Add(time.Hour)
+	seedScope(ctx, t, db, scope, "gen-2", "gen-2", t1)
+	stale, err := projector.ProjectSBOMComponents(ctx, supplyreadmodel.SBOMRequest{
+		ScopeID: scope, GenerationID: "gen-2",
+		Envelopes: []facts.Envelope{sbomDocumentFact(scope, "gen-2", "doc-a", 4, t1, true)},
+	})
+	if err != nil {
+		t.Fatalf("stale tombstone: %v", err)
+	}
+	if got := stale.Tables[readmodel.TableSBOMComponents].Pruned; got != 0 {
+		t.Fatalf("stale tombstone pruned = %d, want 0", got)
+	}
+	if n := countRows(ctx, t, db, docA, scope); n != 2 {
+		t.Fatalf("doc-a rows after stale tombstone = %d, want 2", n)
+	}
+
+	// A tombstone that outranks the stored fence retracts all of doc-a.
+	t2 := t1.Add(time.Hour)
+	seedScope(ctx, t, db, scope, "gen-3", "gen-3", t2)
+	retracted, err := projector.ProjectSBOMComponents(ctx, supplyreadmodel.SBOMRequest{
+		ScopeID: scope, GenerationID: "gen-3",
+		Envelopes: []facts.Envelope{sbomDocumentFact(scope, "gen-3", "doc-a", 9, t2, true)},
+	})
+	if err != nil {
+		t.Fatalf("tombstone: %v", err)
+	}
+	if got := retracted.Tables[readmodel.TableSBOMComponents].Pruned; got != 2 {
+		t.Fatalf("tombstone pruned = %d, want 2 (doc-a/c1, doc-a/c2)", got)
+	}
+	if n := countRows(ctx, t, db, docA, scope); n != 0 {
+		t.Fatalf("doc-a rows after tombstone = %d, want 0", n)
+	}
+	if n := countRows(ctx, t, db, docB, scope); n != 1 {
+		t.Fatalf("doc-b rows = %d, want 1 (another document is never pruned)", n)
 	}
 }

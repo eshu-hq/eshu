@@ -50,8 +50,10 @@ var licenseKeys = []string{"id", "expression", "name"}
 // ProjectSBOMComponents writes the generation's components into
 // sbom_components_current. A document whose sbom.document fact belongs to
 // this generation and whose component facts all decoded is fully replaced:
-// stored components it no longer lists are pruned. Any document a
-// quarantined component may belong to is never pruned.
+// stored components it no longer lists are pruned. A tombstoned
+// sbom.document retracts the document: every stored component its fence
+// outranks is pruned. Duplicate document facts keep the highest fence. Any
+// document a quarantined component may belong to is never pruned.
 func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) (Result, error) {
 	if err := p.requireWriter("sbom component"); err != nil {
 		return Result{}, err
@@ -64,9 +66,10 @@ func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) 
 	blockAll := false
 	for _, env := range ownEnvelopes(req.Envelopes, req.ScopeID, req.GenerationID, SBOMFactKinds()...) {
 		if env.FactKind == chain.SBOMDocumentFactKind {
-			if env.IsTombstone {
-				continue
-			}
+			// A live document is fully replaced by this generation's
+			// components. A tombstoned document is retracted: it is listed
+			// the same way with no live components, so the store prunes
+			// every stored component of it the tombstone's fence outranks.
 			doc, err := schemadecode.DecodeSBOMDocument(env)
 			if err != nil {
 				// The attachment domain records this quarantine; without a
@@ -74,7 +77,11 @@ func (p *Projector) ProjectSBOMComponents(ctx context.Context, req SBOMRequest) 
 				continue
 			}
 			if id := strings.TrimSpace(doc.DocumentID); id != "" {
-				documentFences[id] = fenceOf(env)
+				// Duplicate document facts keep the highest fence, in any
+				// order.
+				if existing, ok := documentFences[id]; !ok || fenceAfter(fenceOf(env), existing) {
+					documentFences[id] = fenceOf(env)
+				}
 			}
 			continue
 		}
@@ -136,11 +143,17 @@ func maxFence(fence pgsupply.Fence, components []pgsupply.SBOMComponent, documen
 		if c.DocumentID != documentID {
 			continue
 		}
-		if c.Token > fence.Token || (c.Token == fence.Token && c.ObservedAt.After(fence.ObservedAt)) {
+		if fenceAfter(c.Fence, fence) {
 			fence = c.Fence
 		}
 	}
 	return fence
+}
+
+// fenceAfter reports whether a is strictly newer than b under the
+// (fencing_token, observed_at) rule.
+func fenceAfter(a, b pgsupply.Fence) bool {
+	return a.Token > b.Token || (a.Token == b.Token && a.ObservedAt.After(b.ObservedAt))
 }
 
 func componentRow(env facts.Envelope, c sbomv1.Component, documentID, key string, doc DocumentContext) pgsupply.SBOMComponent {

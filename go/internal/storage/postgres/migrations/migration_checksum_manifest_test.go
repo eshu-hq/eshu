@@ -834,7 +834,7 @@ var migrationShippedChecksums = map[string]string{
 	// #12701: terraform_remote_state reader partial index.
 	"496_fact_records_terraform_remote_state_readers_idx.sql": "15e9c37d352afa32deceff55e696fbbf379fcc7dba2364f2afd1756cfc0a59e1",
 	// #12257: SBOM component, scanning alert, and CI/CD run/deployment read models.
-	"497_supply_chain_read_models.sql": "1b6d876ffb6db2491154e2a97a7044add0ca439c75994b29c72caa776d5d2b13",
+	"497_supply_chain_read_models.sql": "2bafb9aa97a06dc282950b37974b8158b342fda488c9243967e730851d7dee5f",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

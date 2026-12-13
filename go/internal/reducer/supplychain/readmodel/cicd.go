@@ -21,6 +21,17 @@ type CICDRequest struct {
 	// ci.deployment_event, and ci.environment_observation facts of this
 	// scope generation are projected.
 	Envelopes []facts.Envelope
+	// PatchSnapshot is the scope's rebuilt latest-live run snapshot when the
+	// generation is a run-less delta (#5770, #12257): the retained runs and
+	// their evidence plus this generation's live facts, with superseded and
+	// tombstoned evidence already removed. Nil for a normal generation. When
+	// the delta carries ci.environment_observation facts, ProjectCICD
+	// re-projects every retained run with its environment recomputed from
+	// the snapshot, so an environment-only delta updates
+	// cicd_runs_current.environment. Each re-projected row keeps its run
+	// fact's fence, so the write converges with the stored row under the
+	// fencing guard and never outranks a newer run fact.
+	PatchSnapshot []facts.Envelope
 }
 
 // CICDFactKinds are the kinds ProjectCICD reads.
@@ -44,7 +55,10 @@ func runIdentity(provider, runID, attempt string) string {
 // ProjectCICD upserts the generation's runs and deployments, and deletes on
 // tombstones, into cicd_runs_current and cicd_deployments_current. A run's
 // environment is the lexically first environment its
-// ci.environment_observation facts in this generation name.
+// ci.environment_observation facts in this generation name; for a delta
+// generation that observes environments, it is the lexically first the
+// rebuilt PatchSnapshot names, and the snapshot's retained runs are
+// re-projected with it.
 func (p *Projector) ProjectCICD(ctx context.Context, req CICDRequest) (Result, error) {
 	if err := p.requireWriter("cicd"); err != nil {
 		return Result{}, err
@@ -54,7 +68,12 @@ func (p *Projector) ProjectCICD(ctx context.Context, req CICDRequest) (Result, e
 	write := pgsupply.CICDWrite{ScopeID: req.ScopeID, GenerationID: req.GenerationID}
 	environments := map[string][]string{}
 	envelopes := ownEnvelopes(req.Envelopes, req.ScopeID, req.GenerationID, CICDFactKinds()...)
-	for _, env := range envelopes {
+	environmentSource := envelopes
+	if retained := retainedPatchRuns(req, envelopes); retained != nil {
+		environmentSource = scopeEnvelopes(req.PatchSnapshot, req.ScopeID, facts.CICDEnvironmentObservationFactKind)
+		envelopes = append(envelopes, retained...)
+	}
+	for _, env := range environmentSource {
 		if env.FactKind != facts.CICDEnvironmentObservationFactKind || env.IsTombstone {
 			continue
 		}
@@ -100,6 +119,45 @@ func (p *Projector) ProjectCICD(ctx context.Context, req CICDRequest) (Result, e
 	result.WriteResult = written
 	p.record(ctx, "cicd", req.ScopeID, req.GenerationID, []string{pgsupply.TableCICDRuns, pgsupply.TableCICDDeployments}, result, p.now().Sub(start))
 	return result, nil
+}
+
+// retainedPatchRuns returns the snapshot's ci.run facts from other
+// generations when req is a delta generation that carries
+// ci.environment_observation facts, or nil. A deployment-only delta changes
+// no run column, so it re-projects nothing.
+func retainedPatchRuns(req CICDRequest, own []facts.Envelope) []facts.Envelope {
+	if req.PatchSnapshot == nil {
+		return nil
+	}
+	observesEnvironment := false
+	for _, env := range own {
+		if env.FactKind == facts.CICDEnvironmentObservationFactKind {
+			observesEnvironment = true
+			break
+		}
+	}
+	if !observesEnvironment {
+		return nil
+	}
+	retained := []facts.Envelope{}
+	for _, env := range scopeEnvelopes(req.PatchSnapshot, req.ScopeID, facts.CICDRunFactKind) {
+		if env.GenerationID != req.GenerationID && !env.IsTombstone {
+			retained = append(retained, env)
+		}
+	}
+	return retained
+}
+
+// scopeEnvelopes keeps the envelopes of kind that belong to scopeID, from
+// any generation.
+func scopeEnvelopes(envelopes []facts.Envelope, scopeID, kind string) []facts.Envelope {
+	out := make([]facts.Envelope, 0, len(envelopes))
+	for _, env := range envelopes {
+		if env.ScopeID == scopeID && env.FactKind == kind {
+			out = append(out, env)
+		}
+	}
+	return out
 }
 
 func appendRun(write *pgsupply.CICDWrite, env facts.Envelope, environments map[string][]string) error {

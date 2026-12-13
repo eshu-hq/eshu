@@ -273,12 +273,12 @@ tests:
   - file: go/internal/storage/postgres/supply/readmodel/store_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12257: postgres-scheduled supply_readmodel group; proves migration 497 sbom_components_current, security_scanning_alerts_current, cicd_runs_current, and cicd_deployments_current fencing-guarded upserts, identical-replay convergence, per-document SBOM prune, superseded late retries, stale-token skips, fenced tombstones, in-place scanning alert state change with no raw-secret column, and deployment-only CI/CD generations on live PostgreSQL 18"
+    reason: "#12257: postgres-scheduled supply_readmodel group; proves migration 497 sbom_components_current, security_scanning_alerts_current, cicd_runs_current, and cicd_deployments_current fencing-guarded upserts, identical-replay convergence, per-document SBOM prune, tombstoned sbom.document retraction under its fence, superseded late retries, stale-token skips, fenced tombstones, in-place scanning alert state change with no raw-secret column, and deployment-only CI/CD generations on live PostgreSQL 18"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply/readmodel/plans_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12257: postgres-scheduled supply_readmodel group; proves every migration 497 read-model filter shape plans on its named index with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows per table across 40 scopes on live PostgreSQL 18"
+    reason: "#12257: postgres-scheduled supply_readmodel group; proves every migration 497 read-model filter shape plans on its named index with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows per table across 40 scopes, and that every non-primary-key index pg_indexes reports on the four tables (24) has a passing plan case, on live PostgreSQL 18"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~

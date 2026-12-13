@@ -46,10 +46,12 @@ Each write method runs one transaction:
    (fencing winner kept) and sorted by key. `ON CONFLICT ... WHERE` keeps a
    stored row unless the new row has a higher `fencing_token`, or the same
    token and an `observed_at` no older than the stored one.
-4. Tombstone deletes under the same fencing rule.
+4. Tombstone deletes under the same fencing rule, batched at 500 keys per
+   statement.
 5. SBOM only: for each `SBOMDocumentReplace`, delete that document's stored
    components that the write does not list and that are strictly older than
-   the document fence.
+   the document fence. A tombstoned `sbom.document` arrives as a replaced
+   document with no listed components, so all its older components go.
 
 ## Invariants
 

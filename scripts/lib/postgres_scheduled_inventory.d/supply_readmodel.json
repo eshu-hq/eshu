@@ -12,6 +12,7 @@
     "tests": [
       "TestCICDRunsAndDeploymentsLive",
       "TestSBOMComponentsReplayPruneAndFencingLive",
+      "TestSBOMTombstonedDocumentRetractsComponentsLive",
       "TestScanningAlertsStateChangeAndMetadataOnlyLive"
     ]
   }

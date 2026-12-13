@@ -164,6 +164,13 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
+	// The rebuilt run snapshot, before cross-scope evidence is appended. The
+	// read model projector re-projects its retained runs when a delta
+	// generation observes environments.
+	var patchSnapshot []facts.Envelope
+	if patchGeneration {
+		patchSnapshot = envelopes
+	}
 	workflowBridgeLoadStarted := time.Now()
 	workflowImages, err := h.loadActiveCICDWorkflowImageFacts(ctx, cicdRunRepositoryIDs(envelopes))
 	workflowBridgeLoadDuration := time.Since(workflowBridgeLoadStarted)
@@ -243,6 +250,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	if h.ReadModelProjector != nil {
 		projected, err := h.ReadModelProjector.ProjectCICD(ctx, supplyreadmodel.CICDRequest{
 			ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: ownFacts,
+			PatchSnapshot: patchSnapshot,
 		})
 		if err != nil {
 			return reducercontract.Result{}, fmt.Errorf("project ci/cd read models: %w", err)

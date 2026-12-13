@@ -145,8 +145,11 @@ CREATE INDEX IF NOT EXISTS security_scanning_alerts_current_repository_idx
 CREATE INDEX IF NOT EXISTS security_scanning_alerts_current_kind_state_idx
     ON security_scanning_alerts_current (alert_kind, state, severity);
 
-CREATE INDEX IF NOT EXISTS security_scanning_alerts_current_severity_idx
-    ON security_scanning_alerts_current (severity)
+-- Severity lists filter one alert kind by severity and page newest first,
+-- so severity is paired with alert_kind and the ordering columns rather than
+-- indexed alone.
+CREATE INDEX IF NOT EXISTS security_scanning_alerts_current_kind_severity_idx
+    ON security_scanning_alerts_current (alert_kind, severity, provider_updated_at DESC, alert_key)
     WHERE severity <> '';
 
 CREATE INDEX IF NOT EXISTS security_scanning_alerts_current_rule_idx
