@@ -1,6 +1,6 @@
 // api/eshuEcosystemGraph.ts
-// Bounded single-call loader for GET /api/v0/ecosystem/dependency-graph plus
-// pure helpers the Dependencies workbench uses to read it: a stable repository
+// Bounded paged loader for GET /api/v0/ecosystem/dependency-graph plus pure
+// helpers the Dependencies workbench uses to read it: a stable repository
 // key, edge-target resolution inside the loaded graph, the reverse (incoming)
 // dependent index, and edge/hub counts.
 //
@@ -39,7 +39,11 @@ interface EcosystemGraphResponse {
   readonly generated_at?: string;
   readonly scope?: string;
   readonly total_repos?: number;
+  readonly total_count?: number;
+  readonly has_more?: boolean;
+  readonly next_cursor?: string;
   readonly truncated?: boolean;
+  readonly edges_truncated?: boolean;
   readonly repositories?: readonly EcosystemRepositoryRecord[];
 }
 
@@ -66,23 +70,41 @@ export interface EcosystemRepository {
   readonly edges: readonly EcosystemEdge[];
 }
 
-// EcosystemGraph is the whole bounded graph plus truth metadata.
+// EcosystemGraph is the whole bounded graph plus truth metadata. totalRepos
+// is the merged repository count across every walked page; totalCount is the
+// server's whole-set count (null when the server predates it). hasMore stays
+// true only when the walk stopped with pages still unfetched.
 export interface EcosystemGraph {
   readonly org: string;
   readonly generatedAt: string;
   readonly scope: EcosystemScope;
   readonly totalRepos: number;
+  readonly totalCount: number | null;
+  readonly hasMore: boolean;
   readonly truncated: boolean;
+  readonly edgesTruncated: boolean;
   readonly repositories: readonly EcosystemRepository[];
   readonly truth: EshuTruth | null;
 }
 
-// EcosystemGraphQuery selects the repository set.
+// EcosystemGraphQuery selects the repository set. limit caps the page size
+// (the loader defaults it to the server maximum); cursor resumes a walk at
+// a previously returned next_cursor.
 export interface EcosystemGraphQuery {
   readonly scope: EcosystemScope;
   readonly match?: string;
   readonly includeSummaries?: boolean;
+  readonly limit?: number;
+  readonly cursor?: string;
 }
+
+// ECOSYSTEM_GRAPH_DEFAULT_LIMIT is the page size the loader asks for when
+// the caller omits one: the server maximum, so a walk costs one request per
+// 500 repositories. ECOSYSTEM_GRAPH_MAX_PAGES bounds the walk itself: 20
+// pages of 500 hold 10,000 repositories, past which the merged graph stops
+// and stays marked hasMore/truncated instead of paging forever.
+const ECOSYSTEM_GRAPH_DEFAULT_LIMIT = 500;
+const ECOSYSTEM_GRAPH_MAX_PAGES = 20;
 
 // IncomingEdge is one dependent of a repository: the source side of an edge.
 export interface IncomingEdge {
@@ -120,32 +142,98 @@ function repositoryFromRecord(record: EcosystemRepositoryRecord): EcosystemRepos
   };
 }
 
-// ecosystemGraphPath builds the request path. Summaries default to on.
+// ecosystemGraphPath builds the request path. Summaries default to on; limit
+// and cursor ride along only when the query carries them (the loader fills
+// in the default page size, so a bare scope query stays a bare URL).
 export function ecosystemGraphPath(query: EcosystemGraphQuery): string {
   const params = new URLSearchParams();
   params.set("scope", query.scope);
   const match = query.match?.trim() ?? "";
   if (match !== "") params.set("match", match);
   params.set("include_summaries", query.includeSummaries === false ? "false" : "true");
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.cursor !== undefined && query.cursor !== "") params.set("cursor", query.cursor);
   return `/api/v0/ecosystem/dependency-graph?${params.toString()}`;
 }
 
-// loadEcosystemDependencyGraph runs the single bounded graph read.
+// loadEcosystemDependencyGraph reads the whole bounded graph, following
+// next_cursor while has_more is true. The walk stops after
+// ECOSYSTEM_GRAPH_MAX_PAGES pages or when a cursor repeats, so a server
+// that keeps answering has_more can never trap the workbench in an
+// unbounded fetch loop; the merged graph then stays marked hasMore and
+// truncated instead of being presented as complete. A page envelope error
+// fails the whole load: a partial graph is never rendered as the graph.
 export async function loadEcosystemDependencyGraph(
   client: EshuApiClient,
   query: EcosystemGraphQuery,
 ): Promise<EcosystemGraph> {
-  const env = await client.get<EcosystemGraphResponse>(ecosystemGraphPath(query));
-  if (env.error) throw new EshuEnvelopeError(env.error);
-  const data = env.data;
+  const limit = query.limit ?? ECOSYSTEM_GRAPH_DEFAULT_LIMIT;
+  const seenCursors = new Set<string>();
+  if (query.cursor !== undefined && query.cursor !== "") seenCursors.add(query.cursor);
+  let cursor = query.cursor;
+  const merged: EcosystemRepository[] = [];
+  const seenRepos = new Set<string>();
+  let firstPage = true;
+  let org = "";
+  let generatedAt = "";
+  let scope: EcosystemScope = query.scope;
+  let totalCount: number | null = null;
+  let totalCountSeen = false;
+  let pageTruncated = false;
+  let edgesTruncated = false;
+  let truth: EshuTruth | null = null;
+  let hasMore = false;
+
+  for (let pages = 0; ; pages += 1) {
+    const env = await client.get<EcosystemGraphResponse>(
+      ecosystemGraphPath({ ...query, limit, cursor }),
+    );
+    if (env.error) throw new EshuEnvelopeError(env.error);
+    const data = env.data;
+    if (firstPage) {
+      org = data?.org ?? "";
+      generatedAt = data?.generated_at ?? "";
+      scope = isScope(data?.scope) ? data.scope : query.scope;
+      firstPage = false;
+    }
+    if (!totalCountSeen && typeof data?.total_count === "number") {
+      totalCount = data.total_count;
+      totalCountSeen = true;
+    }
+    // The final fetched page marks a completed walk: mid-walk pages always
+    // carry truncated while has_more is true, so only the last page (or an
+    // early stop, or a cut edge set) marks the merged graph truncated.
+    pageTruncated = data?.truncated === true;
+    edgesTruncated = edgesTruncated || data?.edges_truncated === true;
+    if (truth === null) truth = env.truth;
+    for (const record of data?.repositories ?? []) {
+      const repo = repositoryFromRecord(record);
+      const key = ecosystemRepoKey(repo);
+      if (key !== "") {
+        if (seenRepos.has(key)) continue;
+        seenRepos.add(key);
+      }
+      merged.push(repo);
+    }
+    const next = data?.has_more === true ? (data?.next_cursor ?? "") : "";
+    hasMore = next !== "";
+    if (next === "") break;
+    if (seenCursors.has(next) || pages + 1 >= ECOSYSTEM_GRAPH_MAX_PAGES) break;
+    seenCursors.add(next);
+    cursor = next;
+  }
+
   return {
-    org: data?.org ?? "",
-    generatedAt: data?.generated_at ?? "",
-    scope: isScope(data?.scope) ? data.scope : query.scope,
-    totalRepos: data?.total_repos ?? 0,
-    truncated: Boolean(data?.truncated),
-    repositories: (data?.repositories ?? []).map(repositoryFromRecord),
-    truth: env.truth,
+    org,
+    generatedAt,
+    scope,
+    totalRepos: merged.length,
+    totalCount,
+    hasMore,
+    truncated: hasMore || pageTruncated || edgesTruncated,
+    edgesTruncated,
+    repositories: merged,
+    truth,
   };
 }
 
