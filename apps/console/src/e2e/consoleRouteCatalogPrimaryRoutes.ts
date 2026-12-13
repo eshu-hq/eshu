@@ -208,10 +208,18 @@ export const primaryConsoleRoutes: readonly ConsoleRoute[] = [
     path: "/cloud",
     label: "Cloud",
     area: "cloud",
+    // The default Resources tab owns the route's first read; the fleet
+    // summary (/cloud/resources/summary) may fail without blocking the table.
     workflow: {
       id: "cloud-resource-inventory",
       kind: "state",
-      anySelectors: [".gcanvas-svg", ".page .empty"],
+      anySelectors: [".cloud-resources-table tbody .cloud-row-open"],
+      emptyStates: [
+        {
+          selector: ".cloud-resources-table tbody td.empty",
+          exactText: "No cloud resources have been indexed yet.",
+        },
+      ],
       requiredResponses: [getResponse("/api/v0/cloud/resources")],
       forbiddenText: "Failed to load:",
     },

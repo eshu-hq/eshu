@@ -1,0 +1,87 @@
+// pages/cloud/useKeysetPager.ts
+// Race-safe keyset pagination for the Cloud workbench (#12705). The old page
+// kept the cursor stack in state but fired Next/Prev fetches whose cancel
+// handles were discarded, so a slow Next response could land after a filter
+// change and overwrite the new first page. Here every fetch goes through
+// useAsyncResource keyed by (scope, cursor): the hook drops responses from
+// superseded requests, and each result is tagged with its request key so a
+// page is only shown while it still matches the current scope and cursor.
+// The cursor stack is stored with the scope it belongs to, so a scope change
+// resets paging to page 1 without an effect.
+import { useState } from "react";
+
+import { useAsyncResource } from "../../hooks/useAsyncResource";
+
+export interface KeysetPagerOptions<C, P> {
+  readonly enabled: boolean;
+  // scopeKey identifies the filter scope; changing it resets to page 1.
+  readonly scopeKey: string;
+  readonly load: (cursor: C | null) => Promise<P>;
+  readonly nextCursor: (page: P) => C | null;
+  readonly cursorKey: (cursor: C | null) => string;
+  readonly fallbackError: string;
+}
+
+export interface KeysetPager<P> {
+  // page is the response for the current scope and cursor, or null while it
+  // is loading or failed; a stale page is never returned.
+  readonly page: P | null;
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly pageNumber: number;
+  readonly canPrev: boolean;
+  readonly canNext: boolean;
+  readonly next: () => void;
+  readonly prev: () => void;
+}
+
+interface NavState<C> {
+  readonly scopeKey: string;
+  readonly stack: readonly (C | null)[];
+}
+
+interface Tagged<P> {
+  readonly key: string;
+  readonly page: P;
+}
+
+export function useKeysetPager<C, P>(options: KeysetPagerOptions<C, P>): KeysetPager<P> {
+  const { enabled, scopeKey, load, nextCursor, cursorKey, fallbackError } = options;
+  const [nav, setNav] = useState<NavState<C>>({ scopeKey, stack: [null] });
+  // A scope change resets paging during render (React's pattern for
+  // resetting state on a prop change, no effect). Storing the reset matters:
+  // otherwise returning to an earlier scope would revive its old stack.
+  if (nav.scopeKey !== scopeKey) setNav({ scopeKey, stack: [null] });
+  const stack: readonly (C | null)[] = nav.scopeKey === scopeKey ? nav.stack : [null];
+  const cursor = stack[stack.length - 1] ?? null;
+  const requestKey = `${scopeKey}\u0001${cursorKey(cursor)}`;
+
+  const resource = useAsyncResource<Tagged<P>>(
+    async () => ({ key: requestKey, page: await load(cursor) }),
+    [requestKey],
+    { enabled, initialLoading: enabled, fallbackError },
+  );
+  const current = resource.data !== null && resource.data.key === requestKey;
+  const page = current ? (resource.data?.page ?? null) : null;
+  // Until the response for this exact request lands, treat the pager as busy
+  // so Prev/Next cannot act on a page that is not on screen.
+  const loading = enabled && resource.error === null && (resource.loading || !current);
+  const next = page !== null ? nextCursor(page) : null;
+
+  return {
+    page,
+    loading,
+    error: resource.error,
+    pageNumber: stack.length,
+    canPrev: !loading && stack.length > 1,
+    canNext: !loading && next !== null,
+    next: () => {
+      if (loading || next === null) return;
+      setNav({ scopeKey, stack: [...stack, next] });
+    },
+    prev: () => {
+      if (loading || stack.length <= 1) return;
+      setNav({ scopeKey, stack: stack.slice(0, -1) });
+    },
+  };
+}

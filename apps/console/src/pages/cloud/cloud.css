@@ -1,0 +1,283 @@
+/* Cloud workbench (issue #12705): toolbar, fleet facets, table, inspector. */
+.cloud-toolbar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cloud-toolbar-search input {
+  width: 100%;
+}
+
+.cloud-toolbar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-toolbar-fields input {
+  min-width: 130px;
+  flex: 1 1 130px;
+}
+
+.cloud-hint {
+  margin: 6px 0 0;
+  color: var(--ember);
+  font-size: 0.8rem;
+}
+
+.cloud-tabs {
+  margin-bottom: 14px;
+}
+
+.cloud-note {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ember);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.cloud-facets {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.cloud-facet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cloud-facet-label {
+  min-width: 110px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg-field);
+  color: var(--bone-dim);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.cloud-pill strong {
+  color: var(--bone);
+  font-weight: 700;
+}
+
+.cloud-pill:hover:not(:disabled):not(.static) {
+  border-color: var(--edge);
+  background: var(--bg-raised);
+}
+
+.cloud-pill.active {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  background: var(--accent-soft);
+  color: var(--bone);
+}
+
+.cloud-pill:disabled,
+.cloud-pill.static {
+  cursor: default;
+}
+
+.cloud-pill:disabled {
+  opacity: 0.75;
+}
+
+.cloud-pill i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.cloud-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap, 14px);
+  margin-top: 14px;
+}
+
+.cloud-workbench.has-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+}
+
+@media (max-width: 1100px) {
+  .cloud-workbench.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cloud-row-open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cloud-row-open:hover {
+  text-decoration: underline;
+}
+
+.cloud-row.selected td {
+  background: var(--accent-soft);
+}
+
+.cloud-type,
+.cloud-account,
+.cloud-uid {
+  font-size: 0.76rem;
+}
+
+.cloud-uid {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloud-truth,
+.cloud-badges {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cloud-badges {
+  margin-bottom: 12px;
+}
+
+.cloud-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cloud-inspector {
+  align-self: start;
+  padding: 16px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow, none);
+}
+
+.cloud-inspector:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cloud-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cloud-inspector-head h3 {
+  margin: 2px 0 0;
+  color: var(--bone);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.cloud-inspector-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.cloud-inspector-section {
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cloud-fields {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.cloud-field dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.cloud-field dd {
+  margin: 2px 0 0;
+  color: var(--bone);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.cloud-arn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-copy {
+  padding: 2px 8px;
+  font-size: 0.72rem;
+}
+
+.cloud-attributes th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.cloud-attributes th,
+.cloud-attributes td {
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.cloud-inspector-actions {
+  margin-top: 16px;
+}
+
+.cloud-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  font-size: 0.78rem;
+}
+
+.cloud-pager-buttons {
+  gap: 8px;
+}
+
+.cloud-accounts {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}

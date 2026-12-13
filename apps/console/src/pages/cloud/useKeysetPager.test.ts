@@ -1,0 +1,159 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { useKeysetPager } from "./useKeysetPager";
+
+interface Page {
+  readonly label: string;
+  readonly next: string | null;
+}
+
+// deferredLoader records each request and lets the test resolve it later, so
+// responses can be delivered out of order.
+function deferredLoader() {
+  const pending = new Map<string, (page: Page) => void>();
+  const calls: string[] = [];
+  return {
+    calls,
+    pending,
+    load: (scope: string) => (cursor: string | null) => {
+      const key = `${scope}|${cursor ?? ""}`;
+      calls.push(key);
+      return new Promise<Page>((resolve) => pending.set(key, resolve));
+    },
+    resolve(key: string, page: Page) {
+      const fn = pending.get(key);
+      if (!fn) throw new Error(`no pending request ${key}`);
+      pending.delete(key);
+      fn(page);
+    },
+  };
+}
+
+function usePager(scope: string, loader: ReturnType<typeof deferredLoader>, enabled = true) {
+  return useKeysetPager<string, Page>({
+    enabled,
+    scopeKey: scope,
+    load: loader.load(scope),
+    nextCursor: (page) => page.next,
+    cursorKey: (cursor) => cursor ?? "",
+    fallbackError: "failed",
+  });
+}
+
+describe("useKeysetPager", () => {
+  it("pages forward and back with the cursor stack", async () => {
+    const loader = deferredLoader();
+    const { result } = renderHook(() => usePager("a", loader));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.canNext).toBe(false);
+    await act(async () => loader.resolve("a|", { label: "p1", next: "c1" }));
+    expect(result.current.page?.label).toBe("p1");
+    expect(result.current.canNext).toBe(true);
+    expect(result.current.canPrev).toBe(false);
+
+    act(() => result.current.next());
+    expect(result.current.pageNumber).toBe(2);
+    expect(result.current.page).toBeNull();
+    expect(result.current.canPrev).toBe(false);
+    await waitFor(() => expect(loader.calls).toContain("a|c1"));
+    await act(async () => loader.resolve("a|c1", { label: "p2", next: null }));
+    expect(result.current.page?.label).toBe("p2");
+    expect(result.current.canNext).toBe(false);
+
+    act(() => result.current.prev());
+    expect(result.current.pageNumber).toBe(1);
+    await waitFor(() => expect(loader.calls.filter((c) => c === "a|")).toHaveLength(2));
+    await act(async () => loader.resolve("a|", { label: "p1-again", next: "c1" }));
+    expect(result.current.page?.label).toBe("p1-again");
+  });
+
+  it("drops a superseded page when the scope changes mid-flight", async () => {
+    const loader = deferredLoader();
+    const { result, rerender } = renderHook(({ scope }) => usePager(scope, loader), {
+      initialProps: { scope: "a" },
+    });
+    await act(async () => loader.resolve("a|", { label: "a1", next: "c1" }));
+    act(() => result.current.next());
+    await waitFor(() => expect(loader.calls).toContain("a|c1"));
+
+    rerender({ scope: "b" });
+    expect(result.current.pageNumber).toBe(1);
+    await waitFor(() => expect(loader.calls).toContain("b|"));
+    await act(async () => loader.resolve("b|", { label: "b1", next: null }));
+    expect(result.current.page?.label).toBe("b1");
+
+    await act(async () => loader.resolve("a|c1", { label: "stale-a2", next: null }));
+    expect(result.current.page?.label).toBe("b1");
+    expect(result.current.pageNumber).toBe(1);
+  });
+
+  it("restarts at page 1 when returning to a previous scope", async () => {
+    const loader = deferredLoader();
+    const { result, rerender } = renderHook(({ scope }) => usePager(scope, loader), {
+      initialProps: { scope: "a" },
+    });
+    await act(async () => loader.resolve("a|", { label: "a1", next: "c1" }));
+    act(() => result.current.next());
+    await waitFor(() => expect(loader.calls).toContain("a|c1"));
+    await act(async () => loader.resolve("a|c1", { label: "a2", next: "c2" }));
+    act(() => result.current.next());
+    expect(result.current.pageNumber).toBe(3);
+
+    await waitFor(() => expect(loader.calls).toContain("a|c2"));
+
+    rerender({ scope: "b" });
+    expect(result.current.pageNumber).toBe(1);
+    await waitFor(() => expect(loader.calls[loader.calls.length - 1]).toBe("b|"));
+    const before = loader.calls.length;
+    rerender({ scope: "a" });
+    expect(result.current.pageNumber).toBe(1);
+    await waitFor(() => expect(loader.calls[loader.calls.length - 1]).toBe("a|"));
+    expect(loader.calls.slice(before)).toEqual(["a|"]);
+  });
+
+  it("ignores next/prev while a page is loading", async () => {
+    const loader = deferredLoader();
+    const { result } = renderHook(() => usePager("a", loader));
+    act(() => result.current.next());
+    act(() => result.current.prev());
+    expect(result.current.pageNumber).toBe(1);
+    await act(async () => loader.resolve("a|", { label: "p1", next: "c1" }));
+    act(() => result.current.next());
+    act(() => result.current.next());
+    expect(result.current.pageNumber).toBe(2);
+  });
+
+  it("surfaces an error for the current request and allows going back", async () => {
+    const calls: string[] = [];
+    const { result } = renderHook(() =>
+      useKeysetPager<string, Page>({
+        enabled: true,
+        scopeKey: "s",
+        load: (cursor) => {
+          calls.push(cursor ?? "");
+          return cursor === "c1"
+            ? Promise.reject(new Error("HTTP 500"))
+            : Promise.resolve({ label: "p1", next: "c1" });
+        },
+        nextCursor: (page) => page.next,
+        cursorKey: (cursor) => cursor ?? "",
+        fallbackError: "failed",
+      }),
+    );
+    await waitFor(() => expect(result.current.page?.label).toBe("p1"));
+    act(() => result.current.next());
+    await waitFor(() => expect(result.current.error).toBe("HTTP 500"));
+    expect(result.current.page).toBeNull();
+    expect(result.current.loading).toBe(false);
+    expect(result.current.canPrev).toBe(true);
+  });
+
+  it("stays idle when disabled", () => {
+    const loader = deferredLoader();
+    const { result } = renderHook(() => usePager("a", loader, false));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.page).toBeNull();
+    expect(loader.calls).toHaveLength(0);
+  });
+});

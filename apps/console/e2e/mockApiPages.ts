@@ -4,7 +4,8 @@
 // Each handler returns `true` if it matched and fulfilled the route,
 // so the caller (mockApi.ts) knows not to apply the fallback.
 // Overflow handlers (impact, IAC, code, repo, freshness, ask, SBOM) live in
-// mockApiPagesExt.ts to stay within the 500-line file limit.
+// mockApiPagesExt.ts to stay within the 500-line file limit; the Cloud
+// workbench routes live in mockApiCloud.ts.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
@@ -16,76 +17,6 @@ export async function handlePageRoute(
   method: string,
   _params: URLSearchParams,
 ): Promise<boolean> {
-  // ── Page-level: cloud resources ──
-  if (method === "GET" && path === "/api/v0/cloud/resources") {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            resources: [
-              {
-                cloud_resource_uid: "aws_lb.frontend",
-                resource_type: "aws_lb",
-                resource_name: "frontend",
-                source_state: "active",
-                provider: "aws",
-                region: "us-east-1",
-                account_id: "demo-account",
-                managed: true,
-                tags: {},
-              },
-              {
-                cloud_resource_uid: "aws_s3_bucket.assets",
-                resource_type: "aws_s3_bucket",
-                resource_name: "checkout-assets",
-                source_state: "active",
-                provider: "aws",
-                region: "us-east-1",
-                account_id: "demo-account",
-                managed: true,
-                tags: {},
-              },
-            ],
-            count: 2,
-            limit: 50,
-            truncated: false,
-          },
-          "cloud.resources",
-        ),
-      ),
-    });
-    return true;
-  }
-
-  // ── Page-level: cloud inventory ──
-  if (method === "GET" && path === "/api/v0/cloud/inventory") {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            resources: [
-              {
-                cloud_resource_uid: "aws_lb.frontend",
-                resource_type: "aws_lb",
-                evidence: { applied: true, declared: true, observed: true },
-                source_state: "exact",
-              },
-            ],
-            count: 1,
-            limit: 50,
-            truncated: false,
-          },
-          "cloud.inventory",
-        ),
-      ),
-    });
-    return true;
-  }
-
   // ── Page-level: entity resolution / service context ──
   if (method === "POST" && path.includes("/impact/entity-map")) {
     await route.fulfill({

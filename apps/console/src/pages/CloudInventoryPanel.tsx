@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+// pages/CloudInventoryPanel.tsx
+// Canonical Inventory tab of the Cloud workbench (#12705): reducer-owned
+// source-state readback from GET /api/v0/cloud/inventory. It renders the full
+// bounded page (no client-side truncation) and pages with the server's opaque
+// next_cursor through the shared race-safe keyset pager. The inventory
+// endpoint only filters by provider, account and management origin, so only
+// those applied filters are forwarded.
+import { Link } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
 import { loadCloudInventory } from "../api/cloudInventory";
 import type { CloudInventoryPage, CloudInventoryRow } from "../api/cloudInventory";
 import { Badge, Panel, TruthChip, FreshDot } from "../components/atoms";
 import { uiFresh, uiTruth } from "../console/types";
+import { explorerPath } from "./cloud/cloudFamilies";
+import { CloudLoading, CloudPagerBar } from "./cloud/CloudPagerBar";
+import { useKeysetPager } from "./cloud/useKeysetPager";
 
 const INVENTORY_LIMIT = 50;
 
@@ -12,143 +22,135 @@ export function CloudInventoryPanel({
   accountId,
   client,
   provider,
+  managementOrigin = "",
 }: {
   readonly accountId: string;
   readonly client?: EshuApiClient;
   readonly provider: string;
-}): React.JSX.Element | null {
-  const [page, setPage] = useState<CloudInventoryPage | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setPage(null);
-      setErr("");
-      setBusy(false);
-      return () => {
-        cancelled = true;
-      };
-    }
-    setBusy(true);
-    setErr("");
-    void loadCloudInventory(client, {
-      accountId: accountId.trim() || undefined,
-      limit: INVENTORY_LIMIT,
-      provider: provider.trim() || undefined,
-    })
-      .then((result) => {
-        if (!cancelled) {
-          setPage(result);
-          setBusy(false);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setPage(null);
-          setBusy(false);
-          setErr(error instanceof Error ? error.message : "failed to load cloud inventory");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [accountId, client, provider]);
-
-  const rows = useMemo(() => page?.rows ?? [], [page?.rows]);
-  const states = useMemo(() => countBy(rows, (row) => row.sourceState || "unknown"), [rows]);
-  const origins = useMemo(() => countBy(rows, (row) => row.managementOrigin || "unknown"), [rows]);
+  readonly managementOrigin?: string;
+}): React.JSX.Element {
+  const scope = {
+    accountId: accountId.trim(),
+    provider: provider.trim(),
+    managementOrigin: managementOrigin.trim(),
+  };
+  const pager = useKeysetPager<string, CloudInventoryPage>({
+    enabled: Boolean(client),
+    scopeKey: `${scope.provider}\u0000${scope.accountId}\u0000${scope.managementOrigin}`,
+    load: (cursor) =>
+      loadCloudInventory(client as EshuApiClient, {
+        accountId: scope.accountId || undefined,
+        provider: scope.provider || undefined,
+        managementOrigin: scope.managementOrigin || undefined,
+        limit: INVENTORY_LIMIT,
+        cursor: cursor ?? undefined,
+      }),
+    nextCursor: (page) => (page.truncated && page.nextCursor !== "" ? page.nextCursor : null),
+    cursorKey: (cursor) => cursor ?? "",
+    fallbackError: "failed to load cloud inventory",
+  });
+  const page = pager.page;
+  const rows = page?.rows ?? [];
+  const states = countBy(rows, (row) => row.sourceState || "unknown");
+  const origins = countBy(rows, (row) => row.managementOrigin || "unknown");
 
   return (
-    <Panel
-      className="mt"
-      title="Canonical inventory"
-      sub={
-        page
-          ? `${page.count} canonical identities${page.truncated ? " · more available" : ""}`
-          : busy
-            ? "loading canonical identities"
-            : "reducer-owned source-state readback"
-      }
-      action={
-        page ? (
-          <div className="row" style={{ gap: 8 }}>
-            <TruthChip level={uiTruth(page.truth.level)} />
-            <FreshDot state={uiFresh(page.truth.freshness)} />
-          </div>
-        ) : null
-      }
-    >
-      {err ? (
-        <p className="empty" style={{ textAlign: "left" }}>
-          Canonical inventory unavailable: {err}
+    <div className="cloud-inventory">
+      <Panel
+        title="Canonical inventory"
+        sub={
+          page
+            ? `${page.count} canonical identities${page.truncated ? " · more available" : ""}`
+            : pager.loading
+              ? "loading canonical identities"
+              : "reducer-owned source-state readback"
+        }
+        action={
+          page ? (
+            <div className="row cloud-truth">
+              <TruthChip level={uiTruth(page.truth.level)} />
+              <FreshDot state={uiFresh(page.truth.freshness)} />
+            </div>
+          ) : null
+        }
+      >
+        <p className="cloud-note">
+          Filtered by provider, account and management origin only; other filters do not apply to
+          the canonical inventory readback.
         </p>
-      ) : null}
-      {busy && page === null ? (
-        <div className="conn-state compact">
-          <div className="conn-spinner" aria-hidden />
-          <p>Loading canonical cloud inventory...</p>
-        </div>
-      ) : null}
-      {rows.length > 0 ? (
-        <>
-          <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-            {states.map((state) => (
-              <Badge key={state.key} tone={state.key === "exact" ? "teal" : "neutral"}>
-                {state.key} · {state.count}
-              </Badge>
-            ))}
-            {origins.map((origin) => (
-              <Badge key={origin.key} tone="neutral">
-                {origin.key} · {origin.count}
-              </Badge>
-            ))}
-          </div>
-          <div className="table-scroll">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Resource type</th>
-                  <th>Provider</th>
-                  <th>Scope</th>
-                  <th>Source state</th>
-                  <th>Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, 8).map((row) => (
-                  <tr key={row.cloudResourceUid}>
-                    <td className="mono" style={{ fontSize: ".76rem" }}>
-                      {row.resourceType || "—"}
-                    </td>
-                    <td className="t-name">{row.provider || "—"}</td>
-                    <td className="t-mut mono" style={{ fontSize: ".74rem" }}>
-                      {row.scopeId || "—"}
-                    </td>
-                    <td>
-                      <Badge tone={row.sourceState === "exact" ? "teal" : "neutral"}>
-                        {row.sourceState || "unknown"}
-                      </Badge>
-                    </td>
-                    <td className="t-mut" style={{ fontSize: ".76rem" }}>
-                      {evidenceText(row)}
-                    </td>
+        {pager.error !== null ? (
+          <p className="empty" style={{ textAlign: "left" }}>
+            Canonical inventory unavailable: {pager.error}
+          </p>
+        ) : null}
+        {pager.loading ? <CloudLoading label="Loading canonical cloud inventory..." /> : null}
+        {rows.length > 0 ? (
+          <>
+            <div className="row cloud-badges">
+              {states.map((state) => (
+                <Badge key={`state:${state.key}`} tone={state.key === "exact" ? "teal" : "neutral"}>
+                  {state.key} · {state.count}
+                </Badge>
+              ))}
+              {origins.map((origin) => (
+                <Badge key={`origin:${origin.key}`} tone="neutral">
+                  {origin.key} · {origin.count}
+                </Badge>
+              ))}
+            </div>
+            <div className="table-scroll">
+              <table className="tbl cloud-inventory-table">
+                <thead>
+                  <tr>
+                    <th>Canonical identity</th>
+                    <th>Resource type</th>
+                    <th>Provider</th>
+                    <th>Scope</th>
+                    <th>Source state</th>
+                    <th>Evidence</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : null}
-      {!busy && !err && page !== null && rows.length === 0 ? (
-        <p className="empty" style={{ textAlign: "left" }}>
-          No canonical cloud inventory rows matched this scope.
-        </p>
-      ) : null}
-    </Panel>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.cloudResourceUid}>
+                      <td className="mono cloud-uid">
+                        <Link to={explorerPath(row.cloudResourceUid)} title={row.cloudResourceUid}>
+                          {row.cloudResourceUid}
+                        </Link>
+                      </td>
+                      <td className="mono cloud-type">{row.resourceType || "—"}</td>
+                      <td className="t-name">{row.provider || "—"}</td>
+                      <td className="t-mut mono cloud-account">{row.scopeId || "—"}</td>
+                      <td>
+                        <Badge tone={row.sourceState === "exact" ? "teal" : "neutral"}>
+                          {row.sourceState || "unknown"}
+                        </Badge>
+                      </td>
+                      <td className="t-mut">{evidenceText(row)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : null}
+        {!pager.loading && pager.error === null && page !== null && rows.length === 0 ? (
+          <p className="empty" style={{ textAlign: "left" }}>
+            No canonical cloud inventory rows matched this scope.
+          </p>
+        ) : null}
+      </Panel>
+      <CloudPagerBar
+        pager={pager}
+        count={page?.count ?? null}
+        more={page?.truncated ?? false}
+        label="Canonical inventory"
+      />
+    </div>
   );
 }
+
+export default CloudInventoryPanel;
 
 function evidenceText(row: CloudInventoryRow): string {
   const labels = [

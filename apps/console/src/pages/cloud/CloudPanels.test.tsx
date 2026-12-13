@@ -1,0 +1,205 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { EMPTY_CLOUD_FILTERS, cloudFilterKey } from "./cloudFilters";
+import { CloudFleetSummary, distinctLabel } from "./CloudFleetSummary";
+import { CloudResourceInspector } from "./CloudResourceInspector";
+import CloudTopologyPanel from "./CloudTopologyPanel";
+import type { EshuApiClient } from "../../api/client";
+import type { CloudResourceRow } from "../../api/cloudResources";
+import type { CloudResourceSummary } from "../../api/cloudResourceSummary";
+
+const truth = {
+  profile: "production",
+  level: "exact",
+  capability: "c",
+  freshness: { state: "fresh" },
+};
+
+function row(overrides: Partial<CloudResourceRow> = {}): CloudResourceRow {
+  return {
+    id: "cloud:aws:acct-1:us-east-1:role",
+    resourceType: "aws_iam_role",
+    name: "checkout-task",
+    provider: "aws",
+    region: "us-east-1",
+    accountId: "acct-1",
+    arn: "arn:aws:iam::123456789012:role/checkout-task",
+    serviceName: "iam",
+    serviceKind: "iam",
+    state: "active",
+    managementOrigin: "declared",
+    owningRepoId: "repository:checkout-service",
+    terraformStateAddress: "module.checkout.aws_iam_role.task",
+    attributes: { max_session_duration: "3600" },
+    ...overrides,
+  };
+}
+
+describe("CloudResourceInspector", () => {
+  it("renders identity, IaC ownership, attributes and the explorer link", () => {
+    const onClose = vi.fn();
+    render(
+      <MemoryRouter>
+        <CloudResourceInspector row={row()} onClose={onClose} />
+      </MemoryRouter>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "checkout-task" });
+    expect(within(dialog).getByText("cloud:aws:acct-1:us-east-1:role")).toBeInTheDocument();
+    expect(within(dialog).getByText("declared")).toHaveClass("badge-teal");
+    expect(within(dialog).getByRole("link", { name: "checkout-service" })).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Acheckout-service/source",
+    );
+    expect(within(dialog).getByText("module.checkout.aws_iam_role.task")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("rowheader", { name: "max_session_duration" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Open in Graph Explorer" })).toHaveAttribute(
+      "href",
+      "/explorer?q=cloud%3Aaws%3Aacct-1%3Aus-east-1%3Arole",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close resource inspector" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies the ARN and reports a missing clipboard honestly", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { unmount } = render(
+      <MemoryRouter>
+        <CloudResourceInspector row={row()} onClose={() => undefined} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy ARN" }));
+    expect(writeText).toHaveBeenCalledWith("arn:aws:iam::123456789012:role/checkout-task");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    unmount();
+
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    render(
+      <MemoryRouter>
+        <CloudResourceInspector row={row()} onClose={() => undefined} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy ARN" }));
+    expect(screen.getByRole("button", { name: "Copy failed" })).toBeInTheDocument();
+  });
+
+  it("omits empty sections for a sparse resource", () => {
+    render(
+      <MemoryRouter>
+        <CloudResourceInspector
+          row={row({ arn: "", owningRepoId: "", attributes: {}, managementOrigin: "" })}
+          onClose={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: "Copy ARN" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Attributes")).not.toBeInTheDocument();
+  });
+});
+
+function summary(groupBy: string, groups: { key: string; count: number }[], truncated = false) {
+  return {
+    data: { group_by: groupBy, total: 42, groups, count: groups.length, limit: 100, truncated },
+    error: null,
+    truth,
+  };
+}
+
+describe("CloudFleetSummary", () => {
+  it("labels truncated distinct counts as lower bounds and disables the unknown facet", async () => {
+    const get = vi.fn(async (path: string) => {
+      const groupBy = new URL(path, "http://x").searchParams.get("group_by") ?? "";
+      if (groupBy === "account_id")
+        return summary(
+          "account_id",
+          [
+            { key: "acct-1", count: 40 },
+            { key: "unknown", count: 2 },
+          ],
+          true,
+        );
+      if (groupBy === "region") return summary("region", [{ key: "us-east-1", count: 42 }]);
+      return summary("resource_type", [{ key: "aws_iam_role", count: 42 }]);
+    });
+    const onToggle = vi.fn();
+    render(
+      <CloudFleetSummary
+        client={{ get } as unknown as EshuApiClient}
+        filters={EMPTY_CLOUD_FILTERS}
+        filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+        pageRows={null}
+        onToggleFilter={onToggle}
+      />,
+    );
+    const accounts = await screen.findByRole("group", { name: "Accounts facets" });
+    expect(screen.getByText("2+")).toBeInTheDocument();
+    expect(within(accounts).getByRole("button", { name: /unknown/ })).toBeDisabled();
+    fireEvent.click(within(accounts).getByRole("button", { name: /acct-1/ }));
+    expect(onToggle).toHaveBeenCalledWith("accountId", "acct-1");
+    expect(screen.getByRole("group", { name: "Resource families" })).toHaveTextContent(
+      "Identity & access42",
+    );
+  });
+
+  it("formats distinct counts", () => {
+    const base = {
+      groups: [{ key: "a", count: 1 }],
+      truncated: false,
+    } as unknown as CloudResourceSummary;
+    expect(distinctLabel(base)).toBe("1");
+    expect(distinctLabel({ ...base, truncated: true })).toBe("1+");
+  });
+});
+
+describe("CloudTopologyPanel", () => {
+  it("renders the layered graph and an account selector for the current page", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        resources: [
+          { id: "r1", resource_type: "aws_iam_role", name: "role-a", account_id: "acct-1" },
+          { id: "r2", resource_type: "aws_s3_bucket", name: "bucket-b", account_id: "acct-2" },
+        ],
+        count: 2,
+        limit: 50,
+        truncated: false,
+      },
+      error: null,
+      truth,
+    }));
+    const { container } = render(
+      <CloudTopologyPanel
+        client={{ get } as unknown as EshuApiClient}
+        filters={EMPTY_CLOUD_FILTERS}
+        filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+      />,
+    );
+    const selector = await screen.findByRole("group", { name: "Topology account" });
+    expect(within(selector).getByRole("button", { name: "acct-1 · 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() => expect(container.querySelector(".gcanvas-svg")).not.toBeNull());
+    fireEvent.click(within(selector).getByRole("button", { name: "acct-2 · 1" }));
+    expect(screen.getByText(/acct-2 · page 1/)).toBeInTheDocument();
+  });
+
+  it("shows an honest empty state", async () => {
+    const get = vi.fn(async () => ({
+      data: { resources: [], count: 0, limit: 50, truncated: false },
+      error: null,
+      truth,
+    }));
+    render(
+      <CloudTopologyPanel
+        client={{ get } as unknown as EshuApiClient}
+        filters={EMPTY_CLOUD_FILTERS}
+        filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+      />,
+    );
+    expect(await screen.findByText("No cloud resources match this scope.")).toBeInTheDocument();
+  });
+});

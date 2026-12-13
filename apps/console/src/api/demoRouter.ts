@@ -94,14 +94,26 @@ export async function demoResponse(
       },
     };
   }
+  if (method === "GET" && path === "/api/v0/cloud/resources/summary") {
+    const { cloudResourceSummaryResponse } = await import("./demoCloudFixtures");
+    const summary = cloudResourceSummaryResponse(params);
+    if (summary === null) {
+      return unsupported(
+        "cloud.resources.summary",
+        "group_by must be one of: resource_type, provider, account_id, region, management_origin",
+      );
+    }
+    return { capability: "cloud.resources.summary", data: summary };
+  }
   if (method === "GET" && path === "/api/v0/cloud/inventory") {
-    const { cloudInventory } = await import("./demoCloudFixtures");
+    const { filterCloudInventory } = await import("./demoCloudFixtures");
+    const resources = filterCloudInventory(params);
     return {
       capability: "cloud.inventory.list",
       data: {
-        count: cloudInventory.length,
+        count: resources.length,
         limit: numberParam(params, "limit", 50),
-        resources: cloudInventory,
+        resources,
         truncated: false,
       },
     };

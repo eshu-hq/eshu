@@ -13,28 +13,62 @@ const demoAccountId = "demo-account";
 const demoRegion = "us-east-1";
 const demoScopeId = "aws:demo-account";
 
-const cloudResources = [
-  cloudResource("aws_lb.frontend", "aws_lb", "frontend", "active"),
-  cloudResource("aws_iam_role.checkout_task", "aws_iam_role", "checkout-task", "unmanaged"),
-  cloudResource("aws_s3_bucket.assets", "aws_s3_bucket", "checkout-assets", "active"),
-  cloudResource("aws_security_group.checkout", "aws_security_group", "checkout-sg", "active"),
-] as const;
+const demoOwnerRepoId = "repository:checkout-service";
 
-export const cloudInventory = cloudResources.map((resource) => ({
+// Wire-shaped GET /api/v0/cloud/resources rows, including the IaC ownership
+// enrichment (management_origin, owning_repo_id, terraform_state_address)
+// and allowlisted attributes the live endpoint returns.
+const cloudResources: readonly DemoCloudResource[] = [
+  cloudResource("aws_lb.frontend", "aws_lb", "frontend", "active", {
+    management_origin: "applied",
+    owning_repo_id: demoOwnerRepoId,
+    terraform_state_address: "module.checkout.aws_lb.frontend",
+    attributes: { scheme: "internet-facing", type: "application" },
+  }),
+  cloudResource("aws_iam_role.checkout_task", "aws_iam_role", "checkout-task", "unmanaged", {
+    management_origin: "observed",
+    attributes: { max_session_duration: 3600, path: "/service/" },
+  }),
+  cloudResource("aws_s3_bucket.assets", "aws_s3_bucket", "checkout-assets", "active", {
+    management_origin: "declared",
+    owning_repo_id: demoOwnerRepoId,
+    terraform_state_address: "module.checkout.aws_s3_bucket.assets",
+    attributes: { versioning: true, encryption: "aws:kms" },
+  }),
+  cloudResource("aws_security_group.checkout", "aws_security_group", "checkout-sg", "active", {
+    management_origin: "declared",
+    owning_repo_id: demoOwnerRepoId,
+    terraform_state_address: "module.checkout.aws_security_group.checkout",
+  }),
+];
+
+const inventoryRows = cloudResources.map((resource) => ({
   cloud_resource_uid: resource.id,
   evidence: {
-    applied: resource.state !== "unmanaged",
-    declared: resource.name !== "aws_iam_role.checkout_task",
+    applied: resource.management_origin !== "observed",
+    declared: resource.management_origin === "declared",
     observed: true,
   },
   generation_id: "generation:demo-cloud",
-  management_origin: resource.state === "unmanaged" ? "observed_only" : "terraform",
+  management_origin: resource.management_origin,
   provider: resource.provider,
   resource_type: resource.resource_type,
   scope_id: demoScopeId,
-  source_state: resource.state === "unmanaged" ? "observed_only" : "exact",
+  source_state: resource.management_origin === "observed" ? "observed_only" : "exact",
   tag_value_fingerprints: { service: "checkout-service" },
 }));
+
+// filterCloudInventory applies the inventory endpoint's provider, account and
+// management_origin filters (the demo corpus has one scope).
+export function filterCloudInventory(params: URLSearchParams): readonly Record<string, unknown>[] {
+  const accountMatches = optionalParamMatches(params, "account_id", demoAccountId);
+  return inventoryRows.filter(
+    (row) =>
+      accountMatches &&
+      optionalParamMatches(params, "provider", row.provider) &&
+      optionalParamMatches(params, "management_origin", row.management_origin),
+  );
+}
 
 const safetyGate = {
   audit_expectation: "read_only",
@@ -146,14 +180,81 @@ export function isDemoAwsRuntimeRequest(body: unknown): boolean {
   );
 }
 
-export function filterCloudResources(params: URLSearchParams): readonly Record<string, string>[] {
+// filterCloudResources mirrors the list/summary filters of the live endpoint:
+// exact-match fields plus a q search over the same fields the server's
+// CloudResourceOwnerSearchTextSQL concatenates (name, uid, ARN, type,
+// service, region, account and state).
+export function filterCloudResources(params: URLSearchParams): readonly DemoCloudResource[] {
+  const q = (params.get("q")?.trim() ?? "").toLowerCase();
   return cloudResources.filter(
     (resource) =>
       optionalParamMatches(params, "provider", resource.provider) &&
       optionalParamMatches(params, "resource_type", resource.resource_type) &&
       optionalParamMatches(params, "region", resource.region) &&
-      optionalParamMatches(params, "account_id", resource.account_id),
+      optionalParamMatches(params, "account_id", resource.account_id) &&
+      optionalParamMatches(params, "management_origin", resource.management_origin) &&
+      optionalParamMatches(params, "owning_repo_id", resource.owning_repo_id ?? "") &&
+      (q === "" ||
+        [
+          resource.name,
+          resource.id,
+          resource.arn,
+          resource.resource_type,
+          resource.service_name,
+          resource.region,
+          resource.account_id,
+          resource.state,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)),
   );
+}
+
+type DemoSummaryField =
+  | "account_id"
+  | "management_origin"
+  | "provider"
+  | "region"
+  | "resource_type";
+
+const SUMMARY_FIELDS: Readonly<Record<string, DemoSummaryField>> = {
+  account_id: "account_id",
+  management_origin: "management_origin",
+  provider: "provider",
+  region: "region",
+  resource_type: "resource_type",
+};
+
+// cloudResourceSummaryResponse groups the filtered demo resources the way
+// GET /api/v0/cloud/resources/summary does, or returns null for a group_by
+// the server would reject.
+export function cloudResourceSummaryResponse(
+  params: URLSearchParams,
+): Record<string, unknown> | null {
+  const groupBy = params.get("group_by")?.trim() || "resource_type";
+  if (!Object.hasOwn(SUMMARY_FIELDS, groupBy)) return null;
+  const field = SUMMARY_FIELDS[groupBy];
+  const rows = filterCloudResources(params);
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = row[field].trim() || "unknown";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const limit = Number(params.get("limit") ?? "100") || 100;
+  const all = [...counts.entries()]
+    .map(([key, count]) => ({ count, key }))
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  const groups = all.slice(0, limit);
+  return {
+    count: groups.length,
+    group_by: groupBy,
+    groups,
+    limit,
+    scope: {},
+    total: rows.length,
+    truncated: all.length > limit,
+  };
 }
 
 function driftList(story: string): Record<string, unknown> {
@@ -215,12 +316,30 @@ export function importPlanCandidatesResponse(): Record<string, unknown> {
   };
 }
 
+interface DemoCloudResource {
+  readonly account_id: string;
+  readonly arn: string;
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+  readonly region: string;
+  readonly resource_type: string;
+  readonly service_name: string;
+  readonly state: string;
+  readonly management_origin: string;
+  readonly owning_repo_id?: string;
+  readonly terraform_state_address?: string;
+  readonly attributes?: Readonly<Record<string, unknown>>;
+}
+
 function cloudResource(
   name: string,
   resourceType: string,
   serviceName: string,
   state: string,
-): Record<string, string> {
+  enrichment: Pick<DemoCloudResource, "management_origin"> &
+    Partial<Pick<DemoCloudResource, "owning_repo_id" | "terraform_state_address" | "attributes">>,
+): DemoCloudResource {
   const slug = name.replace(/[^a-zA-Z0-9]+/g, "-");
   return {
     account_id: demoAccountId,
@@ -232,5 +351,6 @@ function cloudResource(
     resource_type: resourceType,
     service_name: serviceName,
     state,
+    ...enrichment,
   };
 }
