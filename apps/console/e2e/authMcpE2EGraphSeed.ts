@@ -26,13 +26,19 @@ const execFileAsync = promisify(execFile);
 // must not (design §5's non-vacuous row-filter proof).
 export const SEEDED_REPOSITORY_ID = "e2e-seed-repo-default";
 
+// SEED_GRAPH_REPOSITORY_CYPHER stamps evidence_source: 'projector/canonical' so
+// the seeded Repository node stays visible under default include_stubs=false.
+export const SEED_GRAPH_REPOSITORY_CYPHER =
+  "CREATE (r:Repository {id: $id, name: $id, evidence_source: 'projector/canonical'}) RETURN r.id AS id";
+
 // seedGraphRepository CREATEs one Repository node in the stack's Neo4j graph
 // through `docker compose exec neo4j cypher-shell`, the same way the suite
 // seeds Postgres with `exec postgres psql` (authMcpE2EPsql.ts). The neo4j
 // service publishes no host ports (docker-compose.e2e.yaml), so the seed needs
 // no port wiring and cannot hit another stack's graph. Uses a plain
-// single-label CREATE with the id passed as a parameter, the same shape the
-// AllScopes RepositoryHandler path reads back with `MATCH (r:Repository)`.
+// single-label CREATE with the id passed as a parameter and stamps
+// evidence_source: 'projector/canonical' so the default include_stubs=false
+// RepositoryHandler path reads it back with `MATCH (r:Repository)`.
 // neo4j/change-me is the compose default (docker-compose.neo4j.yml NEO4J_AUTH).
 export async function seedGraphRepository(
   repoRoot: string,
@@ -56,7 +62,7 @@ export async function seedGraphRepository(
       "plain",
       "-P",
       params,
-      "CREATE (r:Repository {id: $id, name: $id}) RETURN r.id AS id",
+      SEED_GRAPH_REPOSITORY_CYPHER,
     ],
     { cwd: repoRoot, maxBuffer: 1024 * 1024 },
   );

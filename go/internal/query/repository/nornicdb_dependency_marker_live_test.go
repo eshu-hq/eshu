@@ -94,10 +94,10 @@ const (
 // ever stopped checking labels, these edges would join r1, w1, w2 and r3 into
 // one cluster and mark r3 as a dependency, and this test would fail.
 var depMarkerSeed = []string{
-	`CREATE (:Repository {id: '` + depMarkerR1 + `', name: 'depmarker-r1'})`,
-	`CREATE (:Repository {id: '` + depMarkerR2 + `', name: 'depmarker-r2'})`,
-	`CREATE (:Repository {id: '` + depMarkerR3 + `', name: 'depmarker-r3'})`,
-	`CREATE (:Repository {id: '` + depMarkerR4 + `', name: 'depmarker-r4'})`,
+	`CREATE (:Repository {id: '` + depMarkerR1 + `', name: 'depmarker-r1', evidence_source: 'projector/canonical'})`,
+	`CREATE (:Repository {id: '` + depMarkerR2 + `', name: 'depmarker-r2', evidence_source: 'projector/canonical'})`,
+	`CREATE (:Repository {id: '` + depMarkerR3 + `', name: 'depmarker-r3', evidence_source: 'projector/canonical'})`,
+	`CREATE (:Repository {id: '` + depMarkerR4 + `', name: 'depmarker-r4', evidence_source: 'projector/canonical'})`,
 	`CREATE (:Workload {id: '` + depMarkerW1 + `', name: 'depmarker-w1'})`,
 	`CREATE (:Workload {id: '` + depMarkerW2 + `', name: 'depmarker-w2'})`,
 	depMarkerEdge("Repository", depMarkerR2, "Repository", depMarkerR1),

@@ -215,3 +215,82 @@ func TestGetRepoSummaryDescriptionDistinctFromGetRepoContext(t *testing.T) {
 		t.Fatal("get_repo_summary and get_repo_context have identical descriptions; they must be distinct tools")
 	}
 }
+
+func TestResolveRouteListIndexedRepositoriesForwardsOrgAndIncludeStubs(t *testing.T) {
+	t.Parallel()
+
+	bare, err := resolveRoute("list_indexed_repositories", map[string]any{})
+	if err != nil {
+		t.Fatalf("resolveRoute(bare) error = %v", err)
+	}
+	if got, want := bare.Path, "/api/v0/repositories"; got != want {
+		t.Fatalf("bare path = %q, want %q", got, want)
+	}
+	if got, want := bare.Query["projection"], "compact"; got != want {
+		t.Fatalf("bare projection = %q, want %q", got, want)
+	}
+	if _, present := bare.Query["org"]; present {
+		t.Fatalf("bare query unexpectedly set org: %#v", bare.Query)
+	}
+	if _, present := bare.Query["include_stubs"]; present {
+		t.Fatalf("bare query unexpectedly set include_stubs: %#v", bare.Query)
+	}
+
+	filtered, err := resolveRoute("list_indexed_repositories", map[string]any{
+		"name":          " alpha ",
+		"org":           "  acme  ",
+		"include_stubs": true,
+		"projection":    "full",
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(filtered) error = %v", err)
+	}
+	if got, want := filtered.Query["name"], "alpha"; got != want {
+		t.Fatalf("query[name] = %q, want %q", got, want)
+	}
+	if got, want := filtered.Query["org"], "acme"; got != want {
+		t.Fatalf("query[org] = %q, want %q", got, want)
+	}
+	if got, want := filtered.Query["include_stubs"], "true"; got != want {
+		t.Fatalf("query[include_stubs] = %q, want %q", got, want)
+	}
+	if got, want := filtered.Query["projection"], "full"; got != want {
+		t.Fatalf("query[projection] = %q, want %q", got, want)
+	}
+
+	blankOrgAndFalse, err := resolveRoute("list_indexed_repositories", map[string]any{
+		"org":           "   ",
+		"include_stubs": false,
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(blankOrgAndFalse) error = %v", err)
+	}
+	if _, present := blankOrgAndFalse.Query["org"]; present {
+		t.Fatalf("blank org should be omitted: %#v", blankOrgAndFalse.Query)
+	}
+	if got, want := blankOrgAndFalse.Query["include_stubs"], "false"; got != want {
+		t.Fatalf("query[include_stubs] = %q, want %q", got, want)
+	}
+}
+
+func TestListIndexedRepositoriesToolAdvertisesOrgAndIncludeStubs(t *testing.T) {
+	t.Parallel()
+
+	tool := requireToolDefinition(t, "list_indexed_repositories")
+	schema, ok := tool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("InputSchema type = %T, want map[string]any", tool.InputSchema)
+	}
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
+	}
+	orgProp, ok := props["org"].(map[string]any)
+	if !ok || orgProp["type"] != "string" {
+		t.Fatalf("org property = %#v, want type string", props["org"])
+	}
+	stubsProp, ok := props["include_stubs"].(map[string]any)
+	if !ok || stubsProp["type"] != "boolean" || stubsProp["default"] != false {
+		t.Fatalf("include_stubs property = %#v, want boolean default false", props["include_stubs"])
+	}
+}

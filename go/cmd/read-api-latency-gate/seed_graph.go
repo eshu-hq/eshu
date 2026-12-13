@@ -196,13 +196,23 @@ func runSeedBatch(ctx context.Context, driver neo4j.DriverWithContext, database,
 	return nil
 }
 
+const seedRepositoryNodesCypher = `
+		UNWIND $nodes AS row
+		CREATE (:Repository {
+			id: row.id, name: row.name, path: row.path,
+			local_path: row.local_path, remote_url: row.remote_url,
+			repo_slug: row.repo_slug, has_remote: row.has_remote,
+			evidence_source: 'projector/canonical'
+		})`
+
 // SeedRepositoryGraph creates the story corpus graph: one :Repository node
 // for the anchor and one per related repository, plus one DEPENDS_ON edge
 // from the anchor to each related repository so the story's related-set
 // fan-out has a real edge list to walk. Node properties are the RepoProjection
 // fields the story's repository lookup returns (id, name, path, local_path,
-// remote_url, repo_slug, has_remote); a null-tolerant reader is not assumed,
-// so every property is populated.
+// remote_url, repo_slug, has_remote) plus the canonical projector
+// evidence_source; a null-tolerant reader is not assumed, so every property is
+// populated.
 func SeedRepositoryGraph(ctx context.Context, opts SeedGraphOptions) error {
 	auth := neo4j.NoAuth()
 	if opts.Username != "" {
@@ -223,13 +233,7 @@ func SeedRepositoryGraph(ctx context.Context, opts SeedGraphOptions) error {
 		id := SeedStoryRelatedID(i)
 		nodes = append(nodes, repositoryNodeParams(id, "Seed Story Related "+id))
 	}
-	result, err := session.Run(ctx, `
-		UNWIND $nodes AS row
-		CREATE (:Repository {
-			id: row.id, name: row.name, path: row.path,
-			local_path: row.local_path, remote_url: row.remote_url,
-			repo_slug: row.repo_slug, has_remote: row.has_remote
-		})`, map[string]any{"nodes": nodes})
+	result, err := session.Run(ctx, seedRepositoryNodesCypher, map[string]any{"nodes": nodes})
 	if err != nil {
 		return fmt.Errorf("seed repository nodes: %w", err)
 	}

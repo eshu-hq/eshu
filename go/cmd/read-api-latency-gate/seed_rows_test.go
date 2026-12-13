@@ -4,6 +4,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,4 +86,10 @@ func indexOf(columns []string, name string) int {
 		}
 	}
 	panic("column not found: " + name)
+}
+
+func TestSeedRepositoryNodesCypherStampsCanonicalEvidenceSource(t *testing.T) {
+	if !strings.Contains(seedRepositoryNodesCypher, "evidence_source: 'projector/canonical'") {
+		t.Fatalf("seedRepositoryNodesCypher must stamp evidence_source: 'projector/canonical', got:\n%s", seedRepositoryNodesCypher)
+	}
 }

@@ -10,20 +10,24 @@ import (
 	"math"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
 
-// Name filter and compact projection for the repository list route (#10603).
-// The handler keeps the route wiring and the COUNT/page queries; this file
-// holds the filter parsing, predicate composition, and compact shaping so the
-// handler stays near its size cap.
+// Name, org, stub-inclusion, and compact projection filters for the repository
+// list route (#10603, #12710). The handler keeps the route wiring and the
+// COUNT/page queries; this file holds the filter parsing, predicate
+// composition, and compact shaping so the handler stays near its size cap.
 
-// repositoryListMaxNameLength bounds the list name filter input: a longer
-// value answers 400 instead of scanning unbounded text.
-const repositoryListMaxNameLength = 200
+// repositoryListMaxNameLength and repositoryListMaxOrgLength bound the list
+// filter inputs: a longer value answers 400 instead of scanning unbounded text.
+const (
+	repositoryListMaxNameLength = 200
+	repositoryListMaxOrgLength  = 200
+)
 
 // Repository list row projections. The HTTP route defaults to full (today's
 // bytes); the MCP route builders default to compact (the discovery set).
@@ -33,73 +37,131 @@ const (
 	repositoryListProjectionCompact = "compact"
 )
 
-// parseRepositoryListFilter reads the optional name substring filter and the
-// row projection off r. Empty or whitespace-only input means absent for both
-// the filter (no filtering) and, on the HTTP route, the projection (full).
-// An over-long name or an unknown projection answers 400 and reports false.
-func parseRepositoryListFilter(w http.ResponseWriter, r *http.Request) (name, projection string, ok bool) {
-	name = querycontract.QueryParam(r, "name")
+// repositoryListFilter holds the validated query filters for
+// GET /api/v0/repositories.
+type repositoryListFilter struct {
+	Name         string
+	Org          string
+	Projection   string
+	IncludeStubs bool
+}
+
+// parseRepositoryListFilter reads the optional name substring filter, org
+// owner prefix filter, include_stubs flag, and row projection off r. Empty or
+// whitespace-only input means absent for name, org, and projection (default
+// full). Over-long/malformed filters, invalid boolean values, or unknown
+// projections answer 400 and report false.
+func parseRepositoryListFilter(w http.ResponseWriter, r *http.Request) (repositoryListFilter, bool) {
+	name := querycontract.QueryParam(r, "name")
 	if len(name) > repositoryListMaxNameLength {
 		querycontract.WriteError(w, http.StatusBadRequest, repositoryListNameFailedMessage)
-		return "", "", false
+		return repositoryListFilter{}, false
 	}
-	switch projection = querycontract.QueryParam(r, "projection"); projection {
+	org := strings.ToLower(querycontract.QueryParam(r, "org"))
+	if len(org) > repositoryListMaxOrgLength || invalidRepositoryListOrg(org) {
+		querycontract.WriteError(w, http.StatusBadRequest, repositoryListOrgFailedMessage)
+		return repositoryListFilter{}, false
+	}
+	includeStubs := false
+	if r.URL.Query().Has("include_stubs") {
+		parsed, err := strconv.ParseBool(querycontract.QueryParam(r, "include_stubs"))
+		if err != nil {
+			querycontract.WriteError(w, http.StatusBadRequest, repositoryListIncludeStubsFailedMessage)
+			return repositoryListFilter{}, false
+		}
+		includeStubs = parsed
+	}
+	projection := querycontract.QueryParam(r, "projection")
+	switch projection {
 	case "":
-		return name, repositoryListProjectionFull, true
+		projection = repositoryListProjectionFull
 	case repositoryListProjectionFull, repositoryListProjectionCompact:
-		return name, projection, true
 	default:
 		querycontract.WriteError(w, http.StatusBadRequest, repositoryListProjectionFailedMessage)
-		return "", "", false
+		return repositoryListFilter{}, false
 	}
+	return repositoryListFilter{
+		Name:         name,
+		Org:          org,
+		Projection:   projection,
+		IncludeStubs: includeStubs,
+	}, true
 }
+
+func invalidRepositoryListOrg(org string) bool {
+	if org == "" {
+		return false
+	}
+	return strings.HasPrefix(org, "/") ||
+		strings.HasSuffix(org, "/") ||
+		strings.Contains(org, "//") ||
+		strings.ContainsAny(org, ":\\")
+}
+
+// repositoryListIndexedCondition excludes unindexed stub and empty-name
+// placeholder Repository nodes by default (#12710) while preserving retired
+// repositories (retirement/repository, #7766).
+const repositoryListIndexedCondition = `(coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') IN ['projector/canonical', 'retirement/repository'])`
 
 // repositoryListNameCondition is the Cypher substring predicate matching the
 // pre-lowercased $name_contains parameter against the repository name or
 // repo slug.
 const repositoryListNameCondition = `(toLower(r.name) CONTAINS $name_contains OR toLower(coalesce(r.repo_slug, '')) CONTAINS $name_contains)`
 
+// repositoryListOrgCondition matches repositories whose repo_slug starts with
+// $org_prefix (org/) or, when repo_slug carries no namespace separator, whose
+// remote_url carries a /org/ or :org/ owner boundary (#12710).
+const repositoryListOrgCondition = `(toLower(coalesce(r.repo_slug, '')) STARTS WITH $org_prefix OR (NOT (coalesce(r.repo_slug, '') CONTAINS '/') AND (toLower(coalesce(r.remote_url, '')) CONTAINS $org_remote_slash OR toLower(coalesce(r.remote_url, '')) CONTAINS $org_remote_colon)))`
+
 // repositoryListWhereClause composes the caller's access filter with the
-// optional name substring predicate so both bind before the COUNT and the
-// page query. An empty filter keeps today's clause byte-for-byte.
-func repositoryListWhereClause(access querycontract.RepositoryAccessFilter, name string) string {
-	where := access.GraphWhereClause("r")
-	if name == "" {
-		return where
+// default indexed-only guard (unless IncludeStubs is true) and any optional
+// name/org predicates so all bind before the COUNT and page queries.
+func repositoryListWhereClause(access querycontract.RepositoryAccessFilter, filter repositoryListFilter) string {
+	clauses := make([]string, 0, 4)
+	if access.Scoped() {
+		clauses = append(clauses, access.GraphCondition("r"))
 	}
-	if where == "" {
-		return "WHERE " + repositoryListNameCondition
+	if !filter.IncludeStubs {
+		clauses = append(clauses, repositoryListIndexedCondition)
 	}
-	return where + " AND " + repositoryListNameCondition
+	if filter.Name != "" {
+		clauses = append(clauses, repositoryListNameCondition)
+	}
+	if filter.Org != "" {
+		clauses = append(clauses, repositoryListOrgCondition)
+	}
+	if len(clauses) == 0 {
+		return ""
+	}
+	return "WHERE " + strings.Join(clauses, " AND ")
 }
 
-// repositoryListGraphParams binds the page window, the caller's grant arrays,
-// and the pre-lowercased name substring when a filter is present.
-func repositoryListGraphParams(access querycontract.RepositoryAccessFilter, page readmodel.ListPage, name string) map[string]any {
-	params := access.GraphParams(map[string]any{"offset": page.Offset, "limit": page.Limit + 1})
-	if name != "" {
-		params["name_contains"] = strings.ToLower(name)
+// bindRepositoryListFilterParams binds the pre-lowercased name and org filter
+// parameters onto params when present.
+func bindRepositoryListFilterParams(params map[string]any, filter repositoryListFilter) map[string]any {
+	if filter.Name != "" {
+		if params == nil {
+			params = map[string]any{}
+		}
+		params["name_contains"] = strings.ToLower(filter.Name)
+	}
+	if filter.Org != "" {
+		if params == nil {
+			params = map[string]any{}
+		}
+		prefix := filter.Org + "/"
+		params["org_prefix"] = prefix
+		params["org_remote_slash"] = "/" + prefix
+		params["org_remote_colon"] = ":" + prefix
 	}
 	return params
 }
 
-// filterRepositoryMapsByName keeps the rows whose name or repo_slug contains
-// the substring, case-insensitively. It composes with (never replaces) the
-// access filter the caller applies separately. An empty filter is a
-// passthrough.
-func filterRepositoryMapsByName(repos []map[string]any, name string) []map[string]any {
-	if name == "" {
-		return repos
-	}
-	want := strings.ToLower(name)
-	kept := make([]map[string]any, 0, len(repos))
-	for _, repo := range repos {
-		if strings.Contains(strings.ToLower(querycontract.StringVal(repo, "name")), want) ||
-			strings.Contains(strings.ToLower(querycontract.StringVal(repo, "repo_slug")), want) {
-			kept = append(kept, repo)
-		}
-	}
-	return kept
+// repositoryListGraphParams binds the page window, the caller's grant arrays,
+// and any active list filter parameters.
+func repositoryListGraphParams(access querycontract.RepositoryAccessFilter, page readmodel.ListPage, filter repositoryListFilter) map[string]any {
+	params := access.GraphParams(map[string]any{"offset": page.Offset, "limit": page.Limit + 1})
+	return bindRepositoryListFilterParams(params, filter)
 }
 
 // projectCompactRepositoryRow reduces an annotated row to the discovery set:
@@ -157,20 +219,18 @@ const repositoryCountCypher = `MATCH (r:Repository) RETURN count(r) AS total`
 // queryRepositoryTotal runs a bounded COUNT query and returns the true number
 // of Repository nodes visible to the caller. A failed or malformed count is an
 // error rather than an exact zero because zero is a valid, materially different
-// inventory result. With a name filter present the COUNT carries the same
-// predicate as the page query, so total stays exact for the filtered set.
-func queryRepositoryTotal(ctx context.Context, graph querycontract.GraphQuery, access querycontract.RepositoryAccessFilter, name string) (int, error) {
+// inventory result. The COUNT carries the same predicate as the page query
+// (grant, default stub/empty-name exclusion, name, and org), so total stays
+// exact for the filtered set.
+func queryRepositoryTotal(ctx context.Context, graph querycontract.GraphQuery, access querycontract.RepositoryAccessFilter, filter repositoryListFilter) (int, error) {
 	var cypher string
 	var params map[string]any
-	if where := repositoryListWhereClause(access, name); where != "" {
+	if where := repositoryListWhereClause(access, filter); where != "" {
 		cypher = fmt.Sprintf(
 			`MATCH (r:Repository) %s RETURN count(r) AS total`,
 			where,
 		)
-		params = access.GraphParams(nil)
-		if name != "" {
-			params["name_contains"] = strings.ToLower(name)
-		}
+		params = bindRepositoryListFilterParams(access.GraphParams(nil), filter)
 	} else {
 		cypher = repositoryCountCypher
 	}

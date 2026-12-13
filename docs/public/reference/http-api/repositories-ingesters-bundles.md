@@ -147,8 +147,8 @@ cannot serve the count read, the route returns `backend_unavailable` with HTTP
 503; if the shared graph-read deadline expires, it returns `backend_timeout`
 with HTTP 504. Both responses use the canonical error envelope.
 
-The route also accepts an optional `name` filter and an optional `projection`
-(#10603):
+The route also accepts optional `name`, `org`, `include_stubs`, and `projection`
+parameters (#10603, #12710):
 
 - `name` is a case-insensitive substring matched against the repository
   `name` or `repo_slug` before count and page, composing with the caller's
@@ -156,6 +156,20 @@ The route also accepts an optional `name` filter and an optional `projection`
   whitespace-only means absent. Longer than 200 characters answers HTTP 400.
   With `name` present, `total` counts the filtered set, so omit `name` for
   the full inventory count.
+- `org` is a case-insensitive organization/owner prefix filter matched against
+  `repo_slug` (`org/...`) or, when `repo_slug` carries no namespace separator,
+  against `remote_url` owner boundaries (`/<org>/` or `:<org>/`), before count
+  and page and composed with the caller's access filter on both the graph and
+  content paths. Empty or whitespace-only means absent. Values longer than 200
+  characters or containing invalid delimiters answer HTTP 400. With `org`
+  present, `total` counts the filtered set.
+- `include_stubs` is a boolean flag defaulting to `false`. By default, the
+  route excludes unindexed stub and empty-name placeholder `Repository` nodes
+  (`coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') IN ['projector/canonical', 'retirement/repository']`
+  on the graph path, and empty-name or non-canonical, non-retirement
+  `evidence_source` rows on the content path), preserving retired repositories
+  (#7766). Pass `include_stubs=true` for diagnostic visibility into stub and
+  empty-name nodes. Invalid boolean values answer HTTP 400.
 - `projection` is `full` (the default on this route) or `compact`.
   `compact` rows carry exactly `id`, `name`, `repo_slug`, and `index_state`,
   skip group and selection annotation, and never emit the

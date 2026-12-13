@@ -19,6 +19,20 @@ documenting the repository routes live in `openapi/paths/repository/`
 trio the census missed are counted, so the fragments stay where the spec
 assembly already references them.
 
+## List filters and stub exclusion
+
+`GET /api/v0/repositories` excludes unindexed stub and empty-name placeholder
+`Repository` nodes by default (`coalesce(r.name, '') <> '' AND
+coalesce(r.evidence_source, '') IN ['projector/canonical',
+'retirement/repository']` on the graph path, empty-name rows and non-canonical,
+non-retirement `evidence_source` rows on the content path), preserving retired
+repositories (#7766). Callers can pass `include_stubs=true` for diagnostic
+visibility; invalid boolean values answer 400. Optional `name`
+(case-insensitive substring against `name` or `repo_slug`) and `org`
+(case-insensitive owner prefix against `repo_slug` or `remote_url` owner
+boundaries) filters compose with the caller's grant before COUNT and page
+queries, so `total` always reflects the filtered set.
+
 ## List selection annotation (#8454)
 
 Every `GET /api/v0/repositories` entry carries an always-present `selection`

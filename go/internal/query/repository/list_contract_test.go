@@ -108,7 +108,7 @@ func TestListRepositoriesTotalIsIndependentOfPageSize(t *testing.T) {
 // query emitted by queryRepositoryTotal. Test fakes use this to dispatch the
 // count response separately from the page response.
 func isRepositoryCountCypher(cypher string) bool {
-	return cypher == repositoryCountCypher
+	return strings.Contains(cypher, "RETURN count(r) AS total")
 }
 
 // TestListRepositoriesTotalFromGraphIsIndependentOfPageSize asserts that when

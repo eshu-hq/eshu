@@ -4,6 +4,7 @@
 // level (where the list never is) and reporting zero rows for a leak.
 import { describe, expect, it } from "vitest";
 
+import { SEED_GRAPH_REPOSITORY_CYPHER } from "./authMcpE2EGraphSeed.ts";
 import {
   assertEmptyGrantRepositoryList,
   repositoryListFromEnvelope,
@@ -83,5 +84,12 @@ describe("assertEmptyGrantRepositoryList", () => {
     expect(() => assertEmptyGrantRepositoryList({ repositories: [] }, "the scoped token")).toThrow(
       /no envelope data/,
     );
+  });
+});
+
+describe("SEED_GRAPH_REPOSITORY_CYPHER", () => {
+  it("stamps canonical evidence_source so seeded repositories stay visible under default include_stubs=false", () => {
+    expect(SEED_GRAPH_REPOSITORY_CYPHER).toContain("evidence_source: 'projector/canonical'");
+    expect(SEED_GRAPH_REPOSITORY_CYPHER).toContain("id: $id, name: $id");
   });
 });
