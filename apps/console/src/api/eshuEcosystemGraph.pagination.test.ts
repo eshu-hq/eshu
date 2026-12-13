@@ -23,6 +23,33 @@ function clientForPages(pages: unknown[], record: string[] = []): EshuApiClient 
   } as unknown as EshuApiClient;
 }
 
+function clientForEnvelopes(
+  envelopes: { readonly data: unknown; readonly truth: unknown }[],
+  record: string[] = [],
+): EshuApiClient {
+  let calls = 0;
+  return {
+    get: async (path: string) => {
+      record.push(path);
+      const envelope = envelopes[Math.min(calls, envelopes.length - 1)];
+      calls += 1;
+      return { data: envelope.data, error: null, truth: envelope.truth };
+    },
+  } as unknown as EshuApiClient;
+}
+
+function pagingTruth(): unknown {
+  return { ...truth, level: "partial", reason: "more repositories remain; follow next_cursor" };
+}
+
+function boundTruth(): unknown {
+  return { ...truth, level: "partial", reason: "edge cap reached" };
+}
+
+function exactTruth(): unknown {
+  return { ...truth, level: "exact" };
+}
+
 function graphPage(repositories: unknown[], extra: Record<string, unknown> = {}): unknown {
   return {
     org: "sample",
@@ -257,6 +284,117 @@ describe("loadEcosystemDependencyGraph pagination", () => {
     await expect(loadEcosystemDependencyGraph(client, { scope: "all" })).rejects.toThrow(
       "graph_unavailable",
     );
+  });
+
+  it("reports exact truth when a multi-page walk completes", async () => {
+    const graph = await loadEcosystemDependencyGraph(
+      clientForEnvelopes([
+        {
+          data: graphPage([{ id: "repository:api", name: "api" }], {
+            total_count: 3,
+            has_more: true,
+            next_cursor: "cursor-1",
+            truncated: true,
+          }),
+          truth: pagingTruth(),
+        },
+        {
+          data: graphPage([{ id: "repository:worker", name: "worker" }], {
+            total_count: 3,
+            has_more: true,
+            next_cursor: "cursor-2",
+            truncated: true,
+          }),
+          truth: pagingTruth(),
+        },
+        {
+          data: graphPage([{ id: "repository:infra", name: "infra" }], {
+            total_count: 3,
+            has_more: false,
+            truncated: false,
+          }),
+          truth: exactTruth(),
+        },
+      ]),
+      { scope: "all" },
+    );
+    expect(graph.hasMore).toBe(false);
+    expect(graph.truncated).toBe(false);
+    expect(graph.truth?.level).toBe("exact");
+  });
+
+  it("keeps bound-truncated truth when an earlier page cut the edge set", async () => {
+    const graph = await loadEcosystemDependencyGraph(
+      clientForEnvelopes([
+        {
+          data: graphPage([{ id: "repository:worker", name: "worker" }], {
+            total_count: 2,
+            has_more: true,
+            next_cursor: "cursor-9",
+            edges_truncated: true,
+          }),
+          truth: boundTruth(),
+        },
+        {
+          data: graphPage([{ id: "repository:infra", name: "infra" }], {
+            total_count: 2,
+            has_more: false,
+            truncated: false,
+            edges_truncated: false,
+          }),
+          truth: exactTruth(),
+        },
+      ]),
+      { scope: "all" },
+    );
+    expect(graph.hasMore).toBe(false);
+    expect(graph.edgesTruncated).toBe(true);
+    expect(graph.truncated).toBe(true);
+    // The final page is exact, but the earlier bound cut must survive: the
+    // merged graph is still missing edges the server refused to send.
+    expect(graph.truth?.level).toBe("partial");
+    expect(graph.truth?.reason).toBe("edge cap reached");
+  });
+
+  it("stays partial when the walk stops early with pages unfetched", async () => {
+    const cursorless = await loadEcosystemDependencyGraph(
+      clientForEnvelopes([
+        {
+          data: graphPage([{ id: "repository:api", name: "api" }], {
+            total_count: 99,
+            has_more: true,
+          }),
+          truth: exactTruth(),
+        },
+      ]),
+      { scope: "all" },
+    );
+    expect(cursorless.hasMore).toBe(true);
+    expect(cursorless.truth?.level).toBe("partial");
+
+    const repeated = await loadEcosystemDependencyGraph(
+      clientForEnvelopes([
+        {
+          data: graphPage([{ id: "repository:api", name: "api" }], {
+            total_count: 99,
+            has_more: true,
+            next_cursor: "stuck",
+          }),
+          truth: exactTruth(),
+        },
+        {
+          data: graphPage([{ id: "repository:api", name: "api" }], {
+            total_count: 99,
+            has_more: true,
+            next_cursor: "stuck",
+          }),
+          truth: exactTruth(),
+        },
+      ]),
+      { scope: "all" },
+    );
+    expect(repeated.hasMore).toBe(true);
+    expect(repeated.truth?.level).toBe("partial");
   });
 
   it("stays marked open when a page claims has_more but names no cursor", async () => {

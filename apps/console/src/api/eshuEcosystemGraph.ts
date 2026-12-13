@@ -181,7 +181,8 @@ export async function loadEcosystemDependencyGraph(
   let totalCountSeen = false;
   let pageTruncated = false;
   let edgesTruncated = false;
-  let truth: EshuTruth | null = null;
+  let lastTruth: EshuTruth | null = null;
+  let boundTruncatedTruth: EshuTruth | null = null;
   let hasMore = false;
 
   for (let pages = 0; ; pages += 1) {
@@ -205,7 +206,15 @@ export async function loadEcosystemDependencyGraph(
     // early stop, or a cut edge set) marks the merged graph truncated.
     pageTruncated = data?.truncated === true;
     edgesTruncated = edgesTruncated || data?.edges_truncated === true;
-    if (truth === null) truth = env.truth;
+    // Every page refreshes the running truth so a completed walk reports the
+    // final page's exact envelope instead of page 1's paging partial. A page
+    // cut by a bound rather than by paging (a cut edge set, or truncated
+    // with no more pages) separately pins its truth: a later exact page must
+    // not erase the bound cut the merged graph still carries.
+    if (env.truth !== null) lastTruth = env.truth;
+    const boundCut =
+      data?.edges_truncated === true || (data?.truncated === true && data?.has_more !== true);
+    if (boundCut && env.truth !== null) boundTruncatedTruth = env.truth;
     for (const record of data?.repositories ?? []) {
       const repo = repositoryFromRecord(record);
       const key = ecosystemRepoKey(repo);
@@ -226,6 +235,13 @@ export async function loadEcosystemDependencyGraph(
     seenCursors.add(next);
     cursor = next;
   }
+
+  // A bound cut anywhere in the walk wins over the final page's exact
+  // envelope; otherwise the merged graph carries the last page's truth. A
+  // walk that stopped with pages still unfetched is never exact, even when
+  // the last fetched page claimed to be.
+  let truth: EshuTruth | null = boundTruncatedTruth ?? lastTruth;
+  if (hasMore && truth?.level === "exact") truth = { ...truth, level: "partial" };
 
   return {
     org,
