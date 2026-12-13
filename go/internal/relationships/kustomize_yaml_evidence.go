@@ -3,7 +3,10 @@
 
 package relationships
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // discoverKustomizeDocumentEvidence extracts DEPLOYS_FROM evidence from one
 // parsed Kustomize YAML document for resources, helmCharts, and images fields.
@@ -106,8 +109,11 @@ func gatherObjectStrings(document map[string]any, listKey string, fieldKeys ...s
 //   - only `.yaml`, `.yml`, and `.json` suffixes qualify, so a local directory
 //     base such as `./base` still reaches the matcher (the confidence
 //     calibration corpus scores it as a golden negative instead of dropping it);
-//   - any `..` segment, URL scheme, scp-style `host:path`, or `@` disqualifies
-//     the entry, so `../payments-service/base.yaml` and remote refs still match;
+//   - a URL scheme, scp-style `host:path`, or `@` disqualifies the entry, and so
+//     does any `..` segment left after `path.Clean`, so a path that escapes the
+//     repository (`../payments-service/base.yaml`, `a/../../b.yaml`) and remote
+//     refs still match, while an internal fold that stays inside the repository
+//     (`overlays/../s3.yaml`, `./overlays/../install.yaml`) is local;
 //   - a multi-segment path qualifies only when its first segment has no dot, so
 //     a host-style remote such as `github.com/acme/repo/deploy.yaml` still
 //     matches while `overlays/report.yaml` does not.
@@ -122,7 +128,7 @@ func isLocalManifestFileRef(ref string) bool {
 	if strings.ContainsAny(ref, ":@?") {
 		return false
 	}
-	segments := strings.Split(strings.TrimPrefix(ref, "./"), "/")
+	segments := strings.Split(path.Clean(ref), "/")
 	for _, segment := range segments {
 		if segment == ".." {
 			return false

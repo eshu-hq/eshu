@@ -150,11 +150,13 @@ func TestKustomizeInlinePolicyScalarsEmitNoEvidence(t *testing.T) {
 
 // TestKustomizeLocalManifestFilenamesDoNotMatchCatalog proves a same-repo
 // manifest filename in resources (`s3.yaml`, `./install.yaml`,
-// `overlays/report.yaml`, `s3/provisioning.yaml`) cannot name another
+// `overlays/report.yaml`, `s3/provisioning.yaml`, and internal `..` folds such
+// as `overlays/../s3.yaml`) cannot name another
 // repository. The catalog matcher strips a trailing `.yaml`, so before the
 // guard `s3.yaml` tokenized to the repo alias `s3`.
 //
-// The guard must not over-reach: a `..` path (leading or mid-path), a remote ref whose first
+// The guard must not over-reach: a `..` path that escapes the repo (leading or
+// mid-path, after cleaning), a remote ref whose first
 // segment is a host, and a local DIRECTORY base (`./base`, no manifest
 // suffix, which the confidence calibration corpus scores as a golden
 // negative rather than dropping) all still reach the matcher.
@@ -168,6 +170,8 @@ resources:
   - ./install.yaml
   - overlays/report.yaml
   - s3/provisioning.yaml
+  - overlays/../s3.yaml
+  - ./overlays/../install.yaml
   - ../payments-service/deployment.yaml
   - overlays/../../orders-service/deployment.yaml
   - github.com/acme/billing-service/deploy.yaml
