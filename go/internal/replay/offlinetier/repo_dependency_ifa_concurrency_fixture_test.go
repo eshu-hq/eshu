@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
@@ -162,4 +163,18 @@ func (c *repoDependencyIfaIntentCapture) UpsertIntents(
 ) error {
 	c.rows = append(c.rows, rows...)
 	return nil
+}
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this Odù capture double does not model same-generation
+// pruning.
+func (c *repoDependencyIfaIntentCapture) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, c.UpsertIntents(ctx, rows)
 }
