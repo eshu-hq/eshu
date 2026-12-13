@@ -500,7 +500,7 @@ builders:
           count: 5
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: 'MATCH (g:AdvisoryGroup {id: $id}) OPTIONAL MATCH (g)<-[e:AFFECTED_BY]-() DETACH DELETE e, g'
+            - template: 'MATCH (g:AdvisoryGroup {id: $id}) OPTIONAL MATCH (g)<-[e:AFFECTED_BY]-() WITH DISTINCT g DETACH DELETE g'
             - template: 'MERGE (g:AdvisoryGroup {id: $id}) ON CREATE SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_count = $member_count'
             - template: 'MATCH (g:AdvisoryGroup {id: $id}) WITH g WHERE coalesce(g.cve_ids, []) <> $cve_ids OR coalesce(g.advisory_ids, []) <> $advisory_ids OR coalesce(g.member_count, -1) <> $member_count SET g.cve_ids = $cve_ids, g.advisory_ids = $advisory_ids, g.member_count = $member_count'
             - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY]-(r:Repository) WHERE NOT (r.id + ''|'' + e.package_id) IN $keepkeys DELETE e'
@@ -784,12 +784,13 @@ builders:
     - file: internal/storage/cypher/edge/writer/supplychain/impact.go
       builders:
         - symbol: (*Writer).ReconcileAdvisoryGroupImpactEdges
-          count: 1
+          count: 2
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - {}
-          source_sha256: f7b4a3d11d9e20d448b80cab6993ed1075d4009951cea30d6388ea673538dede
-          exempt: the impact retract text is chosen per edge type from the ImpactImageRetractCypher and ImpactWorkloadRetractCypher constants; the B-7 golden corpus carries no supply-chain advisory winners, so no impact reconcile fires on either backend; the shapes are pinned by the supplychain leaf unit tests and its Neo4j live test (issue #12258)
+            - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_IMAGE]-(img:ContainerImage) WHERE NOT img.digest IN $keep DELETE e'
+            - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_WORKLOAD]-(w:Workload) WHERE NOT w.id IN $keep DELETE e'
+          source_sha256: e682df21015f9402016f53b57fdafd30333337499b7a1d8702813ff0a63c6db8
+          exempt: the B-7 golden corpus carries no supply-chain advisory winners, so no impact reconcile fires on either backend; the retract shapes are pinned by the variants above, the supplychain leaf unit tests, and its Neo4j live test (issue #12258)
     - file: internal/storage/cypher/edge/writer/target_probe.go
       builders:
         - symbol: buildTargetPresenceProbes

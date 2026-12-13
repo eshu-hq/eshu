@@ -26,7 +26,7 @@ func TestReconcileAdvisoryGroupEmptyDeletesNodeOnly(t *testing.T) {
 	if len(exec.calls) != 1 {
 		t.Fatalf("calls = %d, want 1 (delete only)", len(exec.calls))
 	}
-	if !strings.Contains(exec.calls[0].Cypher, "DELETE e, g") || !strings.Contains(exec.calls[0].Cypher, "AdvisoryGroup {id:") || !strings.Contains(exec.calls[0].Cypher, "AFFECTED_BY") {
+	if exec.calls[0].Cypher != AdvisoryGroupEmptyRetractCypher || !strings.Contains(exec.calls[0].Cypher, "AdvisoryGroup {id:") || !strings.Contains(exec.calls[0].Cypher, "AFFECTED_BY") {
 		t.Fatalf("delete cypher not anchored by group id: %s", exec.calls[0].Cypher)
 	}
 }
@@ -201,5 +201,25 @@ func TestReconcileAdvisoryGroupWriteStats(t *testing.T) {
 	want = advisorygroup.WriteStats{NodesDeleted: 1, EdgesDeleted: 2}
 	if stats != want {
 		t.Fatalf("empty stats = %+v, want %+v", stats, want)
+	}
+}
+
+// TestAdvisoryGroupNodeDeletesDetachOnlyTheGroupNode pins that every group
+// node delete hands DETACH DELETE the node variable alone. DETACH is a node
+// operation: a relationship variable in its list is non-canonical Cypher,
+// and on the edgeless path an OPTIONAL MATCH binds it to null.
+func TestAdvisoryGroupNodeDeletesDetachOnlyTheGroupNode(t *testing.T) {
+	t.Parallel()
+	for name, cypher := range map[string]string{
+		"empty retract":   AdvisoryGroupEmptyRetractCypher,
+		"edgeless delete": AdvisoryGroupDeleteEdgelessCypher,
+	} {
+		_, tail, ok := strings.Cut(cypher, "DETACH DELETE ")
+		if !ok {
+			t.Fatalf("%s: no DETACH DELETE clause:\n%s", name, cypher)
+		}
+		if got := strings.TrimSpace(tail); got != "g" {
+			t.Errorf("%s: DETACH DELETE targets %q, want only the group node g:\n%s", name, got, cypher)
+		}
 	}
 }

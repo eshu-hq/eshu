@@ -132,23 +132,27 @@ const AdvisoryGroupDeleteEdgelessCypher = `MATCH (g:AdvisoryGroup {id: $id})
 WHERE NOT (g)<-[:AFFECTED_BY]-()
 DETACH DELETE g`
 
-// AdvisoryGroupEmptyRetractCypher removes the group node and its edges when
-// a reconcile carries no membership. It deletes the AFFECTED_BY edges and
-// the node in one clause, naming the type it reaps so the materialized-edge
-// retract registry can pin the family against this template (#6228
-// retract-registry contract). No other writer MERGEs the AdvisoryGroup
-// label, so deleting the node cannot strand another family's edges; the
-// OPTIONAL MATCH keeps an already-edgeless node on the same path. The
-// earlier split form (DELETE e, then WITH DISTINCT g, then DELETE g) left
-// the node behind on NornicDB (#11161), so the two deletes must stay in one
-// clause.
+// AdvisoryGroupEmptyRetractCypher removes the group node and every edge on
+// it when a reconcile carries no membership. DETACH DELETE takes only the
+// node: it detaches the AFFECTED_BY membership edges and the #12258
+// AFFECTED_BY_IMAGE, AFFECTED_BY_WORKLOAD, and REFERENCES_ADVISORY edges
+// with it, on an edge-bearing and an already-edgeless node alike. No other
+// writer MERGEs the AdvisoryGroup label, and every edge that ends on the
+// group only describes it, so the cascade cannot strand another family's
+// truth.
 //
-// DETACH for the same reason as AdvisoryGroupDeleteEdgelessCypher: the
-// #12258 impact and alert edges on the group would otherwise fail the
-// delete on Neo4j.
+// The OPTIONAL MATCH names AFFECTED_BY so the materialized-edge retract
+// registry can pin the family against this template (#6228 retract-registry
+// contract); WITH DISTINCT g collapses its rows back to the one node so the
+// single DETACH DELETE runs once. A relationship variable never goes into
+// the DETACH DELETE list: DETACH is a node operation, and the bound edge
+// would be null on the edgeless path. The earlier split form (DELETE e,
+// then WITH DISTINCT g, then DELETE g) left the node behind on NornicDB
+// (#11161); this form has one delete clause, so that shape stays retired.
 const AdvisoryGroupEmptyRetractCypher = `MATCH (g:AdvisoryGroup {id: $id})
 OPTIONAL MATCH (g)<-[e:AFFECTED_BY]-()
-DETACH DELETE e, g`
+WITH DISTINCT g
+DETACH DELETE g`
 
 // AdvisoryGroupWriter reconciles advisory-group membership: one
 // AdvisoryGroup node plus its Repository-[:AFFECTED_BY]-> edges per group.

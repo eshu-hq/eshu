@@ -63,34 +63,22 @@ func (w *Writer) ReconcileAdvisoryGroupImpactEdges(ctx context.Context, group ad
 	digests := sortedUnique(group.ImageDigests, advisorygroup.ExactImageDigest)
 	workloads := sortedUnique(group.WorkloadIDs, func(string) bool { return true })
 
-	var stmts []sourcecypher.Statement
-	for _, part := range []struct {
-		merge, retract, label string
-		keys                  []string
-	}{
-		{ImpactImageMergeCypher, ImpactImageRetractCypher, "ContainerImage", digests},
-		{ImpactWorkloadMergeCypher, ImpactWorkloadRetractCypher, "Workload", workloads},
-	} {
-		rows := make([]map[string]any, 0, len(part.keys))
-		for _, key := range part.keys {
-			rows = append(rows, map[string]any{"key": key})
-		}
-		for _, stmt := range w.batch(part.merge, rows, part.label, "impact_merge") {
-			stmt.Parameters["id"] = group.ID
-			stmt.Parameters["evidence_source"] = ImpactEvidenceSource
-			stmts = append(stmts, stmt)
-		}
-		stmts = append(stmts, sourcecypher.Statement{
-			Operation: sourcecypher.OperationCanonicalRetract,
-			Cypher:    part.retract,
-			Parameters: map[string]any{
-				"id": group.ID, "keep": part.keys,
-				sourcecypher.StatementMetadataPhaseKey:       Phase,
-				sourcecypher.StatementMetadataEntityLabelKey: part.label,
-				sourcecypher.StatementMetadataSummaryKey:     fmt.Sprintf("label=%s keep=%d impact_retract", part.label, len(part.keys)),
-			},
-		})
-	}
+	// Each retract is its own literal over its named constant, so the
+	// queryplan statement-builder manifest pins both texts: a loop over a
+	// per-type field would leave the manifest an empty, unattributable
+	// variant that no drift could fail.
+	stmts := w.impactMerges(ImpactImageMergeCypher, "ContainerImage", group.ID, digests)
+	stmts = append(stmts, sourcecypher.Statement{
+		Operation:  sourcecypher.OperationCanonicalRetract,
+		Cypher:     ImpactImageRetractCypher,
+		Parameters: impactRetractParameters(group.ID, "ContainerImage", digests),
+	})
+	stmts = append(stmts, w.impactMerges(ImpactWorkloadMergeCypher, "Workload", group.ID, workloads)...)
+	stmts = append(stmts, sourcecypher.Statement{
+		Operation:  sourcecypher.OperationCanonicalRetract,
+		Cypher:     ImpactWorkloadRetractCypher,
+		Parameters: impactRetractParameters(group.ID, "Workload", workloads),
+	})
 
 	collector := sourcecypher.NewFilteredWriteCountsCollector(
 		sourcecypher.WriteCountsCollectorFromContext(ctx),
@@ -107,6 +95,32 @@ func (w *Writer) ReconcileAdvisoryGroupImpactEdges(ctx context.Context, group ad
 		NodesCreated: stats.NodesCreated, NodesDeleted: stats.NodesDeleted,
 		EdgesCreated: stats.EdgesCreated, EdgesDeleted: stats.EdgesDeleted, PropertiesSet: stats.PropertiesSet,
 	}, nil
+}
+
+// impactMerges batches one MERGE row per key for the group's impact edges of
+// one label, stamping the group id and evidence source on every batch.
+func (w *Writer) impactMerges(cypher, label, groupID string, keys []string) []sourcecypher.Statement {
+	rows := make([]map[string]any, 0, len(keys))
+	for _, key := range keys {
+		rows = append(rows, map[string]any{"key": key})
+	}
+	stmts := w.batch(cypher, rows, label, "impact_merge")
+	for _, stmt := range stmts {
+		stmt.Parameters["id"] = groupID
+		stmt.Parameters["evidence_source"] = ImpactEvidenceSource
+	}
+	return stmts
+}
+
+// impactRetractParameters binds one keep-list impact retract: the group id,
+// the keys that keep their edge, and the phase metadata the executor logs.
+func impactRetractParameters(groupID, label string, keep []string) map[string]any {
+	return map[string]any{
+		"id": groupID, "keep": keep,
+		sourcecypher.StatementMetadataPhaseKey:       Phase,
+		sourcecypher.StatementMetadataEntityLabelKey: label,
+		sourcecypher.StatementMetadataSummaryKey:     fmt.Sprintf("label=%s keep=%d impact_retract", label, len(keep)),
+	}
 }
 
 func sortedUnique(values []string, keep func(string) bool) []string {
