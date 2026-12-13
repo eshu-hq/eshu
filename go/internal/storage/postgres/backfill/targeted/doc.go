@@ -12,4 +12,13 @@
 // listings). It records maintenance reopen owed rows before it publishes any
 // memo row and clears the ones its reopen replays (#11728). The parent supplies
 // phase, queue, memo, and owed-row collaborators.
+//
+// Terraform remote-state reads (#12701) join the closure in both directions.
+// The pass loads the canonical index once through backfill.Store's required
+// LoadTerraformRemoteState port (config validation rejects nil). A read whose
+// reader is owed resolves forward; a read whose owning repository is owed
+// pulls the reader's active partition into the closure as a source, so the
+// evidence is written under the reader's generation and its memo hit is
+// un-skipped and reopened. Evidence is emitted only for affected readers, and
+// the result reports it as RemoteStateEvidenceFacts.
 package targeted

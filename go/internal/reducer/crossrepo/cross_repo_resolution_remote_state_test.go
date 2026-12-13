@@ -7,50 +7,47 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
-func remoteStateFileEnvelope(repoID, path string, parsed map[string]any) facts.Envelope {
-	return facts.Envelope{
-		ScopeID:  repoID,
-		FactKind: "file",
-		Payload:  map[string]any{"repo_id": repoID, "relative_path": path, "parsed_file_data": parsed},
+// remoteStateIndex builds the canonical index the deferred backfill loads:
+// the reader's extracted reads plus the network repository as the single
+// owner of the read's state key (its bucket unresolved, so only the
+// unique-key fallback can link it).
+func remoteStateIndex(dataSources []any) relationships.TerraformRemoteStateIndex {
+	key := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "network/terraform.tfstate"}
+	return relationships.TerraformRemoteStateIndex{
+		Reads: relationships.ExtractTerraformRemoteStateReads("repository:r_app", "data.tf", dataSources),
+		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{key: {{
+			Row: tfstatebackend.TerraformBackendRow{
+				RepoID: "repository:r_network", ScopeID: "git-repository-scope:repository:r_network",
+				CommitID: "gen-network", BackendKind: "s3",
+			},
+			StateKey: key.StateKey, Bucket: "${var.env}-tfstate", BucketExact: false,
+		}}},
 	}
 }
 
 // TestCrossRepoResolutionRemoteStateResolvesThenRetracts pins issue #12701
-// end to end through the production discovery and resolution seams: a
-// `data "terraform_remote_state"` read whose interpolated bucket names a key
-// one other repository owns materializes READS_CONFIG_FROM with
-// evidence_type terraform_remote_state, and replaying the generation after
-// the data block is removed emits a retract for the source repository.
+// end to end through the production resolution seams: the evidence the
+// deferred backfill builds for a `data "terraform_remote_state"` read whose
+// interpolated bucket names a key one other repository owns materializes
+// READS_CONFIG_FROM with evidence_type terraform_remote_state, and replaying
+// the generation after the data block is removed emits a retract for the
+// source repository.
 func TestCrossRepoResolutionRemoteStateResolvesThenRetracts(t *testing.T) {
 	t.Parallel()
 
-	owner := remoteStateFileEnvelope("repository:r_network", "backend.tf", map[string]any{
-		"terraform_backends": []any{map[string]any{
-			"backend_kind": "s3", "path": "backend.tf",
-			"bucket": "${var.env}-tfstate", "bucket_is_literal": false,
+	read := []any{map[string]any{
+		"name": "terraform_remote_state.network", "data_type": "terraform_remote_state",
+		"data_name": "network", "backend": "s3", "path": "data.tf",
+		"remote_state_locator": map[string]any{
+			"bucket": "${var.aws_profile}-terraform-state", "bucket_is_literal": false,
 			"key": "network/terraform.tfstate", "key_is_literal": true,
-		}},
-	})
-	reader := remoteStateFileEnvelope("repository:r_app", "data.tf", map[string]any{
-		"terraform_data_sources": []any{map[string]any{
-			"name": "terraform_remote_state.network", "data_type": "terraform_remote_state",
-			"data_name": "network", "backend": "s3", "path": "data.tf",
-			"remote_state_locator": map[string]any{
-				"bucket": "${var.aws_profile}-terraform-state", "bucket_is_literal": false,
-				"key": "network/terraform.tfstate", "key_is_literal": true,
-			},
-		}},
-	})
-	catalog := []relationships.CatalogEntry{
-		{RepoID: "repository:r_network", Aliases: []string{"network-stack"}},
-		{RepoID: "repository:r_app", Aliases: []string{"app-stack"}},
-	}
-
-	evidence := relationships.DiscoverEvidence([]facts.Envelope{owner, reader}, catalog)
+		},
+	}}
+	evidence := relationships.ResolveTerraformRemoteStateEvidence(remoteStateIndex(read), nil).Evidence
 	writer := &recordingRepoDependencyIntentWriter{}
 	handler := CrossRepoRelationshipHandler{EvidenceLoader: &fakeEvidenceFactLoader{facts: evidence}, IntentWriter: writer}
 	if _, err := handler.Resolve(context.Background(), "git-repository-scope:repository:r_app", "gen-1"); err != nil {
@@ -78,10 +75,9 @@ func TestCrossRepoResolutionRemoteStateResolvesThenRetracts(t *testing.T) {
 		}
 	}
 
-	// Replay with the data block removed: the reader file carries no
-	// terraform_data_sources, so discovery yields nothing for r_app.
-	removed := remoteStateFileEnvelope("repository:r_app", "data.tf", map[string]any{})
-	replayed := relationships.DiscoverEvidence([]facts.Envelope{owner, removed}, catalog)
+	// Replay with the data block removed: the reader carries no read, so the
+	// backfill builds no remote-state evidence for r_app.
+	replayed := relationships.ResolveTerraformRemoteStateEvidence(remoteStateIndex(nil), nil).Evidence
 	retractWriter := &recordingRepoDependencyIntentWriter{}
 	retractHandler := CrossRepoRelationshipHandler{EvidenceLoader: &fakeEvidenceFactLoader{facts: replayed}, IntentWriter: retractWriter}
 	if _, err := retractHandler.Resolve(context.Background(), "git-repository-scope:repository:r_app", "gen-2"); err != nil {

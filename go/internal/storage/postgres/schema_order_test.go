@@ -332,6 +332,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 495 (#12614) adds the secrets/IAM trust-chain expansion
 	// partial index.
 	"fact_records_secrets_iam_trust_chain_idx",
+	// Migration 496 (#12701) adds the terraform_remote_state reader partial
+	// index.
+	"fact_records_terraform_remote_state_readers_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -171,6 +171,9 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	defer d.mu.Unlock()
 	q := targeted.ProductionQueries
 	switch {
+	case strings.Contains(query, `@> '[{"data_type": "terraform_remote_state"}]'`):
+		// The #12701 remote-state reader scan: this corpus has no reads.
+		return &probeRows{}, nil
 	case strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery):
 		scopeID, _ := args[0].(string)
 		for i := 0; i < probeCorpusSize; i++ {

@@ -57,3 +57,19 @@ CREATE INDEX IF NOT EXISTS fact_records_terraform_backends_outer_leg_idx
           END
       ) > 0;
 `
+
+// terraformRemoteStateReadersFactRecordReadIndexesSQL serves the
+// terraform_remote_state reader scan (tfstate
+// listActiveTerraformRemoteStateReadersQuery, issue #12701) the deferred
+// relationship backfill runs once per pass. The predicate is byte-aligned
+// with that query's filters (modulo table alias) and with migration 496;
+// keep the three in lockstep
+// (TestTerraformRemoteStateReadersIndexDDLMatchesMigration).
+const terraformRemoteStateReadersFactRecordReadIndexesSQL = `
+CREATE INDEX IF NOT EXISTS fact_records_terraform_remote_state_readers_idx
+    ON fact_records (scope_id, generation_id)
+    WHERE fact_kind = 'file'
+      AND source_system = 'git'
+      AND (payload->'parsed_file_data'->'terraform_data_sources') @> '[{"data_type": "terraform_remote_state"}]'
+      AND is_tombstone = FALSE;
+`

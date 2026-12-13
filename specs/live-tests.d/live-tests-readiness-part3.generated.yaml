@@ -194,6 +194,11 @@ tests:
     class: postgres_ci
     reason: "#7584 disposable PostgreSQL 18 per-owed outcomes of the partition-scoped pass (not_active before the catalog guard, no_memo_baseline, NULL active pointer from the real projector Fail path, repo_id collision loser, empty catalog) and its targeted-only metric series; enrolled in the live-postgres-readiness runner; local run passed in 11.99s of test time on the pinned postgres:18 image (2 CPUs, 1 GiB) on 2026-10-05; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/targeted/remote_state_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12701 disposable PostgreSQL 18 differential of terraform_remote_state resolution in the partition-scoped deferred maintenance pass against the whole pass (owner activates after reader, reader activates after owner, two owners, owner bucket from a variable default, reader drops the read, reader superseded between the index load and the first evidence batch); enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/targeted/sql_live_test.go
     tag: ~
     class: postgres_ci

@@ -49,6 +49,18 @@ would deadlock (40P01). After each relationship domain's updates comes that
 domain's owed delete. The rules are named L1 to L3 in the root
 `ingestion_reopen_owed.go`.
 
+Terraform remote state (#12701) is resolved here, not in
+`relationships.DiscoverEvidence`. The pass loads the canonical reader and
+owner index once (`backfill.Store.LoadTerraformRemoteState`, required).
+`remoteStateClosureReaders` adds each reader whose read resolves to an owed
+repository's state key, so an owner that activates after its reader still
+writes the edge under the reader's generation. `remoteStateAffectedEvidence`
+emits evidence only for affected readers. The completion line and span carry
+`remote_state_evidence_facts`; `deferred_backfill_terraform_remote_state`
+logs the per-direction tallies with `pass=targeted`.
+`remote_state_live_test.go` is the live differential for both orders, two
+owners, a variable-default owner bucket, and a reader that drops the read.
+
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and
 comparison logic lives in `postgres/testfixtures`. The proofs cover closure,

@@ -96,6 +96,13 @@ type Store struct {
 	// bootstrap-index has no owed-set consumer and leaves it nil, which
 	// records nothing.
 	RecordReopenOwed func(ctx context.Context, database db.ExecQueryer, partitions []ScopeGenerationPartition) error
+	// LoadTerraformRemoteState loads the canonical terraform_remote_state
+	// index both maintenance passes resolve after activation (issue
+	// #12701). It is required: a nil loader fails the pass with
+	// ErrTerraformRemoteStateLoaderRequired rather than publishing readiness
+	// without remote-state evidence. The root seam wires the tfstate
+	// canonical backend adapter.
+	LoadTerraformRemoteState TerraformRemoteStateLoader
 }
 
 // NewStore builds a Store over database, adopting the transaction beginner

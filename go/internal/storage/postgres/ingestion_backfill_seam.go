@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -55,6 +56,11 @@ func (s IngestionStore) backfillStore() backfill.Store {
 		Logger:      s.Logger,
 		Instruments: s.Instruments,
 		LoadCatalog: backfill.LoadRepositoryCatalog,
+		// #12701: both maintenance passes resolve terraform_remote_state reads
+		// against the canonical active-only backend owners after activation.
+		LoadTerraformRemoteState: tfstate.PostgresTerraformBackendQuery{
+			DB: s.database, Instruments: s.Instruments,
+		}.LoadTerraformRemoteStateIndex,
 		NewEvidenceStore: func(tx db.Transaction) backfill.EvidenceStore {
 			return NewRelationshipStore(tx)
 		},

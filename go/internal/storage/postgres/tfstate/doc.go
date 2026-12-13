@@ -26,6 +26,12 @@
 //     keyset-paginated unredacted tag observations with snapshot lineage
 //     recovered from active terraform_state_snapshot facts for
 //     reducer/cloud/tfstate Phase 2.
+//   - Remote-state index: PostgresTerraformBackendQuery.LoadTerraformRemoteStateIndex
+//     (#12701) scans active, non-tombstoned file facts holding a
+//     terraform_remote_state data source (served by the migration-496 partial
+//     index fact_records_terraform_remote_state_readers_idx), then resolves
+//     owners for only the read keys through the canonical backend rows. The
+//     deferred relationship backfill calls it once per pass.
 //
 // The loader takes only db.Queryer and fails closed on a nil DB. Three
 // loader methods stay exported because the root AWS runtime-drift consumer

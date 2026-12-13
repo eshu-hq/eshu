@@ -50,6 +50,19 @@
 // probed and refused on its exact union. The functions do no I/O; the root
 // supplies the counts and records the decision.
 //
+// Terraform remote-state reads (#12701) are not resolved by DiscoverEvidence.
+// Store.LoadTerraformRemoteState, a required TerraformRemoteStateLoader port
+// the root fills with tfstate's canonical reader-and-owner index, is called
+// once per pass; RunAllRelationshipEvidence returns
+// ErrTerraformRemoteStateLoaderRequired when it is nil and fails the pass on a
+// load error. The whole pass resolves every read and adds the evidence under
+// the reader repository before the batch writer runs, so it is written,
+// published, and reopened like discovered evidence. The step ignores the
+// partition memo: a memo-hit partition that gains a row is un-skipped by the
+// inserted-row revision. RecordTerraformRemoteStateResolution is the shared
+// signal for both passes. Evidence stays insert-only, so a row whose owner
+// later drops or moves the key stays until the reader's next generation.
+//
 // The package imports the db contracts and the leaf facts, relationships,
 // reducer contract, scope, and telemetry packages, never the parent postgres
 // package.

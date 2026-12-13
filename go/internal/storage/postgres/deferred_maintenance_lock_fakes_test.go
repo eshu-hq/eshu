@@ -162,7 +162,8 @@ func (database *lockAwareMaintenanceDB) QueryContext(_ context.Context, query st
 		}
 		return &queueFakeRows{rows: [][]any{{rows[0][0], "active"}}}, nil
 	}
-	if query == backfill.LookupArgoCDManifestScopeIndexQuery || query == backfill.ListArgoCDBearingPartitionsQuery {
+	if query == backfill.LookupArgoCDManifestScopeIndexQuery || query == backfill.ListArgoCDBearingPartitionsQuery ||
+		isTerraformRemoteStateReaderScan(query) {
 		return &queueFakeRows{}, nil
 	}
 	database.mu.Lock()

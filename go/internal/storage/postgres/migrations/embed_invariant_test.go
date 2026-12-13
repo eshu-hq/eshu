@@ -581,9 +581,11 @@ import (
 // 495 (#12614) adds the concurrent secrets/IAM trust-chain expansion partial
 // index (520 = 519 + 1); its header comment was then reworded on the same
 // unmerged #12614 branch, which changed only its checksum.
+// 496 (#12701) adds the concurrent terraform_remote_state reader partial
+// index (521 = 520 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e737cc7b403a64977b90b1239ad20adee2d3cc10823803ecf3a2d21063c3f5a8"
-	goldenBootstrapDefinitionsCount  = 520
+	goldenBootstrapDefinitionsDigest = "f80dc891180476fe1aec0c1ff2fd8a8c2bcb9730700254a4d1092ab20830a8d2"
+	goldenBootstrapDefinitionsCount  = 521
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -7,123 +7,63 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
-// TerraformRemoteStateResolutionStats tallies discoverTerraformRemoteStateEvidence
-// outcomes for one discovery pass (issue #12701). Each terraform_remote_state
-// row with a literal S3 key lands in exactly one counter.
+// TerraformRemoteStateResolutionStats tallies the outcome of every
+// terraform_remote_state read one ResolveTerraformRemoteStateEvidence call
+// considered (issue #12701). Each read lands in exactly one counter.
 type TerraformRemoteStateResolutionStats struct {
 	// Linked counts reads tied to exactly one non-self owning repository.
 	Linked int
 	// Ambiguous counts reads whose key two or more non-self repositories
-	// own. No edge is emitted.
+	// own. No evidence is emitted.
 	Ambiguous int
-	// Unresolved counts reads no other repository in the pass owns,
-	// including self-owned keys and literal-bucket mismatches.
+	// Unresolved counts reads no other repository owns, including
+	// self-owned keys and literal-bucket mismatches.
 	Unresolved int
 }
 
-// terraformBackendKeyIndex maps one (backend_kind, state key) pair to every
-// backend block in the discovery pass that declares it.
-type terraformBackendKeyIndex map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner
-
-// buildTerraformBackendKeyIndex collects parsed S3 backend blocks with a
-// literal key from every non-tombstone envelope in the pass. Bucket
-// literalness comes from the parser's bucket_is_literal flag: this static
-// path does not evaluate variable defaults, so an interpolated bucket is
-// treated as unresolved and only the unique-key rule can match it.
-//
-// The index sees only the envelopes handed to this pass. Callers that pass a
-// single repository (streaming ingestion) see no other repository's
-// backends, so they emit no remote-state edge.
-func buildTerraformBackendKeyIndex(envelopes []facts.Envelope) terraformBackendKeyIndex {
-	index := terraformBackendKeyIndex{}
-	for i := range envelopes {
-		if envelopes[i].IsTombstone {
-			continue
-		}
-		parsed := envelopeParsedFileData(envelopes[i])
-		backends := payloadAnyMapSlice(parsed["terraform_backends"])
-		if len(backends) == 0 {
-			continue
-		}
-		repoID := sourceRepositoryIDFromEnvelope(envelopes[i])
-		if repoID == "" {
-			continue
-		}
-		for _, backend := range backends {
-			kind := strings.ToLower(strings.TrimSpace(remoteStateField(backend, "backend_kind")))
-			if kind != "s3" {
-				continue
-			}
-			key, keyOK := literalLocatorValue(backend, "key")
-			if !keyOK || strings.TrimSpace(remoteStateField(backend, "workspace_key_prefix")) != "" {
-				continue
-			}
-			bucket, bucketOK := literalLocatorValue(backend, "bucket")
-			stateKey := tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key}
-			index[stateKey] = append(index[stateKey], tfstatebackend.StateKeyOwner{
-				Row:         tfstatebackend.TerraformBackendRow{RepoID: repoID, BackendKind: kind},
-				StateKey:    key,
-				Bucket:      bucket,
-				BucketExact: bucketOK,
-			})
-		}
-	}
-	return index
+// TerraformRemoteStateRead is one `data "terraform_remote_state"` read with a
+// literal S3 state key, ready to resolve against the canonical owner set.
+type TerraformRemoteStateRead struct {
+	ReaderRepoID string
+	FilePath     string
+	DataName     string
+	Request      tfstatebackend.StateKeyRequest
 }
 
-// discoverRemoteStateAcrossEnvelopes indexes the pass's backend blocks once
-// and resolves every envelope's terraform_remote_state reads against it.
-func discoverRemoteStateAcrossEnvelopes(
-	envelopes []facts.Envelope,
-	seen map[evidenceKey]struct{},
-	stats *TerraformRemoteStateResolutionStats,
-) []EvidenceFact {
-	index := buildTerraformBackendKeyIndex(envelopes)
-	if len(index) == 0 {
-		return nil
-	}
-	var evidence []EvidenceFact
-	for i := range envelopes {
-		if envelopes[i].IsTombstone {
-			continue
-		}
-		parsed := envelopeParsedFileData(envelopes[i])
-		if len(parsed) == 0 {
-			continue
-		}
-		sourceRepoID, filePath, _ := envelopeContentIdentity(envelopes[i])
-		if filePath == "" {
-			continue
-		}
-		evidence = append(evidence, discoverTerraformRemoteStateEvidence(
-			sourceRepoID, filePath, parsed, index, seen, stats,
-		)...)
-	}
-	return evidence
+// TerraformRemoteStateIndex is the input of one resolution: the reads in play
+// and every canonical owner of the state keys they name. Owners must come
+// from the canonical active-only backend adapter (which evaluates variable
+// defaults and locals) and must hold every owner of each key, so ambiguity is
+// judged against the full owner set.
+type TerraformRemoteStateIndex struct {
+	Reads  []TerraformRemoteStateRead
+	Owners map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner
 }
 
-// discoverTerraformRemoteStateEvidence emits READS_CONFIG_FROM evidence from
-// a repository's `data "terraform_remote_state"` reads to the repository whose
-// backend owns the read state, by tfstatebackend.MatchStateKeyOwners: exact
-// literal (bucket, key) first, then the unique non-self (backend_kind, key)
-// owner when either bucket is not a literal. Ambiguous and unowned reads emit
-// nothing and are tallied in stats.
-func discoverTerraformRemoteStateEvidence(
-	sourceRepoID, filePath string,
-	parsedFileData map[string]any,
-	index terraformBackendKeyIndex,
-	seen map[evidenceKey]struct{},
-	stats *TerraformRemoteStateResolutionStats,
-) []EvidenceFact {
-	if len(index) == 0 || sourceRepoID == "" {
+// TerraformRemoteStateResolution is the result of
+// ResolveTerraformRemoteStateEvidence. Forward tallies reads whose reader is
+// in scope; Reverse tallies reads pulled in only because a scoped repository
+// owns the state key they name.
+type TerraformRemoteStateResolution struct {
+	Evidence []EvidenceFact
+	Forward  TerraformRemoteStateResolutionStats
+	Reverse  TerraformRemoteStateResolutionStats
+}
+
+// ExtractTerraformRemoteStateReads returns the S3 terraform_remote_state
+// reads with a literal key from one file's parsed terraform_data_sources
+// rows. Reads with an interpolated key, another backend kind, or a blank
+// reader repository are skipped: they cannot name one state object.
+func ExtractTerraformRemoteStateReads(readerRepoID, filePath string, dataSources any) []TerraformRemoteStateRead {
+	readerRepoID = strings.TrimSpace(readerRepoID)
+	if readerRepoID == "" {
 		return nil
 	}
-	var evidence []EvidenceFact
-	for _, row := range payloadAnyMapSlice(parsedFileData["terraform_data_sources"]) {
+	var reads []TerraformRemoteStateRead
+	for _, row := range payloadAnyMapSlice(dataSources) {
 		if remoteStateField(row, "data_type") != "terraform_remote_state" {
 			continue
 		}
@@ -134,12 +74,47 @@ func discoverTerraformRemoteStateEvidence(
 			continue
 		}
 		bucket, bucketOK := literalLocatorValue(locator, "bucket")
-		anchor, mode, err := tfstatebackend.MatchStateKeyOwners(tfstatebackend.StateKeyRequest{
-			Key:            tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key},
-			Bucket:         bucket,
-			BucketExact:    bucketOK,
-			ConsumerRepoID: sourceRepoID,
-		}, index[tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key}])
+		reads = append(reads, TerraformRemoteStateRead{
+			ReaderRepoID: readerRepoID,
+			FilePath:     filePath,
+			DataName:     remoteStateField(row, "data_name"),
+			Request: tfstatebackend.StateKeyRequest{
+				Key:            tfstatebackend.BackendStateKey{BackendKind: kind, StateKey: key},
+				Bucket:         bucket,
+				BucketExact:    bucketOK,
+				ConsumerRepoID: readerRepoID,
+			},
+		})
+	}
+	return reads
+}
+
+// ResolveTerraformRemoteStateEvidence applies
+// tfstatebackend.MatchStateKeyOwners to the reads in index and returns one
+// READS_CONFIG_FROM evidence fact per linked read, sourced at the reader.
+//
+// A nil scopeRepoIDs resolves every read as forward. Otherwise a read is in
+// play when its reader is scoped (forward) or when a scoped repository owns
+// the key it names (reverse); every other read is ignored. The match decision
+// always uses the full owner set of the key, never only the scoped owners.
+func ResolveTerraformRemoteStateEvidence(
+	index TerraformRemoteStateIndex,
+	scopeRepoIDs map[string]struct{},
+) TerraformRemoteStateResolution {
+	var out TerraformRemoteStateResolution
+	seen := make(map[evidenceKey]struct{})
+	for _, read := range index.Reads {
+		owners := index.Owners[read.Request.Key]
+		stats := &out.Forward
+		if scopeRepoIDs != nil {
+			if _, forward := scopeRepoIDs[read.ReaderRepoID]; !forward {
+				if !anyOwnerScoped(owners, scopeRepoIDs) {
+					continue
+				}
+				stats = &out.Reverse
+			}
+		}
+		anchor, mode, err := tfstatebackend.MatchStateKeyOwners(read.Request, owners)
 		switch {
 		case errors.Is(err, tfstatebackend.ErrAmbiguousBackendOwner):
 			stats.Ambiguous++
@@ -149,37 +124,58 @@ func discoverTerraformRemoteStateEvidence(
 			continue
 		}
 		stats.Linked++
-		dataName := remoteStateField(row, "data_name")
+		key := read.Request.Key.StateKey
 		dedupe := evidenceKey{
 			EvidenceKind: EvidenceKindTerraformRemoteState,
-			SourceRepoID: sourceRepoID,
+			SourceRepoID: read.ReaderRepoID,
 			TargetRepoID: anchor.RepoID,
-			Path:         filePath,
-			MatchedValue: dataName + "\x00" + key,
+			Path:         read.FilePath,
+			MatchedValue: read.DataName + "\x00" + key,
 		}
 		if _, dup := seen[dedupe]; dup {
 			continue
 		}
 		seen[dedupe] = struct{}{}
-		evidence = append(evidence, EvidenceFact{
-			EvidenceKind:     EvidenceKindTerraformRemoteState,
-			RelationshipType: RelReadsConfigFrom,
-			SourceRepoID:     sourceRepoID,
-			TargetRepoID:     anchor.RepoID,
-			Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformRemoteState),
-			Rationale:        "Terraform remote state read resolves to the repository whose backend owns that state key",
-			Details: map[string]any{
-				"path":             filePath,
-				"matched_value":    key,
-				"backend_kind":     kind,
-				"state_key":        key,
-				"data_source_name": dataName,
-				"resolution_mode":  string(mode),
-				"extractor":        "terraform",
-			},
-		})
+		out.Evidence = append(out.Evidence, terraformRemoteStateEvidence(read, anchor.RepoID, mode))
 	}
-	return evidence
+	return out
+}
+
+// terraformRemoteStateEvidence builds the evidence fact for one linked read.
+// Its Details shape feeds the content-addressed evidence id; keep it stable.
+func terraformRemoteStateEvidence(
+	read TerraformRemoteStateRead,
+	targetRepoID string,
+	mode tfstatebackend.StateKeyResolutionMode,
+) EvidenceFact {
+	key := read.Request.Key.StateKey
+	return EvidenceFact{
+		EvidenceKind:     EvidenceKindTerraformRemoteState,
+		RelationshipType: RelReadsConfigFrom,
+		SourceRepoID:     read.ReaderRepoID,
+		TargetRepoID:     targetRepoID,
+		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformRemoteState),
+		Rationale:        "Terraform remote state read resolves to the repository whose backend owns that state key",
+		Details: map[string]any{
+			"path":             read.FilePath,
+			"matched_value":    key,
+			"backend_kind":     read.Request.Key.BackendKind,
+			"state_key":        key,
+			"data_source_name": read.DataName,
+			"resolution_mode":  string(mode),
+			"extractor":        "terraform",
+		},
+	}
+}
+
+// anyOwnerScoped reports whether a scoped repository owns one of owners.
+func anyOwnerScoped(owners []tfstatebackend.StateKeyOwner, scopeRepoIDs map[string]struct{}) bool {
+	for _, owner := range owners {
+		if _, ok := scopeRepoIDs[strings.TrimSpace(owner.Row.RepoID)]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // literalLocatorValue returns values[name] when values marks it literal with

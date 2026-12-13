@@ -66,8 +66,12 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   it falls back to the one repository, other than the reader's own, whose S3
   backend declares the same literal `key`. Two or more such repositories fail
   closed as ambiguous, and two literal buckets that disagree never match. The
-  static evidence extractor records a match as a `READS_CONFIG_FROM` edge
-  (`evidence_type: terraform_remote_state`, `source_tool: terraform`). The
+  owner side comes from the active canonical backend rows, so a bucket set
+  from a variable default or local counts as literal. The deferred
+  relationship backfill records a match as a `READS_CONFIG_FROM` edge
+  (`evidence_type: terraform_remote_state`, `source_tool: terraform`) under
+  the reader repository's active generation. It runs after each repository
+  activates, so the edge appears whichever repository is ingested first. The
   tfstate cross-stack lookup applies the same rule to redacted state reads and
   marks those edges `resolution_mode: unique_key_fallback`.
 

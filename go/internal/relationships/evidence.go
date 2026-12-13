@@ -45,9 +45,6 @@ type DiscoveryStats struct {
 	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
 	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
 	CrossplanePackageResolution  CrossplanePackageResolutionStats
-	// TerraformRemoteStateResolution tallies terraform_remote_state reads
-	// (issue #12701).
-	TerraformRemoteStateResolution TerraformRemoteStateResolutionStats
 }
 
 // DiscoverEvidenceWithStats is DiscoverEvidence plus the DiscoveryStats tally
@@ -76,7 +73,6 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 		discovered := discoverFromEnvelopeWithIndex(envelopes[i], matcher, seen, contentIndex, &stats)
 		evidence = append(evidence, discovered...)
 	}
-	evidence = append(evidence, discoverRemoteStateAcrossEnvelopes(envelopes, seen, &stats.TerraformRemoteStateResolution)...)
 
 	return evidence, stats
 }
@@ -269,15 +265,6 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	return evidence
-}
-
-// envelopeParsedFileData returns the envelope's raw parsed_file_data map, or
-// nil. It shares discoverFromEnvelopeWithIndex's deliberate raw read (see the
-// comment there) so cross-envelope extractors such as the
-// terraform_remote_state pass read the same map the same way.
-func envelopeParsedFileData(envelope facts.Envelope) map[string]any {
-	parsed, _ := envelope.Payload["parsed_file_data"].(map[string]any)
-	return parsed
 }
 
 func sourceRepositoryIDFromEnvelope(envelope facts.Envelope) string {

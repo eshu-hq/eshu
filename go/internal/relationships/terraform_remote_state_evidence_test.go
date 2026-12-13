@@ -7,42 +7,19 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
-func remoteStateBackendEnvelope(repoID, bucket string, bucketLiteral bool, key string) facts.Envelope {
-	return facts.Envelope{
-		ScopeID:  repoID,
-		FactKind: "file",
-		Payload: map[string]any{
-			"repo_id":       repoID,
-			"relative_path": "backend.tf",
-			"parsed_file_data": map[string]any{
-				"terraform_backends": []any{map[string]any{
-					"backend_kind": "s3", "path": "backend.tf", "line_number": float64(2),
-					"bucket": bucket, "bucket_is_literal": bucketLiteral,
-					"key": key, "key_is_literal": true,
-				}},
-			},
-		},
-	}
-}
+const stackAKey = "stack-a/terraform.tfstate"
 
-func remoteStateReaderEnvelope(repoID string, dataType string, locator map[string]any) facts.Envelope {
-	return facts.Envelope{
-		ScopeID:  repoID,
-		FactKind: "file",
-		Payload: map[string]any{
-			"repo_id":       repoID,
-			"relative_path": "data.tf",
-			"parsed_file_data": map[string]any{
-				"terraform_data_sources": []any{map[string]any{
-					"name": dataType + ".stack_a", "data_type": dataType, "data_name": "stack_a",
-					"backend": "s3", "path": "data.tf", "line_number": float64(1),
-					"remote_state_locator": locator,
-				}},
-			},
-		},
-	}
+var stackAStateKey = tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: stackAKey}
+
+func remoteStateDataSources(dataType string, locator map[string]any) []any {
+	return []any{map[string]any{
+		"name": dataType + ".stack_a", "data_type": dataType, "data_name": "stack_a",
+		"backend": "s3", "path": "data.tf", "line_number": float64(1),
+		"remote_state_locator": locator,
+	}}
 }
 
 func literalLocator(bucket, key string) map[string]any {
@@ -56,57 +33,87 @@ func interpolatedLocator(key string) map[string]any {
 	}
 }
 
-const stackAKey = "stack-a/terraform.tfstate"
-
-var remoteStateCatalog = []CatalogEntry{
-	{RepoID: "repo-owner", Aliases: []string{"repo-owner"}},
-	{RepoID: "repo-reader", Aliases: []string{"repo-reader"}},
-	{RepoID: "repo-other", Aliases: []string{"repo-other"}},
+func stateKeyOwner(repoID, bucket string, exact bool) tfstatebackend.StateKeyOwner {
+	return tfstatebackend.StateKeyOwner{
+		Row:      tfstatebackend.TerraformBackendRow{RepoID: repoID, ScopeID: "scope-" + repoID, CommitID: "gen-" + repoID, BackendKind: "s3"},
+		StateKey: stackAKey, Bucket: bucket, BucketExact: exact,
+	}
 }
 
-func remoteStateEvidence(t *testing.T, envelopes []facts.Envelope) ([]EvidenceFact, TerraformRemoteStateResolutionStats) {
+func readerIndex(t *testing.T, locator map[string]any, owners ...tfstatebackend.StateKeyOwner) TerraformRemoteStateIndex {
 	t.Helper()
-	all, stats := DiscoverEvidenceWithStats(envelopes, remoteStateCatalog)
-	var out []EvidenceFact
-	for _, fact := range all {
-		if fact.EvidenceKind == EvidenceKindTerraformRemoteState {
-			out = append(out, fact)
+	reads := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", locator))
+	return TerraformRemoteStateIndex{
+		Reads:  reads,
+		Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{stackAStateKey: owners},
+	}
+}
+
+func TestExtractTerraformRemoteStateReads(t *testing.T) {
+	t.Parallel()
+
+	reads := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey)))
+	if len(reads) != 1 {
+		t.Fatalf("reads = %#v, want one", reads)
+	}
+	want := TerraformRemoteStateRead{
+		ReaderRepoID: "repo-reader", FilePath: "data.tf", DataName: "stack_a",
+		Request: tfstatebackend.StateKeyRequest{Key: stackAStateKey, ConsumerRepoID: "repo-reader"},
+	}
+	if reads[0] != want {
+		t.Fatalf("read = %#v, want %#v", reads[0], want)
+	}
+	exact := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", remoteStateDataSources("terraform_remote_state", literalLocator("tfstate-prod", stackAKey)))
+	if len(exact) != 1 || !exact[0].Request.BucketExact || exact[0].Request.Bucket != "tfstate-prod" {
+		t.Fatalf("literal-bucket read = %#v, want an exact tfstate-prod bucket", exact)
+	}
+
+	skipped := map[string][]any{
+		"non remote-state data source": remoteStateDataSources("aws_s3_object", interpolatedLocator(stackAKey)),
+		"interpolated reader key": remoteStateDataSources("terraform_remote_state", map[string]any{
+			"bucket": "tfstate-prod", "bucket_is_literal": true, "key": "${var.stack}/terraform.tfstate", "key_is_literal": false,
+		}),
+		"non-s3 backend": {map[string]any{
+			"data_type": "terraform_remote_state", "data_name": "x", "backend": "gcs",
+			"remote_state_locator": literalLocator("b", stackAKey),
+		}},
+	}
+	for name, rows := range skipped {
+		if got := ExtractTerraformRemoteStateReads("repo-reader", "data.tf", rows); len(got) != 0 {
+			t.Fatalf("%s: reads = %#v, want none", name, got)
 		}
 	}
-	return out, stats.TerraformRemoteStateResolution
+	if got := ExtractTerraformRemoteStateReads("", "data.tf", remoteStateDataSources("terraform_remote_state", interpolatedLocator(stackAKey))); len(got) != 0 {
+		t.Fatalf("blank reader repo: reads = %#v, want none", got)
+	}
 }
 
-func TestTerraformRemoteStateEvidenceResolvesOwner(t *testing.T) {
+func TestResolveTerraformRemoteStateEvidenceModes(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name         string
-		ownerBucket  string
-		ownerLiteral bool
-		locator      map[string]any
-		wantMode     string
+		name     string
+		owner    tfstatebackend.StateKeyOwner
+		locator  map[string]any
+		wantMode string
 	}{
-		{"literal bucket and key", "tfstate-prod", true, literalLocator("tfstate-prod", stackAKey), "exact_locator"},
-		{"interpolated reader bucket, literal owner bucket", "tfstate-prod", true, interpolatedLocator(stackAKey), "unique_key_fallback"},
-		{"both buckets interpolated", "${var.aws_profile}-terraform-state", false, interpolatedLocator(stackAKey), "unique_key_fallback"},
-		{"literal reader bucket, interpolated owner bucket", "${var.env}-tfstate", false, literalLocator("tfstate-prod", stackAKey), "unique_key_fallback"},
+		{"literal bucket and key", stateKeyOwner("repo-owner", "tfstate-prod", true), literalLocator("tfstate-prod", stackAKey), "exact_locator"},
+		{"interpolated reader bucket", stateKeyOwner("repo-owner", "tfstate-prod", true), interpolatedLocator(stackAKey), "unique_key_fallback"},
+		{"unresolved owner bucket", stateKeyOwner("repo-owner", "", false), literalLocator("tfstate-prod", stackAKey), "unique_key_fallback"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, stats := remoteStateEvidence(t, []facts.Envelope{
-				remoteStateBackendEnvelope("repo-owner", tc.ownerBucket, tc.ownerLiteral, stackAKey),
-				remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", tc.locator),
-			})
-			if len(got) != 1 {
-				t.Fatalf("evidence = %#v, want exactly one TERRAFORM_REMOTE_STATE fact", got)
+			got := ResolveTerraformRemoteStateEvidence(readerIndex(t, tc.locator, tc.owner), nil)
+			if len(got.Evidence) != 1 {
+				t.Fatalf("evidence = %#v, want one", got.Evidence)
 			}
-			fact := got[0]
+			fact := got.Evidence[0]
+			if fact.EvidenceKind != EvidenceKindTerraformRemoteState || fact.RelationshipType != RelReadsConfigFrom {
+				t.Fatalf("kind/type = %q/%q", fact.EvidenceKind, fact.RelationshipType)
+			}
 			if fact.SourceRepoID != "repo-reader" || fact.TargetRepoID != "repo-owner" {
 				t.Fatalf("edge = %s -> %s, want repo-reader -> repo-owner", fact.SourceRepoID, fact.TargetRepoID)
-			}
-			if fact.RelationshipType != RelReadsConfigFrom {
-				t.Fatalf("RelationshipType = %q, want %q", fact.RelationshipType, RelReadsConfigFrom)
 			}
 			if fact.Confidence != DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformRemoteState) {
 				t.Fatalf("Confidence = %v, want the registry prior", fact.Confidence)
@@ -120,65 +127,102 @@ func TestTerraformRemoteStateEvidenceResolvesOwner(t *testing.T) {
 					t.Fatalf("Details[%q] = %#v, want %#v", key, fact.Details[key], want)
 				}
 			}
-			if stats.Linked != 1 {
-				t.Fatalf("stats = %+v, want Linked=1", stats)
+			if got.Forward.Linked != 1 || got.Reverse != (TerraformRemoteStateResolutionStats{}) {
+				t.Fatalf("stats forward=%+v reverse=%+v, want forward Linked=1", got.Forward, got.Reverse)
 			}
 		})
 	}
 }
 
-func TestTerraformRemoteStateEvidenceNegatives(t *testing.T) {
+func TestResolveTerraformRemoteStateEvidenceFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name      string
-		envelopes []facts.Envelope
+		locator   map[string]any
+		owners    []tfstatebackend.StateKeyOwner
+		wantStats TerraformRemoteStateResolutionStats
 	}{
-		{"unknown state key", []facts.Envelope{
-			remoteStateBackendEnvelope("repo-owner", "tfstate-prod", true, stackAKey),
-			remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", interpolatedLocator("stack-z/terraform.tfstate")),
-		}},
-		{"literal buckets disagree", []facts.Envelope{
-			remoteStateBackendEnvelope("repo-owner", "tfstate-a", true, stackAKey),
-			remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", literalLocator("tfstate-b", stackAKey)),
-		}},
-		{"self-referencing stack", []facts.Envelope{
-			remoteStateBackendEnvelope("repo-reader", "tfstate-prod", true, stackAKey),
-			remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", interpolatedLocator(stackAKey)),
-		}},
-		{"non remote-state data source", []facts.Envelope{
-			remoteStateBackendEnvelope("repo-owner", "tfstate-prod", true, stackAKey),
-			remoteStateReaderEnvelope("repo-reader", "aws_s3_object", interpolatedLocator(stackAKey)),
-		}},
-		{"interpolated reader key", []facts.Envelope{
-			remoteStateBackendEnvelope("repo-owner", "tfstate-prod", true, stackAKey),
-			remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", map[string]any{
-				"bucket": "tfstate-prod", "bucket_is_literal": true, "key": "${var.stack}/terraform.tfstate", "key_is_literal": false,
-			}),
-		}},
+		{"no owner", interpolatedLocator(stackAKey), nil, TerraformRemoteStateResolutionStats{Unresolved: 1}},
+		{
+			"literal buckets disagree", literalLocator("tfstate-b", stackAKey),
+			[]tfstatebackend.StateKeyOwner{stateKeyOwner("repo-owner", "tfstate-a", true)},
+			TerraformRemoteStateResolutionStats{Unresolved: 1},
+		},
+		{
+			"self-owned key", interpolatedLocator(stackAKey),
+			[]tfstatebackend.StateKeyOwner{stateKeyOwner("repo-reader", "tfstate-prod", true)},
+			TerraformRemoteStateResolutionStats{Unresolved: 1},
+		},
+		{
+			"two non-self owners", interpolatedLocator(stackAKey),
+			[]tfstatebackend.StateKeyOwner{stateKeyOwner("repo-owner", "", false), stateKeyOwner("repo-other", "tfstate-prod", true)},
+			TerraformRemoteStateResolutionStats{Ambiguous: 1},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got, _ := remoteStateEvidence(t, tc.envelopes); len(got) != 0 {
-				t.Fatalf("evidence = %#v, want none", got)
+			got := ResolveTerraformRemoteStateEvidence(readerIndex(t, tc.locator, tc.owners...), nil)
+			if len(got.Evidence) != 0 {
+				t.Fatalf("evidence = %#v, want none", got.Evidence)
+			}
+			if got.Forward != tc.wantStats {
+				t.Fatalf("forward stats = %+v, want %+v", got.Forward, tc.wantStats)
 			}
 		})
 	}
 }
 
-func TestTerraformRemoteStateEvidenceAmbiguousOwnersFailClosed(t *testing.T) {
+func TestResolveTerraformRemoteStateEvidenceScope(t *testing.T) {
 	t.Parallel()
 
-	got, stats := remoteStateEvidence(t, []facts.Envelope{
-		remoteStateBackendEnvelope("repo-owner", "${var.env}-tfstate", false, stackAKey),
-		remoteStateBackendEnvelope("repo-other", "tfstate-prod", true, stackAKey),
-		remoteStateReaderEnvelope("repo-reader", "terraform_remote_state", interpolatedLocator(stackAKey)),
-	})
-	if len(got) != 0 {
-		t.Fatalf("evidence = %#v, want none for two non-self key owners", got)
+	index := readerIndex(t, interpolatedLocator(stackAKey), stateKeyOwner("repo-owner", "tfstate-prod", true))
+
+	forward := ResolveTerraformRemoteStateEvidence(index, map[string]struct{}{"repo-reader": {}})
+	if len(forward.Evidence) != 1 || forward.Forward.Linked != 1 || forward.Reverse.Linked != 0 {
+		t.Fatalf("reader-scoped = %+v, want one forward link", forward)
 	}
-	if stats.Ambiguous != 1 || stats.Linked != 0 {
-		t.Fatalf("stats = %+v, want Ambiguous=1 Linked=0", stats)
+
+	reverse := ResolveTerraformRemoteStateEvidence(index, map[string]struct{}{"repo-owner": {}})
+	if len(reverse.Evidence) != 1 || reverse.Reverse.Linked != 1 || reverse.Forward.Linked != 0 {
+		t.Fatalf("owner-scoped = %+v, want one reverse link", reverse)
+	}
+	if reverse.Evidence[0].SourceRepoID != "repo-reader" {
+		t.Fatalf("reverse evidence source = %q, want the reader", reverse.Evidence[0].SourceRepoID)
+	}
+
+	if unrelated := ResolveTerraformRemoteStateEvidence(index, map[string]struct{}{"repo-other": {}}); len(unrelated.Evidence) != 0 {
+		t.Fatalf("unrelated-scoped evidence = %#v, want none", unrelated.Evidence)
+	}
+}
+
+// TestDiscoverEvidenceEmitsNoStaticRemoteState pins the #12701 arbiter
+// ruling: static discovery never emits remote-state evidence, because it sees
+// a partial owner set and evaluates no variables. Only the canonical
+// post-activation step does.
+func TestDiscoverEvidenceEmitsNoStaticRemoteState(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{ScopeID: "repo-owner", FactKind: "file", Payload: map[string]any{
+			"repo_id": "repo-owner", "relative_path": "backend.tf",
+			"parsed_file_data": map[string]any{"terraform_backends": []any{map[string]any{
+				"backend_kind": "s3", "bucket": "tfstate-prod", "bucket_is_literal": true,
+				"key": stackAKey, "key_is_literal": true,
+			}}},
+		}},
+		{ScopeID: "repo-reader", FactKind: "file", Payload: map[string]any{
+			"repo_id": "repo-reader", "relative_path": "data.tf",
+			"parsed_file_data": map[string]any{
+				"terraform_data_sources": remoteStateDataSources("terraform_remote_state", literalLocator("tfstate-prod", stackAKey)),
+			},
+		}},
+	}
+	catalog := []CatalogEntry{{RepoID: "repo-owner", Aliases: []string{"repo-owner"}}, {RepoID: "repo-reader", Aliases: []string{"repo-reader"}}}
+	for _, fact := range DiscoverEvidence(envelopes, catalog) {
+		if fact.EvidenceKind == EvidenceKindTerraformRemoteState {
+			t.Fatalf("static discovery emitted %#v, want no TERRAFORM_REMOTE_STATE evidence", fact)
+		}
 	}
 }

@@ -69,6 +69,9 @@ func (s Store) RunAllRelationshipEvidence(
 	if s.Beginner == nil {
 		return nil, fmt.Errorf("transaction beginner is required for batched deferred backfill")
 	}
+	if s.LoadTerraformRemoteState == nil {
+		return nil, ErrTerraformRemoteStateLoaderRequired
+	}
 
 	start := time.Now()
 	if tracer != nil {
@@ -110,6 +113,11 @@ func (s Store) RunAllRelationshipEvidence(
 	}
 
 	evidenceBySourceRepo, totalEvidence := discoverEvidenceBlock(ctx, activeFacts, catalog)
+	remoteStateEvidence, err := s.appendTerraformRemoteStateEvidence(ctx, evidenceBySourceRepo, instruments)
+	if err != nil {
+		return nil, err
+	}
+	totalEvidence += remoteStateEvidence
 
 	if degraded != nil {
 		// Phase two parked on the budget sentinel: the phase-one evidence

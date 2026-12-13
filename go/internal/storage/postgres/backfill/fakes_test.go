@@ -304,6 +304,7 @@ func testStore(database db.ExecQueryer) (Store, *recordingEvidenceStore, *record
 	store := NewStore(database)
 	store.NewEvidenceStore = func(db.Transaction) EvidenceStore { return evidence }
 	store.NewPhaseStore = func(db.Transaction) PhaseStore { return phases }
+	store.LoadTerraformRemoteState = noRemoteState
 	return store, evidence, phases
 }
 
@@ -345,4 +346,10 @@ func recordingTracer() (*tracetest.SpanRecorder, trace.Tracer) {
 	recorder := tracetest.NewSpanRecorder()
 	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 	return recorder, tracer
+}
+
+// noRemoteState is the TerraformRemoteStateLoader for fixtures without
+// terraform_remote_state reads.
+func noRemoteState(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+	return relationships.TerraformRemoteStateIndex{}, nil
 }
