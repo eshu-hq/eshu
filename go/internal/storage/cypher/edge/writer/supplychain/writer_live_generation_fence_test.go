@@ -99,9 +99,10 @@ func (f liveFixture) flagsRepo() graphmodel.Edge {
 	return graphmodel.Edge{Type: graphmodel.RelFlagsRepository, TargetLabel: graphmodel.AnchorRepository, TargetKey: f.repo}
 }
 
-// TestLiveSupplyChainNewerGenerationBeatsOlderRetriedToken is the ops-qa
-// SecurityAlert freeze: gen-b (token 1, an hour newer) must update the node
-// gen-a (token 2) wrote, retract gen-a's edges, and converge on replay.
+// TestLiveSupplyChainNewerGenerationBeatsOlderRetriedToken is the
+// cross-generation SecurityAlert freeze: gen-b (token 1, an hour newer) must
+// update the node gen-a (token 2) wrote, retract gen-a's edges, and converge
+// on replay.
 func TestLiveSupplyChainNewerGenerationBeatsOlderRetriedToken(t *testing.T) {
 	f := openLive(t)
 	ctx := context.Background()

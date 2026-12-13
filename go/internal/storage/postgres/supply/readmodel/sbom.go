@@ -118,7 +118,7 @@ func (s *Store) ReplaceSBOMComponents(ctx context.Context, write SBOMComponentWr
 func sbomComponentRow(write SBOMComponentWrite, c SBOMComponent) []string {
 	return []string{
 		write.ScopeID, c.DocumentID, c.ComponentKey,
-		write.GenerationID, formatToken(c.Token), c.FactID,
+		c.orGeneration(write.GenerationID).GenerationID, formatToken(c.Token), c.FactID,
 		c.ComponentID, c.PURL, c.PackageName,
 		c.Ecosystem, c.Version, jsonStrings(c.Licenses),
 		c.PackageID, c.CPE, c.ComponentType,

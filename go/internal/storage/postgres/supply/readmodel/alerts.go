@@ -119,7 +119,7 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 func scanningAlertRow(write ScanningAlertWrite, a ScanningAlert) []string {
 	return []string{
 		write.ScopeID, a.AlertKind, a.Provider,
-		a.RepositoryID, a.AlertKey, write.GenerationID,
+		a.RepositoryID, a.AlertKey, a.orGeneration(write.GenerationID).GenerationID,
 		formatToken(a.Token), a.FactID, a.ProviderRepositoryID,
 		a.RepositoryName, a.ProviderAlertID, formatOptionalInt(a.ProviderAlertNumber),
 		a.State, a.Severity, a.RuleID,

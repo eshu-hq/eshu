@@ -140,7 +140,7 @@ func (s *Store) UpsertCICD(ctx context.Context, write CICDWrite) (WriteResult, e
 func cicdRunRow(write CICDWrite, r CICDRun) []string {
 	return []string{
 		write.ScopeID, r.Provider, r.RunID,
-		r.RunAttempt, write.GenerationID, formatToken(r.Token),
+		r.RunAttempt, r.orGeneration(write.GenerationID).GenerationID, formatToken(r.Token),
 		r.FactID, r.RunNumber, r.RepositoryID,
 		r.ProviderRepositoryID, r.WorkflowName, r.WorkflowID,
 		r.WorkflowPath, r.Event, r.Status,
@@ -154,7 +154,7 @@ func cicdRunRow(write CICDWrite, r CICDRun) []string {
 func cicdDeploymentRow(write CICDWrite, d CICDDeployment) []string {
 	return []string{
 		write.ScopeID, d.Provider, d.DeploymentID,
-		write.GenerationID, formatToken(d.Token), d.FactID,
+		d.orGeneration(write.GenerationID).GenerationID, formatToken(d.Token), d.FactID,
 		d.RepositoryID, d.Environment, d.OriginalEnvironment,
 		d.CommitSHA, d.Branch, d.Task,
 		d.Status, d.StatusID, formatOptionalBool(d.ProductionEnvironment),

@@ -45,7 +45,7 @@ func alertState(ctx context.Context, t *testing.T, db *sql.DB, scopeID string) s
 }
 
 // TestScanningAlertsNewerGenerationBeatsOlderRetriedTokenLive is the
-// ops-qa freeze: gen-a retried once (token 2), gen-b succeeded on its first
+// cross-generation freeze: gen-a retried once (token 2), gen-b succeeded on its first
 // lease (token 1) an hour later. gen-b must win the upsert and the tombstone.
 func TestScanningAlertsNewerGenerationBeatsOlderRetriedTokenLive(t *testing.T) {
 	ctx, db, store := openReadModelProofDB(t)
@@ -276,5 +276,50 @@ func TestCICDNewerGenerationBeatsOlderRetriedTokenLive(t *testing.T) {
 	}
 	if runs := res.Tables[readmodel.TableCICDRuns]; runs.StaleSkipped != 1 || runs.Deleted != 0 {
 		t.Fatalf("gen-a late retry runs = %+v, want stale_skipped=1 deleted=0", runs)
+	}
+}
+
+// TestCICDRetainedPatchSnapshotKeepsFenceGenerationLive proves a retained
+// PatchSnapshot run, carried forward into a gen-2 write with its own gen-1
+// fence (token 2), is stored under gen-1, so a later gen-2 first-lease
+// (token 1) update and tombstone compare across generations and win on the
+// newer observation instead of losing to a same-generation token 2.
+func TestCICDRetainedPatchSnapshotKeepsFenceGenerationLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	const scope = "scope-gen-ci-retained"
+	t2 := genFenceT1.Add(time.Hour)
+	seedScope(ctx, t, db, scope, "gen-2", "gen-2", genFenceT1)
+	run := func(id string, f readmodel.Fence, status string) readmodel.CICDRun {
+		return readmodel.CICDRun{Fence: f, Provider: "github_actions", RunID: id, RunAttempt: "1", RepositoryID: "repository:r_1", Status: status}
+	}
+	retained := readmodel.Fence{GenerationID: "gen-1", Token: 2, ObservedAt: genFenceT1}
+	if _, err := store.UpsertCICD(ctx, readmodel.CICDWrite{
+		ScopeID: scope, GenerationID: "gen-2",
+		Runs: []readmodel.CICDRun{run("900", retained, "in_progress"), run("901", retained, "in_progress")},
+	}); err != nil {
+		t.Fatalf("gen-2 write with retained gen-1 runs: %v", err)
+	}
+	if n := countRows(ctx, t, db,
+		`SELECT count(*) FROM cicd_runs_current WHERE scope_id = $1 AND generation_id = 'gen-1' AND fencing_token = 2`, scope); n != 2 {
+		t.Fatalf("retained runs stored under gen-1 token 2 = %d, want 2", n)
+	}
+
+	res, err := store.UpsertCICD(ctx, readmodel.CICDWrite{
+		ScopeID: scope, GenerationID: "gen-2",
+		Runs:         []readmodel.CICDRun{run("900", fence(1, t2), "completed")},
+		RunDeletions: []readmodel.CICDRunDeletion{{Fence: fence(1, t2), Provider: "github_actions", RunID: "901", RunAttempt: "1"}},
+	})
+	if err != nil {
+		t.Fatalf("gen-2 token 1 write: %v", err)
+	}
+	if runs := res.Tables[readmodel.TableCICDRuns]; runs.Upserted != 1 || runs.StaleSkipped != 0 || runs.Deleted != 1 {
+		t.Fatalf("gen-2 token 1 after retained gen-1 token 2: %+v, want upserted=1 stale_skipped=0 deleted=1", runs)
+	}
+	if n := countRows(ctx, t, db,
+		`SELECT count(*) FROM cicd_runs_current WHERE scope_id = $1 AND run_id = '900' AND generation_id = 'gen-2' AND status = 'completed'`, scope); n != 1 {
+		t.Fatalf("run 900 gen-2 completed rows = %d, want 1", n)
+	}
+	if n := countRows(ctx, t, db, `SELECT count(*) FROM cicd_runs_current WHERE scope_id = $1`, scope); n != 1 {
+		t.Fatalf("rows = %d, want only run 900 after the 901 tombstone", n)
 	}
 }
