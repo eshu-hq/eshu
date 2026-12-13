@@ -132,3 +132,22 @@ func TestRepositoryFilesRouteEscapesRepoID(t *testing.T) {
 		t.Fatalf("route.Path = %q, want %q (path-escaped repo_id)", got, want)
 	}
 }
+
+func TestRepositoryFilesRouteForwardsLimitAndCursor(t *testing.T) {
+	t.Parallel()
+
+	route, err := resolveRoute("list_repository_files", map[string]any{
+		"repo_id": "repo-payments",
+		"limit":   float64(50),
+		"cursor":  "tok-123",
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(list_repository_files) error = %v, want nil", err)
+	}
+	if got, want := route.Query["limit"], "50"; got != want {
+		t.Fatalf("route.Query[limit] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["cursor"], "tok-123"; got != want {
+		t.Fatalf("route.Query[cursor] = %q, want %q", got, want)
+	}
+}

@@ -31,25 +31,28 @@ func TestRelationshipGraphRowCypherBindsAnchorAndNeighbours(t *testing.T) {
 	t.Parallel()
 	scoped := relGrantScoped()
 	for name, cypher := range map[string]string{
-		"entity_id": RelationshipGraphRowCypherFromAnchor(Neo4jEntityIDAnchor("e", "$entity_id"), scoped),
-		"name":      RelationshipGraphRowCypher("e.name = $name", scoped),
-		"name_repo": RelationshipGraphRowCypherAnchored("MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)", "e.name = $name", scoped),
+		"entity_id": RelationshipGraphRowCypherFromAnchorFiltered(Neo4jEntityIDAnchor("e", "$entity_id"), scoped, "both", ""),
+		"name":      RelationshipGraphRowCypherFromAnchorFiltered("MATCH (e) WHERE e.name = $name", scoped, "both", ""),
+		"name_repo": RelationshipGraphRowCypherFromAnchorFiltered("MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e) WHERE e.name = $name", scoped, "both", ""),
 	} {
 		norm := querycontract.NormalizeCypherWhitespace(cypher)
-		// The entity-id anchor is a CALL () { ... RETURN e } subquery; the
-		// read's own RETURN is the one that projects the row.
-		ret, limit := strings.Index(norm, " RETURN coalesce(e.id, e.uid) as id"), strings.Index(norm, " LIMIT ")
+		// The entity-id anchor is a CALL () { ... RETURN e } subquery and each
+		// direction runs inside its own CALL (e, f, repo) subquery with SKIP/LIMIT;
+		// the read's own RETURN projects the row ahead of the outer LIMIT 2.
+		ret, limit := strings.Index(norm, " RETURN coalesce(e.id, e.uid) as id"), strings.LastIndex(norm, " LIMIT ")
 		for _, clause := range []string{
 			"WITH e WHERE " + relGrantCond("e") + " OPTIONAL MATCH (e)<-[:CONTAINS]-(f:File)",
 			"OPTIONAL MATCH (e)-[outgoingRel]->(target) WHERE " + relGrantCond("target") + " OPTIONAL MATCH",
 			"OPTIONAL MATCH (source)-[incomingRel]->(e) WHERE " + relGrantCond("source") + " OPTIONAL MATCH",
+			"WHERE rel.type IS NOT NULL WITH rel ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0) SKIP $offset LIMIT $edge_limit",
+			"WHERE rel.type IS NOT NULL WITH rel ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0) SKIP $offset LIMIT $edge_limit",
 		} {
 			at := strings.Index(norm, clause)
 			if at < 0 || at > ret || at > limit {
 				t.Fatalf("%s: clause %q missing or after RETURN/LIMIT:\n%s", name, clause, norm)
 			}
 		}
-		if unscoped := RelationshipGraphRowCypherFromAnchor(Neo4jEntityIDAnchor("e", "$entity_id"), querycontract.RepositoryAccessFilter{AllScopes: true}); strings.Contains(unscoped, "allowed_") {
+		if unscoped := RelationshipGraphRowCypherFromAnchorFiltered(Neo4jEntityIDAnchor("e", "$entity_id"), querycontract.RepositoryAccessFilter{AllScopes: true}, "both", ""); strings.Contains(unscoped, "allowed_") {
 			t.Fatalf("unscoped Neo4j read renders grant text:\n%s", unscoped)
 		}
 	}

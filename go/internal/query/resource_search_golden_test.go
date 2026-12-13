@@ -63,33 +63,37 @@ func infraSearchLegacyCases() []infraSearchLegacyCase {
 
 // infraSearchLegacyDigests pins the statements and params of every legacy
 // search shape, computed from origin/main e0e7f03f9 before the #7245 read
-// cutover. A change here is a wire change to the legacy search and needs its
+// cutover. Re-pinned for #12742: search statements now project
+// `coalesce(n.id, n.uid, ”)` as `id` and order deterministically by
+// `ORDER BY name, id` so offset pages never skip or duplicate ties; ArgoCD
+// category-only statements already carried a deterministic tie-breaker and are
+// unchanged. A change here is a wire change to the legacy search and needs its
 // own review.
 var infraSearchLegacyDigests = map[string]string{
 	"neo4j/unscoped/argocd_only":       "e748810b0efd23fc1f7baaa5ea219bc3298463e981bf4faa747ee6722cb0710b",
-	"neo4j/unscoped/category_kind":     "e63ea821f3f8aa0efa46085d3d4eaf8b831cb0983daee967850311e4d578d355",
-	"neo4j/unscoped/cloud_category":    "9ec7dce594f4f7d9f146a908f255b058f92845b21b684330e2024eab86dc637c",
-	"neo4j/unscoped/equality":          "074fde02d3c2e059b13fc77cfec8f0988245a34896171ccdc14096cb3840db41",
-	"neo4j/unscoped/free_text":         "0c5906d1ab1467af9c3c61217ff85bcdb991899591a1d4d741887a3aeade1e3c",
-	"neo4j/unscoped/structured":        "1ea587744cd936e26afe5fd7784e77ab6c56faf0598880c4cccb934eada139dc",
+	"neo4j/unscoped/category_kind":     "8b4a122c4fc9c52b48d0c58ea464acb95788d25360df4459ad618060b6055fe2",
+	"neo4j/unscoped/cloud_category":    "e51919437b741f0574992774c05ffb2b556e92248764cf4286555ec691958b62",
+	"neo4j/unscoped/equality":          "10f70534f9bd4daaa2c777206e30cb40f8b5e50df64a1584af70c3fa2c0ef13e",
+	"neo4j/unscoped/free_text":         "7fa044a3c7d726f8c6d21e84f43c138ec11287525c887784d70a2756cae14929",
+	"neo4j/unscoped/structured":        "ee34e8e24bdbc536655547c858cb2eb165e260eef7e677518e24723dee727318",
 	"neo4j/scoped/argocd_only":         "5452dc9ee860bc94f3071c9c1e3a927c8aabae7706327060f22244f6a770ea6a",
-	"neo4j/scoped/category_kind":       "6f4aba4a725bbd30554c54569d0e2f44a6515eb91568b44fc0735458341ee813",
-	"neo4j/scoped/cloud_category":      "f038147097f9cfef4bd1e33ea8ae6195eb30283b1e1131b86d2b725988f749bc",
-	"neo4j/scoped/equality":            "37d9de071d4a4444370c3259c89d298f7f1ad68f74803a0666cb831ef4f578c8",
-	"neo4j/scoped/free_text":           "87f8b5bf7872ab3d2c33b8efb08bd94eb25d26e9dd07c79490520d316f6efa08",
-	"neo4j/scoped/structured":          "040e2cacc26cfe5b381382c3ba64cb2c92c7f6868cc1d6cbb640549f692bc632",
+	"neo4j/scoped/category_kind":       "90cb77ea070065cd87174e6a97e7c9f8e5424ffd8f7f8c7b2a5e52b5c24932a0",
+	"neo4j/scoped/cloud_category":      "589a6721a46f191cf8d3ab39a4c5b2b178b24a4b019e174d3d326d43dd817bec",
+	"neo4j/scoped/equality":            "7a5c49255566f1358ed987de4d8a7ae42a6f973eda6ca8c658d435a5f19519e1",
+	"neo4j/scoped/free_text":           "e3d7aa045cc634d9ee3644a5a930a873193cc2bcccaa6355782145259eada4fe",
+	"neo4j/scoped/structured":          "694094b2137eec73f4ec2f448f1a858570fdbd3e6f6babe3e0e1f2e61da0c83f",
 	"nornicdb/unscoped/argocd_only":    "e748810b0efd23fc1f7baaa5ea219bc3298463e981bf4faa747ee6722cb0710b",
-	"nornicdb/unscoped/category_kind":  "e63ea821f3f8aa0efa46085d3d4eaf8b831cb0983daee967850311e4d578d355",
-	"nornicdb/unscoped/cloud_category": "9ec7dce594f4f7d9f146a908f255b058f92845b21b684330e2024eab86dc637c",
-	"nornicdb/unscoped/equality":       "074fde02d3c2e059b13fc77cfec8f0988245a34896171ccdc14096cb3840db41",
-	"nornicdb/unscoped/free_text":      "0c5906d1ab1467af9c3c61217ff85bcdb991899591a1d4d741887a3aeade1e3c",
-	"nornicdb/unscoped/structured":     "1ea587744cd936e26afe5fd7784e77ab6c56faf0598880c4cccb934eada139dc",
+	"nornicdb/unscoped/category_kind":  "8b4a122c4fc9c52b48d0c58ea464acb95788d25360df4459ad618060b6055fe2",
+	"nornicdb/unscoped/cloud_category": "e51919437b741f0574992774c05ffb2b556e92248764cf4286555ec691958b62",
+	"nornicdb/unscoped/equality":       "10f70534f9bd4daaa2c777206e30cb40f8b5e50df64a1584af70c3fa2c0ef13e",
+	"nornicdb/unscoped/free_text":      "7fa044a3c7d726f8c6d21e84f43c138ec11287525c887784d70a2756cae14929",
+	"nornicdb/unscoped/structured":     "ee34e8e24bdbc536655547c858cb2eb165e260eef7e677518e24723dee727318",
 	"nornicdb/scoped/argocd_only":      "18203f66ff98a41457a971668f56cff6a8e350dedb77fa6a85b479584f5c5202",
-	"nornicdb/scoped/category_kind":    "b0d0ab17e233b22786d1c9145be38c525467ada73e708713fc5db92bc6ee224d",
-	"nornicdb/scoped/cloud_category":   "ce1652b91617b15d743d33fc4d1c06ce01e05aae376df9b889f215e791fa84a4",
-	"nornicdb/scoped/equality":         "5451d53e303387e9051ac5515b26b59e995e501a876e3aa8f1b6fe7ea284ba50",
-	"nornicdb/scoped/free_text":        "ef0e320d76abec70ffa669547e0b809d20d6361c89a2585b24fe06dda9f2b807",
-	"nornicdb/scoped/structured":       "18c24ae983b56ccd2f32c83bd87a529a036f3caab1e7ce91124ae12c585db9bf",
+	"nornicdb/scoped/category_kind":    "702d93b7ef7494961adf3f959249b149be354ecd6ab04829efcf5b210c13d211",
+	"nornicdb/scoped/cloud_category":   "fdac0f9956b7f06b8bdc47f026863721d0ff6227cac1da240debb0df069a2f64",
+	"nornicdb/scoped/equality":         "32dcff7bb494706a52c62a03c1805eb39faa0dcf134757573a18fb8b4dcef8d6",
+	"nornicdb/scoped/free_text":        "e5059979957e97dd0eb3eb43bbaa35adb51541b71b58b2e756fc3f1c2a58783b",
+	"nornicdb/scoped/structured":       "3d465b8e28c6e15820db5b128eb5d2efe948f164538f51961e078ac9adf9f54f",
 }
 
 // serveInfraSearchLegacy drives one legacy case through the real mounted

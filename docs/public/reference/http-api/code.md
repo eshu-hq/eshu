@@ -142,9 +142,34 @@ no findings.
 ## Relationships And Paths
 
 `POST /api/v0/code/relationships` accepts either `entity_id` or `name`. Optional
-filters include `repo_id`, `direction`, `relationship_type`, `transitive`, and
-`max_depth`. It takes no `limit` or `offset`. Set `transitive=true` with `relationship_type=CALLS` for indirect
-callers or callees; `max_depth` caps traversal. The response always carries `outgoing_truncated` and `incoming_truncated`: On the graph paths `true` means more neighbours exist in that direction than were returned (#7151); the NornicDB one-hop read returns at most 500 per direction and reads one extra row to know it clipped. The Neo4j read and the transitive walk have no row ceiling, and an excluded `direction` was never read, so those report `false`. The content fallback sets a flag when a lookup reached its ceiling, so the list may be incomplete: the k8s `SELECTS` candidate scan, or a 20-row lookup for `REFERENCES` (JSX component usage), `PATCHES` (Kustomize patch targets) or `CONTAINS` (Rust impl blocks) edges. The cap applies before any in-process filter, so a flag does not prove more neighbours exist; any repository with more than 20 functions reports its Rust impl blocks as truncated. The CloudFormation 5000-file ceiling is a resolution ceiling and does not set these flags. A `relationship_type` that excludes the clipped edge type reports `false`. The ambiguous-target answer returns no neighbours and reports both flags `false`.
+parameters include `repo_id`, `direction`, `relationship_type`, `transitive`,
+`max_depth`, `limit`, and `offset`. `limit` bounds each direction (`outgoing`
+and `incoming`) independently (default `50`, clamped to `200`; negative values
+return `400`), and `offset` skips that many deterministically ordered
+relationships per direction (default `0`, maximum `10000`; out-of-range values
+return `400`). Set `transitive=true` with `relationship_type=CALLS` for
+indirect callers or callees; `max_depth` caps traversal depth while `limit` and
+`offset` page the reached nodes. The response always carries `limit`, `offset`,
+`truncated`, `outgoing_truncated`, `incoming_truncated`, `next_offset`, and
+canonical `pagination` metadata (`mode: "offset"`, `has_more`, `next_args`). On
+the graph paths, `outgoing_truncated` and `incoming_truncated` report `true`
+when more neighbours exist in that direction than were returned in the current
+page (Neo4j executes per-direction `SKIP`/`LIMIT` with a `limit + 1` lookahead
+inside `CALL` subqueries, and NornicDB one-hop reads apply their 500-row
+per-direction ceiling plus page slicing); `truncated` is
+`outgoing_truncated || incoming_truncated`, and `next_offset` advances by
+`max(len(outgoing), len(incoming))` while more rows remain within the `10000`
+offset ceiling (`null` otherwise). An excluded `direction` is never read and
+reports `false`. The content fallback sets a flag when either its lookup
+ceiling (the k8s `SELECTS` candidate scan, or a 20-row lookup for `REFERENCES`
+JSX component usage, `PATCHES` Kustomize patch targets, or `CONTAINS` Rust impl
+blocks) or the page `limit` clips rows; the fallback cap applies before any
+in-process filter, so any repository with more than 20 functions reports its
+Rust impl blocks as truncated. The CloudFormation 5000-file ceiling is a
+resolution ceiling and does not set these flags. A `relationship_type` that
+excludes the clipped edge type reports `false`. The ambiguous-target answer
+returns no neighbours and reports `truncated`, `outgoing_truncated`, and
+`incoming_truncated` as `false` with `next_offset: null` and `pagination`.
 
 It is where the `analyze_code_relationships` MCP tool sends its
 `who_modifies`, `module_deps`, `variable_scope`, `find_complexity`,

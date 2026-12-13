@@ -1,6 +1,6 @@
 // api/repoSource.ts
 // Repository source browsing loaders, wired to the merged content endpoints:
-//   GET /api/v0/repositories/{id}/tree?path=              (#1431)
+//   GET /api/v0/repositories/{id}/tree?path=&limit=&cursor=  (#1431, paged #12743)
 //   GET /api/v0/repositories/{id}/content?path=            (#1432)
 //   GET /api/v0/repositories/{id}/branches?limit=&cursor=  (#1433, paged #5503)
 // Defensive over response shape; never fabricates files or branch names.
@@ -124,6 +124,7 @@ interface TreeResponse {
   readonly ref?: string;
   readonly path?: string;
   readonly truncated?: boolean;
+  readonly next_cursor?: string;
   readonly entries?: ReadonlyArray<{
     name?: string;
     type?: string;
@@ -212,6 +213,16 @@ export async function loadRepoBranches(client: EshuApiClient, id: string): Promi
   return { defaultBranch, branches, complete: true };
 }
 
+// REPO_TREE_PAGE_LIMIT requests the server's maximum tree page size
+// (readmodel.TreePageMaxLimit in go/internal/query/repository/readmodel/tree_page.go)
+// so large directories load in minimal round trips without losing entries at the
+// 200-entry default.
+const REPO_TREE_PAGE_LIMIT = 1000;
+
+// MAX_REPO_TREE_PAGES bounds tree cursor traversal as defense-in-depth against
+// a misbehaving server (50 * 1000 = 50,000 entries, matching TreeFileLimit).
+const MAX_REPO_TREE_PAGES = 50;
+
 export async function loadRepoTree(
   client: EshuApiClient,
   id: string,
@@ -219,25 +230,53 @@ export async function loadRepoTree(
   ref = "",
   language = "",
 ): Promise<RepoTree> {
-  const qs = repoSourceQuery({ path, ref, language });
-  const env = await client.get<TreeResponse>(
-    `/api/v0/repositories/${encodeURIComponent(id)}/tree${qs}`,
-  );
-  if (env.error) throw new EshuEnvelopeError(env.error);
-  const data = env.data ?? {};
-  const entries: TreeEntry[] = (data.entries ?? [])
-    .map(
-      (e): TreeEntry => ({
-        name: str(e.name),
+  let treeRef = "";
+  let treePath = "";
+  const entries: TreeEntry[] = [];
+  let cursor = "";
+  const seenCursors = new Set<string>();
+
+  for (let page = 0; page < MAX_REPO_TREE_PAGES; page++) {
+    const qs = repoSourceQuery({
+      path,
+      ref,
+      language,
+      limit: REPO_TREE_PAGE_LIMIT,
+      cursor,
+    });
+    const env = await client.get<TreeResponse>(
+      `/api/v0/repositories/${encodeURIComponent(id)}/tree${qs}`,
+    );
+    if (env.error) throw new EshuEnvelopeError(env.error);
+    const data = env.data ?? {};
+    if (page === 0) {
+      treeRef = str(data.ref);
+      treePath = str(data.path);
+    }
+    for (const e of data.entries ?? []) {
+      const name = str(e.name);
+      if (name === "") continue;
+      entries.push({
+        name,
         type: e.type === "dir" ? "dir" : "file",
         path: str(e.path),
         size: num(e.size),
         language: e.language ? str(e.language) : null,
         childCount: num(e.child_count),
-      }),
-    )
-    .filter((e) => e.name !== "");
-  return { ref: str(data.ref), path: str(data.path), entries, truncated: data.truncated === true };
+      });
+    }
+    const nextCursor = str(data.next_cursor).trim();
+    if (data.truncated !== true) {
+      return { ref: treeRef, path: treePath, entries, truncated: false };
+    }
+    if (nextCursor === "" || seenCursors.has(nextCursor) || page === MAX_REPO_TREE_PAGES - 1) {
+      return { ref: treeRef, path: treePath, entries, truncated: true };
+    }
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+
+  return { ref: treeRef, path: treePath, entries, truncated: true };
 }
 
 interface ContentResponse {
@@ -306,14 +345,19 @@ function repoSourceQuery(values: {
   readonly path?: string;
   readonly ref?: string;
   readonly language?: string;
+  readonly limit?: number;
+  readonly cursor?: string;
 }): string {
   const params = new URLSearchParams();
   const path = values.path?.trim() ?? "";
   const ref = values.ref?.trim() ?? "";
   const language = values.language?.trim() ?? "";
+  const cursor = values.cursor?.trim() ?? "";
   if (path !== "") params.set("path", path);
   if (ref !== "") params.set("ref", ref);
   if (language !== "") params.set("language", language);
+  if (values.limit !== undefined) params.set("limit", String(values.limit));
+  if (cursor !== "") params.set("cursor", cursor);
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
 }

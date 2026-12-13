@@ -50,6 +50,7 @@ var populatedRouteCases = []struct {
 			"workload_id":  "workload:checkout",
 			"environment":  "prod",
 			"limit":        float64(7),
+			"offset":       float64(21),
 			"unused_decoy": "ignored",
 		},
 		wantBody: map[string]any{
@@ -57,6 +58,7 @@ var populatedRouteCases = []struct {
 			"workload_id":  "workload:checkout",
 			"environment":  "prod",
 			"limit":        7,
+			"offset":       21,
 		},
 	},
 	{
@@ -66,12 +68,14 @@ var populatedRouteCases = []struct {
 			"target":       "payments-db",
 			"target_type":  "resource",
 			"limit":        float64(9),
+			"offset":       float64(23),
 			"unused_decoy": "ignored",
 		},
 		wantBody: map[string]any{
 			"target":      "payments-db",
 			"target_type": "resource",
 			"limit":       9,
+			"offset":      23,
 		},
 	},
 	{
@@ -81,12 +85,14 @@ var populatedRouteCases = []struct {
 			"target":       "payments-db",
 			"environment":  "staging",
 			"limit":        float64(11),
+			"offset":       float64(25),
 			"unused_decoy": "ignored",
 		},
 		wantBody: map[string]any{
 			"target":      "payments-db",
 			"environment": "staging",
 			"limit":       11,
+			"offset":      25,
 		},
 	},
 	{
@@ -102,6 +108,7 @@ var populatedRouteCases = []struct {
 			"service_name":     "billing",
 			"method":           "POST",
 			"limit":            float64(13),
+			"offset":           float64(27),
 			"unused_decoy":     "ignored",
 		},
 		wantBody: map[string]any{
@@ -114,6 +121,7 @@ var populatedRouteCases = []struct {
 			"service_name":     "billing",
 			"method":           "POST",
 			"limit":            13,
+			"offset":           27,
 		},
 	},
 	{
@@ -159,6 +167,7 @@ var populatedRouteCases = []struct {
 			"environment":  "prod",
 			"max_depth":    float64(6),
 			"limit":        float64(17),
+			"offset":       float64(29),
 			"unused_decoy": "ignored",
 		},
 		wantBody: map[string]any{
@@ -166,6 +175,7 @@ var populatedRouteCases = []struct {
 			"environment": "prod",
 			"max_depth":   6,
 			"limit":       17,
+			"offset":      29,
 		},
 	},
 	{
@@ -194,6 +204,7 @@ var populatedRouteCases = []struct {
 			"instance_id":  "i-1",
 			"hostname":     "edge-1",
 			"limit":        float64(7),
+			"offset":       float64(31),
 			"unused_decoy": "ignored",
 		},
 		wantBody: map[string]any{
@@ -202,6 +213,7 @@ var populatedRouteCases = []struct {
 			"instance_id": "i-1",
 			"hostname":    "edge-1",
 			"limit":       7,
+			"offset":      31,
 		},
 	},
 }
@@ -220,18 +232,18 @@ var defaultBodies = map[string]map[string]any{
 		"evidence_detail":              "handles",
 	},
 	"investigate_deployment_config": {
-		"service_name": "", "workload_id": "", "environment": "", "limit": 25,
+		"service_name": "", "workload_id": "", "environment": "", "limit": 25, "offset": 0,
 	},
 	"find_blast_radius": {
-		"target": "", "target_type": "", "limit": 50,
+		"target": "", "target_type": "", "limit": 50, "offset": 0,
 	},
 	"find_change_surface": {
-		"target": "", "environment": "", "limit": 50,
+		"target": "", "environment": "", "limit": 50, "offset": 0,
 	},
 	"investigate_contract_impact": {
 		"family": "", "provider_repo_id": "", "consumer_repo_id": "",
 		"repo_id": "", "route": "", "topic": "", "service_name": "",
-		"method": "", "limit": 25,
+		"method": "", "limit": 25, "offset": 0,
 	},
 	"investigate_change_surface": {
 		"target": "", "target_type": "", "service_name": "", "workload_id": "",
@@ -240,7 +252,7 @@ var defaultBodies = map[string]map[string]any{
 		"limit": 25, "offset": 0,
 	},
 	"trace_resource_to_code": {
-		"start": "", "environment": "", "max_depth": 8, "limit": 50,
+		"start": "", "environment": "", "max_depth": 8, "limit": 50, "offset": 0,
 	},
 	"trace_exposure_path": {
 		"source": "", "source_entity_id": "", "repo_id": "", "max_depth": 5,

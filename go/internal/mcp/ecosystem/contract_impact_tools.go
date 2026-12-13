@@ -54,6 +54,13 @@ func contractImpactTool() toolcontract.ToolDefinition {
 					"minimum":     1,
 					"maximum":     100,
 				},
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Number of provider endpoints to skip in (path, id) order. Pass pagination.next_args.offset from the previous page.",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 			},
 			"required": []string{},
 		},

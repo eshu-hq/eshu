@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil/content"
 )
@@ -109,8 +110,18 @@ func TestGetRepositoryTreeScopedPathCapCountsOnlyDescendants(t *testing.T) {
 	if resp["truncated"] != true {
 		t.Fatalf("truncated = %v, want true", resp["truncated"])
 	}
-	if got := len(resp["entries"].([]any)); got != TreeFileLimit {
-		t.Fatalf("entries = %d, want %d", got, TreeFileLimit)
+	if got := len(resp["entries"].([]any)); got != readmodel.TreePageDefaultLimit {
+		t.Fatalf("entries = %d, want %d", got, readmodel.TreePageDefaultLimit)
+	}
+	pg, ok := resp["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("pagination = %#v, want object", resp["pagination"])
+	}
+	if got := pg["total_count"]; got != float64(TreeFileLimit) {
+		t.Fatalf("pagination.total_count = %#v, want %v", got, float64(TreeFileLimit))
+	}
+	if got := pg["total_count_accuracy"]; got != "lower_bound" {
+		t.Fatalf("pagination.total_count_accuracy = %#v, want lower_bound", got)
 	}
 	if store.broadCalls != 0 || store.gotLimit != TreeFileLimit+1 {
 		t.Fatalf("read routing: broad=%d gotLimit=%d", store.broadCalls, store.gotLimit)

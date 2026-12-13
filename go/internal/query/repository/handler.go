@@ -378,10 +378,13 @@ func (h *Handler) getRepositoryStory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		timer = startRepositoryQueryStage(r.Context(), h.Logger, "repository_story", repoID, "relationships")
-		relationships, relationshipsDegraded := queryRepoDependencies(r.Context(), h.Neo4j, map[string]any{"repo_id": repoID})
-		timer.Done(r.Context(), degradedReadLogAttrs(len(relationships), relationshipsDegraded, relationshipsReadDegradedReason)...)
+		relationships, relationshipsDegraded, relationshipsTruncated := queryRepoDependenciesBounded(r.Context(), h.Neo4j, map[string]any{"repo_id": repoID})
+		timer.Done(r.Context(), append(degradedReadLogAttrs(len(relationships), relationshipsDegraded, relationshipsReadDegradedReason), slog.Bool("truncated", relationshipsTruncated))...)
 		if relationshipsDegraded {
 			storyLimitations = append(storyLimitations, relationshipsReadDegradedReason)
+		}
+		if relationshipsTruncated {
+			storyLimitations, storyTruncated = append(storyLimitations, relationshipsTruncatedReason), true
 		}
 		if relationshipOverview := buildRepositoryRelationshipOverview(relationships); relationshipOverview != nil {
 			if infrastructureOverview == nil {

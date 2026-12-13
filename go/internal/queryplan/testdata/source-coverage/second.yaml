@@ -5,7 +5,7 @@ source_coverage:
       - {symbol: "(*Handler).resolveServiceRepositories", count: 1, non_hot: {class: keyed_support, source_sha256: 429a07705d94887f1bcca8b83cae94b49ee63507dbd8afa4b1973e3ff6321459, key_bound: single_key, max_results: 51}}
   - file: impact/bounds.go
     calls:
-      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 6ff7a9123ffa3b25eea0694a469af4129008842242b36906cb70f84558f6c38b, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).runTraceToCodePathQuery", count: 1, non_hot: {class: keyed_support, source_sha256: 56897ee4c3032bafea209ea39f9687ffc026c73d8ecadf8db00e43a54f8e54dc, key_bound: single_key, max_results: 201}}
   - file: impact/resource_investigation_selector.go
     calls:
       - {symbol: "runResourceInvestigationSelectorFanout", count: 1, source_sha256: 92bc66b6d5f47253a604cb592ae4747273716c0e8272363354a7804c9f20b024, entry_ids: [QP-RESOURCE-INVESTIGATION-SELECTOR]}
@@ -17,10 +17,10 @@ source_coverage:
   - file: impact/reverse/dns.go
     calls:
       - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}
-      - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 9b41c85d1515ebe7f06fa520762b6e61ecb92833ca2094ab4b4799be7194f19d, key_bound: single_key, max_results: 201}}
+      - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 6cac41d743b909c2834ec9d6a5e5c087e42d4df5ce47440307b58842f07a1686, key_bound: single_key, max_results: 201}}
   - file: impact/reverse/provenance.go
     calls:
-      - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: 9856f3c86c4ddbe368a4bf74fb36ea19f162abeca1be7b6f9f6464f3866b43d3, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
+      - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: a925d24a2b3559a019ac9aa0b90245e7a1ac70e967a4cc4c0892158f4308f181, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
   - file: impact/reverse/supply_chain.go
     calls:
       - {symbol: "AdmittedSupplyChainAnchorKeys", count: 1, non_hot: {class: keyed_support, source_sha256: c09cbac004d7f5e5b2647d6f63ee3cf3a34e8b25f7e9ba24e6bcded042b56c87, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
@@ -305,7 +305,7 @@ source_coverage:
       - {symbol: "(*InfraHandler).relationshipVerbTiles", count: 1, source_sha256: 594369a3bf0dfd685853cec025547e41cf1b7929f913b208021bba627a3e3376, entry_ids: [QP-RELATIONSHIPS-CATALOG-COUNT]}
   - file: repository/handler.go
     calls:
-      - {symbol: "(*Handler).getRepositoryStory", count: 1, non_hot: {class: keyed_support, source_sha256: 13063329fa126171184d693ad666069c49738fcbd7545c96950a3a2c63256988, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).getRepositoryStory", count: 1, non_hot: {class: keyed_support, source_sha256: 74674b606f80e7e037fd6b1478574be0965fb93a860ba8aad188de9dfe640494, key_bound: single_key, max_results: 1}}
       - symbol: "(*Handler).listRepositories"
         count: 1
         non_hot:
@@ -349,18 +349,18 @@ source_coverage:
       - {symbol: "QueryRelatedRepositoryArtifactSources", count: 1, non_hot: {class: keyed_support, source_sha256: 6ed7eb6b51b0d9e22b953f9e386f78567b92689747c156a5fee47d9de05e0ea0, key_bound: single_key, max_results: 501}}
   - file: repository/context.go
     calls:
-      - {symbol: "(*Handler).getRepositoryContext", count: 1, non_hot: {class: keyed_support, source_sha256: aa8781b45a637ebf6788b0db90a52d028d4450bf6ca130068f5f8535c359b99c, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).getRepositoryContext", count: 1, non_hot: {class: keyed_support, source_sha256: 9d9040143fa889094b88e359fc8e9d99120da1e664e1f1bc8eabad59c2bb2fa2, key_bound: single_key, max_results: 1}}
   - file: repository/context_counts.go
     calls:
       - {symbol: "queryRepositoryContextCount", count: 1, non_hot: {class: keyed_support, source_sha256: 1c7253963fb117fd9c61496a3404aa36e87703c67ead1d7a91fb4d83f0554df9, key_bound: single_key, max_results: 1}}
   - file: repository/context_helpers.go
     calls:
-      - {symbol: "queryRepoConsumers", count: 1, non_hot: {class: keyed_support, source_sha256: 6c3ad469273d08fff6fc3f557d8dfe238c649b7307df93bb887923283a5c351c, key_bound: single_key, max_results: 501}}
-      - {symbol: "QueryRepoDependencies", count: 1, non_hot: {class: keyed_support, source_sha256: e43cc4741e2bb8e47111672e2ad859344c5027df526348cf6657538fb4a39fe7, key_bound: single_key, max_results: 501}}
-      - {symbol: "QueryRepoEntryPoints", count: 1, non_hot: {class: keyed_support, source_sha256: 8cd55e073ff8e01ac08606be5b3d17ccd31ae2e1a93e61acb84826f32d6c856f, key_bound: single_key, max_results: 501}}
-      - {symbol: "queryRepoLanguageDistribution", count: 1, non_hot: {class: keyed_support, source_sha256: 9b0e68dc59228dcd07fb5067f439c5d9276155972b148ebea4f186b250dff37a, key_bound: single_key, max_results: 51}}
-      - {symbol: "queryRepoRelationshipOverviewDirection", count: 1, non_hot: {class: keyed_support, source_sha256: 1879af1779d0dbaff5d18df1cdc77266c572e1b9c9a8df0b99ffb3d85c00ca0e, key_bound: single_key, max_results: 501}}
-      - {symbol: "QueryRepoSourceToolBreakdown", count: 1, non_hot: {class: keyed_support, source_sha256: ffd8adb7f5ca5673da66d6dbaf9f2b4a583628edad7e1bee912e8acb13a7cee1, key_bound: single_key, max_results: 51}}
+      - {symbol: "queryRepoConsumers", count: 1, non_hot: {class: keyed_support, source_sha256: e2cce0950e9f7179e05bcd2f6a433ff7fd215a8b9ae737303054da902003db93, key_bound: single_key, max_results: 501}}
+      - {symbol: "queryRepoDependenciesBounded", count: 1, non_hot: {class: keyed_support, source_sha256: 211d558552bae45dd1ff4f935e03f742d71419c557998427be42509272f64d67, key_bound: single_key, max_results: 501}}
+      - {symbol: "QueryRepoEntryPoints", count: 1, non_hot: {class: keyed_support, source_sha256: 1df2f361637ab9611bba278179d3ef68e52d7f47d67a350f2ba6a8e3161bfb5b, key_bound: single_key, max_results: 501}}
+      - {symbol: "queryRepoLanguageDistribution", count: 1, non_hot: {class: keyed_support, source_sha256: c21a150b37e03be5c9438b8f8a8693ccde531a612c017c179963b958b786e190, key_bound: single_key, max_results: 51}}
+      - {symbol: "queryRepoRelationshipOverviewDirection", count: 1, non_hot: {class: keyed_support, source_sha256: a8ca230e82f339527150d7825350cabf2917012377b2b4ae132a0d14de53a63e, key_bound: single_key, max_results: 501}}
+      - {symbol: "QueryRepoSourceToolBreakdown", count: 1, non_hot: {class: keyed_support, source_sha256: a41d46cebd82a84db93ab3e588996539cce2db3b50d01621bb3dff478c7fcaca, key_bound: single_key, max_results: 51}}
   - file: repository/coverage.go
     calls:
       - {symbol: "(*Handler).queryRepositoryGraphCoverageStats", count: 1, non_hot: {class: keyed_support, source_sha256: 8984bc7ac76d84a6c592c3294b15ce83b293c964be99fd9976d44d5d310f92e1, key_bound: single_key, max_results: 1}}

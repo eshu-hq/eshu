@@ -75,6 +75,11 @@ func TestRouteCarriesEveryContentBodyKey(t *testing.T) {
 			want: map[string]any{"repo_id": "repo-1", "relative_path": "src/main.go"},
 		},
 		{
+			tool: "get_file_content",
+			args: routecontract.Arguments{"repo_id": "repo-1", "relative_path": "src/main.go", "byte_offset": float64(4096), "max_bytes": float64(16384)},
+			want: map[string]any{"repo_id": "repo-1", "relative_path": "src/main.go", "byte_offset": float64(4096), "max_bytes": float64(16384)},
+		},
+		{
 			tool: "build_evidence_citation_packet",
 			args: routecontract.Arguments{
 				"subject":  map[string]any{"kind": "repo"},

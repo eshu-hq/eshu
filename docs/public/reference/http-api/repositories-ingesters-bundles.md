@@ -340,30 +340,35 @@ get the same shape; a repository outside the grant 404s like every route.
 
 `GET /api/v0/repositories/{repo_id}/tree` reconstructs the repository directory
 layout from the content-store file index (`content_files`). It resolves the
-selector, verifies repository identity, and lists one directory level by default.
-Use `path` to list a subdirectory, and `recursive=true` to return the full
-subtree. Each entry is `{name, type, path}`; file entries add `size` (line
-count) and `language` (the detected source type) when indexed, and directory
-entries add `child_count` (the number of descendant files in that subtree). Use
-`language=<value>` to filter the listing to files of one language/source type
-(e.g. `go`, `python`, `hcl`, `yaml`); aliases expand to a family (`typescript`
-also matches `tsx`, `terraform` also matches `hcl`/`tfvars`). Filtering a real
-directory down to zero matches returns an empty `entries` array, not a `404`
-(path existence is resolved unfiltered, so a real directory with no files in
-the requested language is an empty `200`). An exact file supplied as `path`
-returns `404`, including when `language` is set. The `path` subtree scope is
-applied in the content-store read before the 50,000-file cap, with or without a
-language filter. A deep directory whose files sort beyond the whole-repository
-cap is still returned; `truncated=true` means the matching files under `path`
-itself exceed the cap. The response `ref` reports the indexed commit SHA the
-tree was built from, and `truncated=true` signals that the (matching) file cap
-was reached for a very large repository. When `ref` is supplied, it
-must match a captured source ref name/head SHA that equals the indexed commit,
-or the exact indexed commit SHA. A known but unindexed ref or unavailable branch
-metadata returns a structured `409` instead of silently falling back; see
+selector, verifies repository identity, and returns a bounded page of one
+directory level by default (`limit` defaults to `200`, maximum `1000`). Use
+`path` to list a subdirectory, `recursive=true` to return the full subtree,
+and `cursor` (set from the previous page's `next_cursor`) to walk additional
+pages in deterministic `(type, path)` order (directories before files). Each
+response carries `count`, `limit`, `truncated`, `pagination`, and (when more
+entries follow) `next_cursor`. Each entry is `{name, type, path}`; file entries
+add `size` (line count) and `language` (the detected source type) when indexed,
+and directory entries add `child_count` (the number of descendant files in that
+subtree). Use `language=<value>` to filter the listing to files of one
+language/source type (e.g. `go`, `python`, `hcl`, `yaml`); aliases expand to a
+family (`typescript` also matches `tsx`, `terraform` also matches
+`hcl`/`tfvars`). Filtering a real directory down to zero matches returns an
+empty `entries` array, not a `404` (path existence is resolved unfiltered, so a
+real directory with no files in the requested language is an empty `200`). An
+exact file supplied as `path` returns `404`, including when `language` is set.
+The `path` subtree scope is applied in the content-store read before the
+50,000-file scan cap, with or without a language filter. A deep directory whose
+files sort beyond the whole-repository cap is still returned; `truncated=true`
+signals either that more paged entries follow (`next_cursor` present) or that
+the matching files under `path` exceeded the 50,000-file scan cap. The response
+`ref` reports the indexed commit SHA the tree was built from. When `ref` is
+supplied, it must match a captured source ref name/head SHA that equals the
+indexed commit, or the exact indexed commit SHA. A known but unindexed ref or
+unavailable branch metadata returns a structured `409` instead of silently
+falling back; see
 [repository ref conflicts](selector-and-read-failures.md#repository-ref-conflicts).
-A request without `ref` serves the indexed snapshot. An indexed repository
-with no files returns an empty `entries` array; an unknown repository, unknown
+A request without `ref` serves the indexed snapshot. An indexed repository with
+no files returns an empty `entries` array; an unknown repository, unknown
 source-backed ref, or subpath returns a `404` envelope. The endpoint never
 returns source bytes; use the repository content route for file contents.
 

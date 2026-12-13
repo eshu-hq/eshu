@@ -6,12 +6,12 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 12f9b260094b574e92108edf45b6dc78fe6ae87de4340b9f294c3717637e24c2
+          source_sha256: d1727b70ea58111bfd235390cf6aacba7d4ff7898ddef65c295a241cc2251488
           label: "Repository"
           max_results: 5001
   - file: repository/catalog_workload_environments.go
     calls:
-      - {symbol: "(*Handler).assembleCatalogWorkloadsFromGraph", count: 1, non_hot: {class: label_inventory, source_sha256: e7bae584c053dae7e2c91657da6e78f2776d5adc7638e0204a68d5730340eb34, label: "Workload", max_results: 5001}}
+      - {symbol: "(*Handler).assembleCatalogWorkloadsFromGraph", count: 1, non_hot: {class: label_inventory, source_sha256: 99e77456d5eb3511e69d299211402760cab7dfadf99c09b8ed4a1baae60cce65, label: "Workload", max_results: 5001}}
       - {symbol: "(*Handler).catalogWorkloadEnrichments", count: 4, source_sha256: 50f2c427ab6e827db20f247da3e5d0f993185f031e3e0db185787401e31244cd, entry_ids: [QP-DEPLOY-CATALOG-ENV, QP-DEPLOY-CATALOG-WORKLOAD-REPO, QP-DEPLOY-CATALOG-WORKLOAD-INSTANCE, QP-DEPLOY-CATALOG-WORKLOAD-SIBLINGS]}
   - file: impact/deployment/cloud_resource_candidates.go
     calls:
@@ -79,7 +79,7 @@ source_coverage:
       - {symbol: "(*CodeHandler).searchGraphEntitiesWithExact", count: 1, source_sha256: 1f6a565ddfbce264676e22526b4f7be5a7517204e1a89b2ae87a7cd202bd0a96, entry_ids: [QP-CODE-SEARCH-REPOSITORY]}
   - file: codequery/callers.go
     calls:
-      - {symbol: "(*CodeHandler).handleCallChain", count: 1, non_hot: {class: keyed_support, source_sha256: f1cc9866e631849ae758f77b7d4757537c1e9f6745062ebde286a445eeffb9d8, key_bound: bounded_key_batch, max_keys: 2, max_results: 5}}
+      - {symbol: "(*CodeHandler).handleCallChain", count: 1, non_hot: {class: keyed_support, source_sha256: f1cc9866e631849ae758f77b7d4757537c1e9f6745062ebde286a445eeffb9d8, key_bound: bounded_key_batch, max_keys: 2, max_results: 51}}
       - {symbol: "(*CodeHandler).nornicDBCallChainOneHopRows", count: 1, non_hot: {class: degree_bounded, source_sha256: 072603251b05d2e63cb29ed1deea87714e3b523d8e00f3e039a4b4143027c2a0, key_bound: single_key, max_degree: 1125}}
       - {symbol: "(*CodeHandler).callChainCandidateOneHopRows", count: 1, non_hot: {class: degree_bounded, source_sha256: ab22753396c9ea72863716b0eee9c5f2004739a284591629ac04e4c5cca4f9b4, key_bound: single_key, max_degree: 1125}}
   - file: codequery/graph_metrics.go
@@ -175,14 +175,14 @@ source_coverage:
       - {symbol: "(*CodeHandler).resolveNornicDBRelationshipStoryAnchorProperty", count: 2, source_sha256: 92e00f48c6258d06df21e456d17d13d8be4df2dbb8b664d5e68957e246b962ec, entry_ids: [QP-CODE-REL-STORY-ANCHOR-COLLISION]}
   - file: codequery/relationship_handlers.go
     calls:
-      - symbol: "(*CodeHandler).relationshipsGraphRow"
+      - symbol: "(*CodeHandler).relationshipsGraphRowPaged"
         count: 3
         non_hot:
           class: keyed_support
-          source_sha256: 648ddadfd85eba2d427bc871ef3451609041733cdc6acf9960e73241d9c22888
+          source_sha256: 3fefd83d0631b2176c0e268b0d07a11f241cb0ad1ed1b89817b48b875fc600ab
           key_bound: single_key
           max_results: 1
-      - {symbol: "(*CodeHandler).transitiveRelationshipsGraphRow", count: 1, non_hot: {class: depth_bounded, source_sha256: 51ce417b3c08a1a9580165f74ae68c676bb3a85ccff3bea7739a467d18c9d249, key_bound: single_key, max_degree: 1125, max_depth: 10}}
+      - {symbol: "(*CodeHandler).transitiveRelationshipsGraphRow", count: 1, non_hot: {class: depth_bounded, source_sha256: cd6cf8c372926b1bba05c3d0fce94c06d2651f8c12a70b353405f633a06cb2a2, key_bound: single_key, max_degree: 1125, max_depth: 10}}
   - file: codequery/transitive_walk.go
     calls:
       - {symbol: "(*CodeHandler).nornicDBTransitiveOneHopRows", count: 2, non_hot: {class: degree_bounded, source_sha256: 393ae1c2582bc083a77b0a2cf52696be5acc4d731703eab24408689b6c9a1c2a, key_bound: single_key, max_degree: 1125}}
@@ -245,7 +245,7 @@ source_coverage:
       - {symbol: "(*Handler).fetchWorkloadByName", count: 1, non_hot: {class: keyed_support, source_sha256: edef6c93aa4b0e4991ede6bfff9ced501b2a8d98d3b63162dac639b3c652c921, key_bound: single_key, max_results: 51}}
   - file: impact/contract.go
     calls:
-      - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 674df6290fa12d5ea54f15c195290cbf01524cf0a9edf0e56b513331b849b590, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 8cb808babba9119be1feaea73c3cbf09ffe1bdab1b2a84c325125c163934cc42, key_bound: single_key, max_results: 101}}
   - file: dependency/handler.go
     calls:
       - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 8808b3a8d2e04cf947946ca9e20eaf14df4de4246028f32b3326fe8daa0df800, entry_ids: [QP-SC-DEPS]}
@@ -292,7 +292,7 @@ source_coverage:
       - {symbol: "(*Handler).resolveEntityMapStart", count: 1, source_sha256: 22bdd85f44cc8a34fcb2fcd615b18af975affbe65bf8322e16a3bf822e748b72, entry_ids: [QP-ENTITY-MAP-RESOLVE-REPOSITORY]}
   - file: impact/entity_map_traversal.go
     calls:
-      - {symbol: "(*Handler).entityMapNeighborhoodRows", count: 1, source_sha256: b27f562e0e5b05bae8b52d618e61fbebbfff6026e94db8d3f48ef598bff726aa, entry_ids: [QP-ENTITY-MAP-DIRECT-REPOSITORY, QP-ENTITY-MAP-BOUNDED-REPOSITORY]}
+      - {symbol: "(*Handler).entityMapNeighborhoodRows", count: 1, source_sha256: 26d18f9cbc9d9daca0d49d20d6396b158f6f38e554e228105602202120f8490c, entry_ids: [QP-ENTITY-MAP-DIRECT-REPOSITORY, QP-ENTITY-MAP-BOUNDED-REPOSITORY]}
   - file: resource_list_hydration.go
     calls:
       - {symbol: "(*InfraHandler).hydrateCloudResourcePage", count: 1, source_sha256: ce5881779731ac057f50c6fe19742cd1af61a3c4b53652dd8c6ec1c3537001ab, entry_ids: [QP-CLOUD-RESOURCE-LIST-HYDRATION]}

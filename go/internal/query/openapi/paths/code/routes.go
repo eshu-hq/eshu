@@ -186,6 +186,20 @@ const Routes = `
                     "type": "integer",
                     "description": "Maximum traversal depth for transitive CALLS lookups (default 5, max 10).",
                     "default": 5
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Maximum relationships per direction to return (default 50, max 200).",
+                    "default": 50,
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Zero-based relationship offset for paging (default 0, max 10000).",
+                    "default": 0,
+                    "minimum": 0,
+                    "maximum": 10000
                   }
                 }
               }
@@ -217,8 +231,13 @@ const Routes = `
                     "metadata": {"type": "object", "description": "Anchor entity metadata keyed by metadata field names, per handleRelationships.", "additionalProperties": true},
                     "outgoing": {"type": "array", "description": "Outgoing relationship rows (components.schemas.Relationship) from the anchor, per handleRelationships.", "items": {"$ref": "#/components/schemas/Relationship"}},
                     "incoming": {"type": "array", "description": "Incoming relationship rows (components.schemas.Relationship) to the anchor, per handleRelationships.", "items": {"$ref": "#/components/schemas/Relationship"}},
-                    "outgoing_truncated": {"type": "boolean", "description": "Always present. On the graph paths, true when more outgoing neighbours exist than were returned (the one-hop read hit the per-direction row ceiling, 500 on NornicDB). On the content fallback, true when a lookup reached its ceiling (the k8s SELECTS candidate scan, or a 20-row lookup for REFERENCES, PATCHES or CONTAINS edges), so the list may be incomplete; the cap is applied before any in-process filter, so it does not prove more neighbours exist. False when no ceiling was reached, when the direction filter excluded outgoing, when relationship_type excludes the clipped edge type, on the Neo4j and transitive paths, which have no row ceiling, and on the ambiguous-target answer, which returns no neighbours."},
-                    "incoming_truncated": {"type": "boolean", "description": "Always present. On the graph paths, true when more incoming neighbours exist than were returned (the one-hop read hit the per-direction row ceiling, 500 on NornicDB). On the content fallback, true when a lookup reached its ceiling (the k8s SELECTS candidate scan, or a 20-row lookup for REFERENCES, PATCHES or CONTAINS edges), so the list may be incomplete; the cap is applied before any in-process filter, so it does not prove more neighbours exist. False when no ceiling was reached, when the direction filter excluded incoming, when relationship_type excludes the clipped edge type, on the Neo4j and transitive paths, which have no row ceiling, and on the ambiguous-target answer, which returns no neighbours."}
+                    "limit": {"type": "integer", "description": "Effective per-direction page size (default 50, max 200)."},
+                    "offset": {"type": "integer", "description": "Zero-based relationship offset echoed by handleRelationships."},
+                    "truncated": {"type": "boolean", "description": "True when either outgoing_truncated or incoming_truncated is true."},
+                    "outgoing_truncated": {"type": "boolean", "description": "Always present. True when more outgoing neighbours exist past this page or a backend/content ceiling clipped the outgoing leg; false when excluded by direction/type or on the ambiguous-target answer."},
+                    "incoming_truncated": {"type": "boolean", "description": "Always present. True when more incoming neighbours exist past this page or a backend/content ceiling clipped the incoming leg; false when excluded by direction/type or on the ambiguous-target answer."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated and within the 10000 offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by relationships.PaginateResponse via pagination.OffsetLowerBound."}
                   }
                 }
               }
@@ -326,7 +345,9 @@ const Routes = `
                   "cross_repo": {"type": "boolean", "description": "Explicit opt-in for bounded cross-repository call-chain traversal.", "default": false},
                   "start_repo_id": {"type": "string", "description": "Optional starting repository selector for cross-repo name resolution or endpoint verification."},
                   "end_repo_id": {"type": "string", "description": "Optional ending repository selector for cross-repo name resolution or endpoint verification."},
-                  "max_depth": {"type": "integer", "description": "Maximum traversal depth (default 5, max 10)", "default": 5}
+                  "max_depth": {"type": "integer", "description": "Maximum traversal depth (default 5, max 10)", "default": 5},
+                  "limit": {"type": "integer", "description": "Maximum call chains to return (default 5, max 50)", "default": 5, "minimum": 1, "maximum": 50},
+                  "offset": {"type": "integer", "description": "Zero-based result offset for paging (default 0, max 1000)", "default": 0, "minimum": 0, "maximum": 1000}
                 }
               }
             }
@@ -379,7 +400,13 @@ const Routes = `
                           }
                         }
                       }
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Number of call chains returned in this page."},
+                    "limit": {"type": "integer", "description": "Effective page size (default 5, max 50)."},
+                    "offset": {"type": "integer", "description": "Zero-based result offset echoed by handleCallChain."},
+                    "truncated": {"type": "boolean", "description": "True when more call chains exist past this page."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated and within the 1000 offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by writeCallChainResponse via pagination.OffsetLowerBound."}
                   }
                 }
               }

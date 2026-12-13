@@ -41,7 +41,7 @@ func TestRepositoryDependencyCountAgreesWithGraphFallbackForCorrelatesOnly(t *te
 			}, nil
 		},
 	}
-	deps, degraded := repository.QueryRepoDependencies(t.Context(), graphReader, map[string]any{"repo_id": "repo-a"})
+	deps, degraded, _ := repository.QueryRepoDependenciesBounded(t.Context(), graphReader, map[string]any{"repo_id": "repo-a"})
 	if degraded {
 		t.Fatal("graph fallback degraded; want the 8-type fallback to answer")
 	}

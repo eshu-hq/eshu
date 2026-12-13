@@ -219,12 +219,105 @@ describe("repoSource", () => {
       },
     } as unknown as EshuApiClient;
     const tree = await loadRepoTree(client, "repo-1", "cmd");
-    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree?path=cmd");
+    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree?path=cmd&limit=1000");
     expect(tree.ref).toBe("abc123def4");
     const dir = tree.entries.find((e) => e.type === "dir");
     expect(dir).toMatchObject({ name: "app", childCount: 2 });
     const f = tree.entries.find((e) => e.type === "file");
     expect(f).toMatchObject({ name: "main.go", size: 50, language: "go" });
+  });
+
+  it("follows next_cursor across tree pages with limit=1000 until truncated is false", async () => {
+    const calledPaths: string[] = [];
+    const client = {
+      get: async (path: string) => {
+        calledPaths.push(path);
+        if (!path.includes("cursor=")) {
+          return {
+            data: {
+              ref: "abc123def4",
+              path: "pkg",
+              truncated: true,
+              next_cursor: "cursor-page-2",
+              entries: [{ name: "a.go", type: "file", path: "pkg/a.go", size: 10, language: "go" }],
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return {
+          data: {
+            ref: "abc123def4",
+            path: "pkg",
+            truncated: false,
+            entries: [{ name: "b.go", type: "file", path: "pkg/b.go", size: 20, language: "go" }],
+          },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    const tree = await loadRepoTree(client, "repo-1", "pkg");
+
+    expect(calledPaths).toEqual([
+      "/api/v0/repositories/repo-1/tree?path=pkg&limit=1000",
+      "/api/v0/repositories/repo-1/tree?path=pkg&limit=1000&cursor=cursor-page-2",
+    ]);
+    expect(tree.truncated).toBe(false);
+    expect(tree.entries.map((e) => e.path)).toEqual(["pkg/a.go", "pkg/b.go"]);
+  });
+
+  it("guards against repeated next_cursor values on tree pages", async () => {
+    let calls = 0;
+    const client = {
+      get: async () => {
+        calls++;
+        return {
+          data: {
+            ref: "abc123",
+            path: "",
+            truncated: true,
+            next_cursor: "stuck-cursor",
+            entries: [{ name: `f${calls}.go`, type: "file", path: `f${calls}.go` }],
+          },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    const tree = await loadRepoTree(client, "repo-1");
+
+    expect(calls).toBe(2);
+    expect(tree.truncated).toBe(true);
+    expect(tree.entries).toHaveLength(2);
+  });
+
+  it("caps tree cursor walking at 50 pages when the server never stops truncating", async () => {
+    let calls = 0;
+    const client = {
+      get: async () => {
+        calls++;
+        return {
+          data: {
+            ref: "abc123",
+            path: "",
+            truncated: true,
+            next_cursor: `cursor-${calls}`,
+            entries: [{ name: `f${calls}.go`, type: "file", path: `f${calls}.go` }],
+          },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    const tree = await loadRepoTree(client, "repo-1");
+
+    expect(calls).toBe(50);
+    expect(tree.truncated).toBe(true);
+    expect(tree.entries).toHaveLength(50);
   });
 
   it("passes selected refs through tree and content requests", async () => {
@@ -254,7 +347,7 @@ describe("repoSource", () => {
     await loadRepoFile(client, "repo-1", "README.md", "main");
 
     expect(calledPaths).toEqual([
-      "/api/v0/repositories/repo-1/tree?path=cmd&ref=main",
+      "/api/v0/repositories/repo-1/tree?path=cmd&ref=main&limit=1000",
       "/api/v0/repositories/repo-1/content?path=README.md&ref=main",
     ]);
   });
@@ -270,7 +363,7 @@ describe("repoSource", () => {
 
     await loadRepoTree(client, "repo-1", "", "main", "go");
 
-    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree?ref=main&language=go");
+    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree?ref=main&language=go&limit=1000");
   });
 
   it("omits language= from the tree request when language is empty", async () => {
@@ -284,7 +377,7 @@ describe("repoSource", () => {
 
     await loadRepoTree(client, "repo-1", "", "", "");
 
-    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree");
+    expect(calledPath).toBe("/api/v0/repositories/repo-1/tree?limit=1000");
   });
 
   it("propagates tree error envelopes instead of rendering an empty tree", async () => {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -57,15 +58,17 @@ type Request struct {
 	Hostname   string `json:"hostname,omitempty"`
 	UID        string `json:"uid,omitempty"`
 	Limit      *int   `json:"limit,omitempty"`
+	Offset     *int   `json:"offset,omitempty"`
 }
 
-// QueryEcho echoes the validated lookup selectors and resolved limit.
+// QueryEcho echoes the validated lookup selectors, resolved limit, and offset.
 type QueryEcho struct {
 	InstanceID string `json:"instance_id,omitempty"`
 	ARN        string `json:"arn,omitempty"`
 	Hostname   string `json:"hostname,omitempty"`
 	UID        string `json:"uid,omitempty"`
 	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
 }
 
 // HostIdentity describes the resolved target CloudResource host.
@@ -442,4 +445,8 @@ type Response struct {
 	CodeAndIaCOwnership    CodeAndIaCOwnershipSection    `json:"code_and_iac_ownership"`
 	ForensicLogLocations   ForensicLogLocationsSection   `json:"forensic_log_locations"`
 	ActiveSecurityFindings ActiveSecurityFindingsSection `json:"active_security_findings"`
+	// NextOffset is the next page's offset when any section has more rows.
+	NextOffset *int `json:"next_offset"`
+	// Pagination is the canonical offset-mode continuation block (#12741).
+	Pagination pagination.Metadata `json:"pagination"`
 }

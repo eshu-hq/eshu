@@ -374,3 +374,89 @@ func TestGetRepositoryTree_LocalLightweightReturnsTree(t *testing.T) {
 		t.Fatal("response missing entries")
 	}
 }
+
+func TestGetRepositoryTreePaginatesWithCursorAndMetadata(t *testing.T) {
+	t.Parallel()
+
+	// Recursive listing has 4 files + 4 dirs (cmd, cmd/app, internal, internal/store) = 8 sorted entries.
+	handler := repositoryTreeHandler()
+
+	w1 := requestRepositoryTree(t, handler, "/api/v0/repositories/repo-1/tree?recursive=true&limit=2")
+	resp1 := decodeRepositoryTree(t, w1)
+	if got, want := resp1["count"], float64(2); got != want {
+		t.Fatalf("page 1 count = %#v, want %#v", got, want)
+	}
+	if got, want := resp1["limit"], float64(2); got != want {
+		t.Fatalf("page 1 limit = %#v, want %#v", got, want)
+	}
+	if got, want := resp1["truncated"], true; got != want {
+		t.Fatalf("page 1 truncated = %#v, want %#v", got, want)
+	}
+	cursor1, ok := resp1["next_cursor"].(string)
+	if !ok || cursor1 == "" {
+		t.Fatalf("page 1 next_cursor = %#v, want non-empty token", resp1["next_cursor"])
+	}
+	pg1, ok := resp1["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("page 1 pagination = %#v, want object", resp1["pagination"])
+	}
+	if got, want := pg1["mode"], "cursor"; got != want {
+		t.Fatalf("pagination.mode = %#v, want %#v", got, want)
+	}
+	if got, want := pg1["has_more"], true; got != want {
+		t.Fatalf("pagination.has_more = %#v, want %#v", got, want)
+	}
+	if got, want := pg1["total_count"], float64(8); got != want {
+		t.Fatalf("pagination.total_count = %#v, want %#v", got, want)
+	}
+
+	seen := map[string]struct{}{}
+	collectPaths := func(resp map[string]any) {
+		for _, item := range resp["entries"].([]any) {
+			entry := item.(map[string]any)
+			key := entry["type"].(string) + ":" + entry["path"].(string)
+			if _, dup := seen[key]; dup {
+				t.Fatalf("duplicate tree entry across pages: %s", key)
+			}
+			seen[key] = struct{}{}
+		}
+	}
+	collectPaths(resp1)
+
+	cursor := cursor1
+	for page := 2; page <= 10; page++ {
+		w := requestRepositoryTree(t, handler, "/api/v0/repositories/repo-1/tree?recursive=true&limit=2&cursor="+cursor)
+		resp := decodeRepositoryTree(t, w)
+		collectPaths(resp)
+		next, _ := resp["next_cursor"].(string)
+		if resp["truncated"] == false {
+			if next != "" {
+				t.Fatalf("terminal page next_cursor = %q, want empty", next)
+			}
+			break
+		}
+		if next == "" {
+			t.Fatalf("page %d truncated=true without next_cursor", page)
+		}
+		cursor = next
+	}
+	if got, want := len(seen), 8; got != want {
+		t.Fatalf("total unique entries across pages = %d, want %d", got, want)
+	}
+}
+
+func TestGetRepositoryTreeRejectsInvalidLimitAndCursor(t *testing.T) {
+	t.Parallel()
+
+	handler := repositoryTreeHandler()
+	for _, target := range []string{
+		"/api/v0/repositories/repo-1/tree?limit=0",
+		"/api/v0/repositories/repo-1/tree?limit=1001",
+		"/api/v0/repositories/repo-1/tree?cursor=not-valid-base64!!!",
+	} {
+		w := requestRepositoryTree(t, handler, target)
+		if got, want := w.Code, http.StatusBadRequest; got != want {
+			t.Fatalf("%s status = %d, want %d; body = %s", target, got, want, w.Body.String())
+		}
+	}
+}

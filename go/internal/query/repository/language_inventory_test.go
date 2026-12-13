@@ -174,3 +174,72 @@ func TestListRepositoriesByLanguageCountOnlyKeepsCountRead(t *testing.T) {
 		t.Fatalf("repositories = %#v, want empty array", resp["repositories"])
 	}
 }
+
+func TestRepositoryLanguageRoutesValidateOffsetUpperBoundAndEmitPagination(t *testing.T) {
+	t.Parallel()
+
+	family := repositoryLanguageFamily("go")
+	handler := &Handler{
+		Content: content.FakePortContentStore{
+			LanguageCounts: map[string]querycontract.RepositoryLanguageAggregate{
+				strings.Join(family, ","): {RepositoryCount: 3, FileCount: 30},
+			},
+			LanguageRepos: []querycontract.RepositoryLanguageRepository{
+				{Repository: querycontract.RepositoryCatalogEntry{ID: "repository:a", Name: "a"}, FileCount: 10},
+				{Repository: querycontract.RepositoryCatalogEntry{ID: "repository:b", Name: "b"}, FileCount: 10},
+				{Repository: querycontract.RepositoryCatalogEntry{ID: "repository:c", Name: "c"}, FileCount: 10},
+			},
+			LanguageInventory: []querycontract.RepositoryLanguageInventoryRow{
+				{Language: "go", RepositoryCount: 3, FileCount: 30},
+				{Language: "python", RepositoryCount: 2, FileCount: 20},
+			},
+		},
+	}
+
+	// Offset > 10000 rejected with 400 on both routes.
+	for _, target := range []string{
+		"/api/v0/repositories/by-language?language=go&offset=10001",
+		"/api/v0/repositories/language-inventory?offset=10001",
+	} {
+		req := languageInventoryAdminRequest(t, target)
+		w := httptest.NewRecorder()
+		if strings.Contains(target, "by-language") {
+			handler.ListRepositoriesByLanguage(w, req)
+		} else {
+			handler.GetRepositoryLanguageInventory(w, req)
+		}
+		if got, want := w.Code, http.StatusBadRequest; got != want {
+			t.Fatalf("%s status = %d, want %d; body = %s", target, got, want, w.Body.String())
+		}
+	}
+
+	// Truncated by-language page emits next_offset and exact pagination.
+	w1 := httptest.NewRecorder()
+	handler.ListRepositoriesByLanguage(w1, languageInventoryAdminRequest(t, "/api/v0/repositories/by-language?language=go&limit=1&offset=0"))
+	if w1.Code != http.StatusOK {
+		t.Fatalf("by-language status = %d, want 200; body = %s", w1.Code, w1.Body.String())
+	}
+	resp1 := testutil.DecodeResponseBody(t, w1)
+	if got, want := resp1["next_offset"], float64(1); got != want {
+		t.Fatalf("by-language next_offset = %#v, want 1", got)
+	}
+	pg1, ok := resp1["pagination"].(map[string]any)
+	if !ok || pg1["has_more"] != true || pg1["total_count"] != float64(3) || pg1["suggested_rollup_tool"] != "count_repositories_by_language" {
+		t.Fatalf("by-language pagination = %#v, want exact total_count=3 has_more=true", resp1["pagination"])
+	}
+
+	// Truncated language-inventory page emits next_offset and lower_bound pagination.
+	w2 := httptest.NewRecorder()
+	handler.GetRepositoryLanguageInventory(w2, languageInventoryAdminRequest(t, "/api/v0/repositories/language-inventory?limit=1&offset=0"))
+	if w2.Code != http.StatusOK {
+		t.Fatalf("language-inventory status = %d, want 200; body = %s", w2.Code, w2.Body.String())
+	}
+	resp2 := testutil.DecodeResponseBody(t, w2)
+	if got, want := resp2["next_offset"], float64(1); got != want {
+		t.Fatalf("language-inventory next_offset = %#v, want 1", got)
+	}
+	pg2, ok := resp2["pagination"].(map[string]any)
+	if !ok || pg2["has_more"] != true || pg2["total_count_accuracy"] != "lower_bound" {
+		t.Fatalf("language-inventory pagination = %#v, want lower_bound has_more=true", resp2["pagination"])
+	}
+}

@@ -102,7 +102,7 @@ func cappedCandidates(labels []string, whereExtra string) string {
 func CappedUnscopedStatement(labels []string, whereExtra string, returnExprs []string) string {
 	return cappedCandidates(labels, whereExtra) +
 		"RETURN DISTINCT " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }
 
 // CappedScopedStatement is the broad-class form of ScopedStatement. It keeps
@@ -111,7 +111,7 @@ func CappedScopedStatement(labels []string, whereExtra, scopePredicate string, r
 	return cappedCandidates(labels, whereExtra) +
 		"WITH n\nWHERE " + scopePredicate + "\n" +
 		"RETURN " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }
 
 // probeCandidateCount reads the probe's candidate count. It accepts the
@@ -229,8 +229,11 @@ func (r *Reader) serveLegacyAfterFTError(ctx context.Context, run Runner, req Re
 
 // cappedStatement builds the capped full-text statement for req.
 func (*Reader) cappedStatement(req Request) string {
+	var stmt string
 	if req.Scoped {
-		return CappedScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+		stmt = CappedScopedStatement(req.Labels, req.WhereExtra, req.ScopePredicate, req.ReturnExprs)
+	} else {
+		stmt = CappedUnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
 	}
-	return CappedUnscopedStatement(req.Labels, req.WhereExtra, req.ReturnExprs)
+	return statementWithOffset(stmt, req.Offset)
 }

@@ -34,10 +34,17 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		}
 		return routecontract.Request{Method: "POST", Path: "/api/v0/content/php-config/search", Body: body}, true
 	case "get_file_content":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/content/files/read", Body: map[string]any{
+		body := map[string]any{
 			"repo_id":       args.String("repo_id"),
 			"relative_path": args.String("relative_path"),
-		}}, true
+		}
+		if byteOffset, ok := args["byte_offset"]; ok {
+			body["byte_offset"] = byteOffset
+		}
+		if maxBytes, ok := args["max_bytes"]; ok {
+			body["max_bytes"] = maxBytes
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/content/files/read", Body: body}, true
 	case "get_file_lines":
 		// The root arm forwarded args unchanged rather than building a fresh
 		// map, so the handler alone owns start_line/end_line/repo_id/

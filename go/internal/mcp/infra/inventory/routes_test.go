@@ -106,7 +106,7 @@ func TestRouteCarriesEveryInvestigateResourceBodyKey(t *testing.T) {
 
 	request, handled := Route("investigate_resource", routecontract.Arguments{
 		"query": "orders-db", "resource_id": "cloud:rds:orders-db", "resource_type": "database",
-		"environment": "prod", "max_depth": float64(3), "limit": float64(25),
+		"environment": "prod", "max_depth": float64(3), "limit": float64(25), "offset": float64(50),
 	})
 	if !handled {
 		t.Fatal("Route(investigate_resource) handled = false, want true")
@@ -117,7 +117,7 @@ func TestRouteCarriesEveryInvestigateResourceBodyKey(t *testing.T) {
 	}
 	want := map[string]any{
 		"query": "orders-db", "resource_id": "cloud:rds:orders-db", "resource_type": "database",
-		"environment": "prod", "max_depth": 3, "limit": 25,
+		"environment": "prod", "max_depth": 3, "limit": 25, "offset": 50,
 	}
 	if !reflect.DeepEqual(body, want) {
 		t.Errorf("Route(investigate_resource) body = %#v, want %#v", body, want)
@@ -130,6 +130,8 @@ func TestRouteCarriesEveryAnalyzeInfraRelationshipsBodyKey(t *testing.T) {
 	request, handled := Route("analyze_infra_relationships", routecontract.Arguments{
 		"query_type": "what_runs_lambda_image",
 		"target":     "arn:aws:lambda:us-east-1:000000000000:function:image-consumer",
+		"limit":      float64(25),
+		"offset":     int64(10),
 	})
 	if !handled {
 		t.Fatal("Route(analyze_infra_relationships) handled = false, want true")
@@ -141,6 +143,8 @@ func TestRouteCarriesEveryAnalyzeInfraRelationshipsBodyKey(t *testing.T) {
 	want := map[string]any{
 		"entity_id":         "arn:aws:lambda:us-east-1:000000000000:function:image-consumer",
 		"relationship_type": "what_runs_lambda_image",
+		"limit":             25,
+		"offset":            10,
 	}
 	if !reflect.DeepEqual(body, want) {
 		t.Errorf("Route(analyze_infra_relationships) body = %#v, want %#v", body, want)
@@ -182,6 +186,9 @@ func TestRouteAppliesInfraInventoryDefaultsForAbsentArguments(t *testing.T) {
 	}
 	if got, want := investigateBody["limit"], 25; got != want {
 		t.Errorf("investigate_resource absent limit -> %#v, want %#v", got, want)
+	}
+	if got, want := investigateBody["offset"], 0; got != want {
+		t.Errorf("investigate_resource absent offset -> %#v, want %#v", got, want)
 	}
 
 	relationships, handled := Route("analyze_infra_relationships", nil)

@@ -64,31 +64,43 @@ func AssembleDriftedFinding(repoID string, row DriftedRow, includeTests bool) (F
 			tokenCount = member.TokenCount
 		}
 	}
+	keptMembers, totalMembers, membersTruncated := capFindingMembers(survivors)
 	return Finding{
-		ID:           partial.ID,
-		RepoID:       repoID,
-		Kind:         KindDrifted,
-		Fingerprint:  row.FindingID,
-		Members:      survivors,
-		Reasons:      buildDriftedReasons(row, len(survivors), tokenCount, survivors),
-		Score:        len(survivors) * tokenCount,
-		Suppressions: suppressions,
+		ID:               partial.ID,
+		RepoID:           repoID,
+		Kind:             KindDrifted,
+		Fingerprint:      row.FindingID,
+		Members:          keptMembers,
+		TotalMembers:     totalMembers,
+		MembersTruncated: membersTruncated,
+		Reasons:          buildDriftedReasons(row, len(survivors), tokenCount, survivors),
+		Score:            len(survivors) * tokenCount,
+		Suppressions:     suppressions,
 	}, true
 }
 
 // buildDriftedReasons decomposes members x tokens without remainder: one
 // Jaccard reason per member carrying the measured similarity and threshold,
-// then the same zero-weight package-span and large-body signals the
-// equality kinds report.
+// capped at MaxMembersPerFinding with a rolled-up remainder, then the same
+// zero-weight package-span and large-body signals the equality kinds report.
 func buildDriftedReasons(row DriftedRow, memberCount, tokenCount int, members []Member) []Reason {
-	reasons := make([]Reason, 0, memberCount+2)
-	for i := 0; i < memberCount; i++ {
-		role := fmt.Sprintf("drifted pair shares Jaccard %.2f over shingle sets at or above the %.2f threshold (%d shared LSH bands) across %d members (max %d tokens)", row.Similarity, row.Threshold, row.SharedBands, memberCount, tokenCount)
-		if i > 0 {
-			role = fmt.Sprintf("additional drifted copy %d of %d (%.2f Jaccard over %d shared bands, %d tokens)", i+1, memberCount, row.Similarity, row.SharedBands, tokenCount)
-		}
-		reasons = append(reasons, Reason{Code: ReasonDriftedPair, Sentence: role, Value: tokenCount})
-	}
+	reasons := []Reason{{
+		Code:     ReasonDriftedPair,
+		Sentence: fmt.Sprintf("drifted pair shares Jaccard %.2f over shingle sets at or above the %.2f threshold (%d shared LSH bands) across %d members (max %d tokens)", row.Similarity, row.Threshold, row.SharedBands, memberCount, tokenCount),
+		Value:    tokenCount,
+	}}
+	reasons = appendBoundedCopyReasons(
+		reasons,
+		ReasonDriftedPair,
+		memberCount,
+		tokenCount,
+		func(copyNumber int) string {
+			return fmt.Sprintf("additional drifted copy %d of %d (%.2f Jaccard over %d shared bands, %d tokens)", copyNumber, memberCount, row.Similarity, row.SharedBands, tokenCount)
+		},
+		func(omitted int) string {
+			return fmt.Sprintf("%d additional drifted copies omitted above the %d-member cap (%d tokens each)", omitted, MaxMembersPerFinding, tokenCount)
+		},
+	)
 	packages := map[string]struct{}{}
 	for _, member := range members {
 		packages[PackageOf(member.RelativePath)] = struct{}{}
