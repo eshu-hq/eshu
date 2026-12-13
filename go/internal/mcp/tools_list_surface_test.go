@@ -127,6 +127,45 @@ func postToolsList(t *testing.T, s *Server, query string) (int, string) {
 	return rec.Code, string(body)
 }
 
+// walkListedNames follows nextCursor over POST /mcp/message with query and
+// returns every advertised name.
+func walkListedNames(t *testing.T, s *Server, query string) []string {
+	t.Helper()
+	var names []string
+	params := ""
+	for pages := 0; ; pages++ {
+		req := httptest.NewRequest(http.MethodPost, "/mcp/message"+query,
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"`+params+`}`))
+		rec := httptest.NewRecorder()
+		s.handleHTTPMessage(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("tools/list status = %d, body %s", rec.Code, rec.Body.String())
+		}
+		names = append(names, listedNames(t, rec.Body.String())...)
+		cursor := nextCursor(t, rec.Body.String())
+		if cursor == "" {
+			return names
+		}
+		if pages > 1000 {
+			t.Fatal("tools/list walk does not terminate")
+		}
+		params = `,"params":` + string(toolsListCursorParams(t, cursor))
+	}
+}
+
+func nextCursor(t *testing.T, body string) string {
+	t.Helper()
+	var decoded struct {
+		Result struct {
+			NextCursor string `json:"nextCursor"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(body), &decoded); err != nil {
+		t.Fatalf("decode %q: %v", body, err)
+	}
+	return decoded.Result.NextCursor
+}
+
 func listedNames(t *testing.T, body string) []string {
 	t.Helper()
 	var decoded struct {
@@ -154,18 +193,13 @@ func TestSurfaceQueryParamOverridesPerConnection(t *testing.T) {
 		t.Fatalf("override = %v, want %v", got, want)
 	}
 
-	code, body = postToolsList(t, s, "")
-	if code != http.StatusOK {
-		t.Fatalf("no param status = %d", code)
-	}
-	if got, want := listedNames(t, body), toolNames(registry); !reflect.DeepEqual(got, want) {
+	if got, want := walkListedNames(t, s, ""), toolNames(registry); !reflect.DeepEqual(got, want) {
 		t.Fatalf("override leaked into the next connection: got %d tools, want %d", len(got), len(want))
 	}
 
 	// An override beats a non-default process setting too.
 	router1 := NewServer(testServer().handler, nil, WithToolSurface(router.SurfaceRouter))
-	_, body = postToolsList(t, router1, "?surface=full")
-	if got, want := listedNames(t, body), toolNames(registry); !reflect.DeepEqual(got, want) {
+	if got, want := walkListedNames(t, router1, "?surface=full"), toolNames(registry); !reflect.DeepEqual(got, want) {
 		t.Fatalf("surface=full over router = %d tools, want %d", len(got), len(want))
 	}
 }
@@ -189,9 +223,8 @@ func TestSurfaceQueryParamRejectsUnknownValue(t *testing.T) {
 // composes with the production profile.
 func TestSurfaceOverrideKeepsProductionHiddenToolsHidden(t *testing.T) {
 	s := NewServer(testServer().handler, nil, WithQueryProfile(querycontract.ProfileProduction))
-	_, body := postToolsList(t, s, "?surface=full")
 	want := toolNames(filterToolsForProfile(ReadOnlyTools(), querycontract.ProfileProduction))
-	if got := listedNames(t, body); !reflect.DeepEqual(got, want) {
+	if got := walkListedNames(t, s, "?surface=full"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("override under production = %d tools, want %d", len(got), len(want))
 	}
 }
@@ -237,7 +270,7 @@ func TestSurfaceQueryParamTrimsWhitespaceLikeTheEnvSetting(t *testing.T) {
 			if tt.wantCode != http.StatusOK {
 				return
 			}
-			if got := listedNames(t, body); !reflect.DeepEqual(got, tt.want) {
+			if got := walkListedNames(t, s, tt.query); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("listed %d tools, want %d", len(got), len(tt.want))
 			}
 		})

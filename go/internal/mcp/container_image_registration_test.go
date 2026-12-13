@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	containerimagetools "github.com/eshu-hq/eshu/go/internal/mcp/container/image"
 )
 
@@ -35,7 +36,7 @@ func TestReadOnlyToolsKeepsContainerImageRegistrationPositions(t *testing.T) {
 		if got := tools[impactStart].Name; got != "list_supply_chain_impact_findings" {
 			break
 		}
-		if got := tools[identityStart:impactStart]; !reflect.DeepEqual(got, wantIdentity) {
+		if got := tools[identityStart:impactStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantIdentity)) {
 			t.Fatal("ReadOnlyTools container-image identity definitions drifted from container/image.Tools")
 		}
 		return
@@ -61,7 +62,7 @@ func TestReadOnlyToolsKeepsContainerImageAggregateRegistrationPositions(t *testi
 		if got := tools[sbomStart].Name; got != "count_sbom_attestation_attachments" {
 			break
 		}
-		if got := tools[aggregateStart:sbomStart]; !reflect.DeepEqual(got, wantAggregates) {
+		if got := tools[aggregateStart:sbomStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantAggregates)) {
 			t.Fatal("ReadOnlyTools container-image aggregate definitions drifted from container/image.AggregateTools")
 		}
 		return

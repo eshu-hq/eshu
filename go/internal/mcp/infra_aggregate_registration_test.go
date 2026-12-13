@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	infrainventorytools "github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory"
 )
 
@@ -32,7 +33,7 @@ func TestReadOnlyToolsKeepsInfraResourceAggregateRegistrationPosition(t *testing
 		if got := tools[cloudStart].Name; got != "list_cloud_resource_inventory" {
 			t.Fatalf("ReadOnlyTools missing ordered ecosystem/infra/cloud boundary: tool[%d] = %q after the ecosystem anchor, want %q", cloudStart, got, "list_cloud_resource_inventory")
 		}
-		if got := tools[aggregateStart:cloudStart]; !reflect.DeepEqual(got, wantAggregates) {
+		if got := tools[aggregateStart:cloudStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantAggregates)) {
 			t.Fatalf("ReadOnlyTools infra-inventory aggregate definitions drifted from infra/inventory.Tools: got %+v, want %+v", got, wantAggregates)
 		}
 		return

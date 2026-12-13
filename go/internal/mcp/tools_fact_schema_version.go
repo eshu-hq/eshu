@@ -12,8 +12,11 @@ func factSchemaVersionTools() []ToolDefinition {
 				"type": "object",
 				"properties": map[string]any{
 					"limit": map[string]any{
-						"type":        "number",
+						"type":        "integer",
 						"description": "Maximum number of fact-kind rows to return",
+						"default":     200,
+						"minimum":     1,
+						"maximum":     500,
 					},
 				},
 				"required": []string{},

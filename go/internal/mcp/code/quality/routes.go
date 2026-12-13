@@ -52,9 +52,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 // caller supplied a non-empty string — the key's absence, not just its
 // emptiness, is the pinned wire shape — and deliberately sends no limit key,
 // so a caller whose selectors are both blank falls through to the list mode
-// at the handler's own default page of 10. Its advertised schema also names
-// path and scope; neither is selected here and the handler decodes neither,
-// an inherited advertised-versus-dispatched asymmetry, not a dropped field.
+// at the handler's own default page of 10.
 //
 // find_most_complex_functions and inspect_code_quality default limit to 10,
 // the same value both handlers substitute for a nonpositive limit before

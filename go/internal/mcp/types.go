@@ -7,6 +7,7 @@ import (
 	secretsiamtools "github.com/eshu-hq/eshu/go/internal/mcp/access/posture"
 	admissiondecisionstools "github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions"
 	alerttools "github.com/eshu-hq/eshu/go/internal/mcp/alerts"
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	asktools "github.com/eshu-hq/eshu/go/internal/mcp/ask"
 	cicdtools "github.com/eshu-hq/eshu/go/internal/mcp/cicd"
 	cloudtools "github.com/eshu-hq/eshu/go/internal/mcp/cloud"
@@ -47,7 +48,8 @@ import (
 // families can move below internal/mcp without importing their parent package.
 type ToolDefinition = toolcontract.ToolDefinition
 
-// ReadOnlyTools returns all read-only MCP tool definitions.
+// ReadOnlyTools returns all read-only MCP tool definitions, each with its
+// read-only MCP annotations.
 func ReadOnlyTools() []ToolDefinition {
 	tools := make([]ToolDefinition, 0, 162)
 	tools = append(tools, codebaseTools()...)
@@ -114,7 +116,7 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, packageregistrytools.ParityTools()...)
 	tools = append(tools, supplychainreadmodeltools.Tools()...)
 	tools = append(tools, cicdtools.ReadModelTools()...)
-	return tools
+	return annotation.ApplyReadOnly(tools)
 }
 
 // ownershipTools preserves the root constructor seam while

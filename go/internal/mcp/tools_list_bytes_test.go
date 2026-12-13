@@ -14,23 +14,55 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// toolsListResult runs tools/list through handleMessage and returns the
-// marshaled result plus the advertised tool list.
+// toolsListResult walks tools/list through handleMessage, following
+// nextCursor to the last page, and returns the whole list as one marshaled
+// result plus the advertised tools.
 func toolsListResult(t *testing.T, s *Server) ([]byte, []ToolDefinition) {
 	t.Helper()
-	resp := s.handleMessage(context.Background(), &jsonrpcRequest{JSONRPC: "2.0", ID: 1, Method: "tools/list"}, "")
-	if resp == nil || resp.Error != nil {
-		t.Fatalf("tools/list response = %+v, want result", resp)
+	pages := toolsListPages(t, s)
+	var all []ToolDefinition
+	for _, page := range pages {
+		all = append(all, page.Tools...)
 	}
-	result, ok := resp.Result.(mcpToolsListResult)
-	if !ok {
-		t.Fatalf("tools/list result is %T, want mcpToolsListResult", resp.Result)
-	}
-	raw, err := json.Marshal(resp.Result)
+	raw, err := json.Marshal(mcpToolsListResult{Tools: all})
 	if err != nil {
 		t.Fatalf("marshal tools/list result: %v", err)
 	}
-	return raw, result.Tools
+	return raw, all
+}
+
+// toolsListPages returns every tools/list page in walk order.
+func toolsListPages(t *testing.T, s *Server) []mcpToolsListResult {
+	t.Helper()
+	var pages []mcpToolsListResult
+	var params json.RawMessage
+	for {
+		resp := s.handleMessage(context.Background(), &jsonrpcRequest{JSONRPC: "2.0", ID: 1, Method: "tools/list", Params: params}, "")
+		if resp == nil || resp.Error != nil {
+			t.Fatalf("tools/list response = %+v, want result", resp)
+		}
+		result, ok := resp.Result.(mcpToolsListResult)
+		if !ok {
+			t.Fatalf("tools/list result is %T, want mcpToolsListResult", resp.Result)
+		}
+		pages = append(pages, result)
+		if result.NextCursor == "" {
+			return pages
+		}
+		if len(result.Tools) == 0 || len(pages) > 1000 {
+			t.Fatalf("tools/list walk does not make progress after %d pages", len(pages))
+		}
+		params = toolsListCursorParams(t, result.NextCursor)
+	}
+}
+
+func toolsListCursorParams(t *testing.T, cursor string) json.RawMessage {
+	t.Helper()
+	params, err := json.Marshal(map[string]string{"cursor": cursor})
+	if err != nil {
+		t.Fatalf("marshal tools/list params: %v", err)
+	}
+	return params
 }
 
 // toolsListMismatch compares a tools/list response with the expected registry

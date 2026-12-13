@@ -54,9 +54,7 @@ API request duration and error metrics (`request.go` in
   supplied a non-empty string; absent, empty, and wrong-typed values leave
   the key out entirely, and the key's absence is the pinned wire shape. It
   sends no `limit` key at all, so a blank-selector call reaches the handler's
-  own list default of 10. Its advertised schema also names `path` and
-  `scope`; neither is selected here and the handler decodes neither — an
-  inherited advertised-versus-dispatched asymmetry, not a dropped field.
+  own list default of 10.
 - `limit` defaults to 10 on `find_most_complex_functions` and
   `inspect_code_quality`, the same value both handlers substitute for any
   limit at or below zero before clamping anything above 100 down to 100
