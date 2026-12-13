@@ -108,6 +108,10 @@ func TestBuildSecurityAlertGraphUnresolvedAndAmbiguousRepositoriesFailClosed(t *
 	}{
 		"unmatched": {RepositoryResolution{Outcome: RepositoryUnresolved}, 1, 0},
 		"ambiguous": {RepositoryResolution{Outcome: RepositoryAmbiguous}, 0, 1},
+		// An ambiguous outcome never anchors, even when the resolver also
+		// names an id; a resolved outcome with a blank id is unresolved.
+		"ambiguous naming an id": {RepositoryResolution{RepositoryID: "repository:r_0a1b2c3d", Outcome: RepositoryAmbiguous}, 0, 1},
+		"resolved with blank id": {RepositoryResolution{RepositoryID: "  ", Outcome: RepositoryResolved}, 1, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolver := &stubResolver{table: map[string]RepositoryResolution{providerRepoID: tc.res}}
