@@ -271,3 +271,29 @@ func TestDocumentationEvidencePacketBoundsOversizedNestedArrays(t *testing.T) {
 		t.Fatalf("small packet unexpectedly stamped truncated: %#v", small)
 	}
 }
+
+func TestDocumentationEvidencePacketDisclosesDepthCapTruncation(t *testing.T) {
+	deep := make([]any, 75)
+	for i := range deep {
+		deep[i] = i
+	}
+	leaf := map[string]any{"items": deep}
+	cur := leaf
+	for i := 0; i < documentationEvidencePacketMaxWalkDepth-1; i++ {
+		cur = map[string]any{"n": cur}
+	}
+	packet := map[string]any{"packet_id": "pkt-deep", "root": cur}
+
+	boundDocumentationEvidencePacket(packet)
+
+	if got, want := packet["truncated"], true; got != want {
+		t.Fatalf("truncated = %#v, want true", got)
+	}
+	if len(leaf) != 0 {
+		t.Fatalf("deep leaf map at max walk depth was not cleared: len=%d", len(leaf))
+	}
+	fields, ok := packet["truncated_fields"].([]string)
+	if !ok || len(fields) != 1 || fields[0] == "" {
+		t.Fatalf("truncated_fields = %#v, want single disclosed deep path", packet["truncated_fields"])
+	}
+}

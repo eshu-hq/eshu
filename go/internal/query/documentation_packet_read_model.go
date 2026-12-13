@@ -115,6 +115,14 @@ func boundDocumentationEvidencePacket(packet map[string]any) {
 
 func boundDocumentationPacketMap(m map[string]any, prefix string, depth int, truncated map[string]struct{}) {
 	if depth >= documentationEvidencePacketMaxWalkDepth {
+		if len(m) > 0 {
+			for k := range m {
+				delete(m, k)
+			}
+			if prefix != "" {
+				truncated[prefix] = struct{}{}
+			}
+		}
 		return
 	}
 	for key, val := range m {
