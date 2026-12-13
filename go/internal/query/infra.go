@@ -142,7 +142,7 @@ var infraSearchReturnColumns = []string{
 }
 
 var infraSearchReturnColumnExprs = map[string]string{
-	"id":                "coalesce(n.id, '')",
+	"id":                "coalesce(n.id, n.uid, '')",
 	"name":              "coalesce(n.name, '')",
 	"labels":            "labels(n)",
 	"kind":              "coalesce(n.kind, '')",
@@ -252,6 +252,10 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if req.Limit < 0 {
+		WriteError(w, http.StatusBadRequest, "limit must be >= 0")
+		return
+	}
 	if err := validateInfraSearchOffset(req.Offset); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -351,8 +355,8 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		whereExtra += " AND n.resource_category = $resource_category"
 	}
 	// #7215: on Neo4j the scoped grant predicate is hoisted out of the
-	// branches (infraSearchNeo4jScopedCypher); every other backend keeps the
-	// per-branch SHAPE-A clause byte for byte.
+	// branches (infraSearchNeo4jScopedCypherWithOffset); every other backend
+	// keeps the per-branch SHAPE-A clause byte for byte.
 	neo4jScoped := h.scopeUsesNeo4jDialect(access)
 	span.SetAttributes(attribute.String("eshu.infra_scope_dialect", h.infraScopeDialectLabel(access)))
 	if !neo4jScoped {
@@ -377,7 +381,7 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 	cypher := "CALL {" + strings.Join(branches, "\nUNION") + `
 	}
 	RETURN ` + strings.Join(infraSearchReturnColumns, ", ") + `
-		ORDER BY name` + infraSearchOffsetClause(req.Offset) + `
+		ORDER BY name, id` + infraSearchOffsetClause(req.Offset) + `
 		LIMIT $limit
 	`
 	if neo4jScoped {

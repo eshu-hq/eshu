@@ -43,19 +43,6 @@ func (h *CodeHandler) searchGlobalEntityNames(ctx context.Context, name, languag
 // transitiveRelationshipsGraphRow's signature stays unchanged.
 type relationshipsRequest = codemodel.RelationshipsRequest
 
-// relationshipGraphRowCypher forwards to the leaf-owned row fragment so
-// relationshipsGraphRow's call site stays unchanged.
-func relationshipGraphRowCypher(predicate string, access repositoryAccessFilter) string {
-	return codemodel.RelationshipGraphRowCypher(predicate, access)
-}
-
-// relationshipGraphRowCypherFromAnchor forwards to the leaf-owned row
-// fragment that takes a whole entity-binding clause, which the Neo4j
-// entity-id branch of relationshipsGraphRow uses (issue #7057).
-func relationshipGraphRowCypherFromAnchor(anchorClause string, access repositoryAccessFilter) string {
-	return codemodel.RelationshipGraphRowCypherFromAnchor(anchorClause, access)
-}
-
 func relationshipGraphRowCypherFromAnchorFiltered(anchorClause string, access repositoryAccessFilter, direction, relationshipType string) string {
 	return codemodel.RelationshipGraphRowCypherFromAnchorFiltered(anchorClause, access, direction, relationshipType)
 }
@@ -76,26 +63,6 @@ func buildTransitiveRelationshipRowsCypherPaged(
 // anchor (issue #7057).
 func neo4jEntityIDAnchor(alias string, param string) string {
 	return codemodel.Neo4jEntityIDAnchor(alias, param)
-}
-
-// relationshipGraphRowCypherAnchored forwards to the leaf-owned anchored row
-// fragment so relationshipsGraphRow's repo-anchored call site stays
-// unchanged (issue #6786 defect 2).
-func relationshipGraphRowCypherAnchored(matchClause, predicate string, access repositoryAccessFilter) string {
-	return codemodel.RelationshipGraphRowCypherAnchored(matchClause, predicate, access)
-}
-
-// buildTransitiveRelationshipRowsCypher forwards to the leaf-owned
-// traversal builder so transitiveRelationshipsGraphRow's call site stays
-// unchanged.
-func buildTransitiveRelationshipRowsCypher(
-	entityID string,
-	direction string,
-	maxDepth int,
-	backend GraphBackend,
-	access repositoryAccessFilter,
-) (string, map[string]any) {
-	return codemodel.BuildTransitiveRelationshipRowsCypher(entityID, direction, maxDepth, backend, access)
 }
 
 // buildTransitiveRelationshipGraphResponse forwards to the leaf-owned

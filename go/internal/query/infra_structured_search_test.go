@@ -146,8 +146,8 @@ func TestSearchInfraResourcesOffsetPaginationAndBounds(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(reader.lastCypher, "SKIP $offset") {
-		t.Fatalf("cypher missing SKIP $offset:\n%s", reader.lastCypher)
+	if !strings.Contains(reader.lastCypher, "ORDER BY name, id") || !strings.Contains(reader.lastCypher, "SKIP $offset") {
+		t.Fatalf("cypher missing ORDER BY name, id / SKIP $offset:\n%s", reader.lastCypher)
 	}
 	if reader.lastParams["offset"] != 5 || reader.lastParams["limit"] != 3 {
 		t.Fatalf("params offset/limit = %v/%v, want 5/3", reader.lastParams["offset"], reader.lastParams["limit"])
@@ -167,7 +167,7 @@ func TestSearchInfraResourcesOffsetPaginationAndBounds(t *testing.T) {
 	if page, _ := resp["pagination"].(map[string]any); page["mode"] != "offset" || page["has_more"] != true {
 		t.Fatalf("pagination = %#v", page)
 	}
-	for _, bad := range []string{`{"category":"cloud","offset":-1}`, `{"category":"cloud","offset":10001}`} {
+	for _, bad := range []string{`{"category":"cloud","limit":-1}`, `{"category":"cloud","offset":-1}`, `{"category":"cloud","offset":10001}`} {
 		badW := httptest.NewRecorder()
 		mux.ServeHTTP(badW, httptest.NewRequest(http.MethodPost, "/api/v0/infra/resources/search", bytes.NewBufferString(bad)))
 		if badW.Code != http.StatusBadRequest {

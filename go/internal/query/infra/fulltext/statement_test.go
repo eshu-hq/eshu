@@ -16,7 +16,7 @@ func TestUnscopedStatementShape(t *testing.T) {
 	want := "CALL db.index.fulltext.queryNodes('infra_search_key_ft', $infra_search_lucene) YIELD node AS n\n" +
 		"WITH n\nWHERE (n:A OR n:B)\n AND n.kind = $kind\n" +
 		"RETURN DISTINCT coalesce(n.id, '') as id, coalesce(n.name, '') as name\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 	if got != want {
 		t.Fatalf("UnscopedStatement() =\n%s\nwant\n%s", got, want)
 	}
@@ -32,7 +32,7 @@ func TestScopedStatementKeepsPerNodeRowsAndHoistedGrant(t *testing.T) {
 		"WITH n\nWHERE (n:A)\n AND x\n" +
 		"WITH n\nWHERE (GRANT)\n" +
 		"RETURN coalesce(n.name, '') as name\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 	if got != want {
 		t.Fatalf("ScopedStatement() =\n%s\nwant\n%s", got, want)
 	}

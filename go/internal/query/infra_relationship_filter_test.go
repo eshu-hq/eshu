@@ -437,7 +437,13 @@ func TestInfraRelationshipsPaginationAndBounds(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	for _, want := range []string{"SKIP $offset", "LIMIT $edge_limit", "ORDER BY"} {
+	for _, want := range []string{
+		"target_id: coalesce(target.id, target.uid)",
+		"source_id: coalesce(source.id, source.uid)",
+		"WHERE rel.type IS NOT NULL\n\t\t\tWITH rel\n\t\t\tORDER BY",
+		"SKIP $offset",
+		"LIMIT $edge_limit",
+	} {
 		if !strings.Contains(capturedCypher, want) {
 			t.Fatalf("cypher missing %q:\n%s", want, capturedCypher)
 		}

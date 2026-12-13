@@ -140,7 +140,16 @@ func sortRelationshipRows(rows []map[string]any, prefix string) {
 		if idi, idj := querycontract.StringVal(rows[i], idKey), querycontract.StringVal(rows[j], idKey); idi != idj {
 			return idi < idj
 		}
-		return querycontract.StringVal(rows[i], nameKey) < querycontract.StringVal(rows[j], nameKey)
+		if ni, nj := querycontract.StringVal(rows[i], nameKey), querycontract.StringVal(rows[j], nameKey); ni != nj {
+			return ni < nj
+		}
+		if ci, cj := querycontract.StringVal(rows[i], "call_kind"), querycontract.StringVal(rows[j], "call_kind"); ci != cj {
+			return ci < cj
+		}
+		if ri, rj := querycontract.StringVal(rows[i], "reason"), querycontract.StringVal(rows[j], "reason"); ri != rj {
+			return ri < rj
+		}
+		return querycontract.FloatVal(rows[i], "confidence") < querycontract.FloatVal(rows[j], "confidence")
 	})
 }
 

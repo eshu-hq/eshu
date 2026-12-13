@@ -170,14 +170,25 @@ func TestCodeRelationshipsGrantStatementsThroughTheHandler(t *testing.T) {
 		{"name": relGrantGrantedName, "repo_id": codeGrantGrantedRepo},
 	} {
 		stmt, params := relGrantStatement(t, serve(GraphBackendNeo4j, body, &auth), "OPTIONAL MATCH (e)-[outgoingRel]->(target)")
-		limit := strings.Index(stmt, " LIMIT ")
+		ret := strings.Index(stmt, " RETURN coalesce(e.id, e.uid) as id")
+		outerLimit := strings.LastIndex(stmt, " LIMIT ")
 		for _, clause := range []string{
 			"WITH e WHERE " + relGrantCondition("e") + " OPTIONAL MATCH",
 			"OPTIONAL MATCH (e)-[outgoingRel]->(target) WHERE " + relGrantCondition("target") + " OPTIONAL MATCH",
 			"OPTIONAL MATCH (source)-[incomingRel]->(e) WHERE " + relGrantCondition("source") + " OPTIONAL MATCH",
 		} {
-			if at := strings.Index(stmt, clause); at < 0 || at > limit {
-				t.Fatalf("neo4j %v: want %q before LIMIT in:\n%s", body, clause, stmt)
+			at := strings.Index(stmt, clause)
+			if at < 0 || ret < 0 || at > ret || at > outerLimit {
+				t.Fatalf("neo4j %v: want %q before outer RETURN/LIMIT in:\n%s", body, clause, stmt)
+			}
+		}
+		for _, dirClause := range []string{
+			"OPTIONAL MATCH (e)-[outgoingRel]->(target) WHERE " + relGrantCondition("target") + " OPTIONAL MATCH",
+			"OPTIONAL MATCH (source)-[incomingRel]->(e) WHERE " + relGrantCondition("source") + " OPTIONAL MATCH",
+		} {
+			at := strings.Index(stmt, dirClause)
+			if at < 0 || !strings.Contains(stmt[at:], " LIMIT $edge_limit") {
+				t.Fatalf("neo4j %v: want %q before subquery LIMIT $edge_limit in:\n%s", body, dirClause, stmt)
 			}
 		}
 		relGrantAssertBound(t, fmt.Sprintf("neo4j %v", body), params)

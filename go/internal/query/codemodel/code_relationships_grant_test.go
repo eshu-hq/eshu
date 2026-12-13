@@ -44,6 +44,8 @@ func TestRelationshipGraphRowCypherBindsAnchorAndNeighbours(t *testing.T) {
 			"WITH e WHERE " + relGrantCond("e") + " OPTIONAL MATCH (e)<-[:CONTAINS]-(f:File)",
 			"OPTIONAL MATCH (e)-[outgoingRel]->(target) WHERE " + relGrantCond("target") + " OPTIONAL MATCH",
 			"OPTIONAL MATCH (source)-[incomingRel]->(e) WHERE " + relGrantCond("source") + " OPTIONAL MATCH",
+			"WHERE rel.type IS NOT NULL WITH rel ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0) SKIP $offset LIMIT $edge_limit",
+			"WHERE rel.type IS NOT NULL WITH rel ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0) SKIP $offset LIMIT $edge_limit",
 		} {
 			at := strings.Index(norm, clause)
 			if at < 0 || at > ret || at > limit {

@@ -242,7 +242,8 @@ func relationshipOutgoingSubquery(targetGrant, typeWhere string) string {
 				target_end_line: target.end_line
 			} AS rel
 			WHERE rel.type IS NOT NULL` + typeWhere + `
-			ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, '')
+			WITH rel
+			ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0)
 			SKIP $offset
 			LIMIT $edge_limit
 			RETURN collect(rel) AS outgoing
@@ -281,7 +282,8 @@ func relationshipIncomingSubquery(sourceGrant, typeWhere string) string {
 				target_end_line: e.end_line
 			} AS rel
 			WHERE rel.type IS NOT NULL` + typeWhere + `
-			ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, '')
+			WITH rel
+			ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, ''), coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0)
 			SKIP $offset
 			LIMIT $edge_limit
 			RETURN collect(rel) AS incoming

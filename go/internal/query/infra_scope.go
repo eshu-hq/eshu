@@ -240,15 +240,11 @@ func bindInfraNeo4jScopeParams(params map[string]any, access querycontract.Repos
 	params[infraScopeGrantsParam] = append([]string{}, scalars...)
 }
 
-// infraSearchNeo4jScopedCypher builds the hoisted Neo4j search: one
+// infraSearchNeo4jScopedCypherWithOffset builds the hoisted Neo4j search: one
 // single-label branch per label returning n (still inside CALL, for the same
 // reasons the SHAPE-A search wraps its UNION), the grant predicate applied once
 // after the CALL, and one projection. whereExtra must NOT carry the scope
 // clause. Plain UNION over n de-duplicates by node.
-func infraSearchNeo4jScopedCypher(labels []string, whereExtra string) string {
-	return infraSearchNeo4jScopedCypherWithOffset(labels, whereExtra, 0)
-}
-
 func infraSearchNeo4jScopedCypherWithOffset(labels []string, whereExtra string, offset int) string {
 	branches := make([]string, 0, len(labels))
 	for _, label := range labels {
@@ -265,7 +261,7 @@ func infraSearchNeo4jScopedCypherWithOffset(labels []string, whereExtra string, 
 	WHERE ` + infraResourceScopeListPredicate("n") + `
 	WITH n
 	RETURN ` + strings.Join(infraSearchReturnExprs(), ",\n\t       ") + `
-		ORDER BY name` + infraSearchOffsetClause(offset) + `
+		ORDER BY name, id` + infraSearchOffsetClause(offset) + `
 		LIMIT $limit
 	`
 }
@@ -369,12 +365,13 @@ func infraRelationshipCypher(anchor, anchorClause, typeFilter, targetClause, sou
 			    direction: 'outgoing',
 			    type: type(r),
 			    target_name: target.name,
-			    target_id: target.id,
+			    target_id: coalesce(target.id, target.uid),
 			    target_labels: labels(target),
 			    target_resource_type: target.resource_type,
 			    target_data_type: target.data_type
 			} AS rel
 			WHERE rel.type IS NOT NULL
+			WITH rel
 			ORDER BY rel.type, coalesce(rel.target_id, ''), coalesce(rel.target_name, '')
 			SKIP $offset
 			LIMIT $edge_limit
@@ -386,12 +383,13 @@ func infraRelationshipCypher(anchor, anchorClause, typeFilter, targetClause, sou
 			    direction: 'incoming',
 			    type: type(r2),
 			    source_name: source.name,
-			    source_id: source.id,
+			    source_id: coalesce(source.id, source.uid),
 			    source_labels: labels(source),
 			    source_resource_type: source.resource_type,
 			    source_data_type: source.data_type
 			} AS rel
 			WHERE rel.type IS NOT NULL
+			WITH rel
 			ORDER BY rel.type, coalesce(rel.source_id, ''), coalesce(rel.source_name, '')
 			SKIP $offset
 			LIMIT $edge_limit

@@ -83,7 +83,12 @@ func TestHandleRelationshipsPaginationAndBounds(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("direct status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	for _, want := range []string{"SKIP $offset", "LIMIT $edge_limit", "ORDER BY"} {
+	for _, want := range []string{
+		"WITH rel\n\t\t\tORDER BY",
+		"coalesce(rel.call_kind, ''), coalesce(rel.reason, ''), coalesce(rel.confidence, 0)",
+		"SKIP $offset",
+		"LIMIT $edge_limit",
+	} {
 		if !strings.Contains(capturedCypher, want) {
 			t.Fatalf("direct cypher missing %q:\n%s", want, capturedCypher)
 		}
@@ -140,6 +145,56 @@ func TestHandleRelationshipsPaginationAndBounds(t *testing.T) {
 		mux.ServeHTTP(badRec, httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships", strings.NewReader(bad)))
 		if badRec.Code != http.StatusBadRequest {
 			t.Fatalf("%s status = %d, want 400", bad, badRec.Code)
+		}
+	}
+}
+
+func TestHandleRelationshipsSortsMultiEdgesDeterministically(t *testing.T) {
+	t.Parallel()
+
+	handler := &codequery.CodeHandler{
+		Neo4j: fakeGraphReader{
+			runSingle: func(context.Context, string, map[string]any) (map[string]any, error) {
+				return map[string]any{
+					"id": "fn-1", "name": "alpha", "labels": []any{"Function"},
+					"repo_id": "repo-1", "repo_name": "svc",
+					"outgoing": []any{
+						map[string]any{"direction": "outgoing", "type": "CALLS", "target_id": "fn:a", "target_name": "a", "call_kind": "method", "reason": "r2", "confidence": 0.9},
+						map[string]any{"direction": "outgoing", "type": "CALLS", "target_id": "fn:a", "target_name": "a", "call_kind": "direct", "reason": "r2", "confidence": 0.8},
+						map[string]any{"direction": "outgoing", "type": "CALLS", "target_id": "fn:a", "target_name": "a", "call_kind": "direct", "reason": "r1", "confidence": 0.95},
+						map[string]any{"direction": "outgoing", "type": "CALLS", "target_id": "fn:a", "target_name": "a", "call_kind": "direct", "reason": "r1", "confidence": 0.5},
+					},
+					"incoming": []any{},
+				}, nil
+			},
+		},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships", strings.NewReader(`{"entity_id":"fn-1","limit":10}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	outgoing := resp["outgoing"].([]any)
+	want := []struct {
+		callKind, reason string
+		confidence       float64
+	}{
+		{"direct", "r1", 0.5},
+		{"direct", "r1", 0.95},
+		{"direct", "r2", 0.8},
+		{"method", "r2", 0.9},
+	}
+	for i, w := range want {
+		row := outgoing[i].(map[string]any)
+		if row["call_kind"] != w.callKind || row["reason"] != w.reason || row["confidence"] != w.confidence {
+			t.Fatalf("outgoing[%d] = %#v, want call_kind=%s reason=%s confidence=%v", i, row, w.callKind, w.reason, w.confidence)
 		}
 	}
 }

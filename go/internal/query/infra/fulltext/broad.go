@@ -102,7 +102,7 @@ func cappedCandidates(labels []string, whereExtra string) string {
 func CappedUnscopedStatement(labels []string, whereExtra string, returnExprs []string) string {
 	return cappedCandidates(labels, whereExtra) +
 		"RETURN DISTINCT " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }
 
 // CappedScopedStatement is the broad-class form of ScopedStatement. It keeps
@@ -111,7 +111,7 @@ func CappedScopedStatement(labels []string, whereExtra, scopePredicate string, r
 	return cappedCandidates(labels, whereExtra) +
 		"WITH n\nWHERE " + scopePredicate + "\n" +
 		"RETURN " + strings.Join(returnExprs, ", ") + "\n" +
-		"ORDER BY name\nLIMIT $limit"
+		"ORDER BY name, id\nLIMIT $limit"
 }
 
 // probeCandidateCount reads the probe's candidate count. It accepts the
