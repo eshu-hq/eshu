@@ -180,6 +180,22 @@ func (s *coreAuthProviderListStore) ListLoginProvidersPage(
 		}
 		dbOffset += len(dbItems)
 	}
+	result = s.appendEnvLoginProviders(ctx, tenantID, target, seen, result)
+	if offset >= len(result) {
+		return []query.AuthProviderItem{}, false, nil
+	}
+	end := min(offset+limit, len(result))
+	truncated := len(result) > offset+limit
+	return result[offset:end], truncated, nil
+}
+
+func (s *coreAuthProviderListStore) appendEnvLoginProviders(
+	ctx context.Context,
+	tenantID string,
+	target int,
+	seen map[string]struct{},
+	result []query.AuthProviderItem,
+) []query.AuthProviderItem {
 	for _, providerID := range s.samlProviderIDs {
 		if len(result) >= target {
 			break
@@ -243,12 +259,7 @@ func (s *coreAuthProviderListStore) ListLoginProvidersPage(
 			IconHint:         iconHintForCoreProviderKind("external_github"),
 		})
 	}
-	if offset >= len(result) {
-		return []query.AuthProviderItem{}, false, nil
-	}
-	end := min(offset+limit, len(result))
-	truncated := len(result) > offset+limit
-	return result[offset:end], truncated, nil
+	return result
 }
 
 // displayLabelForCoreProviderKind returns a safe generic label. It never

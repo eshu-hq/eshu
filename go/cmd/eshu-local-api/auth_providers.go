@@ -233,6 +233,23 @@ func (s *authProviderListStore) ListLoginProvidersPage(
 		dbOffset += len(dbItems)
 	}
 
+	result = s.appendEnvLoginProviders(ctx, tenantID, target, seen, result)
+
+	if offset >= len(result) {
+		return []query.AuthProviderItem{}, false, nil
+	}
+	end := min(offset+limit, len(result))
+	truncated := len(result) > offset+limit
+	return result[offset:end], truncated, nil
+}
+
+func (s *authProviderListStore) appendEnvLoginProviders(
+	ctx context.Context,
+	tenantID string,
+	target int,
+	seen map[string]struct{},
+	result []query.AuthProviderItem,
+) []query.AuthProviderItem {
 	// Add env-config SAML providers. Use the tenant-scoped check to prevent a
 	// SAML provider active for a different tenant from leaking into this
 	// tenant's provider list.
@@ -308,13 +325,7 @@ func (s *authProviderListStore) ListLoginProvidersPage(
 			IconHint:         iconHintForKind("external_github"),
 		})
 	}
-
-	if offset >= len(result) {
-		return []query.AuthProviderItem{}, false, nil
-	}
-	end := min(offset+limit, len(result))
-	truncated := len(result) > offset+limit
-	return result[offset:end], truncated, nil
+	return result
 }
 
 // displayLabelForKind returns a safe generic label for a provider_kind value.
