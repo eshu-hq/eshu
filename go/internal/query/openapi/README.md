@@ -27,6 +27,10 @@ block must render them. Reordering that concatenation reorders the published
 document, not just this package's source — the JSON key order it produces is
 part of what a client-facing diff of the spec shows.
 
+The [`conformance`](conformance/README.md) test package gates the assembled
+document: every read route declares bounded list pagination, is on the
+scalar allowlist, or is on the shrink-only pending ledger.
+
 ## Move evidence
 
 This package, its six `components_*.go` files, and `prefix.go` moved here

@@ -1,0 +1,335 @@
+{
+  "GET /api/v0/auth/admin/audit/events": [
+    "limit_minimum_zero"
+  ],
+  "GET /api/v0/auth/admin/audit/summary": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/auth/browser-session": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/auth/profile": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/catalog": [
+    "limit_minimum_absent"
+  ],
+  "GET /api/v0/codeowners/ownership": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/collector-extraction-readiness/{family}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/component-extensions/{component_id}/diagnostics": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/dependencies": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/documentation/facts": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/documentation/findings/inventory": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/documentation/findings/{finding_id}/evidence-packet": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/ecosystem/dependency-graph": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/entities/{entity_id}/context": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/evidence/bundle": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/evidence/relationships/{resolved_id}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/images/tag-history": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/index-status": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/ingesters/{ingester}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/investigations/services/{service_name}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/investigations/supply-chain/impact/packet": [
+    "continuation_absent",
+    "limit_maximum_absent"
+  ],
+  "GET /api/v0/repositories/by-language": [
+    "limit_minimum_zero"
+  ],
+  "GET /api/v0/repositories/{repo_id}/branches": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/repositories/{repo_id}/context": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/repositories/{repo_id}/coverage": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/repositories/{repo_id}/deployed-infrastructure": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/repositories/{repo_id}/freshness": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/repositories/{repo_id}/stats": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/repositories/{repo_id}/story": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/repositories/{repo_id}/working-context": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/secrets-iam/posture-summary": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/security/cve/{cve_id}/correlation": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/security/remediation/progress": [
+    "limit_param_absent"
+  ],
+  "GET /api/v0/semantic/code-hints": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/semantic/documentation-observations": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/service-catalog/correlations": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/services/{service_name}/api-surface/endpoints": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/services/{service_name}/context": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/services/{service_name}/downstream-consumers": [
+    "response_pagination_absent"
+  ],
+  "GET /api/v0/services/{service_name}/intelligence-report": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/services/{service_name}/story": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/answer-narration": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/freshness-causality": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/governance": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/hosted-readiness": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/index": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/ingesters/{ingester}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/operator-control-plane": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/status/semantic-extraction": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/container-images/identities/count": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/impact/explain": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/sbom-attestations/attachments/count": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/security-alerts/reconciliations/count": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/vulnerabilities/{advisory_id}": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/supply-chain/vulnerability-scanner/contract": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/terraform/modules": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "GET /api/v0/terraform/providers": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "GET /api/v0/workloads/{workload_id}/context": [
+    "nested_array_bound_unproven"
+  ],
+  "GET /api/v0/workloads/{workload_id}/story": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/admin/changed-since/poisoned-links/query": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/admin/collector-failures/query": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/answer-quality/score": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/ask": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/aws/runtime-drift/findings": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/cloud/runtime-drift/findings": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/call-chain/compare": [
+    "limit_param_absent"
+  ],
+  "POST /api/v0/code/call-graph/metrics": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/cypher": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/dead-code": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/dead-code/cross-repo": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/dead-code/investigate": [
+    "limit_maximum_absent",
+    "limit_minimum_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/divergence/findings": [
+    "limit_minimum_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/divergence/investigate": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/code/divergence/report": [
+    "limit_param_absent"
+  ],
+  "POST /api/v0/code/imports/investigate": [
+    "limit_minimum_zero",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/relationships/story": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/security/secrets/investigate": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/structure/inventory": [
+    "limit_minimum_absent",
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/code/symbols/search": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/topics/investigate": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/code/visualize": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/content/dockerfile-installs/search": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/content/entities/search": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/content/files/read": [
+    "continuation_absent",
+    "limit_param_absent"
+  ],
+  "POST /api/v0/content/files/search": [
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/content/php-config/search": [
+    "response_pagination_absent"
+  ],
+  "POST /api/v0/iac/dead": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/iac/management-status": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/iac/management-status/explain": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/iac/terraform-import-plan/candidates": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/iac/unmanaged-resources": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/impact/explain-dependency-path": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/impact/trace-deployment-chain": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/impact/trace-exposure-path": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/investigation-workflows/resolve": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/ownership/resolve": [
+    "continuation_absent",
+    "limit_param_absent"
+  ],
+  "POST /api/v0/query-playbooks/resolve": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/replatforming/ownership-packets": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/replatforming/plans": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/replatforming/rollups": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/report/bundle/capture": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/service/report/compose": [
+    "nested_array_bound_unproven"
+  ],
+  "POST /api/v0/terraform/config-state-drift/findings": [
+    "limit_maximum_absent",
+    "limit_minimum_absent"
+  ],
+  "POST /api/v0/visualizations/derive": [
+    "nested_array_bound_unproven"
+  ]
+}

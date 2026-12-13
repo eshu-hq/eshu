@@ -337,7 +337,8 @@ const PackageRegistry = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "repository_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Canonical repository id or human source repository selector (name, repo slug, indexed path, local path, or remote URL) for the consumer repository. Unknown or ambiguous selectors return a selector error instead of an empty page."},
-          {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
+          {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}},
+          {"name": "after_correlation_id", "in": "query", "schema": {"type": "string"}, "description": "Keyset cursor from a prior next_cursor.after_correlation_id; the page resumes at the first consumption correlation after it. Read by the registry dependency-chains handler."}
         ],
         "responses": {
           "403": {"$ref": "#/components/responses/Forbidden"},

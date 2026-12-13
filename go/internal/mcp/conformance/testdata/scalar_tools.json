@@ -1,0 +1,42 @@
+{
+  "check_documentation_evidence_packet_freshness": {
+    "backing_route": "GET /api/v0/documentation/evidence-packets/{packet_id}/freshness",
+    "reason": "Reports freshness of one documentation evidence packet version."
+  },
+  "count_ci_cd_run_correlations": {
+    "backing_route": "GET /api/v0/ci-cd/run-correlations/count",
+    "reason": "Returns one count; list_ci_cd_run_correlations pages the rows."
+  },
+  "count_documentation_findings": {
+    "backing_route": "GET /api/v0/documentation/findings/count",
+    "reason": "Returns one count; the documentation findings list tool pages the rows."
+  },
+  "count_infra_resources": {
+    "backing_route": "GET /api/v0/infra/resources/count",
+    "reason": "Returns one count; the infrastructure resource search tools page the rows."
+  },
+  "count_package_registry_packages": {
+    "backing_route": "GET /api/v0/package-registry/packages/count",
+    "reason": "Returns one count; the package-registry packages list tool pages the rows."
+  },
+  "count_supply_chain_impact_findings": {
+    "backing_route": "GET /api/v0/supply-chain/impact/findings/count",
+    "reason": "Returns one count; the supply-chain impact findings list tool pages the rows."
+  },
+  "get_ecosystem_overview": {
+    "backing_route": "GET /api/v0/ecosystem/overview",
+    "reason": "Returns fixed ecosystem totals with no row collection."
+  },
+  "get_entity_content": {
+    "backing_route": "POST /api/v0/content/entities/read",
+    "reason": "Reads one content entity by entity_id."
+  },
+  "get_fact_schema_version": {
+    "backing_route": "GET /api/v0/fact-schema-versions/{fact_kind}",
+    "reason": "Reads the schema version record of one fact_kind."
+  },
+  "get_file_lines": {
+    "backing_route": "POST /api/v0/content/files/lines",
+    "reason": "Reads one line window of one file."
+  }
+}

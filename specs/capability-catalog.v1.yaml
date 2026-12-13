@@ -274,7 +274,7 @@ non_mcp_surfaces:
     reason: console page that reads GET /api/v0/capabilities and renders the embedded capability catalog
   - tool: entity_map
     kind: api
-    reason: served by the entityMap HTTP operation (GET /api/v0/entities/{id}/map)
+    reason: served by the entityMap HTTP operation (POST /api/v0/impact/entity-map)
   - tool: get_metrics_time_series
     kind: api
     reason: served by the getMetricsTimeSeries HTTP operation (GET /api/v0/metrics/timeseries)

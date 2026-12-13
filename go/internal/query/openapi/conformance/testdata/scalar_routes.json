@@ -1,0 +1,122 @@
+{
+  "GET /api/v0/admin/shared-projection/tuning-report": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Operator report of the shared-projection tuning knobs and their current values; one object, no row collection."
+  },
+  "GET /api/v0/auth/admin/provider-configs/{provider_config_id}": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads one identity provider configuration by provider_config_id."
+  },
+  "GET /api/v0/auth/admin/sign-in-policy": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads the tenant's single sign-in policy document for administrators."
+  },
+  "GET /api/v0/auth/saml/providers/{provider_id}/metadata": {
+    "arrays": [],
+    "category": "non_json_document",
+    "reason": "Serves one SAML service-provider metadata XML document for provider_id."
+  },
+  "GET /api/v0/auth/setup-state": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Reports whether first-run local identity setup is complete; one status object."
+  },
+  "GET /api/v0/auth/sign-in-policy": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads the public sign-in policy for one tenant_id."
+  },
+  "GET /api/v0/ci-cd/run-correlations/count": {
+    "arrays": [],
+    "category": "count",
+    "reason": "Returns one count of CI/CD run correlations for the filter; the paged rows are GET /api/v0/ci-cd/run-correlations."
+  },
+  "GET /api/v0/documentation/evidence-packets/{packet_id}/freshness": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reports freshness of one documentation evidence packet version."
+  },
+  "GET /api/v0/documentation/findings/count": {
+    "arrays": [],
+    "category": "count",
+    "reason": "Returns one count of documentation findings for the filter; the paged rows are the findings list route."
+  },
+  "GET /api/v0/ecosystem/overview": {
+    "arrays": [],
+    "category": "bounded_composite",
+    "reason": "Returns fixed ecosystem totals as scalar counters with no row collection."
+  },
+  "GET /api/v0/fact-schema-versions/{fact_kind}": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads the schema version record of one fact_kind."
+  },
+  "GET /api/v0/infra/resources/count": {
+    "arrays": [],
+    "category": "count",
+    "reason": "Returns one count of infrastructure resources for the filter; the paged rows are the resource search routes."
+  },
+  "GET /api/v0/openapi.json": {
+    "arrays": [],
+    "category": "non_json_document",
+    "reason": "Serves the OpenAPI document itself; its body is the spec, not a schematized response."
+  },
+  "GET /api/v0/package-registry/packages/count": {
+    "arrays": [],
+    "category": "count",
+    "reason": "Returns one count of package-registry packages for the filter; the paged rows are the packages list route."
+  },
+  "GET /api/v0/repositories/{repo_id}/content": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads one file's content at path and ref in one repository."
+  },
+  "GET /api/v0/security/posture": {
+    "arrays": [],
+    "category": "bounded_composite",
+    "reason": "Returns fixed posture counters for one account or environment scope with no row collection."
+  },
+  "GET /api/v0/status/pipeline": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Reports the pipeline stage status as one object of fixed stage counters."
+  },
+  "GET /api/v0/supply-chain/impact/findings/count": {
+    "arrays": [],
+    "category": "count",
+    "reason": "Returns one count of supply-chain impact findings for the filter; the paged rows are the impact findings list route."
+  },
+  "GET /health": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Process liveness probe."
+  },
+  "GET /readyz": {
+    "arrays": [],
+    "category": "status_probe",
+    "reason": "Process readiness probe."
+  },
+  "POST /api/v0/content/entities/read": {
+    "arrays": [],
+    "category": "single_item",
+    "reason": "Reads one content entity by entity_id."
+  },
+  "POST /api/v0/content/files/lines": {
+    "arrays": [],
+    "category": "windowed_single_item",
+    "reason": "Reads one line window (start_line..end_line) of one file."
+  },
+  "POST /api/v0/investigation/packet/render": {
+    "arrays": [],
+    "category": "non_json_document",
+    "reason": "Renders the caller-supplied packet into one document in the requested format."
+  },
+  "POST /api/v0/report/bundle/validate": {
+    "arrays": [],
+    "category": "compute_over_request",
+    "reason": "Validates the caller-supplied report bundle and returns one verdict object."
+  }
+}

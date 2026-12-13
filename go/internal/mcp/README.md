@@ -174,6 +174,12 @@ No tool declares `outputSchema`. A client rejects a successful result without
 `structuredContent` from a tool that declares one, and the `dual` shape omits
 `structuredContent` when both copies exceed the response budget.
 
+The [`conformance`](conformance/README.md) test package enforces these rules
+for every tool through the real transport: annotations, `fields`, no
+`outputSchema`, bounded `tools/list` pages, list pagination with an
+auditable scalar allowlist and shrink-only pending ledger, and the response
+budget for direct calls, `find_tool`, and `call_tool`.
+
 ## SSE session model
 
 The SSE transport lives in `server_sse.go`. `handleSSE` (`server_sse.go:70`)
