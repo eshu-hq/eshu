@@ -193,6 +193,17 @@ the entity route when it is non-zero and has no `entity_id`
 (`search_request.go`). Every other search shape still goes through
 `PagedContentSearcher`.
 
+### Single-item read bounds (#12743)
+
+`read_bounds.go` bounds single-item file, line-range, and entity reads at the
+HTTP response boundary: `POST /api/v0/content/files/read` windows large files
+at `max_bytes` (default 64 KiB, max 1 MiB) with UTF-8-safe `byte_offset`
+continuation (`truncated`, `next_byte_offset`, `pagination`); `POST
+/api/v0/content/files/lines` clamps line spans to 500 lines per request with
+`truncated` and `next_start_line`; and `POST /api/v0/content/entities/read`
+caps `source_cache` at 64 KiB with `source_truncated`, `source_total_bytes`,
+and `source_max_bytes`. Small files and entities keep their existing wire shape.
+
 ## Related docs
 
 - [HTTP API reference](../../../../docs/public/reference/http-api.md)

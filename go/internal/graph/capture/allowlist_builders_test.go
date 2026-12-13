@@ -90,8 +90,8 @@ func corpusStoryReads() []allowlistReadCase {
 	methods, methodsParams := story.ClassMethodsCypher(methodsReq, "e1", unscoped)
 	transOut, transOutParams := story.InheritanceDepthCypher(depthReq, "e1", "outgoing", unscoped)
 	transIn, transInParams := story.InheritanceDepthCypher(depthReq, "e1", "incoming", unscoped)
-	entity := codemodel.RelationshipGraphRowCypherFromAnchor(
-		codemodel.Neo4jEntityIDAnchor("e", "$entity_id"), unscoped)
+	entity := codemodel.RelationshipGraphRowCypherFromAnchorFiltered(
+		codemodel.Neo4jEntityIDAnchor("e", "$entity_id"), unscoped, "both", "")
 	tcallsOut, tcallsOutParams := codemodel.BuildTransitiveRelationshipRowsCypher(
 		"e1", "outgoing", 4, querycontract.GraphBackendNeo4j, unscoped)
 	tcallsIn, tcallsInParams := codemodel.BuildTransitiveRelationshipRowsCypher(

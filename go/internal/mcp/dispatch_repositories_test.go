@@ -294,3 +294,44 @@ func TestListIndexedRepositoriesToolAdvertisesOrgAndIncludeStubs(t *testing.T) {
 		t.Fatalf("include_stubs property = %#v, want boolean default false", props["include_stubs"])
 	}
 }
+
+func TestResolveRouteGetRepositoryStatsEmptyRepoIDUsesBoundedCompactPage(t *testing.T) {
+	t.Parallel()
+
+	route, err := resolveRoute("get_repository_stats", map[string]any{})
+	if err != nil {
+		t.Fatalf("resolveRoute(get_repository_stats) error = %v", err)
+	}
+	if got, want := route.Method, "GET"; got != want {
+		t.Fatalf("Method = %q, want %q", got, want)
+	}
+	if got, want := route.Path, "/api/v0/repositories"; got != want {
+		t.Fatalf("Path = %q, want %q", got, want)
+	}
+	if got, want := route.Query["limit"], "100"; got != want {
+		t.Fatalf("Query[limit] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["offset"], "0"; got != want {
+		t.Fatalf("Query[offset] = %q, want %q", got, want)
+	}
+	if got, want := route.Query["projection"], "compact"; got != want {
+		t.Fatalf("Query[projection] = %q, want %q", got, want)
+	}
+
+	paged, err := resolveRoute("get_repository_stats", map[string]any{
+		"limit":  float64(25),
+		"offset": float64(50),
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(get_repository_stats paged) error = %v", err)
+	}
+	if got, want := paged.Query["limit"], "25"; got != want {
+		t.Fatalf("paged Query[limit] = %q, want %q", got, want)
+	}
+	if got, want := paged.Query["offset"], "50"; got != want {
+		t.Fatalf("paged Query[offset] = %q, want %q", got, want)
+	}
+	if got, want := paged.Query["projection"], "compact"; got != want {
+		t.Fatalf("paged Query[projection] = %q, want %q", got, want)
+	}
+}

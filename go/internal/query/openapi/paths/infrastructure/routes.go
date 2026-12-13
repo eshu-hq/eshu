@@ -35,7 +35,8 @@ const Routes = `
                     "type": "string",
                     "enum": ["k8s", "terraform", "argocd", "crossplane", "helm", "cloud"]
                   },
-                  "limit": {"type": "integer", "default": 50, "maximum": 200}
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}
                 }
               }
             }
@@ -74,7 +75,10 @@ const Routes = `
                     }}},
                     "count": {"type": "integer", "description": "Rows returned in this page, emitted by the query infra search handler as len(results)."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the query infra search handler from the search request limit."},
-                    "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the query infra search handler from the lookahead row."}
+                    "offset": {"type": "integer", "description": "Zero-based page offset echoed by the query infra search handler."},
+                    "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the query infra search handler from the lookahead row."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated and within the 10000 offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.buildInfraSearchResponse via pagination.OffsetLowerBound."}
                   }
                 }
               }
@@ -107,7 +111,9 @@ const Routes = `
                     "type": "string",
                     "description": "Optional relationship filter. Semantic alias or canonical edge type; omit for all relationships.",
                     "enum": ["what_deploys", "what_provisions", "who_consumes_xrd", "module_consumers", "what_runs_image", "what_runs_lambda_image", "DEPLOYS_FROM", "DEPLOYMENT_SOURCE", "HAS_DEPLOYMENT_EVIDENCE", "PROVISIONS_DEPENDENCY_FOR", "PROVISIONS_PLATFORM", "USES_MODULE", "DEPENDS_ON", "INSTANCE_OF", "RUNS_ON", "RUNS_IMAGE", "AWS_lambda_function_uses_image", "DISCOVERS_CONFIG_IN", "READS_CONFIG_FROM", "DEFINES"]
-                  }
+                  },
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200, "description": "Maximum relationships per direction to return."},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Zero-based relationship offset for paging."}
                 }
               }
             }
@@ -127,8 +133,15 @@ const Routes = `
                     "id": {"type": "string", "description": "Graph entity identity emitted by the query infra relationships read from the entity row."},
                     "name": {"type": "string", "description": "Graph entity display name emitted by the query infra relationships read from the entity row."},
                     "labels": {"type": "array", "items": {"type": "string"}, "description": "Graph entity labels emitted by the query infra relationships read from the entity row."},
-                    "outgoing": {"type": "array", "items": {"$ref": "#/components/schemas/Relationship"}, "description": "Outgoing typed edges filtered to the requested relationship types, emitted by the query infra relationships read (component shape)."},
-                    "incoming": {"type": "array", "items": {"$ref": "#/components/schemas/Relationship"}, "description": "Incoming typed edges filtered to the requested relationship types, emitted by the query infra relationships read (component shape)."}
+                    "outgoing": {"type": "array", "items": {"$ref": "#/components/schemas/Relationship"}, "description": "Outgoing typed edges filtered to the requested relationship types, deterministically sorted and bounded by limit/offset (component shape)."},
+                    "incoming": {"type": "array", "items": {"$ref": "#/components/schemas/Relationship"}, "description": "Incoming typed edges filtered to the requested relationship types, deterministically sorted and bounded by limit/offset (component shape)."},
+                    "limit": {"type": "integer", "description": "Effective per-direction page size (default 50, max 200)."},
+                    "offset": {"type": "integer", "description": "Zero-based page offset echoed by getRelationships."},
+                    "truncated": {"type": "boolean", "description": "True when either outgoing or incoming has more relationships past this page."},
+                    "outgoing_truncated": {"type": "boolean", "description": "True when more outgoing relationships exist past this page."},
+                    "incoming_truncated": {"type": "boolean", "description": "True when more incoming relationships exist past this page."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated and within the 10000 offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.paginateInfraRelationships via pagination.OffsetLowerBound."}
                   }
                 }
               }

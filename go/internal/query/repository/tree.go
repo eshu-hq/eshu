@@ -5,11 +5,13 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
@@ -60,6 +62,20 @@ func (h *Handler) getRepositoryTree(w http.ResponseWriter, r *http.Request) {
 	repoID, ok := h.resolveRepositoryPathSelector(w, r, "platform_impact.context_overview")
 	if !ok {
 		return
+	}
+
+	limit, ok := querycontract.ParseBoundedLimit(w, r, readmodel.TreePageDefaultLimit, readmodel.TreePageMaxLimit)
+	if !ok {
+		return
+	}
+	var cursor *readmodel.TreePageCursor
+	if raw := querycontract.QueryParam(r, "cursor"); raw != "" {
+		decoded, err := readmodel.DecodeRepositoryTreePageCursor(raw, repoID)
+		if err != nil {
+			querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("invalid cursor: %v", err))
+			return
+		}
+		cursor = &decoded
 	}
 
 	ctx := r.Context()
@@ -143,8 +159,8 @@ func (h *Handler) getRepositoryTree(w http.ResponseWriter, r *http.Request) {
 		writeRefVerdict(w, r, refVerdict, "platform_impact.context_overview")
 		return
 	}
-	truncated = len(files) > repositoryTreeFileLimit
-	if truncated {
+	sourceTruncated := len(files) > repositoryTreeFileLimit
+	if sourceTruncated {
 		files = files[:repositoryTreeFileLimit]
 	}
 
@@ -157,11 +173,33 @@ func (h *Handler) getRepositoryTree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	window, pageTruncated, nextCursor := readmodel.TreePageWindow(repoID, entries, cursor, limit)
+	truncated = sourceTruncated || pageTruncated
+	var nextArgs map[string]any
+	if pageTruncated && nextCursor != "" {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	var paginationMeta pagination.Metadata
+	if sourceTruncated {
+		paginationMeta = pagination.CursorLowerBoundScan(len(window), limit, cursor != nil, truncated, pageTruncated, nextArgs, "")
+		if cursor == nil {
+			paginationMeta = paginationMeta.WithMinTotalCount(len(entries))
+		}
+	} else {
+		paginationMeta = pagination.CursorExact(len(window), limit, len(entries), cursor != nil, pageTruncated, nextArgs, "")
+	}
+
 	response := map[string]any{
-		"ref":       indexedRef,
-		"path":      requestPath,
-		"entries":   entries,
-		"truncated": truncated,
+		"ref":        indexedRef,
+		"path":       requestPath,
+		"entries":    window,
+		"count":      len(window),
+		"limit":      limit,
+		"truncated":  truncated,
+		"pagination": paginationMeta,
+	}
+	if nextCursor != "" {
+		response["next_cursor"] = nextCursor
 	}
 
 	querycontract.WriteSuccess(

@@ -22,7 +22,7 @@ import (
 func TestRelationshipGraphRowCypherProjectsEdgeProvenance(t *testing.T) {
 	t.Parallel()
 
-	cypher := codemodel.RelationshipGraphRowCypher("e.id = $entity_id", querycontract.RepositoryAccessFilter{AllScopes: true})
+	cypher := codemodel.RelationshipGraphRowCypherFromAnchorFiltered("MATCH (e) WHERE e.id = $entity_id", querycontract.RepositoryAccessFilter{AllScopes: true}, "both", "")
 
 	for _, fragment := range []string{
 		"outgoingRel.confidence",

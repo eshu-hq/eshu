@@ -26,6 +26,7 @@ var searchBodyKeys = []string{
 	"resource_service",
 	"resource_category",
 	"limit",
+	"offset",
 }
 
 // scopeBodyKeys are the seven keys of which the handler requires at least
@@ -52,11 +53,12 @@ var populatedArguments = routecontract.Arguments{
 	"resource_service":  "s3",
 	"resource_category": "storage",
 	"limit":             float64(25),
+	"offset":            float64(10),
 	"unused_decoy":      "ignored",
 }
 
-// wantPopulatedRequest is the request the eight populated keys must select.
-// limit travels as a Go int inside the JSON body, not as a string.
+// wantPopulatedRequest is the request the nine populated keys must select.
+// limit and offset travel as Go ints inside the JSON body, not as strings.
 var wantPopulatedRequest = routecontract.Request{Method: "POST", Path: "/api/v0/infra/resources/search", Body: map[string]any{
 	"query":             "checkout-bucket",
 	"category":          "cloud",
@@ -66,6 +68,7 @@ var wantPopulatedRequest = routecontract.Request{Method: "POST", Path: "/api/v0/
 	"resource_service":  "s3",
 	"resource_category": "storage",
 	"limit":             25,
+	"offset":            10,
 }}
 
 func TestRouteOwnsExactlyTheInfraResourceSearchFamily(t *testing.T) {
@@ -168,9 +171,9 @@ func TestRouteCarriesEveryInfraResourceSearchBodyKey(t *testing.T) {
 		t.Errorf("body[limit] = %#v (%T), want a Go int the handler decodes as its Limit field", body["limit"], body["limit"])
 	}
 
-	// The search has no paging cursor, no offset, and no repository scope
-	// key, so these must never appear.
-	for _, key := range []string{"offset", "cursor", "after_id", "repo_id", "repository_id", "resource_id", "max_depth"} {
+	// The search has no paging cursor and no repository scope key, so these
+	// must never appear.
+	for _, key := range []string{"cursor", "after_id", "repo_id", "repository_id", "resource_id", "max_depth"} {
 		if value, present := body[key]; present {
 			t.Errorf("body carries %q = %#v, want the key absent", key, value)
 		}
@@ -238,6 +241,7 @@ func TestRouteHandlesNilAndTypedNilInfraResourceSearchArguments(t *testing.T) {
 		"resource_service":  "",
 		"resource_category": "",
 		"limit":             50,
+		"offset":            0,
 	}}
 
 	var typedNil map[string]any

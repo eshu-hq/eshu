@@ -46,7 +46,8 @@ func TestCatalogScopedTokenSeesNoSibling(t *testing.T) {
 				return nil, nil
 			case strings.Contains(cypher, "EVIDENCES_REPOSITORY_RELATIONSHIP"):
 				return nil, nil
-			case strings.Contains(cypher, "MATCH (w:Workload)"):
+			case strings.Contains(cypher, "MATCH (w:Workload)"),
+				strings.Contains(cypher, "MATCH (repo:Repository)-[:DEFINES]->(w:Workload)"):
 				return []map[string]any{
 					{"id": "workload:repository:r_alpha:checkout", "name": "checkout", "kind": "service"},
 					{"id": "workload:repository:r_beta:checkout", "name": "checkout", "kind": "service"},
@@ -119,7 +120,8 @@ func TestCatalogUnscopedCallerSeesBothSiblings(t *testing.T) {
 					{"id": "workload:repository:r_alpha:checkout", "repo_id": "repository:r_alpha", "repo_name": "alpha"},
 					{"id": "workload:repository:r_beta:checkout", "repo_id": "repository:r_beta", "repo_name": "beta"},
 				}, nil
-			case strings.Contains(cypher, "MATCH (w:Workload)"):
+			case strings.Contains(cypher, "MATCH (w:Workload)"),
+				strings.Contains(cypher, "MATCH (repo:Repository)-[:DEFINES]->(w:Workload)"):
 				return []map[string]any{
 					{"id": "workload:repository:r_alpha:checkout", "name": "checkout", "kind": "service"},
 					{"id": "workload:repository:r_beta:checkout", "name": "checkout", "kind": "service"},

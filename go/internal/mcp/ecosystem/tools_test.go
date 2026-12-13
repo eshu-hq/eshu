@@ -56,18 +56,18 @@ func TestToolsPreserveEcosystemRegistrationContract(t *testing.T) {
 	// analyze_pre_change_impact and plan_developer_change (#11766 review
 	// round 2, PR #12278), and the get_relationship_evidence note that a
 	// resolved_id from a retention-removed generation answers not found
-	// (#10823), and the offset continuation arguments on the impact tools
-	// and get_graph_summary_packet (#12741, #12747).
-	if got, want := len(encoded), 26055; got != want {
+	// (#10823), the offset continuation arguments on the impact tools
+	// (#12741), and bounded infra/relationship pagination (#12742).
+	if got, want := len(encoded), 26429; got != want {
 		t.Fatalf("serialized ecosystem definitions length = %d, want %d", got, want)
 	}
 	// Hash of the serialized registry; changes whenever a tool is added or
 	// a schema changes (here: additionalProperties:false closing
 	// explain_dependency_path, #11766, the nested changes[] item markers,
 	// #11766 review round 2, PR #12278, the get_relationship_evidence
-	// description note, #10823, and the impact/graph-summary offset
-	// arguments, #12741, #12747).
-	const wantDefinitionsHash = "8e38f58c64d1850230d52f779d8e477cfa06447914cedd02ec00678e2c1b51b4"
+	// description note, #10823, the impact-tool offset arguments, #12741,
+	// and bounded infra/relationship pagination, #12742).
+	const wantDefinitionsHash = "b057e95bbbde54de2fd5068516843a7d4b49ca6482d8a54dfb5892fae1aef6bc"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("ecosystem definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

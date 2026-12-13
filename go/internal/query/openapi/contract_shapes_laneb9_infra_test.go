@@ -134,8 +134,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "POST /api/v0/infra/resources/search"
 		top := propsOf(t, schema200(t, "/api/v0/infra/resources/search", "post"), where)
-		requireExactKeys(t, top, where, "results", "count", "limit", "truncated")
-		requireDescribed(t, top, where, "results", "count", "limit", "truncated")
+		requireExactKeys(t, top, where, "results", "count", "limit", "offset", "truncated", "next_offset", "pagination")
+		requireDescribed(t, top, where, "results", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		items := itemsOf(t, top["results"].(map[string]any), where+" results")
 		rprops := propsOf(t, items, where+" results[]")
 		// Owner: query infra search result projection in infra.go.
@@ -153,8 +153,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "POST /api/v0/infra/relationships"
 		top := propsOf(t, schema200(t, "/api/v0/infra/relationships", "post"), where)
-		requireExactKeys(t, top, where, "id", "name", "labels", "outgoing", "incoming")
-		requireDescribed(t, top, where, "id", "name", "labels", "outgoing", "incoming")
+		requireExactKeys(t, top, where, "id", "name", "labels", "outgoing", "incoming", "limit", "offset", "truncated", "outgoing_truncated", "incoming_truncated", "next_offset", "pagination")
+		requireDescribed(t, top, where, "id", "name", "labels", "outgoing", "incoming", "limit", "offset", "truncated", "outgoing_truncated", "incoming_truncated", "next_offset", "pagination")
 		// outgoing/incoming items are the shared Relationship component $ref
 		// outside this lane's scope; the route pins the arrays plus their
 		// descriptions here.

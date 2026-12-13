@@ -114,9 +114,17 @@ func BuildCallChainCypher(
 	cypher.WriteString("}(end)\n")
 	cypher.WriteString("\t\t\tRETURN path\n")
 	cypher.WriteString("\t\t}\n")
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	params["offset"] = offset
+	params["limit"] = req.NormalizedLimit() + 1
 	cypher.WriteString("\t\tRETURN [node IN nodes(path) | {id: coalesce(node.id, node.uid), name: node.name, labels: labels(node), language: node.language, docstring: node.docstring, method_kind: node.method_kind}] as chain,\n")
 	cypher.WriteString("\t\t       length(path) as depth\n")
-	cypher.WriteString("\t\tLIMIT 5\n\t")
+	cypher.WriteString("\t\tORDER BY depth, [node IN nodes(path) | coalesce(node.id, node.uid)]\n")
+	cypher.WriteString("\t\tSKIP $offset\n")
+	cypher.WriteString("\t\tLIMIT $limit\n\t")
 	return cypher.String(), params
 }
 
@@ -253,10 +261,17 @@ func BuildNornicDBCallChainCypher(
 	} else if strings.TrimSpace(req.RepoID) != "" {
 		cypher.WriteString("\t\tWHERE all(node IN nodes(path) WHERE coalesce(node.repo_id, '') = $repo_id)\n")
 	}
+	offset := req.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	params["offset"] = offset
+	params["limit"] = req.NormalizedLimit() + 1
 	// NornicDB returns typed Bolt nodes for raw nodes(path); the handler
 	// normalizes them to Eshu's existing call-chain response shape.
 	cypher.WriteString("\t\tRETURN nodes(path) as chain,\n")
 	cypher.WriteString("\t\t       length(path) as depth\n")
-	cypher.WriteString("\t\tLIMIT 5\n\t")
+	cypher.WriteString("\t\tSKIP $offset\n")
+	cypher.WriteString("\t\tLIMIT $limit\n\t")
 	return cypher.String(), params
 }

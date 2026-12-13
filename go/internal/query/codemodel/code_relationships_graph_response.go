@@ -10,38 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// RelationshipGraphRowCypher returns the single-row relationship Cypher
-// fragment matching entities with a bare `MATCH (e)` label scan filtered by
-// predicate. Use RelationshipGraphRowCypherAnchored instead when the caller
-// already knows the entity's repository, so the scan starts from a bounded
-// repository->file->entity path rather than a global scan filtered
-// afterward. access binds a scoped caller's grant; see
-// RelationshipGraphRowCypherFromAnchor.
-func RelationshipGraphRowCypher(predicate string, access querycontract.RepositoryAccessFilter) string {
-	return RelationshipGraphRowCypherAnchored("MATCH (e)", predicate, access)
-}
-
-// RelationshipGraphRowCypherAnchored is RelationshipGraphRowCypher with the
-// entity match clause supplied by the caller instead of the bare "MATCH (e)"
-// scan -- e.g. "MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)"
-// to anchor the scan on a known repository.
-//
-// Issue #6786 defect 2: the repo-filtered relationship lookup used to render
-// the repository filter as a backward multi-hop EXISTS spliced into the
-// bare-scan predicate ("e.name = $name AND EXISTS { MATCH (e)<-[:CONTAINS]-
-// (f:File)<-[:REPO_CONTAINS]-(repo:Repository) WHERE repo.id = $repo_id }").
-// NornicDB v1.3.3 silently ignores that backward multi-hop EXISTS, so a
-// same-named entity in a different repository still matched and RunSingle
-// returned whichever row came back first, regardless of the requested
-// repo_id. Anchoring the MATCH itself on the repository -- the same shape
-// entity.BuildResolveEntityGraphQuery already uses -- makes the repository
-// scope part of the graph traversal instead of a post-hoc existence check,
-// which both backends evaluate correctly.
-func RelationshipGraphRowCypherAnchored(matchClause, predicate string, access querycontract.RepositoryAccessFilter) string {
-	return RelationshipGraphRowCypherFromAnchor(matchClause+` WHERE `+predicate, access)
-}
-
-// RelationshipGraphRowCypherFromAnchor is the single-row relationship read
+// relationshipGraphRowCypherFromAnchor builds the single-row relationship read
 // with the entity-binding clause supplied whole, so a caller can bind e with a
 // clause that takes no trailing WHERE -- the Neo4j entity-id read passes
 // Neo4jEntityIDAnchor("e", "$entity_id") here (issue #7057).
@@ -63,7 +32,7 @@ func RelationshipGraphRowCypherAnchored(matchClause, predicate string, access qu
 //
 // A node with no repo_id fails the predicate, which is the fail-closed
 // answer: the graph cannot attribute it to a granted repository.
-func RelationshipGraphRowCypherFromAnchor(anchorClause string, access querycontract.RepositoryAccessFilter) string {
+func relationshipGraphRowCypherFromAnchor(anchorClause string, access querycontract.RepositoryAccessFilter, direction, relationshipType string) string {
 	anchorGrant, targetGrant, sourceGrant := "", "", ""
 	if access.Scoped() {
 		anchorGrant = `
@@ -71,13 +40,20 @@ func RelationshipGraphRowCypherFromAnchor(anchorClause string, access querycontr
 		targetGrant = ` WHERE ` + access.GraphConditionOnProperty("target", "repo_id")
 		sourceGrant = ` WHERE ` + access.GraphConditionOnProperty("source", "repo_id")
 	}
+	typeWhere := relationshipTypeWherePredicate(relationshipType)
+	outgoingCall, outgoingExpr := "", "[] as outgoing"
+	if direction != "incoming" {
+		outgoingCall = relationshipOutgoingSubquery(targetGrant, typeWhere)
+		outgoingExpr = "outgoing"
+	}
+	incomingCall, incomingExpr := "", "[] as incoming"
+	if direction != "outgoing" {
+		incomingCall = relationshipIncomingSubquery(sourceGrant, typeWhere)
+		incomingExpr = "incoming"
+	}
 	return `
 		` + anchorClause + anchorGrant + `
-		OPTIONAL MATCH (e)<-[:CONTAINS]-(f:File)<-[:REPO_CONTAINS]-(repo:Repository)
-		OPTIONAL MATCH (e)-[outgoingRel]->(target)` + targetGrant + `
-		OPTIONAL MATCH (target)<-[:CONTAINS]-(targetFile:File)<-[:REPO_CONTAINS]-(targetRepo:Repository)
-		OPTIONAL MATCH (source)-[incomingRel]->(e)` + sourceGrant + `
-		OPTIONAL MATCH (source)<-[:CONTAINS]-(sourceFile:File)<-[:REPO_CONTAINS]-(sourceRepo:Repository)
+		OPTIONAL MATCH (e)<-[:CONTAINS]-(f:File)<-[:REPO_CONTAINS]-(repo:Repository)` + outgoingCall + incomingCall + `
 		RETURN coalesce(e.id, e.uid) as id, e.name as name, labels(e) as labels,
 		       f.relative_path as file_path,
 		       repo.id as repo_id, repo.name as repo_name,
@@ -85,58 +61,8 @@ func RelationshipGraphRowCypherFromAnchor(anchorClause string, access querycontr
 		       e.start_line as start_line,
 		       e.end_line as end_line,
 ` + graphSemanticMetadataProjection() + `
-		       ,collect(DISTINCT {
-		           direction: 'outgoing',
-		           type: type(outgoingRel),
-		           call_kind: outgoingRel.call_kind,
-		           reason: outgoingRel.reason,
-		           confidence: outgoingRel.confidence,
-		           resolution_method: outgoingRel.resolution_method,
-		           source_name: e.name,
-		           source_id: coalesce(e.id, e.uid),
-		           source_repo_id: repo.id,
-		           source_repo_name: repo.name,
-		           source_file_path: f.relative_path,
-		           source_language: coalesce(e.language, f.language),
-		           source_type: head(labels(e)),
-		           source_start_line: e.start_line,
-		           source_end_line: e.end_line,
-		           target_name: target.name,
-		           target_id: coalesce(target.id, target.uid),
-		           target_repo_id: targetRepo.id,
-		           target_repo_name: targetRepo.name,
-		           target_file_path: targetFile.relative_path,
-		           target_language: coalesce(target.language, targetFile.language),
-		           target_type: head(labels(target)),
-		           target_start_line: target.start_line,
-		           target_end_line: target.end_line
-		       }) as outgoing,
-		       collect(DISTINCT {
-		           direction: 'incoming',
-		           type: type(incomingRel),
-		           call_kind: incomingRel.call_kind,
-		           reason: incomingRel.reason,
-		           confidence: incomingRel.confidence,
-		           resolution_method: incomingRel.resolution_method,
-		           source_name: source.name,
-		           source_id: coalesce(source.id, source.uid),
-		           source_repo_id: sourceRepo.id,
-		           source_repo_name: sourceRepo.name,
-		           source_file_path: sourceFile.relative_path,
-		           source_language: coalesce(source.language, sourceFile.language),
-		           source_type: head(labels(source)),
-		           source_start_line: source.start_line,
-		           source_end_line: source.end_line,
-		           target_name: e.name,
-		           target_id: coalesce(e.id, e.uid),
-		           target_repo_id: repo.id,
-		           target_repo_name: repo.name,
-		           target_file_path: f.relative_path,
-		           target_language: coalesce(e.language, f.language),
-		           target_type: head(labels(e)),
-		           target_start_line: e.start_line,
-		           target_end_line: e.end_line
-		       }) as incoming
+		       ,` + outgoingExpr + `,
+		       ` + incomingExpr + `
 		LIMIT 2
 	`
 }
@@ -166,6 +92,8 @@ func BuildTransitiveRelationshipRowsCypher(
 ) (string, map[string]any) {
 	params := map[string]any{
 		"entity_id": strings.TrimSpace(entityID),
+		"offset":    0,
+		"limit":     RelationshipsDefaultLimit + 1,
 	}
 	var cypher strings.Builder
 	if backend == querycontract.GraphBackendNornicDB {
@@ -184,7 +112,9 @@ func BuildTransitiveRelationshipRowsCypher(
 			cypher.WriteString("\t\tRETURN source.name as source_name,\n")
 			cypher.WriteString("\t\t       coalesce(source.id, source.uid) as source_id,\n")
 			cypher.WriteString("\t\t       depth\n")
-			cypher.WriteString("\t\tORDER BY depth, source_id\n\t")
+			cypher.WriteString("\t\tORDER BY depth, source_id\n")
+			cypher.WriteString("\t\tSKIP $offset\n")
+			cypher.WriteString("\t\tLIMIT $limit\n\t")
 			return cypher.String(), params
 		}
 
@@ -199,7 +129,9 @@ func BuildTransitiveRelationshipRowsCypher(
 		cypher.WriteString("\t\tRETURN target.name as target_name,\n")
 		cypher.WriteString("\t\t       coalesce(target.id, target.uid) as target_id,\n")
 		cypher.WriteString("\t\t       depth\n")
-		cypher.WriteString("\t\tORDER BY depth, target_id\n\t")
+		cypher.WriteString("\t\tORDER BY depth, target_id\n")
+		cypher.WriteString("\t\tSKIP $offset\n")
+		cypher.WriteString("\t\tLIMIT $limit\n\t")
 		return cypher.String(), params
 	}
 
@@ -224,7 +156,9 @@ func BuildTransitiveRelationshipRowsCypher(
 		cypher.WriteString("\t\tRETURN source.name as source_name,\n")
 		cypher.WriteString("\t\t       coalesce(source.id, source.uid) as source_id,\n")
 		cypher.WriteString("\t\t       depth\n")
-		cypher.WriteString("\t\tORDER BY depth, source_id\n\t")
+		cypher.WriteString("\t\tORDER BY depth, source_id\n")
+		cypher.WriteString("\t\tSKIP $offset\n")
+		cypher.WriteString("\t\tLIMIT $limit\n\t")
 		return cypher.String(), params
 	}
 
@@ -236,7 +170,9 @@ func BuildTransitiveRelationshipRowsCypher(
 	cypher.WriteString("\t\tRETURN target.name as target_name,\n")
 	cypher.WriteString("\t\t       coalesce(target.id, target.uid) as target_id,\n")
 	cypher.WriteString("\t\t       depth\n")
-	cypher.WriteString("\t\tORDER BY depth, target_id\n\t")
+	cypher.WriteString("\t\tORDER BY depth, target_id\n")
+	cypher.WriteString("\t\tSKIP $offset\n")
+	cypher.WriteString("\t\tLIMIT $limit\n\t")
 	return cypher.String(), params
 }
 

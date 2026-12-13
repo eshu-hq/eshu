@@ -265,13 +265,27 @@ func codebaseTools() []ToolDefinition {
 		},
 		{
 			Name:        "get_repository_stats",
-			Description: "Get bounded read-model statistics about an indexed repository, scoped by repository selector.",
+			Description: "Get bounded read-model statistics about an indexed repository, scoped by repository selector. When repo_id is omitted, returns a bounded compact page of indexed repositories.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"repo_id": map[string]any{
 						"type":        "string",
 						"description": "Optional repository selector: canonical ID, name, repo slug, or indexed path",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Maximum repositories to return when repo_id is omitted",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based result offset when repo_id is omitted",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
 					},
 				},
 				"required": []string{},

@@ -37,7 +37,7 @@ func assertNoIDOrUIDScan(t *testing.T, cypher string) {
 }
 
 // TestNeo4jRelationshipsGraphRowAnchorsOnIndexedEntityID pins the entity-id
-// branch of relationshipsGraphRow (POST /api/v0/code/relationships and the
+// branch of relationshipsGraphRowPaged (POST /api/v0/code/relationships and the
 // MCP relationship tools) to the indexed CALL-UNION anchor instead of
 // MATCH (e) WHERE (e.id = $entity_id OR e.uid = $entity_id), which planned as
 // an AllNodesScan on Neo4j.
@@ -52,12 +52,12 @@ func TestNeo4jRelationshipsGraphRowAnchorsOnIndexedEntityID(t *testing.T) {
 		},
 	}
 	handler := &CodeHandler{Neo4j: reader, Profile: ProfileLocalAuthoritative}
-	if _, err := handler.relationshipsGraphRow(context.Background(), "content-entity:fn1", "", "", "", ""); err != nil {
-		t.Fatalf("relationshipsGraphRow() error = %v", err)
+	if _, err := handler.relationshipsGraphRowPaged(context.Background(), "content-entity:fn1", "", "", "", "", 50, 0); err != nil {
+		t.Fatalf("relationshipsGraphRowPaged() error = %v", err)
 	}
 	assertNoIDOrUIDScan(t, captured)
 	if !neo4jEntityAnchorShape("e").MatchString(captured) {
-		t.Fatalf("relationshipsGraphRow entity-id branch is not anchored on the indexed uid/id seek:\n%s", captured)
+		t.Fatalf("relationshipsGraphRowPaged entity-id branch is not anchored on the indexed uid/id seek:\n%s", captured)
 	}
 	graph.AssertCypherHasNoBrokenAndOr(t, captured)
 }
