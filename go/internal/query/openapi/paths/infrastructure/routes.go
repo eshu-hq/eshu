@@ -177,13 +177,16 @@ const Routes = `
       "get": {
         "tags": ["infrastructure"],
         "summary": "Get ecosystem dependency graph",
-        "description": "Returns the bounded, single-call ecosystem dependency graph: repositories in the requested scope (connected by default), each with its outgoing verified cross-repo edges and, unless include_summaries is false, a compact content summary loaded in one batch read. The platform scope is data-driven from GitOps, IaC, and Crossplane evidence and never from repository names. Scoped tokens see only repositories and edges whose both endpoints are inside the caller's grant; a scoped caller with no grants receives an empty graph without a backend read. Invalid scope, match, or include_summaries values fail closed with 400. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.context_overview in its error envelope.",
+        "description": "Returns one bounded keyset page of the ecosystem dependency graph: repositories in the requested scope (connected by default) in name and id order, each with its outgoing verified cross-repo edges (omitted entirely when include_edges is false, while the compact dependencies list stays) and, unless include_summaries is false, a compact content summary loaded in one batch read. Follow next_cursor while has_more is true; total_count counts the whole scope, grant, and match set across pages. The platform scope is data-driven from platform-definition labels and provider-side GitOps, IaC, and Crossplane edges and never from repository names; consumer application repositories that merely hold deployment overlays are not platform. Scoped tokens see only repositories and edges whose both endpoints are inside the caller's grant, in total_count as well as in the page; a scoped caller with no grants receives an empty graph without a backend read. Invalid scope, match, include_summaries, include_edges, limit, or cursor values fail closed with 400. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.context_overview in its error envelope.",
         "operationId": "getEcosystemDependencyGraph",
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "scope", "in": "query", "required": false, "schema": {"type": "string", "enum": ["platform", "connected", "all"], "default": "connected"}, "description": "Repository scope: connected returns indexed repositories with at least one verified cross-repo edge, platform returns data-driven platform/GitOps/IaC/Crossplane repositories, all returns every indexed repository visible to the caller."},
           {"name": "match", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional comma-separated glob list matched against repository name or repo_slug. At most 32 patterns; malformed glob syntax answers 400."},
-          {"name": "include_summaries", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true, each repository carries file_count, entity_count, languages, and entity_types from one bounded batch summary read. When false, summary fields are omitted."}
+          {"name": "include_summaries", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true, each repository carries file_count, entity_count, languages, and entity_types from one bounded batch summary read. When false, summary fields are omitted."},
+          {"name": "include_edges", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "When true (default), each repository carries its outgoing typed edges, as an empty array when it has none. When false, the edges field is omitted entirely and only the compact sorted dependencies list remains."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 200, "minimum": 1, "maximum": 500}, "description": "Maximum repositories in this page. Values outside 1 to 500 answer 400."},
+          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Opaque keyset cursor from a previous page's next_cursor, encoding the last returned repository in name and id order. A malformed cursor answers 400."}
         ],
         "responses": {
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -201,8 +204,12 @@ const Routes = `
                     "org": {"type": "string", "description": "Shared repository owner derived by query.assembleEcosystemDependencyGraph from the returned repo_slug prefixes (empty when the result is empty or spans owners)."},
                     "generated_at": {"type": "string", "description": "RFC3339 generation timestamp emitted by query.getEcosystemDependencyGraph."},
                     "scope": {"type": "string", "description": "Echo of the validated scope (platform, connected, or all) emitted by query.getEcosystemDependencyGraph."},
-                    "total_repos": {"type": "integer", "description": "Number of repositories returned, emitted by query.assembleEcosystemDependencyGraph as len(repositories)."},
-                    "truncated": {"type": "boolean", "description": "True when a bounded repository or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph."},
+                    "total_repos": {"type": "integer", "description": "Number of repositories returned in this page, emitted by query.assembleEcosystemDependencyGraph as len(repositories)."},
+                    "total_count": {"type": "integer", "description": "Total repositories matching the scope, caller grant, and match filters across all pages, emitted by query.getEcosystemDependencyGraph from the grant-bound count read; with match the scan window reads at most 5,000 repositories, so when that scan cap sets truncated this counts only the match-filtered subset of the scanned set."},
+                    "has_more": {"type": "boolean", "description": "True when more repositories remain after this page, emitted by query.getEcosystemDependencyGraph from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque keyset cursor for the next page, emitted by query.getEcosystemDependencyGraph only when has_more is true."},
+                    "truncated": {"type": "boolean", "description": "True when more repositories remain after this page (has_more) or a bounded scan or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph. Distinguish an ordinary page from a capped edge set with edges_truncated."},
+                    "edges_truncated": {"type": "boolean", "description": "Present and true only when an edge statement crossed its bounded edge cap so this page's edge set is incomplete, emitted by query.getEcosystemDependencyGraph. Absent on an ordinary has_more page."},
                     "repositories": {
                       "type": "array",
                       "description": "Repositories in deterministic name and id order, emitted by query.assembleEcosystemDependencyGraph.",
@@ -220,7 +227,7 @@ const Routes = `
                           "dependencies": {"type": "array", "items": {"type": "string"}, "description": "Sorted, deduplicated outgoing target repository names derived by query.assembleEcosystemDependencyGraph from the typed edges."},
                           "edges": {
                             "type": "array",
-                            "description": "Outgoing verified cross-repo edges sorted by target, verb, and source tool, emitted by query.assembleEcosystemDependencyGraph.",
+                            "description": "Outgoing verified cross-repo edges sorted by target, verb, and source tool, emitted by query.assembleEcosystemDependencyGraph (absent when include_edges is false).",
                             "items": {
                               "type": "object",
                               "description": "One outgoing cross-repo edge. Owner: query.assembleEcosystemDependencyGraph.",
@@ -234,7 +241,7 @@ const Routes = `
                             }
                           }
                         },
-                        "required": ["id", "name", "repo_slug", "dependencies", "edges"]
+                        "required": ["id", "name", "repo_slug", "dependencies"]
                       }
                     }
                   }

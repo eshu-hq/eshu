@@ -95,7 +95,7 @@ describe("EcosystemDependencyPanel", () => {
 
     expect(await workbench().findByRole("button", { name: "api" })).toBeInTheDocument();
     expect(paths[0]).toBe(
-      "/api/v0/ecosystem/dependency-graph?scope=connected&include_summaries=true",
+      "/api/v0/ecosystem/dependency-graph?scope=connected&include_summaries=true&limit=500",
     );
     expect(screen.getByText("3 / 3")).toBeInTheDocument();
     expect(screen.getByText("Cross-repo edges").closest(".stat-tile")).toHaveTextContent(

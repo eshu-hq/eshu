@@ -58,6 +58,18 @@ describe("ecosystemGraphPath", () => {
       "/api/v0/ecosystem/dependency-graph?scope=platform&match=infra-*&include_summaries=false",
     );
   });
+
+  it("serializes an explicit limit and cursor for a follow-up page", () => {
+    expect(ecosystemGraphPath({ scope: "all", limit: 200, cursor: "opaque-cursor" })).toBe(
+      "/api/v0/ecosystem/dependency-graph?scope=all&include_summaries=true&limit=200&cursor=opaque-cursor",
+    );
+  });
+
+  it("omits an empty cursor instead of sending a meaningless page token", () => {
+    expect(ecosystemGraphPath({ scope: "all", cursor: "" })).toBe(
+      "/api/v0/ecosystem/dependency-graph?scope=all&include_summaries=true",
+    );
+  });
 });
 
 describe("loadEcosystemDependencyGraph", () => {

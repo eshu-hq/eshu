@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,12 +31,16 @@ const (
 	ecosystemScopeAll       = "all"
 )
 
-// Bounds for the single-call graph read. The repository cap bounds the
-// response; the scan cap bounds the wider pre-filter read a match pattern
-// needs; the edge cap bounds each edge statement. Crossing any bound sets
-// truncated instead of silently returning a partial graph as complete.
+// Bounds for the paged graph read. The page limit bounds one response; the
+// scan cap bounds the wider pre-filter read a match pattern needs; the edge
+// cap bounds each edge statement. truncated stays true both on an ordinary
+// next page (has_more with a keyset cursor) and when a scan or edge bound
+// cuts the graph, for backward compatibility; edges_truncated distinguishes
+// the edge-cap case, and the truth reason reserves its bound-truncation
+// note for a crossed scan or edge bound instead of ordinary paging.
 const (
-	ecosystemDependencyGraphMaxRepositories     = 1000
+	ecosystemDependencyGraphDefaultLimit        = 200
+	ecosystemDependencyGraphMaxLimit            = 500
 	ecosystemDependencyGraphMaxScanRepositories = 5000
 	ecosystemDependencyGraphMaxEdges            = 10000
 	ecosystemDependencyGraphMaxMatchPatterns    = 32
@@ -56,33 +61,48 @@ type ecosystemDependencyGraphParams struct {
 	scope            string
 	matchPatterns    []string
 	includeSummaries bool
+	includeEdges     bool
+	limit            int
+	cursor           ecosystemDependencyGraphCursor
+	hasCursor        bool
 }
 
 // ecosystemDependencyGraphResponse is the data payload of
-// GET /api/v0/ecosystem/dependency-graph.
+// GET /api/v0/ecosystem/dependency-graph. TotalRepos stays the page size
+// for backward compatibility; TotalCount is the whole scope, grant, and
+// match set across pages, and NextCursor is present only when HasMore.
+// Truncated is true when HasMore or a scan or edge bound cut the graph;
+// EdgesTruncated is present and true only when an edge statement crossed
+// its bound, so callers can tell an ordinary page from a capped edge set.
 type ecosystemDependencyGraphResponse struct {
-	Org          string                               `json:"org"`
-	GeneratedAt  string                               `json:"generated_at"`
-	Scope        string                               `json:"scope"`
-	TotalRepos   int                                  `json:"total_repos"`
-	Truncated    bool                                 `json:"truncated"`
-	Repositories []ecosystemDependencyGraphRepository `json:"repositories"`
+	Org            string                               `json:"org"`
+	GeneratedAt    string                               `json:"generated_at"`
+	Scope          string                               `json:"scope"`
+	TotalRepos     int                                  `json:"total_repos"`
+	TotalCount     int                                  `json:"total_count"`
+	HasMore        bool                                 `json:"has_more"`
+	NextCursor     string                               `json:"next_cursor,omitempty"`
+	Truncated      bool                                 `json:"truncated"`
+	EdgesTruncated bool                                 `json:"edges_truncated,omitempty"`
+	Repositories   []ecosystemDependencyGraphRepository `json:"repositories"`
 }
 
 // ecosystemDependencyGraphRepository is one repository in the graph. The
 // summary fields are pointers and slices with omitempty so
 // include_summaries=false (and a repository with no stored coverage) omits
-// them instead of claiming zero counts.
+// them instead of claiming zero counts. Edges is a pointer for the same
+// reason: include_edges=false leaves it nil so the key disappears, while
+// the default points at a slice that still serializes as [] when empty.
 type ecosystemDependencyGraphRepository struct {
-	ID           string                         `json:"id"`
-	Name         string                         `json:"name"`
-	RepoSlug     string                         `json:"repo_slug"`
-	FileCount    *int                           `json:"file_count,omitempty"`
-	EntityCount  *int                           `json:"entity_count,omitempty"`
-	Languages    []string                       `json:"languages,omitempty"`
-	EntityTypes  []string                       `json:"entity_types,omitempty"`
-	Dependencies []string                       `json:"dependencies"`
-	Edges        []ecosystemDependencyGraphEdge `json:"edges"`
+	ID           string                          `json:"id"`
+	Name         string                          `json:"name"`
+	RepoSlug     string                          `json:"repo_slug"`
+	FileCount    *int                            `json:"file_count,omitempty"`
+	EntityCount  *int                            `json:"entity_count,omitempty"`
+	Languages    []string                        `json:"languages,omitempty"`
+	EntityTypes  []string                        `json:"entity_types,omitempty"`
+	Dependencies []string                        `json:"dependencies"`
+	Edges        *[]ecosystemDependencyGraphEdge `json:"edges,omitempty"`
 }
 
 // ecosystemDependencyGraphEdge is one outgoing verified cross-repo edge.
@@ -143,7 +163,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		outcome = telemetry.EcosystemDependencyGraphOutcomeOK
 		WriteSuccess(w, r, http.StatusOK,
 			emptyEcosystemDependencyGraph(params.scope, time.Now().UTC()),
-			ecosystemDependencyGraphTruth(h.profile(), access, false))
+			ecosystemDependencyGraphTruth(h.profile(), access, false, false))
 		return
 	}
 	if h.Neo4j == nil {
@@ -151,30 +171,17 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		return
 	}
 
-	scanLimit := ecosystemDependencyGraphMaxRepositories
-	if len(params.matchPatterns) > 0 {
-		scanLimit = ecosystemDependencyGraphMaxScanRepositories
-	}
-	repos, err := h.fetchEcosystemRepositories(r.Context(), params.scope, access, scanLimit+1)
+	// Select the page first, then read edges: the scope statement picks the
+	// repository set (the connected scope's own EXISTS signals already
+	// include both endpoints of every direct and SATISFIED_BY edge, so an
+	// endpoint outside this page belongs to its own later page instead of
+	// being merged here), and only then do the edge reads run, anchored on
+	// exactly the page's repository ids. A narrow match therefore never
+	// races the global edge cap.
+	repos, totalCount, hasMore, nextCursor, scanTruncated, scanLimit, err := h.selectEcosystemRepositoryPage(r.Context(), params, access)
 	if err != nil {
 		writeReadFailure(w, r, err, "platform_impact.context_overview", ecosystemDependencyGraphReadFailedMessage)
 		return
-	}
-	truncated := len(repos) > scanLimit
-	if truncated {
-		repos = repos[:scanLimit]
-	}
-
-	// Select first, then read edges: the scope statement picks the
-	// repository set (the connected scope's own EXISTS signals already
-	// include SATISFIED_BY endpoints), match narrows it, and only then do
-	// the edge reads run, anchored on exactly the selected repository ids.
-	// A narrow match therefore never races the global edge cap.
-	repos = filterEcosystemRepositoriesByMatch(repos, params.matchPatterns)
-	sortEcosystemRepositories(repos)
-	if len(repos) > ecosystemDependencyGraphMaxRepositories {
-		truncated = true
-		repos = repos[:ecosystemDependencyGraphMaxRepositories]
 	}
 
 	edges, edgeTruncated, err := h.fetchAllEcosystemEdges(r.Context(), access, ecosystemRepositoryIDs(repos))
@@ -182,20 +189,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		writeReadFailure(w, r, err, "platform_impact.context_overview", ecosystemDependencyGraphReadFailedMessage)
 		return
 	}
-	truncated = truncated || edgeTruncated
-
-	if params.scope == ecosystemScopeConnected {
-		// Admit edge endpoints the scan bound may have cut, then re-apply
-		// match, ordering, and the repository cap so the merged set keeps
-		// the same contract as the selected set.
-		repos = mergeEcosystemEdgeEndpoints(repos, edges)
-		repos = filterEcosystemRepositoriesByMatch(repos, params.matchPatterns)
-		sortEcosystemRepositories(repos)
-		if len(repos) > ecosystemDependencyGraphMaxRepositories {
-			truncated = true
-			repos = repos[:ecosystemDependencyGraphMaxRepositories]
-		}
-	}
+	truncated := hasMore || edgeTruncated || scanTruncated
 
 	summaries, err := h.loadEcosystemSummaries(r.Context(), repos, access, params.includeSummaries)
 	if err != nil {
@@ -204,18 +198,70 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 	}
 
 	response := assembleEcosystemDependencyGraph(
-		repos, edges, summaries, params.includeSummaries, params.scope, truncated, time.Now().UTC(),
+		repos, edges, summaries, params.includeSummaries, params.includeEdges, params.scope, truncated, time.Now().UTC(),
 	)
-	if response.Truncated {
+	response.TotalCount = totalCount
+	response.HasMore = hasMore
+	response.NextCursor = nextCursor
+	response.EdgesTruncated = edgeTruncated
+	if edgeTruncated || scanTruncated {
 		h.ecosystemLogger().WarnContext(r.Context(), "ecosystem dependency graph truncated",
 			slog.String("scope", params.scope),
 			slog.Int("returned_repositories", response.TotalRepos),
-			slog.Int("repository_cap", ecosystemDependencyGraphMaxRepositories),
+			slog.Int("repository_cap", scanLimit),
 			slog.Int("edge_cap", ecosystemDependencyGraphMaxEdges),
 		)
 	}
 	outcome = telemetry.EcosystemDependencyGraphOutcomeOK
-	WriteSuccess(w, r, http.StatusOK, response, ecosystemDependencyGraphTruth(h.profile(), access, response.Truncated))
+	WriteSuccess(w, r, http.StatusOK, response,
+		ecosystemDependencyGraphTruth(h.profile(), access, response.Truncated, edgeTruncated || scanTruncated))
+}
+
+// selectEcosystemRepositoryPage returns one keyset page plus the total
+// count of the whole scope, grant, and match set. Without match patterns
+// the graph applies the cursor predicate and a matching grant-bound
+// count(r) read covers all pages, so a cursor can advance past any single
+// LIMIT. With match patterns the bounded scan is filtered in Go first, so
+// total_count, cursor, and limit all apply after match filtering; a scan
+// that hits its cap reports scanTruncated because its count is then a
+// lower bound.
+func (h *InfraHandler) selectEcosystemRepositoryPage(
+	ctx context.Context, params ecosystemDependencyGraphParams, access querycontract.RepositoryAccessFilter,
+) ([]ecosystemRepoRow, int, bool, string, bool, int, error) {
+	if len(params.matchPatterns) == 0 {
+		fetched, err := h.fetchEcosystemRepositories(ctx, params.scope, access, params.limit+1, params.cursor, params.hasCursor)
+		if err != nil {
+			return nil, 0, false, "", false, params.limit, err
+		}
+		totalCount, err := h.fetchEcosystemRepositoryCount(ctx, params.scope, access)
+		if err != nil {
+			return nil, 0, false, "", false, params.limit, err
+		}
+		// Keep Cypher's ORDER BY name, id order: a Go re-sort could move a
+		// non-ASCII name across the page boundary, and then next_cursor
+		// would no longer name the exact maximum row Cypher returned.
+		page, hasMore, nextCursor := pageEcosystemRepositories(fetched, params.limit)
+		return page, totalCount, hasMore, nextCursor, false, params.limit, nil
+	}
+	scanLimit := ecosystemDependencyGraphMaxScanRepositories
+	fetched, err := h.fetchEcosystemRepositories(
+		ctx, params.scope, access, scanLimit+1, ecosystemDependencyGraphCursor{}, false,
+	)
+	if err != nil {
+		return nil, 0, false, "", false, scanLimit, err
+	}
+	scanTruncated := len(fetched) > scanLimit
+	if scanTruncated {
+		fetched = fetched[:scanLimit]
+	}
+	filtered := filterEcosystemRepositoriesByMatch(fetched, params.matchPatterns)
+	sortEcosystemRepositories(filtered)
+	totalCount := len(filtered)
+	if params.hasCursor {
+		filtered = filterEcosystemRepositoriesAfterCursor(filtered, params.cursor)
+	}
+	page, hasMore, nextCursor := pageEcosystemRepositories(filtered, params.limit)
+	return page, totalCount, hasMore, nextCursor, scanTruncated, scanLimit, nil
 }
 
 // ecosystemDependencyGraphTruth builds the truth envelope for
@@ -223,17 +269,22 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 // bounded cross-repository dependency edges plus the batch content
 // summaries, so the reason names that resolution instead of the overview's
 // per-label counters. A scoped caller downgrades to derived (the result is
-// grant-bound), and a truncated result downgrades to partial with an
-// explicit truncation note so a cut graph never reads as complete.
+// grant-bound), and a truncated result downgrades to partial. The reason
+// separates the two truncated cases: boundTruncated (a scan or edge bound
+// cut the graph) carries the bound-truncation note, while an ordinary
+// has_more page carries a paging note naming next_cursor.
 func ecosystemDependencyGraphTruth(
-	profile QueryProfile, access querycontract.RepositoryAccessFilter, truncated bool,
+	profile QueryProfile, access querycontract.RepositoryAccessFilter, truncated, boundTruncated bool,
 ) *TruthEnvelope {
 	reason := "resolved from bounded cross-repository dependency edges and batch repository content summaries"
 	if access.Scoped() {
 		reason += " restricted to the caller's granted repositories"
 	}
-	if truncated {
+	switch {
+	case boundTruncated:
 		reason += "; result truncated at the dependency-graph repository or edge bound"
+	case truncated:
+		reason += "; page of a larger result set, follow next_cursor for the remaining repositories"
 	}
 	truth := BuildTruthEnvelope(profile, "platform_impact.context_overview", TruthBasisHybrid, reason)
 	if access.Scoped() {
@@ -252,12 +303,15 @@ func (h *InfraHandler) ecosystemLogger() *slog.Logger {
 	return slog.Default()
 }
 
-// parseEcosystemDependencyGraphParams validates scope, match, and
-// include_summaries fail-closed: any value outside the documented set is a
-// 400 before any backend read.
+// parseEcosystemDependencyGraphParams validates scope, match,
+// include_summaries, include_edges, limit, and cursor fail-closed: any
+// value outside the documented set is a 400 before any backend read.
 func parseEcosystemDependencyGraphParams(r *http.Request) (ecosystemDependencyGraphParams, error) {
 	query := r.URL.Query()
-	params := ecosystemDependencyGraphParams{scope: ecosystemScopeConnected, includeSummaries: true}
+	params := ecosystemDependencyGraphParams{
+		scope: ecosystemScopeConnected, includeSummaries: true, includeEdges: true,
+		limit: ecosystemDependencyGraphDefaultLimit,
+	}
 	if raw := strings.TrimSpace(query.Get("scope")); raw != "" {
 		params.scope = raw
 	}
@@ -275,6 +329,32 @@ func parseEcosystemDependencyGraphParams(r *http.Request) (ecosystemDependencyGr
 		default:
 			return ecosystemDependencyGraphParams{}, fmt.Errorf("include_summaries must be true or false")
 		}
+	}
+	if raw := query.Get("include_edges"); raw != "" {
+		switch raw {
+		case "true":
+			params.includeEdges = true
+		case "false":
+			params.includeEdges = false
+		default:
+			return ecosystemDependencyGraphParams{}, fmt.Errorf("include_edges must be true or false")
+		}
+	}
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit <= 0 || limit > ecosystemDependencyGraphMaxLimit {
+			return ecosystemDependencyGraphParams{}, fmt.Errorf(
+				"limit must be a positive integer at most %d", ecosystemDependencyGraphMaxLimit)
+		}
+		params.limit = limit
+	}
+	if raw := query.Get("cursor"); raw != "" {
+		cursor, err := decodeEcosystemDependencyGraphCursor(raw)
+		if err != nil {
+			return ecosystemDependencyGraphParams{}, err
+		}
+		params.cursor = cursor
+		params.hasCursor = true
 	}
 	if raw := query.Get("match"); raw != "" {
 		parts := strings.Split(raw, ",")
@@ -362,31 +442,6 @@ func (h *InfraHandler) loadEcosystemSummaries(
 	return summaries, nil
 }
 
-// mergeEcosystemEdgeEndpoints admits edge endpoints the scope's repository
-// statement could not return (a SATISFIED_BY-only repository under the
-// connected scope), deduplicated by repository id.
-func mergeEcosystemEdgeEndpoints(repos []ecosystemRepoRow, edges []ecosystemEdgeRow) []ecosystemRepoRow {
-	seen := make(map[string]struct{}, len(repos))
-	for _, repo := range repos {
-		seen[repo.ID] = struct{}{}
-	}
-	add := func(id, name, slug string) {
-		if id == "" {
-			return
-		}
-		if _, dup := seen[id]; dup {
-			return
-		}
-		seen[id] = struct{}{}
-		repos = append(repos, ecosystemRepoRow{ID: id, Name: name, RepoSlug: slug})
-	}
-	for _, edge := range edges {
-		add(edge.SourceID, edge.SourceName, edge.SourceSlug)
-		add(edge.TargetID, edge.TargetName, edge.TargetSlug)
-	}
-	return repos
-}
-
 // filterEcosystemRepositoriesByMatch keeps repositories whose name or slug
 // matches at least one glob, and deduplicates by id.
 func filterEcosystemRepositoriesByMatch(repos []ecosystemRepoRow, patterns []string) []ecosystemRepoRow {
@@ -434,6 +489,8 @@ func emptyEcosystemDependencyGraph(scope string, now time.Time) ecosystemDepende
 		GeneratedAt:  now.Format(time.RFC3339),
 		Scope:        scope,
 		TotalRepos:   0,
+		TotalCount:   0,
+		HasMore:      false,
 		Truncated:    false,
 		Repositories: []ecosystemDependencyGraphRepository{},
 	}
