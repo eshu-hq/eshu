@@ -215,8 +215,12 @@ export async function loadEcosystemDependencyGraph(
       }
       merged.push(repo);
     }
-    const next = data?.has_more === true ? (data?.next_cursor ?? "") : "";
-    hasMore = next !== "";
+    const serverHasMore = data?.has_more === true;
+    const next = serverHasMore ? (data?.next_cursor ?? "") : "";
+    // A page that claims more but names no cursor cannot be followed, yet the
+    // walk is still incomplete: keep it marked open so the merged graph stays
+    // truncated instead of being presented as complete.
+    hasMore = serverHasMore;
     if (next === "") break;
     if (seenCursors.has(next) || pages + 1 >= ECOSYSTEM_GRAPH_MAX_PAGES) break;
     seenCursors.add(next);
