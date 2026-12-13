@@ -27,6 +27,7 @@ export interface TerraformConfigStateDriftPanelProps {
   readonly client: EshuApiClient | undefined;
   /** Demo-mode scope used while the URL carries no tf_scope_id. */
   readonly defaultScopeId: string;
+  readonly onExplicitChange: () => void;
   readonly searchParams: URLSearchParams;
   readonly setSearchParams: SetURLSearchParams;
 }
@@ -34,14 +35,14 @@ export interface TerraformConfigStateDriftPanelProps {
 export default function TerraformConfigStateDriftPanel({
   client,
   defaultScopeId,
+  onExplicitChange,
   searchParams,
   setSearchParams,
 }: TerraformConfigStateDriftPanelProps): React.JSX.Element {
-  const [explicit, setExplicit] = useState(false);
   const [retry, setRetry] = useState(0);
   const applied = useMemo(
-    () => terraformFiltersFromSearch(searchParams, explicit ? "" : defaultScopeId),
-    [searchParams, explicit, defaultScopeId],
+    () => terraformFiltersFromSearch(searchParams, defaultScopeId),
+    [searchParams, defaultScopeId],
   );
   const appliedKey = terraformFiltersKey(applied);
   const [draft, setDraft] = useState<TerraformDriftFilters>(applied);
@@ -61,7 +62,7 @@ export default function TerraformConfigStateDriftPanel({
         setDraft(filters);
         setDraftKey(terraformFiltersKey(filters));
       }
-      setExplicit(true);
+      onExplicitChange();
       setRetry((current) => current + 1);
       if (next.toString() !== searchParams.toString()) setSearchParams(next);
     });

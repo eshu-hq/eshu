@@ -25,7 +25,7 @@ export function TerraformDriftResults({
   readonly applied: TerraformDriftFilters;
   readonly client: EshuApiClient | undefined;
 }): React.JSX.Element {
-  const [offset, setOffset] = useState(0);
+  const [pageReq, setPageReq] = useState({ nonce: 0, offset: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const scopeId = applied.scopeId.trim();
   const scopeValid = scopeId.startsWith("state_snapshot:");
@@ -41,14 +41,14 @@ export function TerraformDriftResults({
             address: applied.address,
             driftKinds: applied.driftKind ? [applied.driftKind] : undefined,
             limit: PAGE_LIMIT,
-            offset,
+            offset: pageReq.offset,
             outcome: applied.outcome,
             scopeId,
           },
           { signal },
         );
       }),
-    [offset],
+    [pageReq],
     { enabled, fallbackError: `${SURFACE} failed`, initialLoading: enabled },
   );
   const page = result.data;
@@ -130,9 +130,14 @@ export function TerraformDriftResults({
                 </span>
                 <button
                   className="btn-ghost"
-                  disabled={result.loading || page.offset <= 0}
+                  disabled={result.loading || (page.offset <= 0 && pageReq.offset <= 0)}
                   type="button"
-                  onClick={() => setOffset(Math.max(0, page.offset - PAGE_LIMIT))}
+                  onClick={() =>
+                    setPageReq((current) => ({
+                      nonce: current.nonce + 1,
+                      offset: Math.max(0, page.offset - PAGE_LIMIT),
+                    }))
+                  }
                 >
                   Previous
                 </button>
@@ -141,7 +146,10 @@ export function TerraformDriftResults({
                   disabled={result.loading || page.nextOffset === null}
                   type="button"
                   onClick={() => {
-                    if (page.nextOffset !== null) setOffset(page.nextOffset);
+                    if (page.nextOffset !== null) {
+                      const next = page.nextOffset;
+                      setPageReq((current) => ({ nonce: current.nonce + 1, offset: next }));
+                    }
                   }}
                 >
                   Next

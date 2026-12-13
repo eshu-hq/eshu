@@ -351,8 +351,8 @@ function unsupported(capability: string, message: string): DemoResult {
 }
 
 // invalidOr maps a shared request model's verdict onto a demo result: a
-// validation failure becomes the invalid_argument error the live route's 400
-// carries, so demo and live sessions show the same message.
+// validation failure becomes an invalid_argument envelope error carrying the
+// server-parity detail string.
 function invalidOr(
   capability: string,
   result:

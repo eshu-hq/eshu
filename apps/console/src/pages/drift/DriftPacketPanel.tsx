@@ -126,6 +126,24 @@ export default function DriftPacketPanel({
           value={draft.filters.accountId}
           onChange={(event) => set("accountId", event.target.value)}
         />
+        {draft.filters.provider === "gcp" || draft.filters.projectId !== "" ? (
+          <input
+            aria-label="Packet project ID"
+            className="popover-input mono"
+            placeholder="project_id"
+            value={draft.filters.projectId}
+            onChange={(event) => set("projectId", event.target.value)}
+          />
+        ) : null}
+        {draft.filters.provider === "azure" || draft.filters.subscriptionId !== "" ? (
+          <input
+            aria-label="Packet subscription ID"
+            className="popover-input mono"
+            placeholder="subscription_id"
+            value={draft.filters.subscriptionId}
+            onChange={(event) => set("subscriptionId", event.target.value)}
+          />
+        ) : null}
         <input
           aria-label="Packet scope ID"
           className="popover-input mono"

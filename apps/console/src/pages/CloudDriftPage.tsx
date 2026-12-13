@@ -39,6 +39,7 @@ export function CloudDriftPage({
   // Demo defaults seed only the first view: once the user submits or resets,
   // the URL alone decides, so Reset stays empty even in demo mode.
   const [explicit, setExplicit] = useState(false);
+  const [terraformExplicit, setTerraformExplicit] = useState(false);
   const [retry, setRetry] = useState(0);
   const tab = driftTabFromSearch(searchParams);
   const applied = useMemo(
@@ -89,7 +90,8 @@ export function CloudDriftPage({
         tab={tab}
         terraform={{
           client,
-          defaultScopeId: demoDefaults?.terraformScopeId ?? "",
+          defaultScopeId: terraformExplicit ? "" : (demoDefaults?.terraformScopeId ?? ""),
+          onExplicitChange: () => setTerraformExplicit(true),
           searchParams,
           setSearchParams,
         }}
