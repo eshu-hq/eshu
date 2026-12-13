@@ -303,3 +303,27 @@ func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
 
 	requireNoBogusShortRepoEvidence(t, evidence)
 }
+
+// TestChartYAMLStructuredLegOnlyPreservesTruePositives isolates the
+// parsed_file_data-only structured leg (no raw content fallback) so a recall
+// regression in discoverStructuredHelmEvidence cannot be masked by the raw
+// leg, while still proving free-text fields emit zero bogus short-repo edges.
+func TestChartYAMLStructuredLegOnlyPreservesTruePositives(t *testing.T) {
+	t.Parallel()
+
+	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+	evidence := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "repo-deploy",
+		Payload: map[string]any{
+			"artifact_type":    "helm",
+			"relative_path":    "charts/app/Chart.yaml",
+			"parsed_file_data": parsed,
+		},
+	}}, shortNamedCatalog())
+
+	requireNoBogusShortRepoEvidence(t, evidence)
+	requirePairs(t, evidence,
+		"HELM_CHART_REFERENCE->repo-inventory",
+		"HELM_CHART_REFERENCE->repo-shipping",
+	)
+}
