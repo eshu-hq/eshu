@@ -795,7 +795,7 @@ entries:
     source:
       file: go/internal/query/infra.go
       symbol: (*InfraHandler).searchResources
-      source_sha256: f7073f4a55262d8f4795c03731042abc7647896ae078d0dba1642ebdcf8006cb
+      source_sha256: 4b3045338b9e2d1f7eab51c304a77dd92894ccef614baac2dc8e9517667663ac
       line_hint: 203
     required_limits:
       - $limit
