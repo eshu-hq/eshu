@@ -198,4 +198,57 @@ describe("ImagesPage workbench flows", () => {
       expect(screen.getByText("ghcr.io/sample/checkout-service:1.4.2")).toBeInTheDocument(),
     );
   });
+
+  it("renders grant-filtered and continuation-cursor-unavailable notice when Tag History is truncated without next_cursor", async () => {
+    const client = new EshuApiClient({
+      baseUrl: "http://mock.test",
+      fetcher: async (): Promise<Response> =>
+        Response.json({
+          data: {
+            tag_history: [
+              {
+                tag: "1.4.2",
+                resolved_digest: "sha256:0000aaaa1111bbbb2222cccc3333dddd",
+                mutated: false,
+                first_observed_at: "2026-01-10T09:00:00Z",
+                repository_id: "oci-registry://ghcr.io/sample/checkout-service",
+                identity_strength: "digest_pinned",
+              },
+            ],
+            count: 1,
+            limit: 1,
+            truncated: true,
+            grant_filtered: true,
+            image_ref: "ghcr.io/sample/checkout-service:1.4.2",
+            repository_id: "oci-registry://ghcr.io/sample/checkout-service",
+            tag: "1.4.2",
+          },
+          error: null,
+          truth: {
+            basis: "authoritative_graph",
+            capability: "platform_impact.container_image_tag_history",
+            freshness: { state: "fresh" },
+            level: "exact",
+            profile: "production",
+            reason: "cursor sealing key is not configured on this deployment",
+          },
+        }),
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/images?tab=tag-history&repository_id=oci-registry%3A%2F%2Fghcr.io%2Fsample%2Fcheckout-service&tag=1.4.2&limit=1",
+        ]}
+      >
+        <ImagesPage client={client} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Continuation cursor unavailable")).toBeInTheDocument();
+    expect(screen.getByText("grant filtered")).toBeInTheDocument();
+    expect(screen.getByText(/cannot issue a sealed continuation cursor/i)).toBeInTheDocument();
+    expect(screen.getByText(/cursor sealing key is not configured/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
 });

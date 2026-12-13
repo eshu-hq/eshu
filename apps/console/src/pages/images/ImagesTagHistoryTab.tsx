@@ -253,9 +253,15 @@ export default function ImagesTagHistoryTab({
               <div className="images-boundary" role="status">
                 <strong>Continuation cursor unavailable</strong>
                 <span>
-                  {page.truth?.reason ||
-                    "Additional tag observations exist beyond this page, but this deployment cannot issue a sealed continuation cursor."}
+                  Additional tag observations exist beyond this page, but this deployment cannot
+                  issue a sealed continuation cursor.
                 </span>
+                {page.truth?.reason ? (
+                  <details className="images-reason-details">
+                    <summary>Backend truth details</summary>
+                    <p>{page.truth.reason}</p>
+                  </details>
+                ) : null}
               </div>
             ) : null}
 

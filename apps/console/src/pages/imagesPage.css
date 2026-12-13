@@ -62,6 +62,21 @@
   min-width: 0;
 }
 
+.images-reason-details {
+  color: var(--muted);
+  flex-basis: 100%;
+  font-size: 0.78rem;
+}
+
+.images-reason-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.images-reason-details p {
+  margin: 6px 0 0;
+}
+
 .images-subfilters {
   align-items: end;
   display: grid;
