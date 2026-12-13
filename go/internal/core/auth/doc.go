@@ -17,7 +17,8 @@
 // The exported surface is deliberately small: BuildWiring and Deps,
 // BuildScopedTokenChain with ScopedTokenDeps and ScopedTokenChain,
 // NewBrowserSessionResolver, NewOIDCRateLimiter, LoadBootstrapMode with the
-// BootstrapMode constants, EnvOrEmpty, InstrumentedDB, and
+// BootstrapMode constants, LoadSetupTokenVerifier with SetupTokenEnv /
+// SetupTokenFileEnv, EnvOrEmpty, InstrumentedDB, and
 // NewOIDCSessionRefreshWorker. No secretcrypto type appears in any
 // signature: BuildWiring resolves the provider-config keyring from
 // Deps.Getenv itself, building a nil keyring when the DEK is unset (every

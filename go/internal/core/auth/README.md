@@ -42,6 +42,10 @@ It lives outside `internal/query` because
   limiter, nil when OIDC is off.
 - `LoadBootstrapMode(getenv)` and `BootstrapModeGenerated`,
   `BootstrapModeSSOOnly`, `BootstrapModeDisabled`, `BootstrapModeEnv`.
+- `LoadSetupTokenVerifier(getenv)` and `SetupTokenEnv`, `SetupTokenFileEnv` —
+  resolves `ESHU_SETUP_TOKEN_FILE` (taking precedence) or `ESHU_SETUP_TOKEN`
+  into a constant-time verifier for `SetupHandler.SetupTokenVerifier`, failing
+  closed on unreadable or empty inputs.
 - `EnvOrEmpty(getenv, key)` and `InstrumentedDB(db, instruments, store)`.
 - `NewOIDCSessionRefreshWorker(...)` and `OIDCSessionRefreshWorker` — for
   `cmd/core-api` only; never re-exported by `go/coreserve`.

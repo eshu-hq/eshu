@@ -107,8 +107,38 @@ func TestSetupStepFailuresAnswerFixedText(t *testing.T) {
 			Message: "failed to complete setup",
 			Handler: storeFails(func(s *fakeSetupStore, err error) { s.completeMFAErr = err }),
 		},
+		{
+			Name: "complete setup-open check", Method: http.MethodPost, Path: "/api/v0/auth/setup/complete", Body: `{}`,
+			Message: "failed to determine setup state",
+			Handler: func(err error) failure.Mounter {
+				return withOwnerAuthMounter{inner: setupNeededFails(err)}
+			},
+		},
+		{
+			Name: "complete seal", Method: http.MethodPost, Path: "/api/v0/auth/setup/complete", Body: `{}`,
+			Message: "failed to complete setup",
+			Handler: func(err error) failure.Mounter {
+				return withOwnerAuthMounter{inner: storeFails(func(s *fakeSetupStore, e error) { s.completeSetupErr = e })(err)}
+			},
+		},
 	}
 	runAuthFailureSteps(t, failure.Suite{Routes: routes}, errorFlowKinds)
+}
+
+type withOwnerAuthMounter struct {
+	inner failure.Mounter
+}
+
+func (m withOwnerAuthMounter) Mount(mux *http.ServeMux) {
+	innerMux := http.NewServeMux()
+	m.inner.Mount(innerMux)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(ContextWithAuthContext(r.Context(), AuthContext{
+			Mode: AuthModeBrowserSession, TenantID: "default", WorkspaceID: "default",
+			SubjectIDHash: "sha256:owner", AllScopes: true,
+		}))
+		innerMux.ServeHTTP(w, r)
+	})
 }
 
 // TestSetupRecoveryCodeFailureAnswersFixedText drives the recovery-code

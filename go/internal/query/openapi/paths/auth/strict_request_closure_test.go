@@ -102,6 +102,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		{"post", "/api/v0/auth/local/users/{user_id}/password"},
 		{"post", "/api/v0/auth/setup/admin"},
 		{"post", "/api/v0/auth/setup/claim"},
+		{"post", "/api/v0/auth/setup/complete"},
 		{"post", "/api/v0/auth/setup/mfa"},
 	}
 	for _, route := range routes {

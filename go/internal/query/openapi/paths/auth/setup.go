@@ -12,7 +12,7 @@ const Setup = `
       "get": {
         "tags": ["auth"],
         "summary": "Report whether the first-run setup wizard is still reachable",
-        "description": "Public pre-auth endpoint. needs_setup is true while a generated bootstrap admin credential (ESHU_AUTH_BOOTSTRAP_MODE=generated) remains unconsumed for this deployment; the console routes to the setup wizard instead of the login page when true. bootstrap_mode echoes ESHU_AUTH_BOOTSTRAP_MODE (generated, sso-only, disabled) for console messaging only — it does not itself gate the wizard.",
+        "description": "Public pre-auth endpoint. needs_setup is true while the fixed bootstrap slot exists and setup_completed_at IS NULL; once setup completes, setup_completed_at seals the wizard permanently (even across password resets or ESHU_SETUP_TOKEN). bootstrap_mode echoes ESHU_AUTH_BOOTSTRAP_MODE for console messaging, and claim_mode indicates whether an open wizard expects a setup_token or generated_credential (or sealed when closed).",
         "operationId": "getAuthSetupState",
         "security": [],
         "responses": {
@@ -22,11 +22,12 @@ const Setup = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["needs_setup", "bootstrap_mode"],
+                  "required": ["needs_setup", "bootstrap_mode", "claim_mode"],
                   "description": "Setup reachability state (SetupHandler.SetupStateResponse).",
                   "properties": {
-                    "needs_setup": {"type": "boolean", "description": "True while a generated bootstrap admin credential remains unconsumed, per the setup handler."},
-                    "bootstrap_mode": {"type": "string", "enum": ["generated", "sso-only", "disabled"], "description": "ESHU_AUTH_BOOTSTRAP_MODE echo for console messaging, per the setup handler."}
+                    "needs_setup": {"type": "boolean", "description": "True while the bootstrap slot exists and setup_completed_at is null, per the setup handler."},
+                    "bootstrap_mode": {"type": "string", "enum": ["generated", "sso-only", "disabled"], "description": "ESHU_AUTH_BOOTSTRAP_MODE echo for console messaging, per the setup handler."},
+                    "claim_mode": {"type": "string", "enum": ["generated_credential", "setup_token", "sealed"], "description": "Non-secret claim mode indicator for the setup wizard (generated_credential, setup_token, or sealed once setup completes), per the setup handler."}
                   }
                 }
               }
@@ -40,8 +41,8 @@ const Setup = `
     "/api/v0/auth/setup/claim": {
       "post": {
         "tags": ["auth"],
-        "summary": "Claim the instance with the generated one-time bootstrap credential (wizard step 1)",
-        "description": "Public pre-auth endpoint scoped by possession of the generated one-time admin credential (same trust model as Jenkins initialAdminPassword — an exposed port cannot be seized by a drive-by visitor). Verifies username/password against the sealed bootstrap credential envelope without mutating any state. Returns 401 for a wrong or expired credential, pointing at the CLI recovery commands. Returns 410 once any identity exists — the wizard cannot be re-entered.",
+        "summary": "Claim the instance with the generated one-time bootstrap credential or ESHU_SETUP_TOKEN (wizard step 1)",
+        "description": "Public pre-auth endpoint scoped by possession of either the generated one-time admin credential (username/password) or the configured ESHU_SETUP_TOKEN[_FILE] (setup_token, verified in constant time). Verifies proof without mutating state. Returns 401 for a wrong or expired credential/token. Returns 410 once setup_completed_at is sealed — ESHU_SETUP_TOKEN has zero effect after sealing.",
         "operationId": "claimSetup",
         "security": [],
         "requestBody": {
@@ -51,10 +52,10 @@ const Setup = `
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["username", "password"],
                 "properties": {
-                  "username": {"type": "string"},
-                  "password": {"type": "string"}
+                  "username": {"type": "string", "description": "Generated bootstrap admin username."},
+                  "password": {"type": "string", "description": "Generated bootstrap admin password."},
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."}
                 }
               }
             }
@@ -67,7 +68,7 @@ const Setup = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
-          "410": {"description": "Setup is no longer available; an identity already exists."},
+          "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
           "500": {"description": "Checking the bootstrap credential or resolving the setup owner failed, per the setup claim handler."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
@@ -76,8 +77,8 @@ const Setup = `
     "/api/v0/auth/setup/admin": {
       "post": {
         "tags": ["auth"],
-        "summary": "Create the first administrator by replacing the bootstrap password (wizard step 2)",
-        "description": "Public pre-auth endpoint. Reproves the bootstrap credential (username/password) and rotates the bootstrap admin's password to new_password. The tenant and workspace are the fixed system-assigned bootstrap slot — no operator-invented IDs. The login username is not renameable through the wizard. Returns 410 once any identity exists.",
+        "summary": "Configure the first administrator password and optional super-user username (wizard step 2)",
+        "description": "Public pre-auth endpoint. Reproves the bootstrap credential or setup_token, rotates the bootstrap admin password to new_password, and optionally renames the super-user login username via new_username (atomically updating subject_id_hash and profile_handle_hash while preserving the owner role). Returns 409 if new_username collides with another user, and 410 once setup_completed_at is sealed.",
         "operationId": "createSetupAdmin",
         "security": [],
         "requestBody": {
@@ -87,11 +88,13 @@ const Setup = `
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["username", "password", "new_password"],
+                "required": ["new_password"],
                 "properties": {
-                  "username": {"type": "string"},
-                  "password": {"type": "string"},
-                  "new_password": {"type": "string"}
+                  "username": {"type": "string", "description": "Generated bootstrap admin username."},
+                  "password": {"type": "string", "description": "Generated bootstrap admin password."},
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."},
+                  "new_username": {"type": "string", "description": "Optional replacement login username for the bootstrap super-user (2-128 chars, starts with ASCII alphanumeric). Defaults to keeping the existing username when omitted."},
+                  "new_password": {"type": "string", "description": "Replacement administrator password (minimum 12 characters)."}
                 }
               }
             }
@@ -99,7 +102,7 @@ const Setup = `
         },
         "responses": {
           "200": {
-            "description": "Administrator password set.",
+            "description": "Administrator credentials configured.",
             "content": {
               "application/json": {
                 "schema": {
@@ -108,7 +111,8 @@ const Setup = `
                   "properties": {
                     "status": {"type": "string", "enum": ["admin_created"], "description": "Fixed admin-created verdict, per the setup admin handler."},
                     "tenant_id": {"type": "string", "description": "System-assigned bootstrap tenant id resolved by the setup admin handler."},
-                    "workspace_id": {"type": "string", "description": "System-assigned bootstrap workspace id resolved by the setup admin handler."}
+                    "workspace_id": {"type": "string", "description": "System-assigned bootstrap workspace id resolved by the setup admin handler."},
+                    "username": {"type": "string", "description": "Renamed super-user username echoed when new_username was supplied, per the setup admin handler."}
                   },
                   "required": ["status", "tenant_id", "workspace_id"]
                 }
@@ -117,8 +121,9 @@ const Setup = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
-          "410": {"description": "Setup is no longer available; an identity already exists."},
-          "500": {"description": "Rotating the bootstrap password or resolving the setup owner failed, per the setup admin handler."},
+          "409": {"description": "Requested new_username is already held by another identity user."},
+          "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
+          "500": {"description": "Updating the bootstrap administrator or resolving the setup owner failed, per the setup admin handler."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
@@ -126,8 +131,8 @@ const Setup = `
     "/api/v0/auth/setup/mfa": {
       "post": {
         "tags": ["auth"],
-        "summary": "Enroll MFA recovery codes and complete first-run setup (wizard step 3)",
-        "description": "Public pre-auth endpoint. Reproves the bootstrap credential, generates and persists a fresh set of MFA recovery codes, permanently consumes the bootstrap credential (sealing every setup route with 410 forever after), and issues a browser session so the operator lands logged in. The recovery codes are returned exactly once in this response and are never logged or persisted in clear text; only their hashes reach storage. The console must not navigate away from this step until the operator confirms the codes were saved.",
+        "summary": "Enroll MFA recovery codes, issue owner session, and optionally seal setup (wizard step 3)",
+        "description": "Public pre-auth endpoint. Reproves the bootstrap credential or setup_token, generates and persists a fresh set of MFA recovery codes, issues an authenticated owner browser session, and consumes the bootstrap credential. When defer_seal is false (default), permanently records setup_completed_at (sealing every setup route with 410 forever after). When defer_seal is true, returns status mfa_enrolled and leaves setup_completed_at unset so step 4 can configure identity providers before sealing via POST /api/v0/auth/setup/complete.",
         "operationId": "completeSetupMFA",
         "security": [],
         "requestBody": {
@@ -137,10 +142,11 @@ const Setup = `
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["username", "password"],
                 "properties": {
-                  "username": {"type": "string"},
-                  "password": {"type": "string"}
+                  "username": {"type": "string", "description": "Generated bootstrap admin username."},
+                  "password": {"type": "string", "description": "Generated bootstrap admin password."},
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."},
+                  "defer_seal": {"type": "boolean", "description": "When true, issues recovery codes and the authenticated owner session without setting setup_completed_at yet, deferring permanent seal to POST /api/v0/auth/setup/complete."}
                 }
               }
             }
@@ -148,7 +154,7 @@ const Setup = `
         },
         "responses": {
           "200": {
-            "description": "Setup completed; browser session cookies set.",
+            "description": "MFA enrolled and browser session cookies set (setup sealed unless defer_seal was true).",
             "headers": {
               "Set-Cookie": {
                 "description": "Sets __Host-eshu_session and __Host-eshu_csrf with the same browser-session security attributes as local login.",
@@ -159,9 +165,9 @@ const Setup = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "description": "Setup completion outcome (SetupHandler.SetupCompleteResponse) with the operator's browser session.",
+                  "description": "Setup MFA outcome (SetupHandler.SetupCompleteResponse) with the operator's browser session.",
                   "properties": {
-                    "status": {"type": "string", "enum": ["completed"], "description": "Fixed setup-completed verdict, per the setup MFA handler."},
+                    "status": {"type": "string", "enum": ["completed", "mfa_enrolled"], "description": "Setup MFA verdict (completed when sealed immediately, mfa_enrolled when defer_seal is true), per the setup MFA handler."},
                     "recovery_codes": {"type": "array", "items": {"type": "string"}, "description": "One-time plaintext recovery codes, returned exactly once."},
                     "auth": {"$ref": "#/components/schemas/BrowserSessionAuth", "description": "Issued browser-session auth, per the setup MFA handler."},
                     "csrf_token": {"type": "string", "description": "CSRF secret for the issued session, per the setup MFA handler."},
@@ -176,8 +182,54 @@ const Setup = `
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "409": {"description": "Setup was already completed by a concurrent request; only the winner's recovery codes are valid."},
-          "410": {"description": "Setup is no longer available; an identity already exists."},
+          "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
           "500": {"description": "Generating recovery codes, issuing the browser session, or committing setup completion failed, per the setup MFA handler."},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/v0/auth/setup/complete": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Permanently seal first-run setup after optional provider configuration (wizard step 4)",
+        "description": "Authenticated owner/admin endpoint. Atomically records setup_completed_at and destroys any remaining bootstrap credential ciphertext under pg_advisory_xact_lock(3456). Once sealed, GET /api/v0/auth/setup-state returns needs_setup=false and every mutating /api/v0/auth/setup/* route returns 410 Gone permanently (including when ESHU_SETUP_TOKEN is configured or after eshu admin reset-initial-credential).",
+        "operationId": "completeSetup",
+        "x-scoped-token-support": true,
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setup permanently sealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Setup completion seal outcome (SetupHandler.SetupSealResponse).",
+                  "properties": {
+                    "status": {"type": "string", "enum": ["completed"], "description": "Fixed setup-completed verdict, per the setup complete handler."},
+                    "setup_completed_at": {"type": "string", "format": "date-time", "description": "UTC timestamp recorded as the permanent setup_completed_at seal, per the setup complete handler."}
+                  },
+                  "required": ["status", "setup_completed_at"]
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"description": "Setup was already completed by a concurrent request."},
+          "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
+          "500": {"description": "Committing the permanent setup seal failed, per the setup complete handler."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }

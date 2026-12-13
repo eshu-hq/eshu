@@ -9,9 +9,11 @@
 // ListWorkItems, ListDecisions, Replay, DeadLetter, Skip, Backfill,
 // ListReplayEvents, Retire, ListCollectorFailures, AcknowledgeCollectorFailure) decides which admin endpoint to call and what request
 // body to send, then returns the decoded response for the caller to render.
-// The credential side (RetrieveInitialCredential, ResetInitialCredential)
-// opens or regenerates the sealed bootstrap credential envelope and appends
-// a durable governance-audit event for the attempt, success or failure.
+// The credential side (RetrieveInitialCredential, ResetInitialCredential,
+// ReopenSetup) opens or regenerates the sealed bootstrap credential envelope,
+// or explicitly reopens first-run setup when both ESHU_AUTH_SETUP_REOPEN=true
+// and --confirm are supplied, and appends a durable governance-audit event for
+// the attempt, success or failure.
 //
 // The package touches no process state. Its non-test source imports neither
 // "os" nor "os/exec": it reads no environment variable, executes no binary,

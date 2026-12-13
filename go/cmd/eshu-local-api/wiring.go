@@ -327,11 +327,11 @@ func wireAPI(
 	// ESHU_AUTH_SECRET_ENC_KEY(_FILE) material seed_initial_admin.go sealed
 	// the bootstrap credential envelope with — so a nil keyring here (DEK
 	// unconfigured) is not fatal; VerifyBootstrapCredential fails closed.
-	bootstrapMode, err := loadAuthBootstrapMode(getenv)
+	setupHandler, err := wireLocalSetupHandler(getenv, rawDB, providerSecretKeyring, instruments, governanceAudit, cookieSecureMode)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("configure setup wizard: %w", err)
 	}
-	router.Setup = newSetupHandler(newPostgresSetupAdapter(rawDB, providerSecretKeyring, instruments), rawDB, instruments, governanceAudit, cookieSecureMode, bootstrapMode)
+	router.Setup = setupHandler
 
 	oidcLoginHandler, err := newOIDCLoginHandler(getenv, rawDB, instruments, providerSecretKeyring, logger)
 	if err != nil {

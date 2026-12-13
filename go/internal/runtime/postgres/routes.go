@@ -96,6 +96,7 @@ func authoritativeControlRoute(pattern string) bool {
 		"POST /api/v0/auth/saml/providers/{provider_id}/acs",
 		"POST /api/v0/auth/setup/admin",
 		"POST /api/v0/auth/setup/claim",
+		"POST /api/v0/auth/setup/complete",
 		"POST /api/v0/auth/setup/mfa":
 		return true
 	default:

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
@@ -17,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/core/auth"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -81,6 +83,30 @@ func newSetupHandler(
 	}
 }
 
+func wireLocalSetupHandler(
+	getenv func(string) string,
+	rawDB *sql.DB,
+	keyring *secretcrypto.Keyring,
+	instruments *telemetry.Instruments,
+	governanceAudit query.GovernanceAuditSummaryReader,
+	cookieSecureMode query.CookieSecureMode,
+) (*query.SetupHandler, error) {
+	bootstrapMode, err := loadAuthBootstrapMode(getenv)
+	if err != nil {
+		return nil, err
+	}
+	setupTokenVerifier, err := auth.LoadSetupTokenVerifier(getenv)
+	if err != nil {
+		return nil, err
+	}
+	handler := newSetupHandler(
+		newPostgresSetupAdapter(rawDB, keyring, instruments),
+		rawDB, instruments, governanceAudit, cookieSecureMode, bootstrapMode,
+	)
+	handler.SetupTokenVerifier = setupTokenVerifier
+	return handler, nil
+}
+
 type postgresSetupAdapter struct {
 	store       *pgstorage.IdentitySubjectStore
 	keyring     *secretcrypto.Keyring
@@ -90,11 +116,7 @@ type postgresSetupAdapter struct {
 var _ query.SetupAdmission = (*postgresSetupAdapter)(nil)
 
 func (a *postgresSetupAdapter) SetupNeeded(ctx context.Context) (bool, error) {
-	_, found, err := a.store.SelectBootstrapCredential(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
-	if err != nil {
-		return false, err
-	}
-	return found, nil
+	return a.store.SetupNeeded(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
 }
 
 // VerifyBootstrapCredential opens the sealed bootstrap credential envelope
@@ -144,27 +166,46 @@ func (a *postgresSetupAdapter) ResolveSetupOwner(ctx context.Context) (query.Set
 	}, nil
 }
 
-func (a *postgresSetupAdapter) RotateSetupPassword(ctx context.Context, reset query.LocalIdentityPasswordReset) error {
-	return a.store.ResetLocalIdentityPassword(ctx, pgstorage.LocalIdentityPasswordReset{
-		UserID:                 reset.UserID,
-		CredentialID:           reset.CredentialID,
-		PasswordHash:           reset.PasswordHash,
-		PasswordAlgorithm:      reset.PasswordAlgorithm,
-		PasswordParametersHash: reset.PasswordParametersHash,
-		ResetAt:                reset.ResetAt,
+func (a *postgresSetupAdapter) UpdateSetupAdmin(ctx context.Context, update query.SetupAdminUpdate) error {
+	err := a.store.UpdateSetupAdmin(ctx, pgstorage.SetupAdminUpdate{
+		TenantID:             update.TenantID,
+		WorkspaceID:          update.WorkspaceID,
+		CurrentSubjectIDHash: update.CurrentSubjectIDHash,
+		NewSubjectIDHash:     update.NewSubjectIDHash,
+		NewProfileHandleHash: update.NewProfileHandleHash,
+		Password: pgstorage.LocalIdentityPasswordReset{
+			UserID:                 update.Password.UserID,
+			CredentialID:           update.Password.CredentialID,
+			PasswordHash:           update.Password.PasswordHash,
+			PasswordAlgorithm:      update.Password.PasswordAlgorithm,
+			PasswordParametersHash: update.Password.PasswordParametersHash,
+			ResetAt:                update.Password.ResetAt,
+		},
 	})
+	if err != nil {
+		switch {
+		case errors.Is(err, pgstorage.ErrLocalIdentityUsernameConflict):
+			return query.ErrSetupUsernameConflict
+		case errors.Is(err, pgstorage.ErrSetupAlreadyCompleted):
+			return query.ErrSetupAlreadyCompleted
+		default:
+			return err
+		}
+	}
+	return nil
 }
 
 // CompleteSetupMFA delegates to the postgres store's atomic MFA-rotate +
-// credential-consume critical section (identity_setup_completion.go, #4990).
-// completed is false, with no error, when a concurrent caller already
-// completed setup first — callers MUST treat that as a clean rejection, not
-// a transport error, and MUST NOT retry the mutation.
+// credential-consume/seal critical section (identity_setup_completion.go,
+// #4990, #12776). completed is false, with no error, when a concurrent caller
+// already completed setup first — callers MUST treat that as a clean
+// rejection, not a transport error, and MUST NOT retry the mutation.
 func (a *postgresSetupAdapter) CompleteSetupMFA(ctx context.Context, in query.CompleteSetupMFAInput) (bool, error) {
 	return a.store.CompleteSetupMFA(ctx, pgstorage.CompleteSetupMFAInput{
 		TenantID:      in.TenantID,
 		WorkspaceID:   in.WorkspaceID,
 		SubjectIDHash: in.SubjectIDHash,
+		DeferSeal:     in.DeferSeal,
 		MFA: pgstorage.LocalIdentityMFAReset{
 			UserID:              in.UserID,
 			MFAFactorID:         in.MFAFactorID,
@@ -174,6 +215,10 @@ func (a *postgresSetupAdapter) CompleteSetupMFA(ctx context.Context, in query.Co
 			ResetAt:             in.Now,
 		},
 	})
+}
+
+func (a *postgresSetupAdapter) CompleteSetup(ctx context.Context, completedAt time.Time) (bool, error) {
+	return a.store.CompleteSetup(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID, completedAt)
 }
 
 // recordAuthSecretOpenResult records one eshu_dp_auth_secret_open_total

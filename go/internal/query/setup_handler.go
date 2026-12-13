@@ -4,6 +4,9 @@
 package query
 
 import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,17 +31,38 @@ const (
 	setupCompleteFailedMessage        = "failed to complete setup"
 )
 
+// SetupClaimMode constants reported by GET /api/v0/auth/setup-state.
+const (
+	SetupClaimModeGeneratedCredential = "generated_credential"
+	SetupClaimModeSetupToken          = "setup_token"
+	SetupClaimModeSealed              = "sealed"
+)
+
+// NewSetupTokenVerifier returns a constant-time verifier for an operator-
+// supplied ESHU_SETUP_TOKEN[_FILE] value using SHA-256 digests and
+// crypto/subtle.ConstantTimeCompare so input length never leaks timing
+// information. A blank/whitespace-only token fails closed by returning nil.
+func NewSetupTokenVerifier(token string) func(string) bool {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return nil
+	}
+	want := sha256.Sum256([]byte(trimmed))
+	return func(candidate string) bool {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			return false
+		}
+		got := sha256.Sum256([]byte(candidate))
+		return subtle.ConstantTimeCompare(got[:], want[:]) == 1
+	}
+}
+
 // SetupHandler serves the first-run setup wizard routes (epic #4962, issue
-// #4965): the pre-auth setup-state check, the bootstrap-credential claim
-// step, and the first-administrator password step. The final MFA-enrollment
-// step (which also permanently seals the wizard) lives in
-// setup_mfa_handler.go to keep both files under the 500-line cap.
-//
-// Every mutating route re-verifies the submitted bootstrap credential
-// against the still-unconsumed sealed envelope on every call (see
-// SetupStore's doc comment) instead of minting its own session/ticket state:
-// the envelope itself is the continuity proof across the wizard's three
-// steps, so there is no additional secret to steal or replay-protect.
+// #4965, issue #12776): the pre-auth setup-state check, the bootstrap claim
+// step, the first-administrator credentials step (with optional username
+// rename), the MFA-enrollment step, and the authenticated step-4 seal endpoint
+// (POST /api/v0/auth/setup/complete in setup_mfa_handler.go).
 type SetupHandler struct {
 	Store           SetupStore
 	Sessions        BrowserSessionStore
@@ -50,28 +74,32 @@ type SetupHandler struct {
 	IdleTimeout     time.Duration
 	AbsoluteTimeout time.Duration
 	// CookieSecure selects the Secure-attribute policy for the session cookie
-	// issued on wizard completion. Empty defaults to CookieSecureAuto (#4964).
+	// issued on wizard step 3. Empty defaults to CookieSecureAuto (#4964).
 	CookieSecure CookieSecureMode
 	// BootstrapMode echoes ESHU_AUTH_BOOTSTRAP_MODE in the setup-state
 	// response so the console can render mode-appropriate guidance. It does
 	// not gate any behavior here — SetupNeeded's seal signal is the single
 	// source of truth for whether the wizard is reachable.
 	BootstrapMode string
+	// SetupTokenVerifier checks a submitted setup_token against
+	// ESHU_SETUP_TOKEN[_FILE] in constant time (NewSetupTokenVerifier). Nil
+	// means setup-token claim is not configured. Ignored once setup is sealed.
+	SetupTokenVerifier func(string) bool
 	// readEntropy fills the recovery-code buffers. Nil means crypto/rand.Read;
 	// tests set it to drive the recovery-code failure step.
 	readEntropy func([]byte) (int, error)
 }
 
 // Mount registers first-run setup wizard routes. auth.go's publicHTTPPaths
-// MUST list every route registered here: a fresh deployment has no session,
-// bearer token, or prior credential to authenticate with, so these routes
-// must bypass AuthMiddleware entirely and rely on their own bootstrap-
-// credential proof instead.
+// MUST list the pre-auth routes (setup-state, setup/claim, setup/admin,
+// setup/mfa), while POST /api/v0/auth/setup/complete stays authenticated
+// behind AuthMiddleware and requires an owner/all-scope session (#12776).
 func (h *SetupHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/auth/setup-state", h.handleState)
 	mux.HandleFunc("POST /api/v0/auth/setup/claim", h.handleClaim)
 	mux.HandleFunc("POST /api/v0/auth/setup/admin", h.handleCreateAdmin)
 	mux.HandleFunc("POST /api/v0/auth/setup/mfa", h.handleCompleteMFA)
+	mux.HandleFunc("POST /api/v0/auth/setup/complete", h.handleCompleteSetup)
 }
 
 func (h *SetupHandler) handleState(w http.ResponseWriter, r *http.Request) {
@@ -83,9 +111,18 @@ func (h *SetupHandler) handleState(w http.ResponseWriter, r *http.Request) {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, setupStateFailedMessage)
 		return
 	}
+	claimMode := SetupClaimModeSealed
+	if needed {
+		if h.SetupTokenVerifier != nil {
+			claimMode = SetupClaimModeSetupToken
+		} else {
+			claimMode = SetupClaimModeGeneratedCredential
+		}
+	}
 	WriteJSON(w, http.StatusOK, SetupStateResponse{
 		NeedsSetup:    needed,
 		BootstrapMode: h.BootstrapMode,
+		ClaimMode:     claimMode,
 	})
 }
 
@@ -98,7 +135,7 @@ func (h *SetupHandler) handleClaim(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "invalid setup claim request"+UnknownFieldSuffix(err))
 		return
 	}
-	ok, err := h.Store.VerifyBootstrapCredential(r.Context(), req.Username, req.Password)
+	ok, err := h.verifySetupProof(r.Context(), req.Username, req.Password, req.SetupToken)
 	if err != nil {
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_claim_error")
 		h.recordOutcome(r, "claim_error")
@@ -129,7 +166,12 @@ func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request)
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	owner, ok := h.verifyAndResolveOwner(w, r, req.Username, req.Password, "admin")
+	newUsername, err := validateSetupNewUsername(req.NewUsername)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	owner, ok := h.verifyAndResolveOwner(w, r, req.Username, req.Password, req.SetupToken, "admin")
 	if !ok {
 		return
 	}
@@ -145,36 +187,78 @@ func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	now := h.now()
-	if err := h.Store.RotateSetupPassword(r.Context(), LocalIdentityPasswordReset{
-		UserID:                 owner.UserID,
-		CredentialID:           credentialID,
-		PasswordHash:           passwordHash,
-		PasswordAlgorithm:      "bcrypt",
-		PasswordParametersHash: localIdentityHash("bcrypt"),
-		ResetAt:                now,
+	var newSubjectHash, newProfileHash string
+	if newUsername != "" {
+		newSubjectHash = localIdentityHash(newUsername)
+		newProfileHash = newSubjectHash
+	}
+	if err := h.Store.UpdateSetupAdmin(r.Context(), SetupAdminUpdate{
+		TenantID:             owner.TenantID,
+		WorkspaceID:          owner.WorkspaceID,
+		CurrentSubjectIDHash: owner.SubjectIDHash,
+		NewSubjectIDHash:     newSubjectHash,
+		NewProfileHandleHash: newProfileHash,
+		Password: LocalIdentityPasswordReset{
+			UserID:                 owner.UserID,
+			CredentialID:           credentialID,
+			PasswordHash:           passwordHash,
+			PasswordAlgorithm:      "bcrypt",
+			PasswordParametersHash: localIdentityHash("bcrypt"),
+			ResetAt:                now,
+		},
 	}); err != nil {
+		if errors.Is(err, ErrSetupUsernameConflict) {
+			h.auditSetup(r, governanceaudit.DecisionDenied, "setup_admin_username_conflict")
+			h.recordOutcome(r, "admin_denied")
+			WriteError(w, http.StatusConflict, "new_username is already in use")
+			return
+		}
+		if errors.Is(err, ErrSetupAlreadyCompleted) {
+			WriteError(w, http.StatusGone, "first-run setup is no longer available; this instance already has an identity")
+			return
+		}
 		h.recordOutcome(r, "admin_error")
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, setupAdminPasswordFailedMessage)
 		return
 	}
 	h.auditSetup(r, governanceaudit.DecisionAllowed, "setup_admin_password_set")
 	h.recordOutcome(r, "admin_allowed")
-	WriteJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"status":       "admin_created",
 		"tenant_id":    owner.TenantID,
 		"workspace_id": owner.WorkspaceID,
-	})
+	}
+	if newUsername != "" {
+		resp["username"] = newUsername
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
-// verifyAndResolveOwner reproves the bootstrap credential and resolves its
-// owning identity, the shared prelude for the admin and MFA steps. On
-// failure it writes the response itself and returns ok=false.
+// verifySetupProof checks either the submitted setup_token (when non-empty,
+// against ESHU_SETUP_TOKEN[_FILE] in constant time) or the bootstrap
+// username/password against the sealed envelope.
+func (h *SetupHandler) verifySetupProof(
+	ctx context.Context,
+	username, password, setupToken string,
+) (bool, error) {
+	if strings.TrimSpace(setupToken) != "" {
+		if h.SetupTokenVerifier == nil {
+			return false, nil
+		}
+		return h.SetupTokenVerifier(setupToken), nil
+	}
+	return h.Store.VerifyBootstrapCredential(ctx, username, password)
+}
+
+// verifyAndResolveOwner reproves the bootstrap credential or setup_token and
+// resolves its owning identity, the shared prelude for the admin and MFA
+// steps. On failure it writes the response itself and returns ok=false.
 func (h *SetupHandler) verifyAndResolveOwner(
 	w http.ResponseWriter,
 	r *http.Request,
-	username, password, step string,
+	username, password, setupToken, step string,
 ) (SetupOwner, bool) {
-	ok, err := h.Store.VerifyBootstrapCredential(r.Context(), username, password)
+	ok, err := h.verifySetupProof(r.Context(), username, password, setupToken)
 	if err != nil {
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_"+step+"_error")
 		h.recordOutcome(r, step+"_error")
@@ -200,7 +284,7 @@ func (h *SetupHandler) verifyAndResolveOwner(
 // requireSetupOpen re-checks SetupNeeded on every mutating call and fails
 // closed with 410 Gone once it returns false, so the wizard cannot be
 // re-entered after completion or after any identity otherwise comes to
-// exist (#4965's permanent-sealing requirement).
+// exist (#4965, #12776 permanent-sealing requirement).
 func (h *SetupHandler) requireSetupOpen(w http.ResponseWriter, r *http.Request) bool {
 	needed, err := h.Store.SetupNeeded(r.Context())
 	if err != nil {
@@ -217,18 +301,11 @@ func (h *SetupHandler) requireSetupOpen(w http.ResponseWriter, r *http.Request) 
 const setupInvalidCredentialMessage = "bootstrap credential is invalid or expired; " +
 	"retrieve it again with `eshu admin initial-credential` or regenerate it with `eshu admin reset-initial-credential`"
 
-// setupMinPasswordLength is the server-side floor for the wizard's new
-// administrator password (#4990 P2). The console's password-strength meter
-// (SetupPage.tsx) is UX-only guidance and never blocks submission — the
-// server is the actual trust boundary, so a direct API caller bypassing the
-// console must not be able to set new_password:"a". The minimum matches the
-// console's own displayed guidance ("Use 12+ characters..."). Deliberately
-// length-only, not composition rules (uppercase/digit/symbol mixes): NIST
-// SP 800-63B recommends length over composition, and a byte-length floor
-// also keeps this aligned with bcrypt's own 72-byte input limit
-// (h.hashPassword already surfaces bcrypt.ErrPasswordTooLong as a 400 for
-// the over-long case).
-const setupMinPasswordLength = 12
+const (
+	setupMinPasswordLength = 12
+	setupMinUsernameLength = 2
+	setupMaxUsernameLength = 128
+)
 
 // validateSetupNewPassword enforces the wizard's server-side password floor.
 func validateSetupNewPassword(newPassword string) error {
@@ -239,4 +316,46 @@ func validateSetupNewPassword(newPassword string) error {
 		return fmt.Errorf("new_password must be at least %d characters", setupMinPasswordLength)
 	}
 	return nil
+}
+
+// validateSetupNewUsername validates an optional super-user username override
+// for setup step 2. An omitted (empty) field returns ("", nil) to keep the
+// existing username unchanged; a whitespace-only or malformed handle is
+// rejected with a bounded validation error.
+func validateSetupNewUsername(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("new_username must not be blank")
+	}
+	if len(trimmed) < setupMinUsernameLength || len(trimmed) > setupMaxUsernameLength {
+		return "", fmt.Errorf("new_username must be between %d and %d characters", setupMinUsernameLength, setupMaxUsernameLength)
+	}
+	if !isASCIIAlphaNum(trimmed[0]) {
+		return "", errors.New("new_username must start with an ASCII letter or digit")
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if !isSetupUsernameChar(trimmed[i]) {
+			return "", errors.New("new_username may contain only ASCII letters, digits, '.', '_', '-', '@', or '+'")
+		}
+	}
+	return trimmed, nil
+}
+
+func isASCIIAlphaNum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+func isSetupUsernameChar(b byte) bool {
+	if isASCIIAlphaNum(b) {
+		return true
+	}
+	switch b {
+	case '.', '_', '-', '@', '+':
+		return true
+	default:
+		return false
+	}
 }

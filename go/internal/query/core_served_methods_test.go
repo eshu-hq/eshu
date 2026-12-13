@@ -39,6 +39,7 @@ var frozenFloorRows = []string{
 	"POST /api/v0/auth/setup/claim",
 	"POST /api/v0/auth/setup/admin",
 	"POST /api/v0/auth/setup/mfa",
+	"POST /api/v0/auth/setup/complete",
 	"POST /api/v0/admin/replay",
 	"POST /api/v0/admin/reopen",
 	"POST /api/v0/admin/refinalize",

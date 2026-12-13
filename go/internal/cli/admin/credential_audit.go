@@ -46,6 +46,8 @@ const (
 	bootstrapCredentialAuditReasonRetrieveFailed = "bootstrap_credential_retrieve_failed" // #nosec G101 -- audit reason-code label, not a credential value
 	bootstrapCredentialAuditReasonReset          = "bootstrap_credential_reset"           // #nosec G101 -- audit reason-code label, not a credential value
 	bootstrapCredentialAuditReasonResetFailed    = "bootstrap_credential_reset_failed"    // #nosec G101 -- audit reason-code label, not a credential value
+	setupAuditReasonReopened                     = "setup_reopened"                       // #nosec G101 -- audit reason-code label, not a credential value
+	setupAuditReasonReopenFailed                 = "setup_reopen_failed"                  // #nosec G101 -- audit reason-code label, not a credential value
 )
 
 // newAdminCredentialAuditAppender builds the durable governance-audit
@@ -111,6 +113,19 @@ func auditBootstrapCredentialReset(ctx context.Context, appender GovernanceAudit
 		decision = governanceaudit.DecisionDenied
 	}
 	auditBootstrapCredentialCLIEvent(ctx, appender, reason, decision, keyID)
+}
+
+// auditSetupReopened records a `setup_reopened` (allowed) or
+// `setup_reopen_failed` (denied) durable governance audit event for
+// `eshu admin reopen-setup --confirm` (issue #12776).
+func auditSetupReopened(ctx context.Context, appender GovernanceAuditAppender, reopenErr error) {
+	reason := setupAuditReasonReopened
+	decision := governanceaudit.DecisionAllowed
+	if reopenErr != nil {
+		reason = setupAuditReasonReopenFailed
+		decision = governanceaudit.DecisionDenied
+	}
+	auditBootstrapCredentialCLIEvent(ctx, appender, reason, decision, "")
 }
 
 // auditBootstrapCredentialCLIEvent appends one bounded, values-excluded

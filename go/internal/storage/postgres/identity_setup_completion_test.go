@@ -21,8 +21,8 @@ func TestCompleteSetupMFAHappyPathLocksRotatesAndConsumes(t *testing.T) {
 	now := time.Date(2026, 7, 9, 12, 0, 0, 0, time.UTC)
 	db := &fakeBeginnerExecQueryer{
 		fakeExecQueryer: fakeExecQueryer{
-			// selectBootstrapCredentialConsumedState: not yet consumed.
-			queryResponses: []queueFakeRows{{rows: [][]any{{false}}}},
+			// selectBootstrapSetupCompletedState: not sealed, not consumed.
+			queryResponses: []queueFakeRows{{rows: [][]any{{false, false}}}},
 			// consumeBootstrapCredentialQuery affects one row.
 			execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: 1}},
 		},
@@ -89,9 +89,9 @@ func TestCompleteSetupMFADetectsConcurrentCompletionAndDoesNotMutateMFA(t *testi
 
 	db := &fakeBeginnerExecQueryer{
 		fakeExecQueryer: fakeExecQueryer{
-			// selectBootstrapCredentialConsumedState: already consumed by a
+			// selectBootstrapSetupCompletedState: already sealed by a
 			// concurrent winner inside the same critical section.
-			queryResponses: []queueFakeRows{{rows: [][]any{{true}}}},
+			queryResponses: []queueFakeRows{{rows: [][]any{{true, true}}}},
 		},
 	}
 	store := NewIdentitySubjectStore(db)
@@ -141,7 +141,7 @@ func TestCompleteSetupMFAFailsClosedWhenConsumeAffectsNoRows(t *testing.T) {
 	// zero-rows-affected result.
 	db := &fakeBeginnerExecQueryer{
 		fakeExecQueryer: fakeExecQueryer{
-			queryResponses: []queueFakeRows{{rows: [][]any{{false}}}},
+			queryResponses: []queueFakeRows{{rows: [][]any{{false, false}}}},
 			execResults: []sql.Result{
 				fakeResultWithRowsAffected{rowsAffected: 1},
 				fakeResultWithRowsAffected{rowsAffected: 1},

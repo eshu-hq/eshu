@@ -257,6 +257,7 @@ POST /api/v0/auth/local/users/{user_id}/password
 POST /api/v0/auth/saml/providers/{provider_id}/acs
 POST /api/v0/auth/setup/admin
 POST /api/v0/auth/setup/claim
+POST /api/v0/auth/setup/complete
 POST /api/v0/auth/setup/mfa
 POST /api/v0/aws/runtime-drift/findings
 POST /api/v0/cloud/runtime-drift/findings

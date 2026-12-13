@@ -40,7 +40,7 @@ var cutoverDocOnlyRoutes = map[string]bool{
 // so the newRouter-level probe cannot reach them. Their mount correctness is
 // proven by their own family tests (cited in the map's proof column); the
 // exact count below fails loudly if the excluded set grows silently.
-const cutoverWireAPIProbeExclusions = 32
+const cutoverWireAPIProbeExclusions = 33
 
 type cutoverMapRow struct {
 	route       string

@@ -193,9 +193,13 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 		adapter.setCoreTOTPSecretKeyring(keyring)
 	}
 
+	setupTokenVerifier, err := LoadSetupTokenVerifier(getenv)
+	if err != nil {
+		return nil, fmt.Errorf("configure setup token: %w", err)
+	}
 	setup := newCoreSetupHandler(
 		unwrapNilAdmissionPort(newCorePostgresSetupAdapter(rawDB, keyring, instruments)),
-		rawDB, instruments, governanceAudit, cookieSecureMode, bootstrapMode,
+		rawDB, instruments, governanceAudit, cookieSecureMode, bootstrapMode, setupTokenVerifier,
 	)
 
 	oidcLoginHandler, err := newCoreOIDCLoginHandler(getenv, rawDB, instruments, keyring, logger, deps.LoginHTTPClient)

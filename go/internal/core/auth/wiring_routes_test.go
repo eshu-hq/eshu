@@ -83,5 +83,6 @@ var nilDatabaseAuthRoutes = []nilDatabaseAuthRoute{
 	{http.MethodGet, "/api/v0/auth/browser-session", http.StatusUnauthorized, "no credential presented, rejected before any store read"},
 	{http.MethodGet, "/api/v0/auth/local/api-tokens", http.StatusUnauthorized, "no credential presented, rejected before any store read"},
 	{http.MethodGet, "/api/v0/auth/profile", http.StatusUnauthorized, "no credential presented, rejected before any store read"},
+	{http.MethodPost, "/api/v0/auth/setup/complete", http.StatusUnauthorized, "no credential presented, rejected before any store read"},
 	{http.MethodPost, "/api/v0/auth/admin/provider-configs/pc1/test-connection", http.StatusForbidden, "all-scope admin scope gate rejects before any store read"},
 }

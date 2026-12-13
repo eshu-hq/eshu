@@ -15,10 +15,11 @@ import (
 // SetupAdmissionContractVersion alongside so dest consumers can pin the
 // shape, keeping the eshu-api extraction boundary from drifting silently.
 var frozenSetupAdmission = []string{
+	"CompleteSetup func(context.Context, time.Time) (bool, error)",
 	"CompleteSetupMFA func(context.Context, query.CompleteSetupMFAInput) (bool, error)",
 	"ResolveSetupOwner func(context.Context) (query.SetupOwner, error)",
-	"RotateSetupPassword func(context.Context, local.IdentityPasswordReset) error",
 	"SetupNeeded func(context.Context) (bool, error)",
+	"UpdateSetupAdmin func(context.Context, query.SetupAdminUpdate) error",
 	"VerifyBootstrapCredential func(context.Context, string, string) (bool, error)",
 }
 
@@ -44,8 +45,8 @@ func setupAdmissionMethodSet(t *testing.T) []string {
 func TestSetupAdmissionContractIsVersioned(t *testing.T) {
 	t.Parallel()
 
-	if SetupAdmissionContractVersion != "v0" {
-		t.Errorf("SetupAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", SetupAdmissionContractVersion, "v0")
+	if SetupAdmissionContractVersion != "v1" {
+		t.Errorf("SetupAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change", SetupAdmissionContractVersion, "v1")
 	}
 	got := setupAdmissionMethodSet(t)
 	if len(got) != len(frozenSetupAdmission) {

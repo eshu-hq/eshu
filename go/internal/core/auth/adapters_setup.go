@@ -57,26 +57,24 @@ func newCoreSetupHandler(
 	governanceAudit query.GovernanceAuditSummaryReader,
 	cookieSecureMode query.CookieSecureMode,
 	bootstrapMode string,
+	setupTokenVerifier func(string) bool,
 ) *query.SetupHandler {
 	setupAdmission = unwrapNilAdmissionPort(setupAdmission)
 	return &query.SetupHandler{
-		Store:         setupAdmission,
-		Sessions:      newCoreBrowserSessionStore(rawDB, instruments),
-		Audit:         coreRecoveryAuditAppender(governanceAudit),
-		Instruments:   instruments,
-		CookieSecure:  cookieSecureMode,
-		BootstrapMode: bootstrapMode,
+		Store:              setupAdmission,
+		Sessions:           newCoreBrowserSessionStore(rawDB, instruments),
+		Audit:              coreRecoveryAuditAppender(governanceAudit),
+		Instruments:        instruments,
+		CookieSecure:       cookieSecureMode,
+		BootstrapMode:      bootstrapMode,
+		SetupTokenVerifier: setupTokenVerifier,
 	}
 }
 
-// SetupNeeded reports whether the wizard is still reachable: a retrievable
-// (unconsumed) bootstrap credential must exist for the fixed slot.
+// SetupNeeded reports whether the wizard is still reachable: the fixed
+// bootstrap slot exists and setup_completed_at IS NULL (issue #12776).
 func (a *corePostgresSetupAdapter) SetupNeeded(ctx context.Context) (bool, error) {
-	_, found, err := a.store.SelectBootstrapCredential(ctx, pgstatus.BootstrapAdminTenantID, pgstatus.BootstrapAdminWorkspaceID)
-	if err != nil {
-		return false, err
-	}
-	return found, nil
+	return a.store.SetupNeeded(ctx, pgstatus.BootstrapAdminTenantID, pgstatus.BootstrapAdminWorkspaceID)
 }
 
 // VerifyBootstrapCredential checks submitted plaintext against the sealed
@@ -122,26 +120,39 @@ func (a *corePostgresSetupAdapter) ResolveSetupOwner(ctx context.Context) (query
 	}, nil
 }
 
-// RotateSetupPassword replaces the owner's local password.
-func (a *corePostgresSetupAdapter) RotateSetupPassword(ctx context.Context, reset query.LocalIdentityPasswordReset) error {
-	return a.store.ResetLocalIdentityPassword(ctx, pgstatus.LocalIdentityPasswordReset{
-		UserID:                 reset.UserID,
-		CredentialID:           reset.CredentialID,
-		PasswordHash:           reset.PasswordHash,
-		PasswordAlgorithm:      reset.PasswordAlgorithm,
-		PasswordParametersHash: reset.PasswordParametersHash,
-		ResetAt:                reset.ResetAt,
+// UpdateSetupAdmin atomically rotates the setup owner's password and, when
+// requested, renames the owner's login identity (subject_id_hash and
+// profile_handle_hash) while keeping memberships and owner role intact.
+func (a *corePostgresSetupAdapter) UpdateSetupAdmin(ctx context.Context, update query.SetupAdminUpdate) error {
+	err := a.store.UpdateSetupAdmin(ctx, pgstatus.SetupAdminUpdate{
+		TenantID:             update.TenantID,
+		WorkspaceID:          update.WorkspaceID,
+		CurrentSubjectIDHash: update.CurrentSubjectIDHash,
+		NewSubjectIDHash:     update.NewSubjectIDHash,
+		NewProfileHandleHash: update.NewProfileHandleHash,
+		Password: pgstatus.LocalIdentityPasswordReset{
+			UserID:                 update.Password.UserID,
+			CredentialID:           update.Password.CredentialID,
+			PasswordHash:           update.Password.PasswordHash,
+			PasswordAlgorithm:      update.Password.PasswordAlgorithm,
+			PasswordParametersHash: update.Password.PasswordParametersHash,
+			ResetAt:                update.Password.ResetAt,
+		},
 	})
+	if err != nil {
+		return mapCoreSetupAdminError(err)
+	}
+	return nil
 }
 
-// CompleteSetupMFA atomically rotates MFA and consumes the bootstrap
-// credential. completed=false with no error means a concurrent caller won:
-// the caller must fail closed, never retry.
+// CompleteSetupMFA atomically rotates MFA and consumes (and, unless DeferSeal
+// is true, seals via setup_completed_at) the bootstrap credential.
 func (a *corePostgresSetupAdapter) CompleteSetupMFA(ctx context.Context, in query.CompleteSetupMFAInput) (bool, error) {
 	return a.store.CompleteSetupMFA(ctx, pgstatus.CompleteSetupMFAInput{
 		TenantID:      in.TenantID,
 		WorkspaceID:   in.WorkspaceID,
 		SubjectIDHash: in.SubjectIDHash,
+		DeferSeal:     in.DeferSeal,
 		MFA: pgstatus.LocalIdentityMFAReset{
 			UserID:              in.UserID,
 			MFAFactorID:         in.MFAFactorID,
@@ -151,6 +162,23 @@ func (a *corePostgresSetupAdapter) CompleteSetupMFA(ctx context.Context, in quer
 			ResetAt:             in.Now,
 		},
 	})
+}
+
+// CompleteSetup atomically seals setup_completed_at and destroys any remaining
+// bootstrap credential ciphertext for the fixed bootstrap slot (step 4).
+func (a *corePostgresSetupAdapter) CompleteSetup(ctx context.Context, completedAt time.Time) (bool, error) {
+	return a.store.CompleteSetup(ctx, pgstatus.BootstrapAdminTenantID, pgstatus.BootstrapAdminWorkspaceID, completedAt)
+}
+
+func mapCoreSetupAdminError(err error) error {
+	switch {
+	case errors.Is(err, pgstatus.ErrLocalIdentityUsernameConflict):
+		return query.ErrSetupUsernameConflict
+	case errors.Is(err, pgstatus.ErrSetupAlreadyCompleted):
+		return query.ErrSetupAlreadyCompleted
+	default:
+		return err
+	}
 }
 
 // recordCoreAuthSecretOpenResult notes one bootstrap-envelope open. The

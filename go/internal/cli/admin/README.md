@@ -109,6 +109,10 @@ Credential side:
 - `RetrieveInitialCredential`, `ResetInitialCredential` — take an open
   `pgstorage.ExecQueryer` and a resolved `*secretcrypto.Keyring`, return a
   `BootstrapCredentialPayload`
+- `ReopenSetup` — clears `setup_completed_at` on the bootstrap credential row
+  when both `allowReopen` (`ESHU_AUTH_SETUP_REOPEN=true`) and `confirm`
+  (`--confirm`) are true, appending a durable `setup_reopened` /
+  `setup_reopen_failed` governance audit event
 - `BootstrapCredentialPayload` — the plaintext bundle (username, password,
   recovery code) sealed inside the credential envelope
 

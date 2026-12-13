@@ -329,6 +329,11 @@ func TestContractShapesAccAuth(t *testing.T) {
 		requireCode(t, "/api/v0/auth/setup/admin", "post", "500")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "500")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "401")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "403")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "409")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "410")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "500")
 	})
 
 	t.Run("provider enable names revision races", func(t *testing.T) {
