@@ -173,9 +173,10 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 			}
 		case DomainAdvisoryGroupProjection:
 			def.Handler = advisorygroup.Handler{
-				Winners:     handlers.AdvisoryGroupWinnersReader,
-				Writer:      handlers.AdvisoryGroupWriter,
-				Instruments: handlers.Instruments,
+				Winners:      handlers.AdvisoryGroupWinnersReader,
+				Writer:       handlers.AdvisoryGroupWriter,
+				ImpactWriter: handlers.AdvisoryGroupImpactWriter,
+				Instruments:  handlers.Instruments,
 			}
 		}
 		definitions = append(definitions, def)

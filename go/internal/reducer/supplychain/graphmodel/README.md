@@ -1,0 +1,67 @@
+# internal/reducer/supplychain/graphmodel
+
+Reducer-side builder for the supply-chain graph (#12258). It turns one scope
+generation's facts and decisions into nodes and edges for Neo4j. The Cypher
+lives in `internal/storage/cypher/edge/writer/supplychain`.
+
+## Model
+
+| Node | Id | Edges it owns |
+| --- | --- | --- |
+| `SBOMDocument` | document id | `(ContainerImage)-[:HAS_SBOM]->`, `(ContainerImage)-[:CONTAINS_COMPONENT {document_id}]->(Package\|PackageVersion)` |
+| `Attestation` | statement id | `(ContainerImage)-[:HAS_ATTESTATION]->` |
+| `CIRun` | `ci_run:<provider>:<run_id>:<attempt>` | `(Repository)-[:RUNS_PIPELINE]->`, `-[:PRODUCES_IMAGE]->(ContainerImage)` |
+| `CIDeployment` | `ci_deployment:<provider>:<deployment_id>` | `(Repository)-[:RUNS_PIPELINE]->`, `-[:DEPLOYED_TO_ENVIRONMENT]->(Environment)` |
+| `SecurityAlert` | `security_alert:<kind>:<provider>:<repo>:<key>` | `-[:FLAGS_REPOSITORY]->(Repository)`, `-[:REFERENCES_ADVISORY]->(AdvisoryGroup)` |
+
+Anchors are matched, never created. An edge whose anchor is absent is not
+written.
+
+## Where It Runs
+
+A `Projector` has no domain of its own. `go/cmd/reducer` builds one and
+passes it to `reducer.DefaultHandlers` as `SupplyChainGraphProjector`. The
+default domain catalog sets an optional hook on three handlers:
+
+| Handler | Hook field | Method |
+| --- | --- | --- |
+| `sbomattest` attachment | `GraphProjector` | `ProjectSBOMAttestation` |
+| `cicdrun` correlation | `GraphProjector` | `ProjectCICD` |
+| `securityalert` reconciliation | `GraphProjector` | `ProjectSecurityAlerts` |
+
+A projection error fails the intent, so the queue retries it. An empty build
+makes no graph call.
+
+## Rules
+
+- Only facts of the input's own scope and generation are read. A CI/CD
+  patch snapshot contributes only same-scope live runs.
+- Per node, the highest fence wins. At an equal fence a tombstone wins; two
+  live facts that disagree on an anchor drop that edge and count as
+  `ambiguous_skipped`. Fences compare with `Fence.Equal` (token and
+  `ObservedAt` instant), never `==`: one instant in two time zones is one
+  fence.
+- An SBOM document anchors on the one exact digest all its attached
+  decisions agree on. Two digests, a host subject, or a non-sha256 subject
+  give no image or component edge.
+- `ComponentsComplete` is false when a component of the document failed
+  decode, or when a component named no document. The writer then keeps the
+  document's existing component edges instead of retracting them.
+- A dependency alert references the AdvisoryGroup of each canonical CVE id;
+  with no CVE it references each GHSA id. A bare `CVE-` or `GHSA-` prefix is
+  not an id. Equal-fence disagreement drops every advisory edge of that
+  alert.
+- A minimal tombstone keyed by `provider_alert_number` formats the decoded
+  JSON number in base 10, the live path's rule, so `1000000` never becomes
+  `1e+06` and the deletion hits the node the live fact wrote.
+- SecurityAlert properties are metadata only: no summary, description,
+  message, snippet, secret value, or free-text comment.
+
+## Telemetry
+
+- `eshu_dp_supply_chain_graph_writes_total{family, outcome}` with outcomes
+  `edges_desired`, `ambiguous_skipped`, `undecodable_skipped`,
+  `nodes_created`, `nodes_deleted`, `edges_created`, `edges_deleted`,
+  `failed`.
+- INFO log `supply chain graph projection completed` with scope,
+  generation, family, counts, and duration.

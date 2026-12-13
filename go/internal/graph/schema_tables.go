@@ -133,6 +133,21 @@ var schemaConstraints = []string{
 	// id so the reconcile MERGE is a unique seek, never an AdvisoryGroup scan.
 	"CREATE CONSTRAINT advisory_group_id IF NOT EXISTS FOR (g:AdvisoryGroup) REQUIRE g.id IS UNIQUE",
 
+	// Supply-chain graph node identities (#12258). Each node is MERGEd on id
+	// alone, so the reconcile is a unique seek, never a label scan.
+	"CREATE CONSTRAINT sbom_document_id IF NOT EXISTS FOR (d:SBOMDocument) REQUIRE d.id IS UNIQUE",
+	"CREATE CONSTRAINT attestation_id IF NOT EXISTS FOR (a:Attestation) REQUIRE a.id IS UNIQUE",
+	"CREATE CONSTRAINT ci_run_id IF NOT EXISTS FOR (r:CIRun) REQUIRE r.id IS UNIQUE",
+	"CREATE CONSTRAINT ci_deployment_id IF NOT EXISTS FOR (d:CIDeployment) REQUIRE d.id IS UNIQUE",
+	"CREATE CONSTRAINT security_alert_id IF NOT EXISTS FOR (a:SecurityAlert) REQUIRE a.id IS UNIQUE",
+	// Repository-anchored supply-chain nodes carry the owning repository in
+	// repository_id. Repository retirement's G5w cascade and its 2z residue
+	// census seek these indexes (storage/cypher/retirement_retract.go), so
+	// neither scans the label.
+	"CREATE INDEX ci_run_repository_id IF NOT EXISTS FOR (r:CIRun) ON (r.repository_id)",
+	"CREATE INDEX ci_deployment_repository_id IF NOT EXISTS FOR (d:CIDeployment) ON (d.repository_id)",
+	"CREATE INDEX security_alert_repository_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.repository_id)",
+
 	// Cloud action identity — the closed-catalog action a Function invokes via an
 	// AWS SDK call (#2723). Keyed by id so the inline INVOKES_CLOUD_ACTION MERGE
 	// is an O(1) lookup rather than a CloudAction label scan per row.

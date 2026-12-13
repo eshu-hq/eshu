@@ -6,12 +6,14 @@ package reducer //nolint:filelength // DefaultHandlers is one wiring struct that
 import (
 	"time"
 
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 
 	"go.opentelemetry.io/otel/trace"
@@ -559,6 +561,16 @@ type DefaultHandlers struct {
 	// ci_cd_run_correlation also project their facts into the #12257
 	// supply-chain read models. Nil leaves those domains unchanged.
 	SupplyChainReadModelProjector *supplyreadmodel.Projector
+
+	// SupplyChainGraphProjector, when non-nil, makes the same three domains
+	// also project their facts into the #12258 Neo4j supply-chain graph. Nil
+	// leaves those domains unchanged.
+	SupplyChainGraphProjector *graphmodel.Projector
+
+	// AdvisoryGroupImpactWriter, when non-nil, makes advisory_group_projection
+	// also reconcile the #12258 AFFECTED_BY_IMAGE and AFFECTED_BY_WORKLOAD
+	// edges. Nil leaves the advisory group projection unchanged.
+	AdvisoryGroupImpactWriter advisorygroup.ImpactWriter
 
 	// ServiceCatalogCorrelationWriter persists service-catalog ownership and
 	// repository correlation decisions.

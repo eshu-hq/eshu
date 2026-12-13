@@ -55,4 +55,13 @@
 // into sbom_components_current, with document context taken only from
 // attached decisions (#12257). Its error fails the intent; its quarantine is
 // recorded once with the handler's own.
+//
+// An optional SBOMGraphProjector hook (GraphProjector) runs after it and
+// projects the generation's documents and statements into the Neo4j
+// supply-chain graph (#12258), with one graphmodel.SBOMAttachment per
+// decision. A cross-scope document or statement this pass re-decided is
+// projected too, once per owning scope generation and with only that
+// owner's facts, so a downgrade such as subject_mismatch retracts the
+// node's stale image and component edges under the node's own fence. Its
+// error fails the intent.
 package sbomattest

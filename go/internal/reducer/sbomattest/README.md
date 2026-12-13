@@ -21,6 +21,7 @@ else in the reducer depends on its internals.
 | evidence bounds | `sbom_attestation_attachment_evidence_bounds.go` | caps and orders the evidence a decision carries |
 | `PostgresSBOMAttestationAttachmentWriter` | `sbom_attestation_attachment_writer.go` | persists admitted decisions |
 | `SBOMComponentProjector` hook | `read_model_projection.go` | optional `ComponentProjector`: after the attachment write, projects this generation's `sbom.component` facts into `sbom_components_current` with the attached documents' subject digest, repositories, and workloads (#12257). Its error fails the intent; its quarantine is recorded once with the handler's own. |
+| `SBOMGraphProjector` hook | `graph_projection.go` | optional `GraphProjector`: after the component read model, projects this generation's `sbom.document` and `attestation.statement` facts into the Neo4j supply-chain graph (#12258), with every decision copied into a `graphmodel.SBOMAttachment`. A cross-scope document this pass re-decided (for example, downgraded to `subject_mismatch` by this generation's `oci.image_referrer`) is projected too, once per owning scope generation, with only that owner's facts and decisions, so the node keeps its own fence and its stale image and component edges retract. A scope that owns no decided document is never projected. Its error fails the intent. |
 
 `SBOMAttachmentStatus` is a status rather than a boolean on purpose. "Attached",
 "unverified" and "rejected" are three answers a caller acts on differently, and

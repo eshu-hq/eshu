@@ -132,36 +132,60 @@ func BuildRetirementParameterRetractStatement(root string, nestedRootPrefixes []
 	}, nil
 }
 
-// retirementWorkloadLabels are the reducer-owned node labels the G5w
-// cascade deletes by repo_id anchor. Each has a repo_id index (workload,
-// workload-instance, and endpoint leg), so every statement seeks.
-var retirementWorkloadLabels = []string{"Workload", "WorkloadInstance", "Endpoint"}
+// retirementRepoAnchoredNode is one reducer-owned node label the G5w
+// cascade deletes, the property that carries the owning repository id, the
+// Cypher variable its statement binds, and the name of its anchored 2z
+// census arm (BuildRetirementResidueCensus counts the same anchor, so the
+// cascade and the census cannot drift apart).
+type retirementRepoAnchoredNode struct {
+	label, property, variable, residue string
+}
+
+// retirementRepoAnchoredNodes are the reducer-owned node labels the G5w
+// cascade deletes by repository anchor. Every anchor has a per-label index
+// (workload, workload-instance, and endpoint repo_id legs; the #12258
+// ci_run, ci_deployment, and security_alert repository_id indexes), so
+// every statement seeks. The #12258 supply-chain labels carry the owning
+// repository in repository_id, the same id their RUNS_PIPELINE and
+// FLAGS_REPOSITORY edges MATCH the Repository node on. SBOMDocument and
+// Attestation are absent on purpose: they hang off digest-keyed
+// ContainerImage nodes shared across repositories, never off a Repository,
+// and retract through their own SBOM and attestation tombstones.
+var retirementRepoAnchoredNodes = []retirementRepoAnchoredNode{
+	{label: "Workload", property: "repo_id", variable: "w", residue: "workload_residue"},
+	{label: "WorkloadInstance", property: "repo_id", variable: "i", residue: "workload_instance_residue"},
+	{label: "Endpoint", property: "repo_id", variable: "e", residue: "endpoint_residue"},
+	{label: "CIRun", property: "repository_id", variable: "r", residue: "ci_run_residue"},
+	{label: "CIDeployment", property: "repository_id", variable: "d", residue: "ci_deployment_residue"},
+	{label: "SecurityAlert", property: "repository_id", variable: "a", residue: "security_alert_residue"},
+}
 
 // BuildRetirementWorkloadRetractStatements builds the G5w cascade: one
-// repo-anchored DETACH DELETE per reducer-owned workload label. It runs
-// with the G5 node retracts (before or after G6; it never touches the
-// Repository node): the retired repository's Workload, WorkloadInstance,
-// and Endpoint nodes go, and their DEFINES, EXPOSES_ENDPOINT, USES, and
-// DEPLOYMENT_SOURCE edges die with them. There is no evidence filter on
-// purpose: any node carrying the retired repo_id is residue, whichever
-// writer stamped it (repo ids are unique per checkout, so no live owner
-// can stamp the retired id).
+// repo-anchored DETACH DELETE per reducer-owned repository-anchored label.
+// It runs with the G5 node retracts (before or after G6; it never touches
+// the Repository node): the retired repository's Workload,
+// WorkloadInstance, and Endpoint nodes go with their DEFINES,
+// EXPOSES_ENDPOINT, USES, and DEPLOYMENT_SOURCE edges, and its #12258
+// CIRun, CIDeployment, and SecurityAlert nodes go with their RUNS_PIPELINE,
+// PRODUCES_IMAGE, DEPLOYED_TO_ENVIRONMENT, FLAGS_REPOSITORY, and
+// REFERENCES_ADVISORY edges. G6 only demotes the Repository node, so
+// without this cascade those supply-chain nodes would outlive the
+// repository and keep its outgoing RUNS_PIPELINE edges, which the 2z
+// repository_outgoing_edges arm counts as residue. There is no evidence
+// filter on purpose: any node carrying the retired repo id is residue,
+// whichever writer stamped it (repo ids are unique per checkout, so no live
+// owner can stamp the retired id).
 func BuildRetirementWorkloadRetractStatements(repoID string) ([]Statement, error) {
 	if strings.TrimSpace(repoID) == "" {
 		return nil, fmt.Errorf("retirement workload retract: empty repo id")
 	}
-	variables := map[string]string{"Workload": "w", "WorkloadInstance": "i", "Endpoint": "e"}
-	statements := make([]Statement, 0, len(retirementWorkloadLabels))
-	for _, label := range retirementWorkloadLabels {
-		variable, ok := variables[label]
-		if !ok {
-			return nil, fmt.Errorf("retirement workload retract: no variable for label %q", label)
-		}
+	statements := make([]Statement, 0, len(retirementRepoAnchoredNodes))
+	for _, node := range retirementRepoAnchoredNodes {
 		statements = append(statements, Statement{
 			Operation: OperationCanonicalRetract,
 			Cypher: fmt.Sprintf(`MATCH (%s:%s)
-WHERE %s.repo_id = $repo_id
-DETACH DELETE %s`, variable, label, variable, variable),
+WHERE %s.%s = $repo_id
+DETACH DELETE %s`, node.variable, node.label, node.variable, node.property, node.variable),
 			Parameters: map[string]any{
 				"repo_id": repoID,
 			},
@@ -271,7 +295,7 @@ func RetirementNestedRootsQuery(repoID, rootPrefix string) (string, map[string]a
 
 // RetirementResidueCheck is one anchored arm of the 2z runtime graph
 // census. Every arm seeks an index (P10'): the node arms seek their
-// label's repo_id index, the Parameter arm seeks the path range index,
+// label's repo_id or repository_id index, the Parameter arm seeks the path range index,
 // and the edge arm seeks the Repository id constraint. A zero count on
 // every arm lets the finalizer run; any residue fails closed.
 //
@@ -329,32 +353,20 @@ RETURN count(f) AS count`,
 			Parameters: retirementResidueParams(),
 		},
 		{
-			Name: "workload_residue",
-			Cypher: `MATCH (w:Workload)
-WHERE w.repo_id = $repo_id
-RETURN count(w) AS count`,
-			Parameters: retirementResidueParams(),
-		},
-		{
-			Name: "workload_instance_residue",
-			Cypher: `MATCH (i:WorkloadInstance)
-WHERE i.repo_id = $repo_id
-RETURN count(i) AS count`,
-			Parameters: retirementResidueParams(),
-		},
-		{
-			Name: "endpoint_residue",
-			Cypher: `MATCH (e:Endpoint)
-WHERE e.repo_id = $repo_id
-RETURN count(e) AS count`,
-			Parameters: retirementResidueParams(),
-		},
-		{
 			Name: "repository_outgoing_edges",
 			Cypher: `MATCH (r:Repository {id: $repo_id})-[rel]->()
 RETURN count(rel) AS count`,
 			Parameters: retirementResidueParams(),
 		},
+	}
+	for _, node := range retirementRepoAnchoredNodes {
+		checks = append(checks, RetirementResidueCheck{
+			Name: node.residue,
+			Cypher: fmt.Sprintf(`MATCH (%s:%s)
+WHERE %s.%s = $repo_id
+RETURN count(%s) AS count`, node.variable, node.label, node.variable, node.property, node.variable),
+			Parameters: retirementResidueParams(),
+		})
 	}
 	if includeParameters {
 		prefix := strings.TrimSpace(root)

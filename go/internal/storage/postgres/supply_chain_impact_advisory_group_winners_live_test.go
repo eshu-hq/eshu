@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10411 disposable PostgreSQL proof that the advisory-group winners reader returns members plus purl from the winner fact for qualifying rows and excludes every non-qualifying row (status, effective suppression, expiry, repository, derived scope, scan association, other group); seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated
+//eshu:readiness:reason #10411 disposable PostgreSQL proof that the advisory-group winners reader returns members plus purl from the winner fact for qualifying rows and returns the #12258 subject_digest and workload_ids for both a repository-only row (column defaults) and a workload-bearing row, and excludes every non-qualifying row (status, effective suppression, expiry, repository, derived scope, scan association, other group); seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated
 //eshu:readiness:env ESHU_POSTGRES_TEST_DSN
 
 import (
@@ -31,6 +31,9 @@ const (
 	advisoryGroupWinnersLiveGroupA = "CVE-10411-AAAA"
 	advisoryGroupWinnersLiveGroupB = "GHSA-10411-bbbb"
 	advisoryGroupWinnersLiveOther  = "CVE-10411-OTHER"
+	// advisoryGroupWinnersLiveDigest is the workload-bearing winner's image
+	// subject digest (#12258).
+	advisoryGroupWinnersLiveDigest = "sha256:12258agw0000000000000000000000000000000000000000000000000000aa"
 )
 
 // TestAdvisoryGroupWinnersQualifyingLive proves the winners-reader lane over
@@ -88,6 +91,22 @@ func TestAdvisoryGroupWinnersQualifyingLive(t *testing.T) {
 	}
 	if qual.CVEID != advisoryGroupWinnersLiveGroupA {
 		t.Fatalf("repo-agw-a cve = %q, want %q", qual.CVEID, advisoryGroupWinnersLiveGroupA)
+	}
+	// #12258: a repository-only winner scans the column defaults cleanly
+	// (blank digest, no workloads), and a workload-bearing winner carries
+	// its digest and workload ids in stored order.
+	if qual.SubjectDigest != "" || len(qual.WorkloadIDs) != 0 {
+		t.Fatalf("repo-agw-a image impact = %q %q, want blank digest and no workloads", qual.SubjectDigest, qual.WorkloadIDs)
+	}
+	img, ok := byRepo["repo-agw-workload"]
+	if !ok {
+		t.Fatalf("QualifyingAdvisoryGroupWinners() missing repo-agw-workload in %#v", got)
+	}
+	if img.SubjectDigest != advisoryGroupWinnersLiveDigest {
+		t.Fatalf("repo-agw-workload subject digest = %q, want %q", img.SubjectDigest, advisoryGroupWinnersLiveDigest)
+	}
+	if strings.Join(img.WorkloadIDs, ",") != "workload:agw-b,workload:agw-a" {
+		t.Fatalf("repo-agw-workload workload ids = %q, want the stored JSON array", img.WorkloadIDs)
 	}
 	// Expired suppression stays visible.
 	if _, ok := byRepo["repo-agw-expired"]; !ok {
@@ -268,6 +287,7 @@ INSERT INTO fact_records (
 		{"dismissed", p + "missing-fact", "static-scope", "affected_exact", "repo-agw-dismissed", "pkg-agw-dismissed", "npm", advisoryGroupWinnersLiveGroupA, "GHSA-10411-A", "provider_dismissed", nil},
 		{"mismatch", p + "missing-fact", "static-scope", "affected_exact", "repo-agw-mismatch", "pkg-agw-mismatch", "npm", advisoryGroupWinnersLiveGroupA, "GHSA-10411-A", "scope_mismatch", nil},
 		{"noprov", p + "fact-noprov", "static-scope", "affected_exact", "repo-agw-noprov", "pkg-agw-noprov", "npm", advisoryGroupWinnersLiveGroupA, "GHSA-10411-A", "active", nil},
+		{"workload", p + "missing-fact", "static-scope", "affected_exact", "repo-agw-workload", "pkg-agw-workload", "npm", advisoryGroupWinnersLiveGroupA, "GHSA-10411-A", "active", nil},
 		{"nullprov", p + "fact-nullprov", "static-scope", "possibly_affected", "repo-agw-nullprov", "pkg-agw-nullprov", "npm", advisoryGroupWinnersLiveGroupA, "GHSA-10411-A", "active", nil},
 	}
 	for _, row := range seed {
@@ -283,6 +303,17 @@ INSERT INTO supply_chain_impact_canonical_winners
 		); err != nil {
 			t.Fatalf("seed winner %q: %v", row.key, err)
 		}
+	}
+	// The #12258 image-impact columns: every row above keeps the column
+	// defaults (blank subject_digest, empty workload_ids), the
+	// repository-only shape; this one carries a digest and workloads.
+	if _, err := db.ExecContext(ctx, `
+UPDATE supply_chain_impact_canonical_winners
+SET subject_digest = $2, workload_ids = $3::jsonb
+WHERE canonical_key = $1`,
+		p+"winner-workload", advisoryGroupWinnersLiveDigest, `["workload:agw-b","workload:agw-a"]`,
+	); err != nil {
+		t.Fatalf("seed workload-bearing winner: %v", err)
 	}
 	seedAdvisoryGroupWinnerScanAssociationLive(t, ctx, db)
 }

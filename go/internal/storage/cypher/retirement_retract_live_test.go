@@ -66,6 +66,9 @@ func TestRetirementGraphRetractLive(t *testing.T) {
 		`CREATE CONSTRAINT parameter_unique IF NOT EXISTS FOR (p:Parameter) REQUIRE (p.name, p.path, p.function_line_number) IS UNIQUE`,
 		`CREATE INDEX file_repo_id IF NOT EXISTS FOR (f:File) ON (f.repo_id)`,
 		`CREATE INDEX parameter_path IF NOT EXISTS FOR (p:Parameter) ON (p.path)`,
+		`CREATE INDEX ci_run_repository_id IF NOT EXISTS FOR (r:CIRun) ON (r.repository_id)`,
+		`CREATE INDEX ci_deployment_repository_id IF NOT EXISTS FOR (d:CIDeployment) ON (d.repository_id)`,
+		`CREATE INDEX security_alert_repository_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.repository_id)`,
 	} {
 		if isNornicDB && strings.Contains(ddl, "parameter_unique") {
 			continue
@@ -97,6 +100,14 @@ CREATE (wa:Workload {id: $wlA, repo_id: $repoRetired, evidence_source: 'reducer/
 CREATE (ia:WorkloadInstance {id: $wliA, repo_id: $repoRetired, evidence_source: 'reducer/workload'})
 CREATE (ea:Endpoint {id: $epA, repo_id: $repoRetired, evidence_source: 'reducer/workload'})
 CREATE (wb:Workload {id: $wlB, repo_id: $repoLive, evidence_source: 'reducer/workload'})
+CREATE (cra:CIRun {id: $runA, repository_id: $repoRetired, evidence_source: 'reducer/supply-chain/cicd'})
+CREATE (cda:CIDeployment {id: $deployA, repository_id: $repoRetired, evidence_source: 'reducer/supply-chain/cicd'})
+CREATE (saa:SecurityAlert {id: $alertA, repository_id: $repoRetired, evidence_source: 'reducer/supply-chain/alert'})
+CREATE (crb:CIRun {id: $runB, repository_id: $repoLive, evidence_source: 'reducer/supply-chain/cicd'})
+CREATE (ra)-[:RUNS_PIPELINE]->(cra)
+CREATE (ra)-[:RUNS_PIPELINE]->(cda)
+CREATE (saa)-[:FLAGS_REPOSITORY]->(ra)
+CREATE (rb)-[:RUNS_PIPELINE]->(crb)
 CREATE (rb)-[dep:DEPENDS_ON {evidence_source: 'other/canonical'}]->(ra)
 CREATE (ra)-[def:DEFINES {evidence_source: 'reducer/workload'}]->(wa)
 CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
@@ -107,6 +118,7 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 		"pathAGo": rootA + "/a.go", "pathBGo": rootB + "/b.go", "pathOrphan": rootA + "/orphan.go",
 		"pathDGo": rootSharedChild + "/d.go", "pathEGo": rootShared + "/e.go",
 		"wlA": "wl-a-" + tag, "wliA": "wli-a-" + tag, "epA": "ep-a-" + tag, "wlB": "wl-b-" + tag,
+		"runA": "run-a-" + tag, "deployA": "deploy-a-" + tag, "alertA": "alert-a-" + tag, "runB": "run-b-" + tag,
 	}}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -120,6 +132,12 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 			_ = runner.runCypherSingle(cleanupCtx, Statement{
 				Cypher:     fmt.Sprintf(`MATCH (n:%s) WHERE n.repo_id IN $repos DETACH DELETE n`, label),
 				Parameters: map[string]any{"repos": []string{repoRetired, repoLive, repoNoNode, repoSharedRetired, repoSharedLive}},
+			})
+		}
+		for _, label := range []string{"CIRun", "CIDeployment", "SecurityAlert"} {
+			_ = runner.runCypherSingle(cleanupCtx, Statement{
+				Cypher:     fmt.Sprintf(`MATCH (n:%s) WHERE n.repository_id IN $repos DETACH DELETE n`, label),
+				Parameters: map[string]any{"repos": []string{repoRetired, repoLive}},
 			})
 		}
 		_ = runner.runCypherSingle(cleanupCtx, Statement{
@@ -266,6 +284,12 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 	assertRetirementBoltCount(t, ctx, runner,
 		`MATCH (p:Parameter) WHERE p.path STARTS WITH $root RETURN count(p) AS count`,
 		map[string]any{"root": rootB + "/"}, 1, "live repository Parameter survives")
+	// #12258: the retired repository's CIRun, CIDeployment, and
+	// SecurityAlert nodes go with G5w (the census arms above pin each at
+	// zero); the live repository's CIRun and its RUNS_PIPELINE edge stay.
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (:Repository {id: $repo_id})-[:RUNS_PIPELINE]->(r:CIRun) WHERE r.repository_id = $repo_id RETURN count(r) AS count`,
+		map[string]any{"repo_id": repoLive}, 1, "live repository CIRun survives")
 }
 
 // retirementBoltRepoIDCount sums the nodes carrying repoID across the

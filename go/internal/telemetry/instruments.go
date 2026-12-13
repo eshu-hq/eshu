@@ -4447,6 +4447,10 @@ type Instruments struct {
 	// error) and error cause_class. Registered by
 	// registerWorkloadCandidateProbeInstruments.
 	ReducerWorkloadCandidateProbe metric.Int64Counter
+	// SupplyChainGraphWrites counts #12258 supply-chain graph projection
+	// outcomes by closed family and outcome. Registered by
+	// registerSupplyChainGraphInstruments.
+	SupplyChainGraphWrites metric.Int64Counter
 	// WorkflowClaimPlaneRequests counts #8875 collector requests to the
 	// workflow claim plane by operation and outcome. Registered by
 	// registerClaimPlaneInstruments.
@@ -8153,6 +8157,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerWorkloadCandidateProbeInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerSupplyChainGraphInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerClaimPlaneInstruments(meter, inst); err != nil {

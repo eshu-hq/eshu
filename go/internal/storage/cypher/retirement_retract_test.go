@@ -252,7 +252,7 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 			t.Errorf("arm %s carries a plan operator, not Cypher", check.Name)
 		}
 	}
-	for _, want := range []string{"file_residue", "directory_residue", "function_residue", "parameter_residue", "repository_outgoing_edges", "workload_residue", "workload_instance_residue", "endpoint_residue"} {
+	for _, want := range []string{"file_residue", "directory_residue", "function_residue", "parameter_residue", "repository_outgoing_edges", "workload_residue", "workload_instance_residue", "endpoint_residue", "ci_run_residue", "ci_deployment_residue", "security_alert_residue"} {
 		found := false
 		for _, name := range names {
 			if name == want {
@@ -261,6 +261,28 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("census arms %v miss %q", names, want)
+		}
+	}
+
+	// Every G5w cascade label has an anchored census arm on the same
+	// property, so a cascade label cannot be added without its residue
+	// check (and the reverse).
+	for _, want := range []struct{ name, cypher string }{
+		{"ci_run_residue", "MATCH (r:CIRun)\nWHERE r.repository_id = $repo_id\nRETURN count(r) AS count"},
+		{"ci_deployment_residue", "MATCH (d:CIDeployment)\nWHERE d.repository_id = $repo_id\nRETURN count(d) AS count"},
+		{"security_alert_residue", "MATCH (a:SecurityAlert)\nWHERE a.repository_id = $repo_id\nRETURN count(a) AS count"},
+		{"workload_residue", "MATCH (w:Workload)\nWHERE w.repo_id = $repo_id\nRETURN count(w) AS count"},
+	} {
+		for _, check := range checks {
+			if check.Name != want.name {
+				continue
+			}
+			if check.Cypher != want.cypher {
+				t.Errorf("arm %s cypher = %q, want %q", want.name, check.Cypher, want.cypher)
+			}
+			if check.Parameters["repo_id"] != "repo-retired" {
+				t.Errorf("arm %s repo_id = %v, want repo-retired", want.name, check.Parameters["repo_id"])
+			}
 		}
 	}
 
@@ -284,10 +306,13 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 
 // TestBuildRetirementWorkloadRetractStatements pins the G5w shape: the
 // retired repository's Workload, WorkloadInstance, and Endpoint nodes go
-// by repo_id anchor (their indexes seek it), with DETACH DELETE so the
-// DEFINES, EXPOSES_ENDPOINT, USES, and DEPLOYMENT_SOURCE edges die with
-// the nodes. No evidence filter: any node carrying the retired repo_id is
-// residue, whichever writer stamped it.
+// by repo_id anchor, and its #12258 CIRun, CIDeployment, and SecurityAlert
+// nodes go by repository_id anchor (every anchor has a per-label index to
+// seek), with DETACH DELETE so the DEFINES, EXPOSES_ENDPOINT, USES,
+// DEPLOYMENT_SOURCE, RUNS_PIPELINE, PRODUCES_IMAGE, DEPLOYED_TO_ENVIRONMENT,
+// FLAGS_REPOSITORY, and REFERENCES_ADVISORY edges die with the nodes. No
+// evidence filter: any node carrying the retired repo id is residue,
+// whichever writer stamped it.
 func TestBuildRetirementWorkloadRetractStatements(t *testing.T) {
 	t.Parallel()
 
@@ -295,30 +320,36 @@ func TestBuildRetirementWorkloadRetractStatements(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildRetirementWorkloadRetractStatements: %v", err)
 	}
-	if len(stmts) != 3 {
-		t.Fatalf("len(statements) = %d, want 3 (Workload, WorkloadInstance, Endpoint)", len(stmts))
+	wants := []struct{ pattern, anchor string }{
+		{"(w:Workload)", "w.repo_id = $repo_id"},
+		{"(i:WorkloadInstance)", "i.repo_id = $repo_id"},
+		{"(e:Endpoint)", "e.repo_id = $repo_id"},
+		{"(r:CIRun)", "r.repository_id = $repo_id"},
+		{"(d:CIDeployment)", "d.repository_id = $repo_id"},
+		{"(a:SecurityAlert)", "a.repository_id = $repo_id"},
 	}
-	for _, want := range []string{"(w:Workload)", "(i:WorkloadInstance)", "(e:Endpoint)"} {
-		found := false
-		for _, stmt := range stmts {
-			if strings.Contains(stmt.Cypher, want) {
-				found = true
-				if stmt.Operation != OperationCanonicalRetract {
-					t.Errorf("Operation = %q, want %q", stmt.Operation, OperationCanonicalRetract)
-				}
-				if !strings.Contains(stmt.Cypher, "repo_id = $repo_id") {
-					t.Errorf("statement missing repo_id anchor:\n%s", stmt.Cypher)
-				}
-				if !strings.Contains(stmt.Cypher, "DETACH DELETE") {
-					t.Errorf("statement missing DETACH DELETE:\n%s", stmt.Cypher)
-				}
-				if !isIdempotentRetractStatement(stmt) {
-					t.Errorf("G5w statement must stay replay-safe:\n%s", stmt.Cypher)
-				}
-			}
+	if len(stmts) != len(wants) {
+		t.Fatalf("len(statements) = %d, want %d (Workload, WorkloadInstance, Endpoint, CIRun, CIDeployment, SecurityAlert)", len(stmts), len(wants))
+	}
+	for i, want := range wants {
+		stmt := stmts[i]
+		if !strings.Contains(stmt.Cypher, want.pattern) {
+			t.Errorf("statement %d = %q, want it to match %s", i, stmt.Cypher, want.pattern)
 		}
-		if !found {
-			t.Errorf("no statement matches %q", want)
+		if stmt.Operation != OperationCanonicalRetract {
+			t.Errorf("Operation = %q, want %q", stmt.Operation, OperationCanonicalRetract)
+		}
+		if !strings.Contains(stmt.Cypher, want.anchor) {
+			t.Errorf("statement missing %q anchor:\n%s", want.anchor, stmt.Cypher)
+		}
+		if !strings.HasSuffix(stmt.Cypher, "DETACH DELETE "+want.pattern[1:2]) {
+			t.Errorf("statement must DETACH DELETE its node:\n%s", stmt.Cypher)
+		}
+		if got := stmt.Parameters["repo_id"]; got != "repo-retired" {
+			t.Errorf("repo_id parameter = %v, want repo-retired", got)
+		}
+		if !isIdempotentRetractStatement(stmt) {
+			t.Errorf("G5w statement must stay replay-safe:\n%s", stmt.Cypher)
 		}
 	}
 

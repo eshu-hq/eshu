@@ -52,6 +52,17 @@ type Group struct {
 	CVEIDs      []string
 	AdvisoryIDs []string
 	Edges       []Edge
+	// ImageDigests are the exact sha256 subject digests the group's
+	// qualifying winners name, sorted and deduplicated (#12258). The impact
+	// writer reconciles ContainerImage-[:AFFECTED_BY_IMAGE]-> edges to
+	// exactly this set. Empty whenever Edges is empty: direct image and
+	// workload links are subordinate to repository membership.
+	ImageDigests []string
+	// WorkloadIDs are the workload ids the group's qualifying winners name,
+	// sorted and deduplicated (#12258), reconciled as
+	// Workload-[:AFFECTED_BY_WORKLOAD]-> edges. Empty whenever Edges is
+	// empty.
+	WorkloadIDs []string
 }
 
 // WriteStats counts what one ReconcileAdvisoryGroup call changed, summed
@@ -78,4 +89,9 @@ type WinnerRow struct {
 	CVEID        string
 	AdvisoryID   string
 	Members      []string
+	// SubjectDigest is the winner's image subject digest, blank for a
+	// repository-only finding (#12258).
+	SubjectDigest string
+	// WorkloadIDs are the workloads the winner's finding reached (#12258).
+	WorkloadIDs []string
 }

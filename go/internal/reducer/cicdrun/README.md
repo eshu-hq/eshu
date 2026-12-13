@@ -139,6 +139,11 @@ identical.
 
 ## Gotchas / invariants
 
+- **The graph hook follows the read-model hook.** The optional
+  `GraphProjector` (`CICDGraphProjector`, #12258) gets the same facts and
+  patch snapshot plus the exact `container_image` decisions as
+  `PRODUCES_IMAGE` run images; a derived or rejected decision never becomes
+  an edge. Its error fails the intent.
 - **The read-model hook sees only the generation's own facts.** The optional
   `ReadModelProjector` (`CICDReadModelProjector`, #12257) runs after the
   correlation write with the envelopes captured before the cross-scope patch

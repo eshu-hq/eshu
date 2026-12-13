@@ -43,6 +43,7 @@ import (
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
@@ -89,6 +90,7 @@ type canonicalGraphWriters struct {
 	codeTaintEvidence               *edgewriter.CodeTaintEvidenceWriter
 	runtimeDeclaration              *edgewriter.RuntimeDeclarationWriter
 	advisoryGroup                   *edgewriter.AdvisoryGroupWriter
+	supplyChain                     *supplychainwriter.Writer
 	codeInterprocEvidence           *edgewriter.CodeInterprocEvidenceWriter
 	iamCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	s3LogsToEdge                    *s3.S3LogsToEdgeWriter
@@ -209,6 +211,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		codeTaintEvidence:               edgewriter.NewCodeTaintEvidenceWriter(exec, batchSize),
 		runtimeDeclaration:              edgewriter.NewRuntimeDeclarationWriter(exec, batchSize),
 		advisoryGroup:                   edgewriter.NewAdvisoryGroupWriter(exec, batchSize),
+		supplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
 		codeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		iamCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		s3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),

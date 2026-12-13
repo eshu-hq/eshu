@@ -43,4 +43,9 @@
 // cross-scope patch load, and projects runs and deployments into
 // cicd_runs_current and cicd_deployments_current (#12257). Its error fails
 // the intent; its quarantine is deduplicated with the handler's.
+//
+// An optional CICDGraphProjector hook (GraphProjector) runs after it with the
+// same facts and patch snapshot, plus the exact container_image decisions as
+// run images, and projects CIRun and CIDeployment nodes into the Neo4j
+// supply-chain graph (#12258). Its error fails the intent.
 package cicdrun

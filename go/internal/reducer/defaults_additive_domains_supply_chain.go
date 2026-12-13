@@ -57,6 +57,9 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 		if handlers.SupplyChainReadModelProjector != nil {
 			handler.ComponentProjector = handlers.SupplyChainReadModelProjector
 		}
+		if handlers.SupplyChainGraphProjector != nil {
+			handler.GraphProjector = handlers.SupplyChainGraphProjector
+		}
 		attachments.Handler = handler
 		definitions = append(definitions, attachments)
 	}
@@ -123,6 +126,9 @@ func appendSupplyChainCorrelationAdditiveDomains(definitions []DomainDefinition,
 		}
 		if handlers.SupplyChainReadModelProjector != nil {
 			handler.ScanningAlertProjector = handlers.SupplyChainReadModelProjector
+		}
+		if handlers.SupplyChainGraphProjector != nil {
+			handler.GraphProjector = handlers.SupplyChainGraphProjector
 		}
 		securityAlerts.Handler = handler
 		definitions = append(definitions, securityAlerts)

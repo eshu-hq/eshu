@@ -147,6 +147,16 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		SupportsWorkload:                   "SUPPORTS_WORKLOAD",
 		TracesWorkload:                     "TRACES_WORKLOAD",
 		TriggeredByRule:                    "TRIGGERED_BY_RULE",
+		AffectedByImage:                    "AFFECTED_BY_IMAGE",
+		AffectedByWorkload:                 "AFFECTED_BY_WORKLOAD",
+		ContainsComponent:                  "CONTAINS_COMPONENT",
+		DeployedToEnvironment:              "DEPLOYED_TO_ENVIRONMENT",
+		FlagsRepository:                    "FLAGS_REPOSITORY",
+		HasAttestation:                     "HAS_ATTESTATION",
+		HasSBOM:                            "HAS_SBOM",
+		ProducesImage:                      "PRODUCES_IMAGE",
+		ReferencesAdvisory:                 "REFERENCES_ADVISORY",
+		RunsPipeline:                       "RUNS_PIPELINE",
 	}
 
 	for got, str := range want {

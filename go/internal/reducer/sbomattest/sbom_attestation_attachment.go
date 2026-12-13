@@ -177,6 +177,10 @@ type SBOMAttestationAttachmentHandler struct {
 	// sbom.component facts into sbom_components_current after the
 	// attachment write. Nil skips it.
 	ComponentProjector SBOMComponentProjector
+	// GraphProjector, when set, also projects the generation's documents and
+	// statements into the Neo4j supply-chain graph after the read model. Nil
+	// skips it.
+	GraphProjector SBOMGraphProjector
 }
 
 // Handle executes one SBOM/attestation attachment reducer intent.
@@ -246,6 +250,13 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 			return reducercontract.Result{}, fmt.Errorf("project sbom component read model: %w", err)
 		}
 		quarantinedFacts = factdecode.DedupeQuarantined(quarantinedFacts, projected.Quarantined)
+	}
+	if h.GraphProjector != nil {
+		for _, in := range sbomGraphInputs(intent.ScopeID, intent.GenerationID, ownFacts, envelopes, decisions) {
+			if _, err := h.GraphProjector.ProjectSBOMAttestation(ctx, in); err != nil {
+				return reducercontract.Result{}, fmt.Errorf("project sbom attestation graph for %s/%s: %w", in.ScopeID, in.GenerationID, err)
+			}
+		}
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
 	h.emitCounters(ctx, counts)
