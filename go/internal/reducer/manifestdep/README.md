@@ -13,6 +13,8 @@ projection intents for the shared `repo_dependency` lane (issue #12707).
   Supports `npm:` alias specs (`"alias": "npm:@acme/shared-sdk@^1.0.0"`).
 - **Maven (`pom.xml`)**: trimmed lowercase `groupId:artifactId` coordinate,
   including `<parent><groupId>` fallback when top-level `<groupId>` is omitted.
+  Entries under `<dependencyManagement>` (version pins / BOM imports) are
+  skipped and do not emit `DEPENDS_ON` edges.
 - **Composer (`composer.json`)**: lowercase `vendor/name` validated against the
   Composer package-name grammar (`composer.ValidPackageName`). Platform
   requirements (`php`, `ext-*`) do not match any owner.

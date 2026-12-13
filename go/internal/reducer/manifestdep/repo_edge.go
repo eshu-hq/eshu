@@ -320,6 +320,12 @@ func extractManifestDependency(manifestEco string, row map[string]any) (string, 
 	if eco != manifestEco {
 		return "", "", false
 	}
+	if eco == EcosystemMaven {
+		section := strings.ToLower(strings.TrimSpace(stringField(row, "section")))
+		if section == "dependencymanagement" || strings.HasPrefix(section, "dependencymanagement:") {
+			return "", "", false
+		}
+	}
 	rawName := strings.TrimSpace(stringField(row, "name"))
 	if rawName == "" {
 		return "", "", false

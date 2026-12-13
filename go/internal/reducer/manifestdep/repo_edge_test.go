@@ -376,3 +376,105 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 		t.Fatalf("gen-3 upserts=%d retracts=%d ambiguous=%d, want 0, 1, 1", len(gen3Upserts), len(gen3Retracts), gen3Counts.SkippedAmbiguous)
 	}
 }
+
+func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) {
+	t.Parallel()
+
+	ownerEnvelopes := []facts.Envelope{
+		parseManifestFileEnvelope(t, "repo-maven-core", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>core-lib</artifactId></project>`),
+		parseManifestFileEnvelope(t, "repo-maven-bom", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>platform-bom</artifactId></project>`),
+	}
+	owners := manifestdep.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+
+	t.Run("dependencyManagement only emits zero edges and retracts", func(t *testing.T) {
+		t.Parallel()
+		bomEnv := parseManifestFileEnvelope(t, "repo-parent-pom", "pom.xml", `<project>
+  <groupId>com.acme</groupId>
+  <artifactId>parent-pom</artifactId>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.acme</groupId>
+        <artifactId>core-lib</artifactId>
+        <version>1.2.3</version>
+      </dependency>
+      <dependency>
+        <groupId>com.acme</groupId>
+        <artifactId>platform-bom</artifactId>
+        <version>2.0.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>`)
+		input := manifestdep.RepoDependencyInput{
+			ScopeID:       "git:repo-parent-pom",
+			GenerationID:  "gen-1",
+			SourceRunID:   manifestdep.SourceRunID("git:repo-parent-pom"),
+			CreatedAt:     now,
+			FileEnvelopes: []facts.Envelope{bomEnv},
+			Owners:        owners,
+		}
+		rows, counts := manifestdep.BuildRepoDependencyIntents(input)
+		if len(rows) != 0 {
+			t.Fatalf("got %d rows (%+v), want 0 (dependencyManagement pins must not emit DEPENDS_ON edges)", len(rows), rows)
+		}
+		if counts.Considered != 0 {
+			t.Errorf("Considered = %d, want 0", counts.Considered)
+		}
+		retracts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		if len(retracts) != 1 {
+			t.Fatalf("retracts = %d (%+v), want 1", len(retracts), retracts)
+		}
+	})
+
+	t.Run("dependencies entry still emits edge while dependencyManagement pin is ignored", func(t *testing.T) {
+		t.Parallel()
+		serviceEnv := parseManifestFileEnvelope(t, "repo-java-service", "pom.xml", `<project>
+  <groupId>com.acme</groupId>
+  <artifactId>java-service</artifactId>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.acme</groupId>
+        <artifactId>platform-bom</artifactId>
+        <version>2.0.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>com.acme</groupId>
+      <artifactId>core-lib</artifactId>
+      <version>1.2.3</version>
+    </dependency>
+  </dependencies>
+</project>`)
+		input := manifestdep.RepoDependencyInput{
+			ScopeID:       "git:repo-java-service",
+			GenerationID:  "gen-1",
+			SourceRunID:   manifestdep.SourceRunID("git:repo-java-service"),
+			CreatedAt:     now,
+			FileEnvelopes: []facts.Envelope{serviceEnv},
+			Owners:        owners,
+		}
+		rows, counts := manifestdep.BuildRepoDependencyIntents(input)
+		if len(rows) != 1 {
+			t.Fatalf("got %d rows (%+v), want 1; counts=%+v", len(rows), rows, counts)
+		}
+		if got := rows[0].Payload["target_repo_id"]; got != "repo-maven-core" {
+			t.Errorf("target_repo_id = %v, want %q", got, "repo-maven-core")
+		}
+		if counts.Considered != 1 || counts.Written != 1 {
+			t.Errorf("counts = %+v, want Considered=1 Written=1", counts)
+		}
+		retracts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		if len(retracts) != 0 {
+			t.Fatalf("retracts = %d (%+v), want 0", len(retracts), retracts)
+		}
+	})
+}
