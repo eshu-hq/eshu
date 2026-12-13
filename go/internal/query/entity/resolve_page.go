@@ -4,12 +4,14 @@
 package entity
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 const (
 	resolveEntityDefaultLimit = 10
 	resolveEntityMaxLimit     = 100
+	resolveEntityMaxOffset    = 10000
 )
 
 // NormalizeResolveEntityLimit clamps a resolve limit to the sane range. Exported for the staying queryplan execution test via the root forwarder; see #6060.
@@ -23,12 +25,22 @@ func NormalizeResolveEntityLimit(limit int) int {
 	return limit
 }
 
-func resolvedEntityResponse(entities []map[string]any, limit int, truncated bool) map[string]any {
+func resolvedEntityResponse(entities []map[string]any, limit, offset int, truncated bool) map[string]any {
+	pageMeta := pagination.OffsetLowerBound(len(entities), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(entities) > 0 && offset+len(entities) <= resolveEntityMaxOffset {
+		nextOffset = offset + len(entities)
+	} else if offset+len(entities) > resolveEntityMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	return map[string]any{
-		"entities":  entities,
-		"count":     len(entities),
-		"limit":     limit,
-		"truncated": truncated,
+		"entities":    entities,
+		"count":       len(entities),
+		"limit":       limit,
+		"offset":      offset,
+		"next_offset": nextOffset,
+		"pagination":  pageMeta,
+		"truncated":   truncated,
 	}
 }
 
@@ -67,7 +79,13 @@ func canonicalContentEntityResolveTruthEnvelope(profile querycontract.QueryProfi
 	)
 }
 
-func trimResolvedEntityPage(entities []map[string]any, limit int) ([]map[string]any, bool) {
+func sliceResolvedEntityPage(entities []map[string]any, limit, offset int) ([]map[string]any, bool) {
+	if offset > 0 {
+		if offset >= len(entities) {
+			return []map[string]any{}, false
+		}
+		entities = entities[offset:]
+	}
 	if len(entities) <= limit {
 		return entities, false
 	}

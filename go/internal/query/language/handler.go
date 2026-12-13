@@ -161,9 +161,18 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 		Query      string `json:"query"`
 		RepoID     string `json:"repo_id"`
 		Limit      int    `json:"limit"`
+		Offset     int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > languageQueryMaxOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", languageQueryMaxOffset))
 		return
 	}
 
@@ -218,10 +227,11 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	grant, blocked := codequery.LanguageQueryGrantFor(r.Context(), req.RepoID)
 	if blocked {
-		h.writeLanguageQueryEmptyGrantResult(w, r, req.Language, req.EntityType, req.Query)
+		h.writeLanguageQueryEmptyGrantResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset)
 		return
 	}
 
+	fetchLimit := req.Offset + req.Limit + 1
 	if req.EntityType == "guard" {
 		results, basis, err := h.queryGraphFirstContentByLanguageWithSemanticFilter(
 			r.Context(),
@@ -230,7 +240,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			"guard",
 			req.Query,
 			req.RepoID,
-			req.Limit,
+			fetchLimit,
 			"semantic_kind",
 			"guard",
 			grant,
@@ -244,13 +254,13 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphFirstReason(basis, " with a semantic_kind=guard filter"))
 		return
 	}
 
 	if label, ok := graphBackedEntityTypes[req.EntityType]; ok {
-		results, basis, err := h.queryByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, req.Limit, grant)
+		results, basis, err := h.queryByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, fetchLimit, grant)
 		if err != nil {
 			if errors.Is(err, errLanguageQueryGraphOnlyEntityUnavailable) {
 				h.writeLanguageQueryUnsupportedCapability(w, r,
@@ -265,7 +275,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphBackedReason(basis))
 		return
 	}
@@ -277,7 +287,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			label,
 			req.Query,
 			req.RepoID,
-			req.Limit,
+			fetchLimit,
 			grant,
 		)
 		if err != nil {
@@ -289,13 +299,13 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphFirstReason(basis, ""))
 		return
 	}
 
 	if label, ok := contentBackedEntityTypes[req.EntityType]; ok {
-		results, err := h.queryContentByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, req.Limit, grant)
+		results, err := h.queryContentByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, fetchLimit, grant)
 		if err != nil {
 			if querycontract.WriteGraphReadError(w, r, err, languageQueryCapability) {
 				return
@@ -305,7 +315,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			querycontract.TruthBasisContentIndex, reasonLanguageQueryContentOnly)
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/chain"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -189,6 +190,14 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 		WriteError(w, http.StatusBadRequest, "cross_repo compare is not supported; scope both entities to repo_id")
 		return
 	}
+	if req.Offset < 0 {
+		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > chain.MaxOffset {
+		WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", chain.MaxOffset))
+		return
+	}
 	if err := req.Validate(); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -239,14 +248,22 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 	result, err := bfsComparePaths(
 		r.Context(), req.StartEntityID, req.EndEntityID,
 		compareEnds{startName: req.Start, endName: req.End},
-		depth, maxPaths, CompareVisitBudget, expand,
+		depth, req.Offset+maxPaths, CompareVisitBudget, expand,
 	)
 	if err != nil {
 		writeCodeReadFailure(w, r, err, CompareCodePathsCapability, comparePathsGraphFailedMessage)
 		return
 	}
-	shaped := make([]map[string]any, 0, len(result.Paths))
-	for _, path := range result.Paths {
+	pathsWindow := result.Paths
+	if req.Offset > 0 {
+		if req.Offset >= len(pathsWindow) {
+			pathsWindow = nil
+		} else {
+			pathsWindow = pathsWindow[req.Offset:]
+		}
+	}
+	shaped := make([]map[string]any, 0, len(pathsWindow))
+	for _, path := range pathsWindow {
 		nodes := make([]map[string]any, 0, len(path.Nodes))
 		for _, node := range path.Nodes {
 			nodes = append(nodes, map[string]any{"id": node.ID, "name": node.Name})
@@ -256,6 +273,13 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 			"depth":      path.Depth,
 			"confidence": path.Confidence,
 		})
+	}
+	pageMeta := pagination.OffsetLowerBound(len(shaped), maxPaths, req.Offset, result.Truncated, "")
+	var nextOffset any
+	if result.Truncated && len(shaped) > 0 && req.Offset+len(shaped) <= chain.MaxOffset {
+		nextOffset = req.Offset + len(shaped)
+	} else if req.Offset+len(shaped) > chain.MaxOffset {
+		pageMeta.NextArgs = nil
 	}
 	WriteSuccess(
 		w,
@@ -271,6 +295,9 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 			"truncated":       result.Truncated,
 			"max_depth":       depth,
 			"max_paths":       maxPaths,
+			"offset":          req.Offset,
+			"next_offset":     nextOffset,
+			"pagination":      pageMeta,
 			"source_backend":  "graph",
 			"visited":         result.Visited,
 		},

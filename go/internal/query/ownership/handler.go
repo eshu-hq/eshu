@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codeowners"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -283,6 +284,7 @@ func (h *Handler) executeBatch(
 		ResolvedCount:   resolvedCount,
 		AmbiguousCount:  ambiguousCount,
 		UnresolvedCount: unresolvedCount,
+		Pagination:      pagination.OffsetExact(len(results), MaxResources, 0, len(results), false, ""),
 	}, nil
 }
 
@@ -343,5 +345,6 @@ func buildEmptyGrantResponse(rawSelectors []string) ResolveResponse {
 		Results:         results,
 		Count:           len(results),
 		UnresolvedCount: len(results),
+		Pagination:      pagination.OffsetExact(len(results), MaxResources, 0, len(results), false, ""),
 	}
 }

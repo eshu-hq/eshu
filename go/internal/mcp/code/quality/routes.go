@@ -22,9 +22,13 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		}
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/complexity", Body: body}, true
 	case "find_most_complex_functions":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/complexity", Body: map[string]any{
+		body := map[string]any{
 			"repo_id": args.String("repo_id"), "limit": args.IntOr("limit", 10),
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/complexity", Body: body}, true
 	case "inspect_code_quality":
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/quality/inspect", Body: map[string]any{
 			"check":          args.String("check"),

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/searchbench"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
@@ -96,6 +97,7 @@ type semanticSearchRequest struct {
 	Query       string   `json:"query"`
 	Mode        string   `json:"mode"`
 	Limit       int      `json:"limit"`
+	Offset      int      `json:"offset"`
 	TimeoutMS   int      `json:"timeout_ms"`
 	ServiceID   string   `json:"service_id,omitempty"`
 	WorkloadID  string   `json:"workload_id,omitempty"`
@@ -128,6 +130,9 @@ type semanticSearchResponse struct {
 	Mode                     searchbench.Mode       `json:"mode"`
 	SearchMode               string                 `json:"search_mode"`
 	Limit                    int                    `json:"limit"`
+	Offset                   int                    `json:"offset"`
+	NextOffset               any                    `json:"next_offset"`
+	Pagination               pagination.Metadata    `json:"pagination"`
 	TimeoutMS                int                    `json:"timeout_ms"`
 	Results                  []semanticSearchResult `json:"results"`
 	Truncated                bool                   `json:"truncated"`
@@ -304,7 +309,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req), h.truthWithSearchVectorFreshness(r, req.Mode))
+		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body.Offset), h.truthWithSearchVectorFreshness(r, req.Mode))
 		return
 	}
 	directScopeGrant := access.AllowsDirectScopeID(body.RepoID)
@@ -331,7 +336,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resolution.scopeID == "" {
-		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req), h.truthWithSearchVectorFreshness(r, req.Mode))
+		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body.Offset), h.truthWithSearchVectorFreshness(r, req.Mode))
 		return
 	}
 	req = semanticSearchCanonicalAnchorRequest(span, req, resolution.repositoryID)
@@ -366,7 +371,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := semanticSearchResponseFromRetrieval(req, retrieval, indexResult, body.Rerank)
+	response := semanticSearchResponseFromRetrieval(req, retrieval, indexResult, body.Rerank, body.Offset)
 	annotateSemanticSearchDegraded(r.Context(), span, req.Mode, indexResult.RetrievalState, response.CorpusState)
 
 	querycontract.WriteSuccess(

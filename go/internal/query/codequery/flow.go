@@ -5,11 +5,13 @@ package codequery
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -39,6 +41,7 @@ type codeFlowRequest struct {
 	FilePath string `json:"file_path"`
 	Line     int    `json:"line"`
 	Limit    int    `json:"limit"`
+	Offset   int    `json:"offset"`
 }
 
 func (h *CodeHandler) handleTaintPath(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +84,14 @@ func (h *CodeHandler) handleCodeFlow(
 		)
 		return
 	}
+	if req.Offset < 0 {
+		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > codemodel.CodeFlowMaxOffset {
+		WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", codemodel.CodeFlowMaxOffset))
+		return
+	}
 	req.normalize()
 	if req.RepoID == "" {
 		WriteError(w, http.StatusBadRequest, "repo_id is required")
@@ -90,6 +101,9 @@ func (h *CodeHandler) handleCodeFlow(
 		return
 	}
 	if state, ok := unsupportedCodeFlowLanguage(req); ok {
+		state["offset"] = req.Offset
+		state["next_offset"] = nil
+		state["pagination"] = pagination.OffsetLowerBound(0, req.Limit, req.Offset, false, "")
 		h.writeCodeFlowResponse(w, r, capability, kind, req, codemodel.CodeFlowReadModel{}, codeFlowPayload{
 			coverage: map[string]any{
 				"state":               "unsupported",
@@ -114,6 +128,7 @@ func (h *CodeHandler) handleCodeFlow(
 		FilePath: req.FilePath,
 		Line:     req.Line,
 		Limit:    req.Limit + 1,
+		Offset:   req.Offset,
 	}
 	model, err := h.CodeFlow.ListCodeFlow(r.Context(), filter)
 	if err != nil {
@@ -172,11 +187,24 @@ func buildCodeFlowPayload(kind codemodel.CodeFlowKind, req codeFlowRequest, mode
 	case codemodel.CodeFlowKindPDGSummary:
 		extra["summaries"] = codeFlowPDGPayloads(functions)
 	}
+	returned := codeFlowResultCount(kind, functions, paths)
+	pageMeta := pagination.OffsetLowerBound(returned, req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && returned > 0 && req.Offset+returned <= codemodel.CodeFlowMaxOffset {
+		nextOffset = req.Offset + returned
+	} else if req.Offset+returned > codemodel.CodeFlowMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	extra["ambiguity"] = ambiguity
+	extra["offset"] = req.Offset
+	extra["next_offset"] = nextOffset
+	extra["pagination"] = pageMeta
 	extra["bounds"] = map[string]any{
-		"limit":     req.Limit,
-		"count":     codeFlowResultCount(kind, functions, paths),
-		"truncated": truncated,
+		"limit":       req.Limit,
+		"offset":      req.Offset,
+		"count":       returned,
+		"truncated":   truncated,
+		"next_offset": nextOffset,
 	}
 
 	return codeFlowPayload{

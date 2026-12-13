@@ -25,11 +25,15 @@ const DefaultLimit = 25
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
 	switch toolName {
 	case "find_dead_code":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code", Body: map[string]any{
+		body := map[string]any{
 			"repo_id":                args.String("repo_id"),
 			"limit":                  args.IntOr("limit", DefaultLimit),
 			"exclude_decorated_with": args.StringSlice("exclude_decorated_with"),
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code", Body: body}, true
 	case "investigate_dead_code":
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code/investigate", Body: map[string]any{
 			"repo_id":                args.String("repo_id"),
@@ -48,14 +52,18 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		if explicit := args.String("evidence_detail"); explicit != "" {
 			evidenceDetail = explicit
 		}
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code/cross-repo", Body: map[string]any{
+		body := map[string]any{
 			"repo_id":                args.String("repo_id"),
 			"consumer_repo_ids":      stringValues(args, "consumer_repo_ids"),
 			"language":               args.String("language"),
 			"limit":                  args.IntOr("limit", DefaultLimit),
 			"exclude_decorated_with": args.StringSlice("exclude_decorated_with"),
 			"evidence_detail":        evidenceDetail,
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code/cross-repo", Body: body}, true
 	default:
 		return routecontract.Request{}, false
 	}

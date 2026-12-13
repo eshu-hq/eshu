@@ -83,7 +83,7 @@ func (h *Handler) writeCloudResourceEntityResolution(
 		return true
 	}
 
-	entities, truncated := trimResolvedEntityPage(entities, limit)
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
 	if entities == nil {
 		entities = []map[string]any{}
 	}
@@ -91,7 +91,7 @@ func (h *Handler) writeCloudResourceEntityResolution(
 		w,
 		r,
 		http.StatusOK,
-		resolvedEntityResponse(entities, limit, truncated),
+		resolvedEntityResponse(entities, limit, req.Offset, truncated),
 		cloudResourceEntityResolveTruthEnvelope(h.profile()),
 	)
 	return true

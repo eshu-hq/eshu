@@ -38,15 +38,16 @@ type DeadCodeCandidateScan struct {
 }
 
 func (a *Analyzer) ScanDeadCodeCandidates(ctx context.Context, req DeadCodeRequest) (DeadCodeCandidateScan, error) {
-	pageLimit := codeshaping.DeadCodeCandidateQueryLimit(req.Limit)
+	windowLimit := req.Offset + req.Limit
+	pageLimit := codeshaping.DeadCodeCandidateQueryLimit(windowLimit)
 	candidateLabels := deadCodeCandidateLabelsForRequest(req)
-	totalLimit := codeshaping.DeadCodeCandidateScanLimit(req.Limit)
+	totalLimit := codeshaping.DeadCodeCandidateScanLimit(windowLimit)
 	scan := DeadCodeCandidateScan{
-		Results:                    make([]map[string]any, 0, req.Limit+1),
+		Results:                    make([]map[string]any, 0, windowLimit+1),
 		CandidateScanLimit:         totalLimit,
 		CandidateScanLimitPerLabel: totalLimit,
 	}
-	seenEntityIDs := make(map[string]struct{}, req.Limit+1)
+	seenEntityIDs := make(map[string]struct{}, windowLimit+1)
 	schedule := codeshaping.NewDeadCodeCandidateSchedule(candidateLabels, pageLimit, totalLimit)
 
 	for {
@@ -78,10 +79,17 @@ func (a *Analyzer) ScanDeadCodeCandidates(ctx context.Context, req DeadCodeReque
 		}
 		scan.Results = append(scan.Results, results...)
 
-		if len(scan.Results) > req.Limit {
+		if len(scan.Results) > windowLimit {
 			scan.DisplayTruncated = true
-			scan.Results = scan.Results[:req.Limit]
+			scan.Results = scan.Results[req.Offset:windowLimit]
 			return scan, nil
+		}
+	}
+	if req.Offset > 0 {
+		if req.Offset >= len(scan.Results) {
+			scan.Results = []map[string]any{}
+		} else {
+			scan.Results = scan.Results[req.Offset:]
 		}
 	}
 	scan.CandidateScanTruncated = schedule.CandidateScanTruncated()

@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codeowners"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -118,11 +119,12 @@ type ResolutionResult struct {
 
 // ResolveResponse is the JSON response payload for POST /api/v0/ownership/resolve.
 type ResolveResponse struct {
-	Results         []ResolutionResult `json:"results"`
-	Count           int                `json:"count"`
-	ResolvedCount   int                `json:"resolved_count"`
-	AmbiguousCount  int                `json:"ambiguous_count"`
-	UnresolvedCount int                `json:"unresolved_count"`
+	Results         []ResolutionResult  `json:"results"`
+	Count           int                 `json:"count"`
+	ResolvedCount   int                 `json:"resolved_count"`
+	AmbiguousCount  int                 `json:"ambiguous_count"`
+	UnresolvedCount int                 `json:"unresolved_count"`
+	Pagination      pagination.Metadata `json:"pagination"`
 }
 
 // ServiceCatalogBatchReader is an optional batched read port implemented by

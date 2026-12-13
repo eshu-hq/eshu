@@ -67,6 +67,9 @@ func resolveEntityBody(args routecontract.Arguments) map[string]any {
 	if repoID := args.String("repo_id"); repoID != "" {
 		body["repo_id"] = repoID
 	}
+	if offset := args.IntOr("offset", 0); offset != 0 {
+		body["offset"] = offset
+	}
 
 	return body
 }

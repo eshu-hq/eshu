@@ -47,7 +47,7 @@ func TestListMostComplexFunctionsResortsBackendDelivery(t *testing.T) {
 	}
 
 	results, limit, truncated, err := handler.listMostComplexFunctions(
-		context.Background(), "repo-1", 2,
+		context.Background(), "repo-1", 2, 0,
 		querycontract.RepositoryAccessFilter{AllScopes: true},
 	)
 	if err != nil {
@@ -100,7 +100,7 @@ func TestListMostComplexFunctionsBreaksNameTiesByEntityID(t *testing.T) {
 	}
 
 	results, _, _, err := handler.listMostComplexFunctions(
-		context.Background(), "repo-1", 10,
+		context.Background(), "repo-1", 10, 0,
 		querycontract.RepositoryAccessFilter{AllScopes: true},
 	)
 	if err != nil {

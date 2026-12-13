@@ -321,22 +321,22 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	case "list_aws_runtime_drift_findings":
 		return &routecontract.Request{Method: "POST", Path: "/api/v0/aws/runtime-drift/findings", Body: awsRuntimeDriftFindingsBody(args)}, nil
 	case "execute_cypher_query":
-		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/cypher", Body: map[string]any{
+		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/cypher", Body: withOptionalOffset(map[string]any{
 			"cypher_query": str(args, "cypher_query"),
 			"limit":        intOr(args, "limit", 100),
-		}}, nil
+		}, args)}, nil
 	case "visualize_graph_query":
-		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/visualize", Body: map[string]any{
+		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/visualize", Body: withOptionalOffset(map[string]any{
 			"cypher_query": str(args, "cypher_query"),
 			"limit":        intOr(args, "limit", 100),
-		}}, nil
+		}, args)}, nil
 	case "search_registry_bundles":
-		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/bundles", Body: map[string]any{
+		return &routecontract.Request{Method: "POST", Path: "/api/v0/code/bundles", Body: withOptionalOffset(map[string]any{
 			"query":       str(args, "query"),
 			"ecosystem":   str(args, "ecosystem"),
 			"unique_only": boolOr(args, "unique_only", false),
 			"limit":       intOr(args, "limit", 50),
-		}}, nil
+		}, args)}, nil
 
 	// ── Entities ──
 	case "get_workload_context":

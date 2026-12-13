@@ -5,6 +5,7 @@ package deadcode
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codeshaping"
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -24,6 +26,7 @@ type DeadCodeRequest struct {
 	RepoID               string   `json:"repo_id"`
 	Language             string   `json:"language"`
 	Limit                int      `json:"limit"`
+	Offset               int      `json:"offset"`
 	ExcludeDecoratedWith []string `json:"exclude_decorated_with"`
 }
 
@@ -35,6 +38,8 @@ const (
 	// DeadCodeMaxLimit caps a dead-code request limit. It is exported
 	// because the staying dead-code contract tests in codequery name it.
 	DeadCodeMaxLimit = 500
+	// DeadCodeMaxOffset caps zero-based dead-code pagination offset.
+	DeadCodeMaxOffset = 10000
 )
 
 // HandleDeadCode finds graph-backed dead-code candidates and then applies the
@@ -57,6 +62,14 @@ func (a *Analyzer) HandleDeadCode(w http.ResponseWriter, r *http.Request) {
 	var req DeadCodeRequest
 	if err := a.deps.ReadJSON(r, &req); err != nil {
 		a.deps.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Offset < 0 {
+		a.deps.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > DeadCodeMaxOffset {
+		a.deps.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", DeadCodeMaxOffset))
 		return
 	}
 	if req.Limit <= 0 {
@@ -84,12 +97,22 @@ func (a *Analyzer) HandleDeadCode(w http.ResponseWriter, r *http.Request) {
 	// the rows returned and analysis is built from the clipped rows (#7234).
 	clippedDocstrings := querycontract.ClipRowsDocstring(scan.Results, entitysemantics.ReattachSemanticSummary)
 	truncated := scan.CandidateScanTruncated || scan.DisplayTruncated
+	pageMeta := pagination.OffsetLowerBound(len(scan.Results), req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && len(scan.Results) > 0 && req.Offset+len(scan.Results) <= DeadCodeMaxOffset {
+		nextOffset = req.Offset + len(scan.Results)
+	} else if req.Offset+len(scan.Results) > DeadCodeMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 
 	data := map[string]any{
 		"candidate_kind":                 req.CandidateKind,
 		"repo_id":                        req.RepoID,
 		"language":                       req.Language,
 		"limit":                          req.Limit,
+		"offset":                         req.Offset,
+		"next_offset":                    nextOffset,
+		"pagination":                     pageMeta,
 		"truncated":                      truncated,
 		"display_truncated":              scan.DisplayTruncated,
 		"candidate_scan_truncated":       scan.CandidateScanTruncated,

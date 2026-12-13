@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/quality"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -59,14 +60,24 @@ func (h *CodeHandler) handleCodeQualityInspection(w http.ResponseWriter, r *http
 		return
 	}
 	results, truncated := quality.TrimResults(quality.Rows(rows), req.Limit)
+	pageMeta := pagination.OffsetLowerBound(len(results), req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && len(results) > 0 && req.Offset+len(results) <= quality.MaxOffset {
+		nextOffset = req.Offset + len(results)
+	} else if req.Offset+len(results) > quality.MaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"source":                 "graph",
 		"source_backend":         "graph",
 		"check":                  req.Check,
 		"repo_id":                req.RepoID,
 		"language":               req.Language,
+		"count":                  len(results),
 		"limit":                  req.Limit,
 		"offset":                 req.Offset,
+		"next_offset":            nextOffset,
+		"pagination":             pageMeta,
 		"truncated":              truncated,
 		"result_key":             "entity_id",
 		"thresholds":             quality.Thresholds(req),

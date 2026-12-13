@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -226,6 +227,13 @@ func CodeTopicResponse(req CodeTopicInvestigationRequest, rows []CodeTopicEviden
 			callGraphHandles = append(callGraphHandles, codeTopicCallGraphHandle(row))
 		}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(rows), req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && len(rows) > 0 && req.Offset+len(rows) <= codeTopicMaxOffset {
+		nextOffset = req.Offset + len(rows)
+	} else if req.Offset+len(rows) > codeTopicMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	data := map[string]any{
 		"topic":                    req.Topic,
 		"intent":                   strings.TrimSpace(req.Intent),
@@ -239,6 +247,8 @@ func CodeTopicResponse(req CodeTopicInvestigationRequest, rows []CodeTopicEviden
 		"count":                    len(rows),
 		"limit":                    req.Limit,
 		"offset":                   req.Offset,
+		"next_offset":              nextOffset,
+		"pagination":               pageMeta,
 		"truncated":                truncated,
 		"candidate_pool_truncated": poolTruncated,
 		"deadline_truncated":       deadlineTruncated,

@@ -6,6 +6,7 @@ package language
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -105,8 +106,15 @@ func (h *Handler) writeLanguageQueryEmptyGrantResult(
 	w http.ResponseWriter,
 	r *http.Request,
 	language, entityType, query string,
+	limit, offset int,
 ) {
 	body := languageQueryResponseBody(language, entityType, query, []map[string]any{})
+	body["limit"] = limit
+	body["offset"] = offset
+	body["count"] = 0
+	body["truncated"] = false
+	body["next_offset"] = nil
+	body["pagination"] = pagination.OffsetLowerBound(0, limit, offset, false, "")
 	body["source_backend"] = noBackendReadSourceBackend
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(), languageQueryCapability, querycontract.TruthBasisNoBackendRead, reasonEmptyGrantNoBackendRead,

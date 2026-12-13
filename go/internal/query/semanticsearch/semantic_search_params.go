@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/searchbench"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
@@ -52,9 +53,17 @@ func normalizeSemanticSearchRequest(req semanticSearchRequest) semanticSearchReq
 	return req
 }
 
+const semanticSearchMaxOffset = 10000
+
 func semanticSearchRetrievalRequest(body semanticSearchRequest) (searchretrieval.Request, error) {
 	if body.RepoID == "" {
 		return searchretrieval.Request{}, fmt.Errorf("repo_id is required")
+	}
+	if body.Offset < 0 {
+		return searchretrieval.Request{}, fmt.Errorf("offset must be >= 0")
+	}
+	if body.Offset > semanticSearchMaxOffset {
+		return searchretrieval.Request{}, fmt.Errorf("offset must be <= %d", semanticSearchMaxOffset)
 	}
 	req := searchretrieval.Request{
 		Query: body.Query,
@@ -95,7 +104,7 @@ func semanticSearchSourceKinds(raw []string) ([]searchdocs.SourceKind, error) {
 	return kinds, nil
 }
 
-func emptySemanticSearchResponse(req searchretrieval.Request) semanticSearchResponse {
+func emptySemanticSearchResponse(req searchretrieval.Request, offset int) semanticSearchResponse {
 	return semanticSearchResponse{
 		Query:          req.Query,
 		RepoID:         req.Scope.RepoID,
@@ -103,6 +112,9 @@ func emptySemanticSearchResponse(req searchretrieval.Request) semanticSearchResp
 		Mode:           req.Mode,
 		SearchMode:     string(req.Mode),
 		Limit:          req.Limit,
+		Offset:         offset,
+		NextOffset:     nil,
+		Pagination:     pagination.OffsetLowerBound(0, req.Limit, offset, false, ""),
 		TimeoutMS:      int(req.Timeout / time.Millisecond),
 		Results:        []semanticSearchResult{},
 		CorpusLimit:    0,

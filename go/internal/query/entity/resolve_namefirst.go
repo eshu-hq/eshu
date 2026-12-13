@@ -150,11 +150,11 @@ func (h *Handler) writeNameFirstEntityResolution(
 	merged = append(merged, entities...)
 
 	merged = normalizeResolvedEntities(merged, limit+1)
-	merged, truncated := trimResolvedEntityPage(merged, limit)
+	merged, truncated := sliceResolvedEntityPage(merged, limit, req.Offset)
 	if merged == nil {
 		merged = []map[string]any{}
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(merged, limit, truncated), nameFirstEntityResolveTruthEnvelope(h.profile()))
+	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(merged, limit, req.Offset, truncated), nameFirstEntityResolveTruthEnvelope(h.profile()))
 }
 
 // writeNameFirstWorkloadFailure maps the workload branch failure the way the

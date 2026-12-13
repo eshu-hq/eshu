@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -37,7 +38,6 @@ const (
 
 var (
 	errSymbolBackendUnavailable = errors.New("symbol lookup backend is unavailable")
-	errSymbolOffsetUnsupported  = errors.New("symbol lookup offset pagination requires content-index search")
 )
 
 type SymbolSearchRequest struct {
@@ -112,10 +112,6 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 		if WriteGraphReadError(w, r, err, capability) {
 			return
 		}
-		if errors.Is(err, errSymbolOffsetUnsupported) {
-			WriteError(w, http.StatusBadRequest, errSymbolOffsetUnsupported.Error())
-			return
-		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, symbolSearchFailedMessage)
 		return
 	}
@@ -128,6 +124,13 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 	// Clip after the page is trimmed so the count covers the returned rows.
 	clippedRows := querycontract.ClipRowsSourceCache(results)
 	clippedDocstrings := querycontract.ClipRowsDocstring(results, entitysemantics.ReattachSemanticSummary)
+	pageMeta := pagination.OffsetLowerBound(len(results), limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && len(results) > 0 && req.Offset+len(results) <= symbolSearchMaxOffset {
+		nextOffset = req.Offset + len(results)
+	} else if req.Offset+len(results) > symbolSearchMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	data := map[string]any{
 		"symbol":         req.ResolvedSymbol(),
 		"query":          req.ResolvedSymbol(),
@@ -137,6 +140,8 @@ func (h *CodeHandler) handleSymbolSearch(w http.ResponseWriter, r *http.Request)
 		"entity_types":   req.NormalizedEntityTypes(),
 		"limit":          limit,
 		"offset":         req.Offset,
+		"next_offset":    nextOffset,
+		"pagination":     pageMeta,
 		"results":        results,
 		"count":          len(results),
 		"truncated":      truncated,
@@ -183,40 +188,44 @@ func (h *CodeHandler) symbolSearchResults(
 			}
 			return symbolEntityResults(entities, matchMode, symbolSourceBackendContentStore), symbolSourceBackendContentStore, TruthBasisContentIndex, nil
 		}
-		if req.Offset == 0 {
-			// h.Content does not satisfy SymbolContentSearcher, so this falls back
-			// to a plain name lookup (SearchEntitiesByName) rather than the
-			// symbol-aware SearchSymbols query -- different match semantics (name
-			// match vs. MustMatchMode()-aware symbol search), so the response must
-			// say so rather than claim the batched path's source_backend (#6060
-			// interface-export audit: a caller reading the truth envelope had no
-			// way to tell which query actually answered).
-			entities, err := h.symbolNameFallbackEntities(ctx, req, allowedRepositoryIDs, probeReq.Limit)
-			if err != nil {
-				return nil, "", "", err
-			}
-			return symbolEntityResults(entities, matchMode, symbolSourceBackendNameFallback), symbolSourceBackendNameFallback, TruthBasisContentIndex, nil
+		entities, err := h.symbolNameFallbackEntities(ctx, req, allowedRepositoryIDs, req.Offset+probeReq.Limit)
+		if err != nil {
+			return nil, "", "", err
 		}
+		fallbackResults := symbolEntityResults(entities, matchMode, symbolSourceBackendNameFallback)
+		if req.Offset > 0 {
+			if req.Offset >= len(fallbackResults) {
+				fallbackResults = []map[string]any{}
+			} else {
+				fallbackResults = fallbackResults[req.Offset:]
+			}
+		}
+		return fallbackResults, symbolSourceBackendNameFallback, TruthBasisContentIndex, nil
 	}
 
 	if h == nil || h.Neo4j == nil {
 		return nil, "", "", errSymbolBackendUnavailable
-	}
-	if req.Offset > 0 {
-		return nil, "", "", errSymbolOffsetUnsupported
 	}
 	graphResults, err := h.searchGraphEntitiesWithExact(
 		ctx,
 		req.RepoID,
 		req.ResolvedSymbol(),
 		req.Language,
-		probeReq.Limit,
+		req.Offset+probeReq.Limit,
 		matchMode == "exact",
 	)
 	if err != nil {
 		return nil, "", "", err
 	}
-	return normalizeSymbolGraphResults(graphResults, matchMode), "graph", TruthBasisAuthoritativeGraph, nil
+	normalizedGraph := normalizeSymbolGraphResults(graphResults, matchMode)
+	if req.Offset > 0 {
+		if req.Offset >= len(normalizedGraph) {
+			normalizedGraph = []map[string]any{}
+		} else {
+			normalizedGraph = normalizedGraph[req.Offset:]
+		}
+	}
+	return normalizedGraph, "graph", TruthBasisAuthoritativeGraph, nil
 }
 
 // symbolNameFallbackEntities runs the plain name lookup used when h.Content

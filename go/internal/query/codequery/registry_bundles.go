@@ -5,10 +5,12 @@ package codequery
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -16,6 +18,7 @@ import (
 const (
 	searchBundlesDefaultLimit = 50
 	searchBundlesMaxLimit     = 200
+	searchBundlesMaxOffset    = 10000
 )
 
 // searchBundlesCapability names the registry bundle search surface on both the
@@ -86,9 +89,18 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 		Ecosystem  string `json:"ecosystem"`
 		UniqueOnly bool   `json:"unique_only"`
 		Limit      int    `json:"limit"`
+		Offset     int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
 		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
+		return
+	}
+	if req.Offset < 0 {
+		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, "offset must be >= 0")
+		return
+	}
+	if req.Offset > searchBundlesMaxOffset {
+		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, fmt.Sprintf("offset must be <= %d", searchBundlesMaxOffset))
 		return
 	}
 
@@ -114,12 +126,12 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 	// subset. An unscoped or all-scope caller reads the whole catalog.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		writeSearchBundlesPage(w, r, h, nil, limit, false)
+		writeSearchBundlesPage(w, r, h, nil, limit, req.Offset, false)
 		return
 	}
 	publicOnly := access.Scoped()
 
-	cypher, params := searchRegistryBundlesCypher(query, ecosystem, req.UniqueOnly, publicOnly, limit+1)
+	cypher, params := searchRegistryBundlesCypher(query, ecosystem, req.UniqueOnly, publicOnly, limit+1, req.Offset)
 
 	ctx, cancel := context.WithTimeout(r.Context(), cypherQueryTimeout)
 	defer cancel()
@@ -158,7 +170,7 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 		row["version_count"] = counts[StringVal(row, "package_id")]
 	}
 
-	writeSearchBundlesPage(w, r, h, rows, limit, truncated)
+	writeSearchBundlesPage(w, r, h, rows, limit, req.Offset, truncated)
 }
 
 // writeSearchBundlesPage writes the bundle-search success envelope. rows may
@@ -169,16 +181,27 @@ func writeSearchBundlesPage(
 	h *CodeHandler,
 	rows []map[string]any,
 	limit int,
+	offset int,
 	truncated bool,
 ) {
 	if rows == nil {
 		rows = []map[string]any{}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(rows) > 0 && offset+len(rows) <= searchBundlesMaxOffset {
+		nextOffset = offset + len(rows)
+	} else if offset+len(rows) > searchBundlesMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"bundles":   rows,
-		"count":     len(rows),
-		"limit":     limit,
-		"truncated": truncated,
+		"bundles":     rows,
+		"count":       len(rows),
+		"limit":       limit,
+		"offset":      offset,
+		"next_offset": nextOffset,
+		"pagination":  pageMeta,
+		"truncated":   truncated,
 	}, BuildTruthEnvelope(h.profile(), searchBundlesCapability, TruthBasisAuthoritativeGraph, "resolved from bounded package registry bundle catalog"))
 }
 
@@ -204,7 +227,7 @@ func writeSearchBundlesPage(
 // returned all 3000 rows unordered), so version_count is resolved for the
 // returned page by registry.VersionCountsByPackageID. ORDER BY and LIMIT sit
 // directly on the anchor RETURN, where the pinned build honours them.
-func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly bool, limit int) (string, map[string]any) {
+func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly bool, limit int, offset int) (string, map[string]any) {
 	params := map[string]any{"limit": limit}
 
 	cypher := `MATCH (p:Package) WHERE p.uid IS NOT NULL`
@@ -235,6 +258,11 @@ func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly
 	if ecosystem != "" {
 		orderBy = `p.normalized_name, p.uid`
 	}
+	skipClause := ""
+	if offset > 0 {
+		skipClause = "\nSKIP $offset"
+		params["offset"] = offset
+	}
 	cypher += `
 ` + projection + ` p.uid AS package_id,
        p.normalized_name AS name,
@@ -242,8 +270,39 @@ func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly
        p.registry AS registry,
        p.namespace AS namespace,
        p.purl AS purl
-ORDER BY ` + orderBy + `
+ORDER BY ` + orderBy + skipClause + `
 LIMIT $limit`
 
 	return cypher, params
+}
+
+func validateCypherOffset(offset int) error {
+	if offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if offset > cypherMaxOffset {
+		return fmt.Errorf("offset must be <= %d", cypherMaxOffset)
+	}
+	return nil
+}
+
+func applyCypherSkip(cypher string, offset int) string {
+	if offset <= 0 {
+		return cypher
+	}
+	if idx := strings.LastIndex(cypher, "\nLIMIT "); idx >= 0 {
+		return fmt.Sprintf("%s\nSKIP %d%s", cypher[:idx], offset, cypher[idx:])
+	}
+	return cypher
+}
+
+func cypherPagination(returned, limit, offset int, truncated bool) (any, pagination.Metadata) {
+	pageMeta := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && returned > 0 && offset+returned <= cypherMaxOffset {
+		nextOffset = offset + returned
+	} else if offset+returned > cypherMaxOffset {
+		pageMeta.NextArgs = nil
+	}
+	return nextOffset, pageMeta
 }

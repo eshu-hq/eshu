@@ -49,12 +49,16 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 // are optional narrowing filters whose loss widens a page silently rather
 // than failing it.
 func flowRequest(path string, args routecontract.Arguments) routecontract.Request {
-	return routecontract.Request{Method: "POST", Path: path, Body: map[string]any{
+	body := map[string]any{
 		"repo_id":   args.String("repo_id"),
 		"language":  args.String("language"),
 		"symbol":    args.String("symbol"),
 		"file_path": args.String("file_path"),
 		"line":      args.IntOr("line", 0),
 		"limit":     args.IntOr("limit", 25),
-	}}
+	}
+	if offset := args.IntOr("offset", 0); offset != 0 {
+		body["offset"] = offset
+	}
+	return routecontract.Request{Method: "POST", Path: path, Body: body}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/searchbench"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
@@ -26,8 +27,16 @@ func semanticSearchResponseFromRetrieval(
 	retrieval searchretrieval.Response,
 	indexResult SemanticSearchIndexResult,
 	rerank bool,
+	offset int,
 ) semanticSearchResponse {
 	ordered, rerankInfo, nextCalls := semanticSearchRerankResults(req, retrieval, rerank)
+	if offset > 0 {
+		if offset >= len(ordered) {
+			ordered = nil
+		} else {
+			ordered = ordered[offset:]
+		}
+	}
 	results := make([]semanticSearchResult, 0, len(ordered))
 	langCounts := make(map[string]int)
 	for _, item := range ordered {
@@ -51,6 +60,13 @@ func semanticSearchResponseFromRetrieval(
 			}
 		}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(results), retrieval.Limit, offset, retrieval.Truncated, "")
+	var nextOffset any
+	if retrieval.Truncated && len(results) > 0 && offset+len(results) <= semanticSearchMaxOffset {
+		nextOffset = offset + len(results)
+	} else if offset+len(results) > semanticSearchMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	return semanticSearchResponse{
 		Query:                    retrieval.Query,
 		RepoID:                   req.Scope.RepoID,
@@ -58,6 +74,9 @@ func semanticSearchResponseFromRetrieval(
 		Mode:                     retrieval.Mode,
 		SearchMode:               string(retrieval.Mode),
 		Limit:                    retrieval.Limit,
+		Offset:                   offset,
+		NextOffset:               nextOffset,
+		Pagination:               pageMeta,
 		TimeoutMS:                int(retrieval.Timeout / time.Millisecond),
 		Results:                  results,
 		Truncated:                retrieval.Truncated,

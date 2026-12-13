@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -35,9 +36,26 @@ func documentationFindingsResponse(
 	if findings == nil {
 		findings = []map[string]any{}
 	}
+	hasMore := strings.TrimSpace(readModel.NextCursor) != ""
+	var nextArgs map[string]any
+	if hasMore {
+		nextArgs = map[string]any{"cursor": readModel.NextCursor}
+	}
+	pageMeta := pagination.CursorLowerBound(
+		len(findings),
+		filter.Limit,
+		strings.TrimSpace(filter.Cursor) != "",
+		hasMore,
+		nextArgs,
+		"",
+	)
 	body := map[string]any{
 		"findings":           findings,
+		"count":              len(findings),
+		"limit":              filter.Limit,
+		"truncated":          hasMore,
 		"next_cursor":        readModel.NextCursor,
+		"pagination":         pageMeta,
 		"states":             documentationGenerationReadStates(len(findings) == 0, "no_documentation_findings", readModel.EmptyReason),
 		"generation_binding": documentationGenerationBindingResponse(filter.GenerationID, readModel.Binding),
 	}

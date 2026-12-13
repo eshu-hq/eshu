@@ -110,6 +110,7 @@ type ResolveRequest struct {
 	Type   string `json:"type"`
 	RepoID string `json:"repo_id"`
 	Limit  int    `json:"limit"`
+	Offset int    `json:"offset"`
 }
 
 const serviceLookupWhereClause = "w.name = $service_name OR w.id = $service_name" // #nosec G101 -- Cypher parameterised query template, not a hardcoded credential
@@ -201,7 +202,16 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > resolveEntityMaxOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", resolveEntityMaxOffset))
+		return
+	}
 	limit := NormalizeResolveEntityLimit(req.Limit)
+	fetchLimit := req.Offset + limit
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if req.RepoID != "" {
 		resolvedRepoID, ok := selector.ResolveForRequestWithAccess(w, r, h.Neo4j, h.Content, req.RepoID, access, "code_search.fuzzy_symbol")
@@ -221,7 +231,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		if strings.EqualFold(strings.TrimSpace(req.Type), "cloud_resource") {
 			truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
 		}
-		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, false), truth)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, req.Offset, false), truth)
 		return
 	}
 	if h.writeCanonicalContentEntityResolution(w, r, req, limit) {
@@ -245,7 +255,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			h.writeNameFirstEntityResolution(w, r, req, limit)
 			return
 		}
-		entities, err := h.resolveGlobalContentEntities(r.Context(), req.Name, req.Type, limit+1)
+		entities, err := h.resolveGlobalContentEntities(r.Context(), req.Name, req.Type, fetchLimit+1)
 		if err != nil {
 			if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 				return
@@ -261,12 +271,12 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resolveGlobalContentEntitiesFailedMessage)
 			return
 		}
-		entities, truncated := trimResolvedEntityPage(normalizeResolvedEntities(entities, limit+1), limit)
-		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, truncated), globalContentEntityResolveTruthEnvelope(h.profile()))
+		entities, truncated := sliceResolvedEntityPage(normalizeResolvedEntities(entities, fetchLimit+1), limit, req.Offset)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, req.Offset, truncated), globalContentEntityResolveTruthEnvelope(h.profile()))
 		return
 	}
 
-	cypher, params := BuildResolveGraphQuery(req, limit, access)
+	cypher, params := BuildResolveGraphQuery(req, fetchLimit, access)
 
 	var (
 		rows []map[string]any
@@ -298,7 +308,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		}
 		entities = append(entities, entity)
 	}
-	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, limit+1)
+	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, fetchLimit+1)
 	if err != nil {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityEnrichmentFailedMessage)
 		return
@@ -310,16 +320,16 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityRepoIdentityFailedMessage)
 		return
 	}
-	entities = normalizeResolvedEntities(entities, limit+1)
-	entities, truncated := trimResolvedEntityPage(entities, limit)
-	if len(entities) == 0 {
-		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, limit+1)
+	entities = normalizeResolvedEntities(entities, fetchLimit+1)
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
+	if len(entities) == 0 && req.Offset == 0 {
+		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, fetchLimit+1)
 		if err != nil {
 			writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityContentFallbackFailedMessage)
 			return
 		}
-		entities, truncated = trimResolvedEntityPage(entities, limit)
+		entities, truncated = sliceResolvedEntityPage(entities, limit, req.Offset)
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, truncated), resolveTruthEnvelope(h.profile()))
+	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, req.Offset, truncated), resolveTruthEnvelope(h.profile()))
 }
