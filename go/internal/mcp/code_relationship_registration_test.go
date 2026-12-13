@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
 )
 
@@ -36,7 +37,7 @@ func TestCodeRelationshipDefinitionsKeepProductionPositions(t *testing.T) {
 	if got, want := len(tools), 212; got != want {
 		t.Fatalf("len(ReadOnlyTools()) = %d, want %d", got, want)
 	}
-	if got := tools[relationshipStart : relationshipStart+len(wantRelationships)]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantRelationships)) {
+	if got := tools[relationshipStart : relationshipStart+len(wantRelationships)]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantRelationships))) {
 		t.Fatal("ReadOnlyTools relationship definitions drifted from relationships.CodeTools")
 	}
 

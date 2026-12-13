@@ -104,13 +104,14 @@
 // fits, dispatch omits structuredContent and returns success with the full
 // payload in the resource. The structured shape sends one text summary and
 // structuredContent only, so it has no such fallback. If the resource-only
-// (dual) or single-copy (structured) result exceeds the budget, find_code and
-// search_entity_content return the largest first run of whole rows that fits,
-// with truncated=true, truth.truncated=true, and next_offset (trimToBudgetPage,
-// #7725); any other
-// tool, or a request whose first row alone is over budget, gets the
-// mcp_response_over_budget error envelope with budget accounting and narrowing
-// guidance. Per-route token budgets still apply first.
+// (dual) or single-copy (structured) result exceeds the budget, find_code,
+// search_entity_content, and any other offset-paged list return the largest
+// first run of whole rows that fits, with truncated=true, truth.truncated=true,
+// and next_offset (trimToBudgetPage); any other response, or a request whose
+// first row alone is over budget, gets the mcp_response_over_budget error
+// envelope with budget accounting and narrowing guidance. Per-route token
+// budgets still apply first. Every tool accepts a fields argument (package
+// fields) that narrows each row before the response is sized.
 //
 // tools/list serves the server's construction-time surface: NewServer starts
 // from ReadOnlyTools, and WithQueryProfile narrows that surface to the

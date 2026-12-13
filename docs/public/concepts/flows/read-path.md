@@ -62,5 +62,5 @@ reducer shows up as a freshness warning on the answer, never as a wait.
 - Envelope fields: `limit`, `truncated`, truth class, freshness cause.
 
 Code: `go/internal/query/`, `go/internal/mcp/`, `go/cmd/eshu/`.
-Bounds: 30-second dispatch timeout, 256 KiB response budget, per-route
+Bounds: 30-second dispatch timeout, 64 KiB response budget, per-route
 row caps.

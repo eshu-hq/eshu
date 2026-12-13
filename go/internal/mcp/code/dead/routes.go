@@ -9,9 +9,10 @@ import "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 // the dead-code payload: the three tools in this package and the dead_code
 // relationship of analyze_code_relationships, which imports this constant so
 // the two cannot drift. It is sized to the MCP response budget, not to the
-// HTTP handler: 100 candidate rows overran the 256 KiB dispatch budget on most
-// measured repositories (#7168); 25 keeps the worst measured repository well
-// inside it. The HTTP handlers keep their own default of 100 because an HTTP caller has no byte
+// HTTP handler: 100 candidate rows overran a 256 KiB dispatch budget on most
+// measured repositories (#7168), and 25 kept the worst measured one inside it.
+// The dispatch default is now 64 KiB, so a large reply needs fields or a
+// smaller limit. The HTTP handlers keep their own default of 100 because an HTTP caller has no byte
 // budget; the two defaults are independent on purpose. tools.go advertises
 // this same value as the schema default so tools/list and the dispatcher
 // cannot disagree.

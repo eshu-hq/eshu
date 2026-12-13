@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	servicetools "github.com/eshu-hq/eshu/go/internal/mcp/service"
 )
 
@@ -52,13 +53,13 @@ func TestReadOnlyToolsKeepsServiceRegistrationPositions(t *testing.T) {
 		"get_service_intelligence_report",
 		"get_file_content",
 	})
-	if got := tools[79:80]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantCatalog)) {
+	if got := tools[79:80]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantCatalog))) {
 		t.Fatal("ReadOnlyTools catalog definition drifted from service.CatalogTools")
 	}
-	if got := tools[118:123]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantContext)) {
+	if got := tools[118:123]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantContext))) {
 		t.Fatal("ReadOnlyTools context definitions drifted from service.ContextTools")
 	}
-	if got := tools[123:124]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantIntelligence)) {
+	if got := tools[123:124]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantIntelligence))) {
 		t.Fatal("ReadOnlyTools intelligence definition drifted from service.IntelligenceTools")
 	}
 

@@ -96,7 +96,7 @@ func collectResourceFallbacks(t *testing.T, reader *sdkmetric.ManualReader, tool
 func TestApplyResponseBudgetRecordsResourceFallbackPerTool(t *testing.T) {
 	// Not parallel: installs a process-global meter provider.
 	reader := budgetMetricsForTest(t)
-	result, err := dispatchWithBudget(t, bigRowsHandler(t, 300, 512), defaultToolResponseByteBudget)
+	result, err := dispatchWithBudget(t, bigRowsHandler(t, 100, 512), defaultToolResponseByteBudget)
 	if err != nil || result.IsError || !result.ResourceOnly {
 		t.Fatalf("resource fallback = (%+v, %v), want success", result, err)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	investigationtools "github.com/eshu-hq/eshu/go/internal/mcp/investigation"
 )
 
@@ -52,7 +53,7 @@ func TestReadOnlyToolsKeepsInvestigationRegistrationPosition(t *testing.T) {
 				t.Fatalf("ReadOnlyTools investigation boundary name[%d] = %q, want %q", i, got, want)
 			}
 		}
-		if got := tools[start+1 : end-1]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantInvestigation)) {
+		if got := tools[start+1 : end-1]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantInvestigation))) {
 			t.Fatal("ReadOnlyTools investigation definitions drifted from investigation constructors")
 		}
 		return

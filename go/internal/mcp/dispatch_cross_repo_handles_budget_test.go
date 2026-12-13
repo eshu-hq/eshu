@@ -179,10 +179,10 @@ func dispatchCrossRepoHandlesFixture(t *testing.T, store *crossRepoHandlesStore,
 	for key, value := range extra {
 		args[key] = value
 	}
-	result, err := dispatchTool(context.Background(), crossRepoHandlesMux(store),
+	result, err := dispatchRouteSized(context.Background(), crossRepoHandlesMux(store),
 		"find_cross_repo_dead_code", args, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil || result == nil || result.Envelope == nil {
-		t.Fatalf("dispatchTool() = %#v, %v; want a canonical result", result, err)
+		t.Fatalf("dispatchRouteSized() = %#v, %v; want a canonical result", result, err)
 	}
 	return result
 }
@@ -210,7 +210,7 @@ func TestFindCrossRepoDeadCodeHandlesPathologicalFixtureFitsDefaultBudget(t *tes
 	}
 	if est2x > handlesFixtureBudgetBar {
 		t.Fatalf("pathological default reply est2x = %d, want <= %d (75%% of %d)",
-			est2x, handlesFixtureBudgetBar, defaultToolResponseByteBudget)
+			est2x, handlesFixtureBudgetBar, routeSizedResponseByteBudget)
 	}
 	data, _ := result.Envelope.Data.(map[string]any)
 	if data["evidence_detail"] != "handles" {
@@ -228,11 +228,11 @@ func TestFindCrossRepoDeadCodeFullDetailPathologicalFixtureExceedsBudget(t *test
 	result := dispatchCrossRepoHandlesFixture(t, store, map[string]any{"evidence_detail": "full"})
 	est2x := estimateResponseBytes(result)
 	t.Logf("pathological full est2x=%d budget=%d resource_only=%v is_error=%v",
-		est2x, defaultToolResponseByteBudget, result.ResourceOnly, result.IsError)
+		est2x, routeSizedResponseByteBudget, result.ResourceOnly, result.IsError)
 	if result.Envelope.Error != nil {
 		t.Logf("pathological full error code=%s response_bytes=%v", result.Envelope.Error.Code, result.Envelope.Error.Details["response_bytes"])
 	}
-	if !result.ResourceOnly && !result.IsError && est2x <= defaultToolResponseByteBudget {
+	if !result.ResourceOnly && !result.IsError && est2x <= routeSizedResponseByteBudget {
 		t.Fatalf("pathological full reply est2x = %d fits the budget; the fixture no longer exercises the worst case", est2x)
 	}
 }
