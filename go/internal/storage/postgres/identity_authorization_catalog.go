@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+var loadAuthorizationCatalog = capabilitycatalog.Load
+
 var defaultAuthorizationCatalogPolicyRevisionHash = func() string {
 	sum := sha256.Sum256([]byte(BootstrapAdminTenantID + ":" + BootstrapAdminWorkspaceID))
 	return "sha256:" + hex.EncodeToString(sum[:])
@@ -113,7 +115,7 @@ func seedBuiltInAuthorizationCatalog(
 	if tenantID == "" || policyRevisionHash == "" || createdAt.IsZero() {
 		return errors.New("tenant_id, policy_revision_hash, and created_at are required for authorization catalog seeding")
 	}
-	catalog, err := capabilitycatalog.Load()
+	catalog, err := loadAuthorizationCatalog()
 	if err != nil {
 		return fmt.Errorf("load embedded authorization catalog: %w", err)
 	}
