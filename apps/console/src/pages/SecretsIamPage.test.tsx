@@ -6,43 +6,15 @@ import type { EshuApiClient } from "../api/client";
 import { emptySnapshot, modelFromSnapshot } from "../console/liveModel";
 
 describe("SecretsIamPage", () => {
-  it("loads a deep-linked posture review with truth, buckets, and drilldowns", async () => {
+  it("lazy-loads only posture-summary on Overview with S3 grants and truth bar", async () => {
     const calls: string[] = [];
     const client = {
       get: async (path: string) => {
         calls.push(path);
-        if (path.includes("/posture-summary")) {
-          return {
-            data: summaryPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.posture_summary.read"),
-          };
-        }
-        if (path.includes("/identity-trust-chains")) {
-          return {
-            data: trustChainsPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.identity_trust_chains.list"),
-          };
-        }
-        if (path.includes("/privilege-posture-observations")) {
-          return {
-            data: privilegePayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.privilege_posture_observations.list"),
-          };
-        }
-        if (path.includes("/secret-access-paths")) {
-          return {
-            data: accessPathsPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.secret_access_paths.list"),
-          };
-        }
         return {
-          data: gapsPayload(),
+          data: summaryPayload(true),
           error: null,
-          truth: truthEnvelope("secrets_iam.posture_gaps.list"),
+          truth: truthEnvelope("secrets_iam.posture_summary.read", "hybrid"),
         };
       },
     } as unknown as EshuApiClient;
@@ -54,29 +26,34 @@ describe("SecretsIamPage", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Secrets/IAM posture" })).toBeInTheDocument();
-    await waitFor(() => expect(calls).toHaveLength(5));
-    expect(calls).toContain("/api/v0/secrets-iam/posture-summary?scope_id=scope-prod");
-    expect(calls).toContain(
-      "/api/v0/secrets-iam/identity-trust-chains?scope_id=scope-prod&limit=25&state=partial",
-    );
+    expect(await screen.findByTestId("secrets-iam-grant-posture")).toBeInTheDocument();
+    expect(calls).toEqual(["/api/v0/secrets-iam/posture-summary?scope_id=scope-prod"]);
     expect(screen.getByText("read model")).toBeInTheDocument();
     expect(screen.getByText("Graph projection gated")).toBeInTheDocument();
-    expect(screen.getByText("secrets_iam.identity_trust_chains.list")).toBeInTheDocument();
-    expect(screen.getAllByText("exact").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("chain-1").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("service-account:join-1").length).toBeGreaterThan(0);
-    expect(screen.getByText("broad role grant requires owner review")).toBeInTheDocument();
-    expect(screen.getByText("kv:fingerprint-1")).toBeInTheDocument();
-    expect(screen.getByText(/Next chain cursor chain-2\./)).toBeInTheDocument();
-    expect(screen.getByText("external trust evidence missing")).toBeInTheDocument();
+    expect(screen.getByText("secrets_iam.posture_summary.read")).toBeInTheDocument();
+    expect(screen.getByText("4 S3 grants (1 public)")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
   });
 
-  it("does not call the API until a scope is provided", async () => {
-    const client = { get: vi.fn() } as unknown as EshuApiClient;
+  it("does not call the API until a scope is provided and offers demo quick-fill in demo mode", async () => {
+    const calls: string[] = [];
+    const client = {
+      get: vi.fn(async (path: string) => {
+        calls.push(path);
+        return {
+          data: summaryPayload(false),
+          error: null,
+          truth: truthEnvelope("secrets_iam.posture_summary.read"),
+        };
+      }),
+    } as unknown as EshuApiClient;
 
     render(
       <MemoryRouter initialEntries={["/secrets-iam"]}>
-        <SecretsIamPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+        <SecretsIamPage
+          client={client}
+          model={{ ...modelFromSnapshot(emptySnapshot("live")), source: "demo" }}
+        />
       </MemoryRouter>,
     );
 
@@ -85,41 +62,23 @@ describe("SecretsIamPage", () => {
     expect(
       screen.getByText("Add scope_id to load reducer-owned secrets/IAM posture."),
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load demo scope (scope-prod)" }));
+    await waitFor(() =>
+      expect(calls).toEqual(["/api/v0/secrets-iam/posture-summary?scope_id=scope-prod"]),
+    );
+    expect(
+      await screen.findByText(/S3 external-principal grant posture is omitted/i),
+    ).toBeInTheDocument();
   });
 
-  it("submits bounded filters into a deep-linkable URL", async () => {
+  it("submits bounded filters into a deep-linkable URL and retries on unchanged submit", async () => {
     const client = {
-      get: vi.fn(async (path: string) => {
-        if (path.includes("/posture-summary"))
-          return {
-            data: summaryPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.posture_summary.read"),
-          };
-        if (path.includes("/identity-trust-chains"))
-          return {
-            data: trustChainsPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.identity_trust_chains.list"),
-          };
-        if (path.includes("/privilege-posture-observations"))
-          return {
-            data: privilegePayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.privilege_posture_observations.list"),
-          };
-        if (path.includes("/secret-access-paths"))
-          return {
-            data: accessPathsPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.secret_access_paths.list"),
-          };
-        return {
-          data: gapsPayload(),
-          error: null,
-          truth: truthEnvelope("secrets_iam.posture_gaps.list"),
-        };
-      }),
+      get: vi.fn(async () => ({
+        data: summaryPayload(false),
+        error: null,
+        truth: truthEnvelope("secrets_iam.posture_summary.read"),
+      })),
     } as unknown as EshuApiClient;
 
     render(
@@ -147,44 +106,89 @@ describe("SecretsIamPage", () => {
     expect(await screen.findByTestId("secrets-iam-location")).toHaveTextContent(
       "/secrets-iam?scope_id=scope-prod&state=permission_hidden&limit=50",
     );
-    await waitFor(() => expect(client.get).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(client.get).toHaveBeenCalledTimes(1));
+
+    // Unchanged submit still forces a fresh reload via reloadNonce
+    fireEvent.click(screen.getByRole("button", { name: "Load posture" }));
+    await waitFor(() => expect(client.get).toHaveBeenCalledTimes(2));
   });
 
-  it("renders an unavailable section instead of a fabricated empty state", async () => {
+  it("surfaces summary errors explicitly with Retry summary and renders unavailable tab errors", async () => {
+    let summaryCalls = 0;
     const client = {
       get: vi.fn(async (path: string) => {
-        if (path.includes("/identity-trust-chains")) {
+        if (path.includes("/posture-summary")) {
+          summaryCalls += 1;
+          if (summaryCalls === 1) {
+            return {
+              data: null,
+              error: { code: "service_unavailable", message: "summary store offline" },
+              truth: null,
+            };
+          }
           return {
-            data: null,
-            error: {
-              code: "unsupported_capability",
-              message: "identity trust chains require local-authoritative profile",
-            },
-            truth: null,
-          };
-        }
-        if (path.includes("/posture-summary"))
-          return {
-            data: summaryPayload(),
+            data: summaryPayload(false),
             error: null,
             truth: truthEnvelope("secrets_iam.posture_summary.read"),
           };
-        if (path.includes("/privilege-posture-observations"))
-          return {
-            data: privilegePayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.privilege_posture_observations.list"),
-          };
-        if (path.includes("/secret-access-paths"))
-          return {
-            data: accessPathsPayload(),
-            error: null,
-            truth: truthEnvelope("secrets_iam.secret_access_paths.list"),
-          };
+        }
         return {
-          data: gapsPayload(),
+          data: null,
+          error: {
+            code: "unsupported_capability",
+            message: "identity trust chains require local-authoritative profile",
+          },
+          truth: null,
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/secrets-iam?scope_id=scope-prod&tab=chains"]}>
+        <SecretsIamPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("service_unavailable: summary store offline"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "unsupported_capability: identity trust chains require local-authoritative profile",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No secrets/IAM posture data loaded.")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry summary" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("service_unavailable: summary store offline"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("supports roving keyboard navigation across all 5 tabs", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/posture-summary")) {
+          return {
+            data: summaryPayload(false),
+            error: null,
+            truth: truthEnvelope("secrets_iam.posture_summary.read"),
+          };
+        }
+        return {
+          data: {
+            count: 0,
+            limit: 25,
+            truncated: false,
+            identity_trust_chains: [],
+            secret_access_paths: [],
+            privilege_posture_observations: [],
+            posture_gaps: [],
+          },
           error: null,
-          truth: truthEnvelope("secrets_iam.posture_gaps.list"),
+          truth: truthEnvelope("secrets_iam.test.list"),
         };
       }),
     } as unknown as EshuApiClient;
@@ -195,13 +199,75 @@ describe("SecretsIamPage", () => {
       </MemoryRouter>,
     );
 
+    const overviewTab = await screen.findByRole("tab", { name: "Overview", selected: true });
+    expect(overviewTab).toBeInTheDocument();
+
+    fireEvent.keyDown(overviewTab, { key: "ArrowRight" });
+    const chainsTab = await screen.findByRole("tab", { name: "Trust chains", selected: true });
+    expect(chainsTab).toBeInTheDocument();
+
+    fireEvent.keyDown(chainsTab, { key: "End" });
+    const gapsTab = await screen.findByRole("tab", { name: "Posture gaps", selected: true });
+    expect(gapsTab).toBeInTheDocument();
+
+    fireEvent.keyDown(gapsTab, { key: "Home" });
     expect(
-      await screen.findByText(
-        "unsupported_capability: identity trust chains require local-authoritative profile",
-      ),
+      await screen.findByRole("tab", { name: "Overview", selected: true }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No secrets/IAM posture data loaded.")).not.toBeInTheDocument();
-    expect(screen.getByText("broad role grant requires owner review")).toBeInTheDocument();
+  });
+
+  it("renders unknown summary buckets as non-clickable rows and clears drill-down filters on scope change", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/posture-summary")) {
+          return {
+            data: {
+              ...summaryPayload(false),
+              summary: {
+                ...(summaryPayload(false).summary as Record<string, unknown>),
+                privilege_observations_by_risk_type: [
+                  { bucket: "broad_role", count: 2 },
+                  { bucket: "unknown", count: 1 },
+                ],
+              },
+            },
+            error: null,
+            truth: truthEnvelope("secrets_iam.posture_summary.read"),
+          };
+        }
+        return {
+          data: { count: 0, limit: 25, truncated: false, identity_trust_chains: [] },
+          error: null,
+          truth: truthEnvelope("secrets_iam.identity_trust_chains.list"),
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/secrets-iam?scope_id=scope-prod&chain_id=chain:001"]}>
+        <Routes>
+          <Route
+            element={
+              <>
+                <SecretsIamPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+                <LocationProbe />
+              </>
+            }
+            path="/secrets-iam"
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("unknown")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /unknown/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Scope id"), { target: { value: "scope-staging" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load posture" }));
+
+    expect(await screen.findByTestId("secrets-iam-location")).toHaveTextContent(
+      "/secrets-iam?scope_id=scope-staging",
+    );
   });
 });
 
@@ -210,9 +276,9 @@ function LocationProbe(): React.JSX.Element {
   return <output data-testid="secrets-iam-location">{location.pathname + location.search}</output>;
 }
 
-function truthEnvelope(capability: string) {
+function truthEnvelope(capability: string, basis = "semantic_facts") {
   return {
-    basis: "semantic_facts",
+    basis,
     capability,
     freshness: { state: "fresh" },
     level: "exact",
@@ -220,7 +286,7 @@ function truthEnvelope(capability: string) {
   };
 }
 
-function summaryPayload(): Record<string, unknown> {
+function summaryPayload(withGrants: boolean): Record<string, unknown> {
   return {
     scope_id: "scope-prod",
     summary: {
@@ -232,92 +298,18 @@ function summaryPayload(): Record<string, unknown> {
       privilege_observations_by_risk_type: [{ bucket: "broad_role", count: 2 }],
       privilege_observations_by_severity: [{ bucket: "high", count: 1 }],
       secret_access_paths_by_state: [{ bucket: "exact", count: 2 }],
+      ...(withGrants
+        ? {
+            s3_external_principal_grant_posture: {
+              total_grants: 4,
+              public_grants: 1,
+              cross_account_grants: 2,
+              service_principal_grants: 1,
+              grants_by_outcome: [{ bucket: "allow_public", count: 1 }],
+              grants_by_resolution_mode: [{ bucket: "exact_bucket_policy", count: 4 }],
+            },
+          }
+        : {}),
     },
-  };
-}
-
-function trustChainsPayload(): Record<string, unknown> {
-  return {
-    count: 1,
-    identity_trust_chains: [
-      {
-        chain_id: "chain-1",
-        confidence: "high",
-        iam_role_fingerprint: "iam-role:fingerprint-1",
-        missing_evidence: ["external_id"],
-        service_account_join_key: "service-account:join-1",
-        source_generations: ["generation:41"],
-        source_scopes: ["scope-prod"],
-        state: "partial",
-        vault_mount_join_key: "vault-mount:join-1",
-        vault_policy_join_keys: ["vault-policy:join-1"],
-        workload_kind: "kubernetes",
-        workload_object_id: "workload:payments-api",
-      },
-    ],
-    limit: 25,
-    next_cursor: { after_chain_id: "chain-2" },
-    truncated: true,
-  };
-}
-
-function privilegePayload(): Record<string, unknown> {
-  return {
-    count: 1,
-    limit: 25,
-    privilege_posture_observations: [
-      {
-        confidence: "medium",
-        evidence_fact_ids: ["fact:privilege-1"],
-        observation_id: "observation-1",
-        reason: "broad role grant requires owner review",
-        risk_type: "broad_role",
-        severity: "high",
-        state: "partial",
-        subject_fingerprint: "subject:fingerprint-1",
-      },
-    ],
-    truncated: false,
-  };
-}
-
-function accessPathsPayload(): Record<string, unknown> {
-  return {
-    count: 1,
-    limit: 25,
-    secret_access_paths: [
-      {
-        capabilities: ["read", "list"],
-        chain_id: "chain-1",
-        confidence: "high",
-        evidence_fact_ids: ["fact:path-1"],
-        kv_path_fingerprint: "kv:fingerprint-1",
-        path_id: "path-1",
-        state: "exact",
-        vault_mount_join_key: "vault-mount:join-1",
-        vault_policy_join_key: "vault-policy:join-1",
-      },
-    ],
-    truncated: false,
-  };
-}
-
-function gapsPayload(): Record<string, unknown> {
-  return {
-    count: 1,
-    limit: 25,
-    posture_gaps: [
-      {
-        evidence_fact_ids: ["fact:gap-1"],
-        gap_id: "gap-1",
-        gap_type: "missing_evidence",
-        missing_evidence: ["external_id"],
-        reason: "external trust evidence missing",
-        service_account_join_key: "service-account:join-1",
-        state: "unresolved",
-        unsupported_layers: [],
-      },
-    ],
-    truncated: false,
   };
 }

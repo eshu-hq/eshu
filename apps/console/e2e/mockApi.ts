@@ -13,6 +13,7 @@ import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
+import { handleSecretsIamRoute } from "./mockApiSecretsIam.ts";
 import { handleVulnDetailRoute } from "./mockApiVulnDetail.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
@@ -366,6 +367,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: CI/CD workbench (count, inventory, correlations, runs, deployments) ──
     if (await handleCicdRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Secrets & IAM workbench (summary, chains, paths, privileges, gaps) ──
+    if (await handleSecretsIamRoute(route, path, method, params)) {
       return;
     }
 

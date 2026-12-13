@@ -204,25 +204,6 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: secrets IAM ──
-  if (method === "GET" && path.includes("/secrets-iam/")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            posture_summary: { total: 10, high: 1, medium: 3, low: 6 },
-            trust_chains: [],
-            observations: [],
-          },
-          "secrets_iam.summary",
-        ),
-      ),
-    });
-    return true;
-  }
-
   // ── Page-level: topology ──
   if (method === "GET" && path.includes("/services/") && path.includes("/context")) {
     await route.fulfill({
