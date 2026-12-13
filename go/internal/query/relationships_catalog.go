@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 )
@@ -59,9 +60,10 @@ type relationshipEdge struct {
 }
 
 type relationshipEdgesRequest struct {
-	Verb       string `json:"verb"`
-	SourceTool string `json:"source_tool"`
-	Limit      *int   `json:"limit"`
+	Verb       string  `json:"verb"`
+	SourceTool string  `json:"source_tool"`
+	Limit      *int    `json:"limit"`
+	Cursor     *string `json:"cursor"`
 }
 
 // limit clamps the requested edge page size into the bounded range. The edge
@@ -327,34 +329,37 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Access scoping (#5167 Group B): this is a whole-graph edge scan across
-	// every source label in relationshipVerbCatalog, so a scoped caller with
-	// no granted repository or ingestion scope must never reach the graph
-	// (empty page, no read); a granted scoped caller's edges are bound to its
-	// grant on both endpoints via relationshipEdgesScopeWhereClause (source
-	// always, target when querycontract.RelationshipVerbTargetAttributable
-	// reports the verb target-attributable).
+	var cursor *pagination.RelationshipEdgeCursor
+	if req.Cursor != nil {
+		decoded, err := pagination.DecodeRelationshipEdgeCursor(*req.Cursor, entry.verb, tool, entry.sourceAnchorLabels())
+		if err != nil {
+			WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		cursor = &decoded
+	}
+
+	// Access scoping (#5167 Group B): an empty grant returns an empty page
+	// without reading the graph; granted callers bind both endpoints via
+	// relationshipEdgesScopeExpr (target when target-attributable).
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 
 	limit := req.limit()
 	var (
-		edges     []relationshipEdge
-		truncated bool
+		edges      []relationshipEdge
+		truncated  bool
+		nextCursor string
 	)
 	switch {
 	case access.Empty():
 		edges = []relationshipEdge{}
-	// Short-circuit a source_tool filter on a verb that never stamps it (Tier-1
-	// self-labeling and Tier-3 code/structural verbs): no edge can match by this
-	// package's own contract, and running the filtered slice would still scan the
-	// verb's source label — e.g. the IMPORTS slice scans the large File label at
-	// ~9.9s even for zero edges (docs/public/reference/cypher-performance.md). An
-	// empty page is the correct, immediate answer.
+	// Short-circuit source_tool filters on unstamped Tier-1/Tier-3 verbs so
+	// sparse filters never scan large source labels like File for zero edges.
 	case tool != "" && !entry.carriesSourceTool:
 		edges = []relationshipEdge{}
 	default:
 		var err error
-		edges, truncated, err = h.relationshipEdges(r.Context(), entry, tool, limit, access)
+		edges, truncated, nextCursor, err = h.relationshipEdges(r.Context(), entry, tool, limit, cursor, access)
 		if err != nil {
 			writeReadFailure(w, r, err, relationshipsCatalogCapability, relationshipEdgesReadFailedMessage)
 			return
@@ -368,7 +373,11 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		"detail":    entry.detail,
 		"edges":     edges,
 		"truncated": truncated,
+		"has_more":  truncated,
 		"limit":     limit,
+	}
+	if truncated && nextCursor != "" {
+		resp["next_cursor"] = nextCursor
 	}
 	if tool != "" {
 		resp["source_tool"] = tool
@@ -382,37 +391,47 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 }
 
 // relationshipEdges runs the source-anchored edge slice for a verb. It probes
-// limit+1 rows to set the truncation flag. The large unscoped CALLS page
+// limit+1 rows to set the truncation/has_more flag and emits an opaque keyset
+// next_cursor when more rows exist. The large unscoped initial CALLS page
 // starts with an index-backed query and falls back to the complete query when
-// fewer than limit+1 anchored rows exist. Other verbs, scoped callers, and
-// source-tool filters use one complete read so sparse pages do not pay twice.
+// fewer than limit+1 anchored rows exist. Continuation pages, other verbs,
+// scoped callers, and source-tool filters use one read so sparse pages do not
+// pay twice.
 func (h *InfraHandler) relationshipEdges(
 	ctx context.Context,
 	entry relationshipVerbEntry,
 	tool string,
 	limit int,
+	cursor *pagination.RelationshipEdgeCursor,
 	access querycontract.RepositoryAccessFilter,
-) ([]relationshipEdge, bool, error) {
-	var (
-		cypher, completeCypher string
-		params                 map[string]any
-	)
+) ([]relationshipEdge, bool, string, error) {
+	params := map[string]any{"limit": limit + 1}
 	if tool != "" {
-		completeCypher = relationshipEdgesCypherFilteredWithAnchor(entry, access, false)
-		params = map[string]any{"limit": limit + 1, "source_tool": tool}
-	} else {
-		completeCypher = relationshipEdgesCypherWithAnchor(entry, access, false)
-		params = map[string]any{"limit": limit + 1}
+		params["source_tool"] = tool
 	}
-	indexed := entry.verb == "CALLS" && tool == "" && !access.Scoped()
-	cypher = completeCypher
+	var completeCypher string
+	switch {
+	case cursor != nil:
+		params["cursor_source"] = cursor.SourceKey
+		params["cursor_target"] = cursor.TargetKey
+		completeCypher = relationshipEdgesCypherForOptions(entry, access, relationshipEdgesQueryOptions{
+			filterSourceTool: tool != "",
+			cursor:           cursor,
+		})
+	case tool != "":
+		completeCypher = relationshipEdgesCypherFilteredWithAnchor(entry, access, false)
+	default:
+		completeCypher = relationshipEdgesCypherWithAnchor(entry, access, false)
+	}
+	indexed := entry.verb == "CALLS" && tool == "" && !access.Scoped() && cursor == nil
+	cypher := completeCypher
 	if indexed {
 		cypher = relationshipEdgesCypher(entry, access)
 	}
 	params = access.GraphParams(params)
 	rows, err := h.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
-		return nil, false, err
+		return nil, false, "", err
 	}
 	// An indexed range scan excludes sources without the anchor. The complete
 	// query preserves those rows and the truncation bit when the first page
@@ -420,7 +439,7 @@ func (h *InfraHandler) relationshipEdges(
 	if indexed && len(rows) <= limit {
 		rows, err = h.Neo4j.Run(ctx, completeCypher, params)
 		if err != nil {
-			return nil, false, err
+			return nil, false, "", err
 		}
 	}
 	truncated := len(rows) > limit
@@ -438,26 +457,37 @@ func (h *InfraHandler) relationshipEdges(
 			SourceTool: StringVal(row, "source_tool"),
 		})
 	}
-	return edges, truncated, nil
-}
-
-func relationshipEdgesCypherFilteredWithAnchor(entry relationshipVerbEntry, access querycontract.RepositoryAccessFilter, indexed bool) string {
-	where := "WHERE r.source_tool = $source_tool"
-	if indexed {
-		where += " AND s." + entry.sourceProperty + " IS NOT NULL"
+	var nextCursor string
+	if truncated && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		activeAnchors := relationshipEdgesActiveAnchors(entry, cursor)
+		defaultLabel := entry.sourceLabel
+		if len(activeAnchors) > 0 {
+			defaultLabel = activeAnchors[0].label
+		}
+		sourceLabel := StringVal(last, "source_label")
+		if sourceLabel == "" {
+			sourceLabel = defaultLabel
+		}
+		sourceKey := StringVal(last, "cursor_source_key")
+		if _, ok := last["cursor_source_key"]; !ok {
+			sourceKey = StringVal(last, "source_id")
+		}
+		targetKey := StringVal(last, "cursor_target_key")
+		if _, ok := last["cursor_target_key"]; !ok {
+			targetKey = StringVal(last, "target_id")
+		}
+		token, err := pagination.EncodeRelationshipEdgeCursor(pagination.RelationshipEdgeCursor{
+			Verb:        entry.verb,
+			SourceTool:  tool,
+			SourceLabel: sourceLabel,
+			SourceKey:   sourceKey,
+			TargetKey:   targetKey,
+		})
+		if err != nil {
+			return nil, false, "", err
+		}
+		nextCursor = token
 	}
-	if access.Scoped() {
-		scalars, _ := access.ScopeGrantInlineScalars()
-		where += " AND " + relationshipEdgesScopeExpr(entry, scalars)
-	}
-	return "MATCH (s:" + entry.sourceLabel + ")-[r:" + entry.verb + "]->(t)\n" +
-		where + "\n" +
-		"RETURN coalesce(s.id, s.uid, s.name, s.path) AS source_id,\n" +
-		"       coalesce(s.name, s.path, s.id, s.uid) AS source_name,\n" +
-		"       " + targetIdentityCoalesce(entry) + " AS target_id,\n" +
-		"       coalesce(t.name, t.path, t.id, t.uid) AS target_name,\n" +
-		"       r.rationale AS evidence,\n" +
-		"       r.source_tool AS source_tool\n" +
-		"ORDER BY s." + entry.sourceProperty + ", " + targetOrderTiebreaker(entry) + "\n" +
-		"LIMIT $limit"
+	return edges, truncated, nextCursor, nil
 }

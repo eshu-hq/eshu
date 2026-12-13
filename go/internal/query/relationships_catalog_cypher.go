@@ -4,101 +4,104 @@
 package query
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
+// relationshipSourceAnchor pairs a labeled source node with the indexed
+// property that anchors its bounded edge scan and primary sort order.
+type relationshipSourceAnchor struct {
+	label    string
+	property string
+}
+
+// relationshipEdgesQueryOptions configures optional source-tool filtering,
+// non-null anchor indexing, and keyset cursor continuation for edge slices.
+type relationshipEdgesQueryOptions struct {
+	filterSourceTool bool
+	indexed          bool
+	cursor           *pagination.RelationshipEdgeCursor
+}
+
 // relationshipVerbEntry describes one typed-edge verb in the relationships
-// catalog: its layer, the source-node label for bounded edge slices, and a short
-// evidence/source label for the UI. Counts are whole-graph relationship-type
-// aggregates and deliberately do not use sourceLabel.
-//
-// Edge slices and source_tool breakdowns start from a concrete source-node
-// label. Counts use `MATCH ()-[r:VERB]->()` so NornicDB can use its
-// relationship-type index and include edges written from every source label.
+// catalog: its layer, source-node anchor(s) for bounded edge slices, and
+// display metadata. Counts use whole-graph relationship-type aggregates
+// (`MATCH ()-[r:VERB]->() RETURN count(r)`) and do not anchor on sourceLabel.
 type relationshipVerbEntry struct {
 	// verb is the relationship type as written in the canonical graph.
 	verb string
 	// layer is the fixed code-to-cloud layer the verb belongs to.
 	layer string
-	// sourceLabel is the label that anchors the bounded edge-slice query.
+	// sourceLabel is the primary label that anchors the bounded edge-slice query.
 	sourceLabel string
-	// sourceProperty is the indexed anchor property on sourceLabel. It is the
-	// property whose schema index makes the label scan bounded; it is recorded
-	// so the query-plan gate can assert the supporting index exists.
+	// sourceProperty is the indexed anchor property on sourceLabel.
 	sourceProperty string
+	// extraSourceAnchors lists additional indexed source anchors when one shared
+	// verb is written from more than one source label and the edges slice must
+	// surface all of them (e.g. DEPENDS_ON carries both Workload and Repository
+	// edges). Multi-anchor verbs render a CALL { ... UNION ALL ... } ordered by
+	// (source_label, cursor_source_key, cursor_target_key).
+	extraSourceAnchors []relationshipSourceAnchor
 	// targetIdentityProperty overrides the default target_id/tie-breaker
 	// coalesce() order when the target label's canonical identity is not
-	// id/uid/name (e.g. MANAGES targets Directory, which has only path). When
-	// set, the builder moves this property to the front of the target_id
-	// projection and appends it to the ORDER BY tie-breaker. When empty
-	// (the default for every other verb), the target projection and order
-	// tie-breaker retain their original shape. The indexed edge builder adds
-	// a source-anchor predicate independently of this target identity choice.
+	// id/uid/name (e.g. MANAGES targets Directory, which has only path).
 	targetIdentityProperty string
 	// targetIdentityExpr overrides the whole target_id projection with a literal
-	// Cypher expression, for a target whose identity is more than one property
-	// and so cannot be expressed by reordering targetIdentityProperty.
-	//
-	// IMPORTS is the only entry that needs it (#6102). Canonical import Modules
-	// carry no id and no uid, so the default coalesce resolved to the module
-	// name; once Module identity became (name, lang), a Go `time` and a Python
-	// `time` are two nodes that both projected target_id "time" and a caller
-	// could not tell the edges apart.
-	//
-	// When set it replaces the target_id projection only. The ORDER BY
-	// tie-breaker is deliberately left on the default: ORDER BY over a CASE
-	// expression is not honoured on the pinned NornicDB build, so putting the
-	// expression there would move the query-plan gate's pinned hash for a sort
-	// that does not happen. See relationships_catalog_import_target_id_test.go.
+	// Cypher expression when target identity spans multiple properties (IMPORTS
+	// targets Module keyed by (name, lang), #6102).
 	targetIdentityExpr string
 	// evidence is the human-facing source/evidence label shown on the verb tile.
 	evidence string
 	// detail is a one-line description of what the edge means.
 	detail string
-	// carriesSourceTool is true for the Tier-2 shared verbs whose cross-repo edges
-	// are stamped with a source_tool token (#3999). Only those verbs participate
-	// in the label-grouped source_tool aggregate; Tier-1 self-labeling and Tier-3
-	// code/structural verbs never carry source_tool, so including them would add
-	// guaranteed-empty work (the count path is already budget-tuned).
+	// carriesSourceTool is true for Tier-2 shared verbs stamped with source_tool.
 	carriesSourceTool bool
 	// sourceToolSourceLabel is the source label that owns edges stamped with
-	// source_tool. It can differ from sourceLabel when one shared verb has more
-	// than one source kind: DEPENDS_ON source-tool evidence belongs to
-	// Repository-to-Repository edges, while its drill-down slice browses
-	// Workload-to-Workload edges.
+	// source_tool (can differ from sourceLabel, e.g. DEPENDS_ON stamps Repository).
 	sourceToolSourceLabel string
 	// edgeScopeAttributable is true when the verb's authoritative reducer scope
-	// is stamped on the relationship (rel.scope_id) rather than on either
-	// endpoint node. AWS_lambda_function_uses_image (#5450) is the only such
-	// verb today: its CloudResource source and ContainerImage target are
-	// cross-generation canonical nodes that carry no repo_id/scope_id (the
-	// CloudResourceContainerImageEdgeWriter stamps scope_id on the edge, not the
-	// nodes), so an endpoint-only scope predicate would exclude every edge for a
-	// legitimately scoped caller. For such a verb relationshipEdgesScopeExpr
-	// folds an `r.scope_id IN $allowed_scope_ids` disjunct into the endpoint
-	// OR-group. It is an invariant that edgeScopeAttributable implies a
-	// target-unattributable verb in the querycontract classification (the
-	// fold assumes a single source-alias endpoint group);
-	// TestRelationshipVerbCatalogEdgeScopeInvariant enforces it against
-	// querycontract.RelationshipVerbTargetAttributable.
+	// is stamped on the relationship (r.scope_id) rather than either endpoint
+	// node (AWS_lambda_function_uses_image, #5450 P1-C). Requires a
+	// target-unattributable querycontract classification.
 	edgeScopeAttributable bool
+}
+
+// sourceAnchors returns every source anchor for the verb sorted by label so
+// multi-anchor union ordering and cursor continuation are strictly monotonic.
+func (e relationshipVerbEntry) sourceAnchors() []relationshipSourceAnchor {
+	if len(e.extraSourceAnchors) == 0 {
+		return []relationshipSourceAnchor{{label: e.sourceLabel, property: e.sourceProperty}}
+	}
+	anchors := make([]relationshipSourceAnchor, 0, 1+len(e.extraSourceAnchors))
+	anchors = append(anchors, relationshipSourceAnchor{label: e.sourceLabel, property: e.sourceProperty})
+	anchors = append(anchors, e.extraSourceAnchors...)
+	slices.SortFunc(anchors, func(a, b relationshipSourceAnchor) int {
+		return strings.Compare(a.label, b.label)
+	})
+	return anchors
+}
+
+// sourceAnchorLabels returns the sorted anchor labels valid for cursor tokens.
+func (e relationshipVerbEntry) sourceAnchorLabels() []string {
+	anchors := e.sourceAnchors()
+	labels := make([]string, len(anchors))
+	for i, anchor := range anchors {
+		labels[i] = anchor.label
+	}
+	return labels
 }
 
 // relationshipVerbCatalog is the fixed set of typed-edge verbs the relationships
 // surface browses, spanning all six layers (code, deploy, infra, runtime,
 // security, ops). Every verb is grounded in a relationship type the canonical
-// graph actually writes. Every edge-slice source label carries a schema index.
-// The set is intentionally fixed (not derived at query time) so each entry can
-// be covered by the static query-plan regression gate.
+// graph actually writes, and every edge-slice source anchor carries a schema
+// index.
 var relationshipVerbCatalog = []relationshipVerbEntry{
 	// code layer
 	{verb: "CALLS", layer: "code", sourceLabel: "Function", sourceProperty: "uid", evidence: "Call graph", detail: "Function invokes another function"},
-	// IMPORTS targets a Module, whose canonical import identity is (name, lang)
-	// and which carries no id or uid, so target_id is language-qualified rather
-	// than the bare name (#6102). See targetIdentityExpr for why the concat is
-	// guarded on both operands and why the ORDER BY tie-breaker is untouched.
 	{verb: "IMPORTS", layer: "code", sourceLabel: "File", sourceProperty: "path", targetIdentityExpr: importsTargetIdentityExpr, evidence: "Module imports", detail: "File imports a module or symbol"},
 	{verb: "INHERITS", layer: "code", sourceLabel: "Class", sourceProperty: "uid", evidence: "Type hierarchy", detail: "Class inherits from a base type"},
 	{verb: "REFERENCES", layer: "code", sourceLabel: "Function", sourceProperty: "uid", evidence: "Symbol references", detail: "Symbol references another symbol"},
@@ -107,62 +110,40 @@ var relationshipVerbCatalog = []relationshipVerbEntry{
 	// deploy layer
 	{verb: "DEPLOYS_FROM", layer: "deploy", sourceLabel: "Repository", sourceProperty: "id", evidence: "Deployment evidence", detail: "Repository deploys from a source", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
 	{verb: "INSTANCE_OF", layer: "deploy", sourceLabel: "WorkloadInstance", sourceProperty: "id", evidence: "Workload model", detail: "Instance realizes a workload definition"},
-	// RECONCILES_FROM (issue #5360 PR B) anchors on the source FluxKustomization;
-	// its target (FluxGitRepository/FluxOCIRepository/FluxBucket) is a generic
-	// canonical entity carrying repo_id like every CALLS/INHERITS/REFERENCES/
-	// OVERRIDES target, so the querycontract classification marks it
-	// target-attributable here: the #5167 scoped-grant
-	// predicate can bind the target endpoint's repo_id, so binding it is the
-	// more-restrictive (correct) choice. This differs from the Atlantis
-	// governance verbs below precisely because their targets (Directory,
-	// AtlantisWorkflow) carry no repo_id a #5167 grant could bind, which is
-	// why the querycontract classification keeps those target-unattributable --
-	// the distinction is repo_id
-	// bindability, not the unrelated targetIdentityProperty override MANAGES
-	// uses for its non-standard Directory identity key.
-	//
-	// Issue #5483 C1 extends the SAME RECONCILES_FROM edge type to
-	// FluxHelmRelease sources (FluxHelmRepository/FluxGitRepository/
-	// FluxOCIRepository/FluxBucket) and deliberately does NOT add a second
-	// catalog entry: relationshipVerbByName is verb-keyed, so a second
-	// "RECONCILES_FROM" entry would clobber this one (the DEPENDS_ON
-	// precedent -- a shared verb with more than one source label keeps one
-	// entry). This whole-graph count (`MATCH ()-[r:RECONCILES_FROM]->()`)
-	// includes HelmRelease-sourced edges automatically; the sourceLabel stays
-	// FluxKustomization, so the bounded list_relationship_edges SLICE below
-	// stays anchored there and never returns a FluxHelmRelease-sourced edge --
-	// those are honestly reachable only through get_entity_context (the
-	// generic graph-projected-node edge surface), not this catalog's
-	// per-verb browse. See relationships_catalog_flux_test.go for the
-	// count/slice divergence proof.
 	{verb: "RECONCILES_FROM", layer: "deploy", sourceLabel: "FluxKustomization", sourceProperty: "uid", evidence: "Flux GitOps", detail: "Flux Kustomization or HelmRelease reconciles from its source"},
 	// infra layer
 	{verb: "PROVISIONS_DEPENDENCY_FOR", layer: "infra", sourceLabel: "Repository", sourceProperty: "id", evidence: "Terraform", detail: "Repository provisions infrastructure for a target", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
 	{verb: "USES_MODULE", layer: "infra", sourceLabel: "Repository", sourceProperty: "id", evidence: "Terraform modules", detail: "Repository consumes a module repository", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
 	{verb: "DISCOVERS_CONFIG_IN", layer: "infra", sourceLabel: "Repository", sourceProperty: "id", evidence: "Config discovery", detail: "Repository discovers configuration in a target", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
-	// Atlantis-governance verbs anchor on the source AtlantisProject; their
-	// targets (Terraform directory, another AtlantisProject, a workflow) carry
-	// no repo_id a #5167 grant can bind, so the querycontract classification
-	// keeps them target-unattributable and the scope predicate binds the
-	// source endpoint only.
 	{verb: "MANAGES", layer: "infra", sourceLabel: "AtlantisProject", sourceProperty: "uid", targetIdentityProperty: "path", evidence: "Atlantis governance", detail: "Atlantis project manages a Terraform directory"},
 	{verb: "ATLANTIS_DEPENDS_ON", layer: "infra", sourceLabel: "AtlantisProject", sourceProperty: "uid", evidence: "Atlantis governance", detail: "Atlantis project applies after another project"},
 	{verb: "USES_WORKFLOW", layer: "infra", sourceLabel: "AtlantisProject", sourceProperty: "uid", evidence: "Atlantis governance", detail: "Atlantis project uses a custom workflow"},
+	// SATISFIED_BY links a K8sResource (Crossplane Claim / XR) to the
+	// CrossplaneXRD that satisfies it (canonical/crossplane/edges.go). Both
+	// endpoints carry repo_id and are bound for scoped callers.
+	{verb: "SATISFIED_BY", layer: "infra", sourceLabel: "K8sResource", sourceProperty: "uid", evidence: "Crossplane", detail: "Crossplane claim or composite resource is satisfied by an XRD"},
+	// READS_REMOTE_STATE links a TerraformStateResource remote-state data
+	// source to the TerraformBackend whose outputs it reads
+	// (cloud/tfstate/cross_stack_edge_writer.go). Source scope binds via
+	// MATCHES_STATE; target TerraformBackend carries repo_id.
+	{verb: "READS_REMOTE_STATE", layer: "infra", sourceLabel: "TerraformStateResource", sourceProperty: "uid", evidence: "Terraform state", detail: "Terraform remote-state data source reads outputs from a Terraform backend"},
 	// runtime layer
 	{verb: "RUNS_ON", layer: "runtime", sourceLabel: "WorkloadInstance", sourceProperty: "id", evidence: "Runtime placement", detail: "Workload instance runs on a platform", carriesSourceTool: true, sourceToolSourceLabel: "WorkloadInstance"},
-	// AWS_lambda_function_uses_image (#5450) anchors on the source CloudResource
-	// (the Lambda function) by uid -- the same indexed anchor the edge writer's
-	// MATCH (source:CloudResource {uid}) uses. Its target ContainerImage is a
-	// cross-generation canonical node carrying no repo_id a #5167 grant could
-	// bind, so the querycontract classification keeps it target-unattributable
-	// (bind the source endpoint only),
-	// matching the Atlantis-governance precedent above. Its CloudResource source
-	// carries no repo_id/scope_id either -- the reducer scope is stamped on the
-	// edge (rel.scope_id) -- so edgeScopeAttributable is set (#5450 P1-C) to
-	// admit a scoped caller by the edge's own granted scope; see
-	// edgeScopeAttributable's doc comment.
 	{verb: "AWS_lambda_function_uses_image", layer: "runtime", sourceLabel: "CloudResource", sourceProperty: "uid", evidence: "Lambda container image", detail: "AWS Lambda function uses a container image", edgeScopeAttributable: true},
-	{verb: "DEPENDS_ON", layer: "runtime", sourceLabel: "Workload", sourceProperty: "id", evidence: "Runtime dependency", detail: "Workload depends on another workload", carriesSourceTool: true, sourceToolSourceLabel: "Repository"},
+	// DEPENDS_ON spans both Workload->Workload and Repository->Repository edges
+	// (#12709); both anchors carry unique id indexes and both endpoints are
+	// target-attributable under scoped grants.
+	{
+		verb:                  "DEPENDS_ON",
+		layer:                 "runtime",
+		sourceLabel:           "Workload",
+		sourceProperty:        "id",
+		extraSourceAnchors:    []relationshipSourceAnchor{{label: "Repository", property: "id"}},
+		evidence:              "Runtime dependency",
+		detail:                "Workload or repository depends on another workload or repository",
+		carriesSourceTool:     true,
+		sourceToolSourceLabel: "Repository",
+	},
 	// security layer
 	{verb: "INVOKES_CLOUD_ACTION", layer: "security", sourceLabel: "Function", sourceProperty: "uid", evidence: "IAM call analysis", detail: "Function invokes a cloud action"},
 	// ops layer
@@ -170,16 +151,8 @@ var relationshipVerbCatalog = []relationshipVerbEntry{
 	{verb: "TAINT_FLOWS_TO", layer: "ops", sourceLabel: "Function", sourceProperty: "uid", evidence: "Taint analysis", detail: "Tainted data flows to a sink"},
 }
 
-// relationshipVerbByName indexes the catalog by the upper-cased verb for O(1)
-// lookup when serving the per-verb edge endpoint. Every lookup site
-// (getRelationshipEdges here, querycontract.RelationshipEvidenceTargetAttributable
-// and querycontract.RelationshipVerbTargetAttributable in querycontract)
-// upper-cases the requested verb before probing its map, so this map MUST be
-// keyed by the upper-cased verb too. Keying by the raw entry.verb (#5450 P1-B)
-// silently 400s AWS_lambda_function_uses_image -- the only catalog verb whose
-// canonical form is not already all-uppercase -- for every casing. entry.verb
-// itself stays mixed-case: it is the literal graph relationship-type token and
-// the API's echoed "verb" field.
+// relationshipVerbByName indexes the catalog by upper-cased verb for O(1)
+// lookup while preserving mixed-case entry.verb for Cypher and API echoes.
 var relationshipVerbByName = func() map[string]relationshipVerbEntry {
 	index := make(map[string]relationshipVerbEntry, len(relationshipVerbCatalog))
 	for _, entry := range relationshipVerbCatalog {
@@ -188,93 +161,151 @@ var relationshipVerbByName = func() map[string]relationshipVerbEntry {
 	return index
 }()
 
-// relationshipCountCypher builds the bounded count query for a verb. It is the
-// bare relationship-type aggregate `MATCH ()-[r:VERB]->() RETURN count(r)`,
-// which the NornicDB relationship-type index answers directly in milliseconds.
-//
-// # Whole-graph scope
-//
-// The count is intentionally whole-graph: it includes every edge of that type
-// regardless of source label. This is the documented "bounded whole-graph edge
-// count" the catalog contract promises. Callers and the UI must treat the tile
-// count as the whole-graph population, not the source-label-scoped population
-// that the companion edge-slice endpoint returns. When a relationship type is
-// written by more than one source label (e.g. DEPENDS_ON is written for both
-// Repository→Repository and Workload→Workload edges), the count reflects all
-// source labels combined while the edge slice is anchored on the catalog entry's
-// sourceLabel; the two numbers can legitimately differ.
-//
-// # Why not source-label anchoring
-//
-// A source-label anchor (`MATCH (s:Label)-[r:VERB]->()`) forces a scan of the
-// entire source-label population per verb. At ~900k-edge scale the 16 sequential
-// label scans exceeded 30s (profiled live: File label alone cost 8.9s for 0
-// IMPORTS edges). NornicDB has no composite relationship-type+label index, so
-// there is no index-served path for a scoped count. The endpoints are anonymous
-// `()`, not bound unlabeled nodes `(s)`, so the shape stays within the bounded
-// read contract and the query-plan gate (issue #3429).
-//
-// The verb is taken from the fixed catalog, never from request input, so the
-// interpolation cannot inject arbitrary patterns.
+// relationshipCountCypher builds the bounded whole-graph count query for a verb.
+// Anonymous endpoints `()` allow the backend relationship-type index to answer
+// across all source labels without scanning any label population.
 func relationshipCountCypher(entry relationshipVerbEntry) string {
 	return "MATCH ()-[r:" + entry.verb + "]->()\n" +
 		"RETURN count(r) AS count"
 }
 
-// relationshipEdgesCypher builds the bounded, source-label-anchored edge slice
-// query for a verb. It anchors on the source label, projects narrow endpoint
-// identity plus optional evidence fields, orders by the indexed source-anchor
-// property, and bounds the result with $limit. Callers over-fetch limit+1 to
-// set a truncated flag. As with the count query, verb, label, and property come
-// from the fixed catalog only.
-//
-// The ORDER BY targets the indexed source property (`s.<sourceProperty>`, the
-// same property whose schema index anchors the scan) rather than the projected
-// coalesce() expressions. An index-ordered scan lets the LIMIT short-circuit
-// after the first page, instead of materializing and sorting the verb's full
-// edge set on a non-indexed expression, which at ~900k-edge scale pushed the
-// per-verb slice past the few-second budget. A labeled source node is kept on
-// purpose: on NornicDB a bare-type edge match with bound, unlabeled endpoints is
-// dramatically slower than the source-label-anchored expand.
-//
-// The secondary ORDER BY clause is a deterministic tie-breaker for rows that
-// share the same source key (e.g. one function with many outgoing CALLS
-// edges). Without it, rows tied on the primary key are returned in an
-// unspecified order, so a page boundary falling inside one source node's
-// outgoing edges can produce nondeterministic or repeated rows across
-// requests. The tie-breaker is a coalesce expression over the target's most
-// common identity properties (`coalesce(t.id, t.uid)` by default) and does
-// not require an index because it only resolves within the already-bounded
-// first-page set. entry.targetIdentityProperty appends a verb-specific
-// fallback (see targetOrderTiebreakerProperties) for target labels whose
-// canonical identity is not id/uid/name, e.g. MANAGES -> Directory (path
-// only). Leaving targetIdentityProperty empty preserves the original
-// target projection and tie-breaker. The indexed builder adds a source-anchor
-// predicate; the access filter adds the #5167 scope predicate when scoped.
+// relationshipEdgesCypher builds the indexed initial-page edge-slice query for
+// a verb.
 func relationshipEdgesCypher(entry relationshipVerbEntry, access querycontract.RepositoryAccessFilter) string {
 	return relationshipEdgesCypherWithAnchor(entry, access, true)
 }
 
 func relationshipEdgesCypherWithAnchor(entry relationshipVerbEntry, access querycontract.RepositoryAccessFilter, indexed bool) string {
-	return "MATCH (s:" + entry.sourceLabel + ")-[r:" + entry.verb + "]->(t)\n" +
-		relationshipEdgesScopeWhereClauseWithAnchor(entry, access, indexed) +
-		"RETURN coalesce(s.id, s.uid, s.name, s.path) AS source_id,\n" +
-		"       coalesce(s.name, s.path, s.id, s.uid) AS source_name,\n" +
-		"       " + targetIdentityCoalesce(entry) + " AS target_id,\n" +
-		"       coalesce(t.name, t.path, t.id, t.uid) AS target_name,\n" +
-		"       r.rationale AS evidence,\n" +
-		"       r.source_tool AS source_tool\n" +
-		"ORDER BY s." + entry.sourceProperty + ", " + targetOrderTiebreaker(entry) + "\n" +
+	return relationshipEdgesCypherForOptions(entry, access, relationshipEdgesQueryOptions{indexed: indexed})
+}
+
+func relationshipEdgesCypherFilteredWithAnchor(entry relationshipVerbEntry, access querycontract.RepositoryAccessFilter, indexed bool) string {
+	return relationshipEdgesCypherForOptions(entry, access, relationshipEdgesQueryOptions{
+		filterSourceTool: true,
+		indexed:          indexed,
+	})
+}
+
+// relationshipEdgesActiveAnchors returns the verb's source anchors that can
+// still yield rows at or after opts.cursor in sorted source_label order.
+func relationshipEdgesActiveAnchors(
+	entry relationshipVerbEntry,
+	cursor *pagination.RelationshipEdgeCursor,
+) []relationshipSourceAnchor {
+	anchors := entry.sourceAnchors()
+	if cursor == nil {
+		return anchors
+	}
+	active := make([]relationshipSourceAnchor, 0, len(anchors))
+	for _, anchor := range anchors {
+		if anchor.label < cursor.SourceLabel {
+			continue
+		}
+		active = append(active, anchor)
+	}
+	return active
+}
+
+// relationshipEdgesCypherForOptions builds the bounded, source-label-anchored
+// edge slice query for one catalog verb. Single-anchor verbs emit one MATCH
+// statement; multi-anchor verbs (DEPENDS_ON) emit a CALL { ... UNION ALL ... }
+// with caller grants, source_tool filters, and keyset cursor predicates pushed
+// inside every branch BEFORE ORDER BY and LIMIT.
+func relationshipEdgesCypherForOptions(
+	entry relationshipVerbEntry,
+	access querycontract.RepositoryAccessFilter,
+	opts relationshipEdgesQueryOptions,
+) string {
+	anchors := relationshipEdgesActiveAnchors(entry, opts.cursor)
+	if len(anchors) == 0 {
+		anchors = entry.sourceAnchors()
+	}
+	if len(anchors) == 1 {
+		return relationshipEdgesBranchCypher(entry, anchors[0], access, opts, false)
+	}
+	branches := make([]string, 0, len(anchors))
+	for _, anchor := range anchors {
+		branches = append(branches, relationshipEdgesBranchCypher(entry, anchor, access, opts, true))
+	}
+	return "CALL {\n" + strings.Join(branches, "\nUNION ALL\n") + "\n}\n" +
+		"RETURN source_label,\n" +
+		"       cursor_source_key,\n" +
+		"       cursor_target_key,\n" +
+		"       source_id,\n" +
+		"       source_name,\n" +
+		"       target_id,\n" +
+		"       target_name,\n" +
+		"       evidence,\n" +
+		"       source_tool\n" +
+		"ORDER BY source_label, cursor_source_key, cursor_target_key\n" +
 		"LIMIT $limit"
 }
 
+func relationshipEdgesBranchCypher(
+	entry relationshipVerbEntry,
+	anchor relationshipSourceAnchor,
+	access querycontract.RepositoryAccessFilter,
+	opts relationshipEdgesQueryOptions,
+	includeSourceLabel bool,
+) string {
+	targetKeyExpr := targetCursorKeyExpr(entry)
+	where := relationshipEdgesBranchWhere(entry, anchor, access, opts, targetKeyExpr)
+	returnCols := make([]string, 0, 9)
+	if includeSourceLabel {
+		returnCols = append(returnCols, "'"+anchor.label+"' AS source_label")
+	}
+	returnCols = append(returnCols,
+		"coalesce(s."+anchor.property+", '') AS cursor_source_key",
+		targetKeyExpr+" AS cursor_target_key",
+		"coalesce(s.id, s.uid, s.name, s.path) AS source_id",
+		"coalesce(s.name, s.path, s.id, s.uid) AS source_name",
+		targetIdentityCoalesce(entry)+" AS target_id",
+		"coalesce(t.name, t.path, t.id, t.uid) AS target_name",
+		"r.rationale AS evidence",
+		"r.source_tool AS source_tool",
+	)
+	return "MATCH (s:" + anchor.label + ")-[r:" + entry.verb + "]->(t)\n" +
+		where +
+		"RETURN " + strings.Join(returnCols, ",\n       ") + "\n" +
+		"ORDER BY s." + anchor.property + ", " + targetKeyExpr + "\n" +
+		"LIMIT $limit"
+}
+
+func relationshipEdgesBranchWhere(
+	entry relationshipVerbEntry,
+	anchor relationshipSourceAnchor,
+	access querycontract.RepositoryAccessFilter,
+	opts relationshipEdgesQueryOptions,
+	targetKeyExpr string,
+) string {
+	predicates := make([]string, 0, 4)
+	if opts.filterSourceTool {
+		predicates = append(predicates, "r.source_tool = $source_tool")
+	}
+	cursorOnAnchor := opts.cursor != nil && opts.cursor.SourceLabel == anchor.label
+	if opts.indexed && !cursorOnAnchor {
+		predicates = append(predicates, "s."+anchor.property+" IS NOT NULL")
+	}
+	if cursorOnAnchor {
+		// Range-seekable prefix `s.<prop> >= $cursor_source` lets Neo4j resume
+		// directly at the keyset boundary while enforcing strict monotonicity.
+		predicates = append(predicates,
+			"s."+anchor.property+" >= $cursor_source AND "+
+				"(s."+anchor.property+" > $cursor_source OR "+targetKeyExpr+" > $cursor_target)",
+		)
+	}
+	if access.Scoped() {
+		scalars, _ := access.ScopeGrantInlineScalars()
+		predicates = append(predicates, relationshipEdgesScopeExpr(entry, scalars))
+	}
+	if len(predicates) == 0 {
+		return ""
+	}
+	return "WHERE " + strings.Join(predicates, " AND ") + "\n"
+}
+
 // targetIdentityCoalesceProperties returns the coalesce() property order for
-// the target_id projection. The default order (id, uid, name, path) is
-// identical for every catalog entry that leaves targetIdentityProperty unset,
-// preserving the target_id projection. When targetIdentityProperty is set,
-// it moves to the front so the target's canonical identity resolves before
-// the generic fallbacks (e.g.
-// MANAGES needs t.path first because its Directory target has no id/uid).
+// the target_id projection.
 func targetIdentityCoalesceProperties(entry relationshipVerbEntry) []string {
 	order := []string{"id", "uid", "name", "path"}
 	if entry.targetIdentityProperty == "" {
@@ -291,27 +322,6 @@ func targetIdentityCoalesceProperties(entry relationshipVerbEntry) []string {
 	return out
 }
 
-// targetOrderTiebreakerProperties returns the coalesce() property order for
-// the ORDER BY tie-breaker. The default (id, uid) is identical for every
-// catalog entry that leaves targetIdentityProperty unset. When set, the
-// property is appended as an extra fallback so ties still resolve
-// deterministically for target labels whose identity properties do not
-// include id/uid (e.g. MANAGES -> Directory, which only has path).
-func targetOrderTiebreakerProperties(entry relationshipVerbEntry) []string {
-	order := []string{"id", "uid"}
-	if entry.targetIdentityProperty == "" {
-		return order
-	}
-	for _, property := range order {
-		if property == entry.targetIdentityProperty {
-			return order
-		}
-	}
-	out := make([]string, 0, len(order)+1)
-	out = append(out, order...)
-	return append(out, entry.targetIdentityProperty)
-}
-
 func coalesceExpr(variable string, properties []string) string {
 	parts := make([]string, 0, len(properties))
 	for _, property := range properties {
@@ -321,21 +331,8 @@ func coalesceExpr(variable string, properties []string) string {
 }
 
 // importsTargetIdentityExpr is the language-qualified target_id projection for
-// IMPORTS. Both guards are required by the pinned NornicDB build, where string
-// concatenation does not propagate null:
-//
-//   - t.lang goes through its own coalesce, because a Module written before the
-//     identity cutover can have no lang property and `t.name + '@' + t.lang`
-//     would project the literal "time@<nil>" rather than null.
-//   - The whole concat sits behind a CASE that yields NULL for a missing name,
-//     because otherwise a target with only a path projects "<nil>@" instead of
-//     falling through the coalesce to t.path.
-//
-// An IMPORTS target is always a canonical Module (#8168): it carries no uid,
-// so it resolves to name@lang, the same string as its import_key. The
-// canonical writer no longer binds a uid-bearing semantic Module, and the
-// bootstrap migration moved the IMPORTS edges an older writer hung on one, so
-// t.uid no longer decides a Module target_id.
+// IMPORTS (#6102, #8168). Both null guards prevent literal "<nil>" output when
+// a Module lacks name or lang.
 const importsTargetIdentityExpr = "coalesce(t.id, t.uid, " +
 	"CASE WHEN t.name IS NULL THEN NULL ELSE t.name + '@' + coalesce(t.lang, '') END, " +
 	"t.path)"
@@ -348,50 +345,26 @@ func targetIdentityCoalesce(entry relationshipVerbEntry) string {
 	return coalesceExpr("t", targetIdentityCoalesceProperties(entry))
 }
 
-// targetOrderTiebreaker builds the ORDER BY tie-breaker expression.
-func targetOrderTiebreaker(entry relationshipVerbEntry) string {
-	return coalesceExpr("t", targetOrderTiebreakerProperties(entry))
-}
-
-// relationshipEdgesScopeWhereClauseWithAnchor binds source and target grants.
-// The indexed first page excludes absent source anchors. The complete fallback
-// omits only that anchor guard while preserving the same scope predicates.
-func relationshipEdgesScopeWhereClauseWithAnchor(entry relationshipVerbEntry, access querycontract.RepositoryAccessFilter, indexed bool) string {
-	anchor := ""
-	if indexed {
-		anchor = "s." + entry.sourceProperty + " IS NOT NULL"
+// targetCursorKeyExpr builds the non-null string key expression aligned with
+// target_id for deterministic keyset pagination and tie-breaking.
+func targetCursorKeyExpr(entry relationshipVerbEntry) string {
+	if entry.targetIdentityExpr != "" {
+		return "coalesce(" + entry.targetIdentityExpr + ", '')"
 	}
-	if !access.Scoped() {
-		if anchor == "" {
-			return ""
-		}
-		return "WHERE " + anchor + "\n"
+	properties := targetIdentityCoalesceProperties(entry)
+	parts := make([]string, 0, len(properties)+1)
+	for _, property := range properties {
+		parts = append(parts, "t."+property)
 	}
-	scalars, _ := access.ScopeGrantInlineScalars()
-	if anchor != "" {
-		anchor += " AND "
-	}
-	return "WHERE " + anchor + relationshipEdgesScopeExpr(entry, scalars) + "\n"
+	parts = append(parts, "''")
+	return "coalesce(" + strings.Join(parts, ", ") + ")"
 }
 
 // relationshipEdgesScopeExpr builds the #5167 access-scope WHERE-body for a
-// verb (no leading "WHERE"). For an ordinary verb it is the AND-combined
-// endpoint-scope predicates -- source s always, plus target t when the
-// querycontract verb→targetAttributable classification reports the verb
-// target-attributable -- byte-identical to the pre-#5450 shape. For an
-// entry.edgeScopeAttributable verb (AWS_lambda_function_uses_image, #5450 P1-C)
-// the authoritative reducer scope lives on the relationship, not on either
-// endpoint node, so the caller must also be admitted when the edge's own scope
-// is granted. Such a verb is endpoint-source-only (edgeScopeAttributable
-// implies a target-unattributable classification, enforced by
-// TestRelationshipVerbCatalogEdgeScopeInvariant), so its endpoint group is the
-// single source-alias disjunct list; the `r.scope_id IN $allowed_scope_ids`
-// term is folded into that SAME flat OR-group, yielding one atomically
-// parenthesized OR-chain "(d1 OR ... OR r.scope_id IN $allowed_scope_ids)" --
-// identical in shape to the endpoint predicate every other scoped verb already
-// uses, one property disjunct wider, and safe to AND-combine with
-// r.source_tool in the filtered variant. $allowed_scope_ids is already bound
-// for every scoped call via querycontract.RepositoryAccessFilter.graphParams.
+// verb (no leading "WHERE"). Source s is always bound; target t is bound when
+// querycontract.RelationshipVerbTargetAttributable reports the verb target-
+// attributable. Edge-scope-attributable verbs (AWS_lambda_function_uses_image)
+// fold `r.scope_id IN $allowed_scope_ids` into the flat source OR-group.
 func relationshipEdgesScopeExpr(entry relationshipVerbEntry, scalars []string) string {
 	if entry.edgeScopeAttributable {
 		disjuncts := append(infraResourceScopeCoreDisjuncts("s", scalars),
@@ -405,49 +378,16 @@ func relationshipEdgesScopeExpr(entry relationshipVerbEntry, scalars []string) s
 	return strings.Join(clauses, " AND ")
 }
 
-// relationshipEndpointScopePredicate binds a relationships/edges endpoint
-// alias (source or target) to the caller's grant using
-// infraResourceScopeCoreDisjuncts -- the same durable-provenance disjuncts
-// infraResourceScopePredicate (infra_scope_grant.go) uses, MINUS its DEFINES
-// disjunct.
-//
-// Why not infraResourceScopePredicate directly (#5167 F-6 W6 review, P1 "do
-// not authorize relationship endpoints through shared workloads"):
-// relationshipVerbCatalog's sourceLabel/target set includes bare Workload
-// nodes (DEPENDS_ON's source and target, INSTANCE_OF's target). Workload
-// identity was name-derived only before #5385 -- projection.go built
-// workload:<name> from the workload name and MERGEd on {id: $workload_id} --
-// so two repositories that defined same-named workloads collapsed to a single
-// Workload node with last-writer-wins repo_id. The re-key scopes the id by
-// repository, but the conservative stance below stays: a DEFINES disjunct
-// (whether infraResourceScopePredicate's
-// own or a belt-and-suspenders EXISTS clause layered on top of it, as an
-// earlier version of this predicate carried) admits that shared node whenever
-// ANY granted repository defines it, not only the repository whose write won
-// the repo_id race. That is safe for a reachability-counting caller (the
-// admitted alias only gates a further, independently-scoped hop), but this
-// endpoint predicate is projected directly as the returned edge's
-// source_id/source_name/target_id/target_name -- admitting a collision
-// Workload via DEFINES would expose every edge attached to it, including
-// edges a DIFFERENT tenant's ingestion wrote, purely because the two tenants'
-// workloads share a name. Durable per-node provenance (direct repo_id/id
-// ownership, USES, or DEPLOYMENT_SOURCE) is required instead; a bare Workload
-// endpoint with none of those durably attributable to the caller's grant is
-// correctly excluded (under-authorization is the fail-closed, acceptable
-// outcome here, never a leak).
+// relationshipEndpointScopePredicate binds a relationships/edges endpoint alias
+// to the caller's grant via durable provenance (infraResourceScopeCoreDisjuncts,
+// excluding DEFINES so shared-name Workloads cannot leak cross-tenant edges).
 func relationshipEndpointScopePredicate(alias string, scalars []string) string {
-	// Parenthesized as one atomic OR-group: callers AND-combine this with a
-	// sibling predicate (source AND target) or with an unrelated condition
-	// (e.g. r.source_tool = $source_tool), and Cypher's AND binds tighter than
-	// OR, so an unparenthesized trailing " OR ..." would silently detach from
-	// the rest of the OR-chain under AND combination.
 	return "(" + strings.Join(infraResourceScopeCoreDisjuncts(alias, scalars), " OR ") + ")"
 }
 
 // relationshipSourceToolBreakdownCyphers builds one source_tool aggregate per
-// owning source label. Keeping the two label scans independent lets the shared
-// handler limiter overlap them without multiplying scans per stamped verb.
-// Labels and relationship types come only from the fixed catalog.
+// owning source label. Labels and relationship types come only from the fixed
+// catalog.
 func relationshipSourceToolBreakdownCyphers() []string {
 	ownerOrder := make([]string, 0, 2)
 	verbsByOwner := make(map[string][]string, 2)

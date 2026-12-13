@@ -22,7 +22,8 @@ func Tool() toolcontract.ToolDefinition {
 			"(Tier-2 cross-repo verbs only — Tier-1 self-labeling and Tier-3 code verbs " +
 			"always return an empty slice for any source_tool filter). " +
 			"limit defaults to 50 and is capped at 200. " +
-			"truncated is set when more edges exist beyond the returned slice.",
+			"truncated and has_more are set when more edges exist beyond the returned slice; " +
+			"pass next_cursor as cursor to read the next page.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -41,6 +42,10 @@ func Tool() toolcontract.ToolDefinition {
 					"default":     50,
 					"minimum":     1,
 					"maximum":     200,
+				},
+				"cursor": map[string]any{
+					"type":        "string",
+					"description": "Opaque next_cursor token from the preceding page to continue keyset pagination for the same verb and source_tool.",
 				},
 			},
 			"required": []string{"verb"},

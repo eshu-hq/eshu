@@ -99,3 +99,19 @@ func TestRelationshipEdgesRouteLimitDefaults(t *testing.T) {
 		t.Fatalf("default body[limit] = %#v, want %d", got, want)
 	}
 }
+
+func TestRelationshipEdgesRouteForwardsCursor(t *testing.T) {
+	t.Parallel()
+
+	route, err := resolveRoute("list_relationship_edges", map[string]any{
+		"verb":   "SATISFIED_BY",
+		"cursor": "eyJ2IjoxfQ",
+	})
+	if err != nil {
+		t.Fatalf("resolveRoute(list_relationship_edges) error = %v, want nil", err)
+	}
+	body := requireRouteBody(t, route)
+	if got, want := body["cursor"], "eyJ2IjoxfQ"; got != want {
+		t.Fatalf("body[cursor] = %#v, want %#v", got, want)
+	}
+}

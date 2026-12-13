@@ -31,6 +31,13 @@ func EdgeRoute(toolName string, args routecontract.Arguments) (routecontract.Req
 	if tool != "" {
 		body["source_tool"] = tool
 	}
+	if rawCursor, present := args["cursor"]; present {
+		cursor, ok := rawCursor.(string)
+		if !ok {
+			return routecontract.Request{}, true, fmt.Errorf("cursor must be a string")
+		}
+		body["cursor"] = cursor
+	}
 
 	return routecontract.Request{Method: "POST", Path: "/api/v0/relationships/edges", Body: body}, true, nil
 }

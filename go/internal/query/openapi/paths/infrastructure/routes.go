@@ -381,7 +381,7 @@ const Routes = `
       "post": {
         "tags": ["infrastructure"],
         "summary": "List concrete edges for one relationship verb",
-        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs; the query is anchored on that verb's source-node label, ordered by the indexed source-anchor property, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository and workload-family verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
+        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs (including SATISFIED_BY, READS_REMOTE_STATE, and multi-anchor DEPENDS_ON spanning both Repository and Workload sources); the query is anchored on each verb's indexed source-node label(s), ordered deterministically by source anchor and target key, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Pass the opaque next_cursor from a truncated page as cursor to continue keyset pagination without drops or duplicates; malformed, empty, unknown-field, or filter-mismatched cursors return 400 Bad Request. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository, workload-family, SATISFIED_BY, and READS_REMOTE_STATE verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
         "operationId": "getRelationshipEdges",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -393,9 +393,10 @@ const Routes = `
                 "additionalProperties": false,
                 "required": ["verb"],
                 "properties": {
-                  "verb": {"type": "string", "description": "A relationship verb from the catalog, e.g. CALLS, IMPORTS, RUNS_ON."},
+                  "verb": {"type": "string", "description": "A relationship verb from the catalog, e.g. CALLS, IMPORTS, DEPENDS_ON, SATISFIED_BY, READS_REMOTE_STATE, RUNS_ON."},
                   "source_tool": {"type": "string", "description": "Filter edges to one source tool (canonical vocabulary). Only Tier-2 shared verbs (DEPLOYS_FROM, USES_MODULE, and similar) stamp source_tool, so only those relationships are filterable this way. Tier-1 self-labeling tools — e.g. atlantis — attribute by edge TYPE and never carry this stamp, so they never match this filter; query those relationships by verb instead, and use the catalog endpoint's source_tools breakdown to see which tokens actually occur for a verb. See the edge-source-tool-provenance reference for the full per-token tier table.", "enum": ["terraform", "terragrunt", "helm", "kustomize", "argocd", "flux", "crossplane", "ansible", "puppet", "chef", "salt", "jenkins", "github_actions", "docker", "docker_compose", "gcp", "atlantis", "gitlab", "gomod", "npm", "pip", "maven", "cargo", "aws", "azure", "kubernetes", "oci", "unknown"]},
-                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
+                  "cursor": {"type": "string", "description": "Opaque base64url JSON keyset token returned as next_cursor by a preceding truncated page for the same verb and source_tool filter. Empty, malformed, unknown-field, or filter-mismatched tokens return 400 Bad Request."}
                 }
               }
             }
@@ -433,6 +434,8 @@ const Routes = `
                       }
                     },
                     "truncated": {"type": "boolean", "description": "True when more edges exist past this page, emitted by the query relationship-edges handler from the lookahead row."},
+                    "has_more": {"type": "boolean", "description": "True when another page of edges follows this page, matching truncated, emitted by the query relationship-edges handler from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque base64url JSON keyset cursor for the next page, emitted by the query relationship-edges handler when has_more is true and omitted on terminal or empty pages."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the query relationship-edges handler from the clamped edges limit."},
                     "source_tool": {"type": "string", "description": "Echo of the caller's source_tool filter, emitted by the query relationship-edges handler (present only when the caller filtered to one source tool)."}
                   }

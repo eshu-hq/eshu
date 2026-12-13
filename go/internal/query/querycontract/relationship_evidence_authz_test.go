@@ -5,7 +5,7 @@ package querycontract
 
 import "testing"
 
-// relationshipEvidenceTargetAttributableVerbs is the pinned 21-verb
+// relationshipEvidenceTargetAttributableVerbs is the pinned 23-verb
 // classification the contract owns: every verb in the relationships catalog
 // with the target-attribution bit the catalog used to carry on
 // relationshipVerbEntry.targetAttributable before #6642 promoted it here.
@@ -31,6 +31,8 @@ var relationshipEvidenceTargetAttributableVerbs = []struct {
 	{verb: "MANAGES", want: false},
 	{verb: "ATLANTIS_DEPENDS_ON", want: false},
 	{verb: "USES_WORKFLOW", want: false},
+	{verb: "SATISFIED_BY", want: true},
+	{verb: "READS_REMOTE_STATE", want: true},
 	{verb: "RUNS_ON", want: false},
 	{verb: "AWS_lambda_function_uses_image", want: false},
 	{verb: "DEPENDS_ON", want: true},
@@ -48,8 +50,8 @@ var relationshipEvidenceTargetAttributableVerbs = []struct {
 // UPPER-CASED key no matter how the caller spells it.
 func TestRelationshipVerbTargetAttributablePinsCatalog(t *testing.T) {
 	t.Parallel()
-	if len(relationshipEvidenceTargetAttributableVerbs) != 21 {
-		t.Fatalf("pinned verb table has %d entries, want 21 (one per catalog verb)", len(relationshipEvidenceTargetAttributableVerbs))
+	if len(relationshipEvidenceTargetAttributableVerbs) != 23 {
+		t.Fatalf("pinned verb table has %d entries, want 23 (one per catalog verb)", len(relationshipEvidenceTargetAttributableVerbs))
 	}
 	for _, tt := range relationshipEvidenceTargetAttributableVerbs {
 		t.Run(tt.verb, func(t *testing.T) {

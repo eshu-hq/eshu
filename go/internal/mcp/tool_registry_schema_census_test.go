@@ -275,7 +275,7 @@ var censusToolSchemaSnapshot = []censusToolSchema{
 	{Name: "get_surface_inventory", Properties: []string{"category", "limit", "offset", "readiness"}, Required: []string{}},
 	{Name: "trace_exposure_path", Properties: []string{"max_depth", "repo_id", "source", "source_entity_id"}, Required: []string{}},
 	{Name: "ask", Properties: []string{"format", "question"}, Required: []string{"question"}},
-	{Name: "list_relationship_edges", Properties: []string{"limit", "source_tool", "verb"}, Required: []string{"verb"}},
+	{Name: "list_relationship_edges", Properties: []string{"cursor", "limit", "source_tool", "verb"}, Required: []string{"verb"}},
 	{Name: "list_repository_files", Properties: []string{"language", "path", "recursive", "ref", "repo_id"}, Required: []string{"repo_id"}},
 	{Name: "list_runtime_version_declarations", Properties: []string{"cursor", "limit", "major_below", "repo_ids", "runtime", "source_kind", "version_below"}, Required: []string{}},
 	{Name: "search_dockerfile_installs", Properties: []string{"cursor", "limit", "package", "repo_id", "repo_ids"}, Required: []string{"package"}},

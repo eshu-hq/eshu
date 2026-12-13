@@ -231,9 +231,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		where := "POST /api/v0/relationships/edges"
 		top := propsOf(t, schema200(t, "/api/v0/relationships/edges", "post"), where)
 		requireExactKeys(t, top, where,
-			"verb", "layer", "evidence", "detail", "edges", "truncated", "limit", "source_tool")
+			"verb", "layer", "evidence", "detail", "edges", "truncated", "has_more", "next_cursor", "limit", "source_tool")
 		requireDescribed(t, top, where,
-			"verb", "layer", "evidence", "detail", "edges", "truncated", "limit", "source_tool")
+			"verb", "layer", "evidence", "detail", "edges", "truncated", "has_more", "next_cursor", "limit", "source_tool")
 		items := itemsOf(t, top["edges"].(map[string]any), where+" edges")
 		eprops := propsOf(t, items, where+" edges[]")
 		// Owner: query.relationshipEdge.

@@ -128,3 +128,26 @@ func TestEdgeRouteDoesNotClaimUnrelatedTools(t *testing.T) {
 		t.Fatalf("EdgeRoute(unrelated) = (%#v, %v, %v), want zero request, false, nil", request, handled, err)
 	}
 }
+
+func TestEdgeRouteForwardsCursorAndRejectsNonStringCursor(t *testing.T) {
+	t.Parallel()
+
+	request, handled, err := EdgeRoute("list_relationship_edges", routecontract.Arguments{
+		"verb":   "DEPENDS_ON",
+		"cursor": "opaque-token",
+	})
+	if err != nil || !handled {
+		t.Fatalf("EdgeRoute() = (_, %v, %v), want handled without error", handled, err)
+	}
+	if got := requireRequestBody(t, request)["cursor"]; got != "opaque-token" {
+		t.Fatalf("body[cursor] = %#v, want %q", got, "opaque-token")
+	}
+
+	_, handled, err = EdgeRoute("list_relationship_edges", routecontract.Arguments{
+		"verb":   "DEPENDS_ON",
+		"cursor": 123,
+	})
+	if !handled || err == nil {
+		t.Fatalf("EdgeRoute(non-string cursor) = (_, %v, %v), want handled error", handled, err)
+	}
+}

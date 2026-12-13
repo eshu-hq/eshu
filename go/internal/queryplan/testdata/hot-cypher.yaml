@@ -728,14 +728,14 @@ entries:
       file: go/internal/query/relationships_catalog_cypher.go
       symbol: relationshipEdgesCypher
       source_sha256: e62ad54ef99fdcf93a9b6e6fe15f5b22b5025340abd7e7d69916f58458d60286
-      line_hint: 178
+      line_hint: 174
     required_schema:
       - function_uid_unique
     required_limits:
       - $limit
     requires_order: true
     caveats:
-      - Bounded per-verb concrete edge slice, anchored on the verb's source-node label (CALLS/Function representative of the 20-verb family). The unscoped, unfiltered CALLS page requires s.uid IS NOT NULL so its ORDER BY can use the source-anchor index and LIMIT can stop early. A short indexed page falls back to the original complete query to preserve null-anchor rows. Other verbs, scoped pages, and source-tool-filtered pages use the original single-read query because sparse results would otherwise pay for two large scans. The secondary coalesce(t.id, t.uid) tie-breaker (per-entry; MANAGES appends t.path since its Directory target has no id/uid, see targetIdentityProperty) makes the ordering deterministic when the page boundary falls inside one source node's outgoing edges. Callers over-fetch $limit+1 to flag truncation.
+      - Bounded per-verb concrete edge slice, anchored on the verb's source-node label(s) (CALLS/Function representative of the 23-verb family; DEPENDS_ON unions Repository and Workload anchors inside CALL { ... UNION ALL ... }). The unscoped, unfiltered initial CALLS page requires s.uid IS NOT NULL so its ORDER BY can use the source-anchor index and LIMIT can stop early. A short indexed page falls back to the complete query to preserve null-anchor rows. Continuation pages apply a range-seekable keyset cursor predicate (`s.<prop> >= $cursor_source AND ...`) aligned with the projected `cursor_source_key`/`cursor_target_key` tuple. Other verbs, scoped pages, and source-tool-filtered pages use one read so sparse pages do not pay twice. Callers over-fetch $limit+1 to flag truncation and emit `next_cursor`.
     plan:
       operators:
         - LabelScan
@@ -743,7 +743,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "06e16468d5b5e94368f95850826cca3e343dfe0b80c3e1931c821a9c42434331"
+    cypher_sha256: "14df45928c1fef1f4c07a254ea96b10e2c4af6035e2a172055eb87e74d1b1c20"
   - id: QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-REPOSITORY
     domain: relationships
     backend: nornicdb
