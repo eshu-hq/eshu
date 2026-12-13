@@ -96,7 +96,7 @@
 .vuln-workbench-grid {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 332px) minmax(0, 1fr);
 }
 
 .vuln-rail {
@@ -198,6 +198,11 @@
 .vuln-findings-table,
 .vuln-evidence-table {
   width: 100%;
+}
+
+.vuln-findings-table th,
+.vuln-findings-table td {
+  padding: 8px 8px;
 }
 
 .vuln-cell-stack {

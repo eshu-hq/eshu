@@ -234,7 +234,9 @@ export function VulnImpactFindingsPanel({
                                 <span className="mono">{f.repositoryName}</span>
                               )}
                               <small className="t-mut mono">
-                                {[f.packageName, f.serviceName].filter(Boolean).join(" · ")}
+                                {[f.packageName, f.serviceName ?? f.workloadIds?.[0]]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </small>
                             </div>
                           </td>

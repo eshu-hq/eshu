@@ -330,7 +330,7 @@ export function demoVulnerabilityDetail(id: string): Record<string, unknown> | n
 export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<string, unknown> {
   const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
-  const packageId = (params.get("package_id") ?? "").trim().toLowerCase();
+  const packageId = (params.get("package_id") ?? "").trim();
   const detailMode = (params.get("detail") ?? "").trim();
   const afterId = (params.get("after_finding_id") ?? "").trim();
   const rawLimit = Number(params.get("limit"));
@@ -342,11 +342,7 @@ export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<s
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!matchesId) return false;
-    if (
-      packageId !== "" &&
-      row.package_id.toLowerCase() !== packageId &&
-      row.package_name.toLowerCase() !== packageId
-    ) {
+    if (packageId !== "" && row.package_id !== packageId) {
       return false;
     }
     return afterId === "" || row.finding_id > afterId;

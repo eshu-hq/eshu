@@ -18,7 +18,7 @@ export function demoCveCorrelationForId(
   if (!DEMO_CVE_RE.test(cveId)) {
     return {
       ok: false,
-      detail: "cve_id must be a valid CVE identifier like CVE-YYYY-NNNN (at least 4 digits)",
+      detail: "cve_id must match CVE-YYYY-NNNN (at least 4 digits)",
     };
   }
   const findings = DEMO_ADVISORY_FINDINGS.filter((row) => row.cve_id.toUpperCase() === cveId);

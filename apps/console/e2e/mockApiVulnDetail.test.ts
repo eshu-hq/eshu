@@ -107,6 +107,13 @@ describe("vulnDetailMockResponse", () => {
     });
     expect(pkgScoped.rows.map((r) => r.findingId)).toEqual(["finding:002"]);
 
+    // Exact case-sensitive package_id match (matches Go SQL predicate)
+    const wrongCase = await loadVulnerabilityImpactFindingsPage(client, "CVE-2024-0001", {
+      limit: 10,
+      packageId: "PKG:NPM/UNDICI",
+    });
+    expect(wrongCase.rows).toHaveLength(0);
+
     // detail=handles omits service_ids, workload_ids, and environments like Go FindingHandleRow
     const handlesRes = vulnDetailMockResponse(
       "/api/v0/supply-chain/impact/findings",
@@ -181,7 +188,7 @@ describe("vulnDetailMockResponse", () => {
       status: 400,
       body: {
         error: "Bad Request",
-        detail: "cve_id must be a valid CVE identifier like CVE-YYYY-NNNN (at least 4 digits)",
+        detail: "cve_id must match CVE-YYYY-NNNN (at least 4 digits)",
       },
     });
   });

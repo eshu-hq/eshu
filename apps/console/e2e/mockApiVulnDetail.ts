@@ -64,7 +64,7 @@ export function vulnDetailMockResponse(
         status: 400,
         body: {
           error: "Bad Request",
-          detail: "cve_id must be a valid CVE identifier like CVE-YYYY-NNNN (at least 4 digits)",
+          detail: "cve_id must match CVE-YYYY-NNNN (at least 4 digits)",
         },
       };
     }
@@ -158,7 +158,7 @@ function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
 
   const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
-  const packageId = (params.get("package_id") ?? "").trim().toLowerCase();
+  const packageId = (params.get("package_id") ?? "").trim();
   const afterId = (params.get("after_finding_id") ?? "").trim();
 
   const matched = MOCK_VULN_IMPACT_FINDINGS.filter((row) => {
@@ -167,11 +167,7 @@ function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!idMatch) return false;
-    if (
-      packageId !== "" &&
-      row.package_id.toLowerCase() !== packageId &&
-      row.package_name.toLowerCase() !== packageId
-    ) {
+    if (packageId !== "" && row.package_id !== packageId) {
       return false;
     }
     return afterId === "" || row.finding_id > afterId;

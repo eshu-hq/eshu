@@ -20,7 +20,7 @@ describe("demo vulnerability workbench routes", () => {
     expect(other.missingBridges[0]?.code).toBe("no_cloud_findings");
 
     await expect(loadAdvisoryCveCorrelation(client, "not-a-cve")).rejects.toThrow(
-      "at least 4 digits",
+      "cve_id must match CVE-YYYY-NNNN (at least 4 digits)",
     );
   });
 
