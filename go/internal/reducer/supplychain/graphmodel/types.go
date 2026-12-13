@@ -58,9 +58,11 @@ const (
 //     a generation's own lease retry outranks its stale lease even under
 //     clock skew.
 //   - Different GenerationID: the later ObservedAt wins, then the higher
-//     Token, so a newer generation on its first lease outranks an older
-//     generation that retried, and a late retry of the older generation
-//     never regresses the newer one.
+//     Token, then the bytewise greater GenerationID, so a newer generation
+//     on its first lease outranks an older generation that retried, a late
+//     retry of the older generation never regresses the newer one, and of
+//     two generations with the same (ObservedAt, Token) exactly one wins in
+//     either order.
 //
 // It is the same rule the #12257 read models use. The writer treats an empty
 // GenerationID as the write's own generation.
@@ -81,7 +83,10 @@ func (f Fence) After(other Fence) bool {
 	if !f.ObservedAt.Equal(other.ObservedAt) {
 		return f.ObservedAt.After(other.ObservedAt)
 	}
-	return f.Token > other.Token
+	if f.Token != other.Token {
+		return f.Token > other.Token
+	}
+	return f.GenerationID > other.GenerationID
 }
 
 // Equal reports whether f and other are the same fence: the same

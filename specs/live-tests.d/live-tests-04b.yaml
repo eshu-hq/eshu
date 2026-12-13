@@ -67,7 +67,7 @@ tests:
   - file: go/internal/storage/cypher/edge/writer/supplychain/writer_live_generation_fence_test.go
     tag: live_nornicdb_answer_truth
     class: ci
-    reason: "#12769 seeded Neo4j proof of generation-aware supply-chain graph fencing: newer generation on attempt 1 (token 1) supersedes older retried generation (token 2) across alerts, SBOMs and CI/CD; stale older-generation retry (token 2) and same-generation stale lease (token 1) are rejected and counted in WriteStats.FenceRejected for both updates and deletes; replay converges with zero stats; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend"
+    reason: "#12769 seeded Neo4j proof of generation-aware supply-chain graph fencing: newer generation on attempt 1 (token 1) supersedes older retried generation (token 2) across alerts, SBOMs and CI/CD; stale older-generation retry (token 2) and same-generation stale lease (token 1) are rejected and counted in WriteStats.FenceRejected for both updates and deletes; replay converges with zero stats; two generations at an identical (observed_at, token) resolve to the greater generation_id in either arrival order; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend"
     backends: neo4j
   - file: go/internal/reducer/advisory/group/parity_live_test.go
     tag: live_nornicdb_answer_truth

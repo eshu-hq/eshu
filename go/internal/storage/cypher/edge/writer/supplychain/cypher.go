@@ -14,10 +14,13 @@ import (
 // (#12769). The fencing token is a per-work-item lease token that restarts
 // at 1 every generation, so it orders only writes of one generation: the
 // same generation compares the token, then observed_at; different
-// generations compare observed_at, then the token. A newer generation on its
-// first lease therefore replaces an older generation that retried, and a
-// late retry of the older generation never regresses the newer one.
-const fenceNewerOrEqual = `((coalesce(n.generation_id, '') = row.generation_id AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))) OR (coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND row.fencing_token >= n.fencing_token))))`
+// generations compare observed_at, then the token, then the greater
+// generation_id. A newer generation on its first lease therefore replaces an
+// older generation that retried, a late retry of the older generation never
+// regresses the newer one, and of two generations with the same
+// (observed_at, token) exactly one wins in either arrival order, as in
+// graphmodel.Fence.After.
+const fenceNewerOrEqual = `((coalesce(n.generation_id, '') = row.generation_id AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))) OR (coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.generation_id > coalesce(n.generation_id, '')))))))`
 
 // fenceIsWinner admits a row only when the stored node carries exactly its
 // fence (generation, token, and observed_at), that is, after the node

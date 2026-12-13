@@ -14,9 +14,9 @@
 //     its content hash differs, so a replay sets zero properties and an
 //     outranked write changes nothing. The fence is generation-aware
 //     (#12769): the lease token orders one generation's writes (it restarts
-//     at 1 every generation), and observed_at orders writes of different
-//     generations. Every fenced row binds generation_id, fencing_token, and
-//     observed_at_ns.
+//     at 1 every generation), and observed_at, then the token, then the
+//     greater generation_id order writes of different generations. Every
+//     fenced row binds generation_id, fencing_token, and observed_at_ns.
 //   - Edges are MERGEd on their endpoint pair (CONTAINS_COMPONENT also on
 //     document_id) only after the node carries the row's fence. Anchors are
 //     MATCHed by exact identity and never created; an absent anchor writes no

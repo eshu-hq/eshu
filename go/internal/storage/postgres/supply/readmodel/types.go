@@ -14,9 +14,12 @@ import "time"
 //     generation's own lease retry outranks its stale lease even under clock
 //     skew.
 //   - Different GenerationID: the later ObservedAt wins, then the higher
-//     Token. A newer generation on its first lease outranks an older
-//     generation that retried, and a late retry of the older generation
-//     never regresses the newer one.
+//     Token, then the bytewise greater GenerationID. A newer generation on
+//     its first lease outranks an older generation that retried, and a late
+//     retry of the older generation never regresses the newer one. The
+//     GenerationID tie-break makes the cross-generation order antisymmetric:
+//     of two generations with the same (ObservedAt, Token), exactly one wins
+//     in either arrival order, so the row never flaps between them.
 //
 // An empty GenerationID means the write's own generation; the store fills it
 // from the write before it compares or binds the fence.
@@ -35,16 +38,30 @@ func (f Fence) newerOrEqual(other Fence) bool {
 		}
 		return !f.ObservedAt.Before(other.ObservedAt)
 	}
-	if !f.ObservedAt.Equal(other.ObservedAt) {
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	return f.Token >= other.Token
+	return f.crossGenerationAfter(other)
 }
 
 // After reports whether f strictly outranks other under the
 // generation-aware fencing rule.
 func (f Fence) After(other Fence) bool {
-	return !other.newerOrEqual(f)
+	if f.GenerationID == other.GenerationID {
+		return !other.newerOrEqual(f)
+	}
+	return f.crossGenerationAfter(other)
+}
+
+// crossGenerationAfter orders fences of two different generations: the
+// later ObservedAt, then the higher Token, then the bytewise greater
+// GenerationID. The generations differ, so the fences are never equal and
+// exactly one of f and other wins.
+func (f Fence) crossGenerationAfter(other Fence) bool {
+	if !f.ObservedAt.Equal(other.ObservedAt) {
+		return f.ObservedAt.After(other.ObservedAt)
+	}
+	if f.Token != other.Token {
+		return f.Token > other.Token
+	}
+	return f.GenerationID > other.GenerationID
 }
 
 // orGeneration returns f with an empty GenerationID set to generationID,

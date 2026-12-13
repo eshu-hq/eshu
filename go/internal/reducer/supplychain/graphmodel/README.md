@@ -46,7 +46,9 @@ makes no graph call.
 - `Fence` is generation-aware (#12769). The fencing token is the work
   item's lease token and restarts at 1 every generation, so it orders writes
   of one generation only: same `GenerationID` compares the token, then
-  `ObservedAt`; different generations compare `ObservedAt`, then the token.
+  `ObservedAt`; different generations compare `ObservedAt`, then the token,
+  then the bytewise greater `GenerationID`, so of two generations with the
+  same `(ObservedAt, Token)` exactly one is `After` the other.
   `FenceOf` stamps the envelope's generation on every fence.
 - An SBOM document anchors on the one exact digest all its attached
   decisions agree on. Two digests, a host subject, or a non-sha256 subject

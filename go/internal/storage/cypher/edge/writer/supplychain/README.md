@@ -37,7 +37,9 @@ Every fenced row binds `generation_id`, `fencing_token`, and
 `observed_at_ns`. The rule is generation-aware (#12769): the fencing token is
 the work item's lease token and restarts at 1 every generation, so the same
 generation compares the token, then `observed_at_ns`; different generations
-compare `observed_at_ns`, then the token. `fenceIsWinner` (edge merges and
+compare `observed_at_ns`, then the token, then the greater `generation_id`, so
+two generations with the same `(observed_at_ns, fencing_token)` never both
+win and the node never flaps between them. `fenceIsWinner` (edge merges and
 retracts) requires the stored node to carry the row's exact generation,
 token, and `observed_at_ns`.
 

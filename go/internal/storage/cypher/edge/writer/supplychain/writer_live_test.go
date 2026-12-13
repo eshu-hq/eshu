@@ -244,9 +244,11 @@ func TestLiveSupplyChainSBOMIdempotentRetractAndAmbiguity(t *testing.T) {
 		t.Fatalf("incomplete document must keep its component edge, got %d", c)
 	}
 
-	// The tombstone removes the node and the image-side component edges.
+	// The tombstone removes the node and the image-side component edges. It
+	// carries the document's own generation: at an identical (observed_at,
+	// token) a different generation wins only when its id is greater (#12769).
 	del, err := f.writer.WriteSBOMAttestationGraph(ctx, graphmodel.Write{
-		Family: graphmodel.FamilySBOMAttestation, ScopeID: "scope-" + f.suffix,
+		Family: graphmodel.FamilySBOMAttestation, ScopeID: "scope-" + f.suffix, GenerationID: "gen",
 		Deletions: []graphmodel.Deletion{{Label: graphmodel.LabelSBOMDocument, ID: "doc-" + f.suffix, Fence: graphmodel.Fence{Token: 3, ObservedAt: time.Unix(100, 0)}}},
 	})
 	if err != nil {

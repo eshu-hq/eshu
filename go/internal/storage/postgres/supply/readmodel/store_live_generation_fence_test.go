@@ -323,3 +323,53 @@ func TestCICDRetainedPatchSnapshotKeepsFenceGenerationLive(t *testing.T) {
 		t.Fatalf("rows = %d, want only run 900 after the 901 tombstone", n)
 	}
 }
+
+// TestScanningAlertsCrossGenerationTieIsAntisymmetricLive proves two
+// generations with the same (observed_at, fencing_token) never both win: the
+// bytewise greater generation_id (gen-b) holds the row whichever generation
+// writes first, so a replay of either never flaps it. No active generation
+// is recorded, so the fence alone decides.
+func TestScanningAlertsCrossGenerationTieIsAntisymmetricLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	tie := fence(1, genFenceT)
+	write := func(scopeID, gen, state string, tombstone bool) readmodel.TableResult {
+		t.Helper()
+		w := readmodel.ScanningAlertWrite{ScopeID: scopeID, GenerationID: gen, Alerts: []readmodel.ScanningAlert{scanningAlert(tie, state)}}
+		if tombstone {
+			w.Alerts = nil
+			w.Deletions = []readmodel.ScanningAlertDeletion{{Fence: tie, ScanningAlertKey: scanningAlertKey}}
+		}
+		res, err := store.UpsertScanningAlerts(ctx, w)
+		if err != nil || res.Superseded {
+			t.Fatalf("%s %s write: superseded=%v err=%v", scopeID, gen, res.Superseded, err)
+		}
+		return res.Tables[readmodel.TableSecurityScanningAlerts]
+	}
+
+	seedScope(ctx, t, db, "scope-gen-tie-ab", "gen-b", "", genFenceT)
+	write("scope-gen-tie-ab", "gen-a", "open", false)
+	if got := write("scope-gen-tie-ab", "gen-b", "dismissed", false); got.Upserted != 1 || got.StaleSkipped != 0 {
+		t.Fatalf("gen-b over gen-a at a tie: %+v, want upserted=1 (greater generation wins)", got)
+	}
+	if got := write("scope-gen-tie-ab", "gen-a", "open", false); got.Upserted != 0 || got.StaleSkipped != 1 {
+		t.Fatalf("gen-a replay over gen-b at a tie: %+v, want stale_skipped=1 (lesser generation loses)", got)
+	}
+	if got := write("scope-gen-tie-ab", "gen-a", "", true); got.Deleted != 0 {
+		t.Fatalf("gen-a tombstone over gen-b at a tie: %+v, want deleted=0", got)
+	}
+	if got := alertState(ctx, t, db, "scope-gen-tie-ab"); got != "dismissed" {
+		t.Fatalf("alert state = %q, want the gen-b value", got)
+	}
+
+	seedScope(ctx, t, db, "scope-gen-tie-ba", "gen-b", "", genFenceT)
+	write("scope-gen-tie-ba", "gen-b", "dismissed", false)
+	if got := write("scope-gen-tie-ba", "gen-a", "open", false); got.Upserted != 0 || got.StaleSkipped != 1 {
+		t.Fatalf("gen-a over gen-b at a tie: %+v, want stale_skipped=1", got)
+	}
+	if got := alertState(ctx, t, db, "scope-gen-tie-ba"); got != "dismissed" {
+		t.Fatalf("alert state = %q, want the gen-b value in either arrival order", got)
+	}
+	if got := write("scope-gen-tie-ba", "gen-b", "", true); got.Deleted != 1 {
+		t.Fatalf("gen-b tombstone at its own fence: %+v, want deleted=1", got)
+	}
+}

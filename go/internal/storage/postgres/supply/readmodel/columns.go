@@ -65,14 +65,21 @@ func (c column) selectExpr() string {
 // the stored fence (sGen, sTok, sObs). orEqual admits an equal fence, so an
 // identical replay converges; without it the incoming fence must be strictly
 // newer. Same generation: token, then observed_at. Different generation:
-// observed_at, then token.
+// observed_at, then token, then the bytewise greater generation_id, so of two
+// generations with the same (observed_at, token) exactly one wins in either
+// arrival order and the row never flaps; orEqual does not apply there,
+// because two generations are never an equal fence. COLLATE "C" compares
+// generation_id by bytes whatever the database locale, matching the Go
+// string comparison in [Fence.After].
 func fenceWinsSQL(sGen, sTok, sObs, gen, tok, obs string, orEqual bool) string {
 	cmp := " > "
 	if orEqual {
 		cmp = " >= "
 	}
-	return "((coalesce(" + sGen + ", '') = " + gen + "\n        AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + obs + cmp + sObs + ")))" +
-		"\n    OR (coalesce(" + sGen + ", '') <> " + gen + "\n        AND (" + obs + " > " + sObs + " OR (" + obs + " = " + sObs + " AND " + tok + cmp + sTok + "))))"
+	storedGen := "coalesce(" + sGen + ", '')"
+	return "((" + storedGen + " = " + gen + "\n        AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + obs + cmp + sObs + ")))" +
+		"\n    OR (" + storedGen + " <> " + gen + "\n        AND (" + obs + " > " + sObs + " OR (" + obs + " = " + sObs +
+		" AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + gen + ` COLLATE "C" > ` + storedGen + ` COLLATE "C"))))))`
 }
 
 // upsertSQL renders the spec's single-statement batched upsert. The ON

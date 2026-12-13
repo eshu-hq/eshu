@@ -13,8 +13,10 @@
 // (generation, lease fencing token, observed_at) so the writer can refuse an
 // older write after a newer one. The order is generation-aware (#12769): the
 // lease token orders writes of one generation only, because it restarts at 1
-// every generation; across generations observed_at decides, so a newer
-// generation's first lease replaces an older generation that retried.
+// every generation; across generations observed_at decides, then the token,
+// then the bytewise greater generation, so a newer generation's first lease
+// replaces an older generation that retried and two generations with the
+// same (observed_at, token) never both win.
 //
 // Edges name their anchor by exact identity only: a full sha256 image digest,
 // a Repository id, an exact package_id (and version), an Environment name, or

@@ -222,3 +222,38 @@ func TestLiveSupplyChainSBOMAndCICDNewerGenerationWins(t *testing.T) {
 		t.Fatalf("CIRun after gen-b = %v, want status completed", rows)
 	}
 }
+
+// TestLiveSupplyChainCrossGenerationTieIsAntisymmetric proves two
+// generations with the same (observed_at, fencing_token) never both win:
+// the greater generation_id (gen-b) holds the node whichever generation
+// writes first, and the lesser one's update and tombstone are fence-rejected.
+func TestLiveSupplyChainCrossGenerationTieIsAntisymmetric(t *testing.T) {
+	ctx := context.Background()
+	f := openLive(t)
+	if _, err := f.writer.WriteSecurityAlertGraph(ctx, f.alertWrite("gen-a", 1, liveGenT, "high", f.flagsRepo())); err != nil {
+		t.Fatalf("gen-a: %v", err)
+	}
+	if got, err := f.writer.WriteSecurityAlertGraph(ctx, f.alertWrite("gen-b", 1, liveGenT, "low")); err != nil || got.FenceRejected != 0 || got.PropertiesSet == 0 {
+		t.Fatalf("gen-b over gen-a at a tie = %#v, %v, want an accepted update", got, err)
+	}
+	if got, err := f.writer.WriteSecurityAlertGraph(ctx, f.alertWrite("gen-a", 1, liveGenT, "high", f.flagsRepo())); err != nil || got.FenceRejected != 1 || got.PropertiesSet != 0 || got.EdgesCreated != 0 {
+		t.Fatalf("gen-a replay over gen-b at a tie = %#v, %v, want fence_rejected=1", got, err)
+	}
+	if severity, gen, edges := f.alertState(t); severity != "low" || gen != "gen-b" || edges != 0 {
+		t.Fatalf("after gen-a replay: severity=%q generation=%q edges=%d, want low, gen-b, 0", severity, gen, edges)
+	}
+
+	r := openLive(t)
+	if _, err := r.writer.WriteSecurityAlertGraph(ctx, r.alertWrite("gen-b", 1, liveGenT, "low")); err != nil {
+		t.Fatalf("reverse gen-b: %v", err)
+	}
+	if got, err := r.writer.WriteSecurityAlertGraph(ctx, r.alertWrite("gen-a", 1, liveGenT, "high", r.flagsRepo())); err != nil || got.FenceRejected != 1 || got.PropertiesSet != 0 {
+		t.Fatalf("gen-a over gen-b at a tie = %#v, %v, want fence_rejected=1", got, err)
+	}
+	if got, err := r.writer.WriteSecurityAlertGraph(ctx, r.alertDeletion("gen-a", 1, liveGenT)); err != nil || got.FenceRejected != 1 || got.NodesDeleted != 0 {
+		t.Fatalf("gen-a tombstone over gen-b at a tie = %#v, %v, want fence_rejected=1", got, err)
+	}
+	if severity, gen, _ := r.alertState(t); severity != "low" || gen != "gen-b" {
+		t.Fatalf("reverse order: severity=%q generation=%q, want low, gen-b in either arrival order", severity, gen)
+	}
+}

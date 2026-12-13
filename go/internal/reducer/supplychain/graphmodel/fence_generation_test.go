@@ -11,7 +11,8 @@ import (
 )
 
 // TestFenceAfterGenerationAware pins the #12769 rule: within one generation
-// the lease token decides, across generations observed_at decides.
+// the lease token decides, across generations observed_at decides, then the
+// token, then the bytewise greater generation_id.
 func TestFenceAfterGenerationAware(t *testing.T) {
 	t1 := t0.Add(time.Hour)
 	for _, tc := range []struct {
@@ -23,7 +24,8 @@ func TestFenceAfterGenerationAware(t *testing.T) {
 		{"older generation retry is not after newer generation", Fence{"gen-a", 2, t0}, Fence{"gen-b", 1, t1}, false},
 		{"cross generation same instant higher token", Fence{"gen-b", 2, t0}, Fence{"gen-a", 1, t0}, true},
 		{"cross generation same instant lower token", Fence{"gen-b", 1, t0}, Fence{"gen-a", 2, t0}, false},
-		{"cross generation identical token and instant", Fence{"gen-b", 1, t0}, Fence{"gen-a", 1, t0}, false},
+		{"cross generation identical token and instant greater generation", Fence{"gen-b", 1, t0}, Fence{"gen-a", 1, t0}, true},
+		{"cross generation identical token and instant lesser generation", Fence{"gen-a", 1, t0}, Fence{"gen-b", 1, t0}, false},
 		{"same generation retry beats stale lease with later clock", Fence{"gen-a", 2, t0}, Fence{"gen-a", 1, t0.Add(5 * time.Second)}, true},
 		{"same generation stale lease with later clock is not after", Fence{"gen-a", 1, t0.Add(5 * time.Second)}, Fence{"gen-a", 2, t0}, false},
 		{"same generation same token later instant", Fence{"gen-a", 2, t1}, Fence{"gen-a", 2, t0}, true},

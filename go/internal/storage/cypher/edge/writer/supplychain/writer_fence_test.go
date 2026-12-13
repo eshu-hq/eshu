@@ -121,7 +121,7 @@ func TestWriterBindsFenceGenerationOnEveryRow(t *testing.T) {
 func TestFenceCypherIsGenerationAware(t *testing.T) {
 	for _, want := range []string{
 		"coalesce(n.generation_id, '') = row.generation_id AND (row.fencing_token > n.fencing_token",
-		"coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND row.fencing_token >= n.fencing_token))",
+		"coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.generation_id > coalesce(n.generation_id, '')))))",
 	} {
 		if !strings.Contains(fenceNewerOrEqual, want) {
 			t.Errorf("fenceNewerOrEqual lacks %q", want)
