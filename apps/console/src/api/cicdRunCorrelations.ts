@@ -1,14 +1,16 @@
+import {
+  nonEmpty,
+  normalizeCount,
+  normalizeInventory,
+  normalizePage,
+} from "./cicdRunCorrelationsNormalize";
 import type {
+  CICDCollectorReadinessState,
   CICDCountWire,
-  CICDEvidenceBlockWire,
-  CICDEvidenceSummaryWire,
   CICDInventoryWire,
   CICDListWire,
-  CICDRunArtifactEvidenceWire,
-  CICDRunCorrelationWire,
-  CICDStaticWorkflowArtifactsWire,
 } from "./cicdRunCorrelationsWireTypes";
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 
 export type CICDRunCorrelationInventoryGroup =
@@ -16,6 +18,34 @@ export type CICDRunCorrelationInventoryGroup =
   | "outcome"
   | "provider"
   | "repository_id";
+
+export type CICDEnvironmentEvidence = "deploy_event" | "declared" | "";
+
+export type CICDCandidatePoolStatus = "unknown_at_limit" | "";
+
+export const CICD_CORRELATION_OUTCOMES = [
+  "exact",
+  "derived",
+  "ambiguous",
+  "unresolved",
+  "rejected",
+] as const;
+
+export const CICD_INVENTORY_GROUPS: readonly CICDRunCorrelationInventoryGroup[] = [
+  "outcome",
+  "environment",
+  "repository_id",
+  "provider",
+] as const;
+
+export interface CICDCollectorReadiness {
+  readonly collectorKind: string;
+  readonly counts: {
+    readonly resultsReturned: number;
+    readonly resultsTruncated: boolean;
+  };
+  readonly readinessState: CICDCollectorReadinessState;
+}
 
 export interface CICDRunCorrelationInput {
   readonly afterCorrelationId?: string;
@@ -25,6 +55,7 @@ export interface CICDRunCorrelationInput {
   readonly imageRef?: string;
   readonly inventoryGroup?: CICDRunCorrelationInventoryGroup;
   readonly inventoryLimit?: number;
+  readonly inventoryOffset?: number;
   readonly limit?: number;
   readonly outcome?: string;
   readonly provider?: string;
@@ -85,6 +116,7 @@ export interface CICDRunCorrelationBucket {
 }
 
 export interface CICDRunCorrelationPage {
+  readonly collectorReadiness: CICDCollectorReadiness | null;
   readonly correlations: readonly CICDRunCorrelationRow[];
   readonly count: number;
   readonly evidenceSummary: CICDEvidenceSummary;
@@ -103,6 +135,7 @@ export interface CICDRunCorrelationRow {
   readonly correlationId: string;
   readonly correlationKind: string;
   readonly environment: string;
+  readonly environmentEvidence: CICDEnvironmentEvidence;
   readonly evidenceFactIds: readonly string[];
   readonly imageRef: string;
   readonly outcome: string;
@@ -137,6 +170,7 @@ export interface CICDRunArtifactEvidence extends CICDEvidenceBlock {
 
 export interface CICDStaticWorkflowArtifacts extends CICDEvidenceBlock {
   readonly ambiguousCount: number;
+  readonly candidatePoolStatus: CICDCandidatePoolStatus;
   readonly evidenceClass: string;
   readonly imageRefCount: number;
   readonly paths: readonly string[];
@@ -152,25 +186,67 @@ const sourcePaths = {
 export async function loadCICDRunCorrelationReview(
   client: EshuApiClient,
   rawInput: CICDRunCorrelationInput,
+  options?: EshuApiRequestOptions,
 ): Promise<CICDRunCorrelationReview> {
   const input = normalizeInput(rawInput);
-  const count = await loadSection(
+  const countPromise = loadSection(
     sourcePaths.count,
-    () => client.get<CICDCountWire>(countPath(input)),
+    () => getWithOptionalSignal<CICDCountWire>(client, countPath(input), options),
     normalizeCount,
+    options?.signal,
   );
-  const inventory = await loadSection(
+  const inventoryPromise = loadSection(
     sourcePaths.inventory,
-    () => client.get<CICDInventoryWire>(inventoryPath(input)),
+    () => getWithOptionalSignal<CICDInventoryWire>(client, inventoryPath(input), options),
     normalizeInventory,
+    options?.signal,
   );
-  const list = await loadListSection(client, input);
+  const listPromise = loadListSection(client, input, options);
+  const [count, inventory, list] = await Promise.all([countPromise, inventoryPromise, listPromise]);
   return { count, input, inventory, list };
+}
+
+export async function loadCICDRunCorrelationCount(
+  client: EshuApiClient,
+  rawInput: CICDRunCorrelationInput,
+  options?: EshuApiRequestOptions,
+): Promise<CICDReviewSection<CICDRunCorrelationCount>> {
+  const input = normalizeInput(rawInput);
+  return loadSection(
+    sourcePaths.count,
+    () => getWithOptionalSignal<CICDCountWire>(client, countPath(input), options),
+    normalizeCount,
+    options?.signal,
+  );
+}
+
+export async function loadCICDRunCorrelationInventory(
+  client: EshuApiClient,
+  rawInput: CICDRunCorrelationInput,
+  options?: EshuApiRequestOptions,
+): Promise<CICDReviewSection<CICDRunCorrelationInventory>> {
+  const input = normalizeInput(rawInput);
+  return loadSection(
+    sourcePaths.inventory,
+    () => getWithOptionalSignal<CICDInventoryWire>(client, inventoryPath(input), options),
+    normalizeInventory,
+    options?.signal,
+  );
+}
+
+export async function loadCICDRunCorrelationsList(
+  client: EshuApiClient,
+  rawInput: CICDRunCorrelationInput,
+  options?: EshuApiRequestOptions,
+): Promise<CICDReviewSection<CICDRunCorrelationPage> | CICDSkippedSection> {
+  const input = normalizeInput(rawInput);
+  return loadListSection(client, input, options);
 }
 
 async function loadListSection(
   client: EshuApiClient,
   input: Required<CICDRunCorrelationInput>,
+  options?: EshuApiRequestOptions,
 ): Promise<CICDReviewSection<CICDRunCorrelationPage> | CICDSkippedSection> {
   if (!hasListAnchor(input)) {
     return {
@@ -193,9 +269,20 @@ async function loadListSection(
   }
   return loadSection(
     sourcePaths.list,
-    () => client.get<CICDListWire>(listPath(input)),
+    () => getWithOptionalSignal<CICDListWire>(client, listPath(input), options),
     normalizePage,
+    options?.signal,
   );
+}
+
+function getWithOptionalSignal<TData>(
+  client: EshuApiClient,
+  path: string,
+  options?: EshuApiRequestOptions,
+) {
+  return options?.signal !== undefined
+    ? client.get<TData>(path, { signal: options.signal })
+    : client.get<TData>(path);
 }
 
 async function loadSection<TWire, TData>(
@@ -206,6 +293,7 @@ async function loadSection<TWire, TData>(
     readonly truth: EshuTruth | null;
   }>,
   normalize: (wire: TWire) => TData,
+  signal?: AbortSignal,
 ): Promise<CICDReviewSection<TData>> {
   try {
     const envelope = await load();
@@ -222,12 +310,19 @@ async function loadSection<TWire, TData>(
       truth: envelope.truth,
     };
   } catch (error) {
+    if (signal?.aborted || isAbortError(error)) {
+      throw error;
+    }
     return {
       error: error instanceof Error ? error.message : "request failed",
       source,
       status: "unavailable",
     };
   }
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 }
 
 function normalizeInput(input: CICDRunCorrelationInput): Required<CICDRunCorrelationInput> {
@@ -239,6 +334,7 @@ function normalizeInput(input: CICDRunCorrelationInput): Required<CICDRunCorrela
     imageRef: nonEmpty(input.imageRef),
     inventoryGroup: input.inventoryGroup ?? "outcome",
     inventoryLimit: clampInt(input.inventoryLimit, 25, 1, 500),
+    inventoryOffset: clampInt(input.inventoryOffset, 0, 0, 10000),
     limit: clampInt(input.limit, 25, 1, 200),
     outcome: nonEmpty(input.outcome),
     provider: nonEmpty(input.provider),
@@ -249,7 +345,8 @@ function normalizeInput(input: CICDRunCorrelationInput): Required<CICDRunCorrela
 }
 
 function countPath(input: Required<CICDRunCorrelationInput>): string {
-  const params = aggregateParams(input);
+  const params = new URLSearchParams();
+  addCommonParams(params, input);
   return withQuery(sourcePaths.count, params);
 }
 
@@ -258,6 +355,9 @@ function inventoryPath(input: Required<CICDRunCorrelationInput>): string {
   params.set("group_by", input.inventoryGroup);
   addCommonParams(params, input);
   params.set("limit", String(input.inventoryLimit));
+  if (input.inventoryOffset > 0) {
+    params.set("offset", String(input.inventoryOffset));
+  }
   return withQuery(sourcePaths.inventory, params);
 }
 
@@ -269,12 +369,6 @@ function listPath(input: Required<CICDRunCorrelationInput>): string {
     params.set("after_correlation_id", input.afterCorrelationId);
   params.set("limit", String(input.limit));
   return withQuery(sourcePaths.list, params);
-}
-
-function aggregateParams(input: Required<CICDRunCorrelationInput>): URLSearchParams {
-  const params = new URLSearchParams();
-  addCommonParams(params, input);
-  return params;
 }
 
 function addCommonParams(params: URLSearchParams, input: Required<CICDRunCorrelationInput>): void {
@@ -291,110 +385,6 @@ function addCommonParams(params: URLSearchParams, input: Required<CICDRunCorrela
 function withQuery(path: string, params: URLSearchParams): string {
   const query = params.toString();
   return query.length > 0 ? `${path}?${query}` : path;
-}
-
-function normalizeCount(wire: CICDCountWire): CICDRunCorrelationCount {
-  return {
-    byEnvironment: wire.by_environment ?? {},
-    byOutcome: wire.by_outcome ?? {},
-    byProvider: wire.by_provider ?? {},
-    scope: wire.scope ?? {},
-    totalCorrelations: wire.total_correlations ?? 0,
-  };
-}
-
-function normalizeInventory(wire: CICDInventoryWire): CICDRunCorrelationInventory {
-  return {
-    buckets: (wire.buckets ?? []).map((bucket) => ({
-      count: bucket.count ?? 0,
-      dimension: nonEmpty(bucket.dimension),
-      value: nonEmpty(bucket.value, "unlabeled"),
-    })),
-    count: wire.count ?? wire.buckets?.length ?? 0,
-    groupBy: wire.group_by ?? "outcome",
-    limit: wire.limit ?? 25,
-    nextOffset: wire.next_offset ?? null,
-    offset: wire.offset ?? 0,
-    scope: wire.scope ?? {},
-    truncated: wire.truncated ?? false,
-  };
-}
-
-function normalizePage(wire: CICDListWire): CICDRunCorrelationPage {
-  return {
-    correlations: (wire.correlations ?? []).map(normalizeRow),
-    count: wire.count ?? wire.correlations?.length ?? 0,
-    evidenceSummary: normalizeEvidenceSummary(wire.evidence_summary),
-    limit: wire.limit ?? 25,
-    nextCursor: wire.next_cursor?.after_correlation_id
-      ? { afterCorrelationId: wire.next_cursor.after_correlation_id }
-      : null,
-    truncated: wire.truncated ?? false,
-  };
-}
-
-function normalizeRow(wire: CICDRunCorrelationWire): CICDRunCorrelationRow {
-  return {
-    artifactDigest: nonEmpty(wire.artifact_digest),
-    canonicalTarget: nonEmpty(wire.canonical_target),
-    canonicalWrites: wire.canonical_writes ?? 0,
-    commitSha: nonEmpty(wire.commit_sha),
-    correlationId: nonEmpty(wire.correlation_id, "correlation"),
-    correlationKind: nonEmpty(wire.correlation_kind),
-    environment: nonEmpty(wire.environment),
-    evidenceFactIds: wire.evidence_fact_ids ?? [],
-    imageRef: nonEmpty(wire.image_ref),
-    outcome: nonEmpty(wire.outcome, "unresolved"),
-    provider: nonEmpty(wire.provider),
-    provenanceOnly: wire.provenance_only ?? false,
-    reason: nonEmpty(wire.reason),
-    repositoryId: nonEmpty(wire.repository_id),
-    runAttempt: nonEmpty(wire.run_attempt),
-    runId: nonEmpty(wire.run_id),
-  };
-}
-
-function normalizeEvidenceSummary(wire: CICDEvidenceSummaryWire | undefined): CICDEvidenceSummary {
-  return {
-    liveRunCorrelations: normalizeEvidenceBlock(wire?.live_run_correlations),
-    missingEvidence: wire?.missing_evidence ?? [],
-    reason: nonEmpty(wire?.reason),
-    runArtifactEvidence: normalizeRunArtifactEvidence(wire?.run_artifact_evidence),
-    staticWorkflowArtifacts: normalizeStaticWorkflowArtifacts(wire?.static_workflow_artifacts),
-  };
-}
-
-function normalizeEvidenceBlock(wire: CICDEvidenceBlockWire | undefined): CICDEvidenceBlock {
-  return {
-    count: wire?.count ?? 0,
-    reason: nonEmpty(wire?.reason),
-    state: nonEmpty(wire?.state, "missing"),
-    truncated: wire?.truncated ?? false,
-  };
-}
-
-function normalizeRunArtifactEvidence(
-  wire: CICDRunArtifactEvidenceWire | undefined,
-): CICDRunArtifactEvidence {
-  return {
-    ...normalizeEvidenceBlock(wire),
-    ambiguousCount: wire?.ambiguous_count ?? 0,
-    artifactDigestCount: wire?.artifact_digest_count ?? 0,
-    imageRefCount: wire?.image_ref_count ?? 0,
-  };
-}
-
-function normalizeStaticWorkflowArtifacts(
-  wire: CICDStaticWorkflowArtifactsWire | undefined,
-): CICDStaticWorkflowArtifacts {
-  return {
-    ...normalizeEvidenceBlock(wire),
-    ambiguousCount: wire?.ambiguous_count ?? 0,
-    evidenceClass: nonEmpty(wire?.evidence_class),
-    imageRefCount: wire?.image_ref_count ?? 0,
-    paths: wire?.paths ?? [],
-    unresolvedCount: wire?.unresolved_count ?? 0,
-  };
 }
 
 function hasListAnchor(input: Required<CICDRunCorrelationInput>): boolean {
@@ -425,8 +415,4 @@ function clampInt(value: number | undefined, fallback: number, min: number, max:
     return fallback;
   }
   return Math.max(min, Math.min(max, Math.trunc(value)));
-}
-
-function nonEmpty(...values: readonly (string | undefined)[]): string {
-  return values.find((value) => value !== undefined && value.trim().length > 0)?.trim() ?? "";
 }

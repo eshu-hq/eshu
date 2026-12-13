@@ -228,33 +228,6 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: CI/CD run correlations ──
-  if (method === "GET" && path.includes("/ci-cd/run-correlations")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            count: 142,
-            items: [
-              {
-                pipeline: "checkout-ci",
-                run_id: "run-123",
-                status: "success",
-                service: "checkout-service",
-                repo: "sample/checkout-service",
-                started_at: new Date().toISOString(),
-              },
-            ],
-          },
-          "cicd.correlations",
-        ),
-      ),
-    });
-    return true;
-  }
-
   // ── Page-level: secrets IAM ──
   if (method === "GET" && path.includes("/secrets-iam/")) {
     await route.fulfill({

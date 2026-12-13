@@ -7,6 +7,7 @@
 
 import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
+import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
@@ -355,6 +356,11 @@ export async function installMockApi(page: Page): Promise<void> {
           ),
         ),
       });
+    }
+
+    // ── Page: CI/CD workbench (count, inventory, correlations, runs, deployments) ──
+    if (await handleCicdRoute(route, path, method, params)) {
+      return;
     }
 
     // Delegate remaining (page-level) endpoints to the separate module.
