@@ -29,10 +29,9 @@ function buildPacketQuery(
   selectedPackage: string,
 ): SupplyChainImpactPacketQuery | null {
   if (detail.provenance === "unavailable" || detail.provenance === "empty") return null;
+  const firstPkg = detail.packages.find((pkg) => (pkg.packageId ?? pkg.name).trim().length > 0);
   const packageId =
-    selectedPackage.trim() ||
-    detail.packages.find((pkg) => pkg.name.trim().length > 0)?.name.trim() ||
-    "";
+    selectedPackage.trim() || (firstPkg ? (firstPkg.packageId ?? firstPkg.name).trim() : "");
   if (!packageId) return null;
   const base = /^CVE-/i.test(id) ? { cveId: id } : { advisoryId: id };
   return { ...base, maxSourceFacts: 50, packageId };
@@ -260,16 +259,17 @@ export default function VulnOverviewTab({
             ) : (
               <ul className="plain-list vuln-pkg-list">
                 {effective.packages.map((p, i) => {
-                  const activePkg = pkgFilter === p.name;
+                  const pkgKey = p.packageId ?? p.name;
+                  const activePkg = pkgFilter === pkgKey;
                   return (
-                    <li key={`${p.name}-${i}`} className="vuln-pkg-item">
+                    <li key={`${pkgKey}-${i}`} className="vuln-pkg-item">
                       <div className="vuln-pkg-head">
                         <button
                           type="button"
                           aria-pressed={activePkg}
                           className={`link-btn mono vuln-pkg-btn${activePkg ? " active" : ""}`}
                           title="Click to filter affected repositories by this package"
-                          onClick={() => setPkgState({ id, value: activePkg ? "" : p.name })}
+                          onClick={() => setPkgState({ id, value: activePkg ? "" : pkgKey })}
                         >
                           {p.name}
                         </button>
@@ -349,11 +349,14 @@ export default function VulnOverviewTab({
                 value={packetQuery?.packageId ?? ""}
                 onChange={(e) => setPacketPkgState({ id, value: e.target.value })}
               >
-                {effective.packages.map((pkg) => (
-                  <option key={pkg.name} value={pkg.name}>
-                    {pkg.name}
-                  </option>
-                ))}
+                {effective.packages.map((pkg) => {
+                  const value = pkg.packageId ?? pkg.name;
+                  return (
+                    <option key={value} value={value}>
+                      {pkg.name}
+                    </option>
+                  );
+                })}
               </select>
             </label>
           </div>

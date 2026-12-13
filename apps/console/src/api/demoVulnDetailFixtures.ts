@@ -9,7 +9,8 @@ interface DemoImpactRow {
   readonly advisory_id: string;
   readonly repository_id: string;
   readonly repository_name: string;
-  readonly service_name: string;
+  readonly service_ids: readonly string[];
+  readonly workload_ids: readonly string[];
   readonly package_id: string;
   readonly package_name: string;
   readonly ecosystem: string;
@@ -224,14 +225,15 @@ const DEMO_ADVISORIES: Readonly<Record<string, Record<string, unknown>>> = {
   },
 };
 
-const DEMO_ADVISORY_FINDINGS: readonly DemoImpactRow[] = [
+export const DEMO_ADVISORY_FINDINGS: readonly DemoImpactRow[] = [
   {
     finding_id: "imp-demo-1",
     cve_id: "CVE-2025-55182",
     advisory_id: "GHSA-demo-55182",
     repository_id: "repository:checkout-service",
     repository_name: "acme/checkout-service",
-    service_name: "checkout-service",
+    service_ids: ["checkout-service"],
+    workload_ids: ["workload:checkout-service"],
     package_id: "pkg:npm/react-server-dom",
     package_name: "react-server-dom",
     ecosystem: "npm",
@@ -250,7 +252,8 @@ const DEMO_ADVISORY_FINDINGS: readonly DemoImpactRow[] = [
     advisory_id: "GHSA-demo-55182",
     repository_id: "repository:payments-api",
     repository_name: "acme/payments-api",
-    service_name: "payments-api",
+    service_ids: ["payments-api"],
+    workload_ids: ["workload:payments-api"],
     package_id: "pkg:npm/react-server-dom",
     package_name: "react-server-dom",
     ecosystem: "npm",
@@ -269,7 +272,8 @@ const DEMO_ADVISORY_FINDINGS: readonly DemoImpactRow[] = [
     advisory_id: "GHSA-demo-0001",
     repository_id: "repository:checkout-service",
     repository_name: "acme/checkout-service",
-    service_name: "checkout-service",
+    service_ids: ["checkout-service"],
+    workload_ids: ["workload:checkout-service"],
     package_id: "pkg:npm/undici",
     package_name: "undici",
     ecosystem: "npm",
@@ -288,7 +292,8 @@ const DEMO_ADVISORY_FINDINGS: readonly DemoImpactRow[] = [
     advisory_id: "GHSA-demo-24813",
     repository_id: "repository:ledger-service",
     repository_name: "acme/ledger-service",
-    service_name: "ledger-service",
+    service_ids: ["ledger-service"],
+    workload_ids: ["workload:ledger-service"],
     package_id: "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core",
     package_name: "tomcat-embed-core",
     ecosystem: "maven",
@@ -325,6 +330,8 @@ export function demoVulnerabilityDetail(id: string): Record<string, unknown> | n
 export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<string, unknown> {
   const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
+  const packageId = (params.get("package_id") ?? "").trim().toLowerCase();
+  const detailMode = (params.get("detail") ?? "").trim();
   const afterId = (params.get("after_finding_id") ?? "").trim();
   const rawLimit = Number(params.get("limit"));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 200) : 25;
@@ -335,15 +342,32 @@ export function demoImpactFindingsForAdvisory(params: URLSearchParams): Record<s
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!matchesId) return false;
+    if (
+      packageId !== "" &&
+      row.package_id.toLowerCase() !== packageId &&
+      row.package_name.toLowerCase() !== packageId
+    ) {
+      return false;
+    }
     return afterId === "" || row.finding_id > afterId;
   });
 
   const page = filtered.slice(0, limit);
   const truncated = filtered.length > limit;
   const last = page[page.length - 1];
+  const projected = page.map((row) => {
+    if (detailMode === "handles") {
+      const { service_ids: _s, workload_ids: _w, environments: _e, ...handle } = row;
+      void _s;
+      void _w;
+      void _e;
+      return handle;
+    }
+    return row;
+  });
   return {
-    findings: page,
-    count: page.length,
+    findings: projected,
+    count: projected.length,
     limit,
     truncated,
     ...(truncated && last ? { next_cursor: { after_finding_id: last.finding_id } } : {}),

@@ -11,7 +11,8 @@ export interface MockVulnImpactRow {
   readonly advisory_id: string;
   readonly repository_id: string;
   readonly repository_name: string;
-  readonly service_name: string;
+  readonly service_ids: readonly string[];
+  readonly workload_ids: readonly string[];
   readonly package_id: string;
   readonly package_name: string;
   readonly ecosystem: string;
@@ -252,7 +253,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-0001-aaaa-bbbb",
     repository_id: "repository:checkout-service",
     repository_name: "acme/checkout-service",
-    service_name: "checkout-service",
+    service_ids: ["checkout-service"],
+    workload_ids: ["workload:checkout-service"],
     package_id: "sample-lib",
     package_name: "sample-lib",
     ecosystem: "npm",
@@ -273,7 +275,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-0001-aaaa-bbbb",
     repository_id: "repository:payments-api",
     repository_name: "acme/payments-api",
-    service_name: "payments-api",
+    service_ids: ["payments-api"],
+    workload_ids: ["workload:payments-api"],
     package_id: "pkg:npm/undici",
     package_name: "pkg:npm/undici",
     ecosystem: "npm",
@@ -292,7 +295,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-0001-aaaa-bbbb",
     repository_id: "repository:ledger-service",
     repository_name: "acme/ledger-service",
-    service_name: "ledger-service",
+    service_ids: ["ledger-service"],
+    workload_ids: ["workload:ledger-service"],
     package_id: "sample-lib",
     package_name: "sample-lib",
     ecosystem: "npm",
@@ -311,7 +315,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-xxxx-xxxx-xxxx",
     repository_id: "repository:checkout-service",
     repository_name: "acme/checkout-service",
-    service_name: "checkout-service",
+    service_ids: ["checkout-service"],
+    workload_ids: ["workload:checkout-service"],
     package_id: "express",
     package_name: "express",
     ecosystem: "npm",
@@ -330,7 +335,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-med-4444",
     repository_id: "repository:payments-api",
     repository_name: "acme/payments-api",
-    service_name: "payments-api",
+    service_ids: ["payments-api"],
+    workload_ids: ["workload:payments-api"],
     package_id: "medium-pkg",
     package_name: "medium-pkg",
     ecosystem: "npm",
@@ -349,7 +355,8 @@ export const MOCK_VULN_IMPACT_FINDINGS: readonly MockVulnImpactRow[] = [
     advisory_id: "GHSA-yyyy",
     repository_id: "repository:checkout-service",
     repository_name: "acme/checkout-service",
-    service_name: "checkout-service",
+    service_ids: ["checkout-service"],
+    workload_ids: ["workload:checkout-service"],
     package_id: "axios",
     package_name: "axios",
     ecosystem: "npm",

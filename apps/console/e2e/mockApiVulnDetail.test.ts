@@ -83,10 +83,12 @@ describe("vulnDetailMockResponse", () => {
     });
   });
 
-  it("pages advisory-scoped impact findings with after_finding_id cursors", async () => {
+  it("pages advisory-scoped impact findings with cursors, package_id filtering, and Go detail/limit validation", async () => {
     const client = mockClient();
     const page1 = await loadVulnerabilityImpactFindingsPage(client, "CVE-2024-0001", { limit: 2 });
     expect(page1.rows).toHaveLength(2);
+    expect(page1.rows[0]?.serviceIds).toEqual(["checkout-service"]);
+    expect(page1.rows[0]?.workloadIds).toEqual(["workload:checkout-service"]);
     expect(page1.truncated).toBe(true);
     expect(page1.nextCursor).toBe("finding:002");
 
@@ -98,6 +100,59 @@ describe("vulnDetailMockResponse", () => {
     expect(page2.rows[0]?.impactStatus).toBe("not_affected_known_fixed");
     expect(page2.truncated).toBe(false);
     expect(page2.nextCursor).toBeNull();
+
+    const pkgScoped = await loadVulnerabilityImpactFindingsPage(client, "CVE-2024-0001", {
+      limit: 10,
+      packageId: "pkg:npm/undici",
+    });
+    expect(pkgScoped.rows.map((r) => r.findingId)).toEqual(["finding:002"]);
+
+    // detail=handles omits service_ids, workload_ids, and environments like Go FindingHandleRow
+    const handlesRes = vulnDetailMockResponse(
+      "/api/v0/supply-chain/impact/findings",
+      "GET",
+      new URLSearchParams("cve_id=CVE-2024-0001&detail=handles&limit=1"),
+    );
+    expect(handlesRes?.status).toBe(200);
+    const firstHandle = ((handlesRes?.body.data as { findings: Record<string, unknown>[] })
+      .findings ?? [])[0];
+    expect(firstHandle?.service_ids).toBeUndefined();
+    expect(firstHandle?.workload_ids).toBeUndefined();
+    expect(firstHandle?.environments).toBeUndefined();
+
+    // Go 400 validation for limit and detail
+    expect(
+      vulnDetailMockResponse(
+        "/api/v0/supply-chain/impact/findings",
+        "GET",
+        new URLSearchParams("cve_id=CVE-2024-0001"),
+      ),
+    ).toEqual({ status: 400, body: { error: "Bad Request", detail: "limit is required" } });
+    expect(
+      vulnDetailMockResponse(
+        "/api/v0/supply-chain/impact/findings",
+        "GET",
+        new URLSearchParams("cve_id=CVE-2024-0001&limit=201"),
+      ),
+    ).toEqual({
+      status: 400,
+      body: { error: "Bad Request", detail: "limit must be between 1 and 200" },
+    });
+    expect(
+      vulnDetailMockResponse(
+        "/api/v0/supply-chain/impact/findings",
+        "GET",
+        new URLSearchParams("cve_id=CVE-2024-0001&limit=10&detail=bogus"),
+      ),
+    ).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "invalid_argument",
+          message: "detail must be one of: handles, summary, full",
+        },
+      },
+    });
   });
 
   it("serves investigation packet and 6-stage CVE correlation (with Go 400 validation)", async () => {
@@ -124,7 +179,10 @@ describe("vulnDetailMockResponse", () => {
       ),
     ).toEqual({
       status: 400,
-      body: { error: "Bad Request", detail: "cve_id must match CVE-YYYY-NNNN" },
+      body: {
+        error: "Bad Request",
+        detail: "cve_id must be a valid CVE identifier like CVE-YYYY-NNNN (at least 4 digits)",
+      },
     });
   });
 });

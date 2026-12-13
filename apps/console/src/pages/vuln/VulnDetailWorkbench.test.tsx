@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -7,34 +7,49 @@ import type { ConsoleModel } from "../../console/types";
 import { VulnDetailPage } from "../VulnDetailPage";
 
 function emptyModel(): ConsoleModel {
+  const emptySeries = {
+    ingestRate: [],
+    queueDepth: [],
+    deadLetters: [],
+    graphNodes: [],
+    graphEdges: [],
+    queryP50: [],
+    queryP95: [],
+    queryP99: [],
+    newVulns: [],
+    metricsConfigured: true,
+  };
+  const runtime = {
+    indexStatus: "healthy" as const,
+    repositories: 0,
+    workloads: 0,
+    platforms: 0,
+    instances: 0,
+    queueOutstanding: 0,
+    inFlight: 0,
+    deadLetters: 0,
+    succeeded: 0,
+    profile: "live",
+  };
+  const provenance = {
+    services: "live" as const,
+    languages: "live" as const,
+    ingesters: "live" as const,
+    findings: "live" as const,
+    vulnerabilities: "live" as const,
+    sbom: "empty" as const,
+    dependencies: "empty" as const,
+    images: "empty" as const,
+    iacResources: "empty" as const,
+    advisories: "empty" as const,
+    collectorReadiness: "empty" as const,
+  };
   return {
     source: "live",
     graph: { nodes: [], edges: [] },
     relationships: [],
-    series: {
-      ingestRate: [],
-      queueDepth: [],
-      deadLetters: [],
-      graphNodes: [],
-      graphEdges: [],
-      queryP50: [],
-      queryP95: [],
-      queryP99: [],
-      newVulns: [],
-      metricsConfigured: true,
-    },
-    runtime: {
-      indexStatus: "healthy",
-      repositories: 0,
-      workloads: 0,
-      platforms: 0,
-      instances: 0,
-      queueOutstanding: 0,
-      inFlight: 0,
-      deadLetters: 0,
-      succeeded: 0,
-      profile: "live",
-    },
+    series: emptySeries,
+    runtime,
     services: [],
     languages: [],
     ingesters: [],
@@ -49,19 +64,7 @@ function emptyModel(): ConsoleModel {
     advisoryCatalogSummary: { count: 0, limit: 50, truncated: false },
     advisoryCatalogNextCursor: null,
     argoCDApps: [],
-    provenance: {
-      services: "live",
-      languages: "live",
-      ingesters: "live",
-      findings: "live",
-      vulnerabilities: "live",
-      sbom: "empty",
-      dependencies: "empty",
-      images: "empty",
-      iacResources: "empty",
-      advisories: "empty",
-      collectorReadiness: "empty",
-    },
+    provenance,
     truth: {},
   };
 }
@@ -171,6 +174,9 @@ describe("VulnDetailPage 3-tab workbench", () => {
                     finding_id: "f-2",
                     repository_id: "repo-2",
                     repository_name: "acme/payments-api",
+                    service_ids: ["payments-api"],
+                    workload_ids: ["workload:payments-api"],
+                    package_id: "pkg:npm/react-server-dom",
                     package_name: "react-server-dom",
                     observed_version: "19.0.0",
                     impact_status: "affected_exact",
@@ -193,6 +199,9 @@ describe("VulnDetailPage 3-tab workbench", () => {
                   finding_id: "f-1",
                   repository_id: "repo-1",
                   repository_name: "acme/checkout-service",
+                  service_ids: ["checkout-service"],
+                  workload_ids: ["workload:checkout-service"],
+                  package_id: "pkg:npm/react-server-dom",
                   package_name: "react-server-dom",
                   observed_version: "19.0.0",
                   impact_status: "affected_exact",
@@ -252,10 +261,10 @@ describe("VulnDetailPage 3-tab workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
     expect(screen.getByTestId("vuln-finding-inspector")).toBeInTheDocument();
 
-    // Advance to page 2 -> first attempt fails with 503 alert + Retry page -> retry succeeds
+    // Advance to page 2 -> first attempt fails with 503 alert + single Retry page button -> retry succeeds
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText(/HTTP 503/i)).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Retry page" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Retry page" }));
     expect(await screen.findByText(/acme\/payments-api/i)).toBeInTheDocument();
 
     // Keyboard tab navigation to Tab 2 (6-stage correlation) and Tab 3 (Source & CPE evidence)
@@ -271,34 +280,97 @@ describe("VulnDetailPage 3-tab workbench", () => {
     expect(screen.getByText("fact:adv:1")).toBeInTheDocument();
   });
 
-  it("shows a clean note on Tab 2 when a GHSA-only advisory has no mapped CVE ID", async () => {
+  it("closes an open inspector on filter change, forwards package_id, and supports Previous after a failed page", async () => {
+    const findingsPaths: string[] = [];
     const client = {
       get: async (path: string) => {
-        if (path.startsWith("/api/v0/supply-chain/vulnerabilities/GHSA-only-0001")) {
+        if (path.startsWith("/api/v0/supply-chain/vulnerabilities/CVE-2025-7777")) {
           return {
             data: {
-              canonical_id: "GHSA-only-0001",
-              cve_ids: [],
-              ghsa_ids: ["GHSA-only-0001"],
-              sources: [{ source: "ghsa", severity_label: "HIGH", cvss_score: 7.5 }],
-              affected_packages: [{ package_id: "pkg:npm/example", fixed_versions: ["1.2.3"] }],
+              canonical_id: "CVE-2025-7777",
+              cve_ids: ["CVE-2025-7777"],
+              sources: [{ source: "nvd", severity_label: "HIGH", cvss_score: 8.2 }],
+              affected_packages: [
+                { package_id: "pkg:npm/alpha", fixed_versions: ["1.1.0"] },
+                { package_id: "pkg:npm/beta", fixed_versions: ["2.1.0"] },
+              ],
             },
             error: null,
             truth: LIVE_TRUTH,
           };
         }
-        return {
-          data: { findings: [], count: 0, limit: 25, truncated: false },
-          error: null,
-          truth: LIVE_TRUTH,
-        };
+        if (path.startsWith("/api/v0/supply-chain/impact/findings")) {
+          findingsPaths.push(path);
+          if (path.includes("after_finding_id=f-p1")) {
+            throw new EshuApiHttpError(503);
+          }
+          if (path.includes("package_id=pkg%3Anpm%2Fbeta")) {
+            return {
+              data: { findings: [], count: 0, limit: 25, truncated: false },
+              error: null,
+              truth: LIVE_TRUTH,
+            };
+          }
+          return {
+            data: {
+              findings: [
+                {
+                  finding_id: "f-p1",
+                  repository_id: "repo-1",
+                  repository_name: "acme/checkout-service",
+                  service_ids: ["checkout-service"],
+                  package_id: "pkg:npm/alpha",
+                  package_name: "alpha",
+                  observed_version: "1.0.0",
+                  impact_status: "affected_exact",
+                },
+                {
+                  finding_id: "f-patched",
+                  repository_id: "repo-2",
+                  repository_name: "acme/ledger-service",
+                  service_ids: ["ledger-service"],
+                  package_id: "pkg:npm/alpha",
+                  package_name: "alpha",
+                  observed_version: "1.1.0",
+                  impact_status: "not_affected_known_fixed",
+                },
+              ],
+              count: 2,
+              limit: 25,
+              truncated: true,
+              next_cursor: { after_finding_id: "f-p1" },
+            },
+            error: null,
+            truth: LIVE_TRUTH,
+          };
+        }
+        return { data: null, error: null, truth: null };
       },
     } as unknown as EshuApiClient;
 
-    renderPage(client, "/vulnerabilities/GHSA-only-0001?tab=correlation");
+    renderPage(client, "/vulnerabilities/CVE-2025-7777");
 
-    await waitFor(() => {
-      expect(screen.getByText(/does not have a mapped CVE identifier yet/i)).toBeInTheDocument();
-    });
+    // Switch to All findings, inspect the patched row, then switch back to Vulnerable -> inspector closes
+    expect(await screen.findByText(/acme\/checkout-service/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /All findings/i }));
+    const inspectBtns = screen.getAllByRole("button", { name: "Inspect" });
+    fireEvent.click(inspectBtns[1]!);
+    expect(screen.getByTestId("vuln-finding-inspector")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Vulnerable/i }));
+    expect(screen.queryByTestId("vuln-finding-inspector")).not.toBeInTheDocument();
+
+    // Advance to page 2 (503), then click Previous -> returns to page 1 cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText(/HTTP 503/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText(/acme\/checkout-service/i)).toBeInTheDocument();
+
+    // Filter by pkg:npm/beta -> sends package_id= to Go and keeps filter chip visible even on 0 rows
+    fireEvent.click(screen.getByRole("button", { name: "pkg:npm/beta" }));
+    expect(
+      await screen.findByText(/No vulnerable repository instances match package "pkg:npm\/beta"/i),
+    ).toBeInTheDocument();
+    expect(findingsPaths.some((p) => p.includes("package_id=pkg%3Anpm%2Fbeta"))).toBe(true);
+    expect(screen.getByRole("button", { name: /Package: pkg:npm\/beta/i })).toBeInTheDocument();
   });
 });

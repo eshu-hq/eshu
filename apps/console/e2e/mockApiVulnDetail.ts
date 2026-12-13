@@ -62,7 +62,10 @@ export function vulnDetailMockResponse(
     if (!CVE_PATTERN.test(cveId)) {
       return {
         status: 400,
-        body: { error: "Bad Request", detail: "cve_id must match CVE-YYYY-NNNN" },
+        body: {
+          error: "Bad Request",
+          detail: "cve_id must be a valid CVE identifier like CVE-YYYY-NNNN (at least 4 digits)",
+        },
       };
     }
     return correlationResponse(cveId.toUpperCase());
@@ -108,12 +111,55 @@ function lookupAdvisory(id: string): Record<string, unknown> | null {
   return null;
 }
 
+function projectImpactRow(row: MockVulnImpactRow, detailMode: string): Record<string, unknown> {
+  if (detailMode === "handles") {
+    const {
+      service_ids: _serviceIds,
+      workload_ids: _workloadIds,
+      environments: _environments,
+      ...handle
+    } = row;
+    void _serviceIds;
+    void _workloadIds;
+    void _environments;
+    return handle;
+  }
+  return { ...row };
+}
+
 function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
+  const rawLimit = (params.get("limit") ?? "").trim();
+  if (rawLimit === "") {
+    return { status: 400, body: { error: "Bad Request", detail: "limit is required" } };
+  }
+  const limit = /^\d+$/.test(rawLimit) ? Number(rawLimit) : NaN;
+  if (!Number.isInteger(limit) || limit <= 0 || limit > 200) {
+    return {
+      status: 400,
+      body: { error: "Bad Request", detail: "limit must be between 1 and 200" },
+    };
+  }
+  const rawDetail = (params.get("detail") ?? "").trim();
+  const detailMode = rawDetail === "" ? "full" : rawDetail;
+  if (detailMode !== "handles" && detailMode !== "summary" && detailMode !== "full") {
+    return {
+      status: 400,
+      body: {
+        data: null,
+        error: {
+          code: "invalid_argument",
+          message: "detail must be one of: handles, summary, full",
+          capability: "supply_chain.impact.findings",
+        },
+        truth: null,
+      },
+    };
+  }
+
   const cveId = (params.get("cve_id") ?? "").trim().toUpperCase();
   const advisoryId = (params.get("advisory_id") ?? "").trim().toUpperCase();
+  const packageId = (params.get("package_id") ?? "").trim().toLowerCase();
   const afterId = (params.get("after_finding_id") ?? "").trim();
-  const rawLimit = Number(params.get("limit"));
-  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 200) : 25;
 
   const matched = MOCK_VULN_IMPACT_FINDINGS.filter((row) => {
     const idMatch =
@@ -121,6 +167,13 @@ function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
       (advisoryId !== "" &&
         (row.advisory_id.toUpperCase() === advisoryId || row.cve_id.toUpperCase() === advisoryId));
     if (!idMatch) return false;
+    if (
+      packageId !== "" &&
+      row.package_id.toLowerCase() !== packageId &&
+      row.package_name.toLowerCase() !== packageId
+    ) {
+      return false;
+    }
     return afterId === "" || row.finding_id > afterId;
   });
 
@@ -129,7 +182,7 @@ function impactFindingsResponse(params: URLSearchParams): VulnDetailMockResult {
   const last = page[page.length - 1];
   return ok(
     {
-      findings: page,
+      findings: page.map((row) => projectImpactRow(row, detailMode)),
       count: page.length,
       limit,
       truncated,

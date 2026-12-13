@@ -35,6 +35,14 @@ function impactTone(status: string): "teal" | "crit" | "warn" {
   return "warn";
 }
 
+function matchesPackageFilter(row: VulnImpactFindingRow, pkgFilter: string): boolean {
+  const needle = pkgFilter.trim().toLowerCase();
+  if (!needle) return true;
+  const pkgId = (row.packageId ?? "").trim().toLowerCase();
+  const pkgName = row.packageName.trim().toLowerCase();
+  return (pkgId !== "" && pkgId === needle) || pkgName === needle;
+}
+
 export function VulnImpactFindingsPanel({
   id,
   client,
@@ -57,7 +65,7 @@ export function VulnImpactFindingsPanel({
   }
   const impactFilter = filterState.id === id ? filterState.mode : "vulnerable";
 
-  const pagerScopeKey = `${id}|${client ? "live" : "none"}`;
+  const pagerScopeKey = `${id}|${pkgFilter}|${client ? "live" : "none"}`;
   const pager = useKeysetPager<string, VulnImpactFindingsPage>({
     enabled: client !== undefined && id.trim() !== "",
     scopeKey: pagerScopeKey,
@@ -65,6 +73,7 @@ export function VulnImpactFindingsPanel({
       loadVulnerabilityImpactFindingsPage(client!, id, {
         cursor: cursor ?? undefined,
         limit: FINDINGS_PAGE_LIMIT,
+        packageId: pkgFilter || undefined,
         signal,
       }),
     nextCursor: (page) => page.nextCursor,
@@ -73,7 +82,7 @@ export function VulnImpactFindingsPanel({
     resetDataOnReload: true,
   });
 
-  const selectionScope = `${pagerScopeKey}|${pager.pageNumber}`;
+  const selectionScope = `${pagerScopeKey}|${pager.pageNumber}|${impactFilter}`;
   const [selected, setSelected] = useState<{
     readonly scope: string;
     readonly findingId: string;
@@ -97,19 +106,22 @@ export function VulnImpactFindingsPanel({
 
   const visibleImpactFindings = useMemo(
     () =>
-      (impactFilter === "vulnerable" ? vulnerableFindings : impactFindings).filter((f) => {
-        if (!pkgFilter) return true;
-        const needle = pkgFilter.toLowerCase();
-        const pkg = f.packageName.toLowerCase();
-        return pkg.includes(needle) || needle.includes(pkg);
-      }),
+      (impactFilter === "vulnerable" ? vulnerableFindings : impactFindings).filter((f) =>
+        matchesPackageFilter(f, pkgFilter),
+      ),
     [impactFilter, impactFindings, pkgFilter, vulnerableFindings],
   );
 
   const liveServices = useMemo(
     () => [
       ...new Set(
-        vulnerableFindings.map((f) => f.serviceName).filter((s): s is string => Boolean(s)),
+        vulnerableFindings.flatMap((f) =>
+          f.serviceIds && f.serviceIds.length > 0
+            ? [...f.serviceIds]
+            : f.serviceName
+              ? [f.serviceName]
+              : [],
+        ),
       ),
     ],
     [vulnerableFindings],
@@ -122,16 +134,18 @@ export function VulnImpactFindingsPanel({
 
   const selectedFinding: VulnImpactFindingRow | null =
     activeFindingId !== null
-      ? (impactFindings.find((row) => row.findingId === activeFindingId) ?? null)
+      ? (visibleImpactFindings.find((row) => row.findingId === activeFindingId) ?? null)
       : null;
 
+  const isPaged = page?.truncated === true || pager.pageNumber > 1;
+  const pageQualifier = isPaged ? ` (page ${pager.pageNumber})` : "";
   const showPager = page !== null || pager.error !== null || pager.pageNumber > 1;
 
   return (
     <Panel
       className="flush"
       title="Affected repositories & services"
-      sub={`${vulnerableFindings.length} vulnerable · ${patchedFindings.length} patched · ${services.length} services`}
+      sub={`${vulnerableFindings.length} vulnerable · ${patchedFindings.length} patched${pageQualifier} · ${services.length} services`}
     >
       {services.length > 0 ? <GraphCanvas graph={graph} layout="radial" height={320} /> : null}
 
@@ -139,24 +153,16 @@ export function VulnImpactFindingsPanel({
         {pager.error ? (
           <div className="vuln-banner vuln-banner-warn" role="alert">
             <span>{pager.error}</span>
-            <button
-              className="btn-ghost"
-              disabled={pager.loading}
-              onClick={pager.retry}
-              type="button"
-            >
-              Retry page
-            </button>
           </div>
         ) : null}
 
         {pager.loading && page === null ? (
           <p className="empty">Loading impact findings (page {pager.pageNumber})…</p>
-        ) : impactFindings.length === 0 && services.length === 0 && !pager.error ? (
+        ) : impactFindings.length === 0 && !pkgFilter && services.length === 0 && !pager.error ? (
           <p className="empty">
             No affected repositories or services joined from impact findings for this advisory.
           </p>
-        ) : impactFindings.length > 0 ? (
+        ) : impactFindings.length > 0 || pkgFilter !== "" ? (
           <>
             <div className="vuln-filter-bar">
               <div className="vuln-filter-group">
@@ -185,7 +191,7 @@ export function VulnImpactFindingsPanel({
             {visibleImpactFindings.length === 0 ? (
               <p className="t-mut vuln-empty-note">
                 {pkgFilter
-                  ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances match package "${pkgFilter}". Clear the package filter or switch to "All findings" to inspect other rows.`
+                  ? `No ${impactFilter === "vulnerable" ? "vulnerable " : ""}repository instances${isPaged ? " in this page" : ""} match package "${pkgFilter}". Clear the package filter or switch to "All findings" to inspect other rows.`
                   : impactFilter === "vulnerable" && patchedFindings.length > 0
                     ? `All ${patchedFindings.length} scanned repository instances in this page are already on a fixed version. Switch to "All findings" to inspect patched repos.`
                     : "No repository instances match the active filters."}
@@ -200,7 +206,7 @@ export function VulnImpactFindingsPanel({
                       <th>Status</th>
                       <th>Runtime reachability</th>
                       <th>Priority</th>
-                      <th>Inspector</th>
+                      <th>Inspect</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -357,10 +363,21 @@ function FindingDetailInspector({
             {finding.priorityScore != null ? ` (score ${finding.priorityScore})` : ""}
           </dd>
         </div>
-        {finding.serviceName ? (
+        {finding.serviceIds && finding.serviceIds.length > 0 ? (
+          <div>
+            <dt>Services</dt>
+            <dd className="mono">{finding.serviceIds.join(", ")}</dd>
+          </div>
+        ) : finding.serviceName ? (
           <div>
             <dt>Service / workload</dt>
             <dd className="mono">{finding.serviceName}</dd>
+          </div>
+        ) : null}
+        {finding.workloadIds && finding.workloadIds.length > 0 ? (
+          <div>
+            <dt>Workloads</dt>
+            <dd className="mono">{finding.workloadIds.join(", ")}</dd>
           </div>
         ) : null}
         {finding.environments && finding.environments.length > 0 ? (

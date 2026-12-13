@@ -362,13 +362,23 @@ export async function demoResponse(
     const { demoSupplyChainKevFindings } = await import("./demoSecurityCommandFixtures");
     return { capability: "supply_chain.impact.findings", data: demoSupplyChainKevFindings };
   }
+  if (method === "GET" && path === "/api/v0/investigations/supply-chain/impact/packet") {
+    const { demoSupplyChainImpactPacket } = await import("./demoVulnCorrelationFixtures");
+    return {
+      capability: "supply_chain.impact_explanation.read",
+      data: demoSupplyChainImpactPacket(params),
+    };
+  }
   if (
     method === "GET" &&
     path.startsWith("/api/v0/security/cve/") &&
     path.endsWith("/correlation")
   ) {
-    const { demoCveCorrelation } = await import("./demoSecurityCommandFixtures");
-    return { capability: "security.cve.correlation", data: demoCveCorrelation };
+    const cveId = decodeURIComponent(
+      path.slice("/api/v0/security/cve/".length, path.length - "/correlation".length),
+    );
+    const { demoCveCorrelationForId } = await import("./demoVulnCorrelationFixtures");
+    return invalidOr("security.cve.correlation", demoCveCorrelationForId(cveId));
   }
   return null;
 }
