@@ -83,9 +83,11 @@ relationship partition lists and the `evidence_index` regrouping with a
 pointer, keeps every count, and names each reduced family with its total in
 `truth.omissions`. Shaping runs after the grant filter, so a scoped caller
 never learns hidden counts. On a synthetic at-cap fixture the full body is
-about 3.4 MB and the handles body about 143 KiB, inside the 256 KiB dispatch
-budget (`TestRepoContextEvidenceDetailAtCapHandlesFitsBudget` asserts the budget
-inequality and logs both figures).
+about 3.4 MB and the handles body about 143 KiB, inside the 256 KiB route
+ceiling the handles mode was sized against
+(`TestRepoContextEvidenceDetailAtCapHandlesFitsBudget` asserts that inequality
+and logs both figures). An at-cap handles body is over the 64 KiB MCP default;
+pass `fields` to narrow it.
 
 ### Omission total rules
 
@@ -185,14 +187,17 @@ cap, not a bound above it. The 60 only drives the pre-cap totals in
 `raw_context_limits`. The dossier is 360,361 bytes
 under `full` and 128,547 bytes under `handles` (35.7 percent). The MCP result
 carries the envelope twice, once structured and once as an escaped JSON string.
-Under `full` even one copy is over the 262,144-byte budget (366,409 bytes
+Against a 262,144-byte budget, under `full` even one copy is over it (366,409 bytes
 structured, 405,267 escaped), so the resource-copy fallback cannot help and the
 dispatch returns `mcp_response_over_budget`, the #8798 failure. Under `handles`
 the single copy fits the budget (138,263 bytes structured, 152,707 escaped). The
 MCP result on the default `dual` shape still carries the payload twice (290,970
 bytes), so the dispatch answers it as the resource copy alone and records
 `eshu_dp_mcp_response_resource_fallback_total`. The opt-in `structured` shape
-(#8800) sends the result once; the default stays `dual`. A story with no
+(#8800) sends the result once; the default stays `dual`. At the 64 KiB
+default this every-list-at-cap story is over budget in both modes and returns
+`mcp_response_over_budget`; `fields` (for example `story`, `story_sections`,
+`service_identity`) returns it. A story with no
 attached cloud resources and 60 uncorrelated cloud-resource candidates (the enrichment loads candidates only when no cloud
 resource attached, so the two lists never ship together; the fixture holds 60
 and the story ships 50) is 366,502 bytes under `full`, 125,578 under `handles`,

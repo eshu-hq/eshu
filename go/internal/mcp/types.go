@@ -21,6 +21,7 @@ import (
 	deployconfigtools "github.com/eshu-hq/eshu/go/internal/mcp/deploy/config"
 	doctools "github.com/eshu-hq/eshu/go/internal/mcp/documentation"
 	ecosystemtools "github.com/eshu-hq/eshu/go/internal/mcp/ecosystem"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	freshnesstools "github.com/eshu-hq/eshu/go/internal/mcp/freshness"
 	impacttools "github.com/eshu-hq/eshu/go/internal/mcp/impact"
 	infrainventorytools "github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory"
@@ -116,7 +117,7 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, packageregistrytools.ParityTools()...)
 	tools = append(tools, supplychainreadmodeltools.Tools()...)
 	tools = append(tools, cicdtools.ReadModelTools()...)
-	return annotation.ApplyReadOnly(tools)
+	return annotation.ApplyReadOnly(mcpfields.Inject(tools))
 }
 
 // ownershipTools preserves the root constructor seam while

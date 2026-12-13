@@ -101,7 +101,7 @@ func TestDualGenericDispatchErrorsKeepGoldenBytes(t *testing.T) {
 func TestStructuredGenericErrorBudgetCountsFullWire(t *testing.T) {
 	t.Parallel()
 	const summary = "MCP dispatch failed; details in structuredContent.error"
-	baseBody := strings.Repeat("\"\\\n", 12000)
+	baseBody := strings.Repeat("\"\\\n", 8000)
 	makeResult := func(body string) mcpToolResult {
 		return mcpToolResult{
 			Content: []mcpContent{{Type: "text", Text: summary}},

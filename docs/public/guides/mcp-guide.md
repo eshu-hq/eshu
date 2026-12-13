@@ -23,14 +23,16 @@ contract. For story, investigation, citation, and status tools it is a
 deterministic, bounded summary of the same envelope (truth level, freshness,
 key counts, and any partial/error detail), but it is length-capped and never
 authoritative. Under `dual`, most responses carry the complete envelope in both
-`structuredContent` and the resource. If that duplicate exceeds the 256 KiB MCP
+`structuredContent` and the resource. If that duplicate exceeds the 64 KiB MCP
 response budget but the resource alone fits, the successful response omits
 `structuredContent`; the resource still holds the full envelope. Under
 `structured` there is one copy, so it fits or it does not. If one copy
-exceeds the budget, `find_code` and `search_entity_content` return a page
-of whole rows with `truncated=true` and `next_offset`; every other tool, and a
-single row that is over budget by itself, carries `mcp_response_over_budget`
-and narrowing guidance. Do not parse the text summary.
+exceeds the budget, an offset-paged list returns a page of whole rows with
+`truncated=true` and `next_offset`; anything else, and a single row that is over
+budget by itself, carries `mcp_response_over_budget` and narrowing guidance.
+Pass `fields` (for example `["name","file_path"]`) to any tool to receive only
+those fields of each row. See
+[Narrow a response](../reference/mcp-reference.md#narrow-a-response-with-fields). Do not parse the text summary.
 
 Important envelope fields:
 

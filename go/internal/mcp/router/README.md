@@ -94,6 +94,8 @@ package ranks against. They are empty until the intent-curation lane fills them.
 - Validation mirrors dispatch where strict JSON schema would not: a JSON null
   for an optional property is absent, undeclared properties are ignored, a
   blank `date-time` is accepted, and `default` is never applied.
+- Every schema carries the optional `fields` array. `call_tool` accepts it
+  beside `name` or inside `arguments`; the inner one wins.
 
 ## Request flow
 

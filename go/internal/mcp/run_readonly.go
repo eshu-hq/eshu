@@ -26,6 +26,8 @@ import (
 //     synchronous ServeHTTP call per invocation.
 //   - Scope and authentication are threaded via ctx and authHeader, exactly as they
 //     are for the normal MCP transport path.
+//   - The response budget is ESHU_MCP_RESPONSE_BYTE_BUDGET, or the MCP default
+//     when unset or invalid, as for NewServer.
 //
 // Returns (envelope, value, isError, nil) on a successful dispatch. When the tool
 // response is a canonical ResponseEnvelope, envelope is non-nil and value is nil.

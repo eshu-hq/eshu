@@ -77,15 +77,15 @@ their `entity_id` works with `get_entity_content` the same way.
 ## Defaults
 
 The MCP defaults are `find_symbol` 20 rows, `inspect_code_inventory` 20 rows,
-and `search_entity_content` 10 rows. At these defaults a reply stays under the
-256 KiB dispatch budget by construction: each row is a clipped `source_cache`
+and `search_entity_content` 10 rows. Each row is a clipped `source_cache`
 (4,096 bytes), at most six 512-byte docstring copies, and about 1.5 KB of other
-row content, so a 20-row page is about 160-175 KB. That fits the budget as the
-single resource copy the dispatcher keeps when two full copies would exceed
-it; it is not a promise that both wire copies fit. A reply can still fail closed
-with `mcp_response_over_budget` if some other metadata field is very large; its
-guidance names `get_entity_content`. Only `docstring` is bounded in `metadata`
-today; other fields are returned whole. The HTTP handler defaults are
+row content, so a 20-row page can reach 160-175 KB. That is over the 64 KiB
+dispatch budget: `find_symbol` and `inspect_code_inventory` then answer with
+the first rows that fit and a `next_offset`, and `fields` returns the full 20
+rows in a few KB when the source text is not needed. A reply can still fail
+closed with `mcp_response_over_budget` if some other metadata field is very
+large; its guidance names `get_entity_content`. Only `docstring` is bounded in
+`metadata` today; other fields are returned whole. The HTTP handler defaults are
 unchanged (`symbols/search` 25, `structure/inventory` 25, `content/entities/search`
 50), so a direct HTTP caller that asks for more rows than the MCP default is
 responsible for its own page size.

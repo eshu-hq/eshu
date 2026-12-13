@@ -141,7 +141,7 @@ one call through the extension above and never reach the tail.
 
 ## MCP byte cap and partial on one page
 
-The MCP tool caps a reply at 262,144 bytes. Entity rows carry up to several KiB
+The MCP tool caps a reply at 65,536 bytes by default. Entity rows carry up to several KiB
 each, so a partial page can also be cut to whole rows by that cap; the reply
 then carries `budget_page` and `next_offset` beside `partial`. When both are
 present, page with next_offset first, keeping the same cursor; follow

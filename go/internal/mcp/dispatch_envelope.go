@@ -8,8 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"reflect"
 
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
+	"github.com/eshu-hq/eshu/go/internal/mcp/router"
+	queryfields "github.com/eshu-hq/eshu/go/internal/query/fields"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -32,6 +37,18 @@ type dispatchResult struct {
 	// Shape is the wire layout the result is rendered and budgeted in. The zero
 	// value renders as resultshape.Dual.
 	Shape resultshape.Mode
+	// Prebuilt is an already rendered result (a router answer or a dispatch
+	// error) that only needs the byte guard.
+	Prebuilt *mcpToolResult
+	callShaping
+}
+
+// callShaping is what the byte guard needs from the originating call.
+type callShaping struct {
+	// Fields is the fieldset the caller asked for.
+	Fields queryfields.Set
+	// Args are the caller's arguments, echoed in a recommended next call.
+	Args map[string]any
 }
 
 // WithResultShape sets the process default tools/call result shape. A
@@ -74,6 +91,9 @@ func (s *Server) shapeFor(ctx context.Context) resultshape.Mode {
 // structuredContent (omitted when ResourceOnly). The structured shape sends the
 // text summary and structuredContent only.
 func renderToolResult(toolName string, result *dispatchResult) mcpToolResult {
+	if result.Prebuilt != nil {
+		return renderPrebuilt(toolName, result)
+	}
 	structuredShape := resultshape.OrDual(result.Shape) == resultshape.Structured
 	var structuredContent any
 	if result.Envelope != nil {
@@ -130,6 +150,87 @@ func renderToolResult(toolName string, result *dispatchResult) mcpToolResult {
 	}
 }
 
+// renderPrebuilt returns a prebuilt result, dropping the duplicate copy when
+// the guard asked for a single one: the text under structured, the structured
+// content otherwise (the text or resource block carries the same JSON).
+func renderPrebuilt(toolName string, result *dispatchResult) mcpToolResult {
+	out := *result.Prebuilt
+	if !result.ResourceOnly {
+		return out
+	}
+	if resultshape.OrDual(result.Shape) == resultshape.Structured && out.StructuredContent != nil {
+		out.Content = []mcpContent{{Type: "text", Text: toolName + " result is in structuredContent"}}
+		return out
+	}
+	out.StructuredContent = nil
+	return out
+}
+
+// budgetPrebuilt passes a rendered result through the byte guard.
+func budgetPrebuilt(mode resultshape.Mode, toolName string, result mcpToolResult, logger *slog.Logger, budget int) mcpToolResult {
+	return renderToolResult(toolName, applyResponseBudget(&dispatchResult{
+		Prebuilt: &result, IsError: result.IsError, Shape: mode,
+	}, toolName, budget, logger))
+}
+
+// boundRouterResult projects and budgets an answer the router built itself. A
+// dispatched call_tool is already the budgeted tool result and passes through,
+// as does a router answer that needs no change.
+func boundRouterResult(mode resultshape.Mode, toolName string, out any, set queryfields.Set, logger *slog.Logger, budget int) any {
+	answer, ok := out.(router.ToolResult)
+	if !ok {
+		return out
+	}
+	rendered := mcpToolResult{StructuredContent: answer.StructuredContent, IsError: answer.IsError}
+	for _, content := range answer.Content {
+		rendered.Content = append(rendered.Content, mcpContent{Type: content.Type, Text: content.Text})
+	}
+	projected := false
+	if !set.Empty() && !answer.IsError && len(rendered.Content) == 1 {
+		if text, ok := projectValue(set, json.RawMessage(rendered.Content[0].Text)).(json.RawMessage); ok {
+			rendered.Content[0].Text, rendered.StructuredContent, projected = string(text), text, true
+		}
+	}
+	bounded := budgetPrebuilt(mode, toolName, rendered, logger, budget)
+	if !projected && reflect.DeepEqual(bounded, rendered) {
+		return answer
+	}
+	return bounded
+}
+
+// routerArguments handles fields on the router tools. find_tool projects its
+// own candidates, so the fieldset comes back to the caller. call_tool hands
+// fields to its target, unless the target arguments already name some.
+func routerArguments(toolName string, args map[string]any) (map[string]any, queryfields.Set, error) {
+	clean, set, err := mcpfields.Split(args)
+	if err != nil || set.Empty() {
+		return clean, queryfields.Set{}, err
+	}
+	if toolName == router.FindToolName {
+		return clean, set, nil
+	}
+	target, ok := clean["arguments"].(map[string]any)
+	if !ok {
+		return clean, queryfields.Set{}, nil
+	}
+	if _, present := target[mcpfields.ArgumentName]; !present {
+		target = maps.Clone(target)
+		target[mcpfields.ArgumentName] = args[mcpfields.ArgumentName]
+		clean["arguments"] = target
+	}
+	return clean, queryfields.Set{}, nil
+}
+
+// invalidFieldsResult is the structured refusal of a malformed fields argument.
+func invalidFieldsResult(mode resultshape.Mode, toolName string, err error, logger *slog.Logger, budget int) *dispatchResult {
+	envelope := &querycontract.ResponseEnvelope{Error: &querycontract.ErrorEnvelope{
+		Code: querycontract.ErrorCodeInvalidArgument, Message: err.Error(), Capability: "mcp.dispatch",
+	}}
+	return applyResponseBudget(&dispatchResult{
+		Value: envelope, Envelope: envelope, IsError: true, Shape: mode,
+	}, toolName, budget, logger)
+}
+
 // mcpToolErrorResult renders a dispatch failure without a transport budget.
 // Callers that can send a tools/call result use mcpToolErrorResultForCall, so
 // generic structured errors pass through the exact wire-size guard.
@@ -139,7 +240,8 @@ func mcpToolErrorResult(mode resultshape.Mode, err error) mcpToolResult {
 
 // mcpToolErrorResultForCall renders typed timeout/cancellation detail as before.
 // A generic failure under structured gets an evidence-neutral error envelope,
-// measured by the same renderer that sends it. Dual keeps its original bytes.
+// measured by the same renderer that sends it. Dual keeps its original bytes
+// unless they exceed the budget.
 func mcpToolErrorResultForCall(mode resultshape.Mode, toolName string, err error, logger *slog.Logger, budget int) mcpToolResult {
 	structured, ok := dispatchErrorStructuredContent(err)
 	if !ok && resultshape.OrDual(mode) == resultshape.Structured {
@@ -157,11 +259,11 @@ func mcpToolErrorResultForCall(mode resultshape.Mode, toolName string, err error
 		IsError: true,
 	}
 	if !ok {
-		return result
+		return budgetPrebuilt(mode, toolName, result, logger, budget)
 	}
 	result.StructuredContent = structured
 	if resultshape.OrDual(mode) == resultshape.Structured {
-		return result
+		return budgetPrebuilt(mode, toolName, result, logger, budget)
 	}
 	structuredJSON, _ := json.Marshal(structured)
 	result.Content = append(result.Content, mcpContent{
@@ -172,7 +274,7 @@ func mcpToolErrorResultForCall(mode resultshape.Mode, toolName string, err error
 			Text:     string(structuredJSON),
 		},
 	})
-	return result
+	return budgetPrebuilt(mode, toolName, result, logger, budget)
 }
 
 // estimateResponseTokens converts a serialized byte size into a conservative
@@ -215,6 +317,7 @@ func overBudgetResult(toolName string, size, budget int) *dispatchResult {
 func responseBudgetGuidance() string {
 	return "response exceeded the MCP response budget; lower limit, add repo_id/scope filters, " +
 		"request a single relationship_type or direction, set a smaller token_budget where supported, " +
+		"pass fields to return only the item fields you need, " +
 		"then drill in via the returned handles instead of fetching the whole result at once; " +
 		"a row with source_cache_clipped=true has a clipped body, so call get_entity_content for its full text"
 }

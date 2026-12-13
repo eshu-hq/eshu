@@ -28,18 +28,17 @@ func dispatchShaped(t *testing.T, mode resultshape.Mode, rows, rowBytes, budget 
 	return result
 }
 
-// TestStructuredSingleCopyBetween130And256KiBPassesUntouched is the inverse of
+// TestStructuredSingleCopyAboveHalfTheBudgetPassesUntouched is the inverse of
 // TestDispatchToolResponseDoubledWireUsesFullResource: with one copy on the
-// wire, an envelope between 130 KiB and the 256 KiB limit fits (dual starts
-// falling back at about 128 KiB of payload, and smaller results pass too), so
-// neither the resource fallback nor a page applies and structuredContent stays.
-func TestStructuredSingleCopyBetween130And256KiBPassesUntouched(t *testing.T) {
+// wire, an envelope between half the budget and the budget fits (dual falls
+// back above about half), so neither the resource fallback nor a page applies and structuredContent stays.
+func TestStructuredSingleCopyAboveHalfTheBudgetPassesUntouched(t *testing.T) {
 	t.Parallel()
 	const budget = defaultToolResponseByteBudget
-	for _, rows := range []int{300, 440} { // about 156 KiB and about 233 KiB per copy
+	for _, rows := range []int{70, 110} { // about 37 KiB and about 58 KiB per copy
 		single := singleEnvelopeMarshalBytes(t, bigRowsHandler(t, rows, 512))
-		if single < 130*1024 || single >= budget {
-			t.Fatalf("rows=%d single copy = %d bytes, want within [130 KiB, %d)", rows, single, budget)
+		if single < budget/2 || single >= budget {
+			t.Fatalf("rows=%d single copy = %d bytes, want within [%d, %d)", rows, single, budget/2, budget)
 		}
 		result := dispatchShaped(t, resultshape.Structured, rows, 512, budget)
 		if result.IsError || result.ResourceOnly || result.Envelope == nil || result.Envelope.Error != nil {
@@ -59,12 +58,9 @@ func TestStructuredSingleCopyBetween130And256KiBPassesUntouched(t *testing.T) {
 
 // TestStructuredOverBudgetSingleCopyNeverFallsBackToResource proves a single
 // copy over the limit takes the error path, not the dual-only resource
-// fallback, and that the budget limit itself did not move.
+// fallback.
 func TestStructuredOverBudgetSingleCopyNeverFallsBackToResource(t *testing.T) {
 	t.Parallel()
-	if defaultToolResponseByteBudget != 262144 {
-		t.Fatalf("defaultToolResponseByteBudget = %d, want 262144", defaultToolResponseByteBudget)
-	}
 	result := dispatchShaped(t, resultshape.Structured, 600, 512, defaultToolResponseByteBudget)
 	if !result.IsError || result.ResourceOnly || result.Envelope.Error == nil || result.Envelope.Error.Code != errorCodeResponseOverBudget {
 		t.Fatalf("over-budget structured result = %#v, want the over-budget error envelope", result)
@@ -148,8 +144,8 @@ func TestBudgetInstrumentsCarryShape(t *testing.T) {
 	// Not parallel: installs a process-global meter provider.
 	reader := budgetMetricsForTest(t)
 
-	dispatchShaped(t, resultshape.Dual, 300, 512, defaultToolResponseByteBudget)       // resource fallback
-	dispatchShaped(t, resultshape.Structured, 300, 512, defaultToolResponseByteBudget) // fits untouched
+	dispatchShaped(t, resultshape.Dual, 100, 512, defaultToolResponseByteBudget)       // resource fallback
+	dispatchShaped(t, resultshape.Structured, 100, 512, defaultToolResponseByteBudget) // fits untouched
 	dispatchShaped(t, resultshape.Dual, 200, 256, 4*1024)                              // over budget
 	dispatchShaped(t, resultshape.Structured, 200, 256, 4*1024)                        // over budget
 	ctx := resultshape.WithOverride(context.Background(), resultshape.Structured)

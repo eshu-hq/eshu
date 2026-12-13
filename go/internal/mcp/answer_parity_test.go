@@ -35,11 +35,13 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	resultpage "github.com/eshu-hq/eshu/go/internal/mcp/result/page"
 	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
@@ -181,7 +183,30 @@ func mcpEnvelope(t *testing.T, handler http.Handler, tool string, args map[strin
 		t.Fatalf("dispatchTool(%q) envelope is nil, want canonical envelope", tool)
 	}
 	summary := summarizeToolText(tool, result.Envelope)
-	return result.Envelope, summary
+	return withoutResponseHints(t, result.Envelope), summary
+}
+
+// withoutResponseHints drops data.response_hints, the narrowing advice MCP adds
+// to a truncated reply and HTTP does not, so parity compares everything else.
+// Hints on a reply that is not truncated fail here.
+func withoutResponseHints(t *testing.T, env *query.ResponseEnvelope) *query.ResponseEnvelope {
+	t.Helper()
+
+	data, ok := env.Data.(map[string]any)
+	if !ok {
+		return env
+	}
+	if _, hinted := data[resultpage.HintsKey]; !hinted {
+		return env
+	}
+	if data["truncated"] != true {
+		t.Fatalf("response_hints on a reply that is not truncated: %v", data[resultpage.HintsKey])
+	}
+	stripped := *env
+	trimmed := maps.Clone(data)
+	delete(trimmed, resultpage.HintsKey)
+	stripped.Data = trimmed
+	return &stripped
 }
 
 // resultLimitsFromData returns the canonical bounded-drilldown block when

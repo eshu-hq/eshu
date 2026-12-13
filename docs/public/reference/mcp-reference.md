@@ -323,13 +323,18 @@ included. A call that leaves a required path id empty, for example
 `get_workload_context` with `{}`, returns a text error such as
 `workload_id is required` and does not reach the handler.
 
-The serialized MCP result object has a 256 KiB budget in both shapes; the
-enclosing JSON-RPC wrapper and transport newline are outside that count, and the
-count is the result as sent in the connection's shape. Under `structured` there
-is one copy, so any result up to 256 KiB passes untouched, including the
-results of about 128 KiB and up that `dual` would rewrite to a resource. One
-over 256 KiB goes straight to a page or the `mcp_response_over_budget` error
-described below.
+### Response budget
+
+The serialized MCP result object has a 64 KiB budget (about 16k tokens) in both
+shapes; the enclosing JSON-RPC wrapper and transport newline are outside that
+count, and the count is the result as sent in the connection's shape. Set
+`ESHU_MCP_RESPONSE_BYTE_BUDGET` to change it for a server; in-process Ask Eshu
+tool calls read the same variable. Every `tools/call`
+reply is bounded by it, including `find_tool` and `call_tool` rejections. Under
+`structured` there is one copy, so any result within the budget passes
+untouched, including the results of more than half the budget that `dual` would
+rewrite to a resource. One over the budget goes straight to a page or the
+`mcp_response_over_budget` error described below.
 
 Under `dual`, if the two-copy result exceeds that budget but the complete
 embedded resource fits, MCP omits `structuredContent` and returns the resource
@@ -354,14 +359,20 @@ canonical result has this shape:
 ```
 
 If even the resource-only result (`dual`) or the single-copy result
-(`structured`) exceeds 256 KiB, two row-list tools, `find_code`
-and `search_entity_content`, return a page instead: the first whole rows that
-fit the budget, never a split row. The page sets `data.truncated=true`,
+(`structured`) exceeds the budget, an offset-paged list returns a page instead:
+the first whole rows that fit the budget, never a split row. A tool qualifies
+when its schema declares `offset`, its route forwards that offset for the
+call's arguments, the response is offset-paged (`pagination.mode` `offset`, or
+numeric `offset` and `limit`), and one list of rows matches the page's count. A
+response with a cursor is never cut by offset. The page sets
+`data.truncated=true`,
 `data.next_offset` (pass it back as `offset` to read the remainder),
 `data.budget_page` (`reason=response_byte_budget`, `budget_bytes`,
-`rows_returned`, `rows_available`), `truth.truncated=true`, and a
-`truth.omissions` entry for the `results` section. `data.count` and the clipped-row counts describe the rows
-returned. A request at the advertised `limit` maximum of 200 can therefore
+`rows_returned`, `rows_available`), `data.response_hints`, `truth.truncated=true`,
+and a `truth.omissions` entry for the cut list. `data.count` and the clipped-row
+counts describe the rows returned. Totals or summaries the route computed over
+its whole page are not recomputed. A `find_code` request at the advertised
+`limit` maximum of 200 can therefore
 return fewer than 200 rows; size `limit` down (rows that carry source text run
 a few KiB each) or follow `next_offset`. `find_code` accepts `offset` and pages
 inside its first 200 ranked matches (`offset` below 200; the effective `limit`
@@ -384,11 +395,28 @@ repeat the call with a `limit` no larger than `budget_page.rows_returned`
 the reply sets `budget_page` and a new `rank_walk.next_cursor` that
 resumes at the first dropped row, and never `next_offset`
 ([Relevance walk](http-api/rank-walk.md)). Every other
-tool, and a request whose first row alone exceeds the budget, returns the
-`mcp_response_over_budget` error envelope with narrowing guidance. Programmatic
+response, and a request whose first row alone exceeds the budget, returns the
+`mcp_response_over_budget` error envelope with narrowing guidance. Retry with
+`fields` or a smaller `limit`. Programmatic
 clients should read `structuredContent` when present, then, under `dual`, fall
 back to the embedded resource's JSON `text`. The human text block is only a summary and
 should not be treated as the evidence-bearing response.
+
+### Narrow a response with `fields`
+
+Every tool accepts an optional `fields` array of dot paths, for example
+`["name","metadata.kind"]`. At most 64 paths, each at most four segments of
+letters, digits, `_`, or `-`. The dispatcher removes `fields` before it calls
+the route, then keeps only those fields of each row, including rows inside a
+`*_buckets` object, before the budget is measured. Pagination, truncation, and
+cursor keys always stay, as does everything outside the rows. A response with
+no rows is narrowed by its top-level keys, and is returned unchanged when
+nothing matches. A path that matches nothing in a row is omitted. A malformed
+value returns a tool error with `error.code=invalid_argument`.
+
+A truncated response carries `data.response_hints` with `fields_hint` and, when
+the route names one, `suggested_rollup_tool`. A page the budget cut also carries
+`recommended_next_calls` when the arguments are small enough to echo.
 
 ### Text summaries are a convenience layer, not the canonical contract
 

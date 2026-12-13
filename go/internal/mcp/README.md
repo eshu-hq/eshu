@@ -112,7 +112,11 @@ Issue #3498 adds a tool-agnostic response-size budget at the dispatch boundary
 (`dispatch_budget.go`). Every tool response passes through `dispatchTool`, so the
 budget is enforced there once instead of per route. `applyResponseBudget`
 measures the exact serialized MCP result against `defaultToolResponseByteBudget`
-(256 KiB, ~64k tokens at the repo's conservative ~4-bytes-per-token heuristic).
+(64 KiB, ~16k tokens at the repo's conservative ~4-bytes-per-token heuristic;
+`ESHU_MCP_RESPONSE_BYTE_BUDGET` or `WithResponseByteBudget` changes it).
+`find_tool`, `call_tool` rejections, and dispatch errors pass the same guard.
+Every tool schema carries an optional `fields` array (`fields` subpackage); the
+dispatcher strips it before routing and projects rows before sizing.
 A connection picks a result shape (`internal/mcp/result/shape`, #8800; `?shape=`,
 `ESHU_MCP_RESULT_SHAPE`); the budget counts the result as sent in it and the limit does not move.
 Under `structured`, successful non-object JSON or UTF-8 text becomes
@@ -128,7 +132,7 @@ replaces oversized failures with `mcp_response_over_budget`. Unknown names use t
 complete envelope or plain JSON; when the copies exceed the budget but the resource-only result fits,
 dispatch omits `structuredContent` and returns `isError=false`, so clients parse the resource's JSON
 `text`. `structured` has no resource and never sets `ResourceOnly`. When the resource-only (`dual`)
-or single-copy (`structured`) result still exceeds the budget, `find_code` and `search_entity_content` (budgetPagedTools) answer with the largest first run of whole rows that fits (`truncated=true`, `next_offset`, `budget_page`, `truth.truncated`, `truth.omissions`; #7725), except that a `rank_cursor` walk page keeps the first rows of its walk order and re-mints `rank_walk.next_cursor` through `rank.TrimWalk` instead of setting `next_offset` (#7746); every other tool, and a first row that is over budget alone, gets a small bounded canonical envelope (`error.code=mcp_response_over_budget`)
+or single-copy (`structured`) result still exceeds the budget, an offset-paged list (`result/page`: the schema declares `offset`, the route forwards it, one row list matches the page count, no cursor) answers with the largest first run of whole rows that fits (`truncated=true`, `next_offset`, `budget_page`, `response_hints`, `truth.truncated`, `truth.omissions`), as do `find_code` and `search_entity_content` (budgetPagedTools), except that a `rank_cursor` walk page keeps the first rows of its walk order and re-mints `rank_walk.next_cursor` through `rank.TrimWalk` instead of setting `next_offset`; every other tool, and a first row that is over budget alone, gets a small bounded canonical envelope (`error.code=mcp_response_over_budget`)
 carrying `response_bytes`, `budget_bytes`, `estimated_tokens`, the tool name,
 and narrowing guidance. Per-route token budgets such as the relationship-story
 `token_budget` still apply first; this is the outer, tool-agnostic guard, the
