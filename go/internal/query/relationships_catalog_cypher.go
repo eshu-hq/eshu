@@ -255,7 +255,7 @@ func relationshipEdgesBranchCypher(
 		returnCols = append(returnCols, "'"+anchor.label+"' AS source_label")
 	}
 	returnCols = append(returnCols,
-		"coalesce(s."+anchor.property+", '') AS cursor_source_key",
+		"s."+anchor.property+" AS cursor_source_key",
 		targetKeyExpr+" AS cursor_target_key",
 		"coalesce(s.id, s.uid, s.name, s.path) AS source_id",
 		"coalesce(s.name, s.path, s.id, s.uid) AS source_name",
@@ -287,12 +287,12 @@ func relationshipEdgesBranchWhere(
 		predicates = append(predicates, "s."+anchor.property+" IS NOT NULL")
 	}
 	if cursorOnAnchor {
-		// Range-seekable prefix `s.<prop> >= $cursor_source` lets Neo4j resume
-		// directly at the keyset boundary while enforcing strict monotonicity.
-		predicates = append(predicates,
-			"s."+anchor.property+" >= $cursor_source AND "+
-				"(s."+anchor.property+" > $cursor_source OR "+targetKeyExpr+" > $cursor_target)",
-		)
+		predicates = append(predicates, relationshipEdgesCursorPredicate(
+			anchor.property,
+			targetKeyExpr,
+			opts.cursor.SourceNull,
+			opts.indexed,
+		))
 	}
 	if access.Scoped() {
 		scalars, _ := access.ScopeGrantInlineScalars()
@@ -302,6 +302,72 @@ func relationshipEdgesBranchWhere(
 		return ""
 	}
 	return "WHERE " + strings.Join(predicates, " AND ") + "\n"
+}
+
+// relationshipEdgesCursorPredicate builds the strict keyset continuation
+// predicate aligned with Neo4j ascending ORDER BY s.<prop>, <targetKeyExpr>
+// (where NULL sorts strictly after all non-null strings).
+//   - sourceNull == true: all non-null anchors were visited; resume strictly
+//     within the NULL tail (`s.<prop> IS NULL AND <target> > $cursor_target`).
+//   - sourceNull == false && indexed: range-seekable prefix on non-null anchors
+//     (`s.<prop> >= $cursor_source AND (...)`) so Neo4j can use
+//     NodeUniqueIndexSeekByRange; callers fall back to the complete predicate
+//     when fewer than limit+1 non-null rows remain.
+//   - sourceNull == false && !indexed: complete continuation preserving NULL
+//     anchors after non-null rows via `((...) OR s.<prop> IS NULL)`.
+func relationshipEdgesCursorPredicate(sourceProp, targetKeyExpr string, sourceNull, indexed bool) string {
+	if sourceNull {
+		return "s." + sourceProp + " IS NULL AND " + targetKeyExpr + " > $cursor_target"
+	}
+	nonNull := "s." + sourceProp + " >= $cursor_source AND " +
+		"(s." + sourceProp + " > $cursor_source OR " + targetKeyExpr + " > $cursor_target)"
+	if indexed {
+		return nonNull
+	}
+	return "((" + nonNull + ") OR s." + sourceProp + " IS NULL)"
+}
+
+// encodeRelationshipEdgeNextCursor serializes the keyset boundary of the last
+// returned row, distinguishing NULL anchor properties from empty strings so
+// continuation pages stay aligned with Neo4j NULL-last ascending ORDER BY.
+func encodeRelationshipEdgeNextCursor(
+	entry relationshipVerbEntry,
+	tool string,
+	cursor *pagination.RelationshipEdgeCursor,
+	last map[string]any,
+) (string, error) {
+	activeAnchors := relationshipEdgesActiveAnchors(entry, cursor)
+	defaultLabel := entry.sourceLabel
+	if len(activeAnchors) > 0 {
+		defaultLabel = activeAnchors[0].label
+	}
+	sourceLabel := StringVal(last, "source_label")
+	if sourceLabel == "" {
+		sourceLabel = defaultLabel
+	}
+	var (
+		sourceKey  string
+		sourceNull bool
+	)
+	if rawSourceKey, ok := last["cursor_source_key"]; !ok {
+		sourceKey = StringVal(last, "source_id")
+	} else if rawSourceKey == nil {
+		sourceNull = true
+	} else {
+		sourceKey = StringVal(last, "cursor_source_key")
+	}
+	targetKey := StringVal(last, "cursor_target_key")
+	if _, ok := last["cursor_target_key"]; !ok {
+		targetKey = StringVal(last, "target_id")
+	}
+	return pagination.EncodeRelationshipEdgeCursor(pagination.RelationshipEdgeCursor{
+		Verb:        entry.verb,
+		SourceTool:  tool,
+		SourceLabel: sourceLabel,
+		SourceKey:   sourceKey,
+		SourceNull:  sourceNull,
+		TargetKey:   targetKey,
+	})
 }
 
 // targetIdentityCoalesceProperties returns the coalesce() property order for

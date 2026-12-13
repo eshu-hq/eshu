@@ -735,7 +735,7 @@ entries:
       - $limit
     requires_order: true
     caveats:
-      - Bounded per-verb concrete edge slice, anchored on the verb's source-node label(s) (CALLS/Function representative of the 23-verb family; DEPENDS_ON unions Repository and Workload anchors inside CALL { ... UNION ALL ... }). The unscoped, unfiltered initial CALLS page requires s.uid IS NOT NULL so its ORDER BY can use the source-anchor index and LIMIT can stop early. A short indexed page falls back to the complete query to preserve null-anchor rows. Continuation pages apply a range-seekable keyset cursor predicate (`s.<prop> >= $cursor_source AND ...`) aligned with the projected `cursor_source_key`/`cursor_target_key` tuple. Other verbs, scoped pages, and source-tool-filtered pages use one read so sparse pages do not pay twice. Callers over-fetch $limit+1 to flag truncation and emit `next_cursor`.
+      - Bounded per-verb concrete edge slice, anchored on the verb's source-node label(s) (CALLS/Function representative of the 23-verb family; DEPENDS_ON unions Repository and Workload anchors inside CALL { ... UNION ALL ... }). Unscoped, unfiltered CALLS pages (initial and non-null continuations) start with an index-backed query (`s.uid IS NOT NULL` or range-seekable `s.uid >= $cursor_source AND ...`) so ORDER BY can use the source-anchor index and LIMIT can stop early; a short indexed page falls back to the complete query (`((...) OR s.<prop> IS NULL)`) to preserve null-anchor rows sorted last. Null-tail continuations (`source_null=true`) resume strictly within `s.<prop> IS NULL AND <target> > $cursor_target`. Other verbs, scoped pages, and source-tool-filtered pages use one read so sparse pages do not pay twice. Callers over-fetch $limit+1 to flag truncation and emit `next_cursor`.
     plan:
       operators:
         - LabelScan
@@ -743,7 +743,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "14df45928c1fef1f4c07a254ea96b10e2c4af6035e2a172055eb87e74d1b1c20"
+    cypher_sha256: "88ecfdf857906a0225c7daadebc5d2d2594a17d677b8b8bbe422d3e90bc17023"
   - id: QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-REPOSITORY
     domain: relationships
     backend: nornicdb

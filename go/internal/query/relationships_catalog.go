@@ -392,11 +392,11 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 
 // relationshipEdges runs the source-anchored edge slice for a verb. It probes
 // limit+1 rows to set the truncation/has_more flag and emits an opaque keyset
-// next_cursor when more rows exist. The large unscoped initial CALLS page
-// starts with an index-backed query and falls back to the complete query when
-// fewer than limit+1 anchored rows exist. Continuation pages, other verbs,
-// scoped callers, and source-tool filters use one read so sparse pages do not
-// pay twice.
+// next_cursor when more rows exist. Unscoped, unfiltered CALLS pages (initial
+// and non-null continuations) start with an index-backed query and fall back to
+// the complete query when fewer than limit+1 anchored rows exist so null-anchor
+// rows stay preserved. Null-tail continuations, other verbs, scoped callers,
+// and source-tool filters use one read so sparse pages do not pay twice.
 func (h *InfraHandler) relationshipEdges(
 	ctx context.Context,
 	entry relationshipVerbEntry,
@@ -412,7 +412,9 @@ func (h *InfraHandler) relationshipEdges(
 	var completeCypher string
 	switch {
 	case cursor != nil:
-		params["cursor_source"] = cursor.SourceKey
+		if !cursor.SourceNull {
+			params["cursor_source"] = cursor.SourceKey
+		}
 		params["cursor_target"] = cursor.TargetKey
 		completeCypher = relationshipEdgesCypherForOptions(entry, access, relationshipEdgesQueryOptions{
 			filterSourceTool: tool != "",
@@ -423,10 +425,17 @@ func (h *InfraHandler) relationshipEdges(
 	default:
 		completeCypher = relationshipEdgesCypherWithAnchor(entry, access, false)
 	}
-	indexed := entry.verb == "CALLS" && tool == "" && !access.Scoped() && cursor == nil
+	indexed := entry.verb == "CALLS" && tool == "" && !access.Scoped() && (cursor == nil || !cursor.SourceNull)
 	cypher := completeCypher
 	if indexed {
-		cypher = relationshipEdgesCypher(entry, access)
+		if cursor == nil {
+			cypher = relationshipEdgesCypher(entry, access)
+		} else {
+			cypher = relationshipEdgesCypherForOptions(entry, access, relationshipEdgesQueryOptions{
+				indexed: true,
+				cursor:  cursor,
+			})
+		}
 	}
 	params = access.GraphParams(params)
 	rows, err := h.Neo4j.Run(ctx, cypher, params)
@@ -434,8 +443,8 @@ func (h *InfraHandler) relationshipEdges(
 		return nil, false, "", err
 	}
 	// An indexed range scan excludes sources without the anchor. The complete
-	// query preserves those rows and the truncation bit when the first page
-	// cannot be filled by indexed sources alone.
+	// query preserves those rows and the truncation bit when the page cannot be
+	// filled by indexed sources alone.
 	if indexed && len(rows) <= limit {
 		rows, err = h.Neo4j.Run(ctx, completeCypher, params)
 		if err != nil {
@@ -459,31 +468,7 @@ func (h *InfraHandler) relationshipEdges(
 	}
 	var nextCursor string
 	if truncated && len(rows) > 0 {
-		last := rows[len(rows)-1]
-		activeAnchors := relationshipEdgesActiveAnchors(entry, cursor)
-		defaultLabel := entry.sourceLabel
-		if len(activeAnchors) > 0 {
-			defaultLabel = activeAnchors[0].label
-		}
-		sourceLabel := StringVal(last, "source_label")
-		if sourceLabel == "" {
-			sourceLabel = defaultLabel
-		}
-		sourceKey := StringVal(last, "cursor_source_key")
-		if _, ok := last["cursor_source_key"]; !ok {
-			sourceKey = StringVal(last, "source_id")
-		}
-		targetKey := StringVal(last, "cursor_target_key")
-		if _, ok := last["cursor_target_key"]; !ok {
-			targetKey = StringVal(last, "target_id")
-		}
-		token, err := pagination.EncodeRelationshipEdgeCursor(pagination.RelationshipEdgeCursor{
-			Verb:        entry.verb,
-			SourceTool:  tool,
-			SourceLabel: sourceLabel,
-			SourceKey:   sourceKey,
-			TargetKey:   targetKey,
-		})
+		token, err := encodeRelationshipEdgeNextCursor(entry, tool, cursor, rows[len(rows)-1])
 		if err != nil {
 			return nil, false, "", err
 		}
