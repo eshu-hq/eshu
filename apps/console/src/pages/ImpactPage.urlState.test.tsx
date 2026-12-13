@@ -108,6 +108,66 @@ describe("ImpactPage URL state", () => {
     expect(screen.getByText("packet:b")).toBeInTheDocument();
     expect(screen.queryByText("packet:a")).not.toBeInTheDocument();
   });
+
+  it("retries the impact review when Review impact is submitted with unchanged inputs", async () => {
+    let calls = 0;
+    const client = {
+      post: async (path: string) => {
+        if (!path.includes("/impact/change-surface/investigate")) {
+          return { data: null, error: { code: "not_found", message: "missing" }, truth: null };
+        }
+        calls += 1;
+        if (calls === 1) {
+          return {
+            data: null,
+            error: { code: "backend_unavailable", message: "transient 503" },
+            truth: null,
+          };
+        }
+        return {
+          data: {
+            coverage: { query_shape: "service" },
+            direct_impact: [],
+            impact: { direct_count: 0, total_count: 0, transitive_count: 0 },
+            resolution: {
+              selected: {
+                id: "service:checkout-service",
+                labels: ["Service"],
+                name: "checkout-service",
+              },
+              status: "resolved",
+              target_type: "service",
+            },
+            scope: { target: "checkout-service" },
+            transitive_impact: [],
+            truncated: false,
+          },
+          error: null,
+          truth: {
+            basis: "authoritative_graph",
+            capability: "platform_impact.change_surface",
+            freshness: { state: "fresh" },
+            level: "exact",
+            profile: "local_authoritative",
+          },
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/impact?kind=service&target=checkout-service"]}>
+        <ImpactPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/transient 503/)).toBeInTheDocument();
+    expect(calls).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review impact" }));
+
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(screen.queryByText(/transient 503/)).not.toBeInTheDocument());
+  });
 });
 
 function LocationProbe(): React.JSX.Element {

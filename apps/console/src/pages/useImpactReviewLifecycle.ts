@@ -31,8 +31,9 @@ interface KeyedReview {
 export function useImpactReviewLifecycle(
   client: EshuApiClient | undefined,
   input: ImpactReviewInput | null,
+  reload = 0,
 ): ImpactReviewLifecycle {
-  const key = input === null ? "" : reviewKey(input);
+  const key = input === null ? "" : reviewKey(input, reload);
   const enabled = client !== undefined && input !== null && input.target.trim().length > 0;
   const resource = useAsyncResource<KeyedReview>(
     async () => {
@@ -75,7 +76,7 @@ export function useImpactReviewLifecycle(
   };
 }
 
-function reviewKey(input: ImpactReviewInput): string {
+function reviewKey(input: ImpactReviewInput, reload: number): string {
   return JSON.stringify([
     input.targetKind,
     input.target.trim(),
@@ -83,5 +84,6 @@ function reviewKey(input: ImpactReviewInput): string {
     input.environment?.trim() ?? "",
     input.maxDepth ?? null,
     input.limit ?? null,
+    reload,
   ]);
 }

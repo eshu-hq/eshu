@@ -60,7 +60,9 @@ export function impactEntityIndex(review: ImpactReview): ReadonlyMap<string, Imp
   }
   if (review.deploymentTrace.status === "ready") {
     const trace = review.deploymentTrace.data;
-    add(trace.workloadId, { kind: "workload", name: trace.serviceName || trace.workloadId });
+    if (trace.serviceName.length > 0) {
+      add(trace.workloadId, { kind: "workload", name: trace.serviceName });
+    }
     add(trace.repoId, {
       kind: "repository",
       name: trace.repoName || trace.repoId,

@@ -5,7 +5,7 @@
 // composes the query bar, graph panel (with mode switching), entity inspector,
 // and lazy evidence tabs from pages/impact/. No state is mirrored from the URL
 // through effects: drafts reset by remounting on the query key.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { ImpactEntityInspector } from "./impact/ImpactEntityInspector";
@@ -61,7 +61,8 @@ export function ImpactPage({
   const packetQuery = packetQueryFromSearch(searchParams);
   const tab = activeImpactTab(searchParams);
 
-  const lifecycle = useImpactReviewLifecycle(canLoad ? client : undefined, reviewInput);
+  const [reload, setReload] = useState(0);
+  const lifecycle = useImpactReviewLifecycle(canLoad ? client : undefined, reviewInput, reload);
   const { busy, error, review } = lifecycle;
   const workbench = useImpactGraphWorkbench(review, lifecycle.selectedNode, lifecycle.selectNode);
   const facts = useMemo(
@@ -72,6 +73,7 @@ export function ImpactPage({
 
   const submitQuery = (next: ImpactQuery): void => {
     setSearchParams(impactSearchWithQuery(searchParams, next));
+    setReload((count) => count + 1);
   };
   const submitPacket = (next: PacketQuery): void => {
     setSearchParams(impactSearchWithPacket(searchParams, next));

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  impactEntityIndex,
   impactEntityLinks,
   impactPivotHref,
   repositorySourceHref,
   type ImpactEntityFacts,
 } from "./impactEntityPivots";
+import type { ImpactReview } from "../../api/impactReviewTypes";
 import type { GraphNode } from "../../console/types";
 
 const search = new URLSearchParams(
@@ -76,5 +78,36 @@ describe("impactEntityLinks", () => {
     expect(impactPivotHref("repository", "x", new URLSearchParams())).toBe(
       "/impact?kind=repository&target=x",
     );
+  });
+
+  it("omits service-story links when a deployment trace lacks a service name", () => {
+    const review = {
+      blast: { reason: "skipped", source: "/api/v0/impact/blast-radius", status: "skipped" },
+      changeSurface: {
+        error: "unavailable",
+        source: "/api/v0/impact/change-surface/investigate",
+        status: "unavailable",
+      },
+      deploymentTrace: {
+        data: {
+          cloudResources: [],
+          deploymentSources: [],
+          repoId: "",
+          repoName: "",
+          serviceName: "",
+          workloadId: "workload:checkout",
+        },
+        source: "/api/v0/impact/trace-deployment-chain",
+        status: "ready",
+        truth: null,
+      },
+    } as unknown as ImpactReview;
+    const index = impactEntityIndex(review);
+    const links = impactEntityLinks(
+      node({ id: "workload:checkout", kind: "workload", label: "workload:checkout" }),
+      index.get("workload:checkout"),
+      search,
+    );
+    expect(links.serviceStory).toBeUndefined();
   });
 });

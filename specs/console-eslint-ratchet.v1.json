@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 105,
+      "useEffect": 98,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -42,12 +42,6 @@
       "apps/console/src/pages/CloudDriftPage.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/CloudInventoryPanel.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/CloudPage.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/CodeGraphPage.tsx": {
         "useEffect": 2
       },
@@ -63,12 +57,6 @@
       },
       "apps/console/src/pages/DeadCodePage.tsx": {
         "useEffect": 2
-      },
-      "apps/console/src/pages/DependenciesPage.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/DeployableUnitPacketPanel.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/ExplorerPage.tsx": {
         "useEffect": 3
@@ -89,9 +77,6 @@
         "useEffect": 4
       },
       "apps/console/src/pages/ImagesPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/ImpactPage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/IncidentContextPage.tsx": {
@@ -229,9 +214,6 @@
         "useEffect": 1
       },
       "apps/console/src/pages/useImpactInventory.ts": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/useImpactReviewLifecycle.ts": {
         "useEffect": 1
       },
       "apps/console/src/pages/useReachableFindingPage.ts": {

@@ -129,7 +129,7 @@ function CodeSurfaceSymbols({
       <div className="impact-entity-list">
         {visible.map((symbol, index) => (
           <article key={`${symbol.entityId}:${symbol.relativePath}:${index}`}>
-            {symbol.repoId.length > 0 && symbol.path.length > 0 ? (
+            {symbol.repoId.startsWith("repository:") && symbol.path.length > 0 ? (
               <Link
                 aria-label={`Open ${symbol.name} in ${symbol.path}`}
                 to={repositorySourceHref(symbol.repoId, symbol.path)}
