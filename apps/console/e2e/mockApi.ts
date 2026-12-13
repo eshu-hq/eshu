@@ -14,6 +14,7 @@ import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
+import { handleSbomRoute } from "./mockApiSbom.ts";
 import { handleSecretsIamRoute } from "./mockApiSecretsIam.ts";
 import { handleVulnDetailRoute } from "./mockApiVulnDetail.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
@@ -230,13 +231,9 @@ export async function installMockApi(page: Page): Promise<void> {
       });
     }
 
-    // ── Boot: SBOM count ──
-    if (method === "GET" && path.includes("/supply-chain/sbom-attestations/attachments/count")) {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(envelope({ sbom_count: 2, attestation_count: 1 }, "sbom.count")),
-      });
+    // ── Boot + page: SBOM attestations, inventory, & components (wire-faithful) ──
+    if (await handleSbomRoute(route, path, method, params)) {
+      return;
     }
 
     // ── Boot + page: dependencies, ecosystem graph, dependency chains ──

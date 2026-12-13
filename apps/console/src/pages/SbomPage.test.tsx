@@ -116,4 +116,21 @@ describe("SbomPage", () => {
     expect(screen.getAllByText("API not available").length).toBeGreaterThan(0);
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
+
+  it("renders the 3 workbench tabs with keyboard navigation and handles an undefined client", () => {
+    render(<SbomPage />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[1]!, { key: "End" });
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[2]!, { key: "Home" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByText("API not available").length).toBeGreaterThan(0);
+  });
 });

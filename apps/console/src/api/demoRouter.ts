@@ -251,20 +251,14 @@ export async function demoResponse(
     const result = demoImagesResponse(path, params);
     return result === null ? null : invalidOr(result.capability, result);
   }
-  if (method === "GET" && path === "/api/v0/supply-chain/sbom-attestations/attachments/count") {
-    const { sbomCount } = await import("./demoSupplyChainFixtures");
-    return { capability: "supply_chain.sbom_attestation_attachments.aggregate", data: sbomCount };
-  }
-  if (method === "GET" && path === "/api/v0/supply-chain/sbom-attestations/attachments/inventory") {
-    const { sbomInventory } = await import("./demoSupplyChainFixtures");
-    return {
-      capability: "supply_chain.sbom_attestation_attachments.inventory",
-      data: sbomInventory,
-    };
-  }
-  if (method === "GET" && path === "/api/v0/supply-chain/sbom-attestations/attachments") {
-    const { sbomAttachments } = await import("./demoSupplyChainFixtures");
-    return { capability: "supply_chain.sbom_attestation_attachments.list", data: sbomAttachments };
+  if (
+    method === "GET" &&
+    (path === "/api/v0/supply-chain/sbom-components" ||
+      path.startsWith("/api/v0/supply-chain/sbom-attestations/attachments"))
+  ) {
+    const { demoSbomResponse } = await import("./demoSbomFixtures");
+    const result = demoSbomResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
   }
   if (method === "GET" && path === "/api/v0/ecosystem/dependency-graph") {
     const { demoEcosystemDependencyGraph } = await import("./demoSupplyChainFixtures");
