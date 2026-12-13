@@ -343,13 +343,13 @@ source_coverage:
   - file: repository/api_surface.go
     calls:
       - {symbol: "QueryRepoAPISurface", count: 2, non_hot: {class: keyed_support, source_sha256: 7a74a2e06b427d9948fc33b031ddaadc7ab6a11aade866feb343a5b68058f0fb, key_bound: single_key, max_results: 50}}
-      - {symbol: "QueryRepoAPISurfacePaged", count: 2, non_hot: {class: keyed_support, source_sha256: d74df02060196231518d4376ed6dd7aac291c9662f6144d3b925e0760bcdf1ea, key_bound: single_key, max_results: 100}}
+      - {symbol: "QueryRepoAPISurfacePaged", count: 2, non_hot: {class: keyed_support, source_sha256: 19e410f8a2edfe370634e386e5a6a19b47e4011ceec810d7f837481e731406a9, key_bound: single_key, max_results: 100}}
   - file: repositoryartifacts/repository_config_artifacts_loader.go
     calls:
       - {symbol: "QueryRelatedRepositoryArtifactSources", count: 1, non_hot: {class: keyed_support, source_sha256: 6ed7eb6b51b0d9e22b953f9e386f78567b92689747c156a5fee47d9de05e0ea0, key_bound: single_key, max_results: 501}}
   - file: repository/context.go
     calls:
-      - {symbol: "(*Handler).getRepositoryContext", count: 1, non_hot: {class: keyed_support, source_sha256: 9d9040143fa889094b88e359fc8e9d99120da1e664e1f1bc8eabad59c2bb2fa2, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).getRepositoryContext", count: 1, non_hot: {class: keyed_support, source_sha256: de0fead31e6eaccdd6410c2a2bea48cbc48c36612661bf1dea98a58953271fa5, key_bound: single_key, max_results: 1}}
   - file: repository/context_counts.go
     calls:
       - {symbol: "queryRepositoryContextCount", count: 1, non_hot: {class: keyed_support, source_sha256: 1c7253963fb117fd9c61496a3404aa36e87703c67ead1d7a91fb4d83f0554df9, key_bound: single_key, max_results: 1}}
@@ -414,7 +414,7 @@ source_coverage:
       - {symbol: "ingressPostureEdgeSet", count: 1, non_hot: {class: keyed_support, source_sha256: d10f641a0405f691b7f4235796b2f644cf0c12730314390fd7805c0fe87f1554, key_bound: bounded_key_batch, max_keys: 50, max_results: 50}}
   - file: service/story_overview.go
     calls:
-      - {symbol: "buildServiceDocumentationOverview", count: 1, non_hot: {class: keyed_support, source_sha256: 7e0ac73f1be8e490569f4c6b38feef67579a2aabc21c196f217b59cb1e374675, key_bound: single_key, max_results: 1}}
+      - {symbol: "buildServiceDocumentationOverview", count: 1, non_hot: {class: keyed_support, source_sha256: 15d6fed4864aeda29ffef84efc8779c3ccb0ac6cc0fe2f0c5328b32ea215077c, key_bound: single_key, max_results: 1}}
   - file: service/story_target_support_reads.go
     calls:
       - {symbol: "readRepositoryDefinesGate", count: 1, non_hot: {class: keyed_support, source_sha256: 9c8b1cb7b1486b4cd8f6889bcc74c43eb54b45fbb31b6de0d055c0c9b635d8e0, key_bound: single_key, max_results: 3}}

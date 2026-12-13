@@ -44,6 +44,7 @@ type noopImpactPacketResponder struct{}
 
 func (noopImpactPacketResponder) RespondSupplyChainImpactPacket(http.ResponseWriter, *http.Request, packet.ExplanationResult, *querycontract.TruthEnvelope) {
 }
+
 func (noopImpactPacketResponder) RespondSupplyChainImpactScopeRefusal(http.ResponseWriter, *http.Request) {
 }
 

@@ -6,7 +6,6 @@ package codemodel
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -60,7 +59,6 @@ func ImportDependencyResponseWithCycleEnumeration(
 		"source_backend": "graph",
 		"coverage":       importDependencyCoverage(req, truncated, enumeration),
 	}
-	returned := len(results)
 	switch req.EffectiveQueryType() {
 	case "file_import_cycles":
 		response["cycles"] = results
@@ -72,18 +70,10 @@ func ImportDependencyResponseWithCycleEnumeration(
 		modules := ImportDependencyUniqueModules(rows)
 		response["modules"] = modules
 		response["count"] = len(modules)
-		returned = len(modules)
 	default:
 		response["dependencies"] = results
 		response["count"] = len(results)
 	}
-	pageMeta := pagination.OffsetLowerBound(returned, limit, req.Offset, hasMore, "")
-	if nextOffset == nil {
-		pageMeta.NextArgs = nil
-	} else if nextInt, ok := nextOffset.(int); ok {
-		pageMeta.NextArgs = map[string]any{"offset": nextInt}
-	}
-	response["pagination"] = pageMeta
 	return response
 }
 

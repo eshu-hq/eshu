@@ -236,7 +236,7 @@ const Symbols = `
                     "truncated": {"type": "boolean", "description": "True when the answer is partial: another page exists, or (for file_import_cycles) the cycle enumeration stopped early at the 1000-cycle cap or the step budget. A capped run stays truncated on every page, including the last. Page on has_more and next_offset, not on truncated."},
                     "has_more": {"type": "boolean", "description": "True only while another page of this enumeration exists. It is false on the last page even when truncated is true."},
                     "next_offset": {"type": "integer", "nullable": true, "description": "The offset to request next, or null when has_more is false."},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codemodel.ImportDependencyResponseWithCycleEnumeration."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codequery.handleImportDependencies."},
                     "source_backend": {"type": "string", "description": "Backend that served the investigation, per handleImportDependencyInvestigation."},
                     "coverage": {"type": "object", "additionalProperties": true, "description": "Bounds and completeness. For file_import_cycles it carries cycle_max_length, cycle_enumeration_cap, cycle_enumeration_truncated, cycle_enumeration_stop_reason (none, cycle_cap, or step_budget), and cycle_enumeration_step_budget. It also carries cycle_edge_flags, an object with edges_considered, type_only_excluded, deferred_excluded, inferred, and flags_unknown: the deduplicated edges counted by class before anchor filtering and paging, so a client can tell how much of a result rests on inferred edges or on edges written before the flags existed."}
                   }
@@ -308,7 +308,7 @@ const Symbols = `
                     "offset": {"type": "integer", "description": "Page offset echoed by handleCallGraphMetrics."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, per handleCallGraphMetrics."},
                     "next_offset": {"type": "integer", "description": "Next offset to request when truncated is true, per handleCallGraphMetrics.", "nullable": true},
-                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codemodel.CallGraphMetricsResponse."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by codequery.callGraphMetricsResponse."},
                     "source_backend": {"type": "string", "description": "Backend that served the metrics, per handleCallGraphMetrics."},
                     "coverage": {"type": "object", "description": "Bounds and completeness for the metric read, per handleCallGraphMetrics.", "additionalProperties": true}
                   }
