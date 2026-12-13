@@ -25,4 +25,7 @@
 //   - Metadata.WithMinTotalCount raises total_count to a caller-known floor
 //     while recomputing total_pages so page counts never go stale after budget
 //     trimming or capped in-memory merges.
+//   - RelationshipEdgeCursor, EncodeRelationshipEdgeCursor, and
+//     DecodeRelationshipEdgeCursor encode and strictly validate opaque
+//     base64url JSON keyset tokens for POST /api/v0/relationships/edges.
 package pagination

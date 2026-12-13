@@ -58,7 +58,7 @@ func TestRelationshipEdgesRetainsMissingAnchorRowsAndTruncation(t *testing.T) {
 			t.Parallel()
 			graph := &anchorFallbackGraphReader{indexed: tc.indexed, complete: tc.complete}
 			h := &InfraHandler{Neo4j: graph}
-			edges, truncated, err := h.relationshipEdges(context.Background(), entry, "", 2, querycontract.RepositoryAccessFilter{AllScopes: true})
+			edges, truncated, _, err := h.relationshipEdges(context.Background(), entry, "", 2, nil, querycontract.RepositoryAccessFilter{AllScopes: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestRelationshipEdgesFallbackErrorPropagates(t *testing.T) {
 	want := errors.New("fallback failed")
 	graph := &anchorFallbackGraphReader{fallbackErr: want}
 	h := &InfraHandler{Neo4j: graph}
-	_, _, err := h.relationshipEdges(context.Background(), relationshipVerbByName["CALLS"], "", 2, querycontract.RepositoryAccessFilter{AllScopes: true})
+	_, _, _, err := h.relationshipEdges(context.Background(), relationshipVerbByName["CALLS"], "", 2, nil, querycontract.RepositoryAccessFilter{AllScopes: true})
 	if !errors.Is(err, want) {
 		t.Fatalf("error=%v want %v", err, want)
 	}
@@ -101,7 +101,7 @@ func TestRelationshipEdgesFilteredAndScopedUseOneCompleteRead(t *testing.T) {
 			t.Parallel()
 			graph := &anchorFallbackGraphReader{complete: []map[string]any{edgeRow("allowed-null")}}
 			h := &InfraHandler{Neo4j: graph}
-			edges, truncated, err := h.relationshipEdges(context.Background(), entry, tc.tool, 2, tc.access)
+			edges, truncated, _, err := h.relationshipEdges(context.Background(), entry, tc.tool, 2, nil, tc.access)
 			if err != nil {
 				t.Fatal(err)
 			}

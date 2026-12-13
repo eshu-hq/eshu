@@ -21,7 +21,7 @@ func TestRelationshipEdgesToolIsRegistered(t *testing.T) {
 	if !ok {
 		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
 	}
-	for _, field := range []string{"verb", "source_tool", "limit"} {
+	for _, field := range []string{"verb", "source_tool", "limit", "cursor"} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("tool properties missing %q", field)
 		}

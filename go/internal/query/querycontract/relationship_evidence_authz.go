@@ -47,6 +47,8 @@ var relationshipTargetAttributableByVerb = map[string]bool{
 	"MANAGES":                        false,
 	"ATLANTIS_DEPENDS_ON":            false,
 	"USES_WORKFLOW":                  false,
+	"SATISFIED_BY":                   true,
+	"READS_REMOTE_STATE":             true,
 	"RUNS_ON":                        false,
 	"AWS_LAMBDA_FUNCTION_USES_IMAGE": false,
 	"DEPENDS_ON":                     true,
@@ -56,10 +58,8 @@ var relationshipTargetAttributableByVerb = map[string]bool{
 }
 
 // RelationshipVerbs returns the sorted upper-cased verbs keying the
-// target-attribution table, one per relationships-catalog verb. It is the
-// enumeration behind the catalog/contract verb-set parity test: callers
-// compare this set against the catalog's verb set instead of re-listing the
-// table. The returned slice is a fresh copy.
+// target-attribution table for the catalog/contract verb-set parity test. The
+// returned slice is a fresh copy.
 func RelationshipVerbs() []string {
 	return slices.Sorted(maps.Keys(relationshipTargetAttributableByVerb))
 }
@@ -80,7 +80,7 @@ func RelationshipVerbTargetAttributable(verb string) bool {
 // endpoint carries a tenant attribution that a scoped grant must gate on (the
 // 404-mask direction). It resolves the row's relationship_type against the
 // fixed verb table; a known verb uses its classification. An unknown verb
-// (outside the 21-verb catalog) falls back fail-closed to the row's own
+// (outside the 23-verb catalog) falls back fail-closed to the row's own
 // target repo_id: a non-empty target repo_id names a real repository that
 // must be protected, an empty one has no tenant secret, so source ownership
 // suffices.

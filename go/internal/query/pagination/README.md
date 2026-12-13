@@ -34,6 +34,10 @@ mutate legacy top-level pagination fields on individual endpoints.
 - `CursorLowerBoundScan` — constructs cursor-mode metadata for bounded scans
   where `hasMore` may be true from a scan cap without observing a `(limit+1)`-th
   matching row (`observedMore == false`).
+- `RelationshipEdgeCursor`, `EncodeRelationshipEdgeCursor`,
+  `DecodeRelationshipEdgeCursor`, and `ErrInvalidRelationshipEdgeCursor` —
+  opaque base64url JSON keyset token codec for
+  `POST /api/v0/relationships/edges`.
 
 See `doc.go` for the full godoc contract.
 

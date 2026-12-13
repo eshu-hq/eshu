@@ -72,3 +72,27 @@ func TestRoutesSourceToolEnumMatchesTheCanonicalVocabulary(t *testing.T) {
 		t.Errorf("source_tool enum %v omits crossplane", enums[0])
 	}
 }
+
+// TestRoutesRelationshipEdgesDeclaresCursorAndHasMore pins the keyset cursor
+// request field and has_more/next_cursor response fields on
+// POST /api/v0/relationships/edges directly in the infrastructure fragment.
+func TestRoutesRelationshipEdgesDeclaresCursorAndHasMore(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes), ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("Routes is not valid JSON: %v", err)
+	}
+	post := doc["/api/v0/relationships/edges"].(map[string]any)["post"].(map[string]any)
+	reqProps := post["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	if _, ok := reqProps["cursor"]; !ok {
+		t.Fatal("POST /api/v0/relationships/edges requestBody schema missing cursor")
+	}
+	respProps := post["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"has_more", "next_cursor", "truncated"} {
+		if _, ok := respProps[field]; !ok {
+			t.Fatalf("POST /api/v0/relationships/edges 200 schema missing %q", field)
+		}
+	}
+}
