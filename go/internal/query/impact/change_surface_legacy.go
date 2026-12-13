@@ -64,6 +64,7 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 		Environment string `json:"environment"`
 		MaxDepth    int    `json:"max_depth"`
 		Limit       int    `json:"limit"`
+		Offset      int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -72,6 +73,10 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 
 	if req.Target == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "target is required")
+		return
+	}
+	if err := validateImpactOffset(req.Offset); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -104,7 +109,7 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 	truncated := false
 	if selected != nil {
 		target = map[string]any{"id": selected.ID, "name": selected.Name}
-		rows, rowsTruncated, traversalErr := h.FindChangeSurfaceImpactRows(r.Context(), *selected, req.Environment, depth, limit, querycontract.RepositoryAccessFilterFromContext(r.Context()))
+		rows, rowsTruncated, traversalErr := h.FindChangeSurfaceImpactRowsPage(r.Context(), *selected, req.Environment, depth, limit, req.Offset, querycontract.RepositoryAccessFilterFromContext(r.Context()))
 		if traversalErr != nil {
 			if tracing.WriteGraphReadError(w, r, traversalErr, "platform_impact.change_surface") {
 				return
@@ -117,6 +122,7 @@ func (h *Handler) findChangeSurface(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := map[string]any{"target": target, "impacted": impacted, "count": len(impacted), "limit": limit, "truncated": truncated}
+	attachImpactPagination(resp, len(impacted), limit, req.Offset, truncated)
 	if req.Environment != "" {
 		resp["environment"] = req.Environment
 	}
@@ -178,13 +184,31 @@ LIMIT $limit`
 // to detect truncation honestly, and preserves the legacy per-relationship
 // projection (rel_type, confidence, reason) so callers keep edge provenance.
 // Exported because the root live-backend proof test calls it; the home stays
-// this package. See #6060.
+// this package. See #6060. It returns the first page; FindChangeSurfaceImpactRowsPage
+// serves an offset page.
 func (h *Handler) FindChangeSurfaceImpactRows(
 	ctx context.Context,
 	target ChangeSurfaceTargetCandidate,
 	environment string,
 	depth int,
 	limit int,
+	access querycontract.RepositoryAccessFilter,
+) ([]map[string]any, bool, error) {
+	return h.FindChangeSurfaceImpactRowsPage(ctx, target, environment, depth, limit, 0, access)
+}
+
+// FindChangeSurfaceImpactRowsPage returns the per-edge provenance entries at
+// [offset, offset+limit) of the deterministic (depth, name, id, edge) order.
+// The traversal reads offset+limit+1 impacted rows; each row unwinds to at
+// least one entry, so the read covers the page and the boolean reports
+// whether entries remain past it (#12741).
+func (h *Handler) FindChangeSurfaceImpactRowsPage(
+	ctx context.Context,
+	target ChangeSurfaceTargetCandidate,
+	environment string,
+	depth int,
+	limit int,
+	offset int,
 	access querycontract.RepositoryAccessFilter,
 ) ([]map[string]any, bool, error) {
 	// #5167 W3: mirror changeSurfaceImpactRows's empty-grant short circuit --
@@ -195,7 +219,7 @@ func (h *Handler) FindChangeSurfaceImpactRows(
 		return nil, false, nil
 	}
 	rows, rawTruncated, err := h.changeSurfaceTraversalRows(
-		ctx, target, environment, depth, limit, access,
+		ctx, target, environment, depth, offset+limit, access,
 	)
 	if err != nil {
 		return nil, false, err
@@ -242,8 +266,8 @@ func (h *Handler) FindChangeSurfaceImpactRows(
 			entries = append(entries, entry)
 		}
 	}
-	entries, truncated := trimImpactRows(entries, limit)
-	return entries, rawTruncated || truncated, nil
+	entries, hasMore := pageImpactRows(entries, offset, limit, rawTruncated)
+	return entries, hasMore, nil
 }
 
 // changeSurfaceRelEdge is one relationship's provenance unwound from a graph

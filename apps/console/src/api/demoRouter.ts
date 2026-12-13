@@ -219,11 +219,12 @@ export async function demoResponse(
     return { capability: "ci_cd.run_correlations.count", data: cicdCount };
   }
   if (method === "GET" && path === "/api/v0/ci-cd/run-correlations/inventory") {
-    const { cicdInventory, cicdScopeMessage, isDemoCicdQuery } = await import("./demoCicdFixtures");
+    const { cicdScopeMessage, demoCicdInventoryResponse, isDemoCicdQuery } =
+      await import("./demoCicdFixtures");
     if (!isDemoCicdQuery(params)) {
       return unsupported("ci_cd.run_correlations.inventory", cicdScopeMessage);
     }
-    return { capability: "ci_cd.run_correlations.inventory", data: cicdInventory };
+    return invalidOr("ci_cd.run_correlations.inventory", demoCicdInventoryResponse(params));
   }
   if (method === "GET" && path === "/api/v0/ci-cd/run-correlations") {
     const { cicdList, cicdScopeMessage, isDemoCicdQuery } = await import("./demoCicdFixtures");
@@ -231,6 +232,14 @@ export async function demoResponse(
       return unsupported("ci_cd.run_correlations.list", cicdScopeMessage);
     }
     return { capability: "ci_cd.run_correlations.list", data: cicdList };
+  }
+  if (method === "GET" && path === "/api/v0/ci-cd/runs") {
+    const { demoCicdRunsResponse } = await import("./demoCicdFixtures");
+    return invalidOr("ci_cd.runs.list", demoCicdRunsResponse(params));
+  }
+  if (method === "GET" && path === "/api/v0/ci-cd/deployments") {
+    const { demoCicdDeploymentsResponse } = await import("./demoCicdFixtures");
+    return invalidOr("ci_cd.deployments.list", demoCicdDeploymentsResponse(params));
   }
   if (method === "GET" && path === "/api/v0/images") {
     const { imageList } = await import("./demoSupplyChainFixtures");

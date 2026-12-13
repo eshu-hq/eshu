@@ -63,34 +63,54 @@ func (h *Handler) entityMapNeighborhoodRows(
 	if limit > entityMapMaxLimit {
 		limit = entityMapMaxLimit
 	}
+	// The page is a slice of the spec-concatenated order (direction, then
+	// direct before variable depth, then each read's ORDER BY), which is the
+	// response's (direction, depth) major order. Each spec reads
+	// offset+limit+1 rows, so the concatenated prefix up to offset+limit is
+	// exact and identical across pages: a saturated spec fills every later
+	// position itself (#12741). The page is then sorted for presentation.
+	// Reads keep the spec order; only the concatenation is reordered.
 	specs := entityMapTraversalSpecs(selected, req)
-	rows := make([]map[string]any, 0, limit)
-	truncated := false
-	for _, traversal := range specs {
+	window := req.Offset + limit
+	specRows := make([][]map[string]any, len(specs))
+	saturated := false
+	for i, traversal := range specs {
 		cypher := entityMapTraversalCypher(selected, traversal)
 		nextRows, err := h.Neo4j.Run(ctx, cypher, map[string]any{
 			"from_id":     selected.AnchorValue,
 			"environment": req.Environment,
 			"repo_id":     req.RepoID,
-			"limit":       limit + 1,
+			"limit":       window + 1,
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("load %s entity map neighborhood: %w", traversal.Direction, err)
 		}
 		nextRows = NormalizeEntityMapRows(nextRows, traversal, selected)
-		if len(nextRows) > limit {
-			truncated = true
-			nextRows = nextRows[:limit]
+		if len(nextRows) > window {
+			saturated = true
+			nextRows = nextRows[:window]
 		}
-		rows = append(rows, nextRows...)
+		specRows[i] = nextRows
+	}
+	order := make([]int, len(specs))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		if c := strings.Compare(specs[a].Direction, specs[b].Direction); c != 0 {
+			return c
+		}
+		return specs[a].MinHops - specs[b].MinHops
+	})
+	rows := make([]map[string]any, 0, window)
+	for _, i := range order {
+		rows = append(rows, specRows[i]...)
 	}
 	rows = dedupeEntityMapRows(rows)
-	sortEntityMapRows(rows)
-	if len(rows) > limit {
-		truncated = true
-		rows = rows[:limit]
-	}
-	return entityMapRelationshipMaps(rows, req.Relationship), truncated, nil
+	page, hasMore := pageImpactRows(rows, req.Offset, limit, saturated)
+	page = slices.Clone(page)
+	sortEntityMapRows(page)
+	return entityMapRelationshipMaps(page, req.Relationship), hasMore, nil
 }
 
 // dedupeEntityMapRows removes duplicate neighborhood rows produced across

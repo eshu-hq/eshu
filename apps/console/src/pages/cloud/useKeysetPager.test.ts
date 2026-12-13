@@ -124,16 +124,20 @@ describe("useKeysetPager", () => {
     expect(result.current.pageNumber).toBe(2);
   });
 
-  it("surfaces an error for the current request and allows going back", async () => {
+  it("surfaces an error for the current request, allows going back, and retries the failed page in place", async () => {
     const calls: string[] = [];
+    let failC1 = true;
     const { result } = renderHook(() =>
       useKeysetPager<string, Page>({
         enabled: true,
         scopeKey: "s",
         load: (cursor) => {
           calls.push(cursor ?? "");
+          if (cursor === "c1" && failC1) {
+            return Promise.reject(new Error("HTTP 500"));
+          }
           return cursor === "c1"
-            ? Promise.reject(new Error("HTTP 500"))
+            ? Promise.resolve({ label: "p2-recovered", next: null })
             : Promise.resolve({ label: "p1", next: "c1" });
         },
         nextCursor: (page) => page.next,
@@ -147,6 +151,14 @@ describe("useKeysetPager", () => {
     expect(result.current.page).toBeNull();
     expect(result.current.loading).toBe(false);
     expect(result.current.canPrev).toBe(true);
+    expect(result.current.pageNumber).toBe(2);
+
+    failC1 = false;
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.page?.label).toBe("p2-recovered"));
+    expect(result.current.pageNumber).toBe(2);
+    expect(result.current.error).toBeNull();
+    expect(calls).toEqual(["", "c1", "c1"]);
   });
 
   it("stays idle when disabled", () => {

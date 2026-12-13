@@ -4,6 +4,7 @@
 package impact
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -158,5 +159,46 @@ func TestUnscopedTraceResourceToCodeIsUnchanged(t *testing.T) {
 	}
 	if n := len(g.callsOf("ownership")); n != 0 {
 		t.Fatalf("ownership statements = %d, want 0 for an unscoped caller", n)
+	}
+}
+
+// A scoped caller walking pages by pagination.next_args.offset reaches every
+// granted path exactly once and never dead-ends: offset counts raw traversal
+// rows, so a page whose rows the interior filter drops still continues
+// (#12741). cr-a holds eight raw repo-a paths; only wi-a (raw row 0) and
+// wi-rescued (raw row 4) survive the interior filter.
+func TestScopedTraceResourceToCodeOffsetWalkReachesEveryGrantedPath(t *testing.T) {
+	t.Parallel()
+	a := tenantAAuth()
+	var hopCounts []int
+	offset, pages := 0, 0
+	for {
+		pages++
+		if pages > 10 {
+			t.Fatalf("offset walk did not terminate; last offset %d", offset)
+		}
+		g := &twoTenantGraph{tracePaths: traceFixturePaths()}
+		rec := postImpact(t, newTwoTenantHandler(g), traceRoute, fmt.Sprintf(`{"start":"cr-a","limit":2,"offset":%d}`, offset), &a)
+		assertNoTenantB(t, rec.Body.String())
+		data := testutil.DecodeImpactEnvelopeData(t, rec)
+		paths, _ := data["paths"].([]any)
+		for _, raw := range paths {
+			path, _ := raw.(map[string]any)
+			hops, _ := path["hops"].([]any)
+			hopCounts = append(hopCounts, len(hops))
+		}
+		meta, _ := data["pagination"].(map[string]any)
+		if meta["has_more"] != true {
+			break
+		}
+		next, _ := meta["next_args"].(map[string]any)
+		nextOffset, ok := next["offset"].(float64)
+		if !ok || int(nextOffset) <= offset {
+			t.Fatalf("offset %d: has_more without an advancing continuation (next_args %#v)", offset, next)
+		}
+		offset = int(nextOffset)
+	}
+	if len(hopCounts) != 2 {
+		t.Fatalf("granted paths across the walk = %d (hops %v), want 2: wi-a and wi-rescued exactly once", len(hopCounts), hopCounts)
 	}
 }
