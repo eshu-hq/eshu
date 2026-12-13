@@ -252,12 +252,12 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	limit, err := validateInfraSearchPage(req.Limit, req.Offset)
-	if err != nil {
-		WriteError(w, http.StatusBadRequest, err.Error())
+	var pageErr error
+	req.Limit, pageErr = validateInfraSearchPage(req.Limit, req.Offset)
+	if pageErr != nil {
+		WriteError(w, http.StatusBadRequest, pageErr.Error())
 		return
 	}
-	req.Limit = limit
 	query := strings.TrimSpace(req.Query)
 	kind := strings.TrimSpace(req.Kind)
 	category := strings.TrimSpace(req.Category)
