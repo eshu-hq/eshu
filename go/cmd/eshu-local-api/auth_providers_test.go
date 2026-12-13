@@ -532,6 +532,14 @@ func TestListLoginProvidersPagePaginatesPast500(t *testing.T) {
 			if page2[0].ProviderConfigID != "oidc-500" || page2[4].ProviderConfigID != "oidc-504" {
 				t.Fatalf("page 2 ids = [%s .. %s], want [oidc-500 .. oidc-504]", page2[0].ProviderConfigID, page2[4].ProviderConfigID)
 			}
+			// Huge offset (int max) must clamp safely without integer overflow or makeslice panic.
+			hugePage, hugeTruncated, err := store.ListLoginProvidersPage(context.Background(), "tenant_a", 100, int(^uint(0)>>1))
+			if err != nil {
+				t.Fatalf("huge offset error = %v", err)
+			}
+			if len(hugePage) != 0 || hugeTruncated {
+				t.Fatalf("huge offset = (len=%d, truncated=%v), want (0, false)", len(hugePage), hugeTruncated)
+			}
 		})
 	}
 }

@@ -145,7 +145,8 @@ func (s *authProviderListStore) ListLoginProvidersPage(
 	} else if limit > 500 {
 		limit = 500
 	}
-	offset = max(offset, 0)
+	const maxAuthProvidersOffset = 10000
+	offset = min(max(offset, 0), maxAuthProvidersOffset)
 
 	// Build the env-registered id set first so DB rows that collide with an
 	// env-registered provider are excluded below — env wins, not the DB row.

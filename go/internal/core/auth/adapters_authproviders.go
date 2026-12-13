@@ -95,7 +95,8 @@ func (s *coreAuthProviderListStore) ListLoginProvidersPage(
 	} else if limit > 500 {
 		limit = 500
 	}
-	offset = max(offset, 0)
+	const maxAuthProvidersOffset = 10000
+	offset = min(max(offset, 0), maxAuthProvidersOffset)
 
 	envIDs := make(map[string]struct{}, len(s.samlProviderIDs)+len(s.oidcProviders)+len(s.githubProviders))
 	for _, providerID := range s.samlProviderIDs {

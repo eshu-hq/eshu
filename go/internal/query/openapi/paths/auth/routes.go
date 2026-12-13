@@ -30,7 +30,7 @@ const Routes = `
             "description": "Tenant to derive the sign-in posture for. When absent or empty the response is always the safe zero-configuration default — no global cross-tenant scan is performed."
           },
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum provider entries to return (1-500, default 100)."},
-          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based provider offset for paging."}
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based provider offset for paging (0-10000, default 0)."}
         ],
         "responses": {
           "200": {

@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 )
 
 // fakeAuthProviderStore implements AuthProviderStore for unit tests.
@@ -547,5 +549,24 @@ func TestAuthProvidersHandlerPagedStorePaginatesPast500(t *testing.T) {
 	}
 	if p2.Pagination["has_more"] != false {
 		t.Fatalf("page 2 pagination = %#v, want has_more=false", p2.Pagination)
+	}
+
+	// Huge offset (int64 max) must return 400 instead of overflowing or panicking.
+	recHuge := httptest.NewRecorder()
+	mux.ServeHTTP(recHuge, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&limit=100&offset=9223372036854775807", nil))
+	if recHuge.Code != http.StatusBadRequest {
+		t.Fatalf("huge offset status = %d, want 400: %s", recHuge.Code, recHuge.Body.String())
+	}
+
+	// Offset right at authProvidersMaxOffset with more rows must withhold next_offset/next_args while keeping truncated=true.
+	capped := authPosturePagedResultJSON([]AuthProviderItem{{ProviderConfigID: "p1"}}, true, true, 100, authProvidersMaxOffset, true)
+	if capped["truncated"] != true {
+		t.Fatalf("capped truncated = %#v, want true", capped["truncated"])
+	}
+	if capped["next_offset"].(*int) != nil {
+		t.Fatalf("capped next_offset = %#v, want nil", capped["next_offset"])
+	}
+	if pm, ok := capped["pagination"].(pagination.Metadata); !ok || !pm.HasMore || pm.NextArgs != nil {
+		t.Fatalf("capped pagination = %#v, want has_more=true and next_args=nil", capped["pagination"])
 	}
 }

@@ -17,6 +17,7 @@ import (
 const (
 	authProvidersDefaultLimit = 100
 	authProvidersMaxLimit     = 500
+	authProvidersMaxOffset    = 10000
 )
 
 // Fixed messages for the two auth-posture discovery routes (#7674), answered
@@ -149,8 +150,8 @@ func parseAuthProvidersPageParams(r *http.Request) (int, int, string) {
 	offset := 0
 	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
 		v, err := strconv.Atoi(raw)
-		if err != nil || v < 0 {
-			return 0, 0, "offset must be a non-negative integer"
+		if err != nil || v < 0 || v > authProvidersMaxOffset {
+			return 0, 0, fmt.Sprintf("offset must be an integer between 0 and %d", authProvidersMaxOffset)
 		}
 		offset = v
 	}
@@ -167,10 +168,13 @@ func authPosturePagedResultJSON(
 	if page == nil {
 		page = []AuthProviderItem{}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(page), limit, offset, truncated, "")
 	var nextOffset *int
-	if truncated && len(page) > 0 {
+	if truncated && len(page) > 0 && offset+len(page) <= authProvidersMaxOffset {
 		next := offset + len(page)
 		nextOffset = &next
+	} else {
+		pageMeta.NextArgs = nil
 	}
 	return map[string]any{
 		"providers":                   page,
@@ -181,7 +185,7 @@ func authPosturePagedResultJSON(
 		"offset":                      offset,
 		"truncated":                   truncated,
 		"next_offset":                 nextOffset,
-		"pagination":                  pagination.OffsetLowerBound(len(page), limit, offset, truncated, ""),
+		"pagination":                  pageMeta,
 	}
 }
 
@@ -196,10 +200,13 @@ func authPosturePageJSON(posture AuthPosture, limit, offset int) map[string]any 
 		page = []AuthProviderItem{}
 	}
 	truncated := end < total
+	pageMeta := pagination.OffsetExact(len(page), limit, offset, total, truncated, "")
 	var nextOffset *int
-	if truncated && len(page) > 0 {
+	if truncated && len(page) > 0 && offset+len(page) <= authProvidersMaxOffset {
 		next := offset + len(page)
 		nextOffset = &next
+	} else {
+		pageMeta.NextArgs = nil
 	}
 	return map[string]any{
 		"providers":                   page,
@@ -210,6 +217,6 @@ func authPosturePageJSON(posture AuthPosture, limit, offset int) map[string]any 
 		"offset":                      offset,
 		"truncated":                   truncated,
 		"next_offset":                 nextOffset,
-		"pagination":                  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
+		"pagination":                  pageMeta,
 	}
 }
