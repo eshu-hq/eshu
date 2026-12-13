@@ -33,12 +33,12 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12550,
-	Reason: "Adds additive cloud_resource_running_image_digest secondary index on (:CloudResource).running_image_digest (#12550) plus the compatible predecessor chain; the base tree cannot apply that index, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12258,
+	Reason: "Adds additive unique id constraints for SBOMDocument, Attestation, CIRun, CIDeployment, and SecurityAlert (#12258) plus the compatible predecessor chain; the base tree cannot apply those constraints, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_tables_indexes.go",
+		"go/internal/graph/schema_tables.go",
 	},
 }
 
