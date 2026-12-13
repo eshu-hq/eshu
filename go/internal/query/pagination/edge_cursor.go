@@ -28,13 +28,15 @@ var ErrInvalidRelationshipEdgeCursor = errors.New("cursor is invalid or does not
 
 // RelationshipEdgeCursor identifies the last concrete edge returned by
 // POST /api/v0/relationships/edges in deterministic
-// (source_label, source_key, target_key) order, bound to the requested verb
+// (source_label, source_key, target_key) order (with NULL source anchor values
+// sorted last, matching Neo4j ascending ORDER BY), bound to the requested verb
 // and optional source_tool filter.
 type RelationshipEdgeCursor struct {
 	Verb        string
 	SourceTool  string
 	SourceLabel string
 	SourceKey   string
+	SourceNull  bool
 	TargetKey   string
 }
 
@@ -44,6 +46,7 @@ type relationshipEdgeCursorPayload struct {
 	SourceTool  string  `json:"source_tool,omitempty"`
 	SourceLabel string  `json:"source_label"`
 	SourceKey   *string `json:"source_key"`
+	SourceNull  bool    `json:"source_null,omitempty"`
 	TargetKey   *string `json:"target_key"`
 }
 
@@ -53,7 +56,10 @@ func EncodeRelationshipEdgeCursor(cursor RelationshipEdgeCursor) (string, error)
 	if cursor.Verb == "" || cursor.SourceLabel == "" {
 		return "", ErrInvalidRelationshipEdgeCursor
 	}
-	if cursor.SourceKey == "" && cursor.TargetKey == "" {
+	if cursor.SourceNull && cursor.SourceKey != "" {
+		return "", ErrInvalidRelationshipEdgeCursor
+	}
+	if !cursor.SourceNull && cursor.SourceKey == "" && cursor.TargetKey == "" {
 		return "", ErrInvalidRelationshipEdgeCursor
 	}
 	sourceKey := cursor.SourceKey
@@ -64,6 +70,7 @@ func EncodeRelationshipEdgeCursor(cursor RelationshipEdgeCursor) (string, error)
 		SourceTool:  cursor.SourceTool,
 		SourceLabel: cursor.SourceLabel,
 		SourceKey:   &sourceKey,
+		SourceNull:  cursor.SourceNull,
 		TargetKey:   &targetKey,
 	})
 	if err != nil {
@@ -113,7 +120,8 @@ func DecodeRelationshipEdgeCursor(
 		!slices.Contains(allowedSourceLabels, payload.SourceLabel) ||
 		payload.SourceKey == nil ||
 		payload.TargetKey == nil ||
-		(*payload.SourceKey == "" && *payload.TargetKey == "") {
+		(payload.SourceNull && *payload.SourceKey != "") ||
+		(!payload.SourceNull && *payload.SourceKey == "" && *payload.TargetKey == "") {
 		return RelationshipEdgeCursor{}, ErrInvalidRelationshipEdgeCursor
 	}
 	return RelationshipEdgeCursor{
@@ -121,6 +129,7 @@ func DecodeRelationshipEdgeCursor(
 		SourceTool:  payload.SourceTool,
 		SourceLabel: payload.SourceLabel,
 		SourceKey:   *payload.SourceKey,
+		SourceNull:  payload.SourceNull,
 		TargetKey:   *payload.TargetKey,
 	}, nil
 }

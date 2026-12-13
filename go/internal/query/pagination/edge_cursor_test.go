@@ -13,23 +13,49 @@ import (
 func TestRelationshipEdgeCursorRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	want := RelationshipEdgeCursor{
+	for _, want := range []RelationshipEdgeCursor{
+		{
+			Verb:        "DEPENDS_ON",
+			SourceTool:  "terraform",
+			SourceLabel: "Repository",
+			SourceKey:   "repository:alpha",
+			TargetKey:   "repository:beta",
+		},
+		{
+			Verb:        "DEPENDS_ON",
+			SourceTool:  "terraform",
+			SourceLabel: "Repository",
+			SourceNull:  true,
+			TargetKey:   "repository:beta",
+		},
+		{
+			Verb:        "DEPENDS_ON",
+			SourceTool:  "terraform",
+			SourceLabel: "Repository",
+			SourceNull:  true,
+		},
+	} {
+		token, err := EncodeRelationshipEdgeCursor(want)
+		if err != nil {
+			t.Fatalf("EncodeRelationshipEdgeCursor(%+v) error = %v", want, err)
+		}
+		got, err := DecodeRelationshipEdgeCursor(token, "DEPENDS_ON", "terraform", []string{"Repository", "Workload"})
+		if err != nil {
+			t.Fatalf("DecodeRelationshipEdgeCursor(%+v) error = %v", want, err)
+		}
+		if got != want {
+			t.Fatalf("decoded cursor = %+v, want %+v", got, want)
+		}
+	}
+
+	if _, err := EncodeRelationshipEdgeCursor(RelationshipEdgeCursor{
 		Verb:        "DEPENDS_ON",
-		SourceTool:  "terraform",
 		SourceLabel: "Repository",
-		SourceKey:   "repository:alpha",
-		TargetKey:   "repository:beta",
-	}
-	token, err := EncodeRelationshipEdgeCursor(want)
-	if err != nil {
-		t.Fatalf("EncodeRelationshipEdgeCursor() error = %v", err)
-	}
-	got, err := DecodeRelationshipEdgeCursor(token, "DEPENDS_ON", "terraform", []string{"Repository", "Workload"})
-	if err != nil {
-		t.Fatalf("DecodeRelationshipEdgeCursor() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("decoded cursor = %+v, want %+v", got, want)
+		SourceKey:   "repo:a",
+		SourceNull:  true,
+		TargetKey:   "repo:b",
+	}); !errors.Is(err, ErrInvalidRelationshipEdgeCursor) {
+		t.Fatalf("EncodeRelationshipEdgeCursor(source_null with non-empty source_key) err = %v, want ErrInvalidRelationshipEdgeCursor", err)
 	}
 }
 
@@ -70,6 +96,7 @@ func TestDecodeRelationshipEdgeCursorRejectsMalformedAndMismatchedTokens(t *test
 		{name: "missing source_key", token: encode(`{"v":1,"verb":"DEPENDS_ON","source_tool":"terraform","source_label":"Repository","target_key":"b"}`)},
 		{name: "missing target_key", token: encode(`{"v":1,"verb":"DEPENDS_ON","source_tool":"terraform","source_label":"Repository","source_key":"a"}`)},
 		{name: "both keys empty", token: encode(`{"v":1,"verb":"DEPENDS_ON","source_tool":"terraform","source_label":"Repository","source_key":"","target_key":""}`)},
+		{name: "source_null with non-empty source_key", token: encode(`{"v":1,"verb":"DEPENDS_ON","source_tool":"terraform","source_label":"Repository","source_key":"a","source_null":true,"target_key":"b"}`)},
 		{name: "oversized", token: strings.Repeat("a", relationshipEdgeCursorMaxLength+1)},
 	}
 	for _, tc := range cases {
