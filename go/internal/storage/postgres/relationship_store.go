@@ -295,11 +295,7 @@ func (s *RelationshipStore) UpsertCandidates(
 	}
 
 	for i, c := range candidates {
-		candidateID := relationshipDigest(
-			"candidate", generationID,
-			c.SourceEntityID, c.TargetEntityID,
-			string(c.RelationshipType), fmt.Sprintf("%d", i),
-		)
+		candidateID := relationshipCandidateID(generationID, i, c)
 		detailsJSON, err := json.Marshal(c.Details)
 		if err != nil {
 			return fmt.Errorf("marshal candidate details: %w", err)

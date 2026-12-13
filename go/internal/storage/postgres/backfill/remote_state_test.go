@@ -127,7 +127,7 @@ func TestAppendTerraformRemoteStateEvidenceDropsFactsMissingARepositoryID(t *tes
 				return index, nil
 			}
 			evidence := map[string][]relationships.EvidenceFact{}
-			added, err := store.appendTerraformRemoteStateEvidence(context.Background(), evidence, nil)
+			added, _, err := store.appendTerraformRemoteStateEvidence(context.Background(), evidence, nil)
 			if err != nil {
 				t.Fatalf("appendTerraformRemoteStateEvidence() error = %v", err)
 			}

@@ -378,3 +378,16 @@ func TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive(t *test
 		t.Fatalf("dead_letter failure_class = %q, want %q", finalClass, crossrepo.CompletionWakeLockContentionStaleFailureClass)
 	}
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (w live11875IntentWriter) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}

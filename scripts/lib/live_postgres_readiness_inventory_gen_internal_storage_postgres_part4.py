@@ -387,6 +387,12 @@ TABLE = {
             "TestReducerContentionGateRuntimeProducerStatesNewestInFlightWorkableAt",
             "TestReducerContentionGateRuntimeProducerStatesPlanUsesScopeGenerationIndex",
         ),
+        "go/internal/storage/postgres/shared_intent_generation_replace_live_test.go": (
+            "TestSharedIntentGenerationReplaceRemoteStateLive",
+        ),
+        "go/internal/storage/postgres/shared_intent_generation_replace_neo4j_live_test.go": (
+            "TestSharedIntentGenerationReplaceNeo4jGraphTruthLive",
+        ),
         "go/internal/storage/postgres/shared_intent_pending_age_plan_live_test.go": (
             "TestSharedIntentPendingAgeIndexOnlyScanLive",
         ),

@@ -240,3 +240,16 @@ func sourceCoordinates(t *testing.T, odu ifa.Odu, source string) (string, string
 	t.Fatalf("source repository %q has no matching repository fact", source)
 	return "", ""
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (w *oduIntentWriter) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}

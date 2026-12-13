@@ -108,6 +108,13 @@ func (s Store) resolveTargetedMaintenanceClosure(
 		// forward and reverse. They resolve from the canonical index, not from
 		// loaded facts, so they are found with or without catalog anchors.
 		remoteStateReaders := remoteStateClosureReaders(remoteState, owedRepos)
+		storedReaders, err := loadStoredRemoteStateReaders(ctx, s.Backfill.DB, remoteState, owedRepos)
+		if err != nil {
+			return closure, inboundStats, err
+		}
+		for repoID := range storedReaders {
+			remoteStateReaders[repoID] = struct{}{}
+		}
 		for repoID := range remoteStateReaders {
 			sourceRepoIDs[repoID] = struct{}{}
 		}

@@ -60,8 +60,21 @@
 // published, and reopened like discovered evidence. The step ignores the
 // partition memo: a memo-hit partition that gains a row is un-skipped by the
 // inserted-row revision. RecordTerraformRemoteStateResolution is the shared
-// signal for both passes. Evidence stays insert-only, so a row whose owner
-// later drops or moves the key stays until the reader's next generation.
+// signal for both passes.
+//
+// Remote-state evidence is retracted, not insert-only (#12724). When an owner
+// drops or moves a key, or a second owner makes it ambiguous, the reader's
+// active generation still holds the old row. The pass plans a retraction for
+// each reader the index observed (TerraformRemoteStateRetractionFor,
+// Store.WithTerraformRemoteStateRetraction). Inside the reader's batch, after
+// the snapshot guard, EvidenceStore.RetractTerraformRemoteStateEvidence deletes
+// the reader's TERRAFORM_REMOTE_STATE READS_CONFIG_FROM rows outside the
+// pass's own keep set. The keep set uses the insert's evidence_id digest, so
+// an unchanged pass deletes nothing. A reader observed at a different
+// generation than the batch's lock-time generation is skipped and counted
+// (remote_state_retract_skipped_stale_index), so a superseded generation is
+// never mutated. Deleted rows count as changed rows, which un-skips the memo
+// and reopens the reader's items like an insert.
 //
 // The package imports the db contracts and the leaf facts, relationships,
 // reducer contract, scope, and telemetry packages, never the parent postgres

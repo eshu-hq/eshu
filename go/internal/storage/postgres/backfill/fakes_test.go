@@ -248,6 +248,25 @@ func (fakeResult) RowsAffected() (int64, error) { return 1, nil }
 type recordingEvidenceStore struct {
 	mu    sync.Mutex
 	calls []evidenceCall
+	// retracts records RetractTerraformRemoteStateEvidence calls (#12724) and
+	// retractDeleted is the row count each call reports deleted.
+	retracts       []retractCall
+	retractDeleted int64
+}
+
+type retractCall struct {
+	generationID string
+	sourceRepoID string
+	keep         []relationships.EvidenceFact
+}
+
+func (r *recordingEvidenceStore) RetractTerraformRemoteStateEvidence(
+	_ context.Context, generationID, sourceRepoID string, keep []relationships.EvidenceFact,
+) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.retracts = append(r.retracts, retractCall{generationID: generationID, sourceRepoID: sourceRepoID, keep: keep})
+	return r.retractDeleted, nil
 }
 
 type evidenceCall struct {

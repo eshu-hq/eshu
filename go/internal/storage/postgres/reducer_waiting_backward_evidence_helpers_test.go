@@ -152,3 +152,16 @@ func assertBackwardEvidenceParked(t *testing.T, ctx context.Context, db *sql.DB,
 		t.Fatalf("waiter visible_at = %v, want the 10-minute backstop (not woken)", state.visibleAt)
 	}
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (w backwardEvidenceIntentSink) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}

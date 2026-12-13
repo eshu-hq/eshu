@@ -144,10 +144,13 @@ func (r *partitionRows) Err() error   { return nil }
 func (r *partitionRows) Close() error { return nil }
 
 // repositoryGenerationDB answers the two active-repository-generation reads
-// the closure issues; any other statement fails the test by erroring.
+// the closure issues and its stored remote-state reader read (#12724); any
+// other statement fails the test by erroring.
 type repositoryGenerationDB struct {
 	owed     [][3]string
 	affected [][3]string
+	// stored are the source_repo_id rows the stored-reader read returns.
+	stored [][3]string
 }
 
 func (f repositoryGenerationDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
@@ -156,6 +159,8 @@ func (f repositoryGenerationDB) QueryContext(_ context.Context, query string, _ 
 		return &partitionRows{rows: f.owed}, nil
 	case activeRepositoryGenerationsForReposQuery:
 		return &partitionRows{rows: f.affected}, nil
+	case listStoredRemoteStateReadersSQL:
+		return &partitionRows{rows: f.stored}, nil
 	}
 	return nil, fmt.Errorf("unexpected query %q", query)
 }

@@ -332,7 +332,12 @@ ON CONFLICT (candidate_id) DO NOTHING
 // statement's conflict identity (generation plus COALESCE entity/repo ids
 // plus type, #8299), so a re-run with shifted ordinals computes the same ids
 // and a new identity cannot reuse a stored id; pre-#8299 rows keep their
-// stored ids because nothing rewrites them.
+// stored ids because nothing rewrites them. Rows leave only through
+// deleteStaleResolvedSQL (#12724), which deletes by this conflict identity
+// and so shrinks the hashed resolved_id set as the fingerprint expects; the
+// replace wakes both ends of every pruned row, so a later re-add of the same
+// identity with new content is compared against a fingerprint recorded
+// without it (see the append-only guard in resolved_relationships_writers_test.go).
 const insertResolvedSQL = `
 INSERT INTO resolved_relationships (
     resolved_id, generation_id, source_repo_id, target_repo_id,

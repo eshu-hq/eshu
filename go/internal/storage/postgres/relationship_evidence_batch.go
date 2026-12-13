@@ -51,23 +51,10 @@ func (s *RelationshipStore) insertEvidenceFactBatch(
 	sb.WriteString(insertEvidenceFactBatchPrefix)
 	args := make([]any, 0, len(facts)*evidenceInsertColumns)
 	for i, f := range facts {
-		detailsJSON, err := json.Marshal(f.Details)
+		evidenceID, detailsJSON, err := evidenceFactID(generationID, f)
 		if err != nil {
-			return 0, fmt.Errorf("marshal evidence details: %w", err)
+			return 0, err
 		}
-		evidenceID := relationshipDigest(
-			"evidence",
-			generationID,
-			string(f.EvidenceKind),
-			string(f.RelationshipType),
-			f.SourceRepoID,
-			f.TargetRepoID,
-			f.SourceEntityID,
-			f.TargetEntityID,
-			fmt.Sprintf("%.12g", f.Confidence),
-			f.Rationale,
-			string(detailsJSON),
-		)
 		if i > 0 {
 			sb.WriteString(", ")
 		}
@@ -153,6 +140,96 @@ func (s *RelationshipStore) UpsertEvidenceFactsCounted(
 		inserted += n
 	}
 	return inserted, nil
+}
+
+// evidenceFactID returns the content-addressed evidence_id of f under
+// generationID and its marshaled details. It is the one definition of the id:
+// the insert writes it and RetractTerraformRemoteStateEvidence matches its
+// keep set against it, so a kept fact can never be deleted (#12724).
+func evidenceFactID(generationID string, f relationships.EvidenceFact) (string, []byte, error) {
+	detailsJSON, err := json.Marshal(f.Details)
+	if err != nil {
+		return "", nil, fmt.Errorf("marshal evidence details: %w", err)
+	}
+	return relationshipDigest(
+		"evidence",
+		generationID,
+		string(f.EvidenceKind),
+		string(f.RelationshipType),
+		f.SourceRepoID,
+		f.TargetRepoID,
+		f.SourceEntityID,
+		f.TargetEntityID,
+		fmt.Sprintf("%.12g", f.Confidence),
+		f.Rationale,
+		string(detailsJSON),
+	), detailsJSON, nil
+}
+
+// relationshipCandidateID returns the candidate_id UpsertCandidates writes for
+// the i-th candidate of a generation. The same-generation replace (#12724)
+// computes its kept set with it, so the two never disagree.
+func relationshipCandidateID(generationID string, i int, c relationships.Candidate) string {
+	return relationshipDigest(
+		"candidate", generationID,
+		c.SourceEntityID, c.TargetEntityID,
+		string(c.RelationshipType), fmt.Sprintf("%d", i),
+	)
+}
+
+// retractTerraformRemoteStateEvidenceSQL deletes one reader generation's
+// terraform_remote_state evidence rows outside the keep set (#12724). The
+// (generation_id, relationship_type) equality prefix rides
+// relationship_evidence_generation_idx; evidence_kind and source_repo_id
+// narrow to the reader's own remote-state rows, so unrelated evidence under
+// the same generation is never touched. Kind and type are bound from the Go
+// constants, never spelled in SQL.
+const retractTerraformRemoteStateEvidenceSQL = `
+DELETE FROM relationship_evidence_facts
+WHERE generation_id = $1
+  AND relationship_type = $2
+  AND evidence_kind = $3
+  AND source_repo_id = $4
+  AND evidence_id <> ALL($5::text[])
+`
+
+// RetractTerraformRemoteStateEvidence deletes the TERRAFORM_REMOTE_STATE
+// READS_CONFIG_FROM rows sourced at sourceRepoID under generationID whose
+// evidence_id is not one of keep's, and returns the rows deleted (#12724). The
+// deferred backfill calls it inside its batch transaction under the reader's
+// exclusive maintenance lock, after the keep set's upsert, so a rerun over an
+// unchanged index deletes nothing.
+func (s *RelationshipStore) RetractTerraformRemoteStateEvidence(
+	ctx context.Context,
+	generationID, sourceRepoID string,
+	keep []relationships.EvidenceFact,
+) (int64, error) {
+	if strings.TrimSpace(generationID) == "" || strings.TrimSpace(sourceRepoID) == "" {
+		return 0, fmt.Errorf("retract terraform_remote_state evidence: generation and source repository are required")
+	}
+	keepIDs := make([]string, 0, len(keep))
+	for _, fact := range keep {
+		id, _, err := evidenceFactID(generationID, fact)
+		if err != nil {
+			return 0, err
+		}
+		keepIDs = append(keepIDs, id)
+	}
+	result, err := s.database.ExecContext(ctx, retractTerraformRemoteStateEvidenceSQL,
+		generationID,
+		string(relationships.RelReadsConfigFrom),
+		string(relationships.EvidenceKindTerraformRemoteState),
+		sourceRepoID,
+		keepIDs,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("retract terraform_remote_state evidence for generation %q: %w", generationID, err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("retract terraform_remote_state evidence rows affected: %w", err)
+	}
+	return deleted, nil
 }
 
 // evidenceRowPlaceholders returns the `($base+1, ..., $base+12)` placeholder tuple

@@ -77,9 +77,12 @@ type AssertionLoader interface {
 }
 
 // RepoDependencyIntentWriter persists durable repo-dependency projection
-// intents plus their authoritative acceptance rows.
+// intents plus their authoritative acceptance rows. The resolver writes
+// through ReplaceRepoDependencyGenerationIntents (#12724), which makes a
+// same-generation rerun authoritative; see RepoDependencyGenerationReplace.
 type RepoDependencyIntentWriter interface {
 	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
+	ReplaceRepoDependencyGenerationIntents(ctx context.Context, req RepoDependencyGenerationReplace) (RepoDependencyGenerationReplaceResult, error)
 }
 
 // BackwardEvidenceInapplicableLookup reports whether the exact scope
@@ -174,18 +177,17 @@ func (h *CrossRepoRelationshipHandler) resolve(
 			generationID,
 			time.Now().UTC(),
 		)
-		if len(retractRows) > 0 {
-			if err := h.IntentWriter.UpsertIntents(ctx, retractRows); err != nil {
-				h.recordActivationFenced(ctx, scopeID, generationID, len(retractRows), err)
-				return 0, "", fmt.Errorf("upsert cross-repo dependency retract intents: %w", err)
-			}
+		replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, retractRows, nil, nil, nil)
+		if err != nil {
+			return 0, "", fmt.Errorf("upsert cross-repo dependency retract intents: %w", err)
 		}
 		if h.Persister != nil {
 			if err := h.activateResolutionGeneration(ctx, generationID, scopeID, claim); err != nil {
 				return 0, "", fmt.Errorf("activate empty resolution generation: %w", err)
 			}
 		}
-		if err := h.wakeActivatedResolutionCorrelations(ctx, scopeID, generationID, ResolvedUpsertResult{}, claim); err != nil {
+		emptyWake := ResolvedUpsertResult{RepoIDs: replaced.PrunedRepoIDs}
+		if err := h.wakeActivatedResolutionCorrelations(ctx, scopeID, generationID, emptyWake, claim); err != nil {
 			return 0, "", err
 		}
 		if len(retractRows) == 0 {
@@ -304,12 +306,11 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		now,
 	)
 	intentRows := append(retractRows, writeRows...)
-	if len(intentRows) > 0 {
-		if err := h.IntentWriter.UpsertIntents(ctx, intentRows); err != nil {
-			h.recordActivationFenced(ctx, scopeID, generationID, len(intentRows), err)
-			return 0, "", fmt.Errorf("upsert cross-repo dependency intents: %w", err)
-		}
+	replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, retractRows, writeRows, ownedResolved, candidates)
+	if err != nil {
+		return 0, "", fmt.Errorf("upsert cross-repo dependency intents: %w", err)
 	}
+	upsertResult.RepoIDs = append(upsertResult.RepoIDs, replaced.PrunedRepoIDs...)
 
 	// Step 6: Activate (publish) the generation now that its graph-acceptance
 	// intents are durably committed. This ordering is the publish fence.

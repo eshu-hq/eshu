@@ -113,10 +113,11 @@ func (s Store) RunAllRelationshipEvidence(
 	}
 
 	evidenceBySourceRepo, totalEvidence := discoverEvidenceBlock(ctx, activeFacts, catalog)
-	remoteStateEvidence, err := s.appendTerraformRemoteStateEvidence(ctx, evidenceBySourceRepo, instruments)
+	remoteStateEvidence, retraction, err := s.appendTerraformRemoteStateEvidence(ctx, evidenceBySourceRepo, instruments)
 	if err != nil {
 		return nil, err
 	}
+	s = s.WithTerraformRemoteStateRetraction(retraction, s.Instruments)
 	totalEvidence += remoteStateEvidence
 
 	if degraded != nil {
@@ -440,6 +441,16 @@ func (s Store) writeDeferredBackfillBatchWith(
 			if inserted > 0 {
 				insertedRows[partition] += inserted
 			}
+		}
+		// #12724: deleted stale remote-state rows change the partition exactly
+		// like inserted rows, so they revise the memo-hit set and owe site B.
+		retracted, err := s.retractStaleTerraformRemoteStateEvidence(
+			ctx, relationshipStore, repoID, repoGeneration.GenerationID, evidenceBySourceRepo[repoID])
+		if err != nil {
+			return nil, nil, err
+		}
+		if retracted > 0 {
+			insertedRows[partition] += retracted
 		}
 		contributions[partition] = append(contributions[partition], repoID)
 	}

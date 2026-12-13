@@ -122,3 +122,16 @@ func TestCompletionWakePriorActiveAndRetractedReposLive(t *testing.T) {
 		}
 	})
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (w noopRetractionIntentWriter) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}

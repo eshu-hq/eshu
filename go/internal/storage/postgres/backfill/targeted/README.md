@@ -68,6 +68,17 @@ logs the per-direction tallies with `pass=targeted`.
 owners, a variable-default owner bucket, a reader that drops the read, and a
 reader that advances between the index load and the closure's generation read.
 
+Retraction (#12724): `remoteStateClosureReaders` also adds a reader whose key
+has several owners when any of them is owed, and `loadStoredRemoteStateReaders`
+adds a reader whose stored `TERRAFORM_REMOTE_STATE` evidence, under the
+generation the index observed it in, targets an owed repository. The second
+query rides `relationship_evidence_generation_idx`; kind and type are bound
+from the Go constants. The pass then plans the retraction for affected readers
+only (`backfill.TerraformRemoteStateRetractionFor`).
+`remote_state_retraction_live_test.go` is the live differential for an owner
+that drops the key, an owner that moves it, a second owner that makes it
+ambiguous, an idempotent repeat, and a reader superseded mid-pass.
+
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and
 comparison logic lives in `postgres/testfixtures`. The proofs cover closure,

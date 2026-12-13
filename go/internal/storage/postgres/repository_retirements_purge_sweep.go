@@ -69,9 +69,9 @@ func deletePurgeLeftovers(
 //   - the key-sidecar and write-admission positions are unchanged from #10800;
 //   - the relationship evidence and candidate tables delete by generation id
 //     while scope_generations still exists, before the scope cascade.
-//     resolved_relationships is not deleted: it is append-only by contract
-//     (TestResolvedRelationshipsStayAppendOnly, #8283) and is a census
-//     deferred row.
+//     resolved_relationships is not deleted: its only sanctioned removal is
+//     the same-generation replace prune (TestResolvedRelationshipsStayAppendOnly,
+//     #8283, #12724), and it is a census deferred row.
 func purgeLeftoverDeletes(repoID string, scopeIDs []string) []purgeKeyedDelete {
 	return []purgeKeyedDelete{
 		{"repository_reindex_requests", purgeDeleteReindexRequestsQuery, []any{scopeIDs}},

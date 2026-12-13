@@ -26,6 +26,10 @@ TABLE = {
             "TestTargetedMaintenanceRemoteStateReaderSupersededMidPass",
             "TestTargetedMaintenanceRemoteStateReaderAdvancesBeforeClosureRead",
         ),
+        "go/internal/storage/postgres/backfill/targeted/remote_state_retraction_live_test.go": (
+            "TestTargetedMaintenanceRetractsTerraformRemoteState",
+            "TestTargetedMaintenanceRemoteStateRetractionReaderSupersededMidPass",
+        ),
         "go/internal/storage/postgres/backfill/targeted/sql_live_test.go": (
             "TestBoundedRepositoryGenerationReadsMatchShippedRead",
         ),

@@ -131,6 +131,12 @@ reconciliation, plus the anchors scanner.
   `ErrTerraformRemoteStateLoaderRequired`,
   `RecordTerraformRemoteStateResolution` — the required remote-state port
   (#12701) both passes call once per pass, and its shared signal
+- `TerraformRemoteStateRetraction`, `TerraformRemoteStateRetractionFor`,
+  `Store.WithTerraformRemoteStateRetraction`,
+  `EvidenceStore.RetractTerraformRemoteStateEvidence` — the same-generation
+  remote-state retraction (#12724): readers the index observed, keyed to the
+  generation it observed them in; the batch deletes the reader's stale rows
+  and counts them as changed
 - `ScanFactEnvelope` — shared fact-envelope row scanner;
   `ScanFactEnvelopeWithPayloadSize` also returns the raw payload byte length
   for loaders that report scanned bytes (#9567)
@@ -174,6 +180,17 @@ See `doc.go` for the full contract.
   `eshu_dp_terraform_remote_state_resolution_total{direction,outcome}` from
   both passes. A rising `ambiguous` count means two repositories declare the
   same state key.
+- Remote-state retraction (#12724): one
+  `deferred_backfill_terraform_remote_state_retracted` log line per reader
+  batch that deleted rows (`reader_repo_id`, `generation_id`, `deleted`,
+  `kept`), one `deferred_backfill_terraform_remote_state_retract_skipped` line
+  (`reader_repo_id`, `generation_id`, `observed_generation_id`, `reason`) when
+  the index observed the reader at another generation, and
+  `eshu_dp_relationship_generation_retractions_total{kind}`, recorded through
+  the instruments of the pass that ran (both passes), with
+  `kind=remote_state_evidence_deleted` or
+  `remote_state_retract_skipped_stale_index`. A steady skip count means
+  readers advance between the index load and their batch.
 - Metrics: served through the `Instruments` the root supplies on `Store`.
   `eshu_dp_deferred_backfill_block_duration_seconds{block}` records one
   sample per block per whole pass (#8082); the partition-scoped pass passes

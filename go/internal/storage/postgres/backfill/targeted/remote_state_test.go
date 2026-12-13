@@ -41,9 +41,10 @@ func owedIdentities(repoIDs ...string) map[string]backfill.RepositoryGenerationI
 }
 
 // TestRemoteStateClosureReaders pins which readers the targeted closure adds
-// as affected sources (#12701): the reader when it is owed (forward), the
-// reader when an owed repository owns the key it reads (reverse), and no one
-// when the read touches no owed repository or resolves to no single owner.
+// as affected sources (#12701, #12724): the reader when it is owed (forward),
+// the reader when an owed repository owns the key it reads (reverse), also
+// when that owner made the key ambiguous, so the stale link is retracted, and
+// no one when the read touches no owed repository.
 func TestRemoteStateClosureReaders(t *testing.T) {
 	t.Parallel()
 
@@ -57,7 +58,8 @@ func TestRemoteStateClosureReaders(t *testing.T) {
 		{"forward: owed reader", remoteStateTestIndex("repo-owner"), owedIdentities("repo-reader"), reader},
 		{"reverse: owed owner", remoteStateTestIndex("repo-owner"), owedIdentities("repo-owner"), reader},
 		{"unrelated owed repository", remoteStateTestIndex("repo-owner"), owedIdentities("repo-other"), map[string]struct{}{}},
-		{"ambiguous owners", remoteStateTestIndex("repo-owner", "repo-other"), owedIdentities("repo-owner"), map[string]struct{}{}},
+		{"ambiguous owners: owed first owner", remoteStateTestIndex("repo-owner", "repo-other"), owedIdentities("repo-owner"), reader},
+		{"ambiguous owners: owed second owner", remoteStateTestIndex("repo-owner", "repo-other"), owedIdentities("repo-other"), reader},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

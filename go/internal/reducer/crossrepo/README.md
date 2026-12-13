@@ -65,7 +65,8 @@ copied. `SharedProjectionIntentRow`,
 | `eshu_dp_cross_repo_evidence_loaded_total` | after the loaded evidence facts are deduped |
 | `eshu_dp_cross_repo_edges_resolved_total` | once per owned resolved edge routed for materialization, labeled by `relationship_type`; this preserves the established counter contract |
 | `eshu_dp_cross_repo_edges_dropped_total` | once per edge withheld by the ownership partition, labeled by `relationship_type` and bounded `reason` (`foreign_owned`) |
-| `eshu_dp_cross_repo_activation_fenced_total` | when durable acceptance intents fail to commit and generation activation is fenced |
+| `eshu_dp_cross_repo_activation_fenced_total` | when durable acceptance intents (or the generation replace) fail to commit and generation activation is fenced |
+| `eshu_dp_relationship_generation_retractions_total` | when a same-generation replace (#12724) prunes rows, labeled by bounded `kind`: `intents_pruned`, `resolved_pruned`, `candidates_pruned`, `retract_reopened`; with one `cross-repo resolution pruned same-generation rows` log line carrying the counts and `pruned_repo_ids` |
 
 `eshu_dp_cross_repo_activation_fenced_total` is the one to look at first when
 resolved edges stop appearing in the graph while resolution itself looks
@@ -90,6 +91,17 @@ panel can mean "not wired" rather than "no work".
 - **A retraction is a row, not a silence.** A source repo that resolves to no
   edges emits retraction intent rows; dropping that path would leave a stale
   edge standing rather than withdrawing it.
+- **A same-generation rerun replaces, it does not append (#12724).** Resolved
+  and candidate rows are insert-only and the shared intent upsert never reopens
+  a completed row, so a shrunk rerun through `UpsertIntents` would keep the
+  removed edge in the graph. The handler calls
+  `ReplaceRepoDependencyGenerationIntents`; the Postgres writer prunes by the
+  resolved table's conflict identity (never `resolved_id`, which pre-#8299 rows
+  do not share) and reopens only the retract row of a unit it pruned. Retract
+  rows travel in the typed `RetractRows` field, apart from the write `Rows`,
+  so the writer never reads a payload's `action` (the payload-usage manifest
+  forbids that read in storage). Test doubles that forward to `UpsertIntents`
+  do not model the prune.
 - **`""` and `unknown` are different source-tool answers.**
   `sourceToolForEvidenceKind` returns `""` for a kind it cannot map, and
   `resolvedRelationshipSourceTool` turns that into the explicit

@@ -743,3 +743,16 @@ func stringSliceValue(v any) []string {
 		return nil
 	}
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req RepoDependencyGenerationReplace,
+) (RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
+}
