@@ -41,10 +41,13 @@ func benchEnvelope(targetBytes int) *query.ResponseEnvelope {
 // BenchmarkResultShapeRenderBudget times the per-call result path that every
 // tools/call pays: the budget measurement (applyResponseBudget renders and
 // marshals the result once) followed by the send-time render and marshal. It
-// runs the real dispatch functions on a success envelope that fits the default
-// budget, so no resource fallback or page applies, and reports the bytes
-// written to the wire per shape so a shape comparison needs no second tool.
+// runs the real dispatch functions on a success envelope that fits the explicit
+// 256 KiB benchmark ceiling (keeping the 120KB dual case comparable to the
+// committed benchstat baseline after the default budget tightened to 64 KiB),
+// so no resource fallback or page applies, and reports the bytes written to the
+// wire per shape so a shape comparison needs no second tool.
 func BenchmarkResultShapeRenderBudget(b *testing.B) {
+	const benchBudgetBytes = 256 * 1024
 	for _, size := range []struct {
 		name  string
 		bytes int
@@ -57,7 +60,7 @@ func BenchmarkResultShapeRenderBudget(b *testing.B) {
 				var wire int
 				for i := 0; i < b.N; i++ {
 					result := newBenchResult(envelope, shape)
-					result = applyResponseBudget(result, "find_symbol", defaultToolResponseByteBudget, nil)
+					result = applyResponseBudget(result, "find_symbol", benchBudgetBytes, nil)
 					if result.IsError || result.ResourceOnly {
 						b.Fatalf("budget altered the %s result: error=%v resource_only=%v", size.name, result.IsError, result.ResourceOnly)
 					}
