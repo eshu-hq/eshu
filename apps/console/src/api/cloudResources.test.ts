@@ -109,11 +109,11 @@ describe("loadCloudResources", () => {
     expect(path).not.toContain("after_id=");
   });
 
-  it("omits an incomplete keyset cursor", async () => {
+  it("omits an incomplete keyset cursor when afterId is empty", async () => {
     const capture: { path?: string } = {};
     await loadCloudResources(fakeClient(capture), {
       limit: 50,
-      cursor: { afterResourceType: "", afterId: "aws:iam-role:r1" },
+      cursor: { afterResourceType: "aws_iam_role", afterId: "" },
     });
     const path = capture.path ?? "";
     expect(path).not.toContain("after_resource_type=");
@@ -235,6 +235,18 @@ describe("loadCloudResources", () => {
       managementOrigin: "terraform" as never,
     });
     expect(capture.path ?? "").not.toContain("management_origin");
+  });
+
+  it("preserves cursor paging when afterResourceType is empty and afterId is non-empty", async () => {
+    const capture: { path?: string } = {};
+    await loadCloudResources(fakeClient(capture), {
+      limit: 50,
+      cursor: { afterResourceType: "", afterId: "cloud:untyped-9" },
+    });
+    const params = new URL(capture.path ?? "", "http://x").searchParams;
+    expect(params.has("after_resource_type")).toBe(true);
+    expect(params.get("after_resource_type")).toBe("");
+    expect(params.get("after_id")).toBe("cloud:untyped-9");
   });
 });
 

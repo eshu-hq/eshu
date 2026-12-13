@@ -13,6 +13,7 @@ import { CloudResourceInspector } from "./CloudResourceInspector";
 import { CloudResourceTable } from "./CloudResourceTable";
 import { useCloudResourcePager } from "./useCloudResourcePager";
 import type { EshuApiClient } from "../../api/client";
+import type { CloudResourcePage } from "../../api/cloudResources";
 import { FreshDot, Panel, TruthChip } from "../../components/atoms";
 import { uiFresh, uiTruth } from "../../console/types";
 
@@ -33,9 +34,13 @@ export default function CloudResourcesPanel({
   ) => void;
 }): React.JSX.Element {
   const pager = useCloudResourcePager(client, filters, filterKey);
-  const [selectedId, setSelectedId] = useState("");
+  const [selection, setSelection] = useState<{
+    readonly page: CloudResourcePage | null;
+    readonly id: string;
+  }>({ page: null, id: "" });
   const page = pager.page;
   const rows = page?.rows ?? [];
+  const selectedId = selection.page === page ? selection.id : "";
   const selected = rows.find((row) => row.id === selectedId) ?? null;
   const emptyText = !client
     ? "Connect to an Eshu API to browse cloud resources."
@@ -74,7 +79,13 @@ export default function CloudResourcesPanel({
             <CloudResourceTable
               rows={rows}
               selectedId={selected?.id ?? ""}
-              onSelect={(id) => setSelectedId((current) => (current === id ? "" : id))}
+              onSelect={(id) =>
+                setSelection((current) =>
+                  current.page === page && current.id === id
+                    ? { page: null, id: "" }
+                    : { page, id },
+                )
+              }
               emptyText={emptyText}
             />
           )}
@@ -83,7 +94,7 @@ export default function CloudResourcesPanel({
           <CloudResourceInspector
             key={selected.id}
             row={selected}
-            onClose={() => setSelectedId("")}
+            onClose={() => setSelection({ page: null, id: "" })}
           />
         ) : null}
       </div>

@@ -134,4 +134,74 @@ describe("CloudInventoryPanel", () => {
       expect(screen.getByText(/Canonical inventory unavailable/)).toBeInTheDocument(),
     );
   });
+
+  it("withholds account_id when provider is empty instead of sending a 400", async () => {
+    const get = renderPanel(
+      async () => ({
+        data: { resources: [inventoryRow("uid-all")], count: 1, limit: 50, truncated: false },
+        error: null,
+        truth,
+      }),
+      { accountId: "123456789012", provider: "" },
+    );
+    await screen.findByRole("link", { name: "uid-all" });
+    const path = String(get.mock.calls[0]?.[0] ?? "");
+    expect(path).not.toContain("account_id=");
+    expect(screen.getByText(/Account filter "123456789012" was withheld/)).toBeInTheDocument();
+  });
+
+  it("maps gcp, azure, and aws_cloud providers to the matching inventory alias", async () => {
+    const gcpGet = renderPanel(
+      async () => ({
+        data: { resources: [], count: 0, limit: 50, truncated: false },
+        error: null,
+        truth,
+      }),
+      { accountId: "proj-1", provider: "gcp" },
+    );
+    await waitFor(() => expect(gcpGet).toHaveBeenCalled());
+    expect(String(gcpGet.mock.calls[0]?.[0] ?? "")).toContain("provider=gcp");
+    expect(String(gcpGet.mock.calls[0]?.[0] ?? "")).toContain("project_id=proj-1");
+    expect(String(gcpGet.mock.calls[0]?.[0] ?? "")).not.toContain("account_id=");
+
+    const azureGet = renderPanel(
+      async () => ({
+        data: { resources: [], count: 0, limit: 50, truncated: false },
+        error: null,
+        truth,
+      }),
+      { accountId: "sub-1", provider: "azure" },
+    );
+    await waitFor(() => expect(azureGet).toHaveBeenCalled());
+    expect(String(azureGet.mock.calls[0]?.[0] ?? "")).toContain("provider=azure");
+    expect(String(azureGet.mock.calls[0]?.[0] ?? "")).toContain("subscription_id=sub-1");
+
+    const awsAliasGet = renderPanel(
+      async () => ({
+        data: { resources: [], count: 0, limit: 50, truncated: false },
+        error: null,
+        truth,
+      }),
+      { accountId: "123456789012", provider: "aws_cloud" },
+    );
+    await waitFor(() => expect(awsAliasGet).toHaveBeenCalled());
+    expect(String(awsAliasGet.mock.calls[0]?.[0] ?? "")).toContain("provider=aws");
+    expect(String(awsAliasGet.mock.calls[0]?.[0] ?? "")).toContain("account_id=123456789012");
+  });
+
+  it("withholds unsupported providers and displays a clear note", async () => {
+    const get = renderPanel(
+      async () => ({
+        data: { resources: [], count: 0, limit: 50, truncated: false },
+        error: null,
+        truth,
+      }),
+      { accountId: "acct-9", provider: "customcloud" },
+    );
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    const path = String(get.mock.calls[0]?.[0] ?? "");
+    expect(path).not.toContain("provider=");
+    expect(path).not.toContain("account_id=");
+    expect(screen.getByText(/Provider filter "customcloud" is not supported/)).toBeInTheDocument();
+  });
 });

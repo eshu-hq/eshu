@@ -224,13 +224,52 @@ function cloudResourceSummary(params: URLSearchParams) {
   };
 }
 
+const INVENTORY_PROVIDERS = new Set(["aws", "gcp", "azure", "cloudflare"]);
+const INVENTORY_ORIGINS = new Set(["declared", "applied", "observed"]);
+const INVENTORY_ALIAS_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  account_id: ["aws", "cloudflare"],
+  project_id: ["gcp"],
+  subscription_id: ["azure"],
+};
+
+function validateInventory(params: URLSearchParams): string | null {
+  const provider = (params.get("provider") ?? "").trim().toLowerCase();
+  if (provider !== "" && !INVENTORY_PROVIDERS.has(provider)) {
+    return "provider must be one of aws, gcp, azure, or cloudflare";
+  }
+  const origin = (params.get("management_origin") ?? "").trim().toLowerCase();
+  if (origin !== "" && !INVENTORY_ORIGINS.has(origin)) {
+    return "management_origin must be one of declared, applied, or observed";
+  }
+  if ((params.get("scope_id") ?? "").trim() === "") {
+    for (const aliasKey of ["account_id", "project_id", "subscription_id"] as const) {
+      const value = (params.get(aliasKey) ?? "").trim();
+      if (value === "") continue;
+      if (provider === "") {
+        return `${aliasKey} requires provider`;
+      }
+      const allowed = INVENTORY_ALIAS_PROVIDERS[aliasKey];
+      if (!allowed.includes(provider)) {
+        return `${aliasKey} requires provider=${allowed.join(" or ")}, got provider=${provider}`;
+      }
+      break;
+    }
+  }
+  return null;
+}
+
 function cloudInventory(params: URLSearchParams) {
   const limit = Number(params.get("limit") ?? "50") || 50;
   const offset = Number(params.get("cursor") ?? "0") || 0;
+  const provider = (params.get("provider") ?? "").trim().toLowerCase();
+  const account = (
+    params.get("account_id") ??
+    params.get("project_id") ??
+    params.get("subscription_id") ??
+    ""
+  ).trim();
+  const origin = (params.get("management_origin") ?? "").trim().toLowerCase();
   const rows = MOCK_CLOUD_RESOURCES.filter((row) => {
-    const provider = (params.get("provider") ?? "").trim();
-    const account = (params.get("account_id") ?? "").trim();
-    const origin = (params.get("management_origin") ?? "").trim();
     return (
       (provider === "" || row.provider === provider) &&
       (account === "" || row.account_id === account) &&
@@ -279,6 +318,8 @@ export function cloudMockBody(path: string, method: string, params: URLSearchPar
       : envelope(summary, "platform_impact.cloud_resource_list");
   }
   if (path === "/api/v0/cloud/inventory") {
+    const problem = validateInventory(params);
+    if (problem !== null) return badRequest(problem);
     return envelope(cloudInventory(params), "cloud_inventory.readback.list");
   }
   return null;

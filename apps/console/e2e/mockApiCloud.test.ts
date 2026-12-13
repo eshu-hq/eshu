@@ -124,5 +124,27 @@ describe("cloudMockBody", () => {
     expect(second.truncated).toBe(false);
     const observed = await loadCloudInventory(client, { limit: 50, managementOrigin: "observed" });
     expect(observed.rows.map((row) => row.sourceState)).toEqual(["observed_only"]);
+    const missingProvider = cloudMockBody(
+      "/api/v0/cloud/inventory",
+      "GET",
+      new URLSearchParams("account_id=demo-account"),
+    );
+    expect(missingProvider?.error).toMatchObject({
+      message: expect.stringContaining("account_id requires provider"),
+    });
+    const mismatchProvider = cloudMockBody(
+      "/api/v0/cloud/inventory",
+      "GET",
+      new URLSearchParams("provider=gcp&account_id=demo-account"),
+    );
+    expect(mismatchProvider?.error).toMatchObject({
+      message: expect.stringContaining("account_id requires provider=aws or cloudflare"),
+    });
+    const gcpProject = cloudMockBody(
+      "/api/v0/cloud/inventory",
+      "GET",
+      new URLSearchParams("provider=gcp&project_id=demo-proj"),
+    );
+    expect(gcpProject?.error).toBeNull();
   });
 });

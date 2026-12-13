@@ -17,6 +17,62 @@ import { CloudLoading, CloudPagerBar } from "./cloud/CloudPagerBar";
 import { useKeysetPager } from "./cloud/useKeysetPager";
 
 const INVENTORY_LIMIT = 50;
+const INVENTORY_PROVIDERS = new Set(["aws", "gcp", "azure", "cloudflare"]);
+const COLLECTOR_PROVIDER_ALIASES: Readonly<Record<string, string>> = {
+  aws_cloud: "aws",
+  gcp_cloud: "gcp",
+  azure_cloud: "azure",
+};
+
+interface ResolvedInventoryScope {
+  readonly provider?: string;
+  readonly accountId?: string;
+  readonly projectId?: string;
+  readonly subscriptionId?: string;
+  readonly managementOrigin?: string;
+  readonly note: string | null;
+}
+
+// resolveInventoryScope maps the shared Cloud workbench filters to the closed
+// parameter contract enforced by go/internal/query/cloud_inventory_readback.go:
+// provider must be aws|gcp|azure|cloudflare, and account aliases require the
+// matching provider (account_id for aws/cloudflare, project_id for gcp,
+// subscription_id for azure) so numeric account ids never collide across clouds.
+export function resolveInventoryScope(
+  rawProvider: string,
+  rawAccountId: string,
+  rawOrigin: string,
+): ResolvedInventoryScope {
+  const trimmedProvider = rawProvider.trim().toLowerCase();
+  const normalizedProvider = COLLECTOR_PROVIDER_ALIASES[trimmedProvider] ?? trimmedProvider;
+  const account = rawAccountId.trim();
+  const origin = rawOrigin.trim().toLowerCase();
+  const managementOrigin = origin || undefined;
+
+  if (normalizedProvider !== "" && !INVENTORY_PROVIDERS.has(normalizedProvider)) {
+    return {
+      managementOrigin,
+      note: `Provider filter "${rawProvider.trim()}" is not supported by canonical inventory (accepts aws, gcp, azure, or cloudflare), so provider and account filters were withheld.`,
+    };
+  }
+  if (account !== "" && normalizedProvider === "") {
+    return {
+      managementOrigin,
+      note: `Account filter "${account}" was withheld because canonical inventory requires a provider (aws, gcp, azure, or cloudflare) alongside an account selector. Set a provider filter to scope by account.`,
+    };
+  }
+  const provider = normalizedProvider || undefined;
+  if (account === "") {
+    return { provider, managementOrigin, note: null };
+  }
+  if (normalizedProvider === "gcp") {
+    return { provider, projectId: account, managementOrigin, note: null };
+  }
+  if (normalizedProvider === "azure") {
+    return { provider, subscriptionId: account, managementOrigin, note: null };
+  }
+  return { provider, accountId: account, managementOrigin, note: null };
+}
 
 export function CloudInventoryPanel({
   accountId,
@@ -29,19 +85,23 @@ export function CloudInventoryPanel({
   readonly provider: string;
   readonly managementOrigin?: string;
 }): React.JSX.Element {
-  const scope = {
-    accountId: accountId.trim(),
-    provider: provider.trim(),
-    managementOrigin: managementOrigin.trim(),
-  };
+  const scope = resolveInventoryScope(provider, accountId, managementOrigin);
   const pager = useKeysetPager<string, CloudInventoryPage>({
     enabled: Boolean(client),
-    scopeKey: `${scope.provider}\u0000${scope.accountId}\u0000${scope.managementOrigin}`,
+    scopeKey: [
+      scope.provider ?? "",
+      scope.accountId ?? "",
+      scope.projectId ?? "",
+      scope.subscriptionId ?? "",
+      scope.managementOrigin ?? "",
+    ].join("\u0000"),
     load: (cursor) =>
       loadCloudInventory(client as EshuApiClient, {
-        accountId: scope.accountId || undefined,
-        provider: scope.provider || undefined,
-        managementOrigin: scope.managementOrigin || undefined,
+        accountId: scope.accountId,
+        projectId: scope.projectId,
+        subscriptionId: scope.subscriptionId,
+        provider: scope.provider,
+        managementOrigin: scope.managementOrigin,
         limit: INVENTORY_LIMIT,
         cursor: cursor ?? undefined,
       }),
@@ -75,8 +135,8 @@ export function CloudInventoryPanel({
         }
       >
         <p className="cloud-note">
-          Filtered by provider, account and management origin only; other filters do not apply to
-          the canonical inventory readback.
+          {scope.note ??
+            "Filtered by provider, account and management origin only; other filters do not apply to the canonical inventory readback."}
         </p>
         {pager.error !== null ? (
           <p className="empty" style={{ textAlign: "left" }}>

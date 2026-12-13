@@ -44,14 +44,18 @@ export function CloudResourceInspector({
 
   const copyArn = (): void => {
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-    if (!clipboard || row.arn === "") {
+    if (!clipboard || typeof clipboard.writeText !== "function" || row.arn === "") {
       setCopy("failed");
       return;
     }
-    clipboard.writeText(row.arn).then(
-      () => setCopy("copied"),
-      () => setCopy("failed"),
-    );
+    try {
+      Promise.resolve(clipboard.writeText(row.arn)).then(
+        () => setCopy("copied"),
+        () => setCopy("failed"),
+      );
+    } catch {
+      setCopy("failed");
+    }
   };
 
   return (

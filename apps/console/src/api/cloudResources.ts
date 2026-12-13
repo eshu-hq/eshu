@@ -200,9 +200,10 @@ function buildPath(query: CloudResourceQuery): string {
   const params = new URLSearchParams();
   params.set("limit", String(query.limit));
   appendCloudResourceFilters(params, query);
-  // Keyset pagination only: both cursor halves must be present to match the
-  // server's ORDER BY resource_type, id contract.
-  if (query.cursor && query.cursor.afterResourceType && query.cursor.afterId) {
+  // Keyset pagination only: both cursor keys must be present together whenever
+  // a cursor has a non-empty after_id (after_resource_type may be empty when
+  // paging past resources without a resource_type).
+  if (query.cursor && query.cursor.afterId) {
     params.set("after_resource_type", query.cursor.afterResourceType);
     params.set("after_id", query.cursor.afterId);
   }

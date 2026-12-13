@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EMPTY_CLOUD_FILTERS, cloudFilterKey } from "./cloudFilters";
 import { CloudFleetSummary, distinctLabel } from "./CloudFleetSummary";
 import { CloudResourceInspector } from "./CloudResourceInspector";
+import CloudResourcesPanel from "./CloudResourcesPanel";
 import CloudTopologyPanel from "./CloudTopologyPanel";
 import type { EshuApiClient } from "../../api/client";
 import type { CloudResourceRow } from "../../api/cloudResources";
@@ -78,6 +79,22 @@ describe("CloudResourceInspector", () => {
     unmount();
 
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    const { unmount: unmountMissing } = render(
+      <MemoryRouter>
+        <CloudResourceInspector row={row()} onClose={() => undefined} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy ARN" }));
+    expect(screen.getByRole("button", { name: "Copy failed" })).toBeInTheDocument();
+    unmountMissing();
+
+    const syncThrow = vi.fn(() => {
+      throw new Error("clipboard denied");
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: syncThrow },
+      configurable: true,
+    });
     render(
       <MemoryRouter>
         <CloudResourceInspector row={row()} onClose={() => undefined} />
@@ -201,5 +218,57 @@ describe("CloudTopologyPanel", () => {
       />,
     );
     expect(await screen.findByText("No cloud resources match this scope.")).toBeInTheDocument();
+  });
+});
+
+describe("CloudResourcesPanel", () => {
+  it("does not reopen the inspector when paging forward and back", async () => {
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/api/v0/cloud/resources/summary")) {
+        const groupBy = new URL(path, "http://x").searchParams.get("group_by") ?? "resource_type";
+        return summary(groupBy, [{ key: "aws_iam_role", count: 2 }]);
+      }
+      if (path.includes("after_id=r1")) {
+        return {
+          data: {
+            resources: [{ id: "r2", resource_type: "aws_iam_role", name: "role-page-2" }],
+            count: 1,
+            limit: 50,
+            truncated: false,
+          },
+          error: null,
+          truth,
+        };
+      }
+      return {
+        data: {
+          resources: [{ id: "r1", resource_type: "aws_iam_role", name: "role-page-1" }],
+          count: 1,
+          limit: 50,
+          truncated: true,
+          next_cursor: { after_resource_type: "aws_iam_role", after_id: "r1" },
+        },
+        error: null,
+        truth,
+      };
+    });
+    render(
+      <MemoryRouter>
+        <CloudResourcesPanel
+          client={{ get } as unknown as EshuApiClient}
+          filters={EMPTY_CLOUD_FILTERS}
+          filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+          onToggleFilter={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "role-page-1" }));
+    expect(screen.getByRole("dialog", { name: "role-page-1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    await screen.findByRole("button", { name: "role-page-2" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Prev/ }));
+    await screen.findByRole("button", { name: "role-page-1" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
