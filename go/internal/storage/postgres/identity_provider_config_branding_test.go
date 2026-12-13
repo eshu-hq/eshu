@@ -5,9 +5,13 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func newBrandingStore(t *testing.T) (*IdentitySubjectStore, *providerConfigFakeDB) {
@@ -218,5 +222,99 @@ func TestConnectionTestMaterialQueryOmitsBranding(t *testing.T) {
 		if strings.Contains(selectProviderConfigConnectionTestMaterialQuery, col) {
 			t.Errorf("selectProviderConfigConnectionTestMaterialQuery selects %s", col)
 		}
+	}
+}
+
+type brandingScanErrRows struct {
+	called  bool
+	scanErr error
+}
+
+func (r *brandingScanErrRows) Next() bool {
+	if r.called {
+		return false
+	}
+	r.called = true
+	return true
+}
+
+func (r *brandingScanErrRows) Scan(...any) error { return r.scanErr }
+func (r *brandingScanErrRows) Close() error      { return nil }
+func (r *brandingScanErrRows) Err() error        { return nil }
+
+type brandingScanErrDB struct {
+	scanErr error
+}
+
+func (d *brandingScanErrDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, nil
+}
+
+func (d *brandingScanErrDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return &brandingScanErrRows{scanErr: d.scanErr}, nil
+}
+
+// TestListActiveLoginProvidersWrapsScanError ensures rows.Scan failures in
+// ListActiveLoginProvidersPage return a wrapped error instead of swallowing
+// malformed rows.
+func TestListActiveLoginProvidersWrapsScanError(t *testing.T) {
+	t.Parallel()
+	scanErr := errors.New("login provider scan boom")
+	store := NewIdentitySubjectStore(&brandingScanErrDB{scanErr: scanErr})
+	if _, err := store.ListActiveLoginProvidersPage(context.Background(), "default", 10, 0); !errors.Is(err, scanErr) {
+		t.Fatalf("ListActiveLoginProvidersPage() error = %v, want wrapped %v", err, scanErr)
+	}
+}
+
+type brandingUpdateErrDB struct {
+	*providerConfigFakeDB
+	brandingErr error
+}
+
+type brandingUpdateErrTx struct {
+	db.Transaction
+	brandingErr error
+}
+
+func (tx *brandingUpdateErrTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if query == setProviderConfigBrandingQuery {
+		return nil, tx.brandingErr
+	}
+	return tx.Transaction.ExecContext(ctx, query, args...)
+}
+
+func (d *brandingUpdateErrDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.providerConfigFakeDB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &brandingUpdateErrTx{Transaction: tx, brandingErr: d.brandingErr}, nil
+}
+
+// TestUpdateProviderConfigWrapsBrandingExecError ensures errors from
+// setProviderConfigBrandingQuery inside UpdateProviderConfig are wrapped with %w.
+func TestUpdateProviderConfigWrapsBrandingExecError(t *testing.T) {
+	t.Parallel()
+	fake := newProviderConfigFakeDB()
+	brandingErr := errors.New("branding exec boom")
+	store := NewIdentitySubjectStore(&brandingUpdateErrDB{
+		providerConfigFakeDB: fake,
+		brandingErr:          brandingErr,
+	})
+	store.SetProviderSecretKeyring(testKeyring(t))
+	createBrandedOIDC(t, store, "Acme Okta", "okta")
+
+	_, err := store.UpdateProviderConfig(context.Background(), ProviderConfigUpdate{
+		ProviderConfigID:  "pc_brand",
+		TenantID:          "default",
+		ProviderKind:      "external_oidc",
+		RevisionID:        "rev_err",
+		ConfigurationHash: "cfg_hash_err",
+		PlaintextSecret:   `{"client_secret":"s"}`,
+		DisplayLabel:      strPtr("Corp SSO"),
+		Now:               time.Now(),
+	})
+	if !errors.Is(err, brandingErr) {
+		t.Fatalf("UpdateProviderConfig() error = %v, want wrapped %v", err, brandingErr)
 	}
 }
