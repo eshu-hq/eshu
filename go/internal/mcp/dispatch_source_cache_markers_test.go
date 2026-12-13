@@ -60,7 +60,7 @@ func TestSourceCacheToolsClipRowsWithSparseMarkers(t *testing.T) {
 		t.Run(tt.tool, func(t *testing.T) {
 			t.Parallel()
 
-			result := requireDefaultResponseWithinBudget(t, tt.tool, sourceCacheBudgetMux(newSourceCacheStore(sourceCacheMarkerEntities())), tt.args)
+			result := requireRouteSizedResponse(t, tt.tool, sourceCacheBudgetMux(newSourceCacheStore(sourceCacheMarkerEntities())), tt.args)
 			data, _ := result.Envelope.Data.(map[string]any)
 			if got := numberValue(data["source_cache_clip_bytes"]); got != 4096 {
 				t.Fatalf("source_cache_clip_bytes = %v, want 4096", data["source_cache_clip_bytes"])

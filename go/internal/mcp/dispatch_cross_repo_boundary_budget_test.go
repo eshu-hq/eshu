@@ -54,21 +54,21 @@ func TestFindCrossRepoDeadCodeBoundaryOnlyRepositoryFitsDefaultBudget(t *testing
 	store.RelationshipReadModel.Available = true
 	store.RelationshipReadModel.Relationships = boundaryRelationships(boundaryRelationshipCount)
 
-	result, err := dispatchTool(context.Background(), deadCodeBudgetMux(store), "find_cross_repo_dead_code",
+	result, err := dispatchRouteSized(context.Background(), deadCodeBudgetMux(store), "find_cross_repo_dead_code",
 		map[string]any{"repo_id": deadCodeBudgetProducerRepoID}, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil || result == nil || result.Envelope == nil {
-		t.Fatalf("dispatchTool() = %#v, %v; want a canonical result", result, err)
+		t.Fatalf("dispatchRouteSized() = %#v, %v; want a canonical result", result, err)
 	}
 	if result.IsError {
 		details := result.Envelope.Error.Details
 		t.Fatalf("default-args reply is an error %s (response_bytes=%v, budget %d), want a success within budget",
-			result.Envelope.Error.Code, details["response_bytes"], defaultToolResponseByteBudget)
+			result.Envelope.Error.Code, details["response_bytes"], routeSizedResponseByteBudget)
 	}
 	est2x := estimateResponseBytes(result)
-	t.Logf("boundary-only est2x=%d budget=%d resource_only=%v", est2x, defaultToolResponseByteBudget, result.ResourceOnly)
-	if result.ResourceOnly || est2x > defaultToolResponseByteBudget {
+	t.Logf("boundary-only est2x=%d budget=%d resource_only=%v", est2x, routeSizedResponseByteBudget, result.ResourceOnly)
+	if result.ResourceOnly || est2x > routeSizedResponseByteBudget {
 		t.Fatalf("boundary-only est2x = %d (resource_only=%v), want both wire copies within %d",
-			est2x, result.ResourceOnly, defaultToolResponseByteBudget)
+			est2x, result.ResourceOnly, routeSizedResponseByteBudget)
 	}
 
 	data, ok := result.Envelope.Data.(map[string]any)

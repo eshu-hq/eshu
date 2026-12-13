@@ -3,7 +3,7 @@
 `GET /api/v0/ecosystem/dependency-graph` returns the ecosystem dependency
 graph as bounded, read-only keyset pages. This REST route is served on the
 API ingress, not on the MCP `/mcp/message` host, so page responses are not
-constrained by the MCP transport's 256 KiB response cap.
+constrained by the MCP transport's 64 KiB response cap.
 
 The `scope` query parameter selects the repository set: `connected` (the
 default) returns indexed repositories with at least one verified cross-repo

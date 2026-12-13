@@ -233,7 +233,7 @@ For story, investigation, citation, and status tools the text block is a
 deterministic, bounded summary of the same envelope (truth level, freshness, key
 counts, and any partial/error detail). It is length-capped and derived from the
 envelope, so a rich or degraded result never collapses into generic success text.
-But it is still only a convenience for human readers. The 256 KiB MCP budget
+But it is still only a convenience for human readers. The 64 KiB MCP budget
 allows the full envelope in the resource without `structuredContent` when the
 two-copy result would exceed the limit; such a result succeeds with
 `isError: false`. If even the resource does not fit, the result carries

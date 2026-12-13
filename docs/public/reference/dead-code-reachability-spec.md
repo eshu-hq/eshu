@@ -389,8 +389,9 @@ with `evidence_detail` `full`, narrowing with `consumer_repo_ids` and `limit`)
 and `truth.omissions` lists `candidate_buckets.consumer_evidence` (the total
 items across rows) and `boundary_consumer_evidence` (the boundary total), each
 with `detail: "handles"`. Item detail (citation, consumer entity id, generation)
-is only in `full`. `handles` bounds the evidence to at most 17.5% of the 262,144-byte
-MCP response budget; it does not reduce the row base. Each docstring is clipped to
+is only in `full`. `handles` bounds the evidence to at most 45,875 bytes, which
+is most of the 64 KiB MCP response budget; it does not reduce the row base, so
+pass `fields` or a smaller `limit` when a reply is over budget. Each docstring is clipped to
 512 bytes but echoed about six times per row, so on a repository with long
 docstrings the reply can still be delivered as the full resource only (no
 `structuredContent`) or exceed the budget, until that echo is deduplicated.

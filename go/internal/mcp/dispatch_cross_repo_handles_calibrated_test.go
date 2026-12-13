@@ -118,14 +118,14 @@ func TestFindCrossRepoDeadCodeHandlesCalibratedBaseBars(t *testing.T) {
 	baseBytes := twoCopyBytes(t, baseline)
 	withBytes := twoCopyBytes(t, pathological)
 	t.Logf("calibrated base no evidence est2x=%d; with pathological evidence (handles) est2x=%d (%.1f%% of %d) class=%s contribution=%d ceiling=%d",
-		baseBytes, withBytes, float64(withBytes)*100/float64(defaultToolResponseByteBudget), defaultToolResponseByteBudget,
+		baseBytes, withBytes, float64(withBytes)*100/float64(routeSizedResponseByteBudget), routeSizedResponseByteBudget,
 		replyClassName(replyClass(pathological)), withBytes-baseBytes, handlesEvidenceContributionCeiling)
 
 	if got := withBytes - baseBytes; got > handlesEvidenceContributionCeiling {
 		t.Errorf("(a) evidence contribution = %d bytes, want <= %d (17.5%% of the budget)", got, handlesEvidenceContributionCeiling)
 	}
-	if withBytes > defaultToolResponseByteBudget {
-		t.Errorf("(b) est2x = %d, want <= %d", withBytes, defaultToolResponseByteBudget)
+	if withBytes > routeSizedResponseByteBudget {
+		t.Errorf("(b) est2x = %d, want <= %d", withBytes, routeSizedResponseByteBudget)
 	}
 	if pathological.ResourceOnly || pathological.IsError {
 		t.Errorf("(b) reply class = %s, want structuredContent delivered", replyClassName(replyClass(pathological)))

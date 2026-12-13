@@ -100,6 +100,10 @@ backend ignores the predicate.
 The exported surface is described in [doc.go](doc.go). Root `query` aliases the
 types and wraps the functions so existing imports keep their current API.
 
+`WriteSuccess` applies a request's `?fields=` sparse fieldset
+(`internal/query/fields`) to a 2xx payload, and answers `400 invalid_argument`
+for a malformed value. `WriteJSON` does not.
+
 ## Dependencies
 
 The package uses only the Go standard library (zero direct third-party or

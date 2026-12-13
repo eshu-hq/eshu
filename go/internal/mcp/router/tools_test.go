@@ -63,7 +63,7 @@ func TestFindToolSchema(t *testing.T) {
 	t.Parallel()
 	schema := Tools()[0].InputSchema
 	props := schemaProps(t, schema)
-	if got, want := sortedKeys(props), []string{"anchors", "intent", "limit"}; !reflect.DeepEqual(got, want) {
+	if got, want := sortedKeys(props), []string{"anchors", "fields", "intent", "limit"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("find_tool properties = %v, want %v", got, want)
 	}
 	if got, want := requiredOf(t, schema), []string{"intent"}; !reflect.DeepEqual(got, want) {
@@ -99,7 +99,7 @@ func TestCallToolSchema(t *testing.T) {
 	t.Parallel()
 	schema := Tools()[1].InputSchema
 	props := schemaProps(t, schema)
-	if got, want := sortedKeys(props), []string{"arguments", "name"}; !reflect.DeepEqual(got, want) {
+	if got, want := sortedKeys(props), []string{"arguments", "fields", "name"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("call_tool properties = %v, want %v", got, want)
 	}
 	if got, want := requiredOf(t, schema), []string{"arguments", "name"}; !reflect.DeepEqual(got, want) {

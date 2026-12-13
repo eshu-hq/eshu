@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 	kubernetestools "github.com/eshu-hq/eshu/go/internal/mcp/kubernetes"
 )
 
@@ -32,7 +33,7 @@ func TestReadOnlyToolsKeepsKubernetesRegistrationPosition(t *testing.T) {
 		if got := tools[secretsStart].Name; got != "list_secrets_iam_identity_trust_chains" {
 			break
 		}
-		if got := tools[kubernetesStart:secretsStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantKubernetes)) {
+		if got := tools[kubernetesStart:secretsStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(mcpfields.Inject(wantKubernetes))) {
 			t.Fatal("ReadOnlyTools kubernetes definitions drifted from kubernetes.Tools")
 		}
 		return

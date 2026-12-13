@@ -4,6 +4,7 @@
 package querycontract
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/fields"
 )
 
 // EnvelopeMIMEType selects the stable Eshu response envelope.
@@ -44,13 +47,39 @@ func WriteError(w http.ResponseWriter, status int, message string) {
 	WriteJSON(w, status, map[string]any{"error": http.StatusText(status), "detail": message})
 }
 
-// WriteSuccess writes either an envelope or the plain data payload.
+// WriteSuccess writes either an envelope or the plain data payload. A request
+// that names a fields query parameter gets data projected to those paths.
 func WriteSuccess(w http.ResponseWriter, r *http.Request, status int, data any, truth *TruthEnvelope) {
+	set, err := fields.FromRequest(r)
+	if err != nil {
+		WriteErrorEnvelope(w, r, http.StatusBadRequest, &ErrorEnvelope{Code: ErrorCodeInvalidArgument, Message: err.Error()})
+		return
+	}
+	if !set.Empty() && status < http.StatusMultipleChoices {
+		data = projectData(set, data)
+	}
 	if AcceptsEnvelope(r) {
 		WriteJSON(w, status, ResponseEnvelope{Data: data, Truth: truth})
 		return
 	}
 	WriteJSON(w, status, data)
+}
+
+// projectData decodes data to JSON values, keeping integers exact, and applies
+// set. Data that cannot round-trip is returned unchanged for WriteJSON to
+// report as before.
+func projectData(set fields.Set, data any) any {
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return data
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var decoded any
+	if err := decoder.Decode(&decoded); err != nil {
+		return data
+	}
+	return set.Project(decoded)
 }
 
 // WriteErrorEnvelope writes either a canonical envelope or a plain error.

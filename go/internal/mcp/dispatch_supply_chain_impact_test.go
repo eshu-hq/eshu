@@ -194,7 +194,7 @@ func TestDispatchToolSupplyChainImpactFindingsReturnsReadinessEnvelope(t *testin
 		})
 	})
 
-	result, err := dispatchTool(
+	result, err := dispatchRouteSized(
 		context.Background(),
 		mux,
 		"list_supply_chain_impact_findings",
@@ -206,10 +206,10 @@ func TestDispatchToolSupplyChainImpactFindingsReturnsReadinessEnvelope(t *testin
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	if err != nil {
-		t.Fatalf("dispatchTool() error = %v, want nil", err)
+		t.Fatalf("dispatchRouteSized() error = %v, want nil", err)
 	}
 	if result.Envelope == nil {
-		t.Fatal("dispatchTool() envelope is nil, want supply-chain impact envelope")
+		t.Fatal("dispatchRouteSized() envelope is nil, want supply-chain impact envelope")
 	}
 	data, ok := result.Envelope.Data.(map[string]any)
 	if !ok {
@@ -337,7 +337,7 @@ func TestDispatchToolSupplyChainImpactFindingsSurfacesIncompleteCoverageStates(t
 				})
 			})
 
-			result, err := dispatchTool(
+			result, err := dispatchRouteSized(
 				context.Background(),
 				mux,
 				"list_supply_chain_impact_findings",
@@ -346,7 +346,7 @@ func TestDispatchToolSupplyChainImpactFindingsSurfacesIncompleteCoverageStates(t
 				slog.New(slog.NewTextHandler(io.Discard, nil)),
 			)
 			if err != nil {
-				t.Fatalf("dispatchTool() error = %v, want nil", err)
+				t.Fatalf("dispatchRouteSized() error = %v, want nil", err)
 			}
 			if result.Envelope == nil {
 				t.Fatal("envelope = nil, want incomplete-coverage envelope")
@@ -391,7 +391,7 @@ func TestDispatchToolSupplyChainImpactRepeatedDigestPageStaysWithinBudget(t *tes
 	}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
-	result, err := dispatchTool(
+	result, err := dispatchRouteSized(
 		context.Background(),
 		mux,
 		"list_supply_chain_impact_findings",
@@ -400,14 +400,14 @@ func TestDispatchToolSupplyChainImpactRepeatedDigestPageStaysWithinBudget(t *tes
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 	if err != nil {
-		t.Fatalf("dispatchTool() error = %v, want nil", err)
+		t.Fatalf("dispatchRouteSized() error = %v, want nil", err)
 	}
 	if result == nil || result.IsError || result.Envelope == nil || result.Envelope.Error != nil {
 		t.Fatalf("max-cardinality repeated-digest page must remain a success, got %#v", result)
 	}
 	fixedSize := estimateResponseBytes(result)
-	if fixedSize > defaultToolResponseByteBudget {
-		t.Fatalf("MCP response bytes = %d, want <= %d", fixedSize, defaultToolResponseByteBudget)
+	if fixedSize > routeSizedResponseByteBudget {
+		t.Fatalf("MCP response bytes = %d, want <= %d", fixedSize, routeSizedResponseByteBudget)
 	}
 	data, ok := result.Envelope.Data.(map[string]any)
 	if !ok {
@@ -443,13 +443,13 @@ func TestDispatchToolSupplyChainImpactRepeatedDigestPageStaysWithinBudget(t *tes
 		findings[i] = finding
 	}
 	legacySize := estimateResponseBytes(result)
-	if legacySize <= defaultToolResponseByteBudget {
-		t.Fatalf("legacy repeated-ref response bytes = %d, want > %d to bind regression premise", legacySize, defaultToolResponseByteBudget)
+	if legacySize <= routeSizedResponseByteBudget {
+		t.Fatalf("legacy repeated-ref response bytes = %d, want > %d to bind regression premise", legacySize, routeSizedResponseByteBudget)
 	}
 	t.Logf(
 		"50-finding repeated-digest MCP response bytes: legacy=%d page_bounded=%d budget=%d",
 		legacySize,
 		fixedSize,
-		defaultToolResponseByteBudget,
+		routeSizedResponseByteBudget,
 	)
 }

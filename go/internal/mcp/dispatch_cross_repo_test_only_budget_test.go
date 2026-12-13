@@ -73,14 +73,14 @@ func TestFindCrossRepoDeadCodeTestOnlyConsumersCalibratedBaseBar(t *testing.T) {
 	added := flaggedBytes - plainBytes
 	ceiling := calibratedEvidenceRows * testOnlyBarBytesPerRow
 	t.Logf("calibrated live rows: unflagged est2x=%d, flagged est2x=%d (%.1f%% of %d), flag adds %d bytes for %d rows, ceiling %d, class=%s",
-		plainBytes, flaggedBytes, float64(flaggedBytes)*100/float64(defaultToolResponseByteBudget),
-		defaultToolResponseByteBudget, added, flaggedRows, ceiling, replyClassName(replyClass(flagged)))
+		plainBytes, flaggedBytes, float64(flaggedBytes)*100/float64(routeSizedResponseByteBudget),
+		routeSizedResponseByteBudget, added, flaggedRows, ceiling, replyClassName(replyClass(flagged)))
 	if added <= 0 || added > ceiling {
 		t.Errorf("flag added %d bytes, want 0 < added <= %d", added, ceiling)
 	}
-	if flaggedBytes > defaultToolResponseByteBudget || replyClass(flagged) != 0 {
+	if flaggedBytes > routeSizedResponseByteBudget || replyClass(flagged) != 0 {
 		t.Errorf("flagged reply est2x=%d class=%s, want within %d and structuredContent delivered",
-			flaggedBytes, replyClassName(replyClass(flagged)), defaultToolResponseByteBudget)
+			flaggedBytes, replyClassName(replyClass(flagged)), routeSizedResponseByteBudget)
 	}
 	if replyClass(plain) != 0 {
 		t.Errorf("unflagged reply class = %s, want delivered", replyClassName(replyClass(plain)))

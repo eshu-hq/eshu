@@ -6,6 +6,7 @@ package router
 import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/tool"
+	mcpfields "github.com/eshu-hq/eshu/go/internal/mcp/fields"
 )
 
 const (
@@ -43,7 +44,7 @@ func toolSchema(name string) any {
 // not part of mcp.ReadOnlyTools: the mcp root intercepts them before
 // dispatchTool.
 func Tools() []toolcontract.ToolDefinition {
-	return annotation.ApplyReadOnly([]toolcontract.ToolDefinition{
+	return annotation.ApplyReadOnly(mcpfields.Inject([]toolcontract.ToolDefinition{
 		{
 			Name:        FindToolName,
 			Description: "Find the Eshu tools that fit a task. Describe what you want to do in intent, optionally add known entity ids in anchors, and get back ranked candidates with a reason, cost, input schema, and example arguments. Then run one with call_tool.",
@@ -93,5 +94,5 @@ func Tools() []toolcontract.ToolDefinition {
 				"required": []string{"name", "arguments"},
 			},
 		},
-	})
+	}))
 }
