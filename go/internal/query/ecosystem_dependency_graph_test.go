@@ -25,6 +25,12 @@ type ecosystemDependencyGraphFakeReader struct {
 	calls []ecosystemDependencyGraphCall
 	repos []map[string]any
 	edges []map[string]any
+	// evaluatePlatform, when set, makes the fake evaluate platform-scope
+	// EXISTS signals from the emitted Cypher against edges and labels
+	// instead of returning every repository. labels maps a repository id
+	// to the platform-definition entity labels it contains.
+	evaluatePlatform bool
+	labels           map[string][]string
 }
 
 type ecosystemDependencyGraphCall struct {
@@ -43,9 +49,13 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 ) ([]map[string]any, error) {
 	f.calls = append(f.calls, ecosystemDependencyGraphCall{cypher: cypher, params: params})
 	allowed := ecosystemDependencyGraphAllowedIDs(cypher, params)
+	repos := f.repos
+	if f.evaluatePlatform && strings.Contains(cypher, "HelmChart") {
+		repos = f.platformFilteredRepos(cypher)
+	}
 	switch {
 	case strings.Contains(cypher, "count(r) AS total_count"):
-		return ecosystemFakeCountRows(f.repos, cypher, allowed), nil
+		return ecosystemFakeCountRows(repos, cypher, allowed), nil
 	case strings.Contains(cypher, "source_id"):
 		// An edge read projects source_id; the repository reads never do,
 		// even when their EXISTS subqueries mention SATISFIED_BY.
@@ -55,7 +65,7 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 		}
 		return filterEcosystemDependencyGraphEdges(f.edges, verb, allowed, ecosystemDependencyGraphSourceIDs(cypher, params)), nil
 	default:
-		return ecosystemFakeRepoRows(f.repos, cypher, params, allowed), nil
+		return ecosystemFakeRepoRows(repos, cypher, params, allowed), nil
 	}
 }
 

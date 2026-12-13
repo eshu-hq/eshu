@@ -208,7 +208,8 @@ const Routes = `
                     "total_count": {"type": "integer", "description": "Total repositories matching the scope, caller grant, and match filters across all pages, emitted by query.getEcosystemDependencyGraph from the grant-bound count read (or the match-filtered set size)."},
                     "has_more": {"type": "boolean", "description": "True when more repositories remain after this page, emitted by query.getEcosystemDependencyGraph from the lookahead row."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset cursor for the next page, emitted by query.getEcosystemDependencyGraph only when has_more is true."},
-                    "truncated": {"type": "boolean", "description": "True when more repositories remain after this page (has_more) or a bounded scan or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph."},
+                    "truncated": {"type": "boolean", "description": "True when more repositories remain after this page (has_more) or a bounded scan or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph. Distinguish an ordinary page from a capped edge set with edges_truncated."},
+                    "edges_truncated": {"type": "boolean", "description": "Present and true only when an edge statement crossed its bounded edge cap so this page's edge set is incomplete, emitted by query.getEcosystemDependencyGraph. Absent on an ordinary has_more page."},
                     "repositories": {
                       "type": "array",
                       "description": "Repositories in deterministic name and id order, emitted by query.assembleEcosystemDependencyGraph.",

@@ -56,7 +56,7 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 	appJSON, _ := content["application/json"].(map[string]any)
 	schema, _ := appJSON["schema"].(map[string]any)
 	props, _ := schema["properties"].(map[string]any)
-	for _, want := range []string{"total_repos", "total_count", "has_more", "next_cursor", "truncated"} {
+	for _, want := range []string{"total_repos", "total_count", "has_more", "next_cursor", "truncated", "edges_truncated"} {
 		if _, ok := props[want]; !ok {
 			t.Errorf("response schema missing %q property (have %v)", want, props)
 		}

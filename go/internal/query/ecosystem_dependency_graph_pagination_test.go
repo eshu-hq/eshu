@@ -372,17 +372,33 @@ func TestEcosystemPlatformCypherExcludesConsumerAppSignals(t *testing.T) {
 		t.Fatalf("platform Cypher still uses an undirected repository edge: %s", cypher)
 	}
 	for _, want := range []string{
-		"EXISTS { MATCH (r)-[:DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR]->(other:Repository)",
+		"EXISTS { MATCH (r)-[rel:DISCOVERS_CONFIG_IN]->(other:Repository)",
+		"rel.source_tool IN ['argocd', 'flux']",
+		"EXISTS { MATCH (other:Repository)-[rel:DISCOVERS_CONFIG_IN]->(r)",
+		"rel.source_tool = 'github_actions'",
+		"EXISTS { MATCH (r)-[:PROVISIONS_DEPENDENCY_FOR]->(other:Repository)",
 		"EXISTS { MATCH (other:Repository)-[:USES_MODULE|READS_CONFIG_FROM]->(r)",
 		"EXISTS { MATCH (other:Repository)-[rel:DEPLOYS_FROM]->(r)",
-		"rel.source_tool IN ['github_actions', 'helm', 'terraform', 'terragrunt', 'crossplane']",
+		"rel.source_tool IN ['github_actions', 'terraform', 'terragrunt', 'crossplane']",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("platform Cypher missing directional provider signal %q: %s", want, cypher)
 		}
 	}
-	for _, excludedTool := range []string{"'argocd'", "'kustomize'"} {
-		if strings.Contains(cypher, excludedTool) {
+	// The DEPLOYS_FROM provider list excludes consumer directions: argocd
+	// and kustomize hubs deploy consumer apps, and a helm values holder
+	// points at the consumer app whose image it references. (argocd still
+	// appears in the outgoing DISCOVERS_CONFIG_IN control-plane list.)
+	deploysIdx := strings.Index(cypher, "[rel:DEPLOYS_FROM]")
+	if deploysIdx < 0 {
+		t.Fatalf("platform Cypher missing DEPLOYS_FROM branch: %s", cypher)
+	}
+	deploysBranch := cypher[deploysIdx:]
+	if end := strings.Index(deploysBranch, " }"); end >= 0 {
+		deploysBranch = deploysBranch[:end]
+	}
+	for _, excludedTool := range []string{"'argocd'", "'kustomize'", "'helm'"} {
+		if strings.Contains(deploysBranch, excludedTool) {
 			t.Fatalf("platform DEPLOYS_FROM provider tools must exclude %s: %s", excludedTool, cypher)
 		}
 	}

@@ -42,12 +42,16 @@ var ecosystemDependencyGraphPlatformLabels = []string{
 }
 
 // ecosystemDependencyGraphPlatformProviderTools is the fixed source-tool set
-// whose incoming DEPLOYS_FROM edge marks the target as a shared workflow,
-// chart, or IaC source. ArgoCD and kustomize are excluded on purpose: their
+// whose incoming DEPLOYS_FROM edge marks the target as a shared workflow
+// or IaC source. ArgoCD and kustomize are excluded on purpose: their
 // hub repositories hold DEPLOYS_FROM edges toward every consumer application
 // repository they deploy, so counting those directions would classify every
-// deployed application as platform.
-const ecosystemDependencyGraphPlatformProviderTools = "'github_actions', 'helm', 'terraform', 'terragrunt', 'crossplane'"
+// deployed application as platform. Helm is excluded for the same reason: a
+// values-holder repository holds a helm DEPLOYS_FROM edge toward the
+// application repository whose image its values reference, so the target is
+// the consumer application, not a chart source. Repositories that provide
+// Helm charts qualify through the HelmChart entity label instead.
+const ecosystemDependencyGraphPlatformProviderTools = "'github_actions', 'terraform', 'terragrunt', 'crossplane'"
 
 // ecosystemRepoRow is one repository identity row from the graph read.
 type ecosystemRepoRow struct {
@@ -169,20 +173,33 @@ func ecosystemSatisfiedByTargetExists(access querycontract.RepositoryAccessFilte
 }
 
 // ecosystemPlatformSignals builds the data-driven platform membership
-// disjunction anchored on r. Every repository-edge signal is directional
-// and provider-sided: r provisions or discovers configuration for another
-// repository, another repository consumes r as a shared module or config
-// source, or another repository deploys from r through a shared-source
-// tool. A consumer application repository — deployed by an ArgoCD hub and
-// calling shared workflows outbound — matches none of these directions.
-// Each contained platform-definition label adds one EXISTS branch, so the
-// read stays at one row per repository.
+// disjunction anchored on r. Every repository-edge signal is directional,
+// provider-sided, and — where one verb is written from both sides — split
+// by source_tool: r provisions a dependency for another repository or
+// discovers GitOps configuration in it as a control plane (argocd, flux),
+// another repository discovers shared workflow configuration in r
+// (github_actions), consumes r as a shared module or config source, or
+// deploys from r through a shared-source tool. An outgoing github_actions
+// DISCOVERS_CONFIG_IN edge is consumer evidence (an application calling a
+// shared automation repository), never provider evidence, so it only
+// qualifies the target. A consumer application repository — deployed by an
+// ArgoCD hub and calling shared workflows outbound — matches none of these
+// directions. Each contained platform-definition label adds one EXISTS
+// branch, so the read stays at one row per repository.
 func ecosystemPlatformSignals(access querycontract.RepositoryAccessFilter) string {
 	grant := ecosystemGrantCondition(access, "other")
-	signals := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+3)
+	signals := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+5)
 	signals = append(signals,
 		fmt.Sprintf(
-			"EXISTS { MATCH (r)-[:DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR]->(other:Repository) WHERE other.id <> r.id AND %s }",
+			"EXISTS { MATCH (r)-[rel:DISCOVERS_CONFIG_IN]->(other:Repository) WHERE other.id <> r.id AND %s AND rel.source_tool IN ['argocd', 'flux'] }",
+			grant,
+		),
+		fmt.Sprintf(
+			"EXISTS { MATCH (other:Repository)-[rel:DISCOVERS_CONFIG_IN]->(r) WHERE other.id <> r.id AND %s AND rel.source_tool = 'github_actions' }",
+			grant,
+		),
+		fmt.Sprintf(
+			"EXISTS { MATCH (r)-[:PROVISIONS_DEPENDENCY_FOR]->(other:Repository) WHERE other.id <> r.id AND %s }",
 			grant,
 		),
 		fmt.Sprintf(

@@ -33,9 +33,11 @@ const (
 
 // Bounds for the paged graph read. The page limit bounds one response; the
 // scan cap bounds the wider pre-filter read a match pattern needs; the edge
-// cap bounds each edge statement. Crossing a scan or edge bound sets
-// truncated instead of silently returning a partial graph as complete,
-// while an ordinary next page reports has_more with a keyset cursor.
+// cap bounds each edge statement. truncated stays true both on an ordinary
+// next page (has_more with a keyset cursor) and when a scan or edge bound
+// cuts the graph, for backward compatibility; edges_truncated distinguishes
+// the edge-cap case, and the truth reason reserves its bound-truncation
+// note for a crossed scan or edge bound instead of ordinary paging.
 const (
 	ecosystemDependencyGraphDefaultLimit        = 200
 	ecosystemDependencyGraphMaxLimit            = 500
@@ -69,16 +71,20 @@ type ecosystemDependencyGraphParams struct {
 // GET /api/v0/ecosystem/dependency-graph. TotalRepos stays the page size
 // for backward compatibility; TotalCount is the whole scope, grant, and
 // match set across pages, and NextCursor is present only when HasMore.
+// Truncated is true when HasMore or a scan or edge bound cut the graph;
+// EdgesTruncated is present and true only when an edge statement crossed
+// its bound, so callers can tell an ordinary page from a capped edge set.
 type ecosystemDependencyGraphResponse struct {
-	Org          string                               `json:"org"`
-	GeneratedAt  string                               `json:"generated_at"`
-	Scope        string                               `json:"scope"`
-	TotalRepos   int                                  `json:"total_repos"`
-	TotalCount   int                                  `json:"total_count"`
-	HasMore      bool                                 `json:"has_more"`
-	NextCursor   string                               `json:"next_cursor,omitempty"`
-	Truncated    bool                                 `json:"truncated"`
-	Repositories []ecosystemDependencyGraphRepository `json:"repositories"`
+	Org            string                               `json:"org"`
+	GeneratedAt    string                               `json:"generated_at"`
+	Scope          string                               `json:"scope"`
+	TotalRepos     int                                  `json:"total_repos"`
+	TotalCount     int                                  `json:"total_count"`
+	HasMore        bool                                 `json:"has_more"`
+	NextCursor     string                               `json:"next_cursor,omitempty"`
+	Truncated      bool                                 `json:"truncated"`
+	EdgesTruncated bool                                 `json:"edges_truncated,omitempty"`
+	Repositories   []ecosystemDependencyGraphRepository `json:"repositories"`
 }
 
 // ecosystemDependencyGraphRepository is one repository in the graph. The
@@ -157,7 +163,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		outcome = telemetry.EcosystemDependencyGraphOutcomeOK
 		WriteSuccess(w, r, http.StatusOK,
 			emptyEcosystemDependencyGraph(params.scope, time.Now().UTC()),
-			ecosystemDependencyGraphTruth(h.profile(), access, false))
+			ecosystemDependencyGraphTruth(h.profile(), access, false, false))
 		return
 	}
 	if h.Neo4j == nil {
@@ -197,6 +203,7 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 	response.TotalCount = totalCount
 	response.HasMore = hasMore
 	response.NextCursor = nextCursor
+	response.EdgesTruncated = edgeTruncated
 	if edgeTruncated || scanTruncated {
 		h.ecosystemLogger().WarnContext(r.Context(), "ecosystem dependency graph truncated",
 			slog.String("scope", params.scope),
@@ -206,7 +213,8 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 		)
 	}
 	outcome = telemetry.EcosystemDependencyGraphOutcomeOK
-	WriteSuccess(w, r, http.StatusOK, response, ecosystemDependencyGraphTruth(h.profile(), access, response.Truncated))
+	WriteSuccess(w, r, http.StatusOK, response,
+		ecosystemDependencyGraphTruth(h.profile(), access, response.Truncated, edgeTruncated || scanTruncated))
 }
 
 // selectEcosystemRepositoryPage returns one keyset page plus the total
@@ -229,7 +237,9 @@ func (h *InfraHandler) selectEcosystemRepositoryPage(
 		if err != nil {
 			return nil, 0, false, "", false, params.limit, err
 		}
-		sortEcosystemRepositories(fetched)
+		// Keep Cypher's ORDER BY name, id order: a Go re-sort could move a
+		// non-ASCII name across the page boundary, and then next_cursor
+		// would no longer name the exact maximum row Cypher returned.
 		page, hasMore, nextCursor := pageEcosystemRepositories(fetched, params.limit)
 		return page, totalCount, hasMore, nextCursor, false, params.limit, nil
 	}
@@ -259,17 +269,22 @@ func (h *InfraHandler) selectEcosystemRepositoryPage(
 // bounded cross-repository dependency edges plus the batch content
 // summaries, so the reason names that resolution instead of the overview's
 // per-label counters. A scoped caller downgrades to derived (the result is
-// grant-bound), and a truncated result downgrades to partial with an
-// explicit truncation note so a cut graph never reads as complete.
+// grant-bound), and a truncated result downgrades to partial. The reason
+// separates the two truncated cases: boundTruncated (a scan or edge bound
+// cut the graph) carries the bound-truncation note, while an ordinary
+// has_more page carries a paging note naming next_cursor.
 func ecosystemDependencyGraphTruth(
-	profile QueryProfile, access querycontract.RepositoryAccessFilter, truncated bool,
+	profile QueryProfile, access querycontract.RepositoryAccessFilter, truncated, boundTruncated bool,
 ) *TruthEnvelope {
 	reason := "resolved from bounded cross-repository dependency edges and batch repository content summaries"
 	if access.Scoped() {
 		reason += " restricted to the caller's granted repositories"
 	}
-	if truncated {
+	switch {
+	case boundTruncated:
 		reason += "; result truncated at the dependency-graph repository or edge bound"
+	case truncated:
+		reason += "; page of a larger result set, follow next_cursor for the remaining repositories"
 	}
 	truth := BuildTruthEnvelope(profile, "platform_impact.context_overview", TruthBasisHybrid, reason)
 	if access.Scoped() {

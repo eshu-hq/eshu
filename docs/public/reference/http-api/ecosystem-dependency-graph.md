@@ -13,13 +13,17 @@ data-driven and never uses repository names: a repository qualifies when it
 contains a platform-definition entity (`CrossplaneXRD`,
 `CrossplaneComposition`, `ArgoCDApplication`, `ArgoCDApplicationSet`,
 `TerraformResource`, `TerraformModule`, `TerraformDataSource`,
-`TerragruntConfig`, or `HelmChart`), when it provisions or discovers
-configuration for another repository, or when other repositories consume it
-as a shared module, config, workflow, chart, or IaC source. A consumer
-application repository that only holds deployment overlays (`K8sResource`,
-`KustomizeOverlay`, `HelmValues`), calls shared workflows, or is deployed
-by an ArgoCD hub does not qualify. An optional comma-separated `match` glob
-list narrows the result by repository name or slug.
+`TerragruntConfig`, or `HelmChart`), when it provisions a dependency for
+another repository or discovers GitOps configuration in one as a control
+plane (ArgoCD or Flux), or when other repositories discover shared workflow
+configuration in it (GitHub Actions) or consume it as a shared module,
+config, workflow, or IaC source. A consumer application repository that
+only holds deployment overlays (`K8sResource`, `KustomizeOverlay`,
+`HelmValues`), calls shared workflows outbound, is deployed by an ArgoCD
+hub, or is the target of a Helm values holder's image reference does not
+qualify; Helm chart providers qualify through the `HelmChart` entity
+instead. An optional comma-separated `match` glob list narrows the result
+by repository name or slug.
 
 Repositories sort by name, then id. `limit` sets the page size (default
 200, maximum 500; other values answer 400). Each response carries
@@ -28,7 +32,11 @@ matching the scope, caller grant, and `match` filters across all pages),
 `has_more`, and — while `has_more` is true — an opaque `next_cursor` to pass
 back as `cursor` for the next page. A malformed cursor answers 400.
 `truncated` is true when `has_more` is true or a bounded scan or edge cap
-cut the graph.
+cut the graph. To tell those apart, `edges_truncated` is present and true
+only when an edge statement crossed its cap, so the page's edge set is
+incomplete; an ordinary `has_more` page omits it. With `match`, the scan
+that feeds name filtering reads at most 5,000 repositories; a larger scope
+sets `truncated` and `total_count` then counts only the scanned set.
 
 Each repository carries its canonical `id`, `name`, `repo_slug`, and a
 sorted `dependencies` list of outgoing target names. By default it also

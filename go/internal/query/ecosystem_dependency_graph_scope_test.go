@@ -317,8 +317,9 @@ func TestGetEcosystemDependencyGraphPlatformCypherAnchorsOnRepository(t *testing
 }
 
 // TestGetEcosystemDependencyGraphTruthDescribesDependencyGraph proves the
-// route reports its own dependency-graph truth, degraded to partial with an
-// explicit truncation reason when a bound cuts the result.
+// route reports its own dependency-graph truth, degraded to partial with a
+// paging reason on an ordinary has_more page (205 repositories past the
+// default limit, no edge or scan bound crossed).
 func TestGetEcosystemDependencyGraphTruthDescribesDependencyGraph(t *testing.T) {
 	t.Parallel()
 	reader := ecosystemDependencyGraphFixture()
@@ -360,8 +361,11 @@ func TestGetEcosystemDependencyGraphTruthDescribesDependencyGraph(t *testing.T) 
 		t.Fatalf("truncated truth level = %v, want partial: %v", truncTruth["level"], truncTruth)
 	}
 	truncReason, _ := truncTruth["reason"].(string)
-	if !strings.Contains(truncReason, "truncated") {
-		t.Fatalf("truncated truth reason = %q, want an explicit truncation note", truncReason)
+	if strings.Contains(truncReason, "result truncated at the dependency-graph repository or edge bound") {
+		t.Fatalf("ordinary-page truth reason = %q, want a paging note without the bound truncation", truncReason)
+	}
+	if !strings.Contains(truncReason, "next_cursor") {
+		t.Fatalf("ordinary-page truth reason = %q, want a next_cursor paging note", truncReason)
 	}
 }
 
