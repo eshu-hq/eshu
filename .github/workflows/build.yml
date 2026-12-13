@@ -172,6 +172,11 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -230,16 +235,10 @@ jobs:
           done
           cat release-assets/SHA256SUMS
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            release-assets/eshu-linux-x86_64
-            release-assets/eshu-linux-arm64
-            release-assets/eshu-macos-arm64
-            release-assets/eshu-macos-x86_64
-            release-assets/SHA256SUMS
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+      # GitHub Immutable Releases locks a release at publish time (eshu#12715),
+      # so this job only stages a draft. docker-publish.yml attaches the image
+      # SBOM and is the only publisher.
+      - name: Stage draft release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/release-stage-draft.sh release-assets

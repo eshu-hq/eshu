@@ -44,6 +44,8 @@ curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.s
 
 The release installer downloads the platform binary and
 `SHA256SUMS` from GitHub Releases and refuses to install on a checksum mismatch.
+A tag release stays a draft, invisible to the installer, until all of its assets
+are attached. See [Release Publication](../releases/index.md#release-publication).
 For local embedded `eshu graph start` and `eshu mcp start` development, use the
 checkout source build below instead.
 

@@ -332,6 +332,23 @@ def verify_sibling_tag_workflows() -> list[str]:
     return errors
 
 
+def verify_build_never_publishes(text: str, label: str) -> list[str]:
+    """eshu#12715: build.yml only stages a draft; docker-publish.yml publishes."""
+    errors: list[str] = []
+    for pattern in (r"draft\s*:\s*false", r"--draft=false", r"\bdraft=false", r"action-gh-release"):
+        if re.search(pattern, text):
+            errors.append(f"{label}: build.yml must never publish a release ({pattern})")
+    return errors
+
+
+def run_publish_controls(build_text: str) -> list[str]:
+    errors: list[str] = []
+    for seeded in ("draft: false", "gh release edit v1 --draft=false", "-F draft=false"):
+        if not verify_build_never_publishes(f"{build_text}\n{seeded}\n", "neg-publish"):
+            errors.append(f"negative control ({seeded!r} in build.yml) unexpectedly passed")
+    return errors
+
+
 def run_negative_controls(build_doc: dict) -> list[str]:
     errors: list[str] = []
 
@@ -377,11 +394,15 @@ def run_negative_controls(build_doc: dict) -> list[str]:
 
 
 def main() -> int:
-    build_doc = load_yaml_via_yq(REPO_ROOT / ".github" / "workflows" / "build.yml")
+    build_path = REPO_ROOT / ".github" / "workflows" / "build.yml"
+    build_doc = load_yaml_via_yq(build_path)
+    build_text = build_path.read_text(encoding="utf-8")
     errs = (
         verify_build_workflow(build_doc, "build.yml")
         + verify_sibling_tag_workflows()
         + run_negative_controls(build_doc)
+        + verify_build_never_publishes(build_text, "build.yml")
+        + run_publish_controls(build_text)
     )
     if errs:
         for e in errs:

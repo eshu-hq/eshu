@@ -579,38 +579,34 @@ jobs:
             DIFF_COUNT=$(grep -c '^<' /tmp/repro.diff 2>/dev/null || echo 0)
             echo "  Full filesystem: ${DIFF_COUNT} files differ (acceptable: apk-installed system package metadata variance)"
           fi
+  # The only publisher of a GitHub Release: waits for build.yml's draft,
+  # attaches the SBOM, verifies every asset, then publishes (eshu#12715).
   attach-release-sbom:
+    name: Publish Release (attach image SBOM)
     needs: [changes, build-and-push-image]
     if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && github.ref_type == 'tag' }}
-    timeout-minutes: 10
+    # Covers the 30-minute wait for build.yml's draft in release-publish.sh.
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release-publish-${{ github.ref_name }}
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Download image SBOM artifact
         uses: actions/download-artifact@v4
         with:
           name: eshu-image-sbom.spdx.json
           path: dist
-      - name: Wait for GitHub Release
+      - name: Attach image SBOM and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for _ in {1..30}; do
-            if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-              exit 0
-            fi
-            sleep 10
-          done
-          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"
-      - name: Attach image SBOM to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${GITHUB_REF_NAME}" "dist/eshu-image-sbom.spdx.json" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --clobber
+        run: bash scripts/ci/release-publish.sh dist/eshu-image-sbom.spdx.json
   publish-ci-service-mirrors:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'ci-mirrors-publish' && github.repository == 'eshu-hq/eshu' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
