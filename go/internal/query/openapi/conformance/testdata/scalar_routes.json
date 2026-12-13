@@ -214,6 +214,14 @@
     "category": "count",
     "reason": "Returns one count of package-registry packages for the filter; the paged rows are the packages list route."
   },
+  "GET /api/v0/repositories/by-language/count": {
+    "arrays": [
+      "normalized_languages"
+    ],
+    "bound": "go/internal/query/repository/language_inventory.go:316",
+    "category": "count",
+    "reason": "Returns repository and file counts for one normalized language family (at most 3 normalized language aliases); the paged repository rows are GET /api/v0/repositories/by-language."
+  },
   "GET /api/v0/repositories/{repo_id}/content": {
     "arrays": [],
     "category": "single_item",

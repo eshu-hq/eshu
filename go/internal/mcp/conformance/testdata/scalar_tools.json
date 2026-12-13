@@ -27,6 +27,10 @@
     "backing_route": "GET /api/v0/package-registry/packages/count",
     "reason": "Returns one count; the package-registry packages list tool pages the rows."
   },
+  "count_repositories_by_language": {
+    "backing_route": "GET /api/v0/repositories/by-language/count",
+    "reason": "Returns one language count; list_repositories_by_language pages the rows."
+  },
   "count_sbom_attestation_attachments": {
     "backing_route": "GET /api/v0/supply-chain/sbom-attestations/attachments/count",
     "reason": "Returns aggregate SBOM attestation attachment counts; missing_evidence is a closed literal set."
