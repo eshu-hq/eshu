@@ -279,12 +279,15 @@ EOF
 # the live Neo4j PROFILE and semantic proof for GraphECRRuntimeReferenceReader; Neo4j-only)
 # (#12644: +1 neo4j ledger row for internal/query/impact/gitops_crossplane_live_test.go,
 # the live Neo4j PROFILE and GitOps/Crossplane blast-radius + change-surface proof; Neo4j-only)
+# (#12258: +2 neo4j ledger rows for storage/cypher/edge/writer/supplychain/writer_live_test.go and
+# storage/cypher/edge/writer/advisory_group_impact_live_test.go, the live Neo4j supply-chain graph
+# write/retract/replay and AdvisoryGroup DETACH DELETE safety proofs; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "118" ]] || fail "planned runs ${#plan[@]}, want 118 (34 nornicdb + 84 neo4j)"
+[[ "${#plan[@]}" == "120" ]] || fail "planned runs ${#plan[@]}, want 120 (34 nornicdb + 86 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "84" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 84"
+[[ "${#plan_neo4j[@]}" == "86" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 86"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {
