@@ -202,20 +202,27 @@ const (
        coalesce(min(CASE WHEN repo_id <> '' THEN repo_id END), '') AS repo_id,
        min(rel_type) AS rel_type,
        min(depth) AS depth,
-       coalesce(min(CASE WHEN extra <> '' THEN extra END), '') AS extra
+       [x IN collect(DISTINCT extra) WHERE x <> ''] AS extras
   ORDER BY depth ASC, id ASC
   LIMIT $limit
-  RETURN kind, id, name, repo_id, rel_type, depth, extra`
+  RETURN kind, id, name, repo_id, rel_type, depth, extras`
 
 	supplyTraceOuterTail = `
-WITH kind, id, name, repo_id, rel_type, depth, extra
-ORDER BY depth ASC, rel_type ASC, CASE WHEN repo_id = '' THEN 1 ELSE 0 END ASC, repo_id ASC, name ASC, extra ASC, id ASC
-WITH kind, id, collect({name: name, repo_id: repo_id, rel_type: rel_type, depth: depth, extra: extra})[0] AS best
-WITH kind, id, best.name AS name, best.repo_id AS repo_id, best.rel_type AS rel_type, best.depth AS depth, best.extra AS extra
+WITH kind, id, name, repo_id, rel_type, depth, extras
+ORDER BY depth ASC, rel_type ASC, CASE WHEN repo_id = '' THEN 1 ELSE 0 END ASC, repo_id ASC, name ASC, id ASC
+WITH kind, id,
+     collect({name: name, repo_id: repo_id, rel_type: rel_type, depth: depth})[0] AS best,
+     reduce(acc = [], xs IN collect(extras) | acc + xs) AS all_extras
+WITH kind, id, best.name AS name, best.repo_id AS repo_id, best.rel_type AS rel_type, best.depth AS depth, all_extras
+UNWIND CASE WHEN size(all_extras) = 0 THEN [null] ELSE all_extras END AS ex
+WITH kind, id, name, repo_id, rel_type, depth, ex
+ORDER BY kind ASC, id ASC, ex ASC
+WITH kind, id, name, repo_id, rel_type, depth,
+     [x IN collect(DISTINCT ex) WHERE x IS NOT NULL AND x <> ''] AS extras
 ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END, kind ASC, depth ASC, id ASC
-WITH kind, collect({id: id, name: name, repo_id: repo_id, rel_type: rel_type, depth: depth, extra: extra})[0..$limit] AS rows
+WITH kind, collect({id: id, name: name, repo_id: repo_id, rel_type: rel_type, depth: depth, extras: extras})[0..$limit] AS rows
 UNWIND rows AS r
-RETURN kind, r.id AS id, r.name AS name, r.repo_id AS repo_id, r.rel_type AS rel_type, r.depth AS depth, r.extra AS extra
+RETURN kind, r.id AS id, r.name AS name, r.repo_id AS repo_id, r.rel_type AS rel_type, r.depth AS depth, r.extras AS extras
 ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END, kind ASC, depth ASC, id ASC`
 )
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
@@ -224,6 +225,7 @@ func LoadSupplyChainTraceProvenance(
 	related := map[string][]map[string]any{}
 	seenRepo := map[string]struct{}{}
 	seenWorkload := map[string]struct{}{}
+	seenWorkloadEnv := map[string]struct{}{}
 	seenRelated := map[string]map[string]struct{}{}
 	truncated := false
 	for _, row := range rows {
@@ -233,7 +235,7 @@ func LoadSupplyChainTraceProvenance(
 		repoID := querycontract.StringVal(row, "repo_id")
 		relType := querycontract.StringVal(row, "rel_type")
 		depth := querycontract.IntVal(row, "depth")
-		extra := querycontract.StringVal(row, "extra")
+		extras := supplyChainRowExtras(row)
 		if access.Scoped() && (repoID == "" || !access.AllowsRepositoryID(repoID)) {
 			continue
 		}
@@ -260,22 +262,32 @@ func LoadSupplyChainTraceProvenance(
 			if id == "" {
 				continue
 			}
-			if _, dup := seenWorkload[id]; dup {
-				continue
+			if _, known := seenWorkload[id]; !known {
+				if len(seenWorkload) >= limit {
+					truncated = true
+					continue
+				}
+				seenWorkload[id] = struct{}{}
 			}
-			if len(workloads) >= limit {
-				truncated = true
-				continue
+			envs := extras
+			if len(envs) == 0 {
+				envs = []string{""}
 			}
-			seenWorkload[id] = struct{}{}
-			w := querycontract.CompactStringMap(map[string]any{
-				"workload_id":       id,
-				"workload_name":     name,
-				"repo_id":           repoID,
-				"relationship_type": relType,
-				"environment":       extra,
-			})
-			workloads = append(workloads, w)
+			for _, env := range envs {
+				key := id + "\x00" + env
+				if _, dup := seenWorkloadEnv[key]; dup {
+					continue
+				}
+				seenWorkloadEnv[key] = struct{}{}
+				w := querycontract.CompactStringMap(map[string]any{
+					"workload_id":       id,
+					"workload_name":     name,
+					"repo_id":           repoID,
+					"relationship_type": relType,
+					"environment":       env,
+				})
+				workloads = append(workloads, w)
+			}
 		default:
 			if kind != "" && id != "" {
 				if seenRelated[kind] == nil {
@@ -293,7 +305,7 @@ func LoadSupplyChainTraceProvenance(
 					"id":                id,
 					"name":              name,
 					"relationship_type": relType,
-					"detail":            extra,
+					"detail":            strings.Join(extras, ", "),
 				}))
 			}
 		}
@@ -315,6 +327,30 @@ func LoadSupplyChainTraceProvenance(
 		SupplyChainContext: ctxMap,
 		Truncated:          truncated,
 	}, nil
+}
+
+func supplyChainRowExtras(row map[string]any) []string {
+	raw := querycontract.StringSliceVal(row, "extras")
+	if single := querycontract.StringVal(row, "extra"); single != "" {
+		raw = append(raw, single)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if v == "" {
+			continue
+		}
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func supplyChainRelatedContextKey(kind string) string {

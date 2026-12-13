@@ -565,3 +565,70 @@ CREATE (wi)-[:INSTANCE_OF]->(w)
 		})
 	}
 }
+
+// TestLiveSupplyChainWorkloadAllEnvironmentsPreserved proves that collapsing
+// per (kind, id) for per-entity quotas preserves every distinct workload
+// environment (dev, staging, prod) instead of collapsing them via min(extra).
+func TestLiveSupplyChainWorkloadAllEnvironmentsPreserved(t *testing.T) {
+	ctx, reader := openSupplyChainLiveNeo4j(t)
+	const prefix = "sc-live-envs-12259:"
+	cleanup := func() {
+		reader.exec(context.Background(), t, `MATCH (n) WHERE coalesce(n.test_prefix, '') = $p DETACH DELETE n`, map[string]any{"p": prefix})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	repoID := prefix + "repository:checkout"
+	imgUID := prefix + "img:checkout@sha256:envs"
+	wlID := prefix + "workload:checkout-api"
+
+	reader.exec(ctx, t, `
+CREATE (r:Repository {id: $repo_id, name: 'checkout', test_prefix: $p})
+CREATE (img:ContainerImage {uid: $img_uid, digest: 'sha256:envs', name: 'checkout/api', test_prefix: $p})
+CREATE (w:Workload {id: $wl_id, name: 'checkout-api', repo_id: $repo_id, test_prefix: $p})
+CREATE (img)-[:BUILT_FROM]->(r)
+WITH img, w
+UNWIND ['dev', 'staging', 'prod'] AS env
+CREATE (wi:WorkloadInstance {id: $p + 'wi:' + env, repo_id: $repo_id, environment: env, test_prefix: $p})
+CREATE (wi)-[:RUNS_IMAGE]->(img)
+CREATE (wi)-[:INSTANCE_OF]->(w)
+`, map[string]any{
+		"p":       prefix,
+		"repo_id": repoID,
+		"img_uid": imgUID,
+		"wl_id":   wlID,
+	})
+
+	grants := []struct {
+		name   string
+		access querycontract.RepositoryAccessFilter
+	}{
+		{name: "unscoped", access: querycontract.RepositoryAccessFilter{AllScopes: true}},
+		{name: "scoped", access: querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{repoID}}},
+	}
+
+	for _, tc := range grants {
+		t.Run(tc.name, func(t *testing.T) {
+			// Limit=2 proves that 1 distinct workload across 3 environments
+			// returns all 3 environments without tripping per-entity truncation.
+			res, err := LoadSupplyChainTraceProvenance(ctx, reader, tc.access, "ContainerImage", imgUID, 2)
+			if err != nil {
+				t.Fatalf("LoadSupplyChainTraceProvenance(ContainerImage): %v", err)
+			}
+			if res.Truncated {
+				t.Fatalf("expected Truncated=false for 1 workload across 3 environments at limit=2: %+v", res)
+			}
+			gotEnvs := make([]string, 0, len(res.Workloads))
+			for _, w := range res.Workloads {
+				if querycontract.StringVal(w, "workload_id") != wlID {
+					t.Fatalf("unexpected workload_id %q in %#v", querycontract.StringVal(w, "workload_id"), res.Workloads)
+				}
+				gotEnvs = append(gotEnvs, querycontract.StringVal(w, "environment"))
+			}
+			wantEnvs := []string{"dev", "prod", "staging"}
+			if strings.Join(gotEnvs, ",") != strings.Join(wantEnvs, ",") {
+				t.Fatalf("workload environments = %v, want %v (full workloads: %#v)", gotEnvs, wantEnvs, res.Workloads)
+			}
+		})
+	}
+}

@@ -272,6 +272,9 @@ func TestSupplyChainCypherPreLimitGrantsRealEdgesAndFailClosedEmptyOwner(t *test
 			if !strings.Contains(branch, "WITH kind, id,") {
 				t.Fatalf("%s trace UNION branch %d missing per-(kind,id) collapse before LIMIT:\n%s", label, idx, branch)
 			}
+			if !strings.Contains(branch, "collect(DISTINCT extra)") {
+				t.Fatalf("%s trace UNION branch %d must collect distinct extras instead of min(extra):\n%s", label, idx, branch)
+			}
 			if !strings.Contains(branch, "LIMIT $limit") {
 				t.Fatalf("%s trace UNION branch %d missing per-branch LIMIT $limit:\n%s", label, idx, branch)
 			}
@@ -283,5 +286,90 @@ func TestSupplyChainCypherPreLimitGrantsRealEdgesAndFailClosedEmptyOwner(t *test
 		if len(sboms) != 1 || sboms[0]["id"] != "sbom-tenant-a" {
 			t.Fatalf("%s scoped caller sboms = %#v, want only sbom-tenant-a (empty-owner sbom must be denied)", label, sboms)
 		}
+	}
+}
+
+func TestLoadSupplyChainTraceProvenancePreservesMultiExtrasAndPerEntityQuota(t *testing.T) {
+	t.Parallel()
+
+	graph := &stubSupplyGraph{
+		rules: []stubSupplyRule{
+			{needle: "MATCH (img:ContainerImage", rows: []map[string]any{
+				{
+					"kind": "workload", "id": "workload:w_1", "name": "checkout-api",
+					"repo_id": "repository:r_1", "rel_type": "RUNS_IMAGE", "depth": 1,
+					"extras": []any{"staging", "dev", "prod", "dev", ""},
+				},
+				{
+					"kind": "workload", "id": "workload:w_2", "name": "billing-api",
+					"repo_id": "repository:r_1", "rel_type": "RUNS_IMAGE", "depth": 1,
+					"extras": []any{},
+				},
+				{
+					"kind": "workload", "id": "workload:w_3", "name": "overflow-api",
+					"repo_id": "repository:r_1", "rel_type": "RUNS_IMAGE", "depth": 1,
+					"extra": "prod",
+				},
+				{
+					"kind": "sbom", "id": "sbom-1", "name": "sbom-1",
+					"repo_id": "repository:r_1", "rel_type": "HAS_SBOM", "depth": 1,
+					"extras": []any{"sha256:bbb", "sha256:aaa", "sha256:aaa"},
+				},
+				{
+					"kind": "attestation", "id": "att-1", "name": "slsa",
+					"repo_id": "repository:r_1", "rel_type": "HAS_ATTESTATION", "depth": 1,
+					"extra": "verified",
+				},
+			}},
+		},
+	}
+	access := querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{"repository:r_1"}}
+
+	// Limit=2 admits 2 distinct workloads (w_1 with 3 envs + w_2 with empty env)
+	// and marks Truncated=true because distinct workload w_3 exceeds limit=2.
+	res, err := LoadSupplyChainTraceProvenance(context.Background(), graph, access, "ContainerImage", "img-1", 2)
+	if err != nil {
+		t.Fatalf("LoadSupplyChainTraceProvenance error = %v", err)
+	}
+	if !res.Truncated {
+		t.Fatalf("expected Truncated=true when 3 distinct workloads exceed limit=2")
+	}
+	if len(res.Workloads) != 4 {
+		t.Fatalf("workloads len = %d, want 4 (3 envs for w_1 + 1 empty-env entry for w_2): %#v", len(res.Workloads), res.Workloads)
+	}
+	wantPairs := []string{"workload:w_1=dev", "workload:w_1=prod", "workload:w_1=staging", "workload:w_2="}
+	gotPairs := make([]string, 0, len(res.Workloads))
+	for _, w := range res.Workloads {
+		gotPairs = append(gotPairs, querycontract.StringVal(w, "workload_id")+"="+querycontract.StringVal(w, "environment"))
+	}
+	if strings.Join(gotPairs, ",") != strings.Join(wantPairs, ",") {
+		t.Fatalf("workload (id=env) = %v, want %v", gotPairs, wantPairs)
+	}
+	if _, hasEnv := res.Workloads[3]["environment"]; hasEnv {
+		t.Fatalf("expected empty environment key omitted on w_2: %#v", res.Workloads[3])
+	}
+
+	sboms, _ := res.SupplyChainContext["sboms"].([]map[string]any)
+	if len(sboms) != 1 || querycontract.StringVal(sboms[0], "detail") != "sha256:aaa, sha256:bbb" {
+		t.Fatalf("sboms = %#v, want deterministic sorted multi-extra detail", sboms)
+	}
+	atts, _ := res.SupplyChainContext["attestations"].([]map[string]any)
+	if len(atts) != 1 || querycontract.StringVal(atts[0], "detail") != "verified" {
+		t.Fatalf("attestations = %#v, want fallback single extra detail 'verified'", atts)
+	}
+
+	// With limit=3 all 3 distinct workloads fit (including single-extra fallback w_3) and Truncated=false.
+	resAll, err := LoadSupplyChainTraceProvenance(context.Background(), graph, access, "ContainerImage", "img-1", 3)
+	if err != nil {
+		t.Fatalf("LoadSupplyChainTraceProvenance(limit=3) error = %v", err)
+	}
+	if resAll.Truncated {
+		t.Fatalf("expected Truncated=false at limit=3 for 3 distinct workloads (5 workload entries)")
+	}
+	if len(resAll.Workloads) != 5 {
+		t.Fatalf("limit=3 workloads len = %d, want 5: %#v", len(resAll.Workloads), resAll.Workloads)
+	}
+	if querycontract.StringVal(resAll.Workloads[4], "workload_id") != "workload:w_3" || querycontract.StringVal(resAll.Workloads[4], "environment") != "prod" {
+		t.Fatalf("w_3 fallback single extra = %#v, want workload:w_3 env=prod", resAll.Workloads[4])
 	}
 }
