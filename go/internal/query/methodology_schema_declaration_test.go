@@ -34,7 +34,7 @@ import (
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
 	Issue:  12258,
-	Reason: "Adds additive unique id constraints for SBOMDocument, Attestation, CIRun, CIDeployment, and SecurityAlert (#12258) plus the compatible predecessor chain; the base tree cannot apply those constraints, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Reason: "Adds additive unique id constraints for SBOMDocument, Attestation, CIRun, CIDeployment, and SecurityAlert and repository_id indexes for CIRun, CIDeployment, and SecurityAlert (#12258) plus the compatible predecessor chain; the base tree cannot apply those constraints, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",

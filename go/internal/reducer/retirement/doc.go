@@ -11,4 +11,11 @@
 // past the retirement path silently. Reasons cite the source check behind
 // each row; a row whose reason cannot name one is a guess and does not
 // belong here.
+//
+// Supply-chain graph ownership is bounded by anchor (#12258). CIRun,
+// CIDeployment, and SecurityAlert nodes carry the owning repository_id and
+// retire with that repository through the G5w cascade. SBOMDocument and
+// Attestation nodes hang off digest-keyed ContainerImage nodes shared across
+// repositories, so repository retirement leaves them alone and only their
+// own tombstone facts retract them.
 package retirement

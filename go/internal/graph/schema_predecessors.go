@@ -218,15 +218,16 @@ const (
 
 	// #12258: immediate pre-supply-chain-graph tips (the #12550 tip). Adding
 	// the SBOMDocument, Attestation, CIRun, CIDeployment, and SecurityAlert id
-	// constraints is additive: older writers emit none of those labels and no
-	// existing MERGE or MATCH identity changes.
+	// constraints, plus the CIRun, CIDeployment, and SecurityAlert
+	// repository_id retirement indexes, is additive: older writers emit none
+	// of those labels and no existing MERGE or MATCH identity changes.
 	graphSchemaNeo4jPreSupplyChainGraphFingerprint    = "2508a6b44ac9cfcfc0f6efa77edf8f5bf966ec15d798b0c78b9799072eef6865"
 	graphSchemaNornicDBPreSupplyChainGraphFingerprint = "967397d15ffe2acad2b8f6cc476d13025a06c66c7fbf8837683be6f906070d9c"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12258: additive supply-chain graph id constraints on top of #12550.
+		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
 		graphSchemaNeo4jFingerprint:                    {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
 		graphSchemaNeo4jPreSupplyChainGraphFingerprint: {graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
@@ -276,7 +277,7 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12258: additive supply-chain graph id constraints on top of #12550.
+		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
 		graphSchemaNornicDBFingerprint:                    {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
 		graphSchemaNornicDBPreSupplyChainGraphFingerprint: {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
