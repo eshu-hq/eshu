@@ -22,6 +22,11 @@ type ProvenanceResult struct {
 	Truncated          bool
 }
 
+// ProvenanceFetchCeiling is the most rows one DNS target or reverse
+// provenance read returns per list. A paged caller can serve rows only below
+// it, so it must withhold any continuation that starts at or past it.
+const ProvenanceFetchCeiling = 200
+
 // LoadReverseProvenance queries structured provisioning_repo, build_repo, and
 // consuming_workloads provenance for cloudUIDs and/or stateUIDs and optional
 // direct owning_repo_id fallback, enforcing scoped access on every hop.
@@ -35,8 +40,8 @@ func LoadReverseProvenance(
 	dnsEdgePrefix []map[string]any,
 	limit int,
 ) (ProvenanceResult, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 200
+	if limit <= 0 || limit > ProvenanceFetchCeiling {
+		limit = ProvenanceFetchCeiling
 	}
 	var inputTruncated bool
 	if len(cloudUIDs) > 200 {

@@ -35,10 +35,10 @@ func TestToolsPreserveServiceRegistrationContract(t *testing.T) {
 
 	tools := combinedServiceTools()
 	encoded := marshalServiceDefinitions(t, tools)
-	if got, want := len(encoded), 15747; got != want {
+	if got, want := len(encoded), 15775; got != want {
 		t.Fatalf("serialized service definitions length = %d, want %d", got, want)
 	}
-	const wantDefinitionsHash = "81dd0fbe944fd49de0d6f7417875dc459ddfc2e9e000cb58d7b8037b1d734468"
+	const wantDefinitionsHash = "e635cb51ea693b96def8aadb55f413108d590e5c51a6a5edbbfd744735274e8e"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("service definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

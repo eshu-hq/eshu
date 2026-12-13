@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	observabilitycoveragetools "github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage"
 )
 
@@ -32,7 +33,7 @@ func TestReadOnlyToolsKeepsObservabilityCoverageRegistrationPosition(t *testing.
 		if got := tools[supplyStart].Name; got != "get_vulnerability_scanner_read_contract" {
 			t.Fatalf("ReadOnlyTools missing ordered secrets/coverage/supply boundary: tool[%d] = %q after the secrets anchor, want %q", supplyStart, got, "get_vulnerability_scanner_read_contract")
 		}
-		if got := tools[coverageStart:supplyStart]; !reflect.DeepEqual(got, wantCoverage) {
+		if got := tools[coverageStart:supplyStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantCoverage)) {
 			t.Fatalf("ReadOnlyTools observability coverage definitions drifted from observability/coverage.Tools: got %+v, want %+v", got, wantCoverage)
 		}
 		return

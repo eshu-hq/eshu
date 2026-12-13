@@ -62,6 +62,49 @@ func resourceInvestigationResponse(
 	return resp
 }
 
+// sectionRead is the request the section loaders run with: each section reads
+// offset+limit rows (probing one more), so the page cut afterwards is exact and
+// a full probe reports more rows (#12741). Target resolution keeps req.Limit.
+func (r ResourceInvestigationRequest) sectionRead() ResourceInvestigationRequest {
+	r.Limit = r.Offset + r.Limit
+	return r
+}
+
+// resourceInvestigationPage is one offset page of the workload and
+// provisioning-path sections; every section skips the same offset.
+type resourceInvestigationPage struct {
+	workloads []map[string]any
+	incoming  []map[string]any
+	outgoing  []map[string]any
+	pager     impactSectionPager
+}
+
+// pageResourceInvestigationSections cuts the page from section reads bounded
+// by sectionRead; each saturated flag reports that its read hit the probe.
+func pageResourceInvestigationSections(
+	req ResourceInvestigationRequest,
+	workloads, incoming, outgoing []map[string]any,
+	workloadsSaturated, incomingSaturated, outgoingSaturated bool,
+) resourceInvestigationPage {
+	page := resourceInvestigationPage{pager: impactSectionPager{offset: req.Offset, limit: req.Limit}}
+	page.workloads = page.pager.page(workloads, workloadsSaturated)
+	page.incoming = page.pager.page(incoming, incomingSaturated)
+	page.outgoing = page.pager.page(outgoing, outgoingSaturated)
+	return page
+}
+
+// response builds the resource-investigation answer for this page and
+// attaches offset continuation metadata.
+func (p resourceInvestigationPage) response(
+	req ResourceInvestigationRequest,
+	resolution map[string]any,
+	selected *ResourceInvestigationCandidate,
+) map[string]any {
+	resp := resourceInvestigationResponse(req, resolution, selected, p.workloads, p.incoming, p.outgoing, p.pager.hasMore)
+	attachImpactPagination(resp, p.pager.returned, req.Limit, req.Offset, p.pager.hasMore)
+	return resp
+}
+
 func resourceInvestigationCandidates(rows []map[string]any) []ResourceInvestigationCandidate {
 	candidates := make([]ResourceInvestigationCandidate, 0, len(rows))
 	seen := map[string]struct{}{}

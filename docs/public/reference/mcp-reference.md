@@ -16,6 +16,17 @@ production-profile server instead of advertising calls that cannot succeed. The
 per-tool profile limits live in
 [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md).
 
+`tools/list` is paged, as the MCP specification allows. A page holds at most 50
+tools and 64 KiB; while tools remain the result carries `nextCursor`, which the
+client sends back as `params.cursor`. A cursor the server did not issue gets
+JSON-RPC error `-32602`. The `full` surface spans several pages, so a client
+that ignores `nextCursor` sees only the first page. `router` and `core_router`
+fit in one.
+
+Every tool carries the annotations `readOnlyHint: true`,
+`destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`, and a
+`title`. Tools do not declare `outputSchema`.
+
 For per-tool bounds, required fields, envelopes, and prompt-readiness notes, use
 [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md). This page is the public
 tool index, not a second copy of every schema.
@@ -30,7 +41,7 @@ closed there, while a tool only the surface hides still dispatches.
 
 | Value | `tools/list` returns |
 | --- | --- |
-| `full` (default) | Today's list, unchanged |
+| `full` (default) | Every registered tool, across several pages |
 | `router` | `find_tool` and `call_tool` only |
 | `core_router` | A small core set of high-traffic tools plus `find_tool` and `call_tool` |
 

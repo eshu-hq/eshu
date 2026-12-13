@@ -12,8 +12,11 @@ func componentExtensionTools() []ToolDefinition {
 				"type": "object",
 				"properties": map[string]any{
 					"limit": map[string]any{
-						"type":        "number",
+						"type":        "integer",
 						"description": "Maximum number of component rows to return",
+						"default":     100,
+						"minimum":     1,
+						"maximum":     500,
 					},
 				},
 				"required": []string{},

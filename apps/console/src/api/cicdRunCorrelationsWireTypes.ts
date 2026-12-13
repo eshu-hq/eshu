@@ -1,3 +1,20 @@
+export type CICDCollectorReadinessState =
+  | "not_configured"
+  | "ready_zero_results"
+  | "ready_with_results"
+  | "readiness_unavailable";
+
+export interface CICDCollectorReadinessCountsWire {
+  readonly results_returned?: number;
+  readonly results_truncated?: boolean;
+}
+
+export interface CICDCollectorReadinessWire {
+  readonly collector_kind?: string;
+  readonly counts?: CICDCollectorReadinessCountsWire;
+  readonly readiness_state?: string;
+}
+
 export interface CICDCountWire {
   readonly by_environment?: Record<string, number>;
   readonly by_outcome?: Record<string, number>;
@@ -24,6 +41,7 @@ export interface CICDBucketWire {
 }
 
 export interface CICDListWire {
+  readonly collector_readiness?: CICDCollectorReadinessWire;
   readonly correlations?: readonly CICDRunCorrelationWire[];
   readonly count?: number;
   readonly evidence_summary?: CICDEvidenceSummaryWire;
@@ -42,6 +60,7 @@ export interface CICDRunCorrelationWire {
   readonly correlation_id?: string;
   readonly correlation_kind?: string;
   readonly environment?: string;
+  readonly environment_evidence?: "deploy_event" | "declared" | "";
   readonly evidence_fact_ids?: readonly string[];
   readonly image_ref?: string;
   readonly outcome?: string;
@@ -76,6 +95,7 @@ export interface CICDRunArtifactEvidenceWire extends CICDEvidenceBlockWire {
 
 export interface CICDStaticWorkflowArtifactsWire extends CICDEvidenceBlockWire {
   readonly ambiguous_count?: number;
+  readonly candidate_pool_status?: "unknown_at_limit" | "";
   readonly evidence_class?: string;
   readonly image_ref_count?: number;
   readonly paths?: readonly string[];

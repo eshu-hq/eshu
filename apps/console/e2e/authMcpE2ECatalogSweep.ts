@@ -38,7 +38,7 @@ import {
   type SweepRowResult,
 } from "./authMcpE2ECatalogSweepClassify.ts";
 import { SEEDED_REPOSITORY_ID, seedGraphRepository } from "./authMcpE2EGraphSeed.ts";
-import { mcpToolsCall, mcpToolsList } from "./authMcpE2EJsonRpc.ts";
+import { mcpToolsCall, mcpToolsListAll } from "./authMcpE2EJsonRpc.ts";
 import { runPsql, splitPsqlRows } from "./authMcpE2EPsql.ts";
 import { driveCreatePersonalTokenViaUI } from "./authMcpE2ETokenFlow.ts";
 
@@ -176,16 +176,14 @@ interface ListedTool {
 }
 
 async function listTools(ctx: CatalogSweepContext, token: string): Promise<ListedTool[]> {
-  const list = await mcpToolsList(ctx.mcpBase, token);
+  const list = await mcpToolsListAll(ctx.mcpBase, token);
   if (list.httpStatus !== 200) {
     throw new Error(
       `tools/list with the scoped token expected 200, got ${list.httpStatus}: ${list.bodyText}`,
     );
   }
-  const tools = (
-    list.json?.result as { tools?: readonly { name?: string; description?: string }[] } | undefined
-  )?.tools;
-  if (!Array.isArray(tools) || tools.length === 0) {
+  const tools = list.tools;
+  if (tools.length === 0) {
     throw new Error(`tools/list returned no tools for the scoped token: ${list.bodyText}`);
   }
   return tools.map((t) => ({

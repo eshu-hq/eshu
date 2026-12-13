@@ -33,18 +33,9 @@ func cyclomaticComplexityTool() toolcontract.ToolDefinition {
 					"type":        "string",
 					"description": "Name of the function to analyze when entity_id is unknown",
 				},
-				"path": map[string]any{
-					"type":        "string",
-					"description": "Optional file path containing the function",
-				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Optional canonical repository identifier",
-				},
-				"scope": map[string]any{
-					"type":        "string",
-					"description": "Analysis scope",
-					"default":     "auto",
 				},
 			},
 			"required": []string{},

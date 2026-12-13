@@ -4,15 +4,12 @@
 package mcp
 
 import (
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	codedivergencetools "github.com/eshu-hq/eshu/go/internal/mcp/code/divergence"
@@ -20,46 +17,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// toolsListNames serves one tools/list call against s and returns the listed
-// tool names in order.
+// toolsListNames walks every tools/list page of s over HTTP and returns the
+// listed tool names in order.
 func toolsListNames(t *testing.T, s *Server) []string {
 	t.Helper()
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
-	req := httptest.NewRequest("POST", "/mcp/message", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	s.handleHTTPMessage(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("tools/list status = %d, want 200", rec.Code)
-	}
-	var resp jsonrpcResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode tools/list response: %v", err)
-	}
-	if resp.Error != nil {
-		t.Fatalf("tools/list error: %v", resp.Error)
-	}
-	result, ok := resp.Result.(map[string]any)
-	if !ok {
-		t.Fatalf("tools/list result = %#v, want object", resp.Result)
-	}
-	rawTools, ok := result["tools"].([]any)
-	if !ok {
-		t.Fatalf("tools/list tools = %#v, want array", result["tools"])
-	}
-	names := make([]string, 0, len(rawTools))
-	for _, raw := range rawTools {
-		tool, ok := raw.(map[string]any)
-		if !ok {
-			t.Fatalf("tool entry = %#v, want object", raw)
-		}
-		name, ok := tool["name"].(string)
-		if !ok {
-			t.Fatalf("tool name = %#v, want string", tool["name"])
-		}
-		names = append(names, name)
-	}
-	return names
+	return walkListedNames(t, s, "")
 }
 
 func profileTestServer(profile querycontract.QueryProfile, opts ...ServerOption) *Server {

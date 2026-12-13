@@ -136,7 +136,6 @@ var defaultedTypeFields = map[string][]string{
 	"get_ci_cd_run_correlation_inventory":             {"environment", "group_by", "limit", "offset"},
 	"get_container_image_identity_inventory":          {"digest", "group_by", "limit", "offset", "repository_id"},
 	"get_entity_content":                              {"entity_id"},
-	"get_entity_context":                              {"environment"},
 	"get_package_registry_package_inventory":          {"ecosystem", "group_by", "limit", "offset"},
 	"get_replatforming_rollups":                       {"finding_kinds", "limit", "offset"},
 	"get_sbom_attestation_attachment_inventory":       {"group_by", "limit"},

@@ -15,6 +15,12 @@ Tags for this module use the Go subdirectory-module format:
 
 ## [Unreleased]
 
+### Added
+
+- `ToolAnnotations`, and the optional `Annotations` and `OutputSchema` fields
+  on `ToolDefinition` (#12744). Both are omitted when unset, so the earlier
+  wire bytes are unchanged.
+
 ## [0.1.0] - 2026-10-29
 
 ### Added

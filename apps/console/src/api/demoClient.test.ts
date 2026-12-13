@@ -1,3 +1,8 @@
+import { loadCICDDeployments, loadCICDRuns } from "./cicdReadModels";
+import {
+  loadCICDRunCorrelationInventory,
+  loadCICDRunCorrelationReview,
+} from "./cicdRunCorrelations";
 import { loadCloudInventory } from "./cloudInventory";
 import { loadCloudResources } from "./cloudResources";
 import { loadCloudResourceSummary } from "./cloudResourceSummary";
@@ -78,6 +83,67 @@ describe("demoClient", () => {
 
     expect(env.data).toBeNull();
     expect(env.error?.code).toBe("demo_fixture_scope_not_covered");
+  });
+
+  it("serves wire-faithful demo CI/CD correlations, grouped inventory, runs, and deployments", async () => {
+    const client = createDemoApiClient();
+
+    const review = await loadCICDRunCorrelationReview(client, {
+      environment: "prod",
+      repositoryId: "repository:checkout-service",
+    });
+    expect(review.count.status).toBe("ready");
+    expect(review.inventory.status).toBe("ready");
+    expect(review.list.status).toBe("ready");
+    if (review.count.status === "ready") {
+      expect(review.count.data.byOutcome).toEqual({ derived: 1, exact: 2 });
+    }
+    if (review.list.status === "ready") {
+      expect(review.list.data.correlations[0]?.environmentEvidence).toBe("deploy_event");
+      expect(review.list.data.collectorReadiness?.readinessState).toBe("ready_with_results");
+    }
+
+    const envInventory = await loadCICDRunCorrelationInventory(client, {
+      environment: "prod",
+      inventoryGroup: "environment",
+      inventoryLimit: 1,
+      inventoryOffset: 0,
+      repositoryId: "repository:checkout-service",
+    });
+    expect(envInventory.status).toBe("ready");
+    if (envInventory.status === "ready") {
+      expect(envInventory.data.groupBy).toBe("environment");
+      expect(envInventory.data.buckets).toEqual([
+        { count: 2, dimension: "environment", value: "prod" },
+      ]);
+      expect(envInventory.data.truncated).toBe(true);
+      expect(envInventory.data.nextOffset).toBe(1);
+    }
+
+    const runsPage1 = await loadCICDRuns(client, { limit: 2 });
+    expect(runsPage1.runs).toHaveLength(2);
+    expect(runsPage1.truncated).toBe(true);
+    expect(runsPage1.nextCursor).toBe("2");
+    expect(runsPage1.truth?.capability).toBe("ci_cd.runs.list");
+    const runsPage2 = await loadCICDRuns(client, {
+      cursor: runsPage1.nextCursor ?? undefined,
+      limit: 2,
+    });
+    expect(runsPage2.runs).toHaveLength(1);
+    expect(runsPage2.truncated).toBe(false);
+
+    const prodDeployments = await loadCICDDeployments(client, {
+      environment: "prod",
+      limit: 25,
+    });
+    expect(prodDeployments.deployments).toHaveLength(1);
+    expect(prodDeployments.deployments[0]).toMatchObject({
+      deploymentId: "dep-9001",
+      environment: "prod",
+      productionEnvironment: true,
+      repositoryId: "repository:checkout-service",
+    });
+    expect(prodDeployments.truth?.capability).toBe("ci_cd.deployments.list");
   });
 
   it("serves a wire-shaped live operations board fixture (issue #5137)", async () => {

@@ -68,7 +68,8 @@ the shared API request duration and error metrics (`request.go` in
 - `get_infra_resource_inventory` defaults `group_by` to `"provider"` and
   `limit`/`offset` to `100`/`0` when the caller omits them, matching the
   pre-extraction root switch arm this route selection replaces.
-- `investigate_resource` defaults `max_depth` to `4` and `limit` to `25`;
+- `investigate_resource` defaults `max_depth` to `4`, `limit` to `25`, and
+  `offset` to `0`;
   `analyze_infra_relationships` forwards `target` as `entity_id` and
   `query_type` as `relationship_type` with no defaults, matching the
   pre-extraction root switch arms this route selection replaces.

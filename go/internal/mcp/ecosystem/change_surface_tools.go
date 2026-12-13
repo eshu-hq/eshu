@@ -27,6 +27,13 @@ func findChangeSurfaceTool() toolcontract.ToolDefinition {
 					"minimum":     1,
 					"maximum":     200,
 				},
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Number of impacted rows to skip in (depth, name, id) order. Pass pagination.next_args.offset from the previous page.",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 			},
 			"required": []string{"target"},
 		},
@@ -98,7 +105,7 @@ func investigateChangeSurfaceTool() toolcontract.ToolDefinition {
 				},
 				"offset": map[string]any{
 					"type":        "integer",
-					"description": "Result offset for content-backed code investigation.",
+					"description": "Number of graph impact rows to skip in (depth, name, id) order. Pass pagination.next_args.offset from the previous page.",
 					"default":     0,
 					"minimum":     0,
 					"maximum":     10000,

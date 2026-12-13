@@ -34,8 +34,8 @@
 // get_entity_context is the family's one GET: the entity id is path-escaped
 // into the URL and environment travels as a query parameter only when
 // non-empty, in an always-non-nil query map — the exact shape the root arm
-// built. The handler decodes no query parameter at all, so environment is an
-// inherited advertised-versus-decoded asymmetry, not a dropped field.
+// built. The handler decodes no query parameter at all, so the tool schema
+// does not advertise environment.
 // get_entity_content always sends entity_id, as an empty string when absent,
 // which the handler rejects with HTTP 400.
 //

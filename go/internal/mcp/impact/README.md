@@ -52,16 +52,18 @@ path.
 - Every request is a `POST` with a JSON body and no query string. Nine
   builders select their keys explicitly and send every key even when the
   caller omitted it (except `investigate_host_blast_radius`, which forwards
-  non-empty trimmed selectors and defaults `limit` to 25), so a handler sees an
-  explicit bounded request.
+  only present non-nil selectors, `limit`, and `offset`, coercing whole-number
+  JSON values to int and leaving defaults to the handler), so a handler sees
+  an explicit bounded request.
 - `explain_dependency_path` forwards the caller's decoded argument map itself
   as the body — no selection, no defaults, no coercion — and the returned
   body aliases that map. This pass-through predates the extraction; changing
   it changes the wire body for every caller.
 - Dispatcher-side defaults are part of the wire contract and are pinned by
   the tests: `limit` 25 (deployment config, contract impact, change-surface
-  investigation, host blast radius) or 50 (blast radius, change surface,
-  resource-to-code);
+  investigation) or 50 (blast radius, change surface,
+  resource-to-code); `offset` 0 (deployment config, blast radius, change
+  surface, contract impact, change-surface investigation, resource-to-code);
   `max_depth` 4 (change-surface investigation), 8 (resource-to-code), 5
   (exposure path); `direct_only` true and `max_depth` 0 (deployment chain).
 - `trace_deployment_chain` deliberately forwards `max_depth` 0 when the

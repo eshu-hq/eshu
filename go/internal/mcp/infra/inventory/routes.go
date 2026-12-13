@@ -73,8 +73,8 @@ func infraResourceInventoryRequest(args routecontract.Arguments) routecontract.R
 }
 
 // investigateResourceRequest resolves investigate_resource to
-// POST /api/v0/impact/resource-investigation, defaulting max_depth to 4 and
-// limit to 25 when the caller omits them.
+// POST /api/v0/impact/resource-investigation, defaulting max_depth to 4,
+// limit to 25, and offset to 0 when the caller omits them.
 func investigateResourceRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/resource-investigation", Body: map[string]any{
 		"query":         args.String("query"),
@@ -83,6 +83,7 @@ func investigateResourceRequest(args routecontract.Arguments) routecontract.Requ
 		"environment":   args.String("environment"),
 		"max_depth":     args.IntOr("max_depth", 4),
 		"limit":         args.IntOr("limit", 25),
+		"offset":        args.IntOr("offset", 0),
 	}}
 }
 

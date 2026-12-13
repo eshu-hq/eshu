@@ -109,6 +109,8 @@ func runtimeTools() []ToolDefinition {
 					"limit": map[string]any{
 						"type":        "integer",
 						"description": "Required maximum rows to return (1-500).",
+						"minimum":     1,
+						"maximum":     500,
 					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",
@@ -143,6 +145,8 @@ func runtimeTools() []ToolDefinition {
 					"limit": map[string]any{
 						"type":        "integer",
 						"description": "Required maximum rows to return (1-500).",
+						"minimum":     1,
+						"maximum":     500,
 					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",
@@ -173,6 +177,8 @@ func runtimeTools() []ToolDefinition {
 					"limit": map[string]any{
 						"type":        "integer",
 						"description": "Required maximum rows to return (1-500).",
+						"minimum":     1,
+						"maximum":     500,
 					},
 					"timeout_ms": map[string]any{
 						"type":        "integer",
@@ -277,11 +283,14 @@ func runtimeTools() []ToolDefinition {
 						"type":        "integer",
 						"description": "Maximum number of surfaces to return (1-1000).",
 						"default":     200,
+						"minimum":     1,
+						"maximum":     1000,
 					},
 					"offset": map[string]any{
 						"type":        "integer",
 						"description": "Number of surfaces to skip for paging.",
 						"default":     0,
+						"minimum":     0,
 					},
 				},
 				"required": []string{},

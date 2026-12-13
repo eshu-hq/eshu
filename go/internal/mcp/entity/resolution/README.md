@@ -69,8 +69,8 @@ degraded-read metrics on `EntityHandler.Instruments`.
   `/api/v0/entities/{entity_id}/context` and forwards `environment` only when
   non-empty. The handler (`getEntityContext` in query's `entity.go`) reads
   only the `entity_id` path parameter and decodes no query parameter at all,
-  so `environment` is an inherited advertised-versus-decoded asymmetry, not a
-  dropped field.
+  so the tool schema does not advertise `environment`; a caller that still
+  sends it is forwarded as before.
 - `get_entity_content` always sends `entity_id`, as an explicit empty string
   when absent or wrong-typed; the handler (`readEntity` in query's
   `contentread/content_handler.go`) decodes only `entity_id` and rejects the empty string
