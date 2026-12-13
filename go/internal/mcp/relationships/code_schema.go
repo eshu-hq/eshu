@@ -94,9 +94,10 @@ func AnalyzeCodeRelationshipsSchema() map[string]any {
 			},
 			"offset": map[string]any{
 				"type":        "integer",
-				"description": "Relationship offset for paged direct relationship queries",
+				"description": "Relationship offset for paged relationship and call-chain queries",
 				"default":     0,
 				"minimum":     0,
+				"maximum":     10000,
 			},
 			"relationship_types": map[string]any{
 				"type":        "array",

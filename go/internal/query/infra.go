@@ -142,7 +142,7 @@ var infraSearchReturnColumns = []string{
 }
 
 var infraSearchReturnColumnExprs = map[string]string{
-	"id":                "coalesce(n.id, '')",
+	"id":                "coalesce(n.id, n.uid, '')",
 	"name":              "coalesce(n.name, '')",
 	"labels":            "labels(n)",
 	"kind":              "coalesce(n.kind, '')",
@@ -246,17 +246,17 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		ResourceService  string `json:"resource_service"`
 		ResourceCategory string `json:"resource_category"`
 		Limit            int    `json:"limit"`
+		Offset           int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	if req.Limit <= 0 {
-		req.Limit = 50
-	}
-	if req.Limit > infraSearchMaxLimit {
-		req.Limit = infraSearchMaxLimit
+	var pageErr error
+	req.Limit, pageErr = validateInfraSearchPage(req.Limit, req.Offset)
+	if pageErr != nil {
+		WriteError(w, http.StatusBadRequest, pageErr.Error())
+		return
 	}
 	query := strings.TrimSpace(req.Query)
 	kind := strings.TrimSpace(req.Kind)
@@ -286,7 +286,7 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 	// would count one degraded read as three (#5408).
 	recordScopeGrantInlineCap(r.Context(), h.Instruments, access, "infra_search")
 	if access.Empty() {
-		h.writeEmptyInfraSearch(w, r, req.Limit)
+		h.writeEmptyInfraSearch(w, r, req.Limit, req.Offset)
 		return
 	}
 
@@ -346,8 +346,8 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		whereExtra += " AND n.resource_category = $resource_category"
 	}
 	// #7215: on Neo4j the scoped grant predicate is hoisted out of the
-	// branches (infraSearchNeo4jScopedCypher); every other backend keeps the
-	// per-branch SHAPE-A clause byte for byte.
+	// branches (infraSearchNeo4jScopedCypherWithOffset); every other backend
+	// keeps the per-branch SHAPE-A clause byte for byte.
 	neo4jScoped := h.scopeUsesNeo4jDialect(access)
 	span.SetAttributes(attribute.String("eshu.infra_scope_dialect", h.infraScopeDialectLabel(access)))
 	if !neo4jScoped {
@@ -372,14 +372,17 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 	cypher := "CALL {" + strings.Join(branches, "\nUNION") + `
 	}
 	RETURN ` + strings.Join(infraSearchReturnColumns, ", ") + `
-		ORDER BY name
+		ORDER BY name, id` + infraSearchOffsetClause(req.Offset) + `
 		LIMIT $limit
 	`
 	if neo4jScoped {
-		cypher = infraSearchNeo4jScopedCypher(labels, whereExtra)
+		cypher = infraSearchNeo4jScopedCypherWithOffset(labels, whereExtra, req.Offset)
 	}
 
 	params := map[string]any{"limit": req.Limit + 1}
+	if req.Offset > 0 {
+		params["offset"] = req.Offset
+	}
 	if query != "" {
 		params["query"] = query
 		params["resource_type_query"] = query
@@ -408,16 +411,8 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 	var rows []map[string]any
 	var broadCapped bool
 	var err error
-	if isArgoCDCategoryOnly(
-		query,
-		kind,
-		category,
-		provider,
-		environment,
-		resourceService,
-		resourceCategory,
-	) {
-		rows, err = h.searchArgoCDCategoryRows(r.Context(), access, req.Limit+1)
+	if isArgoCDCategoryOnly(query, kind, category, provider, environment, resourceService, resourceCategory) {
+		rows, err = h.searchArgoCDCategoryRowsWithOffset(r.Context(), access, req.Limit+1, req.Offset)
 	} else {
 		searchKeyRequest := fulltext.Request{
 			Neo4j:       h.GraphBackend == querycontract.GraphBackendNeo4j,
@@ -428,13 +423,11 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 			ReturnExprs: infraSearchReturnExprs(),
 			Legacy:      cypher,
 			Params:      params,
+			Offset:      req.Offset,
 		}
 		if neo4jScoped {
 			searchKeyRequest.ScopePredicate = infraResourceScopeListPredicate("n")
 		}
-		// RowsBounded reports the #7245 broad-class cap hit; a capped page is
-		// explicitly incomplete even when it holds fewer rows than the
-		// limit, so the hit joins the over-fetch signal in truncated.
 		rows, broadCapped, err = h.SearchKey.RowsBounded(r.Context(), h.Neo4j, searchKeyRequest)
 	}
 	if err != nil {
@@ -491,10 +484,11 @@ func (h *InfraHandler) searchResources(w http.ResponseWriter, r *http.Request) {
 		results = append(results, result)
 	}
 
-	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"results":   results,
-		"count":     len(results),
-		"limit":     req.Limit,
-		"truncated": len(rows) > req.Limit || broadCapped,
-	}, BuildTruthEnvelope(h.profile(), "platform_impact.deployment_chain", TruthBasisHybrid, "resolved from infrastructure graph search"))
+	WriteSuccess(
+		w,
+		r,
+		http.StatusOK,
+		buildInfraSearchResponse(results, req.Limit, req.Offset, len(rows) > req.Limit || broadCapped),
+		BuildTruthEnvelope(h.profile(), "platform_impact.deployment_chain", TruthBasisHybrid, "resolved from infrastructure graph search"),
+	)
 }

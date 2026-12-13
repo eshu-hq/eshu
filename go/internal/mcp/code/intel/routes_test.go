@@ -160,11 +160,13 @@ func TestRouteCarriesEveryCodeIntelBodyKey(t *testing.T) {
 				"start": "main", "end": "handler", "repo_id": "repo-1", "cross_repo": true,
 				"start_repo_id": "repo-1", "end_repo_id": "repo-2",
 				"start_entity_id": "entity-1", "end_entity_id": "entity-2", "max_depth": float64(7),
+				"limit": float64(12), "offset": float64(4),
 			},
 			want: map[string]any{
 				"start": "main", "end": "handler", "repo_id": "repo-1", "cross_repo": true,
 				"start_repo_id": "repo-1", "end_repo_id": "repo-2",
 				"start_entity_id": "entity-1", "end_entity_id": "entity-2", "max_depth": 7,
+				"limit": 12, "offset": 4,
 			},
 		},
 	}
@@ -195,7 +197,7 @@ var codeIntelDefaults = map[string]map[string]int{
 	"trace_route_callers":        {"max_depth": 2, "limit": 25},
 	"investigate_code_topic":     {"limit": 25, "offset": 0},
 	"execute_language_query":     {"limit": 50},
-	"find_function_call_chain":   {"max_depth": 5},
+	"find_function_call_chain":   {"max_depth": 5, "limit": 5, "offset": 0},
 }
 
 func TestRouteAppliesCodeIntelDefaultsForAbsentArguments(t *testing.T) {

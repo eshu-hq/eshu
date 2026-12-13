@@ -40,13 +40,20 @@ const (
 // relationship-pattern read (the neighbors) carries
 // `(CASE WHEN 'Repository' IN labels(<alias>) THEN <alias>.id END)`. Substituting
 // the old bare `<alias>.id` terms back reproduces the pre-#7220 digests exactly.
+// Re-pinned for #12742: search statements now project `coalesce(n.id, n.uid, ”)`
+// as `id` and order deterministically by `ORDER BY name, id`; relationships
+// statements bound outgoing and incoming edges inside per-direction CALL (n)
+// subqueries with Neo4j 5.23-compatible `WITH rel ORDER BY`, uid fallback
+// (`coalesce(target.id, target.uid)` / `coalesce(source.id, source.uid)`),
+// SKIP $offset, and LIMIT $edge_limit; the SHAPE-A inline-map grant predicates
+// on n, target, and source are unchanged.
 var nornicDBStatementDigests = map[string]string{
-	"search/g1":         "79de602a974f92d2ad37d9013f9606195a8350e5c0571d16db8e727a5ee8ab4f",
-	"relationships/g1":  "828dff5eb40fa5314cc0c3bf4893ebb16ca554ba0417f5a24056072051cc29fa",
-	"search/g5":         "50e571c09e0e81a2e9866df0e57a688fb2d228049019b9ee9b017b52026fc598",
-	"relationships/g5":  "5d8ee3fbcb445239423ee23dfad776502f2ee6013abad01b18d8c0d85bc4ec23",
-	"search/cap":        "69276d1e9e88219441a5cfcaf006f5e084498a108b4704ebe2c5ff9eec194f33",
-	"relationships/cap": "54119eaed58acc3b1f2b0ed8393bcc4a1a5802e3d4c952f31cf3f6e8d8f7c3c3",
+	"search/g1":         "5a6b8e13c7b8d3c9e5054e4e568e8a77941fdada979642ecddc996b419085049",
+	"relationships/g1":  "1d16210aa324a48c7253f5915e4d4740d87c7367ccac57a2ce236c5bf1a7b51b",
+	"search/g5":         "6e7ad3d22841e900d65288f51b7ada042af825e1149a99e461efe0b23697272c",
+	"relationships/g5":  "cb1ef2cdb2874835b8146220265f4166f92dc1ddf26c9bff14ea5b2a743614fd",
+	"search/cap":        "313b4e89b7a74c08c0a3791f52d3c0e7496fd28cbc02e1bc6b216ea23f98a57d",
+	"relationships/cap": "3e79f28664bb400ccba18b53e5653c4b9983a556bd21b2dbd462a4f955343201",
 }
 
 func TestInfraScopeNornicDBStatementsByteIdentical(t *testing.T) {

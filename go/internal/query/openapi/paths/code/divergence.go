@@ -58,7 +58,7 @@ const Divergence = `
                         "kind": {"type": "string", "description": "Divergence family emitted by codedivergence.ResultMap."},
                         "fingerprint": {"type": "string", "description": "Finding fingerprint emitted by codedivergence.ResultMap."},
                         "score": {"type": "integer", "description": "Finding score emitted by codedivergence.ResultMap."},
-                        "members": {"type": "array", "description": "Member rows emitted by codedivergence.ResultMap.", "items": {
+                        "members": {"type": "array", "description": "Bounded member rows emitted by codedivergence.ResultMap (capped at 50 per finding).", "items": {
                           "type": "object",
                           "description": "One member row: entity identity, token count, and source/drilldown handles.",
                           "properties": {
@@ -77,6 +77,8 @@ const Divergence = `
                           },
                           "required": ["entity_id", "entity_name", "file_path", "relative_path", "repo_id", "start_line", "end_line", "token_count", "source_handle"]
                         }},
+                        "total_members": {"type": "integer", "description": "Total surviving members in the cluster prior to the 50-member response cap, per codedivergence.ResultMap."},
+                        "members_truncated": {"type": "boolean", "description": "True when members was truncated at the 50-member response cap, per codedivergence.ResultMap."},
                         "reasons": {"type": "array", "description": "Token reasons that sum to the score, per codedivergence.ResultMap.", "items": {
                           "type": "object",
                           "description": "One score reason: code, sentence, and value.",
@@ -159,7 +161,7 @@ const Divergence = `
                   "description": "Divergence finding investigation emitted by handleDivergenceInvestigate.",
                   "properties": {
                     "repo_id": {"type": "string", "description": "Repository selector echoed by handleDivergenceInvestigate."},
-                    "finding": {"type": "object", "description": "Investigated finding (codedivergence.ResultMap): member rows with token reasons, per handleDivergenceInvestigate.", "additionalProperties": true},
+                    "finding": {"type": "object", "description": "Investigated finding (codedivergence.ResultMap): bounded member rows (capped at 50 with total_members and members_truncated) and token reasons, per handleDivergenceInvestigate.", "additionalProperties": true},
                     "next_steps": {"type": "array", "description": "Bounded follow-up calls with filled-in arguments, per codedivergence.InvestigateSteps.", "items": {
                       "type": "object",
                       "description": "One investigation step: tool, args, and purpose.",

@@ -13,17 +13,13 @@ import (
 )
 
 // TestRelationshipGraphRowCypherUsesBareEntityScan proves
-// RelationshipGraphRowCypher keeps its original bare "MATCH (e)" scan
-// behavior for callers with no known repository (the entity_id and
-// name-only branches in relationship_handlers.go), unchanged by the
-// RelationshipGraphRowCypherAnchored split (issue #6786 defect 2).
+// RelationshipGraphRowCypherFromAnchorFiltered preserves a caller's bare
+// "MATCH (e) WHERE ..." scan for callers with no known repository (the
+// name-only branch in relationship_handlers.go).
 func TestRelationshipGraphRowCypherUsesBareEntityScan(t *testing.T) {
 	t.Parallel()
 
-	cypher := RelationshipGraphRowCypher("e.id = $entity_id", querycontract.RepositoryAccessFilter{AllScopes: true})
-	if got, want := cypher, RelationshipGraphRowCypherAnchored("MATCH (e)", "e.id = $entity_id", querycontract.RepositoryAccessFilter{AllScopes: true}); got != want {
-		t.Fatalf("RelationshipGraphRowCypher diverged from RelationshipGraphRowCypherAnchored(\"MATCH (e)\", ...):\ngot:\n%s\nwant:\n%s", got, want)
-	}
+	cypher := RelationshipGraphRowCypherFromAnchorFiltered("MATCH (e) WHERE e.id = $entity_id", querycontract.RepositoryAccessFilter{AllScopes: true}, "both", "")
 	if got := cypher; !strings.Contains(got, "MATCH (e) WHERE e.id = $entity_id") {
 		t.Fatalf("cypher does not open with the bare entity scan:\n%s", got)
 	}
@@ -80,15 +76,15 @@ func TestBuildTransitiveRelationshipRowsCypherMatchesBFSRule(t *testing.T) {
 }
 
 // TestRelationshipGraphRowCypherAnchoredUsesCallerMatchClause proves
-// RelationshipGraphRowCypherAnchored splices the caller's MATCH clause in
-// place of the bare scan and does not fall back to a backward multi-hop
-// EXISTS -- the exact shape #6786 defect 2 proved NornicDB v1.3.3 silently
-// ignores.
+// RelationshipGraphRowCypherFromAnchorFiltered splices the caller's anchored
+// MATCH clause in place of the bare scan and does not fall back to a backward
+// multi-hop EXISTS -- the exact shape #6786 defect 2 proved NornicDB v1.3.3
+// silently ignores.
 func TestRelationshipGraphRowCypherAnchoredUsesCallerMatchClause(t *testing.T) {
 	t.Parallel()
 
 	anchor := "MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)"
-	cypher := RelationshipGraphRowCypherAnchored(anchor, "e.name = $name", querycontract.RepositoryAccessFilter{AllScopes: true})
+	cypher := RelationshipGraphRowCypherFromAnchorFiltered(anchor+" WHERE e.name = $name", querycontract.RepositoryAccessFilter{AllScopes: true}, "both", "")
 
 	if !strings.Contains(cypher, anchor+" WHERE e.name = $name") {
 		t.Fatalf("anchored cypher does not open with the caller's MATCH clause and predicate:\n%s", cypher)
@@ -226,7 +222,7 @@ func TestRelationshipGraphRowCypherFromAnchorScoped(t *testing.T) {
 	t.Parallel()
 
 	access := querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{"repo-1"}}
-	cypher := RelationshipGraphRowCypherFromAnchor("MATCH (e)", access)
+	cypher := RelationshipGraphRowCypherFromAnchorFiltered("MATCH (e)", access, "both", "")
 	for _, alias := range []string{"e", "target", "source"} {
 		if !strings.Contains(cypher, access.GraphConditionOnProperty(alias, "repo_id")) {
 			t.Errorf("scoped cypher missing the %s grant:\n%s", alias, cypher)
