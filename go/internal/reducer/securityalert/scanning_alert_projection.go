@@ -7,9 +7,11 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 )
 
@@ -24,10 +26,17 @@ type ScanningAlertProjector interface {
 // once per generation: on the unpartitioned intent, or on partition 0 (the
 // one partition that carries include_unscoped_alerts) of a partitioned
 // generation. Scanning alerts never join the reconciliation itself.
+//
+// The projection keys each row by the canonical repository:r_<hex> id the
+// read-model queries and scoped repository grants filter on (#12784): it
+// hands the projector the graph's fail-closed resolver over the active
+// repository catalog whenever an alert or tombstone carries a provider
+// repository_id.
 func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	partition securityAlertPartitionSpec,
+	catalog *alertRepositoryCatalog,
 ) ([]factdecode.QuarantinedFact, error) {
 	if h.ScanningAlertProjector == nil || (partition.active && !partition.includeUnscopedAlerts) {
 		return nil, nil
@@ -36,11 +45,29 @@ func (h SecurityAlertReconciliationHandler) projectScanningAlerts(
 	if err != nil {
 		return nil, fmt.Errorf("load scanning alert facts: %w", err)
 	}
+	resolver, err := h.alertRepositoryResolver(ctx, catalog, hasNonCanonicalScanningRepository(envelopes))
+	if err != nil {
+		return nil, err
+	}
 	result, err := h.ScanningAlertProjector.ProjectScanningAlerts(ctx, supplyreadmodel.ScanningAlertsRequest{
 		ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: envelopes,
+		ResolveRepository: resolver.resolve,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("project scanning alert read model: %w", err)
 	}
 	return result.Quarantined, nil
+}
+
+// hasNonCanonicalScanningRepository reports whether a scanning alert, live
+// or tombstoned, names a non-canonical repository_id. Unlike the graph, the
+// read model keys a tombstone's delete by repository_id, so a tombstone
+// needs the catalog as much as a live alert does.
+func hasNonCanonicalScanningRepository(envelopes []facts.Envelope) bool {
+	for _, env := range envelopes {
+		if !canonicalRepositoryID(payloadcore.PayloadStr(env.Payload, "repository_id")) {
+			return true
+		}
+	}
+	return false
 }

@@ -28,7 +28,10 @@
 // document no longer lists. [Store.UpsertScanningAlerts] and
 // [Store.UpsertCICD] never prune: alerts change state in place, one alert
 // generation may be projected by several reducer partitions, and CI/CD
-// generations can be partial deltas.
+// generations can be partial deltas. [Store.UpsertScanningAlerts] deletes
+// only the superseded alias row of an alert the reducer canonicalized
+// ([ScanningAlert.SupersededRepositoryID], #12784), in the same transaction
+// and under the same fence as a tombstone, and reports it as Pruned.
 //
 // security_scanning_alerts_current is metadata only. [ScanningAlert] declares
 // no field that can carry a raw secret value, a matched snippet, a SARIF

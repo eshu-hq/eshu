@@ -6,6 +6,8 @@ package readmodel_test
 import (
 	"context"
 	"database/sql"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -371,5 +373,87 @@ func TestScanningAlertsCrossGenerationTieIsAntisymmetricLive(t *testing.T) {
 	}
 	if got := write("scope-gen-tie-ba", "gen-b", "", true); got.Deleted != 1 {
 		t.Fatalf("gen-b tombstone at its own fence: %+v, want deleted=1", got)
+	}
+}
+
+// #12784 superseded-alias cleanup: a scanning alert stored before the
+// reducer canonicalized its repository_id is keyed by the raw provider id.
+const aliasRepo = "security-alert:github:example-org/api"
+
+func aliasedAlert(f readmodel.Fence, key, repo, alias string) readmodel.ScanningAlert {
+	a := scanningAlert(f, "open")
+	a.AlertKey, a.RepositoryID, a.SupersededRepositoryID = key, repo, alias
+	return a
+}
+
+func alertRepos(ctx context.Context, t *testing.T, db *sql.DB, scopeID string) []string {
+	t.Helper()
+	var out []string
+	for _, line := range tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlerts, scopeID) {
+		out = append(out, rowField(t, line, "alert_key").(string)+"="+rowField(t, line, "repository_id").(string))
+	}
+	sort.Strings(out)
+	return out
+}
+
+func upsertAlerts(ctx context.Context, t *testing.T, store *readmodel.Store, scopeID, genID string, w readmodel.ScanningAlertWrite) readmodel.TableResult {
+	t.Helper()
+	w.ScopeID, w.GenerationID = scopeID, genID
+	res, err := store.UpsertScanningAlerts(ctx, w)
+	if err != nil {
+		t.Fatalf("%s write: %v", genID, err)
+	}
+	return res.Tables[readmodel.TableSecurityScanningAlerts]
+}
+
+// TestScanningAlertsSupersededAliasCleanupLive proves a canonicalized write
+// deletes the raw-keyed row in its own transaction (pruned=1, one row per
+// alert), keeps an unresolved alert under its raw id, replays with zero
+// prunes and unchanged state, never prunes a raw row whose fence is newer,
+// and that a canonicalized tombstone removes both keys.
+func TestScanningAlertsSupersededAliasCleanupLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	const scope = "scope-alias"
+	seedScope(ctx, t, db, scope, "gen-a", "", genFenceT)
+	upsertAlerts(ctx, t, store, scope, "gen-a", readmodel.ScanningAlertWrite{Alerts: []readmodel.ScanningAlert{
+		aliasedAlert(fence(1, genFenceT), "1", aliasRepo, ""),
+		aliasedAlert(fence(1, genFenceT), "2", "security-alert:github:example-org/missing", ""),
+		aliasedAlert(fence(1, genFenceT1.Add(time.Hour)), "3", aliasRepo, ""),
+	}})
+
+	canonical := readmodel.ScanningAlertWrite{Alerts: []readmodel.ScanningAlert{
+		aliasedAlert(fence(1, genFenceT1), "1", "repository:r_1", aliasRepo),
+		aliasedAlert(fence(1, genFenceT1), "2", "security-alert:github:example-org/missing", ""),
+		aliasedAlert(fence(1, genFenceT1), "3", "repository:r_1", aliasRepo),
+	}}
+	got := upsertAlerts(ctx, t, store, scope, "gen-b", canonical)
+	if got.Pruned != 1 || got.Upserted != 3 {
+		t.Fatalf("canonical write = %+v, want pruned=1 (alert 3's raw row is newer) and upserted=3", got)
+	}
+	want := []string{"1=repository:r_1", "2=security-alert:github:example-org/missing", "3=repository:r_1", "3=" + aliasRepo}
+	if repos := alertRepos(ctx, t, db, scope); strings.Join(repos, ",") != strings.Join(want, ",") {
+		t.Fatalf("rows = %v, want %v", repos, want)
+	}
+
+	before := tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlerts, scope)
+	if got := upsertAlerts(ctx, t, store, scope, "gen-b", canonical); got.Pruned != 0 || got.Deleted != 0 {
+		t.Fatalf("replay = %+v, want 0 alias rows pruned", got)
+	}
+	if after := tableSnapshot(ctx, t, db, readmodel.TableSecurityScanningAlerts, scope); strings.Join(after, "\n") != strings.Join(before, "\n") {
+		t.Fatalf("replay changed durable state:\nbefore=%v\nafter=%v", before, after)
+	}
+
+	t3 := genFenceT1.Add(2 * time.Hour)
+	got = upsertAlerts(ctx, t, store, scope, "gen-c", readmodel.ScanningAlertWrite{Deletions: []readmodel.ScanningAlertDeletion{{
+		Fence: fence(1, t3), SupersededRepositoryID: aliasRepo, ScanningAlertKey: readmodel.ScanningAlertKey{
+			AlertKind: readmodel.AlertKindCodeScanning, Provider: "github", RepositoryID: "repository:r_1", AlertKey: "3",
+		},
+	}}})
+	if got.Deleted != 2 {
+		t.Fatalf("canonicalized tombstone deleted = %d, want the canonical and the raw alias row", got.Deleted)
+	}
+	want = []string{"1=repository:r_1", "2=security-alert:github:example-org/missing"}
+	if repos := alertRepos(ctx, t, db, scope); strings.Join(repos, ",") != strings.Join(want, ",") {
+		t.Fatalf("rows after tombstone = %v, want %v", repos, want)
 	}
 }

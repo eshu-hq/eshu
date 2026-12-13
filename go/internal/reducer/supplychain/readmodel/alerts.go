@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
@@ -21,6 +22,15 @@ type ScanningAlertsRequest struct {
 	// Envelopes are the handler's loaded facts. Only Code Scanning and Secret
 	// Scanning alert facts of this scope generation are projected.
 	Envelopes []facts.Envelope
+	// ResolveRepository maps an alert's decoded repository_id and
+	// repository_name to the canonical repository:r_<hex> id the read-model
+	// queries and scoped repository grants filter on (#12784). The handler
+	// passes the same fail-closed resolver it builds for the alert graph. A
+	// resolved alert is stored under the canonical id, with the raw provider
+	// id kept on provider_repository_id and handed to the store as the
+	// superseded alias to clean up; an unresolved or ambiguous alert keeps
+	// its raw id. Nil keeps every decoded repository_id unchanged.
+	ResolveRepository graphmodel.RepositoryResolver
 }
 
 // ScanningAlertFactKinds are the kinds ProjectScanningAlerts reads.
@@ -29,10 +39,12 @@ func ScanningAlertFactKinds() []string {
 }
 
 // ProjectScanningAlerts upserts the generation's scanning alerts, and deletes
-// on tombstones, into security_scanning_alerts_current. Rows carry metadata
-// only: the Secret Scanning decode is closed-world, so a payload carrying any
-// undeclared key (a raw "secret" or "snippet") is quarantined whole, and this
-// projector copies named metadata fields one by one.
+// on tombstones, into security_scanning_alerts_current, keyed by the
+// canonical repository id when req.ResolveRepository resolves one. Rows
+// carry metadata only: the Secret Scanning decode is closed-world, so a
+// payload carrying any undeclared key (a raw "secret" or "snippet") is
+// quarantined whole, and this projector copies named metadata fields one by
+// one.
 func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlertsRequest) (Result, error) {
 	if err := p.requireWriter("scanning alert"); err != nil {
 		return Result{}, err
@@ -40,6 +52,7 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 	start := p.now()
 	var result Result
 	write := pgsupply.ScanningAlertWrite{ScopeID: req.ScopeID, GenerationID: req.GenerationID}
+	repositories := newRepositoryCanonicalizer(req.ResolveRepository)
 	for _, env := range ownEnvelopes(req.Envelopes, req.ScopeID, req.GenerationID, ScanningAlertFactKinds()...) {
 		var (
 			row pgsupply.ScanningAlert
@@ -62,15 +75,17 @@ func (p *Projector) ProjectScanningAlerts(ctx context.Context, req ScanningAlert
 			}
 			continue
 		}
+		repositories.canonicalizeRow(&row)
 		if env.IsTombstone {
 			write.Deletions = append(write.Deletions, pgsupply.ScanningAlertDeletion{Fence: row.Fence, ScanningAlertKey: pgsupply.ScanningAlertKey{
 				AlertKind: row.AlertKind, Provider: row.Provider, RepositoryID: row.RepositoryID, AlertKey: row.AlertKey,
-			}})
+			}, SupersededRepositoryID: row.SupersededRepositoryID})
 			continue
 		}
 		write.Alerts = append(write.Alerts, row)
 	}
 	result.Built = len(write.Alerts) + len(write.Deletions)
+	result.Repositories = repositories.counts()
 	tables := []string{pgsupply.TableSecurityScanningAlerts}
 	if result.Built == 0 {
 		p.record(ctx, "scanning_alerts", req.ScopeID, req.GenerationID, tables, result, p.now().Sub(start))

@@ -31,12 +31,15 @@ type SecurityAlertGraphProjector interface {
 // on partition 0, the one partition that carries include_unscoped_alerts.
 // The graph reads the whole generation's alert facts with its own kind load,
 // so a partition's repository filter never hides an alert from the graph.
+// Both projections resolve provider repository ids over one active
+// repository catalog, loaded at most once per pass (#12784).
 func (h SecurityAlertReconciliationHandler) projectSupplyChainAlerts(
 	ctx context.Context,
 	intent reducercontract.Intent,
 	partition securityAlertPartitionSpec,
 ) ([]factdecode.QuarantinedFact, error) {
-	quarantined, err := h.projectScanningAlerts(ctx, intent, partition)
+	catalog := &alertRepositoryCatalog{}
+	quarantined, err := h.projectScanningAlerts(ctx, intent, partition, catalog)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +50,7 @@ func (h SecurityAlertReconciliationHandler) projectSupplyChainAlerts(
 	if err != nil {
 		return nil, fmt.Errorf("load security alert graph facts: %w", err)
 	}
-	resolver, err := h.graphRepositoryResolver(ctx, envelopes)
+	resolver, err := h.alertRepositoryResolver(ctx, catalog, hasNonCanonicalAlertRepository(envelopes))
 	if err != nil {
 		return nil, err
 	}
@@ -61,28 +64,46 @@ func (h SecurityAlertReconciliationHandler) projectSupplyChainAlerts(
 	return quarantined, nil
 }
 
-// graphRepositoryResolver builds the graph's repository resolver over the
-// active repository catalog, the same index the reconciliation's
+// alertRepositoryCatalog caches the active repository catalog for one
+// handler pass, so the scanning alert read model and the alert graph share
+// one catalog read. It is used by one pass at a time and is not safe for
+// concurrent use.
+type alertRepositoryCatalog struct {
+	loaded       bool
+	repositories []facts.Envelope
+}
+
+// alertRepositoryResolver builds a fresh repository resolver over the active
+// repository catalog, the same index the reconciliation's
 // provider-to-canonical repository mapping reads (#12420). The catalog is
-// loaded only when an alert names a non-canonical repository_id, so a
-// generation of canonical alerts costs no catalog read.
-func (h SecurityAlertReconciliationHandler) graphRepositoryResolver(
+// read only when needed (an alert names a non-canonical repository_id) and
+// at most once per catalog, so a generation of canonical alerts costs no
+// catalog read. Each caller gets its own resolver, so each projection's
+// resolution counts stay its own.
+func (h SecurityAlertReconciliationHandler) alertRepositoryResolver(
 	ctx context.Context,
-	envelopes []facts.Envelope,
+	catalog *alertRepositoryCatalog,
+	needed bool,
 ) (*securityAlertGraphRepositoryResolver, error) {
 	loader, ok := h.FactLoader.(activeRepositoryFactLoader)
-	if !ok || !hasNonCanonicalAlertRepository(envelopes) {
+	if !ok || !needed {
 		return newSecurityAlertGraphRepositoryResolver(nil), nil
 	}
-	repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainSecurityAlertReconciliation)))
-	if err != nil {
-		return nil, fmt.Errorf("load active repository facts for security alert graph: %w", factload.ClassifyFactLoadError(err))
+	if !catalog.loaded {
+		repositories, err := loader.ListActiveRepositoryFacts(telemetry.ContextWithRepositoryCatalogDomain(ctx, string(reducercontract.DomainSecurityAlertReconciliation)))
+		if err != nil {
+			return nil, fmt.Errorf("load active repository facts for security alerts: %w", factload.ClassifyFactLoadError(err))
+		}
+		catalog.loaded, catalog.repositories = true, repositories
 	}
-	resolver := newSecurityAlertGraphRepositoryResolver(repositories)
+	resolver := newSecurityAlertGraphRepositoryResolver(catalog.repositories)
 	resolver.catalogLoaded = true
 	return resolver, nil
 }
 
+// hasNonCanonicalAlertRepository reports whether a live alert names a
+// non-canonical repository_id. The graph projects a tombstone by its alert
+// id alone, so tombstones never need the catalog there.
 func hasNonCanonicalAlertRepository(envelopes []facts.Envelope) bool {
 	for _, env := range envelopes {
 		if env.IsTombstone {

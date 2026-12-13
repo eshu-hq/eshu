@@ -169,6 +169,14 @@ type ScanningAlert struct {
 	ProviderCreatedAt      *time.Time
 	ProviderUpdatedAt      *time.Time
 	ClosedAt               *time.Time
+	// SupersededRepositoryID is the pre-canonicalization repository_id the
+	// alert was keyed by before the reducer resolved it to RepositoryID
+	// (#12784), or "" when the fact already carried RepositoryID. It is not
+	// stored: when set and distinct from RepositoryID, the write deletes the
+	// alert's row under this alias key in the same transaction, under the
+	// generation-aware fence, so an alert projected before canonicalization
+	// never survives as a duplicate row.
+	SupersededRepositoryID string
 }
 
 // ScanningAlertKey identifies one security_scanning_alerts_current row inside
@@ -185,6 +193,11 @@ type ScanningAlertKey struct {
 type ScanningAlertDeletion struct {
 	Fence
 	ScanningAlertKey
+	// SupersededRepositoryID is the tombstoned fact's pre-canonicalization
+	// repository_id (see [ScanningAlert.SupersededRepositoryID]). When set
+	// and distinct from RepositoryID, the deletion also removes the alert's
+	// row under that alias key, under the same fence.
+	SupersededRepositoryID string
 }
 
 // ScanningAlertWrite is one scope generation's projection into
@@ -283,7 +296,9 @@ type TableResult struct {
 	// Deleted counts rows removed by tombstone deletions.
 	Deleted int64
 	// Pruned counts rows removed because a replaced document no longer lists
-	// them (sbom_components_current only).
+	// them (sbom_components_current), or superseded alias rows an alert
+	// stored before its repository_id was canonicalized
+	// (security_scanning_alerts_current, #12784).
 	Pruned int64
 }
 

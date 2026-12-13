@@ -36,24 +36,36 @@ func providerAlertEnvelope(repositoryID string) facts.Envelope {
 }
 
 // TestGraphRepositoryResolverCatalogLoad proves the resolver marks the
-// catalog loaded only when a non-canonical alert forced the load, and that a
-// failed catalog load returns the cause wrapped for retry classification.
+// catalog loaded only when a non-canonical alert forced the load, that one
+// pass's catalog is read at most once however many projections resolve over
+// it, and that a failed catalog load returns the cause wrapped for retry
+// classification.
 func TestGraphRepositoryResolverCatalogLoad(t *testing.T) {
 	t.Parallel()
 
 	provider := []facts.Envelope{providerAlertEnvelope("security-alert:github:example-org/api")}
-	loaded := SecurityAlertReconciliationHandler{FactLoader: &repositoryAlertLoader{
+	catalogLoader := &repositoryAlertLoader{
 		repositories: []facts.Envelope{activeRepositoryFact("repository:r_api00001", "api", "example-org/api")},
-	}}
-	resolver, err := loaded.graphRepositoryResolver(context.Background(), provider)
+	}
+	loaded := SecurityAlertReconciliationHandler{FactLoader: catalogLoader}
+	catalog := &alertRepositoryCatalog{}
+	resolver, err := loaded.alertRepositoryResolver(context.Background(), catalog, hasNonCanonicalAlertRepository(provider))
 	if err != nil {
 		t.Fatalf("graphRepositoryResolver: %v", err)
 	}
 	if !resolver.catalogLoaded || resolver.repositories != 1 {
 		t.Fatalf("resolver catalogLoaded=%v repositories=%d, want the catalog loaded", resolver.catalogLoaded, resolver.repositories)
 	}
+	again, err := loaded.alertRepositoryResolver(context.Background(), catalog, true)
+	if err != nil {
+		t.Fatalf("second resolver: %v", err)
+	}
+	if catalogLoader.calls != 1 || !again.catalogLoaded || again.repositories != 1 || again == resolver {
+		t.Fatalf("catalog loads=%d second=%#v, want one cached load and a fresh resolver over it", catalogLoader.calls, again)
+	}
 
-	canonical, err := loaded.graphRepositoryResolver(context.Background(), []facts.Envelope{providerAlertEnvelope("repository:r_api00001")})
+	canonical, err := loaded.alertRepositoryResolver(context.Background(), &alertRepositoryCatalog{},
+		hasNonCanonicalAlertRepository([]facts.Envelope{providerAlertEnvelope("repository:r_api00001")}))
 	if err != nil {
 		t.Fatalf("graphRepositoryResolver canonical: %v", err)
 	}
@@ -63,7 +75,7 @@ func TestGraphRepositoryResolverCatalogLoad(t *testing.T) {
 
 	sentinel := errors.New("catalog store down")
 	failing := SecurityAlertReconciliationHandler{FactLoader: &failingCatalogAlertLoader{err: sentinel}}
-	if _, err := failing.graphRepositoryResolver(context.Background(), provider); !errors.Is(err, sentinel) {
+	if _, err := failing.alertRepositoryResolver(context.Background(), &alertRepositoryCatalog{}, true); !errors.Is(err, sentinel) {
 		t.Fatalf("graphRepositoryResolver error = %v, want the catalog load error wrapped", err)
 	}
 }

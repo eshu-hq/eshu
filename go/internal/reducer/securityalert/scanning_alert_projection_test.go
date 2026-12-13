@@ -8,11 +8,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
+	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 )
 
 // kindFilteringAlertLoader returns only the requested kinds, as the Postgres
@@ -132,5 +134,152 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 	}
 	if _, err := failing.Handle(context.Background(), intent(nil)); !errors.Is(err, projectSentinel) {
 		t.Fatalf("Handle() error = %v, want %v wrapped when scanning alert projection fails", err, projectSentinel)
+	}
+}
+
+// capturingScanningAlertWriter records the scanning alert write the real
+// supply-chain read model projector hands its store.
+type capturingScanningAlertWriter struct{ writes []pgsupply.ScanningAlertWrite }
+
+func (w *capturingScanningAlertWriter) ReplaceSBOMComponents(context.Context, pgsupply.SBOMComponentWrite) (pgsupply.WriteResult, error) {
+	return pgsupply.WriteResult{}, nil
+}
+
+func (w *capturingScanningAlertWriter) UpsertScanningAlerts(_ context.Context, write pgsupply.ScanningAlertWrite) (pgsupply.WriteResult, error) {
+	w.writes = append(w.writes, write)
+	return pgsupply.WriteResult{}, nil
+}
+
+func (w *capturingScanningAlertWriter) UpsertCICD(context.Context, pgsupply.CICDWrite) (pgsupply.WriteResult, error) {
+	return pgsupply.WriteResult{}, nil
+}
+
+// TestSecurityAlertReconciliationScanningAlertsCanonicalRepository proves
+// #12784: a Code Scanning and a Secret Scanning alert that carry the
+// provider-scoped repository_id security-alert:github:<org>/<repo> project
+// into security_scanning_alerts_current under the canonical repository:r_<hex>
+// id the active repository catalog names, so the read-model queries and
+// scoped repository grants that filter on the canonical id find them. The
+// raw provider id is preserved on ProviderRepositoryID (filled from the
+// pre-resolution repository_id when the fact carries none) and on
+// SupersededRepositoryID, the store's alias-cleanup key. A tombstone
+// canonicalizes the same way, and an unresolved or ambiguous repository is
+// kept raw, never dropped or quarantined. The read model and the alert graph
+// share one active repository catalog read.
+func TestSecurityAlertReconciliationScanningAlertsCanonicalRepository(t *testing.T) {
+	t.Parallel()
+
+	const scopeID, genID = "security-alert://github/example-org", "gen-1"
+	observed := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	alert := func(id, kind, repoID string, extra map[string]any, tombstone bool) facts.Envelope {
+		payload := map[string]any{"repository_id": repoID, "provider": "github", "provider_alert_id": id}
+		if kind == facts.SecurityAlertCodeScanningAlertFactKind {
+			payload["rule_id"] = "js/xss"
+		} else {
+			payload["secret_type"] = "example_token"
+		}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		return facts.Envelope{
+			FactID: "fact-" + id, ScopeID: scopeID, GenerationID: genID, FactKind: kind,
+			FencingToken: 1, ObservedAt: observed, IsTombstone: tombstone, Payload: payload,
+		}
+	}
+	const raw = "security-alert:github:example-org/api"
+	loader := &repositoryAlertLoader{
+		kindFilteringAlertLoader: kindFilteringAlertLoader{scopeFacts: []facts.Envelope{
+			alert("1", facts.SecurityAlertCodeScanningAlertFactKind, raw, nil, false),
+			alert("2", facts.SecurityAlertSecretScanningAlertFactKind, raw, map[string]any{"provider_repository_id": "123456"}, false),
+			alert("3", facts.SecurityAlertCodeScanningAlertFactKind, raw, nil, true),
+			alert("4", facts.SecurityAlertCodeScanningAlertFactKind, "security-alert:github:example-org/missing", nil, false),
+			alert("5", facts.SecurityAlertCodeScanningAlertFactKind, "security-alert:github:example-org/lib", nil, false),
+			alert("6", facts.SecurityAlertCodeScanningAlertFactKind, "repository:r_web00001", nil, false),
+		}},
+		repositories: []facts.Envelope{
+			activeRepositoryFact("repository:r_api00001", "api", "example-org/api"),
+			activeRepositoryFact("repository:r_lib00001", "lib", "example-org/lib"),
+			activeRepositoryFact("repository:r_lib00002", "lib", "example-org/lib"),
+		},
+	}
+	writer := &capturingScanningAlertWriter{}
+	handler := SecurityAlertReconciliationHandler{
+		FactLoader: loader, Writer: &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		ScanningAlertProjector:      supplyreadmodel.NewProjector(writer, nil),
+		GraphProjector:              &recordingAlertGraphProjector{},
+	}
+	res, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "intent-scan-canonical", ScopeID: scopeID, GenerationID: genID,
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	})
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got := res.SubSignals["input_invalid_facts"]; got != 0 {
+		t.Fatalf("input_invalid_facts = %v, want no unresolved or ambiguous alert quarantined", got)
+	}
+	if len(writer.writes) != 1 {
+		t.Fatalf("scanning alert writes = %d, want 1", len(writer.writes))
+	}
+	byKey := map[string]pgsupply.ScanningAlert{}
+	for _, a := range writer.writes[0].Alerts {
+		byKey[a.AlertKey] = a
+	}
+	type want struct{ repo, provider, superseded string }
+	for key, w := range map[string]want{
+		"1": {"repository:r_api00001", raw, raw},
+		"2": {"repository:r_api00001", "123456", raw},
+		"4": {"security-alert:github:example-org/missing", "security-alert:github:example-org/missing", ""},
+		"5": {"security-alert:github:example-org/lib", "security-alert:github:example-org/lib", ""},
+		"6": {"repository:r_web00001", "", ""},
+	} {
+		got, ok := byKey[key]
+		if !ok {
+			t.Fatalf("alert %s missing from the write: %#v", key, writer.writes[0].Alerts)
+		}
+		if got.RepositoryID != w.repo || got.ProviderRepositoryID != w.provider || got.SupersededRepositoryID != w.superseded {
+			t.Errorf("alert %s: repository_id=%q provider_repository_id=%q superseded=%q, want %q %q %q",
+				key, got.RepositoryID, got.ProviderRepositoryID, got.SupersededRepositoryID, w.repo, w.provider, w.superseded)
+		}
+	}
+	if len(writer.writes[0].Deletions) != 1 {
+		t.Fatalf("deletions = %#v, want the one tombstone", writer.writes[0].Deletions)
+	}
+	del := writer.writes[0].Deletions[0]
+	if del.RepositoryID != "repository:r_api00001" || del.SupersededRepositoryID != raw {
+		t.Fatalf("tombstone = %#v, want the canonical key plus the raw provider alias", del)
+	}
+	if loader.calls != 1 {
+		t.Fatalf("catalog loads = %d, want one load shared by the read model and the graph", loader.calls)
+	}
+}
+
+// TestHasNonCanonicalScanningRepository proves the scanning read model reads
+// the repository catalog only when some alert, a tombstone included, names a
+// non-canonical repository_id: the read model keys a tombstone's delete by
+// repository_id, unlike the graph.
+func TestHasNonCanonicalScanningRepository(t *testing.T) {
+	t.Parallel()
+
+	env := func(repo string, tombstone bool) facts.Envelope {
+		return facts.Envelope{IsTombstone: tombstone, Payload: map[string]any{"repository_id": repo}}
+	}
+	for _, tc := range []struct {
+		name string
+		envs []facts.Envelope
+		want bool
+	}{
+		{"none", nil, false},
+		{"all canonical", []facts.Envelope{env("repository:r_1", false), env("repository:r_2", true)}, false},
+		{"provider alert", []facts.Envelope{env("repository:r_1", false), env("security-alert:github:o/api", false)}, true},
+		{"provider tombstone only", []facts.Envelope{env("repository:r_1", false), env("security-alert:github:o/api", true)}, true},
+	} {
+		if got := hasNonCanonicalScanningRepository(tc.envs); got != tc.want {
+			t.Errorf("%s: hasNonCanonicalScanningRepository = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if hasNonCanonicalAlertRepository([]facts.Envelope{env("security-alert:github:o/api", true)}) {
+		t.Error("graph check = true for a tombstone-only provider id, want false: the graph never needs the catalog for it")
 	}
 }

@@ -68,6 +68,15 @@ var scanningAlertsSpec = tableSpec{
 // projected by several bounded reducer partitions. A write whose generation
 // is no longer the scope's active generation changes nothing and reports
 // Superseded.
+//
+// An alert the reducer canonicalized carries its pre-canonicalization
+// repository_id as SupersededRepositoryID (#12784). Before the upserts, in
+// the same transaction, the write deletes the alert's row under that alias
+// key when the alert's fence outranks or equals the stored row's, so a row
+// projected before canonicalization never survives as a duplicate and a
+// stale write never deletes a newer row; those deletions count as Pruned. A
+// canonicalized tombstone deletes both keys, counted as Deleted. Replaying a
+// write finds no alias rows left and prunes nothing.
 func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWrite) (WriteResult, error) {
 	if err := requireIdentity(TableSecurityScanningAlerts, write.ScopeID, write.GenerationID); err != nil {
 		return WriteResult{}, err
@@ -76,22 +85,22 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 	if err != nil {
 		return WriteResult{}, err
 	}
-	deletions := make([][]string, 0, len(write.Deletions))
-	for _, d := range write.Deletions {
-		key, err := normalizeAlertKey(d.ScanningAlertKey)
-		if err != nil {
-			return WriteResult{}, err
-		}
-		if err := requireFence(TableSecurityScanningAlerts, alertKeyString(key), d.Fence); err != nil {
-			return WriteResult{}, err
-		}
-		deletions = append(deletions, append([]string{
-			key.AlertKind, key.Provider, key.RepositoryID, key.AlertKey,
-		}, fenceCells(d.Fence, write.GenerationID)...))
+	aliases := supersededAliasRows(write.Alerts, write.GenerationID)
+	deletions, err := scanningAlertDeletionRows(write.Deletions, write.GenerationID)
+	if err != nil {
+		return WriteResult{}, err
 	}
 	var table TableResult
 	superseded, err := s.scopeTx(ctx, "supply_chain_read_models.upsert_scanning_alerts", TableSecurityScanningAlerts,
 		write.ScopeID, write.GenerationID, func(ctx context.Context, tx db.ExecQueryer) error {
+			// Aliases go first: should an alias key also be a live key of
+			// this write (one fact resolved, another not), the live row the
+			// upsert writes survives.
+			pruned, err := execDeletes(ctx, tx, scanningAlertsSpec, write.ScopeID, aliases)
+			if err != nil {
+				return fmt.Errorf("prune superseded scanning alert aliases: %w", err)
+			}
+			table.Pruned = pruned
 			rows := make([][]string, len(alerts))
 			for i, a := range alerts {
 				rows[i] = scanningAlertRow(write, a)
@@ -114,6 +123,70 @@ func (s *Store) UpsertScanningAlerts(ctx context.Context, write ScanningAlertWri
 		}}, nil
 	}
 	return WriteResult{Tables: map[string]TableResult{TableSecurityScanningAlerts: table}}, nil
+}
+
+// scanningAlertDeletionRows renders tombstones as deleteSQL rows: each
+// deletion's own key, then its superseded alias key when it carries one
+// distinct from RepositoryID, both under the deletion's fence.
+func scanningAlertDeletionRows(in []ScanningAlertDeletion, generationID string) ([][]string, error) {
+	rows := make([][]string, 0, len(in))
+	for _, d := range in {
+		key, err := normalizeAlertKey(d.ScanningAlertKey)
+		if err != nil {
+			return nil, err
+		}
+		if err := requireFence(TableSecurityScanningAlerts, alertKeyString(key), d.Fence); err != nil {
+			return nil, err
+		}
+		cells := fenceCells(d.Fence, generationID)
+		rows = append(rows, append([]string{key.AlertKind, key.Provider, key.RepositoryID, key.AlertKey}, cells...))
+		if alias := strings.TrimSpace(d.SupersededRepositoryID); alias != "" && alias != key.RepositoryID {
+			rows = append(rows, append([]string{key.AlertKind, key.Provider, alias, key.AlertKey}, cells...))
+		}
+	}
+	return rows, nil
+}
+
+// supersededAliasRows renders one deleteSQL row per pre-canonicalization
+// alias key among alerts (already validated by normalizeScanningAlerts):
+// the alert's kind, provider, SupersededRepositoryID, and alert key, under
+// the alert's fence. Alerts without an alias, or whose alias is their own
+// repository_id, yield none. Rows are deduplicated by alias key keeping the
+// fencing winner and sorted for a stable row-lock order.
+func supersededAliasRows(alerts []ScanningAlert, generationID string) [][]string {
+	type alias struct {
+		key   ScanningAlertKey
+		fence Fence
+	}
+	byKey := map[string]alias{}
+	for _, a := range alerts {
+		repo := strings.TrimSpace(a.SupersededRepositoryID)
+		if repo == "" || repo == strings.TrimSpace(a.RepositoryID) {
+			continue
+		}
+		key := ScanningAlertKey{
+			AlertKind: strings.TrimSpace(a.AlertKind), Provider: strings.TrimSpace(a.Provider),
+			RepositoryID: repo, AlertKey: strings.TrimSpace(a.AlertKey),
+		}
+		f := a.orGeneration(generationID)
+		k := alertKeyString(key)
+		if existing, ok := byKey[k]; ok && !f.newerOrEqual(existing.fence) {
+			continue
+		}
+		byKey[k] = alias{key: key, fence: f}
+	}
+	keys := make([]string, 0, len(byKey))
+	for k := range byKey {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	rows := make([][]string, 0, len(keys))
+	for _, k := range keys {
+		a := byKey[k]
+		rows = append(rows, append([]string{a.key.AlertKind, a.key.Provider, a.key.RepositoryID, a.key.AlertKey},
+			fenceCells(a.fence, generationID)...))
+	}
+	return rows
 }
 
 func scanningAlertRow(write ScanningAlertWrite, a ScanningAlert) []string {
