@@ -75,10 +75,11 @@ func TestSBOMAttestationAttachmentHandlerProjectsComponents(t *testing.T) {
 		t.Fatalf("document context = %+v for unattached status %s, want no subject digest", got, decision.AttachmentStatus)
 	}
 
+	sentinelErr := errors.New("store down")
 	failing := handler
-	failing.ComponentProjector = &recordingSBOMComponentProjector{err: errors.New("store down")}
-	if _, err := failing.Handle(context.Background(), sbomReadModelIntent()); err == nil {
-		t.Fatal("Handle returned nil error when the component projection failed")
+	failing.ComponentProjector = &recordingSBOMComponentProjector{err: sentinelErr}
+	if _, err := failing.Handle(context.Background(), sbomReadModelIntent()); !errors.Is(err, sentinelErr) {
+		t.Fatalf("Handle() error = %v, want %v wrapped", err, sentinelErr)
 	}
 }
 

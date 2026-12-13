@@ -17,13 +17,19 @@ import (
 
 // kindFilteringAlertLoader returns only the requested kinds, as the Postgres
 // fact store does.
-type kindFilteringAlertLoader struct{ scopeFacts []facts.Envelope }
+type kindFilteringAlertLoader struct {
+	scopeFacts      []facts.Envelope
+	scanningLoadErr error
+}
 
 func (l *kindFilteringAlertLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
 	return append([]facts.Envelope(nil), l.scopeFacts...), nil
 }
 
 func (l *kindFilteringAlertLoader) ListFactsByKind(_ context.Context, _, _ string, kinds []string) ([]facts.Envelope, error) {
+	if l.scanningLoadErr != nil && slices.Contains(kinds, facts.SecurityAlertCodeScanningAlertFactKind) {
+		return nil, l.scanningLoadErr
+	}
 	var out []facts.Envelope
 	for _, env := range l.scopeFacts {
 		if slices.Contains(kinds, env.FactKind) {
@@ -106,13 +112,25 @@ func TestSecurityAlertReconciliationProjectsScanningAlerts(t *testing.T) {
 		})
 	}
 
+	loadSentinel := errors.New("scanning load unavailable")
+	failingLoad := SecurityAlertReconciliationHandler{
+		FactLoader:                  &kindFilteringAlertLoader{scopeFacts: []facts.Envelope{code}, scanningLoadErr: loadSentinel},
+		Writer:                      &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: noop,
+		ScanningAlertProjector:      &recordingScanningAlertProjector{},
+	}
+	if _, err := failingLoad.Handle(context.Background(), intent(nil)); !errors.Is(err, loadSentinel) {
+		t.Fatalf("Handle() error = %v, want %v wrapped when loading scanning alerts fails", err, loadSentinel)
+	}
+
+	projectSentinel := errors.New("store down")
 	failing := SecurityAlertReconciliationHandler{
 		FactLoader:                  &kindFilteringAlertLoader{scopeFacts: []facts.Envelope{code}},
 		Writer:                      &recordingSecurityAlertReconciliationWriter{},
 		ExtractManifestConsumptions: noop,
-		ScanningAlertProjector:      &recordingScanningAlertProjector{err: errors.New("store down")},
+		ScanningAlertProjector:      &recordingScanningAlertProjector{err: projectSentinel},
 	}
-	if _, err := failing.Handle(context.Background(), intent(nil)); err == nil {
-		t.Fatal("Handle returned nil error when the scanning alert projection failed")
+	if _, err := failing.Handle(context.Background(), intent(nil)); !errors.Is(err, projectSentinel) {
+		t.Fatalf("Handle() error = %v, want %v wrapped when scanning alert projection fails", err, projectSentinel)
 	}
 }

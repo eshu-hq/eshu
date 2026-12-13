@@ -195,6 +195,39 @@ func TestCICDRunCorrelationHandlerEnvironmentOnlyDeltaRebuildsPriorRuns(t *testi
 	}
 }
 
+// TestCICDRunCorrelationHandlerNonPatchRunLessGenerationSkipsHistoricalLoad
+// proves a run-less generation carrying only non-patch facts (such as ci.job)
+// does not trigger the historical snapshot rebuild.
+func TestCICDRunCorrelationHandlerNonPatchRunLessGenerationSkipsHistoricalLoad(t *testing.T) {
+	t.Parallel()
+
+	job := inGeneration(facts.Envelope{
+		FactID: "job-1", FactKind: facts.CICDJobFactKind,
+		Payload: map[string]any{"provider": "github_actions", "run_id": "run-a", "job_id": "job-1"},
+	}, deltaPatchCurrentGen, "job:job-1", 2)
+	if hasCICDPatchFactKind(nil) {
+		t.Fatal("hasCICDPatchFactKind(nil) = true, want false")
+	}
+	if hasCICDPatchFactKind([]facts.Envelope{job}) {
+		t.Fatal("hasCICDPatchFactKind([ci.job]) = true, want false")
+	}
+
+	handler, loader, _ := deltaPatchHandler([]facts.Envelope{job})
+	loaded, isPatch, err := handler.loadCICDRunCorrelationPatchFacts(context.Background(), deltaPatchIntent(), []facts.Envelope{job})
+	if err != nil {
+		t.Fatalf("loadCICDRunCorrelationPatchFacts() error = %v, want nil", err)
+	}
+	if isPatch {
+		t.Fatal("isPatch = true, want false for a ci.job-only generation")
+	}
+	if loader.historicalCalls != 0 {
+		t.Fatalf("historical snapshot loads = %d, want 0 for a non-patch generation", loader.historicalCalls)
+	}
+	if len(loaded) != 1 || loaded[0].FactID != "job-1" {
+		t.Fatalf("loaded = %+v, want only current job fact", loaded)
+	}
+}
+
 func decisionsByRun(decisions []CICDRunCorrelationDecision) map[string]CICDRunCorrelationDecision {
 	out := make(map[string]CICDRunCorrelationDecision, len(decisions))
 	for _, decision := range decisions {

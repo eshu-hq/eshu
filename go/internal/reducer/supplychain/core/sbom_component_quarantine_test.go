@@ -77,3 +77,78 @@ func TestBuildSupplyChainImpactIndexQuarantinesMalformedSBOMComponent(t *testing
 		t.Fatalf("indexed component identity = %#v, want derived package id and purl version", got)
 	}
 }
+
+// TestSBOMComponentWildcardProductCriteria proves wildcard CPE 2.3 probe
+// derivation returns probes only when decoding succeeds and the component has
+// a concrete, non-conflicting effective version.
+func TestSBOMComponentWildcardProductCriteria(t *testing.T) {
+	t.Parallel()
+
+	const concreteCPE = "cpe:2.3:a:openssl:openssl:3.0.12:*:*:*:*:*:*:*"
+	const wildcardCPE = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
+	const wantWildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
+
+	cases := []struct {
+		name     string
+		payload  map[string]any
+		wantNone bool
+	}{
+		{
+			name: "valid concrete version returns wildcard probe",
+			payload: map[string]any{
+				"document_id": "doc-1",
+				"cpe":         concreteCPE,
+				"version":     "3.0.12",
+			},
+			wantNone: false,
+		},
+		{
+			name: "decode error returns nil",
+			payload: map[string]any{
+				"cpe":     concreteCPE,
+				"version": "3.0.12",
+			},
+			wantNone: true,
+		},
+		{
+			name: "conflicting payload and purl versions fail closed",
+			payload: map[string]any{
+				"document_id": "doc-1",
+				"cpe":         wildcardCPE,
+				"version":     "3.0.12",
+				"purl":        "pkg:generic/openssl@3.0.13",
+			},
+			wantNone: true,
+		},
+		{
+			name: "empty effective version returns nil",
+			payload: map[string]any{
+				"document_id": "doc-1",
+				"cpe":         wildcardCPE,
+			},
+			wantNone: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := facts.Envelope{
+				FactID:        "sbom-wildcard-" + tc.name,
+				FactKind:      chain.SBOMComponentFactKind,
+				SchemaVersion: "1.0.0",
+				Payload:       tc.payload,
+			}
+			got := sbomComponentWildcardProductCriteria(env)
+			if tc.wantNone {
+				if len(got) != 0 {
+					t.Fatalf("sbomComponentWildcardProductCriteria() = %v, want nil", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0] != wantWildcard {
+				t.Fatalf("sbomComponentWildcardProductCriteria() = %v, want [%q]", got, wantWildcard)
+			}
+		})
+	}
+}

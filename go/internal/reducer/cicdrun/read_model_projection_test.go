@@ -66,10 +66,11 @@ func TestCICDRunCorrelationHandlerProjectsReadModel(t *testing.T) {
 		t.Fatalf("input_invalid_facts = %v, want 1 (the shared quarantine recorded once)", got)
 	}
 
+	sentinelErr := errors.New("store down")
 	failing := handler
-	failing.ReadModelProjector = &recordingCICDReadModelProjector{err: errors.New("store down")}
-	if _, err := failing.Handle(context.Background(), cicdReadModelIntent()); err == nil {
-		t.Fatal("Handle returned nil error when the read model projection failed")
+	failing.ReadModelProjector = &recordingCICDReadModelProjector{err: sentinelErr}
+	if _, err := failing.Handle(context.Background(), cicdReadModelIntent()); !errors.Is(err, sentinelErr) {
+		t.Fatalf("Handle() error = %v, want %v wrapped", err, sentinelErr)
 	}
 }
 

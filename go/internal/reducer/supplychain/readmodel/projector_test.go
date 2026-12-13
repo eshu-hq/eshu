@@ -150,6 +150,9 @@ func TestProjectScanningAlertsCopiesMetadataOnly(t *testing.T) {
 	if len(write.Alerts) != 2 || len(write.Deletions) != 1 {
 		t.Fatalf("alerts = %d deletions = %d, want 2 and 1; quarantined %+v", len(write.Alerts), len(write.Deletions), result.Quarantined)
 	}
+	if result.Built != len(write.Alerts)+len(write.Deletions) {
+		t.Fatalf("result.Built = %d, want %d (alerts %d + deletions %d)", result.Built, len(write.Alerts)+len(write.Deletions), len(write.Alerts), len(write.Deletions))
+	}
 	code, secretRow := write.Alerts[0], write.Alerts[1]
 	if code.AlertKind != pgsupply.AlertKindCodeScanning || code.AlertKey != "101" || code.State != "dismissed" || code.ClosedAt == nil {
 		t.Fatalf("code row = %+v", code)
