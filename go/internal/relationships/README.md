@@ -101,29 +101,20 @@ any ECR path, matches only an exact repository name. It never uses
 built once per matcher on first use.
 
 Terraform remote-state evidence (`terraform_remote_state_evidence.go`, issue
-#12701) is not emitted by `DiscoverEvidence`. A discovery pass sees only the
+#12701) is not emitted by `DiscoverEvidence`: a discovery pass sees only the
 envelopes it was handed and evaluates no variables, so it could call a key
-uniquely owned when another, unloaded repository also owns it. Instead:
-
-- `ExtractTerraformRemoteStateReads` turns one file's
-  `terraform_data_sources` rows with `data_type == "terraform_remote_state"`,
-  backend `s3`, and a literal `remote_state_locator.key` into reads.
-- `ResolveTerraformRemoteStateEvidence` resolves them through
-  `tfstatebackend.MatchStateKeyOwners` against a `TerraformRemoteStateIndex`
-  whose owners come from the canonical active-only backend adapter
-  (`storage/postgres/tfstate`), which evaluates variable defaults and locals.
-  Exact literal bucket and key first, then the one non-self repository that
-  owns the key when either bucket is not an exact literal. Two literal buckets
-  that disagree never match.
-- A match becomes `TERRAFORM_REMOTE_STATE` (`READS_CONFIG_FROM`), sourced at
-  the reader, with `resolution_mode` `exact_locator` or `unique_key_fallback`
-  in Details. Ambiguous and unowned reads emit nothing and are tallied.
-- With a repository scope, a read is in play when its reader is scoped
-  (forward) or a scoped repository owns its key (reverse). The tallies are
-  split the same way.
-
-The deferred relationship backfill passes call it after activation, so both
-ingestion orders converge (`storage/postgres/backfill`).
+uniquely owned when an unloaded repository also owns it. Instead
+`ExtractTerraformRemoteStateReads` turns a file's `terraform_remote_state`
+`terraform_data_sources` rows (backend `s3`, literal `remote_state_locator.key`)
+into reads, and `ResolveTerraformRemoteStateEvidence` resolves them through
+`tfstatebackend.MatchStateKeyOwners` against owners from the canonical
+active-only backend adapter (`storage/postgres/tfstate`), which evaluates
+variable defaults and locals. A match becomes `TERRAFORM_REMOTE_STATE`
+(`READS_CONFIG_FROM`) sourced at the reader, with `resolution_mode`
+`exact_locator` or `unique_key_fallback`; ambiguous and unowned reads emit
+nothing and are tallied. With a repository scope, a read is in play when its
+reader is scoped (forward) or a scoped repository owns its key (reverse). The
+deferred backfill passes (`storage/postgres/backfill`) call it after activation.
 
 GCP cloud relationship evidence is routed before the file/content guard because
 `gcp_cloud_relationship` facts are cloud facts, not repository files. The
