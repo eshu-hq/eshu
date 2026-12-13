@@ -4,7 +4,7 @@
   "description": "Golden graph and query truth snapshot for the B-7 end-to-end corpus gate. B-7 diffs a live run against this file. Update this file under review when intentional graph behaviour changes; never update silently. `corpus_id` is a stable identifier (its historical `-20repo` suffix is not a live count); `corpus_composition.git_repos` is the authoritative repository count.",
   "tolerance_policy": "count ranges are [min, max] inclusive; a live run outside the range fails B-7(b). required_correlations assertions must all pass; a missing edge fails B-7(b). query_shapes define required response fields; a missing field fails B-7(c).",
   "corpus_composition": {
-    "git_repos": 35,
+    "git_repos": 38,
     "credentialed_collectors": [
       "kubernetes_live",
       "aws_cloud",
@@ -22,8 +22,8 @@
     "node_counts": {
       "Repository": {
         "min": 15,
-        "max": 36,
-        "note": "35 corpus repos plus the #10022 delta-reader fixture repository (acme/golden-delta-reader, collected from a git origin by eshu-collector-git, not staged in the filesystem corpus), so the ceiling is 36 (#5954 staged cloudformation_comprehensive, previously an orphaned fixture used only by parser unit tests; #7601 staged the format-kit producer and storefront-web consumer for the cross-repository JS call proof, and the ledger-kit producer and invoice-portal consumer for the PHP one). The ceiling is exact and deliberate, not a placeholder: if a mirror stub is ever discovered, it MUST fail this ceiling and get reviewed under this file's own update-under-review policy, not be silently absorbed by a padded range."
+        "max": 39,
+        "note": "38 corpus repos plus the #10022 delta-reader fixture repository (acme/golden-delta-reader, collected from a git origin by eshu-collector-git, not staged in the filesystem corpus), so the ceiling is 39 (#5954 staged cloudformation_comprehensive, previously an orphaned fixture used only by parser unit tests; #7601 staged the format-kit producer and storefront-web consumer for the cross-repository JS call proof, and the ledger-kit producer and invoice-portal consumer for the PHP one; #12665 staged crossplane-platform-packages, crossplane-config-base, and crossplane-config-network for the Crossplane package OCI correlation proof). The ceiling is exact and deliberate, not a placeholder: if a mirror stub is ever discovered, it MUST fail this ceiling and get reviewed under this file's own update-under-review policy, not be silently absorbed by a padded range."
       },
       "DockerfileInstall": {
         "min": 3,
@@ -1999,6 +1999,44 @@
         "from_label": "Workload",
         "to_label": "Workload",
         "minimum_count": 1
+      },
+      {
+        "id": "rc-179",
+        "description": "Crossplane package install source repository correlation (issues #12641, #12665): crossplane-platform-packages/packages/configuration-install.yaml declares a pkg.crossplane.io/v1 Configuration with spec.package=ghcr.io/acme/crossplane-config-base:v1.0.0, which discoverCrossplanePackageEvidence emits as CROSSPLANE_PACKAGE_INSTALL resolving to the in-corpus crossplane-config-base repository as a Repository-[:DEPLOYS_FROM]->Repository edge stamped with source_tool=crossplane. DEPLOYS_FROM is shared by ArgoCD, Kustomize, and Helm, so evidence_kinds isolates the Crossplane package install verb.",
+        "relationship": "DEPLOYS_FROM",
+        "from_label": "Repository",
+        "to_label": "Repository",
+        "minimum_count": 1,
+        "evidence_kinds": [
+          "CROSSPLANE_PACKAGE_INSTALL"
+        ],
+        "required_edge_properties": [
+          "source_tool"
+        ],
+        "allowed_edge_property_values": {
+          "source_tool": [
+            "crossplane"
+          ]
+        }
+      },
+      {
+        "id": "rc-180",
+        "description": "Crossplane package dependency source repository correlation (issues #12641, #12665): crossplane-platform-packages/crossplane.yaml declares a meta.pkg.crossplane.io/v1 Configuration with spec.dependsOn referencing ghcr.io/acme/crossplane-config-network, which discoverCrossplanePackageEvidence emits as CROSSPLANE_PACKAGE_DEPENDENCY resolving to the in-corpus crossplane-config-network repository as a Repository-[:DEPENDS_ON]->Repository edge stamped with source_tool=crossplane. DEPENDS_ON is shared by package consumption, Ansible, Puppet, Chef, and Salt, so evidence_kinds isolates the Crossplane package dependency verb.",
+        "relationship": "DEPENDS_ON",
+        "from_label": "Repository",
+        "to_label": "Repository",
+        "minimum_count": 1,
+        "evidence_kinds": [
+          "CROSSPLANE_PACKAGE_DEPENDENCY"
+        ],
+        "required_edge_properties": [
+          "source_tool"
+        ],
+        "allowed_edge_property_values": {
+          "source_tool": [
+            "crossplane"
+          ]
+        }
       }
     ],
     "required_nodes": [
@@ -2426,6 +2464,50 @@
         "required_node_properties": ["resource_type"],
         "allowed_node_property_values": {
           "resource_type": ["aws_appsync_graphql_api"]
+        }
+      },
+      {
+        "id": "rn-crossplane-package-install-evidence-artifact",
+        "description": "Issues #12641/#12665: exactly one EvidenceArtifact graph node carries evidence_kind=CROSSPLANE_PACKAGE_INSTALL and non-empty matched_value=acme/crossplane-config-base from crossplane-platform-packages/packages/configuration-install.yaml. Pins graph-side artifact materialization independently of the Postgres read-model query shapes.",
+        "label": "EvidenceArtifact",
+        "minimum_count": 1,
+        "required_node_properties": [
+          "evidence_kind",
+          "matched_value"
+        ],
+        "allowed_node_property_values": {
+          "evidence_kind": [
+            "CROSSPLANE_PACKAGE_INSTALL"
+          ],
+          "matched_value": [
+            "acme/crossplane-config-base"
+          ]
+        },
+        "maximum_node_property_count": {
+          "evidence_kind": 1,
+          "matched_value": 1
+        }
+      },
+      {
+        "id": "rn-crossplane-package-dependency-evidence-artifact",
+        "description": "Issues #12641/#12665: exactly one EvidenceArtifact graph node carries evidence_kind=CROSSPLANE_PACKAGE_DEPENDENCY and non-empty matched_value=acme/crossplane-config-network from crossplane-platform-packages/crossplane.yaml. Pins graph-side artifact materialization independently of the Postgres read-model query shapes.",
+        "label": "EvidenceArtifact",
+        "minimum_count": 1,
+        "required_node_properties": [
+          "evidence_kind",
+          "matched_value"
+        ],
+        "allowed_node_property_values": {
+          "evidence_kind": [
+            "CROSSPLANE_PACKAGE_DEPENDENCY"
+          ],
+          "matched_value": [
+            "acme/crossplane-config-network"
+          ]
+        },
+        "maximum_node_property_count": {
+          "evidence_kind": 1,
+          "matched_value": 1
         }
       }
     ],
@@ -4341,6 +4423,79 @@
         },
         "arguments": {
           "repo_id": "helm-umbrella-chart"
+        }
+      },
+      "get_repo_context?assert=crossplane_packages": {
+        "description": "Issues #12641/#12665: MCP get_repo_context (evidence_detail=full) on crossplane-platform-packages proves both DEPLOYS_FROM (CROSSPLANE_PACKAGE_INSTALL -> crossplane-config-base) and DEPENDS_ON (CROSSPLANE_PACKAGE_DEPENDENCY -> crossplane-config-network) edges, source_tool_breakdown.crossplane=2, and non-empty matched_value evidence artifacts appear in query output while upstream community packages stay unresolved.",
+        "required_response_fields": [
+          "consumers",
+          "dependency_count",
+          "deployment_evidence",
+          "entry_points",
+          "file_count",
+          "infrastructure",
+          "languages",
+          "partial_reasons",
+          "platform_count",
+          "relationship_overview",
+          "relationships",
+          "repository",
+          "source_tool_breakdown",
+          "workload_count"
+        ],
+        "minimum_results": 2,
+        "maximum_results": 2,
+        "results_field": "relationships",
+        "required_json_values": {
+          "repository.name": "crossplane-platform-packages",
+          "source_tool_breakdown.crossplane": 2,
+          "deployment_evidence.artifact_count": 2
+        },
+        "required_json_array_bounds": {
+          "deployment_evidence.artifacts": {
+            "minimum_results": 2,
+            "maximum_results": 2,
+            "result_item_required_fields": [
+              "evidence_kind",
+              "relationship_type",
+              "matched_value",
+              "path"
+            ]
+          }
+        },
+        "required_json_object_matches": {
+          "relationships[]": [
+            {
+              "type": "DEPLOYS_FROM",
+              "target_name": "crossplane-config-base"
+            },
+            {
+              "type": "DEPENDS_ON",
+              "target_name": "crossplane-config-network"
+            }
+          ],
+          "deployment_evidence.artifacts[]": [
+            {
+              "evidence_kind": "CROSSPLANE_PACKAGE_INSTALL",
+              "relationship_type": "DEPLOYS_FROM",
+              "extractor": "crossplane",
+              "path": "packages/configuration-install.yaml",
+              "matched_value": "acme/crossplane-config-base",
+              "target_repo_name": "crossplane-config-base"
+            },
+            {
+              "evidence_kind": "CROSSPLANE_PACKAGE_DEPENDENCY",
+              "relationship_type": "DEPENDS_ON",
+              "extractor": "crossplane",
+              "path": "crossplane.yaml",
+              "matched_value": "acme/crossplane-config-network",
+              "target_repo_name": "crossplane-config-network"
+            }
+          ]
+        },
+        "arguments": {
+          "repo_id": "crossplane-platform-packages",
+          "evidence_detail": "full"
         }
       },
       "get_relationship_evidence": {
@@ -8726,6 +8881,35 @@
           ]
         }
       },
+      "POST /api/v0/relationships/edges?assert=crossplane-deploys-from": {
+        "description": "Issues #12641/#12665: positive DEPLOYS_FROM edge readback filtered by source_tool=crossplane proves Crossplane package install edges resolve and filter cleanly over the HTTP relationships endpoint.",
+        "required_response_fields": [
+          "verb",
+          "edges",
+          "truncated",
+          "limit"
+        ],
+        "minimum_results": 1,
+        "maximum_results": 1,
+        "results_field": "edges",
+        "request_body": {
+          "verb": "DEPLOYS_FROM",
+          "source_tool": "crossplane",
+          "limit": 10
+        },
+        "required_json_values": {
+          "verb": "DEPLOYS_FROM"
+        },
+        "required_json_object_matches": {
+          "edges[]": [
+            {
+              "source_name": "crossplane-platform-packages",
+              "target_name": "crossplane-config-base",
+              "source_tool": "crossplane"
+            }
+          ]
+        }
+      },
       "POST /api/v0/code/relationships?assert=direct-callers": {
         "description": "Positive direct incoming CALLS edge for the Dart mutual-recursion fixture.",
         "required_response_fields": [
@@ -10659,6 +10843,75 @@
           "kind",
           "head_sha"
         ]
+      },
+      "GET /api/v0/repositories/crossplane-platform-packages/context": {
+        "description": "Issues #12641/#12665: HTTP repository context readback on crossplane-platform-packages proves both DEPLOYS_FROM (CROSSPLANE_PACKAGE_INSTALL -> crossplane-config-base) and DEPENDS_ON (CROSSPLANE_PACKAGE_DEPENDENCY -> crossplane-config-network) edges, source_tool_breakdown.crossplane=2, and non-empty matched_value evidence artifacts appear in query output while upstream community packages stay unresolved.",
+        "required_response_fields": [
+          "consumers",
+          "dependency_count",
+          "deployment_evidence",
+          "entry_points",
+          "file_count",
+          "infrastructure",
+          "languages",
+          "partial_reasons",
+          "platform_count",
+          "relationship_overview",
+          "relationships",
+          "repository",
+          "source_tool_breakdown",
+          "workload_count"
+        ],
+        "minimum_results": 2,
+        "maximum_results": 2,
+        "results_field": "relationships",
+        "required_json_values": {
+          "repository.name": "crossplane-platform-packages",
+          "source_tool_breakdown.crossplane": 2,
+          "deployment_evidence.artifact_count": 2
+        },
+        "required_json_array_bounds": {
+          "deployment_evidence.artifacts": {
+            "minimum_results": 2,
+            "maximum_results": 2,
+            "result_item_required_fields": [
+              "evidence_kind",
+              "relationship_type",
+              "matched_value",
+              "path"
+            ]
+          }
+        },
+        "required_json_object_matches": {
+          "relationships[]": [
+            {
+              "type": "DEPLOYS_FROM",
+              "target_name": "crossplane-config-base"
+            },
+            {
+              "type": "DEPENDS_ON",
+              "target_name": "crossplane-config-network"
+            }
+          ],
+          "deployment_evidence.artifacts[]": [
+            {
+              "evidence_kind": "CROSSPLANE_PACKAGE_INSTALL",
+              "relationship_type": "DEPLOYS_FROM",
+              "extractor": "crossplane",
+              "path": "packages/configuration-install.yaml",
+              "matched_value": "acme/crossplane-config-base",
+              "target_repo_name": "crossplane-config-base"
+            },
+            {
+              "evidence_kind": "CROSSPLANE_PACKAGE_DEPENDENCY",
+              "relationship_type": "DEPENDS_ON",
+              "extractor": "crossplane",
+              "path": "crossplane.yaml",
+              "matched_value": "acme/crossplane-config-network",
+              "target_repo_name": "crossplane-config-network"
+            }
+          ]
+        }
       },
       "POST /api/v0/terraform/config-state-drift/findings": {
         "description": "HTTP route coverage shape for POST /api/v0/terraform/config-state-drift/findings; asserted independently of the list_terraform_config_state_drift_findings MCP tool shape even though MCP dispatch calls this same route internally, per review: an MCP pass does not prove the HTTP surface was exercised. scope_id is state_snapshot:s3:<sha256(s3://bucket/key)> (terraformstate.ScopeLocatorHash) for bucket=supply-chain-demo-tfstate key=supply-chain-demo/terraform.tfstate, the backend shared by testdata/cassettes/terraformstate/supply-chain-demo.json (state) and tests/fixtures/ecosystems/terraform_comprehensive/main.tf (config), deliberately aligned in issue #5442 so tfstatebackend.ResolveConfigCommitForBackend resolves an owner and real added_in_config/added_in_state drift findings materialize. minimum_results is 1 -- proven by a live golden-corpus-gate run against the HTTP route directly (this entry's own envelope field is false, so the gate sends no Accept: envelope header for this request -- see QueryShape.Envelope's doc comment in go/internal/goldengate/snapshot.go for why that is a per-shape choice, not a property of MCP dispatch), not shape-only.",

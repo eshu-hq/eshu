@@ -88,7 +88,9 @@ func pinnedSelfLoopCounts() map[string]int64 {
 // rn-elixir-mix-declaration, rn-swift-tools-version-declaration,
 // rn-dart-pubspec-declaration, rn-dart-fvmrc-declaration,
 // rn-perl-cpanfile-declaration, rn-perl-version-declaration,
-// rn-haskell-stack-declaration, rn-haskell-cabal-declaration) so a
+// rn-haskell-stack-declaration, rn-haskell-cabal-declaration,
+// rn-crossplane-package-install-evidence-artifact,
+// rn-crossplane-package-dependency-evidence-artifact) so a
 // minimal-gate test can satisfy the snapshot's required nodes while focusing
 // on its own assertion. The two GCP posture-only entries pin identity via a
 // single CloudResource node carrying the matching resource_type value; the
@@ -110,7 +112,9 @@ func pinnedSelfLoopCounts() map[string]int64 {
 // #5717 entry pins identity via a CloudResource node carrying resource_type
 // aws_ec2_ami (the AMI node class that lets the #5448 relationship resolve);
 // and the new AppSync API resource identity (whose lifecycle summary is
-// asserted on cloud inventory readback);
+// asserted on cloud inventory readback); and the two Crossplane package
+// entries (issues #12641, #12665) pin identity via EvidenceArtifact nodes
+// carrying evidence_kind and matched_value;
 // see testdata/golden/e2e-20repo-snapshot.json.
 func fileLanguageFloor() (map[string]int64, map[string][]string) {
 	langs := make([]string, 10)
@@ -132,9 +136,12 @@ func fileLanguageFloor() (map[string]int64, map[string][]string) {
 		"RuntimeDeclaration":     28,
 		"PackageArtifact":        1,
 		"RegistryEvent":          1,
+		"EvidenceArtifact":       2,
 	}
 	nodeProp := map[string][]string{
 		"File|language":                   langs,
+		"EvidenceArtifact|evidence_kind":  {"CROSSPLANE_PACKAGE_INSTALL", "CROSSPLANE_PACKAGE_DEPENDENCY"},
+		"EvidenceArtifact|matched_value":  {"acme/crossplane-config-base", "acme/crossplane-config-network"},
 		"DockerfileInstall|name":          {"curl", "curl", "ca-certificates"},
 		"DockerfileInstall|manager":       {"apt-get", "apt-get", "apt-get"},
 		"DockerfileInstall|stage":         {"builder", "builder", "final"},

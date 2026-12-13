@@ -1,0 +1,7 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: crossplane-config-network
+spec:
+  crossplane:
+    version: ">=v1.15.0-0"

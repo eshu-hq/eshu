@@ -1,0 +1,14 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: platform-packages
+spec:
+  crossplane:
+    version: ">=v1.15.0-0"
+  dependsOn:
+    - configuration: ghcr.io/acme/crossplane-config-network
+      version: ">=v1.0.0"
+    # Upstream community package not indexed in the golden corpus: must stay
+    # unresolved (fail-closed) and emit no DEPENDS_ON edge or artifact.
+    - provider: xpkg.upbound.io/crossplane-contrib/provider-aws
+      version: ">=v1.0.0"
