@@ -219,7 +219,7 @@ func kustomizeDeploysFromOdu() familyodu.CatalogOdu {
 				FactKind: familyodu.ContentFactKind,
 				Payload: map[string]any{
 					"relative_path": "overlays/prod/kustomization.yaml",
-					"content":       "resources:\n  - ../../base\nnamePrefix: payments-service\n",
+					"content":       "resources:\n  - ../../payments-service/base\n",
 				},
 			},
 		},

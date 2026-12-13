@@ -307,7 +307,8 @@ negatives and the strong references together, so the extractor does not try to.
 One narrow class is dropped before matching: an entry that is a manifest file
 inside the overlay's own repository, such as `s3.yaml`, `./install.yaml`, or
 `overlays/report.yaml`. It has a `.yaml`, `.yml`, or `.json` suffix, no `..`
-segment, no URL scheme, `:`, `@`, or `?`, and no dotted first segment. The catalog
+segment, no URL scheme, `:`, `@`, or `?`, and, when the path has more than one
+segment, a first segment without a dot. The catalog
 matcher strips a trailing `.yaml`, so without this rule `s3.yaml` would match a
 repository named `s3` (issue #12696). A `..` path such as
 `../payments-service/deployment.yaml`, a host-style remote such as
