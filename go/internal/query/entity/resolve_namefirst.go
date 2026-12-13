@@ -111,50 +111,54 @@ func (h *Handler) writeNameFirstEntityResolution(
 ) {
 	ctx := r.Context()
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
-	merged := make([]map[string]any, 0, limit+1)
+	// Each branch reads the whole offset+limit window (clipped to the
+	// 200-row resolve window) so the merged, re-sorted prefix is complete
+	// before the page is sliced from it.
+	window := resolveEntityFetchWindow(req.Offset, limit)
+	merged := make([]map[string]any, 0, window+1)
 
 	if h.Neo4j != nil {
-		repositories, err := h.resolveNameFirstRepositories(ctx, req.Name, limit, access)
+		repositories, err := h.resolveNameFirstRepositories(ctx, req.Name, window, access)
 		if err != nil {
 			writeReadFailure(w, r, err, "code_search.exact_symbol", resolveEntityQueryFailedMessage)
 			return
 		}
 		merged = append(merged, repositories...)
 
-		workloads, err := h.resolveNameFirstWorkloads(ctx, req.Name, limit)
+		workloads, err := h.resolveNameFirstWorkloads(ctx, req.Name, window)
 		if err != nil {
 			h.writeNameFirstWorkloadFailure(w, r, ctx, err)
 			return
 		}
 		merged = append(merged, workloads...)
 
-		packages, err := h.resolveNameFirstPackages(ctx, req.Name, limit, access)
+		packages, err := h.resolveNameFirstPackages(ctx, req.Name, window, access)
 		if err != nil {
 			writeReadFailure(w, r, err, "code_search.exact_symbol", resolveEntityQueryFailedMessage)
 			return
 		}
 		merged = append(merged, packages...)
 
-		cloudResources, err := h.resolveNameFirstCloudResources(ctx, req.Name, limit)
+		cloudResources, err := h.resolveNameFirstCloudResources(ctx, req.Name, window)
 		if err != nil {
 			h.writeNameFirstCloudResourceFailure(w, r, ctx, err)
 			return
 		}
 		merged = append(merged, cloudResources...)
 	}
-	entities, err := h.resolveNameFirstEntities(ctx, req.Name, limit)
+	entities, err := h.resolveNameFirstEntities(ctx, req.Name, window)
 	if err != nil {
 		h.writeNameFirstContentFailure(w, r, ctx, err)
 		return
 	}
 	merged = append(merged, entities...)
 
-	merged = normalizeResolvedEntities(merged, limit+1)
-	merged, truncated := trimResolvedEntityPage(merged, limit)
+	merged = normalizeResolvedEntities(merged, window+1)
+	merged, truncated := sliceResolvedEntityPage(merged, limit, req.Offset)
 	if merged == nil {
 		merged = []map[string]any{}
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(merged, limit, truncated), nameFirstEntityResolveTruthEnvelope(h.profile()))
+	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(merged, limit, req.Offset, truncated), nameFirstEntityResolveTruthEnvelope(h.profile()))
 }
 
 // writeNameFirstWorkloadFailure maps the workload branch failure the way the

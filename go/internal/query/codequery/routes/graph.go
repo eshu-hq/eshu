@@ -154,7 +154,7 @@ func DirectionRows(
 		RETURN length(path) as depth, nodes(path) as chain
 		ORDER BY depth, coalesce(` + far + `.id, ` + far + `.uid)
 		LIMIT $limit`
-	params := AccessParams(access, map[string]any{"handler_id": handlerID, "limit": req.Limit + 1})
+	params := AccessParams(access, map[string]any{"handler_id": handlerID, "limit": req.Offset + req.Limit + 1})
 	records, err := graph.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, err

@@ -24,9 +24,9 @@ var deadCodeRouteTools = map[string]string{
 // dispatch, per tool, so a dropped or misspelled key fails here even if the
 // child and the parity test drift together.
 var deadCodeBodyKeys = map[string][]string{
-	"find_dead_code":            {"repo_id", "limit", "exclude_decorated_with"},
+	"find_dead_code":            {"repo_id", "limit", "offset", "exclude_decorated_with"},
 	"investigate_dead_code":     {"repo_id", "language", "limit", "offset", "exclude_decorated_with"},
-	"find_cross_repo_dead_code": {"repo_id", "consumer_repo_ids", "language", "limit", "exclude_decorated_with", "evidence_detail"},
+	"find_cross_repo_dead_code": {"repo_id", "consumer_repo_ids", "language", "limit", "offset", "exclude_decorated_with", "evidence_detail"},
 }
 
 func TestResolveRouteUsesExactDeadCodeChildRequest(t *testing.T) {

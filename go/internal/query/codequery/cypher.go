@@ -30,6 +30,7 @@ const (
 
 	// cypherMaxResultRows caps the number of rows returned to prevent memory exhaustion.
 	cypherMaxResultRows = 1000
+	cypherMaxOffset     = 10000
 
 	// readOnlyCypherCapability is the pre-move spelling of
 	// codemodel.ReadOnlyCypherCapability, kept for the digest-pinned
@@ -54,8 +55,13 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		CypherQuery string `json:"cypher_query"`
 		Limit       int    `json:"limit"`
+		Offset      int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
+		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
+		return
+	}
+	if err := validateCypherOffset(req.Offset); err != nil {
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
 	}
@@ -79,7 +85,7 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cypher, limit, err := boundedReadOnlyCypher(req.CypherQuery, req.Limit)
+	cypher, limit, pageable, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedReadOnlyCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
@@ -105,11 +111,15 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncated, pageable)
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"results":   rows,
-		"limit":     limit,
-		"truncated": truncated,
+		"results":     rows,
+		"limit":       limit,
+		"offset":      req.Offset,
+		"next_offset": nextOffset,
+		"pagination":  pageMeta,
+		"truncated":   truncated,
 	}, BuildTruthEnvelope(h.profile(), readOnlyCypherCapability, TruthBasisAuthoritativeGraph, "resolved from bounded read-only graph query"))
 }
 
@@ -389,8 +399,13 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 	var req struct {
 		CypherQuery string `json:"cypher_query"`
 		Limit       int    `json:"limit"`
+		Offset      int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
+		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
+		return
+	}
+	if err := validateCypherOffset(req.Offset); err != nil {
 		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
 	}
@@ -414,7 +429,7 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	cypher, limit, err := boundedVisualizationCypher(req.CypherQuery, req.Limit)
+	cypher, limit, pageable, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedVisualizationCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
@@ -449,9 +464,14 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 			"result row window was truncated to the row limit before projection; the subgraph is a bounded subset")
 	}
 
+	nextOffset, pageMeta := cypherPagination(len(rows), limit, req.Offset, truncatedRows, pageable)
+
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"visualization_packet": packet,
 		"limit":                limit,
+		"offset":               req.Offset,
+		"next_offset":          nextOffset,
+		"pagination":           pageMeta,
 		"truncated":            truncatedRows,
 	}, truth)
 }

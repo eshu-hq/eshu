@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 )
@@ -179,9 +180,9 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 			writeCodeReadFailure(w, r, err, capability, codeSearchContentIndexFailedMessage)
 			return
 		}
-		WriteSuccess(w, r, http.StatusOK, codemodel.CodeSearchPagePayloadAt(
+		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadAt(
 			"content", "postgres_content_name_index", req.Query, "", results, req.Limit, offset,
-		), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from the current content entity name index"))
+		), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, "resolved from the current content entity name index"))
 		return
 	}
 
@@ -197,9 +198,9 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 
 	// If graph search returns results, return them
 	if len(graphResults) > 0 {
-		WriteSuccess(w, r, http.StatusOK, codemodel.CodeSearchPagePayloadAt(
+		WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadAt(
 			"graph", "graph", req.Query, req.RepoID, graphResults, req.Limit, offset,
-		), BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search"))
+		), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisAuthoritativeGraph, "resolved from graph-backed entity search"))
 		return
 	}
 
@@ -235,9 +236,24 @@ func (h *CodeHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		querycontract.SettleRowPagePositions(page)
 	}
 
-	WriteSuccess(w, r, http.StatusOK, codemodel.CodeSearchPagePayloadFromPage(
+	WriteSuccess(w, r, http.StatusOK, attachCodeSearchPagination(codemodel.CodeSearchPagePayloadFromPage(
 		"content", sourceBackend, req.Query, req.RepoID, page, truncated, req.Limit, offset,
-	), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, truthDetail))
+	), req.Limit, offset), BuildTruthEnvelope(h.profile(), capability, TruthBasisContentIndex, truthDetail))
+}
+
+func attachCodeSearchPagination(payload map[string]any, limit, offset int) map[string]any {
+	returned := IntVal(payload, "count")
+	truncated := BoolVal(payload, "truncated")
+	pageMeta := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && returned > 0 && offset+returned < codemodel.CodeSearchRankedWindow {
+		nextOffset = offset + returned
+	} else if offset+returned >= codemodel.CodeSearchRankedWindow {
+		pageMeta.NextArgs = nil
+	}
+	payload["next_offset"] = nextOffset
+	payload["pagination"] = pageMeta
+	return payload
 }
 
 // searchGraphEntities finds entities by name pattern in the Neo4j graph.

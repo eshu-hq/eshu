@@ -14,7 +14,7 @@ func TestResolvedEntityResponseDoesNotEmitMatchesAlias(t *testing.T) {
 	t.Parallel()
 
 	entities := []map[string]any{{"id": "e1", "name": "handler"}}
-	got := resolvedEntityResponse(entities, 10, true)
+	got := resolvedEntityResponse(entities, 10, 0, true)
 
 	if _, present := got["matches"]; present {
 		t.Fatalf("resolvedEntityResponse emits the removed matches alias: %#v", got["matches"])

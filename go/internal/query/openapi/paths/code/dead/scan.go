@@ -22,6 +22,7 @@ const Scan = `
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 2499, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. The candidate scan reads at most 2500 rows, so a value below 0 or above 2499 answers 400."},
                   "candidate_kind": {"type": "string", "description": "Optional exact candidate kind. Restricts the bounded scan to the selected kind and rejects unsupported values instead of falling back to Function.", "enum": ["Function", "Class", "Struct", "Interface", "Trait", "SqlFunction"]},
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional parser language filter. Use this when validating one language family, for example csharp, c, dart, haskell, kotlin, elixir, perl, php, groovy, or sql."},
@@ -47,6 +48,9 @@ const Scan = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "candidate_kind": {"type": "string", "description": "Candidate kind echoed by the dead-code scan handler."},
                     "repo_id": {"type": "string", "description": "Repository selector echoed by the dead-code scan handler."},
                     "language": {"type": "string", "description": "Parser language filter echoed by the dead-code scan handler."},

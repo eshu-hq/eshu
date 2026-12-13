@@ -87,6 +87,8 @@ func Spec() string {
 			evidence.Investigations+
 			service.IntelligenceReport+
 			code.Routes+
+			code.Compare+
+			code.Complexity+
 			code.RouteToCaller+
 			code.Graph+
 			code.Quality+

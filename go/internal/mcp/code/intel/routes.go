@@ -68,7 +68,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"offset":      args.IntOr("offset", 0),
 		}}, true
 	case "trace_route_callers":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/routes/callers", Body: map[string]any{
+		body := map[string]any{
 			"repo_id":      args.String("repo_id"),
 			"service_id":   args.String("service_id"),
 			"service_name": args.String("service_name"),
@@ -76,7 +76,11 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"path":         args.String("path"),
 			"max_depth":    args.IntOr("max_depth", 2),
 			"limit":        args.IntOr("limit", 25),
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/routes/callers", Body: body}, true
 	case "investigate_code_topic":
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/topics/investigate", Body: map[string]any{
 			"topic":    args.String("topic"),
@@ -87,13 +91,17 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"offset":   args.IntOr("offset", 0),
 		}}, true
 	case "execute_language_query":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/language-query", Body: map[string]any{
+		body := map[string]any{
 			"language":    args.String("language"),
 			"entity_type": args.String("entity_type"),
 			"query":       args.String("query"),
 			"repo_id":     args.String("repo_id"),
 			"limit":       args.IntOr("limit", 50),
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/language-query", Body: body}, true
 	case "find_function_call_chain":
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/call-chain", Body: map[string]any{
 			"start":           args.String("start"),
@@ -109,7 +117,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"offset":          args.IntOr("offset", 0),
 		}}, true
 	case "compare_code_paths":
-		return routecontract.Request{Method: "POST", Path: "/api/v0/code/call-chain/compare", Body: map[string]any{
+		body := map[string]any{
 			"start":           args.String("start"),
 			"end":             args.String("end"),
 			"repo_id":         args.String("repo_id"),
@@ -117,7 +125,11 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"end_entity_id":   args.String("end_entity_id"),
 			"max_depth":       args.IntOr("max_depth", 4),
 			"max_paths":       args.IntOr("max_paths", 5),
-		}}, true
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
+		return routecontract.Request{Method: "POST", Path: "/api/v0/code/call-chain/compare", Body: body}, true
 	default:
 		return routecontract.Request{}, false
 	}

@@ -8,8 +8,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codeshaping"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
+
+const relationshipStoryMaxOffset = 10000
 
 // Response assembly and the small pure shapers behind it live here,
 // split out of codequery/relationship_story.go (#6060). The HTTP
@@ -132,10 +135,27 @@ func Data(
 	if req.MinConfidence != nil {
 		scope["min_confidence"] = *req.MinConfidence
 	}
+	effectiveTruncated := truncated || budgetTruncated
+	pageMeta := pagination.OffsetLowerBound(len(rows), limit, req.Offset, effectiveTruncated, "")
+	var nextOffset any
+	// A transitive story reads offset 0 only (Validate refuses
+	// include_transitive with offset > 0), so it never advertises a
+	// continuation the route would refuse; truncated still reports the rest.
+	if !req.IncludeTransitive && effectiveTruncated && len(rows) > 0 && req.Offset+len(rows) <= relationshipStoryMaxOffset {
+		nextOffset = req.Offset + len(rows)
+	} else {
+		pageMeta.NextArgs = nil
+	}
 	return map[string]any{
 		"target_resolution": resolution,
 		"scope":             scope,
 		"relationships":     rows,
+		"count":             len(rows),
+		"limit":             limit,
+		"offset":            req.Offset,
+		"truncated":         effectiveTruncated,
+		"next_offset":       nextOffset,
+		"pagination":        pageMeta,
 		"summary":           summary,
 		"coverage":          coverage,
 	}

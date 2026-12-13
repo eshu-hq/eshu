@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/searchbench"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
@@ -25,9 +26,17 @@ func semanticSearchResponseFromRetrieval(
 	req searchretrieval.Request,
 	retrieval searchretrieval.Response,
 	indexResult SemanticSearchIndexResult,
-	rerank bool,
+	body semanticSearchRequest,
 ) semanticSearchResponse {
-	ordered, rerankInfo, nextCalls := semanticSearchRerankResults(req, retrieval, rerank)
+	offset, pageLimit := body.Offset, body.Limit
+	ordered, rerankInfo, nextCalls := semanticSearchRerankResults(req, retrieval, body.Rerank)
+	if offset > 0 {
+		if offset >= len(ordered) {
+			ordered = nil
+		} else {
+			ordered = ordered[offset:]
+		}
+	}
 	results := make([]semanticSearchResult, 0, len(ordered))
 	langCounts := make(map[string]int)
 	for _, item := range ordered {
@@ -51,13 +60,31 @@ func semanticSearchResponseFromRetrieval(
 			}
 		}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(results), pageLimit, offset, retrieval.Truncated, "")
+	var nextOffset any
+	if retrieval.Truncated && len(results) > 0 && offset+len(results) < semanticSearchRankedWindow {
+		nextOffset = offset + len(results)
+	} else if offset+len(results) >= semanticSearchRankedWindow {
+		// The next page would start past the ranked window: withhold the
+		// continuation rather than hand out an offset that cannot answer.
+		pageMeta.NextArgs = nil
+	}
+	if body.Rerank {
+		// Offset paging with rerank answers 400, so a reranked page never
+		// hands out an offset continuation.
+		nextOffset = nil
+		pageMeta.NextArgs = nil
+	}
 	return semanticSearchResponse{
 		Query:                    retrieval.Query,
 		RepoID:                   req.Scope.RepoID,
 		Anchor:                   retrieval.Anchor,
 		Mode:                     retrieval.Mode,
 		SearchMode:               string(retrieval.Mode),
-		Limit:                    retrieval.Limit,
+		Limit:                    pageLimit,
+		Offset:                   offset,
+		NextOffset:               nextOffset,
+		Pagination:               pageMeta,
 		TimeoutMS:                int(retrieval.Timeout / time.Millisecond),
 		Results:                  results,
 		Truncated:                retrieval.Truncated,

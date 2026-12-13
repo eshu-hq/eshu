@@ -6,6 +6,7 @@ package codequery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/entitysemantics"
 	"github.com/eshu-hq/eshu/go/internal/query/graph/rows"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -23,6 +25,7 @@ const (
 	// codemodel.ComplexityNameCandidateLimit, kept for the digest-pinned
 	// lookupComplexityRowByName body below.
 	complexityNameCandidateLimit = codemodel.ComplexityNameCandidateLimit
+	complexityListMaxOffset      = 10000
 )
 
 // complexityAmbiguousError is the pre-move spelling of
@@ -224,6 +227,7 @@ func (h *CodeHandler) listMostComplexFunctions(
 	ctx context.Context,
 	repoID string,
 	limit int,
+	offset int,
 	access querycontract.RepositoryAccessFilter,
 ) ([]map[string]any, int, bool, error) {
 	limit = normalizeComplexityListLimit(limit)
@@ -231,6 +235,11 @@ func (h *CodeHandler) listMostComplexFunctions(
 	params := map[string]any{"limit": limit + 1}
 	for k, v := range anchorParams {
 		params[k] = v
+	}
+	skipClause := ""
+	if offset > 0 {
+		skipClause = "\n\t\tSKIP $offset"
+		params["offset"] = offset
 	}
 	cypher += `
 		RETURN e.id as id, e.name as name, labels(e) as labels,
@@ -241,7 +250,7 @@ func (h *CodeHandler) listMostComplexFunctions(
 		       e.end_line as end_line,
 ` + rows.GraphSemanticMetadataProjection() + `,
 		       coalesce(e.cyclomatic_complexity, 0) as complexity
-		ORDER BY complexity DESC, e.name, e.id
+		ORDER BY complexity DESC, e.name, e.id` + skipClause + `
 		LIMIT $limit
 	`
 	records, err := h.Neo4j.Run(ctx, cypher, params)
@@ -298,9 +307,18 @@ func (h *CodeHandler) handleComplexity(w http.ResponseWriter, r *http.Request) {
 		EntityID     string `json:"entity_id"`
 		FunctionName string `json:"function_name"`
 		Limit        int    `json:"limit"`
+		Offset       int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Offset < 0 {
+		WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
+	if req.Offset > complexityListMaxOffset {
+		WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", complexityListMaxOffset))
 		return
 	}
 	ctx := querycontract.WithGraphQueryName(r.Context(), "code_quality.complexity")
@@ -312,23 +330,33 @@ func (h *CodeHandler) handleComplexity(w http.ResponseWriter, r *http.Request) {
 	// grant is resolved once here and pushed into every complexity builder.
 	access := codeGrantAccessFilter(ctx)
 	if access.Empty() {
-		writeEmptyComplexityAnswer(w, r, h.profile(), req.RepoID, req.EntityID == "" && req.FunctionName == "", req.Limit)
+		writeEmptyComplexityAnswer(w, r, h.profile(), req.RepoID, req.EntityID == "" && req.FunctionName == "", req.Limit, req.Offset)
 		return
 	}
 	if req.EntityID == "" && req.FunctionName == "" {
-		results, limit, truncated, err := h.listMostComplexFunctions(ctx, req.RepoID, req.Limit, access)
+		results, limit, truncated, err := h.listMostComplexFunctions(ctx, req.RepoID, req.Limit, req.Offset, access)
 		if err != nil {
 			writeCodeReadFailure(w, r, err, "code_quality.complexity", complexityRankingFailedMessage)
 			return
 		}
 		// Clip after the page trim so the count matches the rows returned (#7234).
 		clippedDocstrings := querycontract.ClipRowsDocstring(results, entitysemantics.ReattachSemanticSummary)
+		pageMeta := pagination.OffsetLowerBound(len(results), limit, req.Offset, truncated, "")
+		var nextOffset any
+		if truncated && len(results) > 0 && req.Offset+len(results) <= complexityListMaxOffset {
+			nextOffset = req.Offset + len(results)
+		} else if req.Offset+len(results) > complexityListMaxOffset {
+			pageMeta.NextArgs = nil
+		}
 		data := map[string]any{
-			"repo_id":    req.RepoID,
-			"results":    results,
-			"limit":      limit,
-			"truncated":  truncated,
-			"result_key": "entity_id",
+			"repo_id":     req.RepoID,
+			"results":     results,
+			"limit":       limit,
+			"offset":      req.Offset,
+			"next_offset": nextOffset,
+			"pagination":  pageMeta,
+			"truncated":   truncated,
+			"result_key":  "entity_id",
 		}
 		querycontract.AddDocstringClipMarkers(data, clippedDocstrings)
 		WriteSuccess(w, r, http.StatusOK, data, BuildTruthEnvelope(h.profile(), "code_quality.complexity", TruthBasisHybrid, "resolved from graph-derived complexity metrics"))
@@ -412,17 +440,22 @@ func writeEmptyComplexityAnswer(
 	repoID string,
 	listBranch bool,
 	limit int,
+	offset int,
 ) {
 	if !listBranch {
 		WriteError(w, http.StatusNotFound, "entity not found")
 		return
 	}
+	normLimit := codemodel.NormalizeComplexityListLimit(limit)
 	data := map[string]any{
-		"repo_id":    repoID,
-		"results":    []map[string]any{},
-		"limit":      codemodel.NormalizeComplexityListLimit(limit),
-		"truncated":  false,
-		"result_key": "entity_id",
+		"repo_id":     repoID,
+		"results":     []map[string]any{},
+		"limit":       normLimit,
+		"offset":      offset,
+		"next_offset": nil,
+		"pagination":  pagination.OffsetLowerBound(0, normLimit, offset, false, ""),
+		"truncated":   false,
+		"result_key":  "entity_id",
 	}
 	// The same markers a real empty answer carries, so a caller with no grants
 	// cannot tell an empty grant from an empty index by their absence.

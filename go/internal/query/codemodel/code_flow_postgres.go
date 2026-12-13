@@ -168,6 +168,7 @@ ORDER BY CASE candidate.fact_kind
          candidate.observed_at ASC,
          candidate.fact_id ASC
 LIMIT $7
+OFFSET $8
 `
 
 // ListCodeFlow loads bounded cumulative active code-flow rows.
@@ -183,6 +184,10 @@ func (s PostgresCodeFlowStore) ListCodeFlow(ctx context.Context, filter CodeFlow
 	if limit <= 0 {
 		limit = CodeFlowDefaultLimit + 1
 	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
 	reader := s.reader
 	if reader == nil {
 		reader = legacyCodeFlowQueryer{database: s.db}
@@ -197,6 +202,7 @@ func (s PostgresCodeFlowStore) ListCodeFlow(ctx context.Context, filter CodeFlow
 		strings.TrimSpace(filter.Symbol),
 		filter.Line,
 		limit,
+		offset,
 	)
 	if err != nil {
 		return CodeFlowReadModel{}, fmt.Errorf("list cumulative active code-flow facts: %w", err)
@@ -359,6 +365,8 @@ const (
 	CodeFlowDefaultLimit = 25
 	// CodeFlowMaxLimit caps one code-flow page.
 	CodeFlowMaxLimit = 100
+	// CodeFlowMaxOffset caps zero-based code-flow pagination offset.
+	CodeFlowMaxOffset = 10000
 )
 
 // CodeFlowKind selects one bounded code-flow read surface.
@@ -380,6 +388,7 @@ type CodeFlowFilter struct {
 	FilePath string
 	Line     int
 	Limit    int
+	Offset   int
 }
 
 // CodeFlowReadModel is the store-neutral active-generation code-flow snapshot.

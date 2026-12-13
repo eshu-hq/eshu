@@ -50,6 +50,7 @@ const OwnershipResolve = `
                   "type": "object",
                   "description": "Batch resource ownership resolution response emitted by Resolve.",
                   "properties": {
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "results": {
                       "type": "array",
                       "description": "Per-selector ownership resolution results in input order.",

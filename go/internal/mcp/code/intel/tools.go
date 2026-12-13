@@ -248,6 +248,13 @@ func routeToCallerTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based offset into the combined callers-then-callees list; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Canonical repository identifier to scope route resolution",
@@ -336,6 +343,13 @@ func executeLanguageQueryTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based result offset for paging; use next_offset from a truncated reply. Offset plus limit stays inside the first 200 matches",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     199,
+				},
 				"language": map[string]any{
 					"type":        "string",
 					"description": "Programming language to filter by (e.g., python, go, rust)",
@@ -440,6 +454,13 @@ func compareCodePathsTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based path offset for paging; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     1000,
+				},
 				"start": map[string]any{
 					"type":        "string",
 					"description": "Optional starting function name; use start_entity_id for an exact code graph entity selector",

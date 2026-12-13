@@ -108,6 +108,15 @@ missed now carry content metadata, so the truth basis can move from
 content entity type keeps the page read; a label without one (for example
 `TerraformBackend`) never reaches the enrichment.
 
+## Offset paging
+
+Every page reads the `offset+limit` prefix plus one probe row, clipped to
+`languageQueryMaxLimit` (200), because that prefix is the id set the anchored
+metadata lookup receives and the lookup refuses more than
+`taxonomy.MaxLanguageEntityIDLookup` ids. `offset` above 199 answers 400. A
+clipped read that fills the window reports `truncated` as a lower bound, and
+`next_offset` is withheld once the next page would start past the window.
+
 ## Related docs
 
 - `docs/public/reference/language-query-dsl.md`

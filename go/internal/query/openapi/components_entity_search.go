@@ -12,6 +12,8 @@ const componentsEntitySearch = `      "EntityContentSearchResponse": {
         "type": "object",
         "description": "One page of entity content search rows. Owner: contentread/content_handler.go entityContentSearchResponse over contentSearchResponse, with clip markers from querycontract/source_cache_clip.go and the walk block from rank.Page.Block on rank-cursor pages.",
         "properties": {
+          "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
           "results": {
             "type": "array",
             "description": "Page rows in repo_id, relative_path, start_line, entity_id order. Owner: contentread/content_handler_rerank.go entityContentSearchResponse.",

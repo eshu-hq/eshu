@@ -117,6 +117,10 @@ const Documentation = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "count": {"type": "integer", "description": "Rows returned on this page."},
+                    "limit": {"type": "integer", "description": "Page size applied to this request."},
+                    "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "findings": {"type": "array", "items": {"type": "object", "additionalProperties": true, "description": "Stored documentation finding-fact row (finding_id, finding_type, status, source_id, document_id, summary, permissions) plus the computed access_disposition family (access_disposition, permission_denied, content_withheld) with truth/freshness labels preserved on withheld rows. Owner: query.documentationFindingsResponse over stored documentation finding facts."}, "description": "Each finding carries an access_disposition (visible|access_denied|partial|stale|missing) enforced from its bounded source_acl_state and per-caller read decision (#2164). A finding the caller cannot read is disclosed with access_disposition=access_denied, permission_denied=true, content_withheld=true, and its protected content stripped — it is NOT silently dropped, so a reader can distinguish 'no evidence' from 'evidence exists but is denied/partial/stale'. The freshness/truth labels (#2138) are preserved on a withheld finding and never collapsed into the permission error."},
                     "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; absent when the page is complete. Owner: query.documentationFindingsResponse."},
                     "states": {"type": "array", "items": {"type": "string"}, "description": "An empty page reports no_documentation_findings and, when proven, scope_not_found or no_active_generation."},

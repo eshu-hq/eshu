@@ -30,11 +30,11 @@ func TestCodeFlowGuardedReadPortPreservesRefusalAndArguments(t *testing.T) {
 	want := errors.New("reader is stale")
 	guard := &flowReadPort{err: want}
 	store := NewPostgresCodeFlowStoreWithReadStore(guard)
-	_, err := store.ListCodeFlow(t.Context(), CodeFlowFilter{Kind: CodeFlowKindCFGSummary, RepoID: " repo ", Language: "JS", FilePath: " flow.js ", Symbol: " f ", Line: 7, Limit: 3})
+	_, err := store.ListCodeFlow(t.Context(), CodeFlowFilter{Kind: CodeFlowKindCFGSummary, RepoID: " repo ", Language: "JS", FilePath: " flow.js ", Symbol: " f ", Line: 7, Limit: 3, Offset: 2})
 	if !errors.Is(err, want) || guard.query != ListActiveCodeFlowFactsSQL {
 		t.Fatalf("query %q, error %v; want unchanged SQL and guarded refusal", guard.query, err)
 	}
-	wantArgs := []any{CodeFlowFactKinds(CodeFlowKindCFGSummary), "repo", "javascript", "flow.js", "f", 7, 3}
+	wantArgs := []any{CodeFlowFactKinds(CodeFlowKindCFGSummary), "repo", "javascript", "flow.js", "f", 7, 3, 2}
 	if !reflect.DeepEqual(guard.args, wantArgs) {
 		t.Fatalf("args %v, want %v", guard.args, wantArgs)
 	}

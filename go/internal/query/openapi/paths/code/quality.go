@@ -50,6 +50,9 @@ const Quality = `
                   "type": "object",
                   "description": "Function quality inspection page emitted by handleCodeQualityInspection.",
                   "properties": {
+                    "count": {"type": "integer", "description": "Rows returned on this page."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "source": {"type": "string", "description": "Read source (\"graph\") reported by handleCodeQualityInspection."},
                     "source_backend": {"type": "string", "description": "Backend that served the inspection (\"graph\"), per handleCodeQualityInspection."},
                     "check": {"type": "string", "description": "Quality check echoed by handleCodeQualityInspection."},

@@ -80,7 +80,7 @@ func TestLiveNornicDBComplexityListAnswerTruth(t *testing.T) {
 		GraphBackend: GraphBackendNornicDB,
 		Neo4j:        newLiveNornicDBReader(driver, "nornic"),
 	}
-	results, _, truncated, err := handler.listMostComplexFunctions(ctx, "", 10, querycontract.RepositoryAccessFilter{AllScopes: true})
+	results, _, truncated, err := handler.listMostComplexFunctions(ctx, "", 10, 0, querycontract.RepositoryAccessFilter{AllScopes: true})
 	if err != nil {
 		t.Fatal(err)
 	}

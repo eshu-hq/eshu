@@ -161,6 +161,13 @@ func codebaseTools() []ToolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based row offset for paging; requires an ORDER BY with a unique tie-breaker and no LIMIT in cypher_query. Use next_offset from a truncated reply",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+					},
 					"cypher_query": map[string]any{
 						"type":        "string",
 						"description": "Read-only Cypher query to execute",
@@ -182,6 +189,13 @@ func codebaseTools() []ToolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based row offset for paging; requires an ORDER BY with a unique tie-breaker and no terminal LIMIT in cypher_query. Use next_offset from a truncated reply",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+					},
 					"cypher_query": map[string]any{
 						"type":        "string",
 						"description": "Read-only Cypher query whose returned graph nodes, relationships, and paths are projected into the visualization packet",
@@ -203,6 +217,13 @@ func codebaseTools() []ToolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based bundle offset for paging; use next_offset from a truncated reply",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+					},
 					"query": map[string]any{
 						"type":        "string",
 						"minLength":   1,

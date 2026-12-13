@@ -26,7 +26,7 @@ func (h *Handler) writeWorkloadEntityResolution(
 		return false
 	}
 
-	entities, err := h.ResolveWorkloadEntities(r.Context(), req.Name, req.RepoID, limit+1)
+	entities, err := h.ResolveWorkloadEntities(r.Context(), req.Name, req.RepoID, resolveEntityFetchWindow(req.Offset, limit)+1)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 			return true
@@ -41,7 +41,7 @@ func (h *Handler) writeWorkloadEntityResolution(
 	for i := range entities {
 		attachSemanticSummary(entities[i])
 	}
-	entities, truncated := trimResolvedEntityPage(entities, limit)
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
 	if entities == nil {
 		entities = []map[string]any{}
 	}
@@ -49,7 +49,7 @@ func (h *Handler) writeWorkloadEntityResolution(
 		w,
 		r,
 		http.StatusOK,
-		resolvedEntityResponse(entities, limit, truncated),
+		resolvedEntityResponse(entities, limit, req.Offset, truncated),
 		workloadEntityResolveTruthEnvelope(h.profile()),
 	)
 	return true

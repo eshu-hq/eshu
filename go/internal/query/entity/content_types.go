@@ -191,8 +191,8 @@ func (h *Handler) writeCanonicalContentEntityResolution(
 		writeReadFailure(w, r, err, "code_search.exact_symbol", resolveCanonicalRepoIdentityFailedMessage)
 		return true
 	}
-	entities = normalizeResolvedEntities(entities, limit+1)
-	entities, truncated := trimResolvedEntityPage(entities, limit)
+	entities = normalizeResolvedEntities(entities, resolveEntityFetchWindow(req.Offset, limit)+1)
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
 	if entities == nil {
 		entities = []map[string]any{}
 	}
@@ -200,7 +200,7 @@ func (h *Handler) writeCanonicalContentEntityResolution(
 		w,
 		r,
 		http.StatusOK,
-		resolvedEntityResponse(entities, limit, truncated),
+		resolvedEntityResponse(entities, limit, req.Offset, truncated),
 		canonicalContentEntityResolveTruthEnvelope(h.profile(), graphHydrated),
 	)
 	return true

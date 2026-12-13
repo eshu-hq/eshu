@@ -5,10 +5,12 @@ package codequery
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -16,6 +18,7 @@ import (
 const (
 	searchBundlesDefaultLimit = 50
 	searchBundlesMaxLimit     = 200
+	searchBundlesMaxOffset    = 10000
 )
 
 // searchBundlesCapability names the registry bundle search surface on both the
@@ -86,9 +89,18 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 		Ecosystem  string `json:"ecosystem"`
 		UniqueOnly bool   `json:"unique_only"`
 		Limit      int    `json:"limit"`
+		Offset     int    `json:"offset"`
 	}
 	if err := ReadJSON(r, &req); err != nil {
 		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
+		return
+	}
+	if req.Offset < 0 {
+		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, "offset must be >= 0")
+		return
+	}
+	if req.Offset > searchBundlesMaxOffset {
+		writeSearchBundlesError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, fmt.Sprintf("offset must be <= %d", searchBundlesMaxOffset))
 		return
 	}
 
@@ -114,12 +126,12 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 	// subset. An unscoped or all-scope caller reads the whole catalog.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		writeSearchBundlesPage(w, r, h, nil, limit, false)
+		writeSearchBundlesPage(w, r, h, nil, limit, req.Offset, false)
 		return
 	}
 	publicOnly := access.Scoped()
 
-	cypher, params := searchRegistryBundlesCypher(query, ecosystem, req.UniqueOnly, publicOnly, limit+1)
+	cypher, params := searchRegistryBundlesCypher(query, ecosystem, req.UniqueOnly, publicOnly, limit+1, req.Offset)
 
 	ctx, cancel := context.WithTimeout(r.Context(), cypherQueryTimeout)
 	defer cancel()
@@ -158,7 +170,7 @@ func (h *CodeHandler) handleSearchBundles(w http.ResponseWriter, r *http.Request
 		row["version_count"] = counts[StringVal(row, "package_id")]
 	}
 
-	writeSearchBundlesPage(w, r, h, rows, limit, truncated)
+	writeSearchBundlesPage(w, r, h, rows, limit, req.Offset, truncated)
 }
 
 // writeSearchBundlesPage writes the bundle-search success envelope. rows may
@@ -169,16 +181,27 @@ func writeSearchBundlesPage(
 	h *CodeHandler,
 	rows []map[string]any,
 	limit int,
+	offset int,
 	truncated bool,
 ) {
 	if rows == nil {
 		rows = []map[string]any{}
 	}
+	pageMeta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(rows) > 0 && offset+len(rows) <= searchBundlesMaxOffset {
+		nextOffset = offset + len(rows)
+	} else if offset+len(rows) > searchBundlesMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"bundles":   rows,
-		"count":     len(rows),
-		"limit":     limit,
-		"truncated": truncated,
+		"bundles":     rows,
+		"count":       len(rows),
+		"limit":       limit,
+		"offset":      offset,
+		"next_offset": nextOffset,
+		"pagination":  pageMeta,
+		"truncated":   truncated,
 	}, BuildTruthEnvelope(h.profile(), searchBundlesCapability, TruthBasisAuthoritativeGraph, "resolved from bounded package registry bundle catalog"))
 }
 
@@ -204,7 +227,7 @@ func writeSearchBundlesPage(
 // returned all 3000 rows unordered), so version_count is resolved for the
 // returned page by registry.VersionCountsByPackageID. ORDER BY and LIMIT sit
 // directly on the anchor RETURN, where the pinned build honours them.
-func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly bool, limit int) (string, map[string]any) {
+func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly bool, limit int, offset int) (string, map[string]any) {
 	params := map[string]any{"limit": limit}
 
 	cypher := `MATCH (p:Package) WHERE p.uid IS NOT NULL`
@@ -235,6 +258,11 @@ func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly
 	if ecosystem != "" {
 		orderBy = `p.normalized_name, p.uid`
 	}
+	skipClause := ""
+	if offset > 0 {
+		skipClause = "\nSKIP $offset"
+		params["offset"] = offset
+	}
 	cypher += `
 ` + projection + ` p.uid AS package_id,
        p.normalized_name AS name,
@@ -242,8 +270,141 @@ func searchRegistryBundlesCypher(query, ecosystem string, uniqueOnly, publicOnly
        p.registry AS registry,
        p.namespace AS namespace,
        p.purl AS purl
-ORDER BY ` + orderBy + `
+ORDER BY ` + orderBy + skipClause + `
 LIMIT $limit`
 
 	return cypher, params
+}
+
+func validateCypherOffset(offset int) error {
+	if offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if offset > cypherMaxOffset {
+		return fmt.Errorf("offset must be <= %d", cypherMaxOffset)
+	}
+	return nil
+}
+
+// cypherPageShape is what offset paging needs to know about a caller-authored
+// statement, read outside string literals, comments, and property names.
+type cypherPageShape struct {
+	// finalOrderBy is true when ORDER BY follows the statement's last RETURN,
+	// so the final rows have a caller-fixed order.
+	finalOrderBy bool
+	// finalSkip is true when SKIP or OFFSET follows the last RETURN; a second
+	// spliced SKIP would be invalid Cypher.
+	finalSkip bool
+	// union is true for a UNION statement, whose trailing ORDER BY orders
+	// only its last branch.
+	union bool
+}
+
+// scanCypherPageShape walks query keywords with the same trivia and quote
+// rules as explicitCypherLimit, so a keyword inside a string, a comment, or a
+// backtick identifier, or used as a property name (n.order), never counts.
+func scanCypherPageShape(query string) cypherPageShape {
+	var (
+		shape      cypherPageShape
+		afterFinal bool
+		prevWord   string
+	)
+	for i := 0; i < len(query); {
+		switch {
+		case isCypherSpace(query[i]):
+			i++
+		case startsCypherLineComment(query, i):
+			i = skipCypherLineComment(query, i)
+		case startsCypherBlockComment(query, i):
+			i = skipCypherBlockComment(query, i)
+		case query[i] == '\'' || query[i] == '"' || query[i] == '`':
+			i = skipCypherQuoted(query, i)
+			prevWord = ""
+		case isCypherIdentifierChar(query[i]):
+			start := i
+			for i < len(query) && isCypherIdentifierChar(query[i]) {
+				i++
+			}
+			if start > 0 && query[start-1] == '.' {
+				prevWord = ""
+				continue
+			}
+			word := strings.ToUpper(query[start:i])
+			switch word {
+			case "RETURN":
+				afterFinal = true
+				shape.finalOrderBy, shape.finalSkip = false, false
+			case "WITH", "UNWIND", "MATCH", "CALL":
+				afterFinal = false
+				shape.finalOrderBy, shape.finalSkip = false, false
+			case "UNION":
+				shape.union = true
+			case "BY":
+				if afterFinal && prevWord == "ORDER" {
+					shape.finalOrderBy = true
+				}
+			case "SKIP", "OFFSET":
+				if afterFinal {
+					shape.finalSkip = true
+				}
+			}
+			prevWord = word
+		default:
+			i++
+			prevWord = ""
+		}
+	}
+	return shape
+}
+
+// pagedCypher bounds a read-only statement with bound and, when offset > 0,
+// splices SKIP immediately before the terminal LIMIT the bounder appended.
+// pageable reports whether an offset continuation of this statement would be
+// served: the bounder appended the terminal LIMIT, the final RETURN carries
+// ORDER BY, and the caller wrote no final SKIP and no UNION. A statement that
+// is not pageable is refused for offset > 0 instead of silently ignoring the
+// offset, paging an unordered result, or emitting a duplicate SKIP; on page 1
+// the handler withholds next_offset for it.
+func pagedCypher(
+	query string,
+	requestedLimit int,
+	offset int,
+	bound func(string, int) (string, int, error),
+) (cypher string, limit int, pageable bool, err error) {
+	bounded, limit, err := bound(query, requestedLimit)
+	if err != nil {
+		return "", 0, false, err
+	}
+	suffix := fmt.Sprintf("\nLIMIT %d", limit+1)
+	appended := strings.HasSuffix(bounded, suffix)
+	shape := scanCypherPageShape(strings.TrimSuffix(bounded, suffix))
+	pageable = appended && shape.finalOrderBy && !shape.finalSkip && !shape.union
+	if offset <= 0 {
+		return bounded, limit, pageable, nil
+	}
+	switch {
+	case !appended:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query without its own terminal LIMIT; page with limit and offset")
+	case shape.finalSkip:
+		return "", 0, false, fmt.Errorf("offset cannot be combined with a cypher_query SKIP; page with offset alone")
+	case shape.union:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query without UNION; its ORDER BY orders only the last branch")
+	case !shape.finalOrderBy:
+		return "", 0, false, fmt.Errorf("offset requires a cypher_query with an ORDER BY that has a unique tie-breaker")
+	}
+	return fmt.Sprintf("%s\nSKIP %d%s", strings.TrimSuffix(bounded, suffix), offset, suffix), limit, true, nil
+}
+
+// cypherPagination builds next_offset and the pagination block. A
+// continuation is advertised only for a pageable statement inside the offset
+// bound, so following next_offset never answers 400.
+func cypherPagination(returned, limit, offset int, truncated, pageable bool) (any, pagination.Metadata) {
+	pageMeta := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	var nextOffset any
+	if pageable && truncated && returned > 0 && offset+returned <= cypherMaxOffset {
+		nextOffset = offset + returned
+	} else {
+		pageMeta.NextArgs = nil
+	}
+	return nextOffset, pageMeta
 }

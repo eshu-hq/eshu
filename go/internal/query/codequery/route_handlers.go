@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/routes"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -124,6 +125,9 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 			"impact":       routes.EmptyImpact(),
 			"max_depth":    req.MaxDepth,
 			"limit":        req.Limit,
+			"offset":       req.Offset,
+			"next_offset":  nil,
+			"pagination":   pagination.OffsetLowerBound(0, req.Limit, req.Offset, false, ""),
 			"truth_source": "HANDLES_ROUTE",
 		}, BuildTruthEnvelope(h.profile(), RouteToCallerCapability, TruthBasisAuthoritativeGraph, "resolved exact route endpoint; no HANDLES_ROUTE handler edge was present"))
 		return
@@ -134,6 +138,13 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 		writeCodeReadFailure(w, r, err, RouteToCallerCapability, routeToCallerRelationshipFailedMessage)
 		return
 	}
+	if req.Offset > 0 {
+		if req.Offset >= len(relationshipRows) {
+			relationshipRows = nil
+		} else {
+			relationshipRows = relationshipRows[req.Offset:]
+		}
+	}
 	callers, callees, truncated := routes.SplitRelationships(relationshipRows, req.Limit)
 	impact, err := h.routeToCallerImpact(r, route, req.Limit)
 	if err != nil {
@@ -143,6 +154,14 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 	responseStatus := "complete"
 	if truncated {
 		responseStatus = "partial"
+	}
+	returned := len(callers) + len(callees)
+	pageMeta := pagination.OffsetLowerBound(returned, req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && returned > 0 && req.Offset+returned <= routes.MaxOffset {
+		nextOffset = req.Offset + returned
+	} else if req.Offset+returned > routes.MaxOffset {
+		pageMeta.NextArgs = nil
 	}
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
@@ -157,6 +176,9 @@ func (h *CodeHandler) handleRouteToCaller(w http.ResponseWriter, r *http.Request
 		"impact":       impact,
 		"max_depth":    req.MaxDepth,
 		"limit":        req.Limit,
+		"offset":       req.Offset,
+		"next_offset":  nextOffset,
+		"pagination":   pageMeta,
 		"truth_source": "HANDLES_ROUTE",
 	}, BuildTruthEnvelope(h.profile(), RouteToCallerCapability, TruthBasisAuthoritativeGraph, "resolved from exact HANDLES_ROUTE edge and bounded CALLS traversal"))
 }

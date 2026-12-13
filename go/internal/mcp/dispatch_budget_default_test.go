@@ -62,6 +62,22 @@ func TestDefaultBudgetPagesOffsetRowsFromRealHandlers(t *testing.T) {
 			})
 		}
 	}
+	t.Run("docstring/find_dead_code", func(t *testing.T) {
+		t.Parallel()
+
+		result := dispatchAtDefault(t, siblingDocstringMux(), "find_dead_code", map[string]any{"repo_id": "repo-1"})
+		if result.IsError {
+			t.Fatalf("find_dead_code error = %#v, want a budget page", result.Envelope.Error)
+		}
+		data, _ := result.Envelope.Data.(map[string]any)
+		rows, _ := data["results"].([]any)
+		if len(rows) == 0 || data["truncated"] != true {
+			t.Fatalf("find_dead_code rows = %d truncated = %v, want a cut page", len(rows), data["truncated"])
+		}
+		if got := numberValue(data["next_offset"]); got != len(rows) {
+			t.Fatalf("find_dead_code next_offset = %v, want %d", data["next_offset"], len(rows))
+		}
+	})
 }
 
 func TestDefaultBudgetRefusalRecoversWithFields(t *testing.T) {
@@ -76,10 +92,6 @@ func TestDefaultBudgetRefusalRecoversWithFields(t *testing.T) {
 		// rows counts the items the recovered reply must still hold.
 		rows func(data map[string]any) int
 	}{
-		"find_dead_code": {
-			tool: "find_dead_code", mux: siblingDocstringMux,
-			args: map[string]any{"repo_id": "repo-1"}, rows: resultRows,
-		},
 		"investigate_dead_code": {
 			tool: "investigate_dead_code",
 			mux:  func() http.Handler { return deadCodeBudgetMux(newDeadCodeBudgetStore(0)) },
@@ -140,11 +152,6 @@ func TestDefaultBudgetRefusalRecoversWithFields(t *testing.T) {
 			}
 		})
 	}
-}
-
-func resultRows(data map[string]any) int {
-	rows, _ := data["results"].([]any)
-	return len(rows)
 }
 
 func bucketRows(data map[string]any) int {

@@ -11,6 +11,13 @@ func entityWorkloadContextTools() []ToolDefinition {
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based match offset for paging; use next_offset from a truncated reply. Resolve reads at most 200 ranked matches, so offsets stop at 199",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     199,
+					},
 					"query": map[string]any{
 						"type":        "string",
 						"description": "Exact case-sensitive entity name or canonical content-entity ID; the route sends it as name",

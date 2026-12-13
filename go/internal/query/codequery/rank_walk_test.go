@@ -372,7 +372,9 @@ func TestCodeSearchRankWalkWithTheShippedRanker(t *testing.T) {
 
 // TestCodeSearchOffsetPathBytesUnchanged pins the response bytes of an
 // offset-paged find_code content-fallback page the re-rank reordered. The
-// want string was captured from main at 8f188353f, before the walk existed.
+// want string was captured from main at 8f188353f, before the walk existed;
+// #12746 added only the next_offset and pagination keys (the offset
+// continuation contract), leaving every other byte unchanged.
 func TestCodeSearchOffsetPathBytesUnchanged(t *testing.T) {
 	t.Parallel()
 	handler := rankedFallbackHandler(12, reversingRanker{applied: true})
@@ -384,7 +386,7 @@ func TestCodeSearchOffsetPathBytesUnchanged(t *testing.T) {
 	}
 }
 
-const codeOffsetPathGolden = `{"count":3,"docstring_clip_bytes":512,"docstring_clipped_rows":0,"limit":3,"offset":3,"query":"decode","repo_id":"repo-a","results":[{"end_line":0,"entity_id":"entity-005","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":2,"repo_id":"repo-a","source_cache":"","start_line":0},{"end_line":0,"entity_id":"entity-004","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":1,"repo_id":"repo-a","source_cache":"","start_line":0},{"end_line":0,"entity_id":"entity-003","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":0,"repo_id":"repo-a","source_cache":"","start_line":0}],"source":"content","source_backend":"hybrid_content_store","source_cache_clip_bytes":4096,"source_cache_clipped_rows":0,"truncated":true}` + "\n"
+const codeOffsetPathGolden = `{"count":3,"docstring_clip_bytes":512,"docstring_clipped_rows":0,"limit":3,"next_offset":6,"offset":3,"pagination":{"mode":"offset","returned":3,"limit":3,"total_count":7,"total_count_accuracy":"lower_bound","total_pages":3,"current_page":2,"has_more":true,"next_args":{"offset":6}},"query":"decode","repo_id":"repo-a","results":[{"end_line":0,"entity_id":"entity-005","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":2,"repo_id":"repo-a","source_cache":"","start_line":0},{"end_line":0,"entity_id":"entity-004","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":1,"repo_id":"repo-a","source_cache":"","start_line":0},{"end_line":0,"entity_id":"entity-003","entity_name":"decode","entity_type":"Function","file_path":"","language":"","metadata":null,"page_position":0,"repo_id":"repo-a","source_cache":"","start_line":0}],"source":"content","source_backend":"hybrid_content_store","source_cache_clip_bytes":4096,"source_cache_clipped_rows":0,"truncated":true}` + "\n"
 
 // TestCodeSearchRankWalkScoringFailureIsAFixedServerError pins the
 // scoring-failure branch: a timed-out window score answers 500 with the fixed

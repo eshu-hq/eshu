@@ -129,7 +129,8 @@ func walkRankedPages(t *testing.T, handler http.Handler, tool string, limit, bud
 		walk.pages = append(walk.pages, ids)
 		walk.ids = append(walk.ids, ids...)
 		data := result.Envelope.Data.(map[string]any)
-		if next, ok := data["next_offset"]; ok {
+		// A terminal page answers next_offset: null (#12746); only a number continues.
+		if next, ok := data["next_offset"]; ok && next != nil {
 			if numberValue(next) != offset+len(ids) {
 				t.Fatalf("next_offset = %v, want %d", next, offset+len(ids))
 			}

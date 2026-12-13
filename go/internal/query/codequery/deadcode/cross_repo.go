@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codeshaping"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/code"
 
@@ -24,6 +25,7 @@ type CrossRepoDeadCodeRequest struct {
 	RepoID               string   `json:"repo_id"`
 	Language             string   `json:"language"`
 	Limit                int      `json:"limit"`
+	Offset               int      `json:"offset"`
 	ConsumerRepoIDs      []string `json:"consumer_repo_ids"`
 	ExcludeDecoratedWith []string `json:"exclude_decorated_with"`
 	// EvidenceDetail is "full" (the HTTP default) or "handles": under handles
@@ -172,13 +174,24 @@ func (a *Analyzer) HandleCrossRepoDeadCode(w http.ResponseWriter, r *http.Reques
 		req.Language,
 	)
 	shaped := shapeCrossRepoDeadCodeEvidence(buckets, boundaryVisible, req.EvidenceDetail)
+	truncated := scan.DisplayTruncated || scan.CandidateScanTruncated
+	pageMeta := pagination.OffsetLowerBound(len(scan.Active), req.Limit, req.Offset, truncated, "")
+	var nextOffset any
+	if truncated && len(scan.Active) > 0 && req.Offset+len(scan.Active) <= DeadCodeMaxOffset {
+		nextOffset = req.Offset + len(scan.Active)
+	} else if req.Offset+len(scan.Active) > DeadCodeMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	data := map[string]any{
 		"repo_id":                        req.RepoID,
 		"language":                       req.Language,
 		"limit":                          req.Limit,
+		"offset":                         req.Offset,
+		"next_offset":                    nextOffset,
+		"pagination":                     pageMeta,
 		"consumer_repo_ids":              req.ConsumerRepoIDs,
 		"query_shape":                    "bounded_cross_repo_dead_code",
-		"truncated":                      scan.DisplayTruncated || scan.CandidateScanTruncated,
+		"truncated":                      truncated,
 		"display_truncated":              scan.DisplayTruncated,
 		"candidate_scan_truncated":       scan.CandidateScanTruncated,
 		"suppressed_truncated":           scan.SuppressedTruncated,
@@ -211,6 +224,12 @@ func normalizeCrossRepoDeadCodeRequest(req *CrossRepoDeadCodeRequest) error {
 	if req.Limit <= 0 {
 		req.Limit = codeshaping.DeadCodeDefaultLimit
 	}
+	if req.Offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if req.Offset > DeadCodeMaxOffset {
+		return fmt.Errorf("offset must be <= %d", DeadCodeMaxOffset)
+	}
 	if req.Limit > DeadCodeMaxLimit {
 		req.Limit = DeadCodeMaxLimit
 	}
@@ -242,16 +261,17 @@ func (a *Analyzer) ScanCrossRepoDeadCodeCandidates(
 	ctx context.Context,
 	req CrossRepoDeadCodeRequest,
 ) (CrossRepoDeadCodeScan, error) {
-	pageLimit := codeshaping.DeadCodeCandidateQueryLimit(req.Limit)
-	totalLimit := codeshaping.DeadCodeCandidateScanLimit(req.Limit)
+	windowLimit := req.Offset + req.Limit
+	pageLimit := codeshaping.DeadCodeCandidateQueryLimit(windowLimit)
+	totalLimit := codeshaping.DeadCodeCandidateScanLimit(windowLimit)
 	scan := CrossRepoDeadCodeScan{
-		Active:                     make([]map[string]any, 0, req.Limit+1),
+		Active:                     make([]map[string]any, 0, windowLimit+1),
 		Suppressed:                 make([]map[string]any, 0),
 		SuppressedLimit:            suppressedBucketLimit(req.Limit),
 		CandidateScanLimit:         totalLimit,
 		CandidateScanLimitPerLabel: totalLimit,
 	}
-	seenEntityIDs := make(map[string]struct{}, req.Limit+1)
+	seenEntityIDs := make(map[string]struct{}, windowLimit+1)
 	schedule := codeshaping.NewDeadCodeCandidateSchedule(
 		DeadCodeCandidateLabelsForLanguage(req.Language),
 		pageLimit,
@@ -290,10 +310,17 @@ func (a *Analyzer) ScanCrossRepoDeadCodeCandidates(
 			return scan, err
 		}
 		scan.Active = append(scan.Active, active...)
-		if len(scan.Active) > req.Limit {
+		if len(scan.Active) > windowLimit {
 			scan.DisplayTruncated = true
-			scan.Active = scan.Active[:req.Limit]
+			scan.Active = scan.Active[req.Offset:windowLimit]
 			return scan, nil
+		}
+	}
+	if req.Offset > 0 {
+		if req.Offset >= len(scan.Active) {
+			scan.Active = []map[string]any{}
+		} else {
+			scan.Active = scan.Active[req.Offset:]
 		}
 	}
 	scan.CandidateScanTruncated = schedule.CandidateScanTruncated()

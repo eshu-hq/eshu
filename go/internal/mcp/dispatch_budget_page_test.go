@@ -213,7 +213,8 @@ func TestBudgetPageOffsetsReachTheRemainderWithoutLossOrRepeat(t *testing.T) {
 				}
 				got = append(got, ids...)
 				next, ok := result.Envelope.Data.(map[string]any)["next_offset"]
-				if !ok {
+				// A terminal page answers next_offset: null (#12746).
+				if !ok || next == nil {
 					break
 				}
 				if numberValue(next) != offset+len(ids) {
@@ -284,8 +285,11 @@ func TestBudgetPageLeavesFittingResponsesUnchanged(t *testing.T) {
 			if _, present := data["budget_page"]; present {
 				t.Fatalf("fitting response carries budget_page %v", data["budget_page"])
 			}
-			if _, present := data["next_offset"]; present {
-				t.Fatalf("fitting response carries next_offset %v", data["next_offset"])
+			// The handler's own next_offset (#12746) passes through; the budget
+			// guard must not mint or change one for a fitting response.
+			plainData := plain.Envelope.Data.(map[string]any)
+			if numberValue(data["next_offset"]) != numberValue(plainData["next_offset"]) {
+				t.Fatalf("fitting response next_offset %v, want the handler's %v", data["next_offset"], plainData["next_offset"])
 			}
 			if budgeted.Envelope.Truth.Truncated {
 				t.Fatalf("fitting response carries truth.truncated")

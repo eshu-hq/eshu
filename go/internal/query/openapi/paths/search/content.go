@@ -223,6 +223,8 @@ const Content = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "results": {"type": "array", "items": {"$ref": "#/components/schemas/FileContent"}, "description": "File rows in the page, an ordered prefix of the exact answer on a partial page. Omitted when group_by=\"repo_id\". Owner: contentread.contentSearchResponse."},
                     "group_by": {"type": "string", "enum": ["repo_id"], "description": "Aggregation mode echoed when group_by was set on the request. Owner: contentread.groupedContentSearchResponse."},
                     "groups": {

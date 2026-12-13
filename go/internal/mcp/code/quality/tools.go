@@ -50,6 +50,13 @@ func mostComplexFunctionsTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based ranking offset for paging; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"limit": map[string]any{
 					"type":        "integer",
 					"description": "Maximum number of results to return",

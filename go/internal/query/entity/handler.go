@@ -110,6 +110,7 @@ type ResolveRequest struct {
 	Type   string `json:"type"`
 	RepoID string `json:"repo_id"`
 	Limit  int    `json:"limit"`
+	Offset int    `json:"offset"`
 }
 
 const serviceLookupWhereClause = "w.name = $service_name OR w.id = $service_name" // #nosec G101 -- Cypher parameterised query template, not a hardcoded credential
@@ -201,7 +202,11 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !acceptResolveEntityOffset(w, req.Offset) {
+		return
+	}
 	limit := NormalizeResolveEntityLimit(req.Limit)
+	fetchLimit := resolveEntityFetchWindow(req.Offset, limit)
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if req.RepoID != "" {
 		resolvedRepoID, ok := selector.ResolveForRequestWithAccess(w, r, h.Neo4j, h.Content, req.RepoID, access, "code_search.fuzzy_symbol")
@@ -211,17 +216,8 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		req.RepoID = resolvedRepoID
 	}
 	if access.Empty() {
-		truth := resolveTruthEnvelope(h.profile())
-		if req.RepoID == "" {
-			truth = globalContentEntityResolveTruthEnvelope(h.profile())
-		}
-		if strings.EqualFold(strings.TrimSpace(req.Type), "workload") {
-			truth = workloadEntityResolveTruthEnvelope(h.profile())
-		}
-		if strings.EqualFold(strings.TrimSpace(req.Type), "cloud_resource") {
-			truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
-		}
-		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, false), truth)
+		truth := h.resolveEmptyGrantTruth(req.RepoID, req.Type)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse([]map[string]any{}, limit, req.Offset, false), truth)
 		return
 	}
 	if h.writeCanonicalContentEntityResolution(w, r, req, limit) {
@@ -245,7 +241,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			h.writeNameFirstEntityResolution(w, r, req, limit)
 			return
 		}
-		entities, err := h.resolveGlobalContentEntities(r.Context(), req.Name, req.Type, limit+1)
+		entities, err := h.resolveGlobalContentEntities(r.Context(), req.Name, req.Type, fetchLimit+1)
 		if err != nil {
 			if querycontract.WriteGraphReadError(w, r, err, "code_search.exact_symbol") {
 				return
@@ -261,12 +257,12 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resolveGlobalContentEntitiesFailedMessage)
 			return
 		}
-		entities, truncated := trimResolvedEntityPage(normalizeResolvedEntities(entities, limit+1), limit)
-		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, truncated), globalContentEntityResolveTruthEnvelope(h.profile()))
+		entities, truncated := sliceResolvedEntityPage(normalizeResolvedEntities(entities, fetchLimit+1), limit, req.Offset)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, req.Offset, truncated), globalContentEntityResolveTruthEnvelope(h.profile()))
 		return
 	}
 
-	cypher, params := BuildResolveGraphQuery(req, limit, access)
+	cypher, params := BuildResolveGraphQuery(req, fetchLimit, access)
 
 	var (
 		rows []map[string]any
@@ -298,7 +294,18 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		}
 		entities = append(entities, entity)
 	}
-	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, limit+1)
+	// Rank and slice before enrichment: every row of a repo-anchored window
+	// carries the anchored repo_id and its graph labels, id, and file_path,
+	// which are all normalizeResolvedEntities ranks on, so enriching only the
+	// returned page (<= 100 rows) keeps the exact-key lookup inside
+	// MaxEntityContentKeys at any valid offset.
+	entities = normalizeResolvedEntities(entities, fetchLimit+1)
+	// The content fallback answers when the graph window holds no rows at
+	// all, on every page, so a page past the first keeps reading the same
+	// backend that answered page one.
+	graphEmpty := len(entities) == 0
+	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
+	entities, err = h.EnrichEntityResultsWithContentMetadata(r.Context(), entities, req.RepoID, req.Name, len(entities))
 	if err != nil {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityEnrichmentFailedMessage)
 		return
@@ -310,16 +317,28 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityRepoIdentityFailedMessage)
 		return
 	}
-	entities = normalizeResolvedEntities(entities, limit+1)
-	entities, truncated := trimResolvedEntityPage(entities, limit)
-	if len(entities) == 0 {
-		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, limit+1)
+	if graphEmpty {
+		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, fetchLimit+1)
 		if err != nil {
 			writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityContentFallbackFailedMessage)
 			return
 		}
-		entities, truncated = trimResolvedEntityPage(entities, limit)
+		entities, truncated = sliceResolvedEntityPage(entities, limit, req.Offset)
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, truncated), resolveTruthEnvelope(h.profile()))
+	querycontract.WriteSuccess(w, r, http.StatusOK, resolvedEntityResponse(entities, limit, req.Offset, truncated), resolveTruthEnvelope(h.profile()))
+}
+
+func (h *Handler) resolveEmptyGrantTruth(repoID, entityType string) *querycontract.TruthEnvelope {
+	truth := resolveTruthEnvelope(h.profile())
+	if repoID == "" {
+		truth = globalContentEntityResolveTruthEnvelope(h.profile())
+	}
+	if strings.EqualFold(strings.TrimSpace(entityType), "workload") {
+		truth = workloadEntityResolveTruthEnvelope(h.profile())
+	}
+	if strings.EqualFold(strings.TrimSpace(entityType), "cloud_resource") {
+		truth = cloudResourceEntityResolveTruthEnvelope(h.profile())
+	}
+	return truth
 }

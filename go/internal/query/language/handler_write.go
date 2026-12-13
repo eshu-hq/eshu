@@ -6,8 +6,22 @@ package language
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
+
+// languageQueryMaxOffset is the largest offset that can still return a row
+// inside the ranked window. The window is languageQueryMaxLimit rows: every
+// page reads the offset+limit prefix, and that prefix is the id set the
+// anchored metadata lookup receives, which refuses more than
+// taxonomy.MaxLanguageEntityIDLookup ids.
+const languageQueryMaxOffset = languageQueryMaxLimit - 1
+
+// languageQueryFetchLimit is the row count one page reads: the offset+limit
+// prefix plus one probe row, clipped to the ranked window.
+func languageQueryFetchLimit(limit, offset int) int {
+	return min(offset+limit+1, languageQueryMaxLimit)
+}
 
 // writeLanguageQueryUnsupportedCapability writes the 501 unsupported_capability
 // envelope this route uses for both of its unsupported cases: the
@@ -52,11 +66,43 @@ func (h *Handler) writeLanguageQueryResult(
 	w http.ResponseWriter,
 	r *http.Request,
 	language, entityType, query string,
+	limit, offset int,
 	results []map[string]any,
 	basis querycontract.TruthBasis,
 	reason string,
 ) {
+	windowFull := offset+limit >= languageQueryMaxLimit && len(results) >= languageQueryMaxLimit
+	if offset > 0 {
+		if offset >= len(results) {
+			results = []map[string]any{}
+		} else {
+			results = results[offset:]
+		}
+	}
+	// A clipped read that filled the window cannot see a probe row, so a
+	// full window reports truncated as a lower bound.
+	truncated := windowFull
+	if len(results) > limit {
+		results = results[:limit]
+		truncated = true
+	}
+	if results == nil {
+		results = []map[string]any{}
+	}
+	pageMeta := pagination.OffsetLowerBound(len(results), limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && len(results) > 0 && offset+len(results) < languageQueryMaxLimit {
+		nextOffset = offset + len(results)
+	} else if offset+len(results) >= languageQueryMaxLimit {
+		pageMeta.NextArgs = nil
+	}
 	body := languageQueryResponseBody(language, entityType, query, results)
+	body["limit"] = limit
+	body["offset"] = offset
+	body["count"] = len(results)
+	body["truncated"] = truncated
+	body["next_offset"] = nextOffset
+	body["pagination"] = pageMeta
 	body["source_backend"] = SourceBackendForTruthBasis(basis)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(h.profile(), languageQueryCapability, basis, reason))
 }

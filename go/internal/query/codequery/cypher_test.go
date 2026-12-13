@@ -496,7 +496,7 @@ func TestSearchRegistryBundlesCypherAlwaysScoped(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cypher, params := searchRegistryBundlesCypher(tc.query, tc.ecosystem, false, false, 51)
+			cypher, params := searchRegistryBundlesCypher(tc.query, tc.ecosystem, false, false, 51, 0)
 			hasQueryPredicate := strings.Contains(cypher, "$query")
 			hasEcosystemPredicate := strings.Contains(cypher, "$ecosystem")
 			if !hasQueryPredicate && !hasEcosystemPredicate {
@@ -516,11 +516,11 @@ func TestSearchRegistryBundlesCypherAlwaysScoped(t *testing.T) {
 // shape: an ecosystem-pinned read orders by (name, uid), because every row
 // shares the ecosystem; a query-only read must still order by ecosystem first.
 func TestSearchRegistryBundlesCypherOrdering(t *testing.T) {
-	pinned, _ := searchRegistryBundlesCypher("react", "npm", false, false, 51)
+	pinned, _ := searchRegistryBundlesCypher("react", "npm", false, false, 51, 0)
 	if !strings.Contains(pinned, "ORDER BY p.normalized_name, p.uid\nLIMIT $limit") {
 		t.Fatalf("ecosystem-pinned cypher = %q, want ORDER BY p.normalized_name, p.uid", pinned)
 	}
-	open, _ := searchRegistryBundlesCypher("react", "", false, false, 51)
+	open, _ := searchRegistryBundlesCypher("react", "", false, false, 51, 0)
 	if !strings.Contains(open, "ORDER BY p.ecosystem, p.normalized_name, p.uid\nLIMIT $limit") {
 		t.Fatalf("query-only cypher = %q, want ORDER BY p.ecosystem, p.normalized_name, p.uid", open)
 	}

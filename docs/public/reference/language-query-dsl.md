@@ -22,7 +22,8 @@ returns the data object itself.
   "entity_type": "class",
   "query": "User",
   "repo_id": "eshu",
-  "limit": 25
+  "limit": 25,
+  "offset": 0
 }
 ```
 
@@ -35,6 +36,7 @@ returns the data object itself.
 | `query` | no | string | empty | Optional name-substring filter applied to the entity. Empty = list all matching entities. |
 | `repo_id` | no | string | empty | Optional repository selector narrowing the search to one repository. Resolved before either backend is read, so a name or short form is accepted and a non-canonical one that resolves to nothing is rejected; a canonical id is taken as given, and for a scoped token still checked against the grant. See [Repository scope](#repository-scope). |
 | `limit` | no | integer | 50 | Maximum number of results. Values above 200 are silently clamped to 200. |
+| `offset` | no | integer | 0 | Zero-based result offset (`0`–`199`; values `< 0` or `> 199` return HTTP 400). Responses include `offset`, nullable `next_offset`, `truncated`, and canonical `pagination` metadata over the bounded 200-row anchored window. |
 
 ## Repository scope
 

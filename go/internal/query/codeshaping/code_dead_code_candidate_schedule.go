@@ -26,6 +26,11 @@ const (
 	// deadCodeCandidateScanMaxPages caps the label round-robin scan as a
 	// multiple of one page budget.
 	deadCodeCandidateScanMaxPages = 10
+	// DeadCodeCandidateScanCeiling is the most candidate rows any scan reads:
+	// DeadCodeCandidateScanLimit at the per-label page cap. Offset bounds on
+	// the dead-code routes derive from it so an offset never points past the
+	// rows a scan can reach.
+	DeadCodeCandidateScanCeiling = DeadCodeCandidateQueryMax * deadCodeCandidateScanMaxPages
 )
 
 // DeadCodeCandidatePage is one label-scoped page in the shared candidate scan.

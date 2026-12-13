@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -207,14 +208,27 @@ func contentSearchResponse(results any, req contentSearchRequest, truncated bool
 		count = len(typed)
 	case []querycontract.EntityContent:
 		count = len(typed)
+	case []querycontract.RepoContentMatchGroup:
+		count = len(typed)
 	case []map[string]any:
 		count = len(typed)
+	}
+	limit := req.limit()
+	offset := req.offset()
+	pageMeta := pagination.OffsetLowerBound(count, limit, offset, truncated, "")
+	var nextOffset any
+	if truncated && count > 0 && offset+count <= ContentSearchMaxOffset {
+		nextOffset = offset + count
+	} else if offset+count > ContentSearchMaxOffset {
+		pageMeta.NextArgs = nil
 	}
 	return map[string]any{
 		"results":        results,
 		"count":          count,
-		"limit":          req.limit(),
-		"offset":         req.offset(),
+		"limit":          limit,
+		"offset":         offset,
+		"next_offset":    nextOffset,
+		"pagination":     pageMeta,
 		"truncated":      truncated,
 		"source_backend": "postgres_content_store",
 	}

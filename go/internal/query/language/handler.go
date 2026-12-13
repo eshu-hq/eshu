@@ -150,53 +150,66 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/code/language-query", h.handleLanguageQuery)
 }
 
-// handleLanguageQuery dispatches a language-specific entity query.
-func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
-	r, span := startQueryHandlerSpan(r, telemetry.SpanQueryLanguageQuery, "POST /api/v0/code/language-query", languageQueryCapability)
-	defer span.End()
+type languageQueryRequest struct {
+	Language   string `json:"language"`
+	EntityType string `json:"entity_type"`
+	Query      string `json:"query"`
+	RepoID     string `json:"repo_id"`
+	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
+}
 
-	var req struct {
-		Language   string `json:"language"`
-		EntityType string `json:"entity_type"`
-		Query      string `json:"query"`
-		RepoID     string `json:"repo_id"`
-		Limit      int    `json:"limit"`
+func validateLanguageQueryRequest(w http.ResponseWriter, req *languageQueryRequest) bool {
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return false
 	}
-	if err := querycontract.ReadJSON(r, &req); err != nil {
-		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
-		return
+	if req.Offset > languageQueryMaxOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", languageQueryMaxOffset))
+		return false
 	}
-
 	if req.Language == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "language is required")
-		return
+		return false
 	}
 	if req.EntityType == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "entity_type is required")
-		return
+		return false
 	}
-
 	req.Language = canonicalLanguage(req.Language)
 	req.EntityType = strings.ToLower(strings.TrimSpace(req.EntityType))
-
 	if !supportedLanguages[req.Language] {
 		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf(
 			"unsupported language %q; supported: %s",
 			req.Language, joinKeys(supportedLanguages),
 		))
-		return
+		return false
 	}
-
-	if querycontract.CapabilityUnsupported(h.profile(), languageQueryCapability) {
-		h.writeLanguageQueryUnsupportedCapability(w, r, "language query requires a supported query profile")
-		return
-	}
-
 	if req.Limit <= 0 {
 		req.Limit = 50
 	}
 	if req.Limit > languageQueryMaxLimit {
 		req.Limit = languageQueryMaxLimit
+	}
+	return true
+}
+
+// handleLanguageQuery dispatches a language-specific entity query.
+func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
+	r, span := startQueryHandlerSpan(r, telemetry.SpanQueryLanguageQuery, "POST /api/v0/code/language-query", languageQueryCapability)
+	defer span.End()
+
+	var req languageQueryRequest
+	if err := querycontract.ReadJSON(r, &req); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !validateLanguageQueryRequest(w, &req) {
+		return
+	}
+	if querycontract.CapabilityUnsupported(h.profile(), languageQueryCapability) {
+		h.writeLanguageQueryUnsupportedCapability(w, r, "language query requires a supported query profile")
+		return
 	}
 
 	// Entity-type validity belongs to the request, not to the caller's grant,
@@ -218,10 +231,11 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	grant, blocked := codequery.LanguageQueryGrantFor(r.Context(), req.RepoID)
 	if blocked {
-		h.writeLanguageQueryEmptyGrantResult(w, r, req.Language, req.EntityType, req.Query)
+		h.writeLanguageQueryEmptyGrantResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset)
 		return
 	}
 
+	fetchLimit := languageQueryFetchLimit(req.Limit, req.Offset)
 	if req.EntityType == "guard" {
 		results, basis, err := h.queryGraphFirstContentByLanguageWithSemanticFilter(
 			r.Context(),
@@ -230,7 +244,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			"guard",
 			req.Query,
 			req.RepoID,
-			req.Limit,
+			fetchLimit,
 			"semantic_kind",
 			"guard",
 			grant,
@@ -244,13 +258,13 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphFirstReason(basis, " with a semantic_kind=guard filter"))
 		return
 	}
 
 	if label, ok := graphBackedEntityTypes[req.EntityType]; ok {
-		results, basis, err := h.queryByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, req.Limit, grant)
+		results, basis, err := h.queryByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, fetchLimit, grant)
 		if err != nil {
 			if errors.Is(err, errLanguageQueryGraphOnlyEntityUnavailable) {
 				h.writeLanguageQueryUnsupportedCapability(w, r,
@@ -265,7 +279,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphBackedReason(basis))
 		return
 	}
@@ -277,7 +291,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			label,
 			req.Query,
 			req.RepoID,
-			req.Limit,
+			fetchLimit,
 			grant,
 		)
 		if err != nil {
@@ -289,13 +303,13 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			basis, languageQueryGraphFirstReason(basis, ""))
 		return
 	}
 
 	if label, ok := contentBackedEntityTypes[req.EntityType]; ok {
-		results, err := h.queryContentByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, req.Limit, grant)
+		results, err := h.queryContentByLanguage(r.Context(), req.Language, label, req.Query, req.RepoID, fetchLimit, grant)
 		if err != nil {
 			if querycontract.WriteGraphReadError(w, r, err, languageQueryCapability) {
 				return
@@ -305,7 +319,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, results,
+		h.writeLanguageQueryResult(w, r, req.Language, req.EntityType, req.Query, req.Limit, req.Offset, results,
 			querycontract.TruthBasisContentIndex, reasonLanguageQueryContentOnly)
 		return
 	}

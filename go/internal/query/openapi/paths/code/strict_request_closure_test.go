@@ -35,6 +35,8 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		where string
 	}{
 		{Routes, "Routes"},
+		{Compare, "Compare"},
+		{Complexity, "Complexity"},
 		{Graph, "Graph"},
 		{Symbols, "Symbols"},
 		{Divergence, "Divergence"},

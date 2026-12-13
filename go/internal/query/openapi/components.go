@@ -189,6 +189,7 @@ const components = `  "components": {
         "additionalProperties": false,
         "required": ["repo_id"],
         "properties": {
+          "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400."},
           "repo_id": {"type": "string", "description": "Required repository selector (canonical ID, name, slug, or path)."},
           "language": {"type": "string", "description": "Optional supported language filter. Unsupported languages return explicit unsupported coverage instead of fabricated rows."},
           "symbol": {"type": "string", "description": "Optional function or source/sink symbol filter."},
@@ -201,6 +202,9 @@ const components = `  "components": {
         "type": "object",
         "description": "Canonical bounded code-flow response. One of paths, definitions, functions, or summaries is populated depending on the operation. Owner: codequery/flow.go writeCodeFlowResponse over buildCodeFlowPayload.",
         "properties": {
+          "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+          "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
           "query": {"type": "object", "description": "Echo of the code-flow request the payload answers. Owner: codequery/flow.go buildCodeFlowPayload.", "properties": {
             "kind": {"type": "string", "enum": ["taint_path", "reaching_def", "cfg_summary", "pdg_summary"], "description": "Code-flow query kind. Owner: codequery/flow.go buildCodeFlowPayload."},
             "repo_id": {"type": "string", "description": "Repository the query ran against. Owner: codequery/flow.go buildCodeFlowPayload."},
@@ -230,8 +234,10 @@ const components = `  "components": {
           }},
           "bounds": {"type": "object", "description": "Result-window bounds for the one populated family. Owner: codequery/flow.go writeCodeFlowResponse.", "properties": {
             "limit": {"type": "integer", "description": "Applied row bound. Owner: codequery/flow.go writeCodeFlowResponse."},
+            "offset": {"type": "integer", "description": "Zero-based offset this page started at; mirrors the top-level offset. Owner: codequery/flow.go writeCodeFlowResponse."},
             "count": {"type": "integer", "description": "Rows returned. Owner: codequery/flow.go writeCodeFlowResponse."},
-            "truncated": {"type": "boolean", "description": "True when more rows exist past the bound. Owner: codequery/flow.go writeCodeFlowResponse."}
+            "truncated": {"type": "boolean", "description": "True when more rows exist past the bound. Owner: codequery/flow.go writeCodeFlowResponse."},
+            "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist inside the offset bound, else null; mirrors the top-level next_offset. Owner: codequery/flow.go writeCodeFlowResponse."}
           }}
         }
       },
@@ -381,6 +387,8 @@ const components = `  "components": {
         "type": "object",
         "required": ["source", "source_backend", "query", "repo_id", "results", "count", "limit", "truncated"],
         "properties": {
+          "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist inside the 200-row ranked window; null otherwise."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
           "source": {"type": "string", "enum": ["graph", "content"], "description": "Row origin emitted by codemodel.CodeSearchPagePayloadFromPage: graph for graph-backed rows, content for content-store fallback rows."},
           "source_backend": {"type": "string", "description": "Store backend that served the page, emitted by codemodel.CodeSearchPagePayloadFromPage."},
           "query": {"type": "string", "description": "Echo of the request query, emitted by codemodel.CodeSearchPagePayloadFromPage."},
@@ -435,6 +443,8 @@ const components = `  "components": {
       "SymbolSearchResponse": {
         "type": "object",
         "properties": {
+          "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
           "symbol": {"type": "string", "description": "Resolved symbol the page answers, emitted by codequery.handleSymbolSearch from the request."},
           "query": {"type": "string", "description": "Echo of the resolved symbol query, emitted by codequery.handleSymbolSearch."},
           "match_mode": {"type": "string", "description": "Match mode that produced the page, emitted by codequery.handleSymbolSearch: exact or fuzzy."},
@@ -458,21 +468,7 @@ const components = `  "components": {
           }
         }
       },
-      "LanguageQueryResponse": {
-        "type": "object",
-        "properties": {
-          "language": {"type": "string", "description": "Echo of the request language, emitted by language.languageQueryResponseBody."},
-          "entity_type": {"type": "string", "description": "Echo of the request entity type, emitted by language.languageQueryResponseBody."},
-          "query": {"type": "string", "description": "Echo of the request query, emitted by language.languageQueryResponseBody."},
-          "results": {
-            "type": "array",
-            "description": "Entity rows for the language/entity-type query, emitted by language.languageQueryResponseBody.",
-            "items": {"$ref": "#/components/schemas/CodeSearchResult"}
-          },
-          "source_backend": {"type": "string", "enum": ["graph", "hybrid_graph_and_content", "postgres_content_store", "no_backend_read", "unavailable"], "description": "Which backend actually served this response: \"graph\" for an authoritative graph-only read, \"hybrid_graph_and_content\" when content-store metadata was merged into graph rows, \"postgres_content_store\" when the content store served the entire answer (no graph reader configured, or a graph-first read returned zero rows), \"no_backend_read\" when no backend was read at all (the empty page a scoped caller whose grant admits no repository receives, which carries the matching no_backend_read truth basis), \"unavailable\" as a defensive fallback for a truth basis this route does not otherwise recognize."}
-        }
-      },
-` + ComponentsWorkloadSession + componentsLocalIdentity + componentsRecovery + `
+` + componentsLanguageQuery + ComponentsWorkloadSession + componentsLocalIdentity + componentsRecovery + `
       "ErrorResponse": {
         "type": "object",
         "description": "Shared error shape. Plain failures carry error and detail; structured failures add code, message, correlation_id, and the open details map. Owner: querycontract/http.go WriteError plus querycontract/truth.go ErrorEnvelope.",

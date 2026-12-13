@@ -92,6 +92,20 @@ could be scored. The walk records
 `query.hybrid_rerank` span with `search.rerank.rows` equal to the window size.
 `search_file_content` refuses `rank_cursor` with a typed 400.
 
+A rank-walk page is cursor-paged only: it carries no `next_offset`, and its
+`pagination` block is cursor mode with `next_args.rank_cursor` (#12746).
+
+Offset continuations are advertised only where they are servable (#12746).
+An `order="unordered"` file page refuses `offset > 0`, so it carries no
+`next_offset` or `pagination.next_args`. An unscoped walk page that resumed
+from `cursor`, or that the budget cut short, is keyset-positioned: it carries
+no `next_offset`, and its cursor-mode `pagination.next_args` resume from
+`partial.cursor` with the unconsumed offset `max(0, offset - rows_matched)`
+(budget cut), or from the request cursor with `offset + count` (resumed, not
+cut). A budget-cut page with an empty cursor advertises no continuation. The
+`group_by="repo_id"` shape carries the same `next_offset` and offset-mode
+`pagination` as the ungrouped shapes, withheld on a budget-cut page.
+
 ## Selector errors
 
 The file read, file lines, and file/entity search routes answer a

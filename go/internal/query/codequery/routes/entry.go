@@ -26,7 +26,11 @@ type Request struct {
 	Path        string `json:"path"`
 	MaxDepth    int    `json:"max_depth"`
 	Limit       int    `json:"limit"`
+	Offset      int    `json:"offset"`
 }
+
+// MaxOffset caps zero-based route-to-caller pagination offset.
+const MaxOffset = 10000
 
 // Normalize trims the selectors, upper-cases the method, and floors and
 // caps the depth and row limits to the handler's bounds.
@@ -53,6 +57,12 @@ func (r *Request) Normalize() {
 // Validate rejects requests with no path or no repository/service
 // selector.
 func (r Request) Validate() error {
+	if r.Offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if r.Offset > MaxOffset {
+		return fmt.Errorf("offset must be <= %d", MaxOffset)
+	}
 	if r.Path == "" {
 		return fmt.Errorf("path is required")
 	}

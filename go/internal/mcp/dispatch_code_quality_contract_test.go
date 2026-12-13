@@ -26,7 +26,7 @@ var codeQualityRouteTools = map[string]string{
 // entity_id is conditional and pinned separately below.
 var codeQualityBodyKeys = map[string][]string{
 	"calculate_cyclomatic_complexity": {"function_name", "repo_id", "entity_id"},
-	"find_most_complex_functions":     {"repo_id", "limit"},
+	"find_most_complex_functions":     {"repo_id", "limit", "offset"},
 	"inspect_code_quality": {
 		"check", "repo_id", "language", "entity_id", "function_name",
 		"min_complexity", "min_lines", "min_arguments", "limit", "offset",

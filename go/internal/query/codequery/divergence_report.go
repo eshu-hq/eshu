@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -46,6 +47,7 @@ type DivergenceReportRequest struct {
 	RepoID string `json:"repo_id"`
 	// TopPerKind caps the top findings per kind. Zero selects the default.
 	TopPerKind   int  `json:"top_per_kind"`
+	Offset       int  `json:"offset"`
 	IncludeTests bool `json:"include_tests"`
 	// AllowedRepositoryIDs is never populated from the request body.
 	AllowedRepositoryIDs []string `json:"-"`
@@ -72,6 +74,12 @@ func (r DivergenceReportRequest) validate() error {
 	}
 	if r.TopPerKind > divergenceReportMaxTop {
 		return fmt.Errorf("top_per_kind must be <= 10")
+	}
+	if r.Offset < 0 {
+		return fmt.Errorf("offset must be >= 0")
+	}
+	if r.Offset > divergenceFindingsMaxOffset {
+		return fmt.Errorf("offset must be <= %d", divergenceFindingsMaxOffset)
 	}
 	return nil
 }
@@ -134,6 +142,25 @@ func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Requ
 	if data.wrapperEmitted || data.outlierEmitted {
 		sourceBackend = "postgres_content_store+graph"
 	}
+	topN := req.normalizedTop()
+	maxReturned := 0
+	anyMore := false
+	for _, kind := range reportKinds() {
+		key := string(kind)
+		if n := len(data.top[key]); n > maxReturned {
+			maxReturned = n
+		}
+		if data.counts[key] > req.Offset+topN || data.truncated[key] {
+			anyMore = true
+		}
+	}
+	pageMeta := pagination.OffsetLowerBound(maxReturned, topN, req.Offset, anyMore, "")
+	var nextOffset any
+	if anyMore && maxReturned > 0 && req.Offset+maxReturned <= divergenceFindingsMaxOffset {
+		nextOffset = req.Offset + maxReturned
+	} else if req.Offset+maxReturned > divergenceFindingsMaxOffset {
+		pageMeta.NextArgs = nil
+	}
 	WriteSuccess(
 		w,
 		r,
@@ -143,7 +170,10 @@ func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Requ
 			"counts":         data.counts,
 			"total":          data.total,
 			"top":            data.top,
-			"top_per_kind":   req.normalizedTop(),
+			"top_per_kind":   topN,
+			"offset":         req.Offset,
+			"next_offset":    nextOffset,
+			"pagination":     pageMeta,
 			"truncated":      data.truncated,
 			"suppressions":   data.suppressions,
 			"source_backend": sourceBackend,
@@ -226,7 +256,7 @@ func (h *CodeHandler) divergenceReportData(
 		key := string(kind)
 		data.counts[key] = len(findings)
 		data.truncated[key] = truncated
-		data.top[key] = topFindingMaps(findings, topN)
+		data.top[key] = topFindingMaps(findings, req.Offset, topN)
 	}
 	// Wrapper-bypass qualifies nominated exact families one track at a
 	// time over one-hop graph rows, up to the family cap.
@@ -237,7 +267,7 @@ func (h *CodeHandler) divergenceReportData(
 	mergeCounts(wrapperCounts)
 	data.counts[string(codedivergence.KindWrapperBypass)] = len(wrapperFindings)
 	data.truncated[string(codedivergence.KindWrapperBypass)] = wrapperTruncated
-	data.top[string(codedivergence.KindWrapperBypass)] = topFindingMaps(wrapperFindings, topN)
+	data.top[string(codedivergence.KindWrapperBypass)] = topFindingMaps(wrapperFindings, req.Offset, topN)
 	data.wrapperEmitted = wrapperEmitted
 	// Convention-outlier always runs the whole cohort sweep, bounded by
 	// cohort caps, so its window is complete unless the graph is down or
@@ -249,7 +279,7 @@ func (h *CodeHandler) divergenceReportData(
 	mergeCounts(outlierCounts)
 	data.counts[string(codedivergence.KindConventionOutlier)] = len(outlierFindings)
 	data.truncated[string(codedivergence.KindConventionOutlier)] = outlierTruncated
-	data.top[string(codedivergence.KindConventionOutlier)] = topFindingMaps(outlierFindings, topN)
+	data.top[string(codedivergence.KindConventionOutlier)] = topFindingMaps(outlierFindings, req.Offset, topN)
 	data.outlierEmitted = outlierEmitted
 	for _, count := range data.counts {
 		data.total += count
@@ -417,8 +447,14 @@ func (h *CodeHandler) reportOutlierKind(
 	return track, counts, false, len(track) > 0, nil
 }
 
-// topFindingMaps renders the first topN findings in final score order.
-func topFindingMaps(findings []codedivergence.Finding, topN int) []map[string]any {
+// topFindingMaps renders up to topN findings starting at offset in final score order.
+func topFindingMaps(findings []codedivergence.Finding, offset, topN int) []map[string]any {
+	if offset >= len(findings) {
+		return []map[string]any{}
+	}
+	if offset > 0 {
+		findings = findings[offset:]
+	}
 	if len(findings) > topN {
 		findings = findings[:topN]
 	}
