@@ -25,9 +25,11 @@ export function iacSourcePath(
   return `${base}?${params.toString()}`;
 }
 
-/** Impact workbench path for a Terraform module target. */
-export function iacModuleImpactPath(moduleName: string): string {
+/** Impact workbench path for a Terraform module target, optionally narrowed to a repo. */
+export function iacModuleImpactPath(moduleName: string, repoId = ""): string {
   const params = new URLSearchParams({ kind: "terraform_module", target: moduleName });
+  const trimmedRepo = repoId.trim();
+  if (trimmedRepo !== "") params.set("repoId", trimmedRepo);
   return `/impact?${params.toString()}`;
 }
 
@@ -46,7 +48,10 @@ export function iacResourcePivots(row: IacResourceRow): readonly IacPivot[] {
   ];
   const moduleTarget = iacRowModuleTarget(row);
   if (moduleTarget !== "") {
-    pivots.push({ label: "Investigate blast radius", to: iacModuleImpactPath(moduleTarget) });
+    pivots.push({
+      label: "Investigate blast radius",
+      to: iacModuleImpactPath(moduleTarget, row.repoId),
+    });
   }
   if (row.repoId !== "") {
     pivots.push({ label: "Repository source", to: iacSourcePath(row.repoId) });

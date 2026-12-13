@@ -69,11 +69,13 @@ export function IacResourceTable({
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className={selectedId === r.id ? "iac-row selected" : "iac-row"}>
-              <td className="cell-stack iac-name-cell">
-                <button type="button" className="iac-row-open" onClick={() => onSelect(r)}>
-                  {r.name || "—"}
-                </button>
-                <small>{r.resourceName || r.kind}</small>
+              <td className="iac-name-cell">
+                <div className="iac-cell-stack">
+                  <button type="button" className="iac-row-open" onClick={() => onSelect(r)}>
+                    {r.name || "—"}
+                  </button>
+                  <small>{r.resourceName || r.kind}</small>
+                </div>
               </td>
               <td className="t-name iac-mono-cell">{(modules ? r.source : r.type) || "—"}</td>
               <td>

@@ -117,7 +117,7 @@ describe("IaC resources kinds and inspector", () => {
     const inspector = within(screen.getByRole("dialog", { name: "vpc" }));
     expect(inspector.getByRole("link", { name: "Investigate blast radius" })).toHaveAttribute(
       "href",
-      "/impact?kind=terraform_module&target=vpc",
+      "/impact?kind=terraform_module&target=vpc&repoId=repository%3Ar1",
     );
     expect(inspector.getByRole("link", { name: "Repository source" })).toHaveAttribute(
       "href",

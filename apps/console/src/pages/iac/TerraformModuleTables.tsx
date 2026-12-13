@@ -2,9 +2,9 @@
 // Ungrouped declaration table and grouped rollup table for the Module
 // catalog. resolved_repo_id is the grant-filtered internal repository the
 // server resolved from USES_MODULE edges; it links to that repository's
-// source only when present. The blast-radius pivot targets the authored module
-// source (falling back to moduleName) so identically named local modules do
-// not collapse into one blast-radius query.
+// source only when present. The blast-radius pivot targets moduleName (which
+// resolves on both /impact/blast-radius and /impact/change-surface/investigate)
+// and carries repoId when available to scope the review.
 import { Link } from "react-router";
 
 import { iacModuleImpactPath, iacSourcePath } from "./iacLinks";
@@ -92,10 +92,10 @@ export function ModuleDeclarationTable({
                 <ResolvedRepo repoId={row.resolvedRepoId} />
               </td>
               <td className="iac-row-pivots">
-                {row.source !== "" || row.moduleName !== "" ? (
+                {row.moduleName !== "" ? (
                   <Link
-                    aria-label={`Blast radius for module ${row.moduleName || row.source}`}
-                    to={iacModuleImpactPath(row.source || row.moduleName)}
+                    aria-label={`Blast radius for module ${row.moduleName}`}
+                    to={iacModuleImpactPath(row.moduleName, row.repoId)}
                   >
                     Blast radius
                   </Link>

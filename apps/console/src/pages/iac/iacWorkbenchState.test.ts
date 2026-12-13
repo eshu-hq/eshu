@@ -88,7 +88,11 @@ describe("iac pivots and links", () => {
       "Cloud & IaC drift",
     ]);
     const member = { ...row, kind: "resource", module: "checkout", name: "aws_iam_role.this" };
-    expect(iacResourcePivots(member)[1]?.to).toBe(iacModuleImpactPath("checkout"));
+    expect(iacResourcePivots(member)[1]?.to).toBe(iacModuleImpactPath("checkout", row.repoId));
+    expect(iacModuleImpactPath("checkout", "repository:r1")).toBe(
+      "/impact?kind=terraform_module&target=checkout&repoId=repository%3Ar1",
+    );
+    expect(iacModuleImpactPath("checkout")).toBe("/impact?kind=terraform_module&target=checkout");
     const bare = { ...row, kind: "resource", module: "", repoId: "" };
     expect(iacResourcePivots(bare).map((pivot) => pivot.label)).toEqual([
       "Open in Graph Explorer",
