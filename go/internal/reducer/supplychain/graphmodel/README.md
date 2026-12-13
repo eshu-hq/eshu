@@ -38,7 +38,9 @@ makes no graph call.
   patch snapshot contributes only same-scope live runs.
 - Per node, the highest fence wins. At an equal fence a tombstone wins; two
   live facts that disagree on an anchor drop that edge and count as
-  `ambiguous_skipped`.
+  `ambiguous_skipped`. Fences compare with `Fence.Equal` (token and
+  `ObservedAt` instant), never `==`: one instant in two time zones is one
+  fence.
 - An SBOM document anchors on the one exact digest all its attached
   decisions agree on. Two digests, a host subject, or a non-sha256 subject
   give no image or component edge.
@@ -46,8 +48,12 @@ makes no graph call.
   decode, or when a component named no document. The writer then keeps the
   document's existing component edges instead of retracting them.
 - A dependency alert references the AdvisoryGroup of each canonical CVE id;
-  with no CVE it references each GHSA id. Equal-fence disagreement drops
-  every advisory edge of that alert.
+  with no CVE it references each GHSA id. A bare `CVE-` or `GHSA-` prefix is
+  not an id. Equal-fence disagreement drops every advisory edge of that
+  alert.
+- A minimal tombstone keyed by `provider_alert_number` formats the decoded
+  JSON number in base 10, the live path's rule, so `1000000` never becomes
+  `1e+06` and the deletion hits the node the live fact wrote.
 - SecurityAlert properties are metadata only: no summary, description,
   message, snippet, secret value, or free-text comment.
 

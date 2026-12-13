@@ -78,7 +78,7 @@ func BuildSBOMAttestationGraph(in SBOMInput) (Write, BuildStats) {
 		}
 		candidate := ownDocument{label: label, fence: FenceOf(env), tombstone: env.IsTombstone}
 		if existing, seen := docs[id]; seen && !candidate.fence.After(existing.fence) &&
-			(candidate.fence != existing.fence || !candidate.tombstone) {
+			(!candidate.fence.Equal(existing.fence) || !candidate.tombstone) {
 			continue
 		}
 		docs[id] = candidate

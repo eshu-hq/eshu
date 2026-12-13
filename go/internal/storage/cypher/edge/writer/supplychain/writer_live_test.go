@@ -257,6 +257,41 @@ func TestLiveSupplyChainSBOMIdempotentRetractAndAmbiguity(t *testing.T) {
 	}
 }
 
+// TestLiveSupplyChainSBOMSameFenceRedecisionRetracts is the write a
+// cross-scope re-decision produces (#12258 P1-4): another scope's referrer
+// downgrades the document to subject_mismatch, and the document is
+// re-projected under its own unchanged fence with no subject digest and no
+// edge. The equal fence is admitted, and every HAS_SBOM and
+// CONTAINS_COMPONENT edge it owned retracts.
+func TestLiveSupplyChainSBOMSameFenceRedecisionRetracts(t *testing.T) {
+	f := openLive(t)
+	ctx := context.Background()
+	if _, err := f.writer.WriteSBOMAttestationGraph(ctx, f.sbom(5, f.digestA, true, f.component(graphmodel.AnchorPackage, f.pkg, "", f.digestA))); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.count(t, countComponents); c != 1 {
+		t.Fatalf("components before = %d", c)
+	}
+	mismatch := f.sbom(5, "", true)
+	mismatch.Nodes[0].Properties["attachment_status"] = "subject_mismatch"
+	got, err := f.writer.WriteSBOMAttestationGraph(ctx, mismatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.EdgesDeleted != 2 {
+		t.Fatalf("redecision = %#v, want the HAS_SBOM and CONTAINS_COMPONENT edges deleted", got)
+	}
+	if c := f.count(t, `MATCH (:ContainerImage)-[:HAS_SBOM]->(d) WHERE d.id ENDS WITH $s RETURN count(*) AS c`); c != 0 {
+		t.Fatalf("HAS_SBOM left = %d", c)
+	}
+	if c := f.count(t, countComponents); c != 0 {
+		t.Fatalf("CONTAINS_COMPONENT left = %d", c)
+	}
+	if c := f.count(t, `MATCH (d:SBOMDocument) WHERE d.id ENDS WITH $s AND d.attachment_status = 'subject_mismatch' AND d.subject_digest IS NULL RETURN count(d) AS c`); c != 1 {
+		t.Fatalf("re-decided document node = %d, want one mismatch node", c)
+	}
+}
+
 func TestLiveSupplyChainCICDAndAlertEdges(t *testing.T) {
 	f := openLive(t)
 	ctx := context.Background()

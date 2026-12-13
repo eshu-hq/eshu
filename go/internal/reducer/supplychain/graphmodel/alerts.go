@@ -4,6 +4,8 @@
 package graphmodel
 
 import (
+	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 
@@ -66,8 +68,10 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 	var stats BuildStats
 	nodes := map[string]*candidate{}
 	for _, env := range ownEnvelopes(in.Envelopes, in.ScopeID, in.GenerationID, SecurityAlertFactKinds()...) {
-		alert, ok := decodeAlert(env)
-		if !ok || alert.repositoryID == "" || alert.key == "" || alert.provider == "" {
+		// An undecodable live fact returns the zero alertFact, whose blank
+		// identity fails this check.
+		alert := decodeAlert(env)
+		if alert.repositoryID == "" || alert.key == "" || alert.provider == "" {
 			stats.UndecodableSkipped++
 			continue
 		}
@@ -92,7 +96,10 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 	return write, stats
 }
 
-func decodeAlert(env facts.Envelope) (alertFact, bool) {
+// decodeAlert decodes one alert fact. A live fact that fails decode returns
+// the zero alertFact; a tombstone that fails decode keeps only the identity
+// its raw payload names.
+func decodeAlert(env facts.Envelope) alertFact {
 	var (
 		alert alertFact
 		err   error
@@ -106,10 +113,10 @@ func decodeAlert(env facts.Envelope) (alertFact, bool) {
 		alert, err = secretScanningAlert(env)
 	}
 	if err == nil {
-		return alert, true
+		return alert
 	}
 	if !env.IsTombstone {
-		return alertFact{}, false
+		return alertFact{}
 	}
 	// A tombstone only needs its identity.
 	kind := AlertKindSecretScanning
@@ -123,9 +130,46 @@ func decodeAlert(env facts.Envelope) (alertFact, bool) {
 		kind:         kind,
 		provider:     payloadcore.FirstNonBlank(payloadcore.PayloadStr(env.Payload, "provider"), env.SourceRef.SourceSystem),
 		repositoryID: payloadcore.PayloadStr(env.Payload, "repository_id"),
-		key:          payloadcore.FirstNonBlank(payloadcore.PayloadStr(env.Payload, "provider_alert_id"), payloadcore.PayloadStr(env.Payload, "provider_alert_number"), env.StableFactKey),
+		key:          payloadcore.FirstNonBlank(payloadcore.PayloadStr(env.Payload, "provider_alert_id"), payloadAlertNumber(env.Payload), env.StableFactKey),
 		props:        map[string]any{},
-	}, true
+	}
+}
+
+// payloadAlertNumber reads a tombstone's raw provider_alert_number as the
+// base-10 text the live path's strconv.FormatInt(*number, 10) produces, so
+// the tombstone deletes the node the live fact wrote. A JSONB number decodes
+// to float64 (or json.Number), which fmt.Sprint renders as 1e+06 from one
+// million up. An in-process payload may carry int or int64. A value that is
+// not an exact int64 yields "": the live typed decode rejects it too, so no
+// live node carries it.
+func payloadAlertNumber(payload map[string]any) string {
+	var (
+		number int64
+		err    error
+	)
+	switch v := payload["provider_alert_number"].(type) {
+	case float64:
+		// 2^63 is exactly representable; every float64 below it that is
+		// integral converts to int64 without loss.
+		if v != math.Trunc(v) || v < math.MinInt64 || v >= math.MaxInt64 {
+			return ""
+		}
+		number = int64(v)
+	case json.Number:
+		number, err = v.Int64()
+	case string:
+		number, err = strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	case int:
+		number = int64(v)
+	case int64:
+		number = v
+	default:
+		return ""
+	}
+	if err != nil {
+		return ""
+	}
+	return strconv.FormatInt(number, 10)
 }
 
 // alertKey is the provider alert id, else the provider alert number, else
@@ -223,7 +267,7 @@ func advisoryReferences(cveID *string, cveIDs []string, ghsaID *string, ghsaIDs 
 		}
 	}
 	for _, raw := range append([]string{trimmed(ghsaID)}, ghsaIDs...) {
-		if v := strings.TrimSpace(raw); strings.HasPrefix(strings.ToUpper(v), "GHSA-") {
+		if v := strings.TrimSpace(raw); strings.HasPrefix(strings.ToUpper(v), "GHSA-") && len(v) > len("GHSA-") {
 			ghsas = append(ghsas, v)
 		}
 	}

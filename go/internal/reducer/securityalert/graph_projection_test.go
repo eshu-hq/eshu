@@ -6,6 +6,7 @@ package securityalert
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -83,5 +84,45 @@ func TestSecurityAlertReconciliationProjectsAlertGraph(t *testing.T) {
 	}
 	if _, err := handler.Handle(context.Background(), intent(nil)); !errors.Is(err, sentinel) {
 		t.Fatalf("Handle error = %v, want the graph error wrapped", err)
+	}
+}
+
+// graphKindFailingAlertLoader fails only the graph's own alert-kind load, so
+// the handler's earlier loads succeed and the error comes from the graph path.
+type graphKindFailingAlertLoader struct {
+	kindFilteringAlertLoader
+	err error
+}
+
+func (l *graphKindFailingAlertLoader) ListFactsByKind(ctx context.Context, scopeID, generationID string, kinds []string) ([]facts.Envelope, error) {
+	if slices.Equal(kinds, graphmodel.SecurityAlertFactKinds()) {
+		return nil, l.err
+	}
+	return l.kindFilteringAlertLoader.ListFactsByKind(ctx, scopeID, generationID, kinds)
+}
+
+// TestSecurityAlertReconciliationGraphFactLoadErrorFailsIntent proves a
+// failed graph fact load fails the intent with the cause wrapped, before any
+// graph write.
+func TestSecurityAlertReconciliationGraphFactLoadErrorFailsIntent(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("fact store down")
+	projector := &recordingAlertGraphProjector{}
+	handler := SecurityAlertReconciliationHandler{
+		FactLoader:                  &graphKindFailingAlertLoader{err: sentinel},
+		Writer:                      &recordingSecurityAlertReconciliationWriter{},
+		ExtractManifestConsumptions: func([]ProviderSecurityAlert, []facts.Envelope) []SecurityAlertConsumption { return nil },
+		GraphProjector:              projector,
+	}
+	_, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "intent-graph-load", ScopeID: "security-alert://github/example-org", GenerationID: "gen-1",
+		Domain: reducercontract.DomainSecurityAlertReconciliation, AttemptCount: 1,
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("Handle error = %v, want the graph fact load error wrapped", err)
+	}
+	if len(projector.inputs) != 0 {
+		t.Fatalf("graph projector ran %d times after a failed fact load", len(projector.inputs))
 	}
 }

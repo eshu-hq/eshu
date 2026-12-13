@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -108,5 +109,41 @@ func TestAdvisoryGroupHandlerImpactWriterErrorFailsIntent(t *testing.T) {
 		context.Background(), advisoryGroupIntent(EntityKey("CVE-2026-0001")))
 	if !errors.Is(err, boom) {
 		t.Fatalf("Handle error = %v, want wrapped %v", err, boom)
+	}
+}
+
+// TestExactImageDigestBoundaries pins the exact-digest rule at every boundary
+// of the lowercase hex ranges: 71 characters with the sha256: prefix, and
+// each hex position checked against the characters just outside '0'-'9' and
+// 'a'-'f' ('/', ':', '`', 'g') and against uppercase hex ('A', 'F').
+func TestExactImageDigestBoundaries(t *testing.T) {
+	t.Parallel()
+	hex := func(c byte) string { return "sha256:" + strings.Repeat(string(c), 64) }
+	for _, tc := range []struct {
+		name   string
+		digest string
+		want   bool
+	}{
+		{"all zero", hex('0'), true},
+		{"all nine", hex('9'), true},
+		{"all a", hex('a'), true},
+		{"all f", hex('f'), true},
+		{"mixed", "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", true},
+		{"slash below zero", hex('/'), false},
+		{"colon above nine", hex(':'), false},
+		{"backtick below a", hex('`'), false},
+		{"g above f", hex('g'), false},
+		{"uppercase A", hex('A'), false},
+		{"uppercase F", hex('F'), false},
+		{"one uppercase tail", "sha256:" + strings.Repeat("a", 63) + "A", false},
+		{"one g head", "sha256:g" + strings.Repeat("a", 63), false},
+		{"63 hex", "sha256:" + strings.Repeat("a", 63), false},
+		{"65 hex", "sha256:" + strings.Repeat("a", 65), false},
+		{"other algorithm same length", "sha512:" + strings.Repeat("a", 64), false},
+		{"blank", "", false},
+	} {
+		if got := ExactImageDigest(tc.digest); got != tc.want {
+			t.Fatalf("%s: ExactImageDigest(%q) = %v, want %v", tc.name, tc.digest, got, tc.want)
+		}
 	}
 }

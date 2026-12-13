@@ -66,6 +66,15 @@ func (f Fence) After(other Fence) bool {
 	return f.ObservedAt.After(other.ObservedAt)
 }
 
+// Equal reports whether f and other are the same fence: the same Token and
+// the same ObservedAt instant. It compares instants with time.Time.Equal, so
+// one instant in two locations (time.UTC and a zero-offset zone, or a
+// monotonic and a stripped reading) is one fence. Never compare Fence values
+// with ==, which also compares the location and monotonic reading.
+func (f Fence) Equal(other Fence) bool {
+	return f.Token == other.Token && f.ObservedAt.Equal(other.ObservedAt)
+}
+
 // FenceOf returns the envelope's fence.
 func FenceOf(env facts.Envelope) Fence {
 	return Fence{Token: env.FencingToken, ObservedAt: env.ObservedAt}

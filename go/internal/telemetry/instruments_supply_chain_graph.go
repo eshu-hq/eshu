@@ -39,17 +39,6 @@ const (
 	SupplyChainGraphOutcomeFailed = "failed"
 )
 
-// SupplyChainGraphOutcomes returns the closed outcome set in documented
-// order.
-func SupplyChainGraphOutcomes() []string {
-	return []string{
-		SupplyChainGraphOutcomeEdgesDesired, SupplyChainGraphOutcomeAmbiguousSkipped,
-		SupplyChainGraphOutcomeUndecodableSkipped, SupplyChainGraphOutcomeNodesCreated,
-		SupplyChainGraphOutcomeNodesDeleted, SupplyChainGraphOutcomeEdgesCreated,
-		SupplyChainGraphOutcomeEdgesDeleted, SupplyChainGraphOutcomeFailed,
-	}
-}
-
 // registerSupplyChainGraphInstruments registers the #12258 graph write
 // counter on inst, labeled only by the closed family and outcome sets.
 func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) error {

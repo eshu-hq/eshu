@@ -159,7 +159,7 @@ func merge(nodes map[string]*candidate, env facts.Envelope, node Node, anchors m
 	switch {
 	case !seen || node.Fence.After(existing.node.Fence):
 		nodes[node.ID] = next
-	case existing.node.Fence == node.Fence:
+	case existing.node.Fence.Equal(node.Fence):
 		if next.tombstone {
 			nodes[node.ID] = next
 			return

@@ -17,7 +17,12 @@ import (
 // registers it, and that a record lands with its family and outcome labels.
 func TestSupplyChainGraphWritesContract(t *testing.T) {
 	t.Parallel()
-	if got, want := SupplyChainGraphOutcomes(), []string{
+	if got, want := []string{
+		SupplyChainGraphOutcomeEdgesDesired, SupplyChainGraphOutcomeAmbiguousSkipped,
+		SupplyChainGraphOutcomeUndecodableSkipped, SupplyChainGraphOutcomeNodesCreated,
+		SupplyChainGraphOutcomeNodesDeleted, SupplyChainGraphOutcomeEdgesCreated,
+		SupplyChainGraphOutcomeEdgesDeleted, SupplyChainGraphOutcomeFailed,
+	}, []string{
 		"edges_desired", "ambiguous_skipped", "undecodable_skipped",
 		"nodes_created", "nodes_deleted", "edges_created", "edges_deleted", "failed",
 	}; !slices.Equal(got, want) {

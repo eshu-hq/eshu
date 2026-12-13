@@ -17,7 +17,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -253,11 +252,10 @@ func (h SBOMAttestationAttachmentHandler) Handle(ctx context.Context, intent red
 		quarantinedFacts = factdecode.DedupeQuarantined(quarantinedFacts, projected.Quarantined)
 	}
 	if h.GraphProjector != nil {
-		if _, err := h.GraphProjector.ProjectSBOMAttestation(ctx, graphmodel.SBOMInput{
-			ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Envelopes: ownFacts,
-			Attachments: sbomGraphAttachments(decisions),
-		}); err != nil {
-			return reducercontract.Result{}, fmt.Errorf("project sbom attestation graph: %w", err)
+		for _, in := range sbomGraphInputs(intent.ScopeID, intent.GenerationID, ownFacts, envelopes, decisions) {
+			if _, err := h.GraphProjector.ProjectSBOMAttestation(ctx, in); err != nil {
+				return reducercontract.Result{}, fmt.Errorf("project sbom attestation graph for %s/%s: %w", in.ScopeID, in.GenerationID, err)
+			}
 		}
 	}
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSBOMAttestationAttachment, intent.ScopeID, intent.GenerationID, quarantinedFacts)
