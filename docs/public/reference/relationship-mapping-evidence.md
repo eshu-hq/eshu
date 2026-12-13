@@ -82,6 +82,7 @@ Current extraction families:
 | Family | Evidence examples | Common relationship types |
 | --- | --- | --- |
 | Terraform | `app_repo`, `app_name`, GitHub repository fields, IAM/SSM permissions, config paths, module sources, provider-schema resource identity | `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`, `USES_MODULE`, `RUNS_ON` |
+| Terraform remote state | a `data "terraform_remote_state"` read (`TERRAFORM_REMOTE_STATE`) resolved by exact literal `(backend, bucket, key)`, or by the single other repository whose S3 backend declares the same literal `key` when a bucket is not literal; unresolved, ambiguous, self-owned, and bucket-mismatch reads emit nothing | `READS_CONFIG_FROM` |
 | Terragrunt | dependency `config_path`, helper/local config asset paths, module sources | `DISCOVERS_CONFIG_IN`, `USES_MODULE`, `PROVISIONS_DEPENDENCY_FOR` |
 | Helm | chart metadata and values references | `DEPLOYS_FROM` |
 | Kustomize | `resources`, `components`, and `bases` references, Helm chart refs, image refs | `DEPLOYS_FROM` |

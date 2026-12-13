@@ -125,6 +125,7 @@ func TestDeploysFromEvidenceKindsAreExhaustivelyClassified(t *testing.T) {
 		relationships.EvidenceKindHelmTemplateValueReference, relationships.EvidenceKindCrossplanePackageDependency,
 		relationships.EvidenceKindNpmManifestDependency, relationships.EvidenceKindMavenManifestDependency,
 		relationships.EvidenceKindComposerManifestDependency, relationships.EvidenceKindPyPIManifestDependency,
+		relationships.EvidenceKindTerraformRemoteState,
 	} {
 		notDeploysFrom[string(kind)] = struct{}{}
 	}
