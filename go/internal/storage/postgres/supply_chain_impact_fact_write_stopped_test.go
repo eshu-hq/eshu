@@ -31,7 +31,9 @@ func stoppedWriteErr() *pgconn.PgError {
 // adapter takes as the write stop: SQLSTATE 55000 AND the trigger's constraint
 // name, nothing else. Another 55000 (a locked-out object, an unfinished index)
 // and the trigger's constraint under another code must keep their ordinary
-// terminal classification, so the new non-counting class never hides a defect.
+// classification, so the new non-counting class never hides a defect. That
+// classification is terminal except for a transient SQLSTATE such as a
+// deadlock, which retries on the counting budget (#12694).
 func TestSupplyChainImpactFactWriteStoppedClassification(t *testing.T) {
 	t.Parallel()
 
@@ -39,15 +41,17 @@ func TestSupplyChainImpactFactWriteStoppedClassification(t *testing.T) {
 		name string
 		err  error
 		want bool
+		// transient marks an unclassified error that still retries.
+		transient bool
 	}{
-		{"trigger error", stoppedWriteErr(), true},
-		{"trigger error wrapped", fmt.Errorf("write supply chain impact fact: %w", stoppedWriteErr()), true},
-		{"other 55000", &pgconn.PgError{Code: "55000", ConstraintName: "some_other_constraint"}, false},
-		{"55000 without constraint", &pgconn.PgError{Code: "55000"}, false},
-		{"trigger constraint under another code", &pgconn.PgError{Code: "23514", ConstraintName: supplyChainImpactFactWriteRejectConstraint}, false},
-		{"deadlock", &pgconn.PgError{Code: "40P01"}, false},
-		{"plain error", errors.New("boom"), false},
-		{"nil", nil, false},
+		{"trigger error", stoppedWriteErr(), true, false},
+		{"trigger error wrapped", fmt.Errorf("write supply chain impact fact: %w", stoppedWriteErr()), true, false},
+		{"other 55000", &pgconn.PgError{Code: "55000", ConstraintName: "some_other_constraint"}, false, false},
+		{"55000 without constraint", &pgconn.PgError{Code: "55000"}, false, false},
+		{"trigger constraint under another code", &pgconn.PgError{Code: "23514", ConstraintName: supplyChainImpactFactWriteRejectConstraint}, false, false},
+		{"deadlock", &pgconn.PgError{Code: "40P01"}, false, true},
+		{"plain error", errors.New("boom"), false, false},
+		{"nil", nil, false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,8 +66,8 @@ func TestSupplyChainImpactFactWriteStoppedClassification(t *testing.T) {
 				if got != tc.err {
 					t.Fatalf("classify(%v) = %v, want the error unchanged", tc.err, got)
 				}
-				if reducercontract.IsRetryable(got) {
-					t.Fatalf("an unclassified error %v is retryable, want terminal", got)
+				if retryable := reducercontract.IsRetryable(got); retryable != tc.transient {
+					t.Fatalf("unclassified error %v retryable = %v, want %v", got, retryable, tc.transient)
 				}
 				return
 			}

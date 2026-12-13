@@ -22,7 +22,7 @@ runtime and queue execution, adapters, retries, telemetry, and graph writes.
 
 The exported surface is `Domain`, the reducer and shared-projection domain
 constants, `KnownDomains`, `ParseDomain`, lifecycle statuses, `FailureRecord`,
-`RetryableError`, `Intent`, `Result`,
+`RetryableError`, `IsRetryable`, `TransientSQLState`, `Intent`, `Result`,
 `OwnershipShape`, `CrossScopeDependency`, `DomainDefinition`, `Handler`,
 `HandlerFunc`, `ContainerImageIdentityOutcome` and its five outcome
 constants, `ContainerImageIdentityFactKind`, `ProjectionDomains`,
@@ -38,7 +38,8 @@ the zero-refresh intent marker (`PayloadKeyZeroRefresh`, `IsZeroRefresh`,
 
 ## Dependencies
 
-The package imports only the standard library and `internal/truth`. It does not
+The package imports only the standard library and `internal/truth`. It reads a
+SQLSTATE through a `SQLState() string` accessor, not a driver type. It does not
 import the parent reducer package or any storage, queue, graph, telemetry, or
 domain-family implementation.
 
@@ -54,6 +55,10 @@ spans, counters, and structured logs around contract handlers.
   compare it in Go. A `DeployableUnitReopenFingerprintRecorder` write is fenced
   on the exact claim and returns an error wrapping
   `ErrExecutionClaimRejected` when that claim no longer holds the item.
+- `IsRetryable` lets an explicit `Retryable()` decide, true or false. Without
+  one, only the closed transient set in `TransientSQLState` retries (#12694):
+  `57014`, `55P03`, `40P01`, `40001`, `57P01`, `57P02`, `57P03`, `53300`, and
+  class `08`. `projector/failure.IsRetryable` follows the same rule.
 - `KnownDomains` contains 69 validation identifiers. Three are reserved and
   non-registrable, leaving 66 production-registrable domains.
 - `Intent.Clone` detaches slices, the top-level payload map, timestamps, and the

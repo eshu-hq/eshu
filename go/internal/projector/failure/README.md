@@ -22,7 +22,9 @@ and runtime own those and call in here to classify what came back.
   `ClassifyFailure` recognizes one without importing the producer.
 - `StageError`, `InputValidationError`, `ResourceExhaustedError` and their
   constructors — the error types the projection stages raise.
-- `IsRetryable`, `RetryableError` — the single-error retry question.
+- `IsRetryable`, `RetryableError` — the single-error retry question. An
+  explicit `Retryable()` decides; without one, only a transient PostgreSQL
+  SQLSTATE is retryable.
 - `TriageFailure`, `TriageClass`, `ManualReviewTriageClasses`,
   `TriageDispositionConflicts` — terminal-failure triage.
 - `ReplayGenerationSupersededClass` — the one `failure_class` spelling the
@@ -36,6 +38,24 @@ and runtime own those and call in here to classify what came back.
   dead-letters it. `RetryAfterHint` is the earliest re-claim (the grant delay) and
   `ResumeBoundHint` the latest (the source's release age) the queue may schedule;
   both read through wrapping, and a cause with no bound keeps the queue's cap.
+
+## Transient PostgreSQL errors
+
+The closed set lives in `reducer/contract.TransientSQLState`, so the projector
+and reducer queues cannot disagree. `ClassifyFailure` gives each code a
+`FailureCode` of `postgres_sqlstate_<code>` and a retryable disposition:
+
+| SQLSTATE | Class |
+| --- | --- |
+| `57014`, `55P03` | `timeout` |
+| `40P01`, `40001`, `57P01`, `57P02`, `57P03`, `53300`, class `08` | `dependency_unavailable` |
+
+The queue retries these within the normal attempt budget. An exhausted item
+dead-letters as `retry_exhausted`, which replays without `--force`. Every other
+SQLSTATE stays `projection_bug`.
+
+The branch reads the SQLSTATE only. A connection lost without one (a dial
+failure, `unexpected EOF`, `conn closed`) does not become retryable here.
 
 ## Two behaviors worth knowing before changing anything here
 

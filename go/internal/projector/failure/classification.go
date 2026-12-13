@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/queue"
+	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -60,7 +61,20 @@ type FailureClassification struct {
 const (
 	neo4jTransientCodePrefix   = "Neo.TransientError."
 	neo4jTransientRetrySeconds = 15
+	postgresSQLStateCodePrefix = "postgres_sqlstate_"
 )
+
+// sqlStateFailureClass names a transient SQLSTATE: query_canceled and
+// lock_not_available ran out of time, every other one is the database being
+// unable to serve the statement right now.
+func sqlStateFailureClass(code string) FailureClass {
+	switch code {
+	case "57014", "55P03":
+		return FailureClassTimeout
+	default:
+		return FailureClassDependencyUnavailable
+	}
+}
 
 // StageError wraps one error with the projection stage that raised it.
 type StageError struct {
@@ -213,6 +227,18 @@ func ClassifyFailure(err error, failureStage string) FailureClassification {
 			ErrorClass:       errorClassName(underlying),
 			FailureClass:     FailureClassAdmissionTimeout,
 			FailureCode:      failureCode(underlying),
+			RetryDisposition: RetryDispositionRetryable,
+		}
+	}
+
+	// Transient Postgres SQLSTATEs are retryable (#12694). This runs last so it
+	// only refines what would otherwise be a projection bug.
+	if code, ok := contract.TransientSQLState(underlying); ok {
+		return FailureClassification{
+			FailureStage:     resolvedStage,
+			ErrorClass:       errorClassName(underlying),
+			FailureClass:     sqlStateFailureClass(code),
+			FailureCode:      fmt.Sprintf("%s%s", postgresSQLStateCodePrefix, strings.ToLower(code)),
 			RetryDisposition: RetryDispositionRetryable,
 		}
 	}

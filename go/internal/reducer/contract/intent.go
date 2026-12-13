@@ -79,13 +79,16 @@ type RetryableError interface {
 	Retryable() bool
 }
 
-// IsRetryable reports whether an error explicitly opts into bounded retries.
+// IsRetryable reports whether an error earns bounded retries. An explicit
+// [RetryableError] in the chain decides, true or false. Without one, only a
+// transient PostgreSQL SQLSTATE ([TransientSQLState]) is retryable.
 func IsRetryable(err error) bool {
 	var retryable RetryableError
-	if !errors.As(err, &retryable) {
-		return false
+	if errors.As(err, &retryable) {
+		return retryable.Retryable()
 	}
-	return retryable.Retryable()
+	_, transient := TransientSQLState(err)
+	return transient
 }
 
 // ExpectedWaitError marks a retryable reducer failure that is a designed wait
