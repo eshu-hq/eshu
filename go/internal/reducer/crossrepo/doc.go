@@ -28,6 +28,10 @@
 // repository, source or target, that any replace of the generation took a row
 // from. That set is read back from
 // the retract rows, so the completion wake re-derives it after a crash.
+// Candidates and resolved rows persist inside the same replace transaction,
+// and a claimed run carries its RepoDependencyReplaceClaim so the writer can
+// reject a taken-over or expired claim with ErrExecutionClaimRejected before
+// any write.
 //
 // CrossRepoEvidenceSource is exported because the Ifá assert gate partitions on
 // it: workload materialization writes the identical

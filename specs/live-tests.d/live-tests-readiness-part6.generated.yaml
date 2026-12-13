@@ -154,6 +154,11 @@ tests:
     class: postgres_ci
     reason: "#7816 disposable PostgreSQL 18 proof that readiness/producer.Store counts only the active generation's workload_materialization rows (older, newer pending, and sibling-domain rows never count), returns the newest in-flight last-workable time, max(GREATEST(COALESCE(reopened_at, created_at), COALESCE(last_attempt_at, created_at), COALESCE(visible_at, created_at), COALESCE(claim_until, created_at))), and the newest claim_until over in-flight rows only, and that its plan reaches fact_work_items through fact_work_items_scope_generation_idx with no sequential scan; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 2.5s on postgres:18; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/shared_intent_generation_replace_claim_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12724 disposable PostgreSQL 18 proof that the same-generation repo_dependency replace is fenced on the reducer claim: a deployment_mapping execution whose claim was taken over (stale last_attempt_at) or expired (claim_until in the past) fails with ErrExecutionClaimRejected and changes no relationship_candidates, resolved_relationships, shared_projection_intents, or claimant row, so it can neither prune a valid successor's edges nor reopen retract:repo:R, nor resurrect a retracted edge; a live claim over the same input writes, so the snapshots can fail; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/shared_intent_generation_replace_live_test.go
     tag: ~
     class: postgres_ci

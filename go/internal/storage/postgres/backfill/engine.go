@@ -117,7 +117,7 @@ func (s Store) RunAllRelationshipEvidence(
 	if err != nil {
 		return nil, err
 	}
-	s = s.WithTerraformRemoteStateRetraction(retraction, s.Instruments)
+	s = s.WithTerraformRemoteStateRetraction(retraction, instruments)
 	totalEvidence += remoteStateEvidence
 
 	if degraded != nil {

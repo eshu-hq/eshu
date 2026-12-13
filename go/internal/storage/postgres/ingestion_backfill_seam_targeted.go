@@ -83,6 +83,7 @@ func (s IngestionStore) targetedStore() targeted.Store {
 			return (ReducerQueue{database: tx, Now: s.Now}).ReopenSucceededBatch(ctx, workItemIDs, telemetry.RequeueReasonMaintenanceReopen)
 		},
 		ClearReopenOwed:    clearMaintenanceReopenOwed,
+		FlagInFlightReplay: s.clearReopenOwedInFlightReplay,
 		CorrelationDomains: CrossScopeCorrelationReopenDomains(),
 		Queries:            targetedProductionQueries(),
 		InboundBudget:      backfill.RelationshipFactLoadBudget{MaxBytes: targeted.DefaultInboundBudgetBytes},

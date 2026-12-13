@@ -208,7 +208,7 @@ func (l live11875EvidenceLoader) ListEvidenceFacts(context.Context, string) ([]r
 	return l.facts, nil
 }
 
-type live11875IntentWriter struct{}
+type live11875IntentWriter struct{ store *RelationshipStore }
 
 func (live11875IntentWriter) UpsertIntents(context.Context, []sharedintent.Row) error { return nil }
 
@@ -281,7 +281,7 @@ func TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive(t *test
 				Confidence:       0.99,
 			}},
 		},
-		IntentWriter:    live11875IntentWriter{},
+		IntentWriter:    live11875IntentWriter{store: relStore},
 		Persister:       relStore,
 		CorrelationWake: relStore,
 		Now:             func() time.Time { return handlerClock },
@@ -379,15 +379,22 @@ func TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive(t *test
 	}
 }
 
-// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
-// UpsertIntents; this double does not model same-generation pruning.
+// ReplaceRepoDependencyGenerationIntents persists the replace's candidates
+// and resolved rows through the real store, as the production writer does
+// inside its transaction, and forwards its rows to UpsertIntents; this double
+// does not model same-generation pruning.
 func (w live11875IntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
 	req crossrepo.RepoDependencyGenerationReplace,
 ) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	resolved, err := persistReplaceResolutionLive(ctx, w.store, req)
+	if err != nil {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, err
+	}
+	result := crossrepo.RepoDependencyGenerationReplaceResult{Resolved: resolved}
 	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return result, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+	return result, w.UpsertIntents(ctx, rows)
 }

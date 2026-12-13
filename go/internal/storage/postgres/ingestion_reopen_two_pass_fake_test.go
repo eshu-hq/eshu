@@ -352,6 +352,10 @@ func (d *twoPassDB) answerExec(stage *twoPassStage, query string, args []any) (s
 			}
 		}
 		return fakeResult{}, nil
+	case query == flagInFlightRelationshipReplayQuery:
+		// #12724 in-flight replay flag: this fake's items are all succeeded
+		// between passes, so the flag finds no claimed or running row.
+		return fakeResultWithRowsAffected{}, nil
 	case strings.Contains(query, "UPDATE fact_work_items"):
 		if d.failReopenExecPass == d.pass {
 			d.failReopenExecPass = 0

@@ -22,16 +22,12 @@ type resolutionClaim struct {
 	failure        *reducercontract.FailureRecord
 }
 
-// ResolutionPersister persists resolution outputs (candidates and resolved
-// relationships) for audit trail and activates the generation so downstream
-// consumers (e.g. workload materialization) can query resolved relationships.
+// ResolutionPersister activates a resolution generation so downstream
+// consumers (e.g. workload materialization) can query its resolved
+// relationships. The candidates and resolved rows themselves are persisted by
+// RepoDependencyIntentWriter.ReplaceRepoDependencyGenerationIntents inside its
+// claim-fenced transaction (#12724), never outside it.
 type ResolutionPersister interface {
-	UpsertCandidates(ctx context.Context, generationID string, candidates []relationships.Candidate) error
-	UpsertResolved(
-		ctx context.Context,
-		generationID string,
-		resolved []relationships.ResolvedRelationship,
-	) (ResolvedUpsertResult, error)
 	ActivateResolutionGeneration(ctx context.Context, generationID, scopeID string) error
 }
 

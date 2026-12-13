@@ -49,6 +49,16 @@ would deadlock (40P01). After each relationship domain's updates comes that
 domain's owed delete. The rules are named L1 to L3 in the root
 `ingestion_reopen_owed.go`.
 
+Clearing an owed row must not lose the replay of an item that was mid-run
+when the evidence changed (#12724). Before each relationship domain's
+succeeded listing, `FlagInFlightReplay` sets `cross_scope_replay_required` on
+that domain's claimed or running items in the ungated partitions, locked in
+work item id `COLLATE "C"` order (L1). The migration 093/365 trigger turns
+such an item's succeeded ACK back into `pending` (`cross_scope_replay`). An
+ACK that commits while the flag waits on its row drops out of the flag and is
+reopened by the listing that follows. `FlagInFlightReplay` is required
+whenever `ClearReopenOwed` is set.
+
 Terraform remote state (#12701) is resolved here, not in
 `relationships.DiscoverEvidence`. The pass loads the canonical reader and
 owner index once (`backfill.Store.LoadTerraformRemoteState`, required).

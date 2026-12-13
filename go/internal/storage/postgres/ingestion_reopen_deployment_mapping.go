@@ -260,6 +260,14 @@ func (s IngestionStore) reopenDeploymentMappingWorkItemsWithReport(
 		reopenBlock.End(err, attrs...)
 	}()
 
+	// #12724: on the periodic pass, read the owed set and flag its
+	// in-flight items for replay before listing the succeeded ones.
+	var owed []maintenanceReopenOwedRow
+	if skippedPartitions != nil {
+		if owed, err = s.prepareOwedRelationshipReopen(ctx, "deployment_mapping", report); err != nil {
+			return 0, err
+		}
+	}
 	items, err := listSucceededDeploymentMappingWorkItems(ctx, s.database)
 	if err != nil {
 		return 0, err
@@ -271,7 +279,7 @@ func (s IngestionStore) reopenDeploymentMappingWorkItemsWithReport(
 	// #11728 owed set): see ingestion_reopen_circuit_breaker.go. A nil
 	// skip-set is a standalone one-shot, never a periodic pass, so it
 	// reopens every candidate and never touches the owed set.
-	result, err := s.applyRelationshipDomainReopen(ctx, "deployment_mapping", items, gateResult, skippedPartitions, instruments, report)
+	result, err := s.applyRelationshipDomainReopen(ctx, "deployment_mapping", items, gateResult, skippedPartitions, owed, instruments, report)
 	if err != nil {
 		return 0, err
 	}

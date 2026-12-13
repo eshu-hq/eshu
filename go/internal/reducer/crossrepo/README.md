@@ -15,7 +15,7 @@ else in the reducer depends on its internals.
 | `CrossRepoRelationshipHandler` | `cross_repo_resolution.go` | the reducer handler the `deployment_mapping` domain registers; gates on `backward_evidence_committed` unless `BackwardEvidenceInapplicable` certifies the obligation terminally retired as inapplicable, loads evidence and assertions, runs `relationships.Resolve`, persists the audit trail, emits intents, then activates the generation |
 | `CrossRepoEvidenceSource` | `cross_repo_resolution.go` | the `evidence_source` this resolver stamps on every edge it writes |
 | `EvidenceFactLoader`, `AssertionLoader`, `RepoDependencyIntentWriter` | `cross_repo_resolution.go` | three of the ports the handler is wired through |
-| `ResolutionPersister`, `ClaimFencedResolutionPersister` | `cross_repo_resolution_claim.go` | the persistence and claim-fenced activation ports |
+| `ResolutionPersister`, `ClaimFencedResolutionPersister` | `cross_repo_resolution_claim.go` | the generation-activation and claim-fenced activation ports (candidates and resolved rows persist inside the replace) |
 | completion wake (#8294, #11942 Stage 2B) | `cross_repo_resolution_completion_wake.go` | `ResolvedUpsertResult`, `CompletionWakeResult`, `PriorResolvedReposReader`, and the `DeployableUnitCorrelationWaker` port: after generation activation commits (including empty-evidence retractions), wakes `deployable_unit_correlation` items over the union of newly resolved target repos and prior active/superseded resolved target repos read via `ListPriorActiveResolvedReposForScope`; the queue write lives in `storage/postgres` |
 | `ExtractRepoDependencyIntentRows` | `cross_repo_intent_row.go` | the resolved-relationship to intent-row conversion, exported for Ifá's materialized-edge vacuity guards |
 | retraction rows | `cross_repo_resolution_retract.go` | the rows emitted for a source repo that resolved to no edges, so a stale edge is withdrawn rather than left standing |
@@ -102,6 +102,15 @@ panel can mean "not wired" rather than "no work".
   so the writer never reads a payload's `action` (the payload-usage manifest
   forbids that read in storage). Test doubles that forward to `UpsertIntents`
   do not model the prune.
+- **The replace is fenced on the reducer claim (#12724).** Candidates,
+  resolved rows, and intents persist in one replace transaction, and a claimed
+  run passes its `RepoDependencyReplaceClaim` (work item id and `claimed_at`).
+  After its advisory locks and before any write, the Postgres writer locks the
+  claimant `fact_work_items` row `FOR NO KEY UPDATE` and returns
+  `ErrExecutionClaimRejected` when the claim is taken over or expired, so a
+  zombie run can neither prune a successor's rows nor resurrect a retracted
+  edge. The handler logs that rejection and skips activation; it is not counted
+  as an activation fence. The bounded-widen exhaustion error is retryable.
 - **`""` and `unknown` are different source-tool answers.**
   `sourceToolForEvidenceKind` returns `""` for a kind it cannot map, and
   `resolvedRelationshipSourceTool` turns that into the explicit

@@ -29,6 +29,18 @@ type maintenanceReopenWaveOutcome struct {
 // owed row, so it must not move the signals either).
 type maintenanceReopenOwedReport struct {
 	domains []maintenanceReopenOwedDomainReport
+	// replayFlagged counts in-flight items the pass flagged for one replay
+	// (#12724), recorded after the commit under the cross_scope_replay
+	// requeue reason.
+	replayFlagged int64
+}
+
+// addReplayFlagged accumulates in-flight items flagged for replay.
+func (r *maintenanceReopenOwedReport) addReplayFlagged(n int64) {
+	if r == nil {
+		return
+	}
+	r.replayFlagged += n
 }
 
 // maintenanceReopenOwedDomainReport is one domain's post-pass owed state.
@@ -58,6 +70,7 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 	if r == nil || instruments == nil {
 		return
 	}
+	telemetry.RecordReducerRequeue(ctx, instruments, telemetry.RequeueReasonCrossScopeReplay, r.replayFlagged)
 	for _, domain := range r.domains {
 		attrs := metric.WithAttributes(attribute.String(telemetry.MetricDimensionDomain, domain.Domain))
 		if instruments.MaintenanceReopenOwedReplayed != nil {
@@ -73,9 +86,10 @@ func (r *maintenanceReopenOwedReport) record(ctx context.Context, instruments *t
 }
 
 // runMaintenanceReopenWave runs one relationship domain's bounded reopen wave
-// (#11728) inside the caller's reopen transaction: read the owed set, read
-// reopen-attributable in-flight, plan, reopen the admitted items, then
-// record and clear owed rows. Statement order is the ruled lock order:
+// (#11728) inside the caller's reopen transaction: read reopen-attributable
+// in-flight, plan over the owed set the caller read (and whose in-flight items
+// it flagged for replay, #12724, before listing the succeeded items), reopen
+// the admitted items, then record and clear owed rows. Statement order is the ruled lock order:
 // fact_work_items rows first, in canonical work item id order, and owed rows
 // last (rule L1); the owed INSERT before the owed DELETE (rule L3), each in
 // primary-key order. ReopenSucceededBatch updates admitted items in 500-item
@@ -103,12 +117,10 @@ func (s IngestionStore) runMaintenanceReopenWave(
 	domain string,
 	listed []reopenWorkItemRef,
 	toReopen []reopenWorkItemRef,
+	owed []maintenanceReopenOwedRow,
 ) (maintenanceReopenWaveOutcome, error) {
-	owed, err := s.listMaintenanceReopenOwed(ctx, domain)
-	if err != nil {
-		return maintenanceReopenWaveOutcome{}, err
-	}
 	now := s.now()
+	var err error
 	var inflight map[string]struct{}
 	if len(toReopen) > 0 || len(owed) > 0 {
 		inflight, err = s.listMaintenanceReopenInFlight(ctx, domain)
@@ -244,6 +256,7 @@ func (s IngestionStore) applyRelationshipDomainReopen(
 	items []reopenWorkItemRef,
 	gateResult reopenPartitionMemoGateResult,
 	skippedPartitions map[backfill.ScopeGenerationPartition]struct{},
+	owed []maintenanceReopenOwedRow,
 	instruments *telemetry.Instruments,
 	report *maintenanceReopenOwedReport,
 ) (relationshipDomainReopenResult, error) {
@@ -262,7 +275,7 @@ func (s IngestionStore) applyRelationshipDomainReopen(
 		result.Transitioned = transitioned
 		return result, nil
 	}
-	outcome, err := s.runMaintenanceReopenWave(ctx, domain, items, gateResult.ToReopen)
+	outcome, err := s.runMaintenanceReopenWave(ctx, domain, items, gateResult.ToReopen, owed)
 	if err != nil {
 		return relationshipDomainReopenResult{}, err
 	}

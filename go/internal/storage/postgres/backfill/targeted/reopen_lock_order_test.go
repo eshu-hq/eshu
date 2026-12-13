@@ -57,6 +57,7 @@ func TestTargetedReopenLocksRelationshipItemsInWorkItemIDOrder(t *testing.T) {
 	var events []string
 	store := owedOrderStore(tx, &events, nil)
 	store.ClearReopenOwed = nil
+	store.FlagInFlightReplay = nil
 	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +98,7 @@ func TestTargetedReopenLocksGatedCorrelationItemsInWorkItemIDOrder(t *testing.T)
 	var events []string
 	store := owedOrderStore(tx, &events, nil)
 	store.ClearReopenOwed = nil
+	store.FlagInFlightReplay = nil
 	store.CorrelationDomains = []string{"deployable_unit_correlation"}
 	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
 	if err != nil {
@@ -133,8 +135,10 @@ func TestTargetedReopenBatchCallbackPreservesLockOrderAndClearOrdering(t *testin
 		t.Fatal(err)
 	}
 	want := []string{
+		"flag deployment_mapping [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
 		"batch:wi-dm-a,wi-dm-b,wi-dm-c",
 		"clear deployment_mapping [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
+		"flag code_import_repo_edge [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
 		"batch:wi-ci-a,wi-ci-b",
 		"clear code_import_repo_edge [{scope-a gen-a} {scope-b gen-b} {scope-c gen-c}]",
 		"batch:wi-corr-a,wi-corr-b",
@@ -175,6 +179,7 @@ func TestTargetedReopenLocksGatedAWSAndContainerItemsInWorkItemIDOrder(t *testin
 	var events []string
 	store := owedOrderStore(tx, &events, nil)
 	store.ClearReopenOwed = nil
+	store.FlagInFlightReplay = nil
 	store.Queries.ContainerImageIdentity = "mock-container-image-identity-query"
 	store.CorrelationDomains = []string{
 		string(reducer.DomainAWSCloudRuntimeDrift),
@@ -214,6 +219,7 @@ func TestTargetedReopenGatesKubernetesCorrelationOnOCIEpoch(t *testing.T) {
 	var events []string
 	store := owedOrderStore(tx, &events, nil)
 	store.ClearReopenOwed = nil
+	store.FlagInFlightReplay = nil
 	store.Queries.KubernetesCorrelationMaterialization = "mock-kubernetes-correlation-query"
 	store.CorrelationDomains = []string{string(reducer.DomainKubernetesCorrelationMaterialization)}
 	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})
@@ -248,6 +254,7 @@ func TestTargetedReopenGatesKubernetesTopologyOnBridgeEpoch(t *testing.T) {
 	var events []string
 	store := owedOrderStore(tx, &events, nil)
 	store.ClearReopenOwed = nil
+	store.FlagInFlightReplay = nil
 	store.Queries.KubernetesTopologyMaterialization = "mock-kubernetes-topology-query"
 	store.CorrelationDomains = []string{string(reducer.DomainKubernetesTopologyMaterialization)}
 	reopened, err := store.ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, map[backfill.ScopeGenerationPartition]struct{}{})

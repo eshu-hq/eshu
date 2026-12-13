@@ -5,6 +5,7 @@ package crossrepo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -159,6 +160,20 @@ type RepoDependencyGenerationReplace struct {
 	// RetractRow builds the generation's retract intent for one acceptance
 	// unit (source repository).
 	RetractRow func(acceptanceUnitID string) sharedintent.Row
+	// Claim, when set, fences the whole replace on the exact reducer claim
+	// that computed it: the writer locks the claimant deployment_mapping
+	// work row after its advisory locks and before any write, and returns
+	// reducercontract.ErrExecutionClaimRejected, writing nothing, once that
+	// claim has expired or been taken over. Nil leaves the replace unfenced.
+	Claim *RepoDependencyReplaceClaim
+}
+
+// RepoDependencyReplaceClaim names the reducer claim a replace is fenced on:
+// the claimant work item and the last_attempt_at its claim stamped, the same
+// pair ActivateResolutionGenerationForClaim checks.
+type RepoDependencyReplaceClaim struct {
+	WorkItemID string
+	ClaimedAt  time.Time
 }
 
 // RepoDependencyGenerationReplaceResult reports what a replace took back.
@@ -174,6 +189,10 @@ type RepoDependencyGenerationReplaceResult struct {
 	// a rerun after a crash between the replace and the completion wake still
 	// wakes them.
 	PrunedRepoIDs []string
+	// Resolved reports what the replace's resolved-row insert wrote. The
+	// writer persists Candidates and Resolved inside the replace transaction,
+	// so a fenced (rejected) replace writes neither.
+	Resolved ResolvedUpsertResult
 }
 
 // Bounded kind labels for eshu_dp_relationship_generation_retractions_total
@@ -190,19 +209,37 @@ const (
 func (h *CrossRepoRelationshipHandler) replaceGenerationIntents(
 	ctx context.Context,
 	scopeID, generationID string,
+	claim *resolutionClaim,
 	retractRows, writeRows []sharedintent.Row,
 	resolved []relationships.ResolvedRelationship,
 	candidates []relationships.Candidate,
 ) (RepoDependencyGenerationReplaceResult, error) {
 	sourceRunID := crossRepoContributionSourceRunID(scopeID)
 	createdAt := h.now()
-	result, err := h.IntentWriter.ReplaceRepoDependencyGenerationIntents(ctx, RepoDependencyGenerationReplace{
+	req := RepoDependencyGenerationReplace{
 		ScopeID: scopeID, GenerationID: generationID, SourceRunID: sourceRunID,
 		Rows: writeRows, RetractRows: retractRows, Resolved: resolved, Candidates: candidates,
 		RetractRow: func(acceptanceUnitID string) sharedintent.Row {
 			return buildResolvedEdgeRetractionIntentRow(acceptanceUnitID, scopeID, sourceRunID, generationID, createdAt)
 		},
-	})
+	}
+	if claim != nil {
+		req.Claim = &RepoDependencyReplaceClaim{WorkItemID: claim.workItemID, ClaimedAt: claim.claimedAt}
+	}
+	result, err := h.IntentWriter.ReplaceRepoDependencyGenerationIntents(ctx, req)
+	if errors.Is(err, reducercontract.ErrExecutionClaimRejected) {
+		// The claim moved on (expiry or takeover): the replace wrote nothing
+		// and the claim's current holder owns the generation. This is a fence
+		// working, not a graph-acceptance commit failure.
+		slog.WarnContext(
+			ctx, "cross-repo replace fenced: reducer claim no longer held",
+			log.ScopeID(scopeID),
+			log.GenerationID(generationID),
+			slog.Int("withheld_intent_count", len(retractRows)+len(writeRows)),
+			slog.String("reason", "execution_claim_rejected"),
+		)
+		return result, err
+	}
 	if err != nil {
 		h.recordActivationFenced(ctx, scopeID, generationID, len(retractRows)+len(writeRows), err)
 		return result, err
@@ -232,4 +269,21 @@ func (h *CrossRepoRelationshipHandler) replaceGenerationIntents(
 		)
 	}
 	return result, nil
+}
+
+// synthesizedRetractCount counts the reopened retract units the replace wrote
+// beyond the generation's own retract rows: units that lost a write row and
+// had their retract row built by RetractRow.
+func synthesizedRetractCount(retractRows []sharedintent.Row, reopened []string) int {
+	own := make(map[string]struct{}, len(retractRows))
+	for _, row := range retractRows {
+		own[row.AcceptanceUnitID] = struct{}{}
+	}
+	n := 0
+	for _, unit := range reopened {
+		if _, ok := own[unit]; !ok {
+			n++
+		}
+	}
+	return n
 }

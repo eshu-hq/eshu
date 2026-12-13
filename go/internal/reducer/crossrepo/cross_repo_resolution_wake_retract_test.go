@@ -258,15 +258,22 @@ func TestCrossRepoResolutionWakesAfterActivationAndCoversRetractedRepos(t *testi
 	})
 }
 
-// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// ReplaceRepoDependencyGenerationIntents persists the replace's candidates
+// and resolved rows through the recorder's own persister methods, as the
+// production writer does inside its transaction, and forwards its rows to
 // UpsertIntents; this double does not model same-generation pruning.
 func (r *orderedWakeRecorder) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
 	req RepoDependencyGenerationReplace,
 ) (RepoDependencyGenerationReplaceResult, error) {
+	resolved, err := persistReplaceResolution(ctx, r, req)
+	if err != nil {
+		return RepoDependencyGenerationReplaceResult{}, err
+	}
+	result := RepoDependencyGenerationReplaceResult{Resolved: resolved}
 	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return RepoDependencyGenerationReplaceResult{}, nil
+		return result, nil
 	}
-	return RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
+	return result, r.UpsertIntents(ctx, rows)
 }

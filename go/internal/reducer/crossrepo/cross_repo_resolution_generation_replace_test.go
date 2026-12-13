@@ -27,12 +27,21 @@ type replacingWriter struct {
 }
 
 func (w *replacingWriter) ReplaceRepoDependencyGenerationIntents(
-	_ context.Context,
+	ctx context.Context,
 	req RepoDependencyGenerationReplace,
 ) (RepoDependencyGenerationReplaceResult, error) {
 	w.events = append(w.events, "replace_intents")
 	w.replaces = append(w.replaces, req)
-	return w.result, w.err
+	if w.err != nil {
+		return w.result, w.err
+	}
+	resolved, err := persistReplaceResolution(ctx, &w.orderedWakeRecorder, req)
+	if err != nil {
+		return RepoDependencyGenerationReplaceResult{}, err
+	}
+	result := w.result
+	result.Resolved = resolved
+	return result, nil
 }
 
 func retractionCounter(t *testing.T, reader *sdkmetric.ManualReader, kind string) int64 {

@@ -107,9 +107,12 @@ func TestMaintenanceReopenOwedPartitionReopensWhileSkipSetMember(t *testing.T) {
 	}
 	var reopened []string
 	var deleted []string
+	var flagged []string
 	notifies := 0
 	for _, exec := range tx.execs {
 		switch {
+		case exec.query == flagInFlightRelationshipReplayQuery:
+			flagged = append(flagged, exec.args[1].([]string)...)
 		case exec.query == deleteMaintenanceReopenOwedQuery:
 			scopes := exec.args[1].([]string)
 			deleted = append(deleted, scopes...)
@@ -123,6 +126,11 @@ func TestMaintenanceReopenOwedPartitionReopensWhileSkipSetMember(t *testing.T) {
 	}
 	if notifies != 1 {
 		t.Fatalf("pg_notify execs = %d, want 1 coalesced notify", notifies)
+	}
+	// #12724: every owed partition's in-flight items are flagged for replay
+	// before its owed row is cleared, the listed one and the gone one alike.
+	if strings.Join(flagged, ",") != "scope-a,scope-gone" {
+		t.Fatalf("in-flight replay flagged partitions = %v, want the owed set [scope-a scope-gone]", flagged)
 	}
 	if len(reopened) != 1 || reopened[0] != "wi-a" {
 		t.Fatalf("reopened = %v, want [wi-a] (owed beats the memo skip; wi-b stays skipped)", reopened)

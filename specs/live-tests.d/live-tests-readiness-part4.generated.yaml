@@ -429,6 +429,11 @@ tests:
     class: postgres_ci
     reason: "#8316 fingerprint invalidation when a Repository deleter removes a node: deleting the rows whose repo_ids contain the removed repository re-opens exactly those items, keeps unrelated rows, and is a no-op for empty and unknown inputs; isolated schema from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/ingestion_reopen_inflight_replay_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12724 disposable PostgreSQL 18 proof that a maintenance reopen which clears an owed deployment_mapping partition hands its in-flight (running) item one replay: the targeted and the whole reopen each clear the owed row and set cross_scope_replay_required, and the worker's production ReducerQueue.Ack of succeeded is converted to pending (cross_scope_replay) by the migration 093/365 trigger; an ACK that commits while the reopen waits on the item's row lock ends pending too, because the flag runs before the succeeded listing; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/ingestion_reopen_owed_f2_interleave_live_test.go
     tag: ~
     class: postgres_ci

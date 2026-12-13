@@ -15,7 +15,8 @@ import (
 )
 
 // owedOrderStore is a reopen-only Store over tx that records, in order, every
-// reopen and every owed clear (domain and partitions) the reopen sends.
+// in-flight replay flag, reopen, and owed clear (domain and partitions) the
+// reopen sends.
 func owedOrderStore(tx *reopenProofTx, events *[]string, clearErr error) Store {
 	return Store{
 		Backfill:           backfill.Store{Beginner: &reopenProofBeginner{tx: tx}},
@@ -44,6 +45,13 @@ func owedOrderStore(tx *reopenProofTx, events *[]string, clearErr error) Store {
 			*events = append(*events, fmt.Sprintf("clear %s %v", domain, partitions))
 			return clearErr
 		},
+		FlagInFlightReplay: func(_ context.Context, got db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) (int64, error) {
+			if got != tx {
+				return 0, errors.New("in-flight replay flag received a different transaction")
+			}
+			*events = append(*events, fmt.Sprintf("flag %s %v", domain, partitions))
+			return 0, nil
+		},
 	}
 }
 
@@ -56,9 +64,10 @@ func owedOrderTx() *reopenProofTx {
 }
 
 // TestTargetedReopenClearsOwedAfterEachDomainsItems pins the #11728 family 1b
-// reopen order: per relationship domain, the fact_work_items reopens first
-// and then one owed delete for the affected partitions the memo gate did not
-// gate out, sorted; never an owed statement for a correlation domain.
+// reopen order: per relationship domain, the in-flight replay flag (#12724)
+// and the fact_work_items reopens first, and then one owed delete, both over
+// the affected partitions the memo gate did not gate out, sorted; never an
+// owed statement or flag for a correlation domain.
 func TestTargetedReopenClearsOwedAfterEachDomainsItems(t *testing.T) {
 	affected := []backfill.ScopeGenerationPartition{{ScopeID: "scope-b", GenerationID: "gen-b"}, {ScopeID: "scope-a", GenerationID: "gen-a"}}
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{{ScopeID: "scope-a", GenerationID: "gen-a"}: {}}
@@ -68,8 +77,8 @@ func TestTargetedReopenClearsOwedAfterEachDomainsItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"reopen wi-dm-b", "clear deployment_mapping [{scope-b gen-b}]",
-		"reopen wi-ci-b", "clear code_import_repo_edge [{scope-b gen-b}]",
+		"flag deployment_mapping [{scope-b gen-b}]", "reopen wi-dm-b", "clear deployment_mapping [{scope-b gen-b}]",
+		"flag code_import_repo_edge [{scope-b gen-b}]", "reopen wi-ci-b", "clear code_import_repo_edge [{scope-b gen-b}]",
 		"reopen wi-corr",
 	}
 	if !reflect.DeepEqual(events, want) || !tx.committed {
@@ -83,7 +92,10 @@ func TestTargetedReopenClearsOwedAfterEachDomainsItems(t *testing.T) {
 	if _, err := owedOrderStore(tx, &events, nil).ReopenTargetedMaintenanceWorkItems(context.Background(), nil, nil, affected, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := events[2]; got != "clear deployment_mapping [{scope-a gen-a} {scope-b gen-b}]" {
+	if got := events[0]; got != "flag deployment_mapping [{scope-a gen-a} {scope-b gen-b}]" {
+		t.Fatalf("nil skip-set flag = %q, want every affected partition sorted (events=%v)", got, events)
+	}
+	if got := events[3]; got != "clear deployment_mapping [{scope-a gen-a} {scope-b gen-b}]" {
 		t.Fatalf("nil skip-set clear = %q, want every affected partition sorted (events=%v)", got, events)
 	}
 }

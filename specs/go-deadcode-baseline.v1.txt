@@ -2737,7 +2737,7 @@ internal/storage/postgres/ingestion_advisory_authority.go:194:6: unreachable fun
 internal/storage/postgres/ingestion_advisory_authority.go:47:6: unreachable func: NewProtectedPublicAdvisoryAuthority
 internal/storage/postgres/ingestion_advisory_authority.go:63:43: unreachable func: ProtectedPublicAdvisoryAuthority.StagePublicAdvisoryGeneration
 internal/storage/postgres/ingestion_advisory_authority.go:85:43: unreachable func: ProtectedPublicAdvisoryAuthority.RecordAcceptedPublicAdvisoryFacts
-internal/storage/postgres/ingestion_backfill_seam_targeted.go:165:6: unreachable func: TargetedMaintenanceReasons
+internal/storage/postgres/ingestion_backfill_seam_targeted.go:166:6: unreachable func: TargetedMaintenanceReasons
 internal/storage/postgres/ingestion_producer_activation.go:184:6: unreachable func: SettleProducerActivations
 internal/storage/postgres/ingestion_reopen_correlation.go:282:6: unreachable func: listDeployableUnitReopenCandidates
 internal/storage/postgres/ingestion_reopen_owed_sql.go:26:6: unreachable func: DeferredMaintenanceReopenOwedSchemaSQL
@@ -2795,7 +2795,7 @@ internal/storage/postgres/search/index/retention/sql.go:359:6: unreachable func:
 internal/storage/postgres/search/index/store.go:76:6: unreachable func: NewEshuSearchIndexStore
 internal/storage/postgres/secret/lines/session.go:70:6: unreachable func: Ready
 internal/storage/postgres/semantic/extraction_queue.go:87:6: unreachable func: SemanticExtractionJobSchemaSQL
-internal/storage/postgres/shared_intent_acceptance_writer.go:39:6: unreachable func: NewSharedIntentAcceptanceWriter
+internal/storage/postgres/shared_intent_acceptance_writer.go:36:6: unreachable func: NewSharedIntentAcceptanceWriter
 internal/storage/postgres/shared_intents.go:97:6: unreachable func: SharedIntentSchemaSQL
 internal/storage/postgres/shared_projection_acceptance.go:183:6: unreachable func: SharedProjectionAcceptanceSchemaSQL
 internal/storage/postgres/shared_projection_unroutable_intents.go:95:6: unreachable func: SharedProjectionUnroutableIntentSchemaSQL

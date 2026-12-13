@@ -177,7 +177,7 @@ func (h *CrossRepoRelationshipHandler) resolve(
 			generationID,
 			time.Now().UTC(),
 		)
-		replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, retractRows, nil, nil, nil)
+		replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, claim, retractRows, nil, nil, nil)
 		if err != nil {
 			return 0, "", fmt.Errorf("upsert cross-repo dependency retract intents: %w", err)
 		}
@@ -190,7 +190,10 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		if err := h.wakeActivatedResolutionCorrelations(ctx, scopeID, generationID, emptyWake, claim); err != nil {
 			return 0, "", err
 		}
-		if len(retractRows) == 0 {
+		// A retract row the replace synthesized for a pruned unit is a write
+		// too: downstream replay keys on writes > 0 and the digest.
+		emptyWrites := len(retractRows) + synthesizedRetractCount(retractRows, replaced.ReopenedRetractUnits)
+		if emptyWrites == 0 {
 			slog.InfoContext(
 				ctx, "cross-repo resolution skipped: no evidence",
 				log.ScopeID(scopeID),
@@ -203,10 +206,10 @@ func (h *CrossRepoRelationshipHandler) resolve(
 			ctx, "cross-repo resolution emitted retract intents: no evidence",
 			log.ScopeID(scopeID),
 			log.GenerationID(generationID),
-			slog.Int("intent_count", len(retractRows)),
+			slog.Int("intent_count", emptyWrites),
 		)
 		h.recordDuration(ctx, start, scopeID)
-		return len(retractRows), resolvedSetDigest(generationID, nil), nil
+		return emptyWrites, resolvedSetDigest(generationID, nil), nil
 	}
 
 	evidenceFacts = relationships.DedupeEvidenceFacts(evidenceFacts)
@@ -264,26 +267,14 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		slog.Int("resolved_count", len(resolved)),
 	)
 
-	// Step 4: Persist the resolution audit trail (candidates + resolved rows).
-	// Activation is deferred to step 6 so the generation cannot be published to
-	// the repo-dependency surface before its durable graph-edge acceptance
-	// intents (step 5) have committed. Candidates and resolved rows only become
-	// queryable once the generation is activated, so persisting them here is
-	// safe ahead of the fence.
-	var upsertResult ResolvedUpsertResult
-	if h.Persister != nil {
-		if err := h.Persister.UpsertCandidates(ctx, generationID, candidates); err != nil {
-			return 0, "", fmt.Errorf("persist candidates: %w", err)
-		}
-		var err error
-		upsertResult, err = h.Persister.UpsertResolved(ctx, generationID, ownedResolved)
-		if err != nil {
-			return 0, "", fmt.Errorf("persist resolved: %w", err)
-		}
-	}
-
-	// Step 5: Convert resolved relationships to durable repo-dependency intents
-	// and commit them BEFORE activation. The repo-owned projection runner
+	// Steps 4 and 5: persist the resolution audit trail (candidates + resolved
+	// rows) and convert resolved relationships to durable repo-dependency
+	// intents, all in the writer's one replace transaction, and commit them
+	// BEFORE activation (#12724). The replace is fenced on the reducer claim,
+	// so an expired or taken-over execution writes none of them: it can
+	// neither resurrect a retracted edge nor prune a successor's rows.
+	// Candidates and resolved rows only become queryable once the generation
+	// is activated (step 6). The repo-owned projection runner
 	// reconstructs the full active snapshot for each source repository before
 	// touching canonical graph edges. Committing acceptance first fences the
 	// publish: if this write fails, the generation stays un-activated, so the
@@ -306,10 +297,11 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		now,
 	)
 	intentRows := append(retractRows, writeRows...)
-	replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, retractRows, writeRows, ownedResolved, candidates)
+	replaced, err := h.replaceGenerationIntents(ctx, scopeID, generationID, claim, retractRows, writeRows, ownedResolved, candidates)
 	if err != nil {
 		return 0, "", fmt.Errorf("upsert cross-repo dependency intents: %w", err)
 	}
+	upsertResult := replaced.Resolved
 	upsertResult.RepoIDs = append(upsertResult.RepoIDs, replaced.PrunedRepoIDs...)
 
 	// Step 6: Activate (publish) the generation now that its graph-acceptance
@@ -328,7 +320,8 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		return 0, "", err
 	}
 
-	if len(intentRows) == 0 {
+	writes = len(intentRows) + synthesizedRetractCount(retractRows, replaced.ReopenedRetractUnits)
+	if writes == 0 {
 		h.recordDuration(ctx, start, scopeID)
 		return 0, "", nil
 	}
@@ -349,13 +342,13 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		log.ScopeID(scopeID),
 		log.GenerationID(generationID),
 		slog.Any("relationship_route_counts", routeCounts),
-		slog.Int("intent_count", len(intentRows)),
+		slog.Int("intent_count", writes),
 		slog.Int("retract_intent_count", len(retractRows)),
 	)
 
 	h.recordDuration(ctx, start, scopeID)
 
-	return len(intentRows), resolvedSetDigest(generationID, ownedResolved), nil
+	return writes, resolvedSetDigest(generationID, ownedResolved), nil
 }
 
 func normalizeRelationshipCandidates(candidates []relationships.Candidate) []relationships.Candidate {

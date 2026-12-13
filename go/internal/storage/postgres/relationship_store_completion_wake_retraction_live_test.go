@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
-type noopRetractionIntentWriter struct{}
+type noopRetractionIntentWriter struct{ store *RelationshipStore }
 
 func (noopRetractionIntentWriter) UpsertIntents(context.Context, []sharedintent.Row) error {
 	return nil
@@ -49,7 +49,7 @@ func TestCompletionWakePriorActiveAndRetractedReposLive(t *testing.T) {
 		advanceFingerprintGateScopeGeneration(t, ctx, db, w.b.scopeID, "gen-b-2")
 		handler := crossrepo.CrossRepoRelationshipHandler{
 			EvidenceLoader:  retractionTestEvidenceLoader{facts: nil},
-			IntentWriter:    noopRetractionIntentWriter{},
+			IntentWriter:    noopRetractionIntentWriter{store: store},
 			Persister:       store,
 			CorrelationWake: store,
 		}
@@ -104,7 +104,7 @@ func TestCompletionWakePriorActiveAndRetractedReposLive(t *testing.T) {
 					Rationale:        "kept edge",
 				}},
 			},
-			IntentWriter:    noopRetractionIntentWriter{},
+			IntentWriter:    noopRetractionIntentWriter{store: store},
 			Persister:       store,
 			CorrelationWake: store,
 		}
@@ -123,15 +123,22 @@ func TestCompletionWakePriorActiveAndRetractedReposLive(t *testing.T) {
 	})
 }
 
-// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
-// UpsertIntents; this double does not model same-generation pruning.
+// ReplaceRepoDependencyGenerationIntents persists the replace's candidates
+// and resolved rows through the real store, as the production writer does
+// inside its transaction, and forwards its rows to UpsertIntents; this double
+// does not model same-generation pruning.
 func (w noopRetractionIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
 	req crossrepo.RepoDependencyGenerationReplace,
 ) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	resolved, err := persistReplaceResolutionLive(ctx, w.store, req)
+	if err != nil {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, err
+	}
+	result := crossrepo.RepoDependencyGenerationReplaceResult{Resolved: resolved}
 	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return result, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+	return result, w.UpsertIntents(ctx, rows)
 }
