@@ -1,7 +1,7 @@
 // mockApiPagesExt.ts — Overflow handlers for page-level API mocks.
 //
 // Called from mockApiPages.ts after the primary page handlers are checked.
-// Covers: exposure path, IAC, code, repo, freshness, admin, ask, SBOM, and misc.
+// Covers: exposure path, code, repo, freshness, admin, ask, SBOM, and misc.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
@@ -207,38 +207,6 @@ export async function handlePageRouteExt(
           },
           "ask.answer",
         ),
-      ),
-    });
-    return true;
-  }
-
-  // ── Page-level: iac unmanaged resources ──
-  if (method === "POST" && path.includes("/iac/unmanaged-resources")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ resources: [] }, "iac.unmanaged")),
-    });
-    return true;
-  }
-
-  // ── Page-level: iac terraform import candidates ──
-  if (method === "POST" && path.includes("/iac/terraform-import-plan/candidates")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ candidates: [] }, "iac.terraform_import")),
-    });
-    return true;
-  }
-
-  // ── Page-level: iac management explain ──
-  if (method === "POST" && path.includes("/iac/management-status/explain")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope({ explanation: "Managed by Terraform" }, "iac.management_explain"),
       ),
     });
     return true;

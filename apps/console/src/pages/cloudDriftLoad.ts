@@ -43,13 +43,15 @@ export async function loadCloudDriftSurfaces(
   client: EshuApiClient,
   query: CloudDriftQuery,
   awsEnabled: boolean,
+  signal?: AbortSignal,
 ): Promise<{ readonly state: DriftState; readonly errors: DriftSurfaceErrors }> {
   const disabled = Promise.resolve<null>(null);
+  const options = signal === undefined ? undefined : { signal };
   const [multi, aws, unmanaged, importPlan] = await Promise.allSettled([
-    loadCloudRuntimeDriftFindings(client, query),
-    awsEnabled ? loadAwsRuntimeDriftFindings(client, query) : disabled,
-    awsEnabled ? loadUnmanagedCloudResources(client, query) : disabled,
-    awsEnabled ? loadTerraformImportPlanCandidates(client, query) : disabled,
+    loadCloudRuntimeDriftFindings(client, query, options),
+    awsEnabled ? loadAwsRuntimeDriftFindings(client, query, options) : disabled,
+    awsEnabled ? loadUnmanagedCloudResources(client, query, options) : disabled,
+    awsEnabled ? loadTerraformImportPlanCandidates(client, query, options) : disabled,
   ]);
   return {
     state: {

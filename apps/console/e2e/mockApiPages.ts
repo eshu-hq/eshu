@@ -3,21 +3,26 @@
 // Called from mockApi.ts after boot-critical endpoints are handled.
 // Each handler returns `true` if it matched and fulfilled the route,
 // so the caller (mockApi.ts) knows not to apply the fallback.
-// Overflow handlers (impact paths, IAC, code, repo, freshness, ask, SBOM) live in
+// Overflow handlers (impact paths, code, repo, freshness, ask, SBOM) live in
 // mockApiPagesExt.ts to stay within the 500-line file limit; the Cloud
 // workbench routes live in mockApiCloud.ts and the /impact workbench routes
-// (blast radius, change surface, deployment trace, packet) in mockApiImpact.ts.
+// (blast radius, change surface, deployment trace, packet) in mockApiImpact.ts;
+// the /cloud-drift workbench routes live in mockApiCloudDrift.ts.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
+import { handleCloudDriftRoute } from "./mockApiCloudDrift.ts";
 import { handlePageRouteExt } from "./mockApiPagesExt.ts";
 
 export async function handlePageRoute(
   route: Route,
   path: string,
   method: string,
-  _params: URLSearchParams,
+  params: URLSearchParams,
 ): Promise<boolean> {
+  // ── Page-level: /cloud-drift workbench (all seven routes, wire-faithful) ──
+  if (await handleCloudDriftRoute(route, path, method, params)) return true;
+
   // ── Page-level: entity resolution / service context ──
   if (method === "POST" && path.includes("/impact/entity-map")) {
     await route.fulfill({
@@ -250,30 +255,6 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: cloud drift ──
-  if (method === "POST" && path.includes("/runtime-drift/findings")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            findings: [
-              {
-                resource_id: "aws_iam_role.checkout_task",
-                resource_type: "aws_iam_role",
-                drift_type: "unmanaged",
-                severity: "medium",
-              },
-            ],
-          },
-          "cloud.drift_findings",
-        ),
-      ),
-    });
-    return true;
-  }
-
   // ── Page-level: secrets IAM ──
   if (method === "GET" && path.includes("/secrets-iam/")) {
     await route.fulfill({
@@ -378,7 +359,7 @@ export async function handlePageRoute(
     return true;
   }
 
-  // Delegate overflow handlers (incidents, admin, impact paths, IAC, code,
+  // Delegate overflow handlers (incidents, admin, impact paths, code,
   // repo, freshness, ask, SBOM) to the companion module.
   return handlePageRouteExt(route, path, method);
 }

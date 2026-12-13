@@ -115,18 +115,21 @@ export class EshuApiClient {
     );
   }
 
-  async post<TData>(path: string, body: unknown): Promise<EshuEnvelope<TData>> {
-    return this.withTimeout((signal) =>
-      this.fetcher(this.url(path), {
-        body: JSON.stringify(body),
-        credentials: "same-origin",
-        headers: {
-          ...this.headers("POST"),
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-        signal,
-      }).then((response) => this.parse<TData>(response)),
+  async post<TData>(
+    path: string,
+    body: unknown,
+    options: EshuApiRequestOptions = {},
+  ): Promise<EshuEnvelope<TData>> {
+    return this.withTimeout(
+      (signal) =>
+        this.fetcher(this.url(path), {
+          body: JSON.stringify(body),
+          credentials: "same-origin",
+          headers: { ...this.headers("POST"), "Content-Type": "application/json" },
+          method: "POST",
+          signal,
+        }).then((response) => this.parse<TData>(response)),
+      options.signal,
     );
   }
 
@@ -140,10 +143,7 @@ export class EshuApiClient {
         this.fetcher(this.url(path), {
           body: JSON.stringify(body),
           credentials: "same-origin",
-          headers: {
-            ...this.headers("POST"),
-            "Content-Type": "application/json",
-          },
+          headers: { ...this.headers("POST"), "Content-Type": "application/json" },
           method: "POST",
           signal,
         }).then((response) => this.parseJson<TData>(response)),

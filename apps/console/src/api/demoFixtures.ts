@@ -26,6 +26,8 @@ export const demoDefaults = {
     provider: "aws",
     region: "us-east-1",
     scopeId: "aws:demo-account",
+    // Matches DEMO_TERRAFORM_DRIFT_SCOPE in demoTerraformDriftFixtures.ts.
+    terraformScopeId: "state_snapshot:s3:demo-prod",
   },
   impact: {
     environment: "prod-us-east-1",

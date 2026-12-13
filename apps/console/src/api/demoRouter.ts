@@ -156,6 +156,17 @@ export async function demoResponse(
     }
     return { capability: "iac.management_status.explain", data: managementExplanation };
   }
+  if (method === "POST" && path === "/api/v0/terraform/config-state-drift/findings") {
+    const { terraformConfigStateDriftModel } = await import("./demoTerraformDriftFixtures");
+    return invalidOr(
+      "terraform_config_state_drift.findings.list",
+      terraformConfigStateDriftModel(body),
+    );
+  }
+  if (method === "GET" && path === "/api/v0/investigations/drift/packet") {
+    const { driftPacketModel } = await import("./demoDriftPacketFixture");
+    return invalidOr("cloud_runtime_drift.readback.list", driftPacketModel(params));
+  }
   if (
     method === "GET" &&
     (path === "/api/v0/terraform/providers" || path === "/api/v0/terraform/modules")
@@ -337,6 +348,21 @@ function unsupported(capability: string, message: string): DemoResult {
       message,
     },
   };
+}
+
+// invalidOr maps a shared request model's verdict onto a demo result: a
+// validation failure becomes an invalid_argument envelope error carrying the
+// server-parity detail string.
+function invalidOr(
+  capability: string,
+  result:
+    | { readonly ok: true; readonly data: unknown }
+    | { readonly ok: false; readonly detail: string },
+): DemoResult {
+  if (!result.ok) {
+    return { capability, data: null, error: { code: "invalid_argument", message: result.detail } };
+  }
+  return { capability, data: result.data };
 }
 
 function numberParam(params: URLSearchParams, name: string, fallback: number): number {

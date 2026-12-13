@@ -1,0 +1,236 @@
+/* Cloud & Terraform drift workbench (#12733): tabs, runtime tables, the
+ * Terraform config-vs-state view with its evidence-atom inspector, and the
+ * evidence packet view. Every grid track and flex row can shrink
+ * (minmax(0, 1fr), min-width: 0, wrap) so nothing overflows at 1280x720;
+ * stacked cell content lives in .drift-cell-stack inside a plain <td>; and
+ * small teal text switches to --deep-teal in the light theme to keep 4.5:1
+ * contrast. */
+
+.cloud-drift-page,
+.drift-tabs-shell,
+.drift-tab-panel,
+.drift-tf,
+.drift-packet,
+.drift-panel {
+  min-width: 0;
+}
+
+.drift-tabs {
+  flex-wrap: wrap;
+  margin-bottom: var(--gap, 14px);
+  max-width: 100%;
+}
+
+.drift-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.drift-cell-stack small {
+  color: var(--subtle);
+  font-size: 0.72rem;
+}
+
+.drift-wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.drift-toolbar .popover-input {
+  min-width: 0;
+}
+
+.drift-toolbar select.popover-input,
+.drift-tf-form select.popover-input {
+  flex: 0 1 auto;
+  min-width: 170px;
+  padding-right: 26px;
+}
+
+.drift-panel-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.drift-link {
+  color: var(--teal-bright);
+  overflow-wrap: anywhere;
+}
+
+.drift-link:hover {
+  text-decoration: underline;
+}
+
+.drift-error {
+  color: var(--crit);
+}
+
+.drift-packet-inline {
+  min-width: 0;
+  padding: 0 var(--pad, 16px) var(--pad, 16px);
+}
+
+/* Terraform config-vs-state and packet query forms. */
+.drift-tf-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.drift-tf-form .popover-input {
+  flex: 1 1 160px;
+  max-width: 240px;
+  min-width: 0;
+}
+
+.drift-tf-form .drift-tf-scope {
+  flex: 1 1 260px;
+  max-width: 340px;
+}
+
+.drift-tf-form .drift-packet-max {
+  flex: 0 1 120px;
+}
+
+.drift-tf-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap, 14px);
+  align-items: start;
+}
+
+.drift-tf-workbench.has-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+}
+
+@media (max-width: 1100px) {
+  .drift-tf-workbench.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.drift-outcome-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 12px var(--pad, 16px) 0;
+}
+
+.drift-limitations {
+  margin: 10px var(--pad, 16px);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.drift-limitations summary {
+  cursor: pointer;
+  color: var(--bone);
+  font-weight: 600;
+}
+
+.drift-limitations ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.drift-tf-row {
+  cursor: pointer;
+}
+
+.drift-tf-row.selected td {
+  background: color-mix(in oklab, var(--teal) 10%, transparent);
+}
+
+.drift-owner-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.78rem;
+}
+
+/* Evidence-atom inspector rail (a region, never a dialog). */
+.drift-inspector {
+  align-self: start;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow, none);
+}
+
+.drift-inspector-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.drift-inspector-head > div {
+  flex: 1 1 160px;
+}
+
+.drift-inspector-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.drift-inspector-facts {
+  margin-top: 12px;
+}
+
+.drift-inspector-sub {
+  margin: 14px 0 8px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.drift-atom-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drift-atom {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-field);
+  font-size: 0.8rem;
+}
+
+.drift-atom small {
+  color: var(--subtle);
+  font-size: 0.72rem;
+}
+
+.drift-atom-type {
+  color: var(--teal-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Small teal text needs the deeper light-theme teal to keep 4.5:1 contrast. */
+:root[data-theme="light"] .drift-link,
+:root[data-theme="light"] .drift-atom-type,
+:root[data-theme="light"] .cloud-drift-page .tbl a {
+  color: var(--deep-teal);
+}

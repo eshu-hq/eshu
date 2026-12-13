@@ -1,4 +1,4 @@
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError, unwrapEnvelope } from "./envelope";
 
@@ -104,24 +104,35 @@ export async function loadDeployableUnitPacket(
 export async function loadCloudRuntimeDriftPacket(
   client: EshuApiClient,
   query: CloudRuntimeDriftPacketQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<InvestigationPacketResult> {
-  return loadPacket(client, "/api/v0/investigations/drift/packet", {
-    scope_id: query.scopeId,
-    account_id: query.accountId,
-    project_id: query.projectId,
-    subscription_id: query.subscriptionId,
-    provider: query.provider,
-    cloud_resource_uid: query.cloudResourceUid,
-    max_source_facts: query.maxSourceFacts,
-  });
+  return loadPacket(
+    client,
+    "/api/v0/investigations/drift/packet",
+    {
+      scope_id: query.scopeId,
+      account_id: query.accountId,
+      project_id: query.projectId,
+      subscription_id: query.subscriptionId,
+      provider: query.provider,
+      cloud_resource_uid: query.cloudResourceUid,
+      max_source_facts: query.maxSourceFacts,
+    },
+    options,
+  );
 }
 
 async function loadPacket(
   client: EshuApiClient,
   route: string,
   query: Record<string, string | number | undefined>,
+  options?: EshuApiRequestOptions,
 ): Promise<InvestigationPacketResult> {
-  const env = await client.get<InvestigationEvidencePacketWire>(routeWithQuery(route, query));
+  const path = routeWithQuery(route, query);
+  const env =
+    options === undefined
+      ? await client.get<InvestigationEvidencePacketWire>(path)
+      : await client.get<InvestigationEvidencePacketWire>(path, options);
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
   return { packet: packetFromWire(data), truth };

@@ -3,7 +3,7 @@
 // surfaces. These endpoints are bounded POST readbacks; callers must provide a
 // scope/account/project/subscription and must preserve safety/refusal posture.
 
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import type {
   AwsRuntimeDriftFinding,
   AwsRuntimeDriftPage,
@@ -48,10 +48,13 @@ export type {
 export async function loadCloudRuntimeDriftFindings(
   client: EshuApiClient,
   query: CloudDriftQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<CloudRuntimeDriftPage> {
-  const env = await client.post<DriftListWire>(
+  const env = await postWith<DriftListWire>(
+    client,
     "/api/v0/cloud/runtime-drift/findings",
     cloudRuntimeRequest(query),
+    options,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
@@ -71,10 +74,13 @@ export async function loadCloudRuntimeDriftFindings(
 export async function loadAwsRuntimeDriftFindings(
   client: EshuApiClient,
   query: CloudDriftQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<AwsRuntimeDriftPage> {
-  const env = await client.post<DriftListWire>(
+  const env = await postWith<DriftListWire>(
+    client,
     "/api/v0/aws/runtime-drift/findings",
     awsRuntimeRequest(query),
+    options,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
@@ -93,10 +99,13 @@ export async function loadAwsRuntimeDriftFindings(
 export async function loadUnmanagedCloudResources(
   client: EshuApiClient,
   query: CloudDriftQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<UnmanagedCloudResourcesPage> {
-  const env = await client.post<UnmanagedListWire>(
+  const env = await postWith<UnmanagedListWire>(
+    client,
     "/api/v0/iac/unmanaged-resources",
     awsRuntimeRequest(query),
+    options,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
@@ -115,10 +124,13 @@ export async function loadUnmanagedCloudResources(
 export async function loadTerraformImportPlanCandidates(
   client: EshuApiClient,
   query: CloudDriftQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<TerraformImportPlanPage> {
-  const env = await client.post<ImportPlanWire>(
+  const env = await postWith<ImportPlanWire>(
+    client,
     "/api/v0/iac/terraform-import-plan/candidates",
     awsRuntimeRequest(query),
+    options,
   );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data, truth } = unwrapEnvelope(env);
@@ -139,14 +151,20 @@ export async function loadTerraformImportPlanCandidates(
 export async function loadIaCManagementExplanation(
   client: EshuApiClient,
   query: CloudDriftExactQuery,
+  options?: EshuApiRequestOptions,
 ): Promise<IaCManagementExplanation> {
-  const env = await client.post<ExplanationWire>("/api/v0/iac/management-status/explain", {
-    account_id: clean(query.accountId),
-    arn: query.arn,
-    finding_kinds: query.findingKinds,
-    region: clean(query.region),
-    scope_id: clean(query.scopeId),
-  });
+  const env = await postWith<ExplanationWire>(
+    client,
+    "/api/v0/iac/management-status/explain",
+    {
+      account_id: clean(query.accountId),
+      arn: query.arn,
+      finding_kinds: query.findingKinds,
+      region: clean(query.region),
+      scope_id: clean(query.scopeId),
+    },
+    options,
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   const { data } = unwrapEnvelope(env);
   return {
@@ -155,6 +173,19 @@ export async function loadIaCManagementExplanation(
     safetyOutcome: safetyGateFromWire(data.safety_gate).outcome,
     story: str(data.story),
   };
+}
+
+// postWith forwards request options only when the caller supplied them, so
+// existing two-argument callers (and their call assertions) stay unchanged.
+function postWith<TData>(
+  client: EshuApiClient,
+  path: string,
+  body: unknown,
+  options: EshuApiRequestOptions | undefined,
+) {
+  return options === undefined
+    ? client.post<TData>(path, body)
+    : client.post<TData>(path, body, options);
 }
 
 function cloudRuntimeRequest(query: CloudDriftQuery): Record<string, unknown> {

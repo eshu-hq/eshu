@@ -2,11 +2,10 @@ import { Link } from "react-router";
 
 import type { DriftSurfaceErrors } from "./cloudDriftLoad";
 import type {
-  IaCManagementExplanation,
   TerraformImportPlanCandidate,
   UnmanagedCloudResourceFinding,
 } from "../api/cloudDrift";
-import { FreshDot, Panel, TruthChip } from "../components/atoms";
+import { FreshDot, TruthChip } from "../components/atoms";
 import { uiFresh, uiTruth } from "../console/types";
 
 export function UnmanagedRow({
@@ -22,24 +21,28 @@ export function UnmanagedRow({
 }): React.JSX.Element {
   return (
     <tr>
-      <td className="cell-stack">
-        <span className="t-name">{finding.arn || finding.resourceId || finding.id}</span>
-        <small>
-          {finding.provider} {finding.accountId} {finding.region}
-        </small>
+      <td>
+        <div className="drift-cell-stack">
+          <span className="t-name">{finding.arn || finding.resourceId || finding.id}</span>
+          <small>
+            {finding.provider} {finding.accountId} {finding.region}
+          </small>
+        </div>
       </td>
       <td>{finding.managementStatus || "-"}</td>
       <td className="t-mut">{listText(finding.missingEvidence) || "complete"}</td>
-      <td className="cell-stack">
+      <td>
         {candidate ? (
-          <>
+          <div className="drift-cell-stack">
             <span>{candidate.suggestedResourceAddress || candidate.status}</span>
             <small>
               {candidate.status}
               {candidate.refusalReasons.length > 0 ? `: ${listText(candidate.refusalReasons)}` : ""}
             </small>
-            <Link to={importContextHref(candidate)}>Open import context</Link>
-          </>
+            <Link className="drift-link" to={importContextHref(candidate)}>
+              Open import context
+            </Link>
+          </div>
         ) : (
           <span className="t-mut">No candidate returned</span>
         )}
@@ -56,50 +59,6 @@ export function UnmanagedRow({
         </button>
       </td>
     </tr>
-  );
-}
-
-export function ManagementExplanationPanel({
-  error,
-  explanation,
-}: {
-  readonly error: string;
-  readonly explanation: IaCManagementExplanation | null;
-}): React.JSX.Element {
-  return (
-    <Panel
-      title="Management explanation"
-      sub={explanation?.arn || "Exact-resource evidence drilldown"}
-    >
-      {error ? <p className="empty">Failed to explain management status: {error}</p> : null}
-      {explanation ? (
-        <div className="evidence-card-list">
-          <div className="evidence-card">
-            <strong>{explanation.story}</strong>
-            <span className="t-mut">Safety gate: {explanation.safetyOutcome || "read_only"}</span>
-          </div>
-          {explanation.evidenceGroups.map((group) => (
-            <div className="evidence-card" key={group.layer}>
-              <strong>
-                {group.layer || "evidence"} · {group.count}
-              </strong>
-              {group.evidence.map((item) => (
-                <span className="cell-stack mono t-mut" key={item.id}>
-                  <span>{item.evidenceType}</span>
-                  <small>
-                    {item.key} · {item.value}
-                  </small>
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="empty">
-          Select an unmanaged resource to inspect its reducer evidence groups.
-        </p>
-      )}
-    </Panel>
   );
 }
 
