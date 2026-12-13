@@ -19,78 +19,6 @@ import (
 // query-owner symbol the queryplan manifest keys on (blastRadiusAffected,
 // enrichBlastRadiusTiers).
 
-// incomingRepositoryImpactEdgeTypes and outgoingRepositoryImpactEdgeTypes
-// are the ONE shared directional definition of repository impact edges for
-// blast radius and change surface. The sets are built from the STORED
-// directions the writers use (relationships/models.go and the
-// deployable-unit correlation writer):
-//
-//   - DEPENDS_ON, USES_MODULE, READS_CONFIG_FROM: consumer->provider.
-//   - CORRELATES_DEPLOYABLE_UNIT: workload repository -> deployment
-//     repository (app-a -> hub).
-//   - DEPLOYS_FROM, DISCOVERS_CONFIG_IN: deployment repository -> workload
-//     repository (the hub deploys artifacts from, and discovers config in,
-//     the app repository).
-//   - PROVISIONS_DEPENDENCY_FOR: provider->consumer (terraform-stack ->
-//     search-api).
-//
-// A changed repository impacts the repositories that consume what it
-// provides, deploys, or provisions, so the consumer->provider and
-// app->hub types are read INCOMING and the hub->app and
-// provider->consumer types are read OUTGOING. The sets are disjoint by
-// construction. Walking the pure dependency types outgoing reports the
-// anchor's own upstream dependencies as impacted (F1), walking
-// PROVISIONS_DEPENDENCY_FOR incoming reports a consumer's provisioner
-// (F2), and putting any type in BOTH sets lets a sibling app leak through
-// a shared hub: with app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub and
-// hub -[:DEPLOYS_FROM]-> app-b, CORRELATES_DEPLOYABLE_UNIT in the outgoing
-// set walks app-a -> hub -> app-b, and DEPLOYS_FROM in the incoming set
-// reports the hub itself when app-a changes (F7). Changing the hub still
-// impacts app-a and app-b: they sit on its incoming
-// CORRELATES_DEPLOYABLE_UNIT edges and its outgoing DEPLOYS_FROM edges.
-// The Cypher constants stay string literals for the #5335 gate;
-// gitops_traversal_test.go pins their token sets to these maps.
-var incomingRepositoryImpactEdgeTypes = map[string]struct{}{
-	"DEPENDS_ON":                 {},
-	"USES_MODULE":                {},
-	"READS_CONFIG_FROM":          {},
-	"CORRELATES_DEPLOYABLE_UNIT": {},
-}
-
-var outgoingRepositoryImpactEdgeTypes = map[string]struct{}{
-	"PROVISIONS_DEPENDENCY_FOR": {},
-	"DEPLOYS_FROM":              {},
-	"DISCOVERS_CONFIG_IN":       {},
-}
-
-// repositoryImpactConsumerEdgeTypes is the incoming set the change-surface
-// consumers branch admits, plus SATISFIED_BY for Crossplane consumer paths.
-func repositoryImpactConsumerEdgeTypes() map[string]struct{} {
-	out := make(map[string]struct{}, len(incomingRepositoryImpactEdgeTypes)+1)
-	for edgeType := range incomingRepositoryImpactEdgeTypes {
-		out[edgeType] = struct{}{}
-	}
-	out["SATISFIED_BY"] = struct{}{}
-	return out
-}
-
-// repositoryImpactUpstreamEdgeTypes is the incoming-only subset: the
-// dependency and app->hub correlation edges an outgoing walk must reject
-// because they reach the anchor's own upstream dependencies or its
-// deployment hub (and, one hop further, sibling apps), not repositories
-// it impacts. The two sets are disjoint, so this is the whole incoming
-// set; it stays computed so a future shared type cannot silently reopen
-// the F7 sibling bounce on the change-surface outgoing branch.
-func repositoryImpactUpstreamEdgeTypes() map[string]struct{} {
-	out := make(map[string]struct{}, len(incomingRepositoryImpactEdgeTypes))
-	for edgeType := range incomingRepositoryImpactEdgeTypes {
-		if _, outgoing := outgoingRepositoryImpactEdgeTypes[edgeType]; !outgoing {
-			out[edgeType] = struct{}{}
-		}
-	}
-	return out
-}
-
 // blastRadiusRepositoryOutgoingCypher returns the deployment targets a hub
 // or provider repository points at through its own outgoing repository
 // edges (outgoingRepositoryImpactEdgeTypes only). A GitOps control
@@ -99,10 +27,13 @@ func repositoryImpactUpstreamEdgeTypes() map[string]struct{} {
 // zero for such a hub (#12644). The consumer->provider dependency types and
 // CORRELATES_DEPLOYABLE_UNIT (stored app->hub) are deliberately absent:
 // walking them outgoing would report the hub's own upstream dependencies,
-// or walk an app out to its hub and on to sibling apps (F7). Same
-// single-clause, typed, bounded shape as the incoming query.
+// or walk an app out to its hub and on to sibling apps (F7). The first %s
+// is deploysFromOutgoingPathPredicate: only deployer DEPLOYS_FROM edges
+// are walked, so a workload never reports the chart repository it consumes
+// (#12670). The second %s is the grant predicate. Same single-clause, typed,
+// bounded shape as the incoming query.
 const blastRadiusRepositoryOutgoingCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR*1..5]->(a:Repository)
-WHERE s.name CONTAINS $target_name AND a <> s%s
+WHERE s.name CONTAINS $target_name AND a <> s%s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
 LIMIT $limit`
@@ -110,13 +41,13 @@ LIMIT $limit`
 // BlastRadiusRepositoryOutgoingQuery binds the caller's grant predicate on
 // the affected repository into the outgoing hub traversal.
 func BlastRadiusRepositoryOutgoingQuery(access querycontract.RepositoryAccessFilter) string {
-	return fmt.Sprintf(blastRadiusRepositoryOutgoingCypher, access.GraphPredicateOnProperty("a", "id"))
+	return fmt.Sprintf(blastRadiusRepositoryOutgoingCypher, deploysFromOutgoingPathPredicate, access.GraphPredicateOnProperty("a", "id"))
 }
 
 // blastRadiusDependentsOutgoingByIDCypher is the by-id outgoing twin of
 // blastRadiusDependentsByIDCypher, used for terraform_module source repos.
 const blastRadiusDependentsOutgoingByIDCypher = `MATCH path=(s:Repository)-[:DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR*1..5]->(a:Repository)
-WHERE s.id IN $repo_ids AND a <> s%s
+WHERE s.id IN $repo_ids AND a <> s%s%s
 RETURN a.name AS repo, a.id AS repo_id, min(length(path)) AS hops
 ORDER BY hops, repo, repo_id
 LIMIT $limit`
@@ -124,7 +55,7 @@ LIMIT $limit`
 // BlastRadiusDependentsOutgoingByIDQuery binds the grant predicate into the
 // by-id outgoing dependents traversal.
 func BlastRadiusDependentsOutgoingByIDQuery(access querycontract.RepositoryAccessFilter) string {
-	return fmt.Sprintf(blastRadiusDependentsOutgoingByIDCypher, access.GraphPredicateOnProperty("a", "id"))
+	return fmt.Sprintf(blastRadiusDependentsOutgoingByIDCypher, deploysFromOutgoingPathPredicate, access.GraphPredicateOnProperty("a", "id"))
 }
 
 // blastRadiusRepositoryCrossplaneCypher resolves repositories whose

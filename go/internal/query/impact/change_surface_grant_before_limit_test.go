@@ -163,10 +163,10 @@ func TestChangeSurfaceUnscopedQueriesStayByteIdentical(t *testing.T) {
 		fmt.Sprintf(changeSurfaceInvestigateCypher, "(start:Repository {id: $target_id})", 2, 2, ""),
 		fmt.Sprintf(changeSurfaceInvestigateCypher, "(start:Repository {id: $target_id})", 3, 3, ""),
 		fmt.Sprintf(changeSurfaceInvestigateCypher, "(start:Repository {id: $target_id})", 4, 4, ""),
-		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 1, 1, "", 11),
-		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 2, 2, "", 11),
-		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 3, 3, "", 11),
-		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 4, 4, "", 11),
+		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 1, 1, deploysFromIncomingPathPredicate, 11),
+		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 2, 2, deploysFromIncomingPathPredicate, 11),
+		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 3, 3, deploysFromIncomingPathPredicate, 11),
+		fmt.Sprintf(changeSurfaceRepositoryConsumersCypher, 4, 4, deploysFromIncomingPathPredicate, 11),
 		fmt.Sprintf(changeSurfaceCrossplaneConsumersCypher, ""),
 	}
 	if !reflect.DeepEqual(queries, wantQueries) {

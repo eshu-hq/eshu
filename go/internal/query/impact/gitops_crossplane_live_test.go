@@ -6,7 +6,13 @@
 // Live Neo4j proof for the #12644 GitOps/Crossplane repository blast-radius
 // and change-surface traversal, including the F7 sibling-leak negatives the
 // fake-graph unit tests cannot prove against a real planner: sibling apps
-// behind one shared hub must not reach each other, on either surface.
+// behind one shared hub must not reach each other, on either surface. #12670
+// adds the evidence-partitioned DEPLOYS_FROM topologies: deployer edges
+// (ArgoCD, Crossplane install, Helm values image) impact what they deploy,
+// consumer edges (Helm chart, Kustomize chart, ApplicationSet deploy source)
+// impact their consumers, a hub's Kustomize resource toward its own app is
+// not walked incoming, and an edge with null, empty, or unknown
+// evidence_kinds is walked in neither direction.
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 \
 //	  go test -tags live_nornicdb_answer_truth ./internal/query/impact \
@@ -26,6 +32,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
 type gitopsLiveGraph struct {
@@ -156,8 +163,18 @@ func openGitopsLiveGraph(t *testing.T) gitopsLiveGraph {
 
 // seedGitopsLiveGraph writes the #12644 topology under a run-unique prefix:
 //
-//	hub-gitops -DEPLOYS_FROM-> app-a, app-b; hub-gitops -DISCOVERS_CONFIG_IN-> app-a
+//	hub-gitops -DEPLOYS_FROM{ARGOCD_APPLICATION_SOURCE}-> app-a
+//	hub-gitops -DEPLOYS_FROM{ARGOCD_APPLICATION_SOURCE, KUSTOMIZE_RESOURCE_REFERENCE}-> app-b (mixed)
+//	hub-gitops -DISCOVERS_CONFIG_IN-> app-a
 //	app-a, app-b -CORRELATES_DEPLOYABLE_UNIT-> hub-gitops
+//	app-a -DEPLOYS_FROM{HELM_CHART_REFERENCE}-> charts
+//	app-b -DEPLOYS_FROM{KUSTOMIZE_HELM_CHART_REFERENCE}-> charts
+//	xp-control -DEPLOYS_FROM{CROSSPLANE_PACKAGE_INSTALL}-> xp-pkg
+//	appset-app -DEPLOYS_FROM{ARGOCD_APPLICATIONSET_DEPLOY_SOURCE}-> appset-config
+//	dark-null -DEPLOYS_FROM{null}-> dark-target; dark-empty -{[]}->; dark-unknown -{[SOME_FUTURE_KIND]}->
+//	vhub -DEPLOYS_FROM{HELM_VALUES_REFERENCE}-> vapp-a, vapp-c; vapp-a, vapp-b -CORRELATES_DEPLOYABLE_UNIT-> vhub
+//	khub -DEPLOYS_FROM{KUSTOMIZE_RESOURCE_REFERENCE}-> kapp-a; kapp-a, kapp-b -CORRELATES_DEPLOYABLE_UNIT-> khub
+//	kconsumer -DEPLOYS_FROM{KUSTOMIZE_RESOURCE_REFERENCE}-> kapp-b
 //	tf-infra -PROVISIONS_DEPENDENCY_FOR-> search-api
 //	xrd-owner -> File -> CrossplaneXRD <-SATISFIED_BY- claim-1, claim-2 <- Files <- svc-checkout
 //	orders-api -DEPENDS_ON-> shared-lib
@@ -169,6 +186,9 @@ func seedGitopsLiveGraph(t *testing.T, g gitopsLiveGraph, prefix string) map[str
 	repos := []string{
 		"hub-gitops", "app-a", "app-b", "tf-infra", "search-api",
 		"xrd-owner", "svc-checkout", "orders-api", "shared-lib", "standalone-repo",
+		"charts", "xp-control", "xp-pkg", "appset-app", "appset-config",
+		"dark-null", "dark-empty", "dark-unknown", "dark-target",
+		"vhub", "vapp-a", "vapp-b", "vapp-c", "khub", "kapp-a", "kapp-b", "kconsumer",
 	}
 	ids := make(map[string]string, len(repos))
 	rows := make([]map[string]any, 0, len(repos))
@@ -180,13 +200,38 @@ func seedGitopsLiveGraph(t *testing.T, g gitopsLiveGraph, prefix string) map[str
 	g.write(t, `UNWIND $rows AS row CREATE (r:Repository {id: row.id, name: row.name, repo_id: row.id})`,
 		map[string]any{"rows": rows})
 
-	edge := func(from, rel, to string) {
+	// kinds becomes evidence_kinds as the repo_dependency writer stores it;
+	// a nil kinds leaves the property absent (null), like an asserted edge.
+	edgeKinds := func(from, rel, to string, kinds []string) {
+		params := map[string]any{"from": ids[from], "to": ids[to], "kinds": nil}
+		if kinds != nil {
+			params["kinds"] = kinds
+		}
 		g.write(t, fmt.Sprintf(
-			`MATCH (a:Repository {id: $from}) MATCH (b:Repository {id: $to}) CREATE (a)-[:%s {confidence: 0.9, reason: 'live12644'}]->(b)`, rel),
-			map[string]any{"from": ids[from], "to": ids[to]})
+			`MATCH (a:Repository {id: $from}) MATCH (b:Repository {id: $to}) CREATE (a)-[:%s {confidence: 0.9, reason: 'live12644', evidence_kinds: $kinds}]->(b)`, rel),
+			params)
 	}
-	edge("hub-gitops", "DEPLOYS_FROM", "app-a")
-	edge("hub-gitops", "DEPLOYS_FROM", "app-b")
+	edge := func(from, rel, to string) { edgeKinds(from, rel, to, nil) }
+	kind := func(k relationships.EvidenceKind) []string { return []string{string(k)} }
+	edgeKinds("hub-gitops", "DEPLOYS_FROM", "app-a", kind(relationships.EvidenceKindArgoCDAppSource))
+	edgeKinds("hub-gitops", "DEPLOYS_FROM", "app-b", []string{
+		string(relationships.EvidenceKindArgoCDAppSource), string(relationships.EvidenceKindKustomizeResource),
+	})
+	edgeKinds("app-a", "DEPLOYS_FROM", "charts", kind(relationships.EvidenceKindHelmChart))
+	edgeKinds("app-b", "DEPLOYS_FROM", "charts", kind(relationships.EvidenceKindKustomizeHelmChart))
+	edgeKinds("xp-control", "DEPLOYS_FROM", "xp-pkg", kind(relationships.EvidenceKindCrossplanePackageInstall))
+	edgeKinds("appset-app", "DEPLOYS_FROM", "appset-config", kind(relationships.EvidenceKindArgoCDApplicationSetDeploySource))
+	edgeKinds("dark-null", "DEPLOYS_FROM", "dark-target", nil)
+	edgeKinds("dark-empty", "DEPLOYS_FROM", "dark-target", []string{})
+	edgeKinds("dark-unknown", "DEPLOYS_FROM", "dark-target", []string{"SOME_FUTURE_KIND"})
+	edgeKinds("vhub", "DEPLOYS_FROM", "vapp-a", kind(relationships.EvidenceKindHelmValues))
+	edgeKinds("vhub", "DEPLOYS_FROM", "vapp-c", kind(relationships.EvidenceKindHelmValues))
+	edgeKinds("khub", "DEPLOYS_FROM", "kapp-a", kind(relationships.EvidenceKindKustomizeResource))
+	edge("vapp-a", "CORRELATES_DEPLOYABLE_UNIT", "vhub")
+	edge("vapp-b", "CORRELATES_DEPLOYABLE_UNIT", "vhub")
+	edge("kapp-a", "CORRELATES_DEPLOYABLE_UNIT", "khub")
+	edge("kapp-b", "CORRELATES_DEPLOYABLE_UNIT", "khub")
+	edgeKinds("kconsumer", "DEPLOYS_FROM", "kapp-b", kind(relationships.EvidenceKindKustomizeResource))
 	edge("hub-gitops", "DISCOVERS_CONFIG_IN", "app-a")
 	edge("app-a", "CORRELATES_DEPLOYABLE_UNIT", "hub-gitops")
 	edge("app-b", "CORRELATES_DEPLOYABLE_UNIT", "hub-gitops")
@@ -281,6 +326,33 @@ func TestLiveGitOpsCrossplaneBlastRadiusAndChangeSurface(t *testing.T) {
 	assertBlast("repository", targetName("orders-api"), []string{})
 	assertBlast("repository", targetName("standalone-repo"), []string{})
 
+	// #12670 DEPLOYS_FROM direction by evidence. Positives: a chart repo
+	// impacts its consumers; a Crossplane installer impacts the package repo;
+	// an ApplicationSet config repo impacts the deployed repo. Negatives: a
+	// consumer never reports what it consumes, and dark edges (null, empty,
+	// unknown evidence_kinds) are walked in neither direction.
+	assertBlast("repository", targetName("charts"), []string{"app-a", "app-b"})
+	assertBlast("repository", targetName("xp-control"), []string{"xp-pkg"})
+	assertBlast("repository", targetName("xp-pkg"), []string{})
+	assertBlast("repository", targetName("appset-config"), []string{"appset-app"})
+	assertBlast("repository", targetName("appset-app"), []string{})
+	for _, dark := range []string{"dark-null", "dark-empty", "dark-unknown", "dark-target"} {
+		assertBlast("repository", targetName(dark), []string{})
+	}
+	// A values-only hub edge (image reference, no ArgoCD kind) is still a
+	// deployer edge: the hub impacts every app it sets an image for, and no
+	// app reports the hub or a sibling. A hub that reads its OWN app's base
+	// via a Kustomize resource (kapp-a correlates back to khub) is a hub edge:
+	// kapp-a reports neither khub nor kapp-b (F7). A consumer that is not the
+	// app's hub stays a consumer (kapp-b -> kconsumer), and a correlation hop
+	// before a consumer hop stays admitted (khub -> kapp-b -> kconsumer).
+	assertBlast("repository", targetName("vhub"), []string{"vapp-a", "vapp-b", "vapp-c"})
+	for _, app := range []string{"vapp-a", "vapp-b", "vapp-c", "kapp-a", "kconsumer"} {
+		assertBlast("repository", targetName(app), []string{})
+	}
+	assertBlast("repository", targetName("kapp-b"), []string{"kconsumer"})
+	assertBlast("repository", targetName("khub"), []string{"kapp-a", "kapp-b", "kconsumer"})
+
 	// Two claims in svc-checkout collapse to one row on both XRD surfaces.
 	for _, targetType := range []string{"repository", "crossplane_xrd"} {
 		target := targetName("xrd-owner")
@@ -326,6 +398,20 @@ func TestLiveGitOpsCrossplaneBlastRadiusAndChangeSurface(t *testing.T) {
 	assertChange("shared-lib", []string{"orders-api"})
 	assertChange("orders-api", []string{})
 	assertChange("standalone-repo", []string{})
+	assertChange("charts", []string{"app-a", "app-b"})
+	assertChange("xp-control", []string{"xp-pkg"})
+	assertChange("xp-pkg", []string{})
+	assertChange("appset-config", []string{"appset-app"})
+	assertChange("appset-app", []string{})
+	for _, dark := range []string{"dark-null", "dark-empty", "dark-unknown", "dark-target"} {
+		assertChange(dark, []string{})
+	}
+	assertChange("vhub", []string{"vapp-a", "vapp-b", "vapp-c"})
+	for _, app := range []string{"vapp-a", "vapp-b", "vapp-c", "kapp-a", "kconsumer"} {
+		assertChange(app, []string{})
+	}
+	assertChange("kapp-b", []string{"kconsumer"})
+	assertChange("khub", []string{"kapp-a", "kapp-b", "kconsumer"})
 
 	// The two claims dedup to exactly one SATISFIED_BY provenance entry.
 	xrdTarget := ChangeSurfaceTargetCandidate{
@@ -352,11 +438,13 @@ func TestLiveGitOpsCrossplaneBlastRadiusAndChangeSurface(t *testing.T) {
 
 	// PROFILE evidence: the hub blast reads stay anchored single-clause
 	// traversals (no cartesian product) on the real planner.
-	for name, cypher := range map[string]string{
-		"incoming": BlastRadiusRepositoryQuery(access),
-		"outgoing": BlastRadiusRepositoryOutgoingQuery(access),
+	for name, tc := range map[string]struct{ cypher, target string }{
+		"incoming":       {BlastRadiusRepositoryQuery(access), "hub-gitops"},
+		"outgoing":       {BlastRadiusRepositoryOutgoingQuery(access), "hub-gitops"},
+		"incoming-chart": {BlastRadiusRepositoryQuery(access), "charts"},
 	} {
-		hits, ops := g.profile(t, cypher, map[string]any{"target_name": targetName("hub-gitops"), "limit": 51})
+		cypher := tc.cypher
+		hits, ops := g.profile(t, cypher, map[string]any{"target_name": targetName(tc.target), "limit": 51})
 		t.Logf("PROFILE hub blast %s: dbHits=%d operators=%v", name, hits, ops)
 		for _, op := range ops {
 			if strings.Contains(op, "CartesianProduct") {

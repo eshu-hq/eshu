@@ -48,7 +48,8 @@ stay unexported; cross-package test pins go through `testutil/graph`
 
 The package imports the Go standard library, `querycontract` (types, ports,
 capability registry, shared bounds), `graph/rows` (driver-neutral graph node and
-relationship decoding), `testutil` in tests only,
+relationship decoding), `relationships` (the typed `EvidenceKind` constants
+the `DEPLOYS_FROM` direction contract classifies), `testutil` in tests only,
 `deployment`, `ownership` (the #5167 scoped per-node ownership check for
 trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 `auth` (tests), and `tracing`/`internal/telemetry` for handler spans. It must not import the query root or graph drivers.
@@ -57,29 +58,82 @@ trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 
 Repository blast radius and change surface share one directional definition
 of repository impact edges (`incomingRepositoryImpactEdgeTypes` /
-`outgoingRepositoryImpactEdgeTypes` in `blast_radius_rows.go`). Writers store
+`outgoingRepositoryImpactEdgeTypes` in `edge_materialization_gate.go`, beside
+the relationship-type token gate that pins the traversals to them). Writers store
 `DEPENDS_ON`, `USES_MODULE`, and `READS_CONFIG_FROM` consumer-to-provider and
 `CORRELATES_DEPLOYABLE_UNIT` workload-repository-to-deployment-repository
 (app to hub), so the incoming read over exactly that set finds consumers of
 the target. Writers store `PROVISIONS_DEPENDENCY_FOR` provider-to-consumer
-and `DEPLOYS_FROM` / `DISCOVERS_CONFIG_IN`
-deployment-repository-to-workload-repository (hub to app), so the outgoing
-read over `PROVISIONS_DEPENDENCY_FOR`, `DEPLOYS_FROM`, and
-`DISCOVERS_CONFIG_IN` finds the deployment targets a GitOps hub or
+and `DISCOVERS_CONFIG_IN` deployment-repository-to-workload-repository (hub
+to app), so the outgoing read finds the deployment targets a GitOps hub or
 provisioning repository (for example an ArgoCD control repository, or a
-terraform stack provisioning for a service) impacts. The two sets are
-disjoint: the pure dependency types are never walked outgoing, because that
-would report the anchor's own upstream dependencies as impacted;
-`PROVISIONS_DEPENDENCY_FOR` is never walked incoming, because that would
-report a consumer's provisioner as impacted when the consumer changes; and no
-GitOps type is walked in both directions, because
-`app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub -[:DEPLOYS_FROM]-> app-b` would
-report sibling `app-b` (and the hub itself) when `app-a` changes. Changing the
-hub still impacts both apps, over incoming `CORRELATES_DEPLOYABLE_UNIT` and
-outgoing `DEPLOYS_FROM`. Both
-reads, and the by-id dependents reads behind `terraform_module`, keep the
-minimum hop per repository, exclude the anchor, and order by hops, repository,
-then repository id.
+terraform stack provisioning for a service) impacts. The pure dependency
+types are never walked outgoing, because that would report the anchor's own
+upstream dependencies as impacted; `PROVISIONS_DEPENDENCY_FOR` is never
+walked incoming, because that would report a consumer's provisioner as
+impacted when the consumer changes.
+
+`DEPLOYS_FROM` is written in two opposite semantic directions (#12670), and
+only the edge's `evidence_kinds` (the sorted raw `EvidenceKind` list the
+repo_dependency writer stores on every edge) tells them apart.
+`evidence_type` names only the primary kind, and `source_tool=argocd` covers
+both directions, so neither can classify an edge.
+
+| Evidence on the edge | Stored direction | Walked | Example |
+| --- | --- | --- | --- |
+| Any deployer kind. Control plane: `ARGOCD_APPLICATION_SOURCE`, `ARGOCD_APPLICATIONSET_TEMPLATE_SOURCE`, `FLUX_GIT_REPOSITORY_SOURCE`, `CROSSPLANE_PACKAGE_INSTALL`. Image reference: `HELM_VALUES_REFERENCE` (values `image_repositories`), `KUSTOMIZE_IMAGE_REFERENCE`, `DOCKER_COMPOSE_IMAGE` | deployer to the repository whose code or artifact it rolls out | outgoing only | `gitops-hub` to `payments-api` |
+| No deployer kind, any consumer kind: `HELM_CHART_REFERENCE`, `KUSTOMIZE_RESOURCE_REFERENCE`, `KUSTOMIZE_HELM_CHART_REFERENCE`, `DOCKER_COMPOSE_BUILD_CONTEXT`, `DOCKERFILE_SOURCE_LABEL`, `GITHUB_ACTIONS_REUSABLE_WORKFLOW` / `_LOCAL_REUSABLE_WORKFLOW`, `ARGOCD_APPLICATIONSET_DEPLOY_SOURCE` | consumer to the repository whose files it reads | incoming only | `orders-api` to `helm-charts` |
+| Null, empty, or only unknown kinds (an asserted edge carries none) | unknown | neither (fails closed) | — |
+
+The split follows what the source reads. An image reference names an
+artifact the source rolls out without reading the target's files, so a
+target change leaves the source unchanged while a source change alters how
+the target runs. A chart, a Kustomize resource, a build context, or a
+reusable workflow is read from the target, so a target change changes what
+the consumer renders or runs. A deployer kind wins on a mixed edge (a hub
+edge that also carries a Kustomize resource reference), because walking it
+incoming would report the hub when the deployed app changes (F7).
+
+One consumer shape is still a hub edge: a hub overlay whose Kustomize
+resource reads one of its OWN apps' bases, where that app has a
+`CORRELATES_DEPLOYABLE_UNIT` edge back to the hub. The incoming walk drops
+such an edge (`deploysFromHubOwnAppClause`), so changing that app reports
+neither the hub nor, through the hub's correlation edges, its sibling apps.
+The hub still reaches the app over that correlation edge. A hub that reads
+the base of a repository that does NOT correlate to it is an ordinary
+consumer: it is reported, and its own apps are reported through it, the same
+way a hub that `DEPENDS_ON` a library is.
+
+`classifyDeploysFromEvidence` and `repositoryImpactEdgeAdmitsDirection` are
+the Go rule the change-surface path filter uses.
+`deploysFromOutgoingPathPredicate` / `deploysFromIncomingPathPredicate` are
+their Cypher twins, rendered from the same kind lists and applied before
+`min(length(path))` and `LIMIT`. Both are per-relationship predicates, so
+Neo4j keeps the pruning BFS expand. A path-position rule (for example,
+"no correlation hop after a `DEPLOYS_FROM` hop") disables it, and
+`TestDeploysFromIncomingPredicateCarriesHubOwnAppRule` rejects one. The
+hub-own-app clause is Cypher-only: the Go filter sees only a path's own
+edges, so it admits a superset and the consumers read enforces the rule.
+`TestDeploysFromEvidenceKindsAreExhaustivelyClassified` fails when the
+`relationships` package gains an `EvidenceKind` this contract has not
+placed. A fail-closed edge is an under-report, not a silent drop of known
+truth: an operator who expects an asserted `DEPLOYS_FROM` to show up in
+impact must give it evidence.
+
+No single edge is walked in both directions. With
+`app-a -[:CORRELATES_DEPLOYABLE_UNIT]-> hub -[:DEPLOYS_FROM {deployer}]-> app-b`,
+changing `app-a` reports neither `app-b` nor the hub. Changing the hub still
+impacts both apps, over incoming `CORRELATES_DEPLOYABLE_UNIT` and outgoing
+deployer `DEPLOYS_FROM`. Changing `helm-charts` impacts every workload on
+its incoming consumer `DEPLOYS_FROM` edges, and changing one of those
+workloads never reports `helm-charts` or its sibling consumers. The
+`KubernetesGitOpsApplication -[:DEPLOYS_FROM]-> Repository` bridge edges
+carry no `evidence_kinds`, so the fail-closed rule already drops them. Even
+without it, a walk could not end on one (both ends are `:Repository`) or
+pass through one (no edge points into a `KubernetesGitOpsApplication`).
+Both reads, and the by-id dependents reads behind `terraform_module`, keep
+the minimum hop per repository, exclude the anchor, and order by hops,
+repository, then repository id.
 
 A third read surfaces Crossplane claim consumers: repositories holding a
 `K8sResource` claim `SATISFIED_BY` a `CrossplaneXRD` defined in the target
@@ -89,7 +143,10 @@ edge as provenance, never the structural containment hops. Change surface runs
 the same consumer and Crossplane reads for a repository target beside its
 outgoing branch. The outgoing branch still rejects pure upstream dependency
 edges, which the consumers branch reads incoming instead, while the
-hub/provider edges stay admissible outgoing from a hub.
+hub/provider edges stay admissible outgoing from a hub. The outgoing walk is
+untyped, so it applies the `DEPLOYS_FROM` partition in Go
+(`changeSurfacePathMatchesBranch`, after the read). The typed consumers read
+applies it in Cypher.
 
 ## Telemetry
 

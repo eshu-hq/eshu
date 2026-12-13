@@ -253,6 +253,9 @@ type changeSurfaceRelEdge struct {
 	confidence    float64
 	hasConfidence bool
 	reason        string
+	// evidenceKinds is the edge's stored evidence_kinds; DEPLOYS_FROM is
+	// direction-partitioned by it (repositoryImpactEdgeAdmitsDirection).
+	evidenceKinds []string
 }
 
 // changeSurfaceRelEdges extracts per-relationship provenance from a
@@ -292,7 +295,77 @@ func changeSurfaceRelEdgeFromProps(relType string, props map[string]any) changeS
 	if reason, ok := props["reason"].(string); ok {
 		edge.reason = reason
 	}
+	edge.evidenceKinds = changeSurfaceStringList(props["evidence_kinds"])
 	return edge
+}
+
+// changeSurfaceStringList decodes a string-list property as either backend
+// returns it ([]any from the Neo4j driver, []string from a decoded map),
+// dropping non-string and blank entries.
+func changeSurfaceStringList(raw any) []string {
+	var out []string
+	switch values := raw.(type) {
+	case []string:
+		for _, value := range values {
+			if value != "" {
+				out = append(out, value)
+			}
+		}
+	case []any:
+		for _, value := range values {
+			if text, ok := value.(string); ok && text != "" {
+				out = append(out, text)
+			}
+		}
+	}
+	return out
+}
+
+// changeSurfaceConsumerEdgeTypes is the shared incoming repository impact
+// set the consumers branch admits, plus SATISFIED_BY for Crossplane
+// consumer paths (repositoryImpactConsumerEdgeTypes,
+// edge_materialization_gate.go).
+// PROVISIONS_DEPENDENCY_FOR is not in it: stored provider->consumer, it
+// belongs to the outgoing set only.
+var changeSurfaceConsumerEdgeTypes = repositoryImpactConsumerEdgeTypes()
+
+// changeSurfaceUpstreamEdgeTypes is the incoming-only subset of the shared
+// directional sets (repositoryImpactUpstreamEdgeTypes): dependency edges
+// and CORRELATES_DEPLOYABLE_UNIT, whose stored direction runs from the
+// changed repository toward its own dependency or deployment hub. An
+// outgoing path over one reaches an upstream (or, past the hub, a sibling
+// app) the change does not impact, so the outgoing branch rejects it; the
+// consumer branch reads the same edges incoming instead. The hub-originated
+// deployment edges and PROVISIONS_DEPENDENCY_FOR stay admissible outgoing
+// because a hub or provider originates them toward what it deploys or
+// provisions for (#12644). DEPLOYS_FROM is partitioned per edge by its
+// evidence_kinds on both branches (repositoryImpactEdgeAdmitsDirection,
+// #12670): outgoing admits only deployer edges, the consumer branch only
+// consumer edges, and an unclassified edge fails closed on both. The
+// hub-own-app rule (deploysFromHubOwnAppClause) is enforced by the consumers
+// Cypher alone.
+var changeSurfaceUpstreamEdgeTypes = repositoryImpactUpstreamEdgeTypes()
+
+func changeSurfacePathMatchesBranch(edges []changeSurfaceRelEdge, consumerBranch bool) bool {
+	if len(edges) == 0 {
+		return false
+	}
+	for _, edge := range edges {
+		if edge.relType == "" {
+			return false
+		}
+		if consumerBranch {
+			if _, ok := changeSurfaceConsumerEdgeTypes[edge.relType]; !ok {
+				return false
+			}
+		} else if _, upstream := changeSurfaceUpstreamEdgeTypes[edge.relType]; upstream {
+			return false
+		}
+		if !repositoryImpactEdgeAdmitsDirection(edge.relType, edge.evidenceKinds, !consumerBranch) {
+			return false
+		}
+	}
+	return true
 }
 
 // legacyChangeSurfaceTargetType maps the legacy request hint to a normalized
