@@ -9,11 +9,20 @@ import (
 	supplychainreadmodeltools "github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/readmodel"
 )
 
-// supplyChainEvidenceRoute adapts the supply-chain evidence and read-model
-// child packages' requests into the root dispatcher's transport route.
+// supplyChainEvidenceRoute adapts the supply-chain evidence child package's
+// requests into the root dispatcher's transport route.
 func supplyChainEvidenceRoute(toolName string, args map[string]any) (*routecontract.Request, bool) {
-	if r, ok := adaptChildRoute(supplychainevidencetools.Route(toolName, routecontract.Arguments(args))); ok {
-		return r, true
+	return adaptChildRoute(supplychainevidencetools.Route(toolName, routecontract.Arguments(args)))
+}
+
+// supplyChainReadModelRoute adapts the supply-chain read-model child package's
+// requests into the root dispatcher's transport route, propagating typed
+// parameter validation errors (such as non-boolean kev).
+func supplyChainReadModelRoute(toolName string, args map[string]any) (*routecontract.Request, bool, error) {
+	request, handled, err := supplychainreadmodeltools.Route(toolName, routecontract.Arguments(args))
+	if !handled || err != nil {
+		return nil, handled, err
 	}
-	return adaptChildRoute(supplychainreadmodeltools.Route(toolName, routecontract.Arguments(args)))
+	adapted, handled := adaptChildRoute(request, handled)
+	return adapted, handled, nil
 }

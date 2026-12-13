@@ -201,5 +201,5 @@ func alertCursorPredicate(after *ScanningAlertKeyset, args *sqlArgs) string {
 		return "(provider_updated_at IS NOT NULL OR (provider_updated_at IS NULL AND " + tie + "))"
 	}
 	tsP := args.add(after.ProviderUpdatedAt.UTC())
-	return fmt.Sprintf("(provider_updated_at < %s OR (provider_updated_at = %s AND %s))", tsP, tsP, tie)
+	return fmt.Sprintf("(provider_updated_at <= %s AND (provider_updated_at < %s OR (provider_updated_at = %s AND %s)))", tsP, tsP, tsP, tie)
 }

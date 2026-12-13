@@ -113,7 +113,7 @@ func runCursorPredicate(after *RunKeyset, args *readModelArgs) string {
 		return "(started_at IS NOT NULL OR (started_at IS NULL AND " + tie + "))"
 	}
 	tsP := args.add(after.StartedAt.UTC())
-	return fmt.Sprintf("(started_at < %s OR (started_at = %s AND %s))", tsP, tsP, tie)
+	return fmt.Sprintf("(started_at <= %s AND (started_at < %s OR (started_at = %s AND %s)))", tsP, tsP, tsP, tie)
 }
 
 // BuildListDeploymentsQuery returns the exact SQL statement and bound arguments
@@ -166,7 +166,7 @@ func deploymentCursorPredicate(after *DeploymentKeyset, args *readModelArgs) str
 		return "(provider_created_at IS NOT NULL OR (provider_created_at IS NULL AND " + tie + "))"
 	}
 	tsP := args.add(after.ProviderCreatedAt.UTC())
-	return fmt.Sprintf("(provider_created_at < %s OR (provider_created_at = %s AND %s))", tsP, tsP, tie)
+	return fmt.Sprintf("(provider_created_at <= %s AND (provider_created_at < %s OR (provider_created_at = %s AND %s)))", tsP, tsP, tsP, tie)
 }
 
 // PostgresReadModelStore serves bounded queries over cicd_runs_current and

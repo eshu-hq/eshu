@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+//go:build live_nornicdb_answer_truth
+
+package reverse
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/graph"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
+)
+
+type supplyChainLiveReader struct {
+	driver   neo4jdriver.DriverWithContext
+	database string
+}
+
+func (r supplyChainLiveReader) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeRead, DatabaseName: r.database})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, cypher, params)
+	if err != nil {
+		return nil, err
+	}
+	var rows []map[string]any
+	for res.Next(ctx) {
+		rows = append(rows, res.Record().AsMap())
+	}
+	if err := res.Err(); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r supplyChainLiveReader) RunSingle(ctx context.Context, cypher string, params map[string]any) (map[string]any, error) {
+	rows, err := r.Run(ctx, cypher, params)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func (r supplyChainLiveReader) exec(ctx context.Context, t *testing.T, cypher string, params map[string]any) {
+	t.Helper()
+	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: r.database})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, cypher, params)
+	if err != nil {
+		t.Fatalf("exec cypher: %v\n%s", err, cypher)
+	}
+	if _, err := res.Consume(ctx); err != nil {
+		t.Fatalf("consume cypher: %v\n%s", err, cypher)
+	}
+}
+
+type supplyChainSchemaExec struct {
+	driver   neo4jdriver.DriverWithContext
+	database string
+}
+
+func (e supplyChainSchemaExec) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+	session := e.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: e.database})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, stmt.Cypher, stmt.Parameters)
+	if err != nil {
+		return err
+	}
+	_, err = res.Consume(ctx)
+	return err
+}
+
+func openSupplyChainLiveNeo4j(t *testing.T) (context.Context, supplyChainLiveReader) {
+	t.Helper()
+	uri := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
+	if uri == "" {
+		t.Skip("ESHU_NEO4J_URI is not set")
+	}
+	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
+	if database == "" {
+		database = "neo4j"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+
+	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
+	if err != nil {
+		t.Fatalf("open neo4j driver: %v", err)
+	}
+	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+	if err := driver.VerifyConnectivity(ctx); err != nil {
+		t.Fatalf("verify neo4j connectivity: %v", err)
+	}
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, supplyChainSchemaExec{driver: driver, database: database}, nil, graph.SchemaBackendNeo4j); err != nil {
+		t.Fatalf("apply neo4j schema: %v", err)
+	}
+	return ctx, supplyChainLiveReader{driver: driver, database: database}
+}
+
+// TestLiveSupplyChainTwoTenantIsolationAndRealPackageEdges proves P0-1, P2-3,
+// P1-3, and P2-5 on live Neo4j:
+//   - A scoped token granted only tenant A on shared package lodash NEVER sees
+//     tenant B's SBOMDocument, ContainerImage, or Workload, NEVER sees empty-
+//     owner rows, and NEVER has its page starved by 30 earlier-sorting tenant B
+//     rows before LIMIT.
+//   - Package traversal and ownership admission resolve real written PUBLISHES
+//     and PackageVersion->DECLARES_DEPENDENCY->PackageDependency->DEPENDS_ON_PACKAGE
+//     edges.
+func TestLiveSupplyChainTwoTenantIsolationAndRealPackageEdges(t *testing.T) {
+	ctx, reader := openSupplyChainLiveNeo4j(t)
+	const prefix = "sc-live-12259:"
+	cleanup := func() {
+		reader.exec(context.Background(), t, `MATCH (n) WHERE coalesce(n.test_prefix, '') = $p DETACH DELETE n`, map[string]any{"p": prefix})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	// Seed shared lodash package, Tenant A (sorts late: zzz_tenant_a), and 30
+	// Tenant B repos/images/SBOMs/workloads (sort early: aaa_tenant_b_01..30)
+	// plus an unowned workload with empty repo_id.
+	reader.exec(ctx, t, `
+CREATE (p:Package {uid: $pkg_uid, name: 'lodash', normalized_name: 'lodash', ecosystem: 'npm', test_prefix: $p})
+CREATE (ra:Repository {id: $repo_a, name: 'tenant-a-app', test_prefix: $p})
+CREATE (imgA:ContainerImage {uid: $img_a, digest: 'sha256:aaa111', name: 'tenant-a/app', test_prefix: $p})
+CREATE (sbomA:SBOMDocument {id: $sbom_a, document_digest: 'sha256:sbom-a', attachment_status: 'attached', test_prefix: $p})
+CREATE (wA:Workload {id: $wl_a, name: 'tenant-a-svc', repo_id: $repo_a, test_prefix: $p})
+CREATE (wiA:WorkloadInstance {id: $wi_a, repo_id: $repo_a, environment: 'prod', test_prefix: $p})
+CREATE (imgA)-[:BUILT_FROM]->(ra)
+CREATE (imgA)-[:CONTAINS_COMPONENT {document_id: $sbom_a}]->(p)
+CREATE (imgA)-[:HAS_SBOM]->(sbomA)
+CREATE (wiA)-[:RUNS_IMAGE]->(imgA)
+CREATE (wiA)-[:INSTANCE_OF]->(wA)
+
+CREATE (wUnowned:Workload {id: $wl_unowned, name: 'unowned-svc', repo_id: '', test_prefix: $p})
+CREATE (wiUnowned:WorkloadInstance {id: $wi_unowned, repo_id: '', environment: 'prod', test_prefix: $p})
+CREATE (imgUnowned:ContainerImage {uid: $img_unowned, digest: 'sha256:unowned', test_prefix: $p})
+CREATE (sbomUnowned:SBOMDocument {id: $sbom_unowned, document_digest: 'sha256:sbom-unowned', test_prefix: $p})
+CREATE (imgUnowned)-[:CONTAINS_COMPONENT {document_id: $sbom_unowned}]->(p)
+CREATE (imgUnowned)-[:HAS_SBOM]->(sbomUnowned)
+CREATE (wiUnowned)-[:RUNS_IMAGE]->(imgUnowned)
+CREATE (wiUnowned)-[:INSTANCE_OF]->(wUnowned)
+`, map[string]any{
+		"p":            prefix,
+		"pkg_uid":      prefix + "pkg:npm/lodash",
+		"repo_a":       prefix + "repository:zzz_tenant_a",
+		"img_a":        prefix + "img:tenant_a",
+		"sbom_a":       prefix + "sbom:tenant_a",
+		"wl_a":         prefix + "workload:tenant_a",
+		"wi_a":         prefix + "wi:tenant_a",
+		"wl_unowned":   prefix + "workload:unowned",
+		"wi_unowned":   prefix + "wi:unowned",
+		"img_unowned":  prefix + "img:unowned",
+		"sbom_unowned": prefix + "sbom:unowned",
+	})
+
+	for i := 1; i <= 30; i++ {
+		tag := fmt.Sprintf("%02d", i)
+		reader.exec(ctx, t, `
+MATCH (p:Package {uid: $pkg_uid})
+CREATE (rb:Repository {id: $repo_b, name: $repo_b_name, test_prefix: $p})
+CREATE (imgB:ContainerImage {uid: $img_b, digest: $digest_b, name: $repo_b_name, test_prefix: $p})
+CREATE (sbomB:SBOMDocument {id: $sbom_b, document_digest: $sbom_digest_b, attachment_status: 'attached', test_prefix: $p})
+CREATE (wB:Workload {id: $wl_b, name: $wl_b_name, repo_id: $repo_b, test_prefix: $p})
+CREATE (wiB:WorkloadInstance {id: $wi_b, repo_id: $repo_b, environment: 'prod', test_prefix: $p})
+CREATE (imgB)-[:BUILT_FROM]->(rb)
+CREATE (imgB)-[:CONTAINS_COMPONENT {document_id: $sbom_b}]->(p)
+CREATE (imgB)-[:HAS_SBOM]->(sbomB)
+CREATE (wiB)-[:RUNS_IMAGE]->(imgB)
+CREATE (wiB)-[:INSTANCE_OF]->(wB)
+`, map[string]any{
+			"p":             prefix,
+			"pkg_uid":       prefix + "pkg:npm/lodash",
+			"repo_b":        prefix + "repository:aaa_tenant_b_" + tag,
+			"repo_b_name":   "tenant-b-app-" + tag,
+			"img_b":         prefix + "img:aaa_tenant_b_" + tag,
+			"digest_b":      "sha256:bbb" + tag,
+			"sbom_b":        prefix + "sbom:aaa_tenant_b_" + tag,
+			"sbom_digest_b": "sha256:sbom-b-" + tag,
+			"wl_b":          prefix + "workload:aaa_tenant_b_" + tag,
+			"wl_b_name":     "tenant-b-svc-" + tag,
+			"wi_b":          prefix + "wi:aaa_tenant_b_" + tag,
+		})
+	}
+
+	accessA := querycontract.RepositoryAccessFilter{
+		AllowedRepositoryIDs: []string{prefix + "repository:zzz_tenant_a"},
+	}
+
+	// P0-1 & P2-3: Small limit=5 MUST still return Tenant A's repo, sbom, and
+	// workload with Truncated=false and ZERO Tenant B or unowned rows.
+	res, err := LoadSupplyChainTraceProvenance(ctx, reader, accessA, "Package", prefix+"pkg:npm/lodash", 5)
+	if err != nil {
+		t.Fatalf("LoadSupplyChainTraceProvenance(tenant A, lodash): %v", err)
+	}
+	if res.Truncated {
+		t.Fatalf("Tenant A trace was falsely truncated by Tenant B rows: %+v", res)
+	}
+	if len(res.Paths) != 1 || res.Paths[0]["repo_id"] != prefix+"repository:zzz_tenant_a" {
+		t.Fatalf("Tenant A paths = %#v, want solely tenant A repo", res.Paths)
+	}
+	if len(res.Workloads) != 1 || res.Workloads[0]["workload_id"] != prefix+"workload:tenant_a" {
+		t.Fatalf("Tenant A workloads = %#v, want solely tenant A workload", res.Workloads)
+	}
+	sboms, _ := res.SupplyChainContext["sboms"].([]map[string]any)
+	if len(sboms) != 1 || sboms[0]["id"] != prefix+"sbom:tenant_a" {
+		t.Fatalf("Tenant A sboms = %#v, want solely tenant A sbom (must never leak tenant B SBOMDocument)", sboms)
+	}
+	if detail := querycontract.StringVal(sboms[0], "detail"); detail != "sha256:aaa111" {
+		t.Fatalf("Tenant A sbom detail (image digest) = %q, want sha256:aaa111", detail)
+	}
+
+	// P2-5: AdmittedSupplyChainAnchorKeys admits lodash for Tenant A despite 30
+	// earlier-sorting Tenant B owners, and denies an ungranted tenant C.
+	admittedA, err := AdmittedSupplyChainAnchorKeys(ctx, reader, accessA, "Package", []string{prefix + "pkg:npm/lodash"})
+	if err != nil {
+		t.Fatalf("AdmittedSupplyChainAnchorKeys(tenant A): %v", err)
+	}
+	if _, ok := admittedA[prefix+"pkg:npm/lodash"]; !ok {
+		t.Fatalf("expected lodash admitted for tenant A, got %v", admittedA)
+	}
+	accessC := querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{prefix + "repository:tenant_c"}}
+	admittedC, err := AdmittedSupplyChainAnchorKeys(ctx, reader, accessC, "Package", []string{prefix + "pkg:npm/lodash"})
+	if err != nil {
+		t.Fatalf("AdmittedSupplyChainAnchorKeys(tenant C): %v", err)
+	}
+	if len(admittedC) != 0 {
+		t.Fatalf("ungranted tenant C admitted %v, want empty", admittedC)
+	}
+
+	// P1-3: Seed real PUBLISHES and PackageVersion->DECLARES_DEPENDENCY->
+	// PackageDependency->DEPENDS_ON_PACKAGE graph and prove both traversal and
+	// admission find both publisher and consumer repos.
+	reader.exec(ctx, t, `
+CREATE (lib:Package {uid: $lib_uid, name: 'core-lib', normalized_name: 'core-lib', ecosystem: 'npm', test_prefix: $p})
+CREATE (pubRepo:Repository {id: $pub_repo, name: 'core-lib-repo', test_prefix: $p})
+CREATE (pubRepo)-[:PUBLISHES]->(lib)
+
+CREATE (appPkg:Package {uid: $app_uid, name: 'checkout-app', normalized_name: 'checkout-app', ecosystem: 'npm', test_prefix: $p})
+CREATE (appVer:PackageVersion {uid: $app_ver, package_id: $app_uid, version: '2.0.0', test_prefix: $p})
+CREATE (dep:PackageDependency {uid: $dep_uid, package_id: $app_uid, version_id: $app_ver, dependency_normalized: 'core-lib', test_prefix: $p})
+CREATE (consRepo:Repository {id: $cons_repo, name: 'checkout-repo', test_prefix: $p})
+CREATE (consRepo)-[:PUBLISHES]->(appPkg)
+CREATE (appPkg)-[:HAS_VERSION]->(appVer)
+CREATE (appVer)-[:DECLARES_DEPENDENCY]->(dep)
+CREATE (dep)-[:DEPENDS_ON_PACKAGE]->(lib)
+`, map[string]any{
+		"p":         prefix,
+		"lib_uid":   prefix + "pkg:npm/core-lib",
+		"pub_repo":  prefix + "repository:pub_repo",
+		"app_uid":   prefix + "pkg:npm/checkout-app",
+		"app_ver":   prefix + "pkgver:npm/checkout-app@2.0.0",
+		"dep_uid":   prefix + "pkgdep:checkout-app->core-lib",
+		"cons_repo": prefix + "repository:cons_repo",
+	})
+
+	accessBoth := querycontract.RepositoryAccessFilter{
+		AllowedRepositoryIDs: []string{prefix + "repository:pub_repo", prefix + "repository:cons_repo"},
+	}
+	pkgTrace, err := LoadSupplyChainTraceProvenance(ctx, reader, accessBoth, "Package", prefix+"pkg:npm/core-lib", 25)
+	if err != nil {
+		t.Fatalf("LoadSupplyChainTraceProvenance(core-lib): %v", err)
+	}
+	foundRepos := map[string]bool{}
+	for _, path := range pkgTrace.Paths {
+		foundRepos[querycontract.StringVal(path, "repo_id")] = true
+	}
+	if !foundRepos[prefix+"repository:pub_repo"] || !foundRepos[prefix+"repository:cons_repo"] {
+		t.Fatalf("core-lib trace paths = %#v, want both pub_repo (PUBLISHES) and cons_repo (DEPENDS_ON_PACKAGE)", pkgTrace.Paths)
+	}
+
+	for _, repoID := range []string{prefix + "repository:pub_repo", prefix + "repository:cons_repo"} {
+		adm, err := AdmittedSupplyChainAnchorKeys(ctx, reader, querycontract.RepositoryAccessFilter{
+			AllowedRepositoryIDs: []string{repoID},
+		}, "Package", []string{prefix + "pkg:npm/core-lib"})
+		if err != nil {
+			t.Fatalf("AdmittedSupplyChainAnchorKeys(%s): %v", repoID, err)
+		}
+		if _, ok := adm[prefix+"pkg:npm/core-lib"]; !ok {
+			t.Fatalf("expected core-lib admitted for %s via real PUBLISHES/PackageDependency edges", repoID)
+		}
+	}
+}

@@ -5,10 +5,9 @@ package readmodel
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"sort"
 
+	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -63,6 +62,7 @@ type CodeScanningPostureSummary struct {
 	Open       int            `json:"open"`
 	BySeverity map[string]int `json:"by_severity,omitempty"`
 	TopRules   []string       `json:"top_rules,omitempty"`
+	Truncated  bool           `json:"truncated"`
 }
 
 // SecretScanningPostureSummary summarizes secret scanning alerts from
@@ -194,40 +194,24 @@ func (s PostureSection) hasAnyCount() bool {
 }
 
 func (e PostureEnricher) loadCodeScanningSummary(ctx context.Context, repoID string, grant Grant, dst *CodeScanningPostureSummary) error {
-	args := &sqlArgs{}
-	preds := []string{
-		"repository_id = " + args.add(repoID),
-		"alert_kind = " + args.add(AlertKindCodeScanning),
-	}
-	if gp := alertGrantPredicate(grant, args); gp != "" {
-		preds = append(preds, gp)
-	}
-	query := `SELECT state, severity, rule_id
-FROM security_scanning_alerts_current` + whereClause(preds) + `
-ORDER BY provider_updated_at DESC, alert_key ASC
-LIMIT 200`
-	rows, err := e.reader.QueryContext(ctx, query, args.values...)
+	countQuery, countArgs := buildCodeScanningPostureCountQuery(repoID, grant)
+	rows, err := e.reader.QueryContext(ctx, countQuery, countArgs...)
 	if err != nil {
 		return fmt.Errorf("code scanning posture summary: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	bySeverity := map[string]int{}
-	ruleSet := map[string]struct{}{}
 	for rows.Next() {
-		var state, sev, ruleID string
-		if err := rows.Scan(&state, &sev, &ruleID); err != nil {
+		var sev string
+		var total, open int
+		if err := rows.Scan(&sev, &total, &open); err != nil {
 			return fmt.Errorf("scan code scanning posture row: %w", err)
 		}
-		dst.Total++
-		if state == "open" {
-			dst.Open++
-		}
-		if sev != "" {
-			bySeverity[sev]++
-		}
-		if ruleID != "" && len(ruleSet) < posturePreviewLimit {
-			ruleSet[ruleID] = struct{}{}
+		dst.Total += total
+		dst.Open += open
+		if sev != "" && total > 0 {
+			bySeverity[sev] += total
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -236,32 +220,45 @@ LIMIT 200`
 	if len(bySeverity) > 0 {
 		dst.BySeverity = bySeverity
 	}
-	if len(ruleSet) > 0 {
-		rules := make([]string, 0, len(ruleSet))
-		for r := range ruleSet {
-			rules = append(rules, r)
+	if dst.Total == 0 {
+		return nil
+	}
+
+	rulesQuery, rulesArgs := buildCodeScanningPostureTopRulesQuery(repoID, grant, posturePreviewLimit)
+	ruleRows, err := e.reader.QueryContext(ctx, rulesQuery, rulesArgs...)
+	if err != nil {
+		return fmt.Errorf("code scanning posture top rules: %w", err)
+	}
+	defer func() { _ = ruleRows.Close() }()
+
+	var rules []string
+	for ruleRows.Next() {
+		var ruleID string
+		var cnt int
+		if err := ruleRows.Scan(&ruleID, &cnt); err != nil {
+			return fmt.Errorf("scan code scanning posture rule row: %w", err)
 		}
-		sort.Strings(rules)
+		if len(rules) >= posturePreviewLimit {
+			dst.Truncated = true
+			break
+		}
+		if ruleID != "" {
+			rules = append(rules, ruleID)
+		}
+	}
+	if err := ruleRows.Err(); err != nil {
+		return err
+	}
+	if len(rules) > 0 {
 		dst.TopRules = rules
 	}
 	return nil
 }
 
 func (e PostureEnricher) loadSecretScanningSummary(ctx context.Context, repoID string, grant Grant, dst *SecretScanningPostureSummary) error {
-	args := &sqlArgs{}
-	preds := []string{
-		"repository_id = " + args.add(repoID),
-		"alert_kind = " + args.add(AlertKindSecretScanning),
-	}
-	if gp := alertGrantPredicate(grant, args); gp != "" {
-		preds = append(preds, gp)
-	}
 	// Security invariant: only state, validity, and secret_type pattern name are selected.
-	query := `SELECT state, validity, secret_type
-FROM security_scanning_alerts_current` + whereClause(preds) + `
-ORDER BY provider_updated_at DESC, alert_key ASC
-LIMIT 200`
-	rows, err := e.reader.QueryContext(ctx, query, args.values...)
+	query, args := buildSecretScanningPostureQuery(repoID, grant)
+	rows, err := e.reader.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("secret scanning posture summary: %w", err)
 	}
@@ -270,19 +267,18 @@ LIMIT 200`
 	byValidity := map[string]int{}
 	byType := map[string]int{}
 	for rows.Next() {
-		var state, validity, secretType string
-		if err := rows.Scan(&state, &validity, &secretType); err != nil {
+		var validity, secretType string
+		var total, open int
+		if err := rows.Scan(&validity, &secretType, &total, &open); err != nil {
 			return fmt.Errorf("scan secret scanning posture row: %w", err)
 		}
-		dst.Total++
-		if state == "open" {
-			dst.Open++
+		dst.Total += total
+		dst.Open += open
+		if validity != "" && total > 0 {
+			byValidity[validity] += total
 		}
-		if validity != "" {
-			byValidity[validity]++
-		}
-		if secretType != "" {
-			byType[secretType]++
+		if secretType != "" && total > 0 {
+			byType[secretType] += total
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -298,21 +294,8 @@ LIMIT 200`
 }
 
 func (e PostureEnricher) loadDependabotSummary(ctx context.Context, repoID string, grant Grant, dst *DependabotPostureSummary) error {
-	args := &sqlArgs{}
-	scopePred := ""
-	repoArg := args.add(repoID)
-	if !grant.AllScopes && len(grant.AllowedScopeIDs) > 0 {
-		scopePred = "\n  AND f.scope_id = ANY(" + args.add(array.Of(grant.AllowedScopeIDs)) + ")"
-	}
-	query := `SELECT COALESCE(f.payload->'provider_alert'->>'provider_state', ''),
-       COALESCE(f.payload->'provider_alert'->>'severity', '')
-FROM fact_records AS f
-JOIN ingestion_scopes AS s ON s.scope_id = f.scope_id AND s.active_generation_id = f.generation_id
-WHERE f.fact_kind = 'reducer_security_alert_reconciliation'
-  AND f.is_tombstone = FALSE
-  AND f.payload->'provider_alert'->>'repository_id' = ` + repoArg + scopePred + `
-LIMIT 200`
-	rows, err := e.reader.QueryContext(ctx, query, args.values...)
+	query, args := buildDependabotPostureQuery(repoID, grant)
+	rows, err := e.reader.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("dependabot posture summary: %w", err)
 	}
@@ -320,16 +303,15 @@ LIMIT 200`
 
 	bySev := map[string]int{}
 	for rows.Next() {
-		var state, sev string
-		if err := rows.Scan(&state, &sev); err != nil {
+		var sev string
+		var total, open int
+		if err := rows.Scan(&sev, &total, &open); err != nil {
 			return fmt.Errorf("scan dependabot posture row: %w", err)
 		}
-		dst.Total++
-		if state == "open" {
-			dst.Open++
-		}
-		if sev != "" {
-			bySev[sev]++
+		dst.Total += total
+		dst.Open += open
+		if sev != "" && total > 0 {
+			bySev[sev] += total
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -342,19 +324,16 @@ LIMIT 200`
 }
 
 func (e PostureEnricher) loadCVEImpactSummary(ctx context.Context, repoID string, grant Grant, dst *CVEImpactPostureSummary) error {
-	args := &sqlArgs{}
-	preds := []string{
-		"repository_id = " + args.add(repoID),
+	ready, err := storagepostgres.SupplyChainImpactSupportsReady(ctx, e.reader)
+	if err != nil {
+		return fmt.Errorf("cve impact posture supports readiness: %w", err)
 	}
-	if !grant.AllScopes && len(grant.AllowedScopeIDs) > 0 {
-		preds = append(preds, "scope_id = ANY("+args.add(array.Of(grant.AllowedScopeIDs))+")")
+	if !ready {
+		return fmt.Errorf("cve impact posture summary: supply_chain_impact_finding_supports backfill is not ready")
 	}
-	query := `SELECT impact_status, severity,
-       (COALESCE(payload->>'known_exploited', 'false') = 'true') AS known_exploited,
-       COALESCE(payload->'reachability'->>'state', '') AS reachability_state
-FROM supply_chain_impact_finding_supports` + whereClause(preds) + `
-LIMIT 500`
-	rows, err := e.reader.QueryContext(ctx, query, args.values...)
+
+	query, args := buildCVEImpactPostureQuery(repoID, grant)
+	rows, err := e.reader.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("cve impact posture summary: %w", err)
 	}
@@ -362,23 +341,17 @@ LIMIT 500`
 
 	bySev := map[string]int{}
 	for rows.Next() {
-		var status, sev, reach string
-		var kev sql.NullBool
-		if err := rows.Scan(&status, &sev, &kev, &reach); err != nil {
+		var sev string
+		var total, affected, kev, reachable int
+		if err := rows.Scan(&sev, &total, &affected, &kev, &reachable); err != nil {
 			return fmt.Errorf("scan cve impact posture row: %w", err)
 		}
-		dst.TotalFindings++
-		if status == "affected_exact" || status == "affected_derived" {
-			dst.AffectedFindings++
-		}
-		if kev.Valid && kev.Bool {
-			dst.KEVFindings++
-		}
-		if reach == "reachable" {
-			dst.ReachableFindings++
-		}
-		if sev != "" {
-			bySev[sev]++
+		dst.TotalFindings += total
+		dst.AffectedFindings += affected
+		dst.KEVFindings += kev
+		dst.ReachableFindings += reachable
+		if sev != "" && total > 0 {
+			bySev[sev] += total
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -391,60 +364,61 @@ LIMIT 500`
 }
 
 func (e PostureEnricher) loadPackageSummary(ctx context.Context, repoID, workloadID string, grant Grant, dst *PackagePostureSummary) error {
-	args := &sqlArgs{}
-	var anchorArms []string
-	if repoID != "" {
-		anchorArms = append(anchorArms, "repository_ids @> ARRAY["+args.add(repoID)+"]::text[]")
-	}
-	if workloadID != "" {
-		anchorArms = append(anchorArms, "workload_ids @> ARRAY["+args.add(workloadID)+"]::text[]")
-	}
-	preds := []string{"(" + joinOr(anchorArms) + ")"}
-	if gp := sbomGrantPredicate(grant, args); gp != "" {
-		preds = append(preds, gp)
-	}
-	query := `SELECT purl, package_name, ecosystem, version, licenses
-FROM sbom_components_current` + whereClause(preds) + `
-ORDER BY scope_id ASC, document_id ASC, component_key ASC
-LIMIT 201`
-	rows, err := e.reader.QueryContext(ctx, query, args.values...)
+	countQuery, countArgs := buildPackagePostureCountQuery(repoID, workloadID, grant)
+	countRows, err := e.reader.QueryContext(ctx, countQuery, countArgs...)
 	if err != nil {
-		return fmt.Errorf("package posture summary: %w", err)
+		return fmt.Errorf("package posture summary count: %w", err)
+	}
+	defer func() { _ = countRows.Close() }()
+
+	byEco := map[string]int{}
+	for countRows.Next() {
+		var eco string
+		var cnt int
+		if err := countRows.Scan(&eco, &cnt); err != nil {
+			return fmt.Errorf("scan package posture count row: %w", err)
+		}
+		dst.TotalComponents += cnt
+		if eco != "" && cnt > 0 {
+			byEco[eco] += cnt
+		}
+	}
+	if err := countRows.Err(); err != nil {
+		return err
+	}
+	if len(byEco) > 0 {
+		dst.ByEcosystem = byEco
+	}
+	if dst.TotalComponents == 0 {
+		return nil
+	}
+
+	sampleQuery, sampleArgs := buildPackagePostureSampleQuery(repoID, workloadID, grant, posturePreviewLimit)
+	rows, err := e.reader.QueryContext(ctx, sampleQuery, sampleArgs...)
+	if err != nil {
+		return fmt.Errorf("package posture summary sample: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	byEco := map[string]int{}
 	for rows.Next() {
 		var purl, pkgName, eco, ver string
 		var licenses array.StringArray
 		if err := rows.Scan(&purl, &pkgName, &eco, &ver, &licenses); err != nil {
 			return fmt.Errorf("scan package posture row: %w", err)
 		}
-		if dst.TotalComponents >= 200 {
+		if len(dst.SamplePackages) >= posturePreviewLimit {
 			dst.Truncated = true
 			break
 		}
-		dst.TotalComponents++
-		if eco != "" {
-			byEco[eco]++
-		}
-		if len(dst.SamplePackages) < posturePreviewLimit {
-			dst.SamplePackages = append(dst.SamplePackages, PackagePostureItem{
-				PURL:        purl,
-				PackageName: pkgName,
-				Ecosystem:   eco,
-				Version:     ver,
-				Licenses:    []string(licenses),
-			})
-		}
+		dst.SamplePackages = append(dst.SamplePackages, PackagePostureItem{
+			PURL:        purl,
+			PackageName: pkgName,
+			Ecosystem:   eco,
+			Version:     ver,
+			Licenses:    []string(licenses),
+		})
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(byEco) > 0 {
-		dst.ByEcosystem = byEco
-	}
-	return nil
+	return rows.Err()
 }
 
 func joinOr(arms []string) string {

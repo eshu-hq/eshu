@@ -236,3 +236,122 @@ func TestPostureEnricherShortCircuitsAndMetadataOnlyJSON(t *testing.T) {
 		t.Fatal("invalid NullTime must return nil")
 	}
 }
+
+func TestPostureSQLBuildersCanonicalShapesAndORGrants(t *testing.T) {
+	t.Parallel()
+
+	scoped := Grant{
+		AllowedRepositoryIDs: []string{"repository:r_1"},
+		AllowedScopeIDs:      []string{"scope:other"},
+	}
+
+	// P0-3 + P2-1 + P2-2: Dependabot posture uses top-level keys, active-gen join,
+	// ROW_NUMBER dedup, OR grant semantics, exact COUNT(*), and deterministic ORDER BY.
+	depSQL, _ := buildDependabotPostureQuery("repository:r_1", scoped)
+	if strings.Contains(depSQL, "->'provider_alert'") {
+		t.Fatalf("dependabot posture SQL must read top-level payload keys, not nested provider_alert:\n%s", depSQL)
+	}
+	for _, want := range []string{
+		"fact.payload->>'repository_id' = $1",
+		"COALESCE(payload->>'severity', '')",
+		"COALESCE(payload->>'provider_state', '') = 'open'",
+		"JOIN ingestion_scopes AS scope",
+		"JOIN scope_generations AS generation",
+		"generation.status = 'active'",
+		"ROW_NUMBER() OVER",
+		" OR ",
+		"COUNT(*) AS total_count",
+		"ORDER BY severity ASC",
+	} {
+		if !strings.Contains(depSQL, want) {
+			t.Fatalf("dependabot posture SQL missing %q:\n%s", want, depSQL)
+		}
+	}
+	if strings.Contains(depSQL, "LIMIT 200") {
+		t.Fatalf("dependabot posture SQL must not silently cap counts at 200:\n%s", depSQL)
+	}
+
+	// P0-2 + P2-1 + P2-2: CVE impact posture uses severity_bucket, active-gen join,
+	// DISTINCT ON canonical_key dedup, operator override, OR grant semantics, exact COUNT(*).
+	cveSQL, _ := buildCVEImpactPostureQuery("repository:r_1", scoped)
+	for _, want := range []string{
+		"fact.severity_bucket",
+		"JOIN ingestion_scopes AS scope",
+		"JOIN scope_generations AS generation",
+		"generation.status = 'active'",
+		"DISTINCT ON (canonical_key)",
+		"operator:vulnerability_suppressions",
+		"fact.owner_scope_id",
+		" OR ",
+		"COUNT(*) AS total_findings",
+		"ORDER BY severity_bucket ASC",
+	} {
+		if !strings.Contains(cveSQL, want) {
+			t.Fatalf("CVE impact posture SQL missing %q:\n%s", want, cveSQL)
+		}
+	}
+	if strings.Contains(cveSQL, "LIMIT 500") || strings.Contains(cveSQL, "SELECT impact_status, severity,") {
+		t.Fatalf("CVE impact posture SQL has legacy broken column or silent cap:\n%s", cveSQL)
+	}
+
+	// Fail-closed empty grant on Dependabot and CVE impact queries.
+	emptyDepSQL, _ := buildDependabotPostureQuery("repository:r_1", Grant{})
+	if !strings.Contains(emptyDepSQL, "FALSE") {
+		t.Fatalf("empty grant Dependabot SQL must fail closed with FALSE:\n%s", emptyDepSQL)
+	}
+	emptyCVESQL, _ := buildCVEImpactPostureQuery("repository:r_1", Grant{})
+	if !strings.Contains(emptyCVESQL, "FALSE") {
+		t.Fatalf("empty grant CVE SQL must fail closed with FALSE:\n%s", emptyCVESQL)
+	}
+
+	// P2-1: Code/Secret/Package posture queries use exact COUNT(*) and deterministic ORDER BY.
+	codeCountSQL, _ := buildCodeScanningPostureCountQuery("repository:r_1", scoped)
+	if !strings.Contains(codeCountSQL, "COUNT(*) AS total_count") || !strings.Contains(codeCountSQL, "ORDER BY severity ASC") {
+		t.Fatalf("code scanning posture count SQL malformed:\n%s", codeCountSQL)
+	}
+	secretSQL, _ := buildSecretScanningPostureQuery("repository:r_1", scoped)
+	if !strings.Contains(secretSQL, "COUNT(*) AS total_count") || !strings.Contains(secretSQL, "ORDER BY validity ASC, secret_type ASC") {
+		t.Fatalf("secret scanning posture SQL malformed:\n%s", secretSQL)
+	}
+	for _, forbidden := range []string{"raw_secret", "snippet", "sarif_message", "dismissed_comment"} {
+		if strings.Contains(secretSQL, forbidden) {
+			t.Fatalf("secret scanning posture SQL leaked forbidden column %q:\n%s", forbidden, secretSQL)
+		}
+	}
+	pkgCountSQL, _ := buildPackagePostureCountQuery("repository:r_1", "workload:w_1", scoped)
+	if !strings.Contains(pkgCountSQL, "COUNT(*) AS cnt") || !strings.Contains(pkgCountSQL, "ORDER BY ecosystem ASC") {
+		t.Fatalf("package posture count SQL malformed:\n%s", pkgCountSQL)
+	}
+}
+
+func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
+	t.Parallel()
+
+	repos := []string{"repository:r_a", "repository:r_b"}
+	workloads := []string{"workload:w_a", "workload:w_b"}
+
+	// Shared row read by tenant A -> tenant B's repo and unverified workloads stripped.
+	gotRepos, gotWorkloads := filterSBOMTenantIDs("scope-shared", repos, workloads, Grant{
+		AllowedRepositoryIDs: []string{"repository:r_a"},
+	})
+	if len(gotRepos) != 1 || gotRepos[0] != "repository:r_a" {
+		t.Fatalf("shared row repos = %v, want [repository:r_a]", gotRepos)
+	}
+	if len(gotWorkloads) != 0 {
+		t.Fatalf("shared row workloads = %v, want empty (cross-tenant workloads must be stripped)", gotWorkloads)
+	}
+
+	// Single-tenant row owned only by tenant A -> keeps repo and workloads.
+	gotRepos, gotWorkloads = filterSBOMTenantIDs("scope-shared", []string{"repository:r_a"}, []string{"workload:w_a"}, Grant{
+		AllowedRepositoryIDs: []string{"repository:r_a"},
+	})
+	if len(gotRepos) != 1 || gotRepos[0] != "repository:r_a" || len(gotWorkloads) != 1 || gotWorkloads[0] != "workload:w_a" {
+		t.Fatalf("single-tenant row = (%v, %v), want ([repository:r_a], [workload:w_a])", gotRepos, gotWorkloads)
+	}
+
+	// Unscoped caller -> keeps full arrays.
+	gotRepos, gotWorkloads = filterSBOMTenantIDs("scope-shared", repos, workloads, Grant{AllScopes: true})
+	if len(gotRepos) != 2 || len(gotWorkloads) != 2 {
+		t.Fatalf("unscoped row = (%v, %v), want full arrays", gotRepos, gotWorkloads)
+	}
+}

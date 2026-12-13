@@ -195,10 +195,10 @@ func admittedContainerImageUIDs(
 	if len(dedup) > deployment.ImpactAnchorCandidateLimit {
 		dedup = dedup[:deployment.ImpactAnchorCandidateLimit]
 	}
-	rows, err := graph.Run(ctx, ContainerImageOwnerCypher, map[string]any{
+	rows, err := graph.Run(ctx, buildContainerImageOwnerCypher(access), access.GraphParams(map[string]any{
 		"uids":      dedup,
 		"row_limit": ownership.RowLimit,
-	})
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("impact ownership check ContainerImage: %w", err)
 	}

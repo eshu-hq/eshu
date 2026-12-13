@@ -248,7 +248,7 @@ source_coverage:
       - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 674df6290fa12d5ea54f15c195290cbf01524cf0a9edf0e56b513331b849b590, key_bound: single_key, max_results: 101}}
   - file: dependency/handler.go
     calls:
-      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 7bd549368fbe80cf193deca1704aa8933be9fa46e1503e08aeccb1d4d02962be, entry_ids: [QP-SC-DEPS]}
+      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 8808b3a8d2e04cf947946ca9e20eaf14df4de4246028f32b3326fe8daa0df800, entry_ids: [QP-SC-DEPS]}
   - file: entity/context_handler.go
     calls:
       - symbol: "(*Handler).GetEntityContext"
@@ -366,7 +366,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: db4b495c5fc171ae35e59ec9a02873abd91e6bc23142e8cba7f9639012f51cec
+          source_sha256: 3f4e760ea394927cb403adca1c3a97079e41b182c4064a3b8104b2d65c5a31c6
           label: ContainerImage
           max_results: 201
   - file: taghistory/page.go

@@ -97,6 +97,9 @@ func repositoryRoute(toolName string, args map[string]any) (*routecontract.Reque
 	if route, ok := supplyChainEvidenceRoute(toolName, args); ok {
 		return route, true, nil
 	}
+	if route, ok, err := supplyChainReadModelRoute(toolName, args); ok {
+		return route, true, err
+	}
 	if route, ok := securityAlertRoute(toolName, args); ok {
 		return route, true, nil
 	}

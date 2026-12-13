@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence"
@@ -324,11 +325,32 @@ func storyHasLiveEvidence(workloadContext map[string]any) bool {
 	if querycontract.BoolVal(workloadContext, "_has_live_evidence") {
 		return true
 	}
-	if liveK8s := querycontract.MapValue(workloadContext, "live_kubernetes"); len(liveK8s) > 0 {
-		if querycontract.StringVal(liveK8s, "status") != "read_failed" {
-			if querycontract.IntVal(liveK8s, "count") > 0 || len(querycontract.MapSliceValue(liveK8s, "objects")) > 0 {
+	liveK8s := querycontract.MapValue(workloadContext, "live_kubernetes")
+	if len(liveK8s) == 0 || querycontract.StringVal(liveK8s, "status") == "read_failed" {
+		return false
+	}
+	targetWorkloadID := querycontract.SafeStr(workloadContext, "id")
+	targetServiceName := querycontract.SafeStr(workloadContext, "name")
+	if targetWorkloadID == "" && targetServiceName == "" {
+		return false
+	}
+	matchesTarget := func(objWorkloadID, objName string) bool {
+		if objWorkloadID != "" {
+			return targetWorkloadID != "" && objWorkloadID == targetWorkloadID
+		}
+		return targetServiceName != "" && objName == targetServiceName
+	}
+	if rows, ok := liveK8s["objects"].([]kubernetes.ResourceRow); ok {
+		for _, row := range rows {
+			if matchesTarget(row.WorkloadID, row.Name) {
 				return true
 			}
+		}
+		return false
+	}
+	for _, obj := range querycontract.MapSliceValue(liveK8s, "objects") {
+		if matchesTarget(querycontract.StringVal(obj, "workload_id"), querycontract.StringVal(obj, "name")) {
+			return true
 		}
 	}
 	return false
@@ -349,10 +371,6 @@ func storyHasDeploymentSources(workloadContext map[string]any) bool {
 		}
 	}
 	if cicdEv := querycontract.MapValue(workloadContext, "ci_cd_evidence"); len(cicdEv) > 0 {
-		if liveRuns := querycontract.MapValue(cicdEv, "live_run_correlations"); querycontract.IntVal(liveRuns, "count") > 0 ||
-			querycontract.StringVal(liveRuns, "state") == "present" {
-			return true
-		}
 		if len(querycontract.MapSliceValue(cicdEv, "deployments")) > 0 {
 			return true
 		}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -56,8 +57,7 @@ func (s *PostgresStore) ListSBOMComponents(ctx context.Context, filter SBOMCompo
 			return nil, fmt.Errorf("scan sbom_components_current row: %w", err)
 		}
 		row.Licenses = []string(licenses)
-		row.RepositoryIDs = []string(repoIDs)
-		row.WorkloadIDs = []string(workloadIDs)
+		row.RepositoryIDs, row.WorkloadIDs = filterSBOMTenantIDs(row.ScopeID, []string(repoIDs), []string(workloadIDs), filter.Grant)
 		row.ObservedAt = row.ObservedAt.UTC()
 		out = append(out, row)
 	}
@@ -189,4 +189,42 @@ func nullTimePtr(v sql.NullTime) *time.Time {
 	}
 	out := v.Time.UTC()
 	return &out
+}
+
+// filterSBOMTenantIDs intersects a shared sbom_components_current row's
+// repository_ids and workload_ids with a scoped caller's grants so tenant A
+// never observes tenant B's repository or workload IDs on a shared component
+// row. When any owning repository on the row is outside the caller's grants,
+// workload_ids (which carry no per-repository ownership column in this table)
+// are omitted fail-closed.
+func filterSBOMTenantIDs(scopeID string, repoIDs, workloadIDs []string, grant Grant) ([]string, []string) {
+	if grant.AllScopes {
+		return repoIDs, workloadIDs
+	}
+	scopeGranted := slices.Contains(grant.AllowedScopeIDs, scopeID)
+	if len(grant.AllowedRepositoryIDs) == 0 {
+		if !scopeGranted {
+			return nil, nil
+		}
+		return repoIDs, workloadIDs
+	}
+	allowedRepos := make([]string, 0, len(repoIDs))
+	for _, repoID := range repoIDs {
+		if slices.Contains(grant.AllowedRepositoryIDs, repoID) || slices.Contains(grant.AllowedScopeIDs, repoID) {
+			allowedRepos = append(allowedRepos, repoID)
+		}
+	}
+	if scopeGranted && len(allowedRepos) == 0 {
+		// Row was authorized solely through a separate scope grant whose
+		// repositories are not enumerated in AllowedRepositoryIDs.
+		return repoIDs, workloadIDs
+	}
+	if len(allowedRepos) == 0 {
+		return nil, nil
+	}
+	if len(allowedRepos) < len(repoIDs) {
+		// Shared cross-tenant row: strip unverified workload_ids fail-closed.
+		return allowedRepos, nil
+	}
+	return allowedRepos, workloadIDs
 }

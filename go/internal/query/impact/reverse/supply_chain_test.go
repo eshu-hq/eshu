@@ -18,11 +18,13 @@ type stubSupplyRule struct {
 
 type stubSupplyGraph struct {
 	queries []string
+	params  []map[string]any
 	rules   []stubSupplyRule
 }
 
-func (s *stubSupplyGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+func (s *stubSupplyGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	s.queries = append(s.queries, cypher)
+	s.params = append(s.params, params)
 	for _, r := range s.rules {
 		if strings.Contains(cypher, r.needle) {
 			return r.rows, nil
@@ -173,6 +175,98 @@ func TestLoadSupplyChainTraceProvenanceTraversesWave2Edges(t *testing.T) {
 		}
 		if res.SupplyChainContext["anchor_label"] != tc.label || res.SupplyChainContext["anchor_key"] != tc.key {
 			t.Fatalf("%s context = %+v", tc.label, res.SupplyChainContext)
+		}
+	}
+}
+
+func TestSupplyChainCypherPreLimitGrantsRealEdgesAndFailClosedEmptyOwner(t *testing.T) {
+	t.Parallel()
+
+	access := querycontract.RepositoryAccessFilter{
+		AllowedRepositoryIDs: []string{"repository:r_a"},
+		AllowedScopeIDs:      []string{"scope:a"},
+	}
+
+	// P1-3: Package selector, ownership, and trace Cypher use real written edges, never unwritten ones.
+	pkgSelector := SupplyChainSelectorAccessClause("Package", access)
+	for _, forbidden := range []string{"PUBLISHES_PACKAGE", "OWNS_PACKAGE"} {
+		if strings.Contains(pkgSelector, forbidden) {
+			t.Fatalf("Package selector clause contains unwritten edge %q:\n%s", forbidden, pkgSelector)
+		}
+	}
+	for _, want := range []string{"<-[:PUBLISHES]-", ":PackageDependency", ":DECLARES_DEPENDENCY", ":DEPENDS_ON_PACKAGE"} {
+		if !strings.Contains(pkgSelector, want) {
+			t.Fatalf("Package selector clause missing %q:\n%s", want, pkgSelector)
+		}
+	}
+
+	// P2-5: Ownership admission pushes grant predicates inside every UNION branch before LIMIT.
+	for _, label := range []string{"ContainerImage", "Package", "SBOMDocument", "AdvisoryGroup"} {
+		graph := &stubSupplyGraph{}
+		if _, err := AdmittedSupplyChainAnchorKeys(context.Background(), graph, access, label, []string{"anchor-1"}); err != nil {
+			t.Fatalf("%s AdmittedSupplyChainAnchorKeys error = %v", label, err)
+		}
+		if len(graph.queries) != 1 {
+			t.Fatalf("%s queries = %d, want 1", label, len(graph.queries))
+		}
+		cypher := graph.queries[0]
+		for _, forbidden := range []string{"PUBLISHES_PACKAGE", "OWNS_PACKAGE"} {
+			if strings.Contains(cypher, forbidden) {
+				t.Fatalf("%s owner Cypher contains unwritten edge %q:\n%s", label, forbidden, cypher)
+			}
+		}
+		limitIdx := strings.Index(cypher, "LIMIT $row_limit")
+		if limitIdx < 0 {
+			t.Fatalf("%s owner Cypher missing LIMIT $row_limit:\n%s", label, cypher)
+		}
+		preLimit := cypher[:limitIdx]
+		if !strings.Contains(preLimit, "$allowed_repository_ids") || !strings.Contains(preLimit, "$allowed_scope_ids") {
+			t.Fatalf("%s owner Cypher missing pre-LIMIT grant predicate:\n%s", label, cypher)
+		}
+		if !querycontract.GraphParamContains(graph.params[0], "allowed_repository_ids", "repository:r_a") {
+			t.Fatalf("%s owner query missing allowed_repository_ids param: %#v", label, graph.params[0])
+		}
+	}
+
+	// P0-1 & P2-3: Trace Cypher pushes grants before LIMIT in every UNION branch,
+	// and Go post-check fails closed on empty repo_id rows for scoped callers.
+	for _, label := range []string{"ContainerImage", "Package", "SBOMDocument", "AdvisoryGroup"} {
+		graph := &stubSupplyGraph{
+			rules: []stubSupplyRule{
+				{needle: "MATCH (", rows: []map[string]any{
+					{"kind": "repo", "id": "repository:r_a", "name": "tenant-a", "repo_id": "repository:r_a", "rel_type": "PUBLISHES", "depth": 1},
+					{"kind": "sbom", "id": "sbom-tenant-b", "name": "sbom-b", "repo_id": "", "rel_type": "HAS_SBOM", "depth": 2},
+					{"kind": "workload", "id": "workload:unowned", "name": "unowned", "repo_id": "", "rel_type": "RUNS_IMAGE", "depth": 2},
+					{"kind": "sbom", "id": "sbom-tenant-a", "name": "sbom-a", "repo_id": "repository:r_a", "rel_type": "HAS_SBOM", "depth": 2},
+				}},
+			},
+		}
+		res, err := LoadSupplyChainTraceProvenance(context.Background(), graph, access, label, "anchor-1", 10)
+		if err != nil {
+			t.Fatalf("%s LoadSupplyChainTraceProvenance error = %v", label, err)
+		}
+		cypher := graph.queries[0]
+		for _, forbidden := range []string{"PUBLISHES_PACKAGE", "OWNS_PACKAGE"} {
+			if strings.Contains(cypher, forbidden) {
+				t.Fatalf("%s trace Cypher contains unwritten edge %q:\n%s", label, forbidden, cypher)
+			}
+		}
+		limitIdx := strings.Index(cypher, "LIMIT $limit")
+		if limitIdx < 0 {
+			t.Fatalf("%s trace Cypher missing LIMIT $limit:\n%s", label, cypher)
+		}
+		branches := strings.Split(cypher[:limitIdx], "UNION")
+		for idx, branch := range branches {
+			if !strings.Contains(branch, "$allowed_repository_ids") {
+				t.Fatalf("%s trace UNION branch %d missing pre-LIMIT grant filter:\n%s", label, idx, branch)
+			}
+		}
+		if len(res.Workloads) != 0 {
+			t.Fatalf("%s scoped caller leaked empty-repo_id workload: %#v", label, res.Workloads)
+		}
+		sboms, _ := res.SupplyChainContext["sboms"].([]map[string]any)
+		if len(sboms) != 1 || sboms[0]["id"] != "sbom-tenant-a" {
+			t.Fatalf("%s scoped caller sboms = %#v, want only sbom-tenant-a (empty-owner sbom must be denied)", label, sboms)
 		}
 	}
 }

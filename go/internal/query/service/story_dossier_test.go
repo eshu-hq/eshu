@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 )
@@ -194,21 +195,75 @@ func TestBuildServiceStoryResponseCarriesObservabilityAndIncidentsBlocks(t *test
 func TestBuildServiceStoryOverviewDerivesLiveAndDeploymentEvidenceTruthfully(t *testing.T) {
 	t.Parallel()
 
-	// Live Kubernetes evidence without workload instances still derives live evidence truthfully (AC 4.1).
-	liveOnly := BuildServiceStoryResponse("payments", map[string]any{
+	// Target workload's own live Kubernetes object (map form) derives runtime_confirmed.
+	liveOwned := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+		"live_kubernetes": map[string]any{
+			"status": "attached",
+			"count":  1,
+			"objects": []map[string]any{
+				{"workload_id": "workload:payments", "name": "payments-deploy"},
+			},
+		},
+	})
+	overview := querycontract.MapValue(liveOwned, "deployment_overview")
+	if got := querycontract.StringVal(overview, "deployment_truth_tier"); got != "runtime_confirmed" {
+		t.Fatalf("owned live_kubernetes deployment_truth_tier = %q, want runtime_confirmed (overview=%#v)", got, overview)
+	}
+
+	// Typed kubernetes.ResourceRow slice (as LiveSection.Map() emits in production) also derives runtime_confirmed.
+	liveTyped := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+		"live_kubernetes": map[string]any{
+			"status": "attached",
+			"count":  1,
+			"objects": []kubernetes.ResourceRow{
+				{WorkloadID: "workload:payments", Name: "payments"},
+			},
+		},
+	})
+	if got := querycontract.StringVal(querycontract.MapValue(liveTyped, "deployment_overview"), "deployment_truth_tier"); got != "runtime_confirmed" {
+		t.Fatalf("typed live_kubernetes deployment_truth_tier = %q, want runtime_confirmed", got)
+	}
+
+	// Sibling live workload in the same repo MUST NOT promote this service to runtime_confirmed (P2-6).
+	siblingLive := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+		"live_kubernetes": map[string]any{
+			"status": "attached",
+			"count":  2,
+			"objects": []kubernetes.ResourceRow{
+				{WorkloadID: "workload:billing-sibling", Name: "billing-sibling"},
+			},
+		},
+	})
+	if got := querycontract.StringVal(querycontract.MapValue(siblingLive, "deployment_overview"), "deployment_truth_tier"); got == "runtime_confirmed" {
+		t.Fatalf("sibling live workload must not claim runtime_confirmed: %#v", siblingLive["deployment_overview"])
+	}
+
+	// Count-only live_kubernetes without matching target objects must not claim runtime_confirmed.
+	unscopedLive := BuildServiceStoryResponse("payments", map[string]any{
 		"id":              "workload:payments",
 		"name":            "payments",
 		"kind":            "service",
 		"repo_id":         "repository:r_1",
 		"live_kubernetes": map[string]any{"status": "attached", "count": 2},
 	})
-	overview := querycontract.MapValue(liveOnly, "deployment_overview")
-	if got := querycontract.StringVal(overview, "deployment_truth_tier"); got != "runtime_confirmed" {
-		t.Fatalf("live_kubernetes deployment_truth_tier = %q, want runtime_confirmed (overview=%#v)", got, overview)
+	if got := querycontract.StringVal(querycontract.MapValue(unscopedLive, "deployment_overview"), "deployment_truth_tier"); got == "runtime_confirmed" {
+		t.Fatalf("unscoped live_kubernetes without matching target object must not claim runtime_confirmed: %#v", unscopedLive["deployment_overview"])
 	}
 
-	// Deployment sources / CI/CD evidence without instances derives config_only rather than no_evidence.
-	deploySrc := BuildServiceStoryResponse("payments", map[string]any{
+	// Run-only CI correlations (no deployments) MUST NOT claim hasDeploymentSources / config_only (P2-6).
+	runOnlyCI := BuildServiceStoryResponse("payments", map[string]any{
 		"id":      "workload:payments",
 		"name":    "payments",
 		"kind":    "service",
@@ -217,12 +272,26 @@ func TestBuildServiceStoryOverviewDerivesLiveAndDeploymentEvidenceTruthfully(t *
 			"live_run_correlations": map[string]any{"state": "present", "count": 3},
 		},
 	})
-	depOverview := querycontract.MapValue(deploySrc, "deployment_overview")
-	if got := querycontract.StringVal(depOverview, "deployment_truth_tier"); got != "config_only" {
-		t.Fatalf("ci_cd_evidence deployment_truth_tier = %q, want config_only (overview=%#v)", got, depOverview)
+	if got := querycontract.StringVal(querycontract.MapValue(runOnlyCI, "deployment_overview"), "deployment_truth_tier"); got != "" {
+		t.Fatalf("run-only ci_cd_evidence deployment_truth_tier = %q, want empty (not config_only)", got)
 	}
 
-	// Neither live nor deployment sources nor instances -> no_evidence (never hardcoded true).
+	// Actual ci.deployment_event deployments derive config_only when no instances exist.
+	deployEvents := BuildServiceStoryResponse("payments", map[string]any{
+		"id":      "workload:payments",
+		"name":    "payments",
+		"kind":    "service",
+		"repo_id": "repository:r_1",
+		"ci_cd_evidence": map[string]any{
+			"deployments": []map[string]any{{"deployment_id": "dep-1", "environment": "prod"}},
+		},
+	})
+	depOverview := querycontract.MapValue(deployEvents, "deployment_overview")
+	if got := querycontract.StringVal(depOverview, "deployment_truth_tier"); got != "config_only" {
+		t.Fatalf("ci_cd_evidence deployments deployment_truth_tier = %q, want config_only (overview=%#v)", got, depOverview)
+	}
+
+	// Neither live nor deployment sources nor instances -> no tier (never hardcoded true).
 	none := BuildServiceStoryResponse("payments", map[string]any{
 		"id":      "workload:payments",
 		"name":    "payments",

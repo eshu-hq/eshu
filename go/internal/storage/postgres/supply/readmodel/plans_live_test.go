@@ -87,9 +87,10 @@ FROM generate_series(1, 20000) AS g`)
 	}
 }
 
-// explainIndexes runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) and returns the
-// index names the plan touches plus whether any node is a sequential scan.
-func explainIndexes(ctx context.Context, t *testing.T, db *sql.DB, label, query string, args ...any) ([]string, bool) {
+// explainPlanStats runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) and returns
+// the index names touched, whether any node is a sequential scan, and total
+// Rows Removed by Filter across the plan tree.
+func explainPlanStats(ctx context.Context, t *testing.T, db *sql.DB, label, query string, args ...any) ([]string, bool, int64) {
 	t.Helper()
 	var raw []byte
 	if err := db.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
@@ -102,6 +103,7 @@ func explainIndexes(ctx context.Context, t *testing.T, db *sql.DB, label, query 
 	plan, _ := doc[0]["Plan"].(map[string]any)
 	var indexes []string
 	seqScan := false
+	var rowsRemoved int64
 	var walk func(map[string]any)
 	walk = func(node map[string]any) {
 		if name, ok := node["Index Name"].(string); ok {
@@ -109,6 +111,9 @@ func explainIndexes(ctx context.Context, t *testing.T, db *sql.DB, label, query 
 		}
 		if node["Node Type"] == "Seq Scan" {
 			seqScan = true
+		}
+		if removed, ok := node["Rows Removed by Filter"].(float64); ok {
+			rowsRemoved += int64(removed)
 		}
 		children, _ := node["Plans"].([]any)
 		for _, child := range children {
@@ -118,7 +123,15 @@ func explainIndexes(ctx context.Context, t *testing.T, db *sql.DB, label, query 
 		}
 	}
 	walk(plan)
-	t.Logf("PG EXPLAIN [%s]: exec_ms=%v root=%v indexes=%v", label, doc[0]["Execution Time"], plan["Node Type"], indexes)
+	t.Logf("PG EXPLAIN [%s]: exec_ms=%v root=%v indexes=%v rows_removed_by_filter=%d", label, doc[0]["Execution Time"], plan["Node Type"], indexes, rowsRemoved)
+	return indexes, seqScan, rowsRemoved
+}
+
+// explainIndexes runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) and returns the
+// index names the plan touches plus whether any node is a sequential scan.
+func explainIndexes(ctx context.Context, t *testing.T, db *sql.DB, label, query string, args ...any) ([]string, bool) {
+	t.Helper()
+	indexes, seqScan, _ := explainPlanStats(ctx, t, db, label, query, args...)
 	return indexes, seqScan
 }
 
@@ -367,4 +380,95 @@ func TestSupplyChainReadModelEndpointsExplainAndPageLive(t *testing.T) {
 	}
 	q, a = cicd.BuildListDeploymentsQuery(cicd.DeploymentsFilter{Match: cicd.DeploymentMatch{RepositoryID: "repository:r_7"}, Grant: allCICD, Limit: 10})
 	assertNoSeqScan("endpoint cicd_deployments repo filter", q, a)
+}
+
+// TestSupplyChainReadModelDeepCursorSeekLive proves P2-4 on live Postgres 18:
+// deep cursor pages on security_scanning_alerts_current, cicd_runs_current,
+// and cicd_deployments_current perform a direct B-tree index seek via the
+// leading timestamp <= $cursor bound (zero Seq Scan, minimal Rows Removed by
+// Filter instead of scanning 15,000 newer rows).
+func TestSupplyChainReadModelDeepCursorSeekLive(t *testing.T) {
+	ctx, db, _ := openReadModelProofDB(t)
+	seedPlanRows(ctx, t, db)
+
+	allSupply := supplyreadmodel.Grant{AllScopes: true}
+	allCICD := cicd.ReadModelGrant{AllScopes: true}
+
+	assertDeepSeek := func(label, query string, args []any) {
+		t.Helper()
+		indexes, seqScan, rowsRemoved := explainPlanStats(ctx, t, db, label, query, args...)
+		if seqScan || len(indexes) == 0 {
+			t.Fatalf("%s: seqScan=%v indexes=%v (must use index with zero Seq Scan)\nSQL: %s", label, seqScan, indexes, query)
+		}
+		if rowsRemoved > 20 {
+			t.Fatalf("%s: rowsRemovedByFilter=%d, want <= 20 (cursor failed to index-seek deep page)\nSQL: %s", label, rowsRemoved, query)
+		}
+	}
+
+	var deepAlertTS time.Time
+	var deepAlertKey, deepAlertScope, deepAlertProvider, deepAlertRepo string
+	if err := db.QueryRowContext(ctx, `
+SELECT provider_updated_at, alert_key, scope_id, provider, repository_id
+FROM security_scanning_alerts_current
+WHERE alert_kind = 'code_scanning'
+ORDER BY provider_updated_at DESC, alert_key ASC, scope_id ASC, provider ASC, repository_id ASC
+OFFSET 8000 LIMIT 1`).Scan(&deepAlertTS, &deepAlertKey, &deepAlertScope, &deepAlertProvider, &deepAlertRepo); err != nil {
+		t.Fatalf("select deep alert cursor: %v", err)
+	}
+	q, a := supplyreadmodel.BuildListScanningAlertsQuery(supplyreadmodel.ScanningAlertFilter{
+		Match: supplyreadmodel.ScanningAlertMatch{AlertKind: supplyreadmodel.AlertKindCodeScanning},
+		Grant: allSupply,
+		After: &supplyreadmodel.ScanningAlertKeyset{
+			ProviderUpdatedAt: &deepAlertTS,
+			AlertKey:          deepAlertKey,
+			ScopeID:           deepAlertScope,
+			Provider:          deepAlertProvider,
+			RepositoryID:      deepAlertRepo,
+		},
+		Limit: 25,
+	})
+	assertDeepSeek("deep-page code_scanning cursor seek", q, a)
+
+	var deepRunTS time.Time
+	var deepRunScope, deepRunProv, deepRunID, deepRunAttempt string
+	if err := db.QueryRowContext(ctx, `
+SELECT started_at, scope_id, provider, run_id, run_attempt
+FROM cicd_runs_current
+ORDER BY started_at DESC, scope_id ASC, provider ASC, run_id ASC, run_attempt ASC
+OFFSET 15000 LIMIT 1`).Scan(&deepRunTS, &deepRunScope, &deepRunProv, &deepRunID, &deepRunAttempt); err != nil {
+		t.Fatalf("select deep run cursor: %v", err)
+	}
+	q, a = cicd.BuildListRunsQuery(cicd.RunsFilter{
+		Grant: allCICD,
+		After: &cicd.RunKeyset{
+			StartedAt:  &deepRunTS,
+			ScopeID:    deepRunScope,
+			Provider:   deepRunProv,
+			RunID:      deepRunID,
+			RunAttempt: deepRunAttempt,
+		},
+		Limit: 25,
+	})
+	assertDeepSeek("deep-page cicd_runs cursor seek", q, a)
+
+	var deepDepTS time.Time
+	var deepDepScope, deepDepProv, deepDepID string
+	if err := db.QueryRowContext(ctx, `
+SELECT provider_created_at, scope_id, provider, deployment_id
+FROM cicd_deployments_current
+ORDER BY provider_created_at DESC, scope_id ASC, provider ASC, deployment_id ASC
+OFFSET 15000 LIMIT 1`).Scan(&deepDepTS, &deepDepScope, &deepDepProv, &deepDepID); err != nil {
+		t.Fatalf("select deep deployment cursor: %v", err)
+	}
+	q, a = cicd.BuildListDeploymentsQuery(cicd.DeploymentsFilter{
+		Grant: allCICD,
+		After: &cicd.DeploymentKeyset{
+			ProviderCreatedAt: &deepDepTS,
+			ScopeID:           deepDepScope,
+			Provider:          deepDepProv,
+			DeploymentID:      deepDepID,
+		},
+		Limit: 25,
+	})
+	assertDeepSeek("deep-page cicd_deployments cursor seek", q, a)
 }

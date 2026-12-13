@@ -4,6 +4,7 @@
 package readmodel
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 
@@ -12,25 +13,27 @@ import (
 
 // Route selects the internal HTTP request for the advisory parity and
 // migration 497 supply-chain read-model tools. It reports handled only for the
-// five tools owned by this package.
-func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
+// five tools owned by this package and returns an error when an explicitly
+// supplied typed parameter (such as kev) fails validation.
+func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool, error) {
 	switch toolName {
 	case "list_advisories":
-		return advisoriesRequest(args), true
+		req, err := advisoriesRequest(args)
+		return req, true, err
 	case "get_vulnerability_detail":
-		return vulnerabilityDetailRequest(args), true
+		return vulnerabilityDetailRequest(args), true, nil
 	case "list_sbom_components":
-		return sbomComponentsRequest(args), true
+		return sbomComponentsRequest(args), true, nil
 	case "list_code_scanning_alerts":
-		return codeScanningAlertsRequest(args), true
+		return codeScanningAlertsRequest(args), true, nil
 	case "list_secret_scanning_alerts":
-		return secretScanningAlertsRequest(args), true
+		return secretScanningAlertsRequest(args), true, nil
 	default:
-		return routecontract.Request{}, false
+		return routecontract.Request{}, false, nil
 	}
 }
 
-func advisoriesRequest(args routecontract.Arguments) routecontract.Request {
+func advisoriesRequest(args routecontract.Arguments) (routecontract.Request, error) {
 	query := map[string]string{
 		"after_advisory_key": args.String("after_advisory_key"),
 		"ecosystem":          args.String("ecosystem"),
@@ -38,7 +41,11 @@ func advisoriesRequest(args routecontract.Arguments) routecontract.Request {
 		"q":                  args.String("q"),
 		"severity":           args.String("severity"),
 	}
-	if encoded := optionalBool(args, "kev"); encoded != "" {
+	encoded, err := optionalBool(args, "kev")
+	if err != nil {
+		return routecontract.Request{}, err
+	}
+	if encoded != "" {
 		query["kev"] = encoded
 	}
 	if encoded := optionalFloat(args, "after_cvss"); encoded != "" {
@@ -48,7 +55,7 @@ func advisoriesRequest(args routecontract.Arguments) routecontract.Request {
 		Method: "GET",
 		Path:   "/api/v0/supply-chain/advisories",
 		Query:  query,
-	}
+	}, nil
 }
 
 func vulnerabilityDetailRequest(args routecontract.Arguments) routecontract.Request {
@@ -113,15 +120,16 @@ func secretScanningAlertsRequest(args routecontract.Arguments) routecontract.Req
 	}
 }
 
-func optionalBool(args routecontract.Arguments, key string) string {
+func optionalBool(args routecontract.Arguments, key string) (string, error) {
 	raw, ok := args[key]
 	if !ok || raw == nil {
-		return ""
+		return "", nil
 	}
-	if v, ok := raw.(bool); ok {
-		return strconv.FormatBool(v)
+	v, ok := raw.(bool)
+	if !ok {
+		return "", fmt.Errorf("%s must be a boolean", key)
 	}
-	return ""
+	return strconv.FormatBool(v), nil
 }
 
 func optionalFloat(args routecontract.Arguments, key string) string {

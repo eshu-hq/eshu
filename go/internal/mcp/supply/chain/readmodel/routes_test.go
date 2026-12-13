@@ -167,7 +167,10 @@ func TestRouteSupplyChainReadModelAndAdvisoryTools(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, handled := Route(tc.tool, tc.args)
+			got, handled, err := Route(tc.tool, tc.args)
+			if err != nil {
+				t.Fatalf("Route(%s) unexpected error = %v", tc.tool, err)
+			}
 			if !handled {
 				t.Fatalf("Route(%s) handled = false, want true", tc.tool)
 			}
@@ -177,8 +180,16 @@ func TestRouteSupplyChainReadModelAndAdvisoryTools(t *testing.T) {
 		})
 	}
 
-	if _, handled := Route("unknown_tool", routecontract.Arguments{}); handled {
-		t.Fatal("Route(unknown_tool) handled = true, want false")
+	if _, handled, err := Route("unknown_tool", routecontract.Arguments{}); handled || err != nil {
+		t.Fatalf("Route(unknown_tool) = (handled=%v, err=%v), want (false, nil)", handled, err)
+	}
+
+	// P3: non-boolean kev must be rejected with an error rather than silently dropped.
+	for _, bad := range []any{"true", "yes", 1, []string{"true"}} {
+		_, handled, err := Route("list_advisories", routecontract.Arguments{"kev": bad})
+		if !handled || err == nil {
+			t.Fatalf("Route(list_advisories, kev=%#v) = (handled=%v, err=%v), want handled=true and error", bad, handled, err)
+		}
 	}
 }
 

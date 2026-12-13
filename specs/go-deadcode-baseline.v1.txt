@@ -1863,7 +1863,7 @@ internal/query/semanticsearch/semantic_search_vector_ready_store.go:100:6: unrea
 internal/query/semanticsearch/semantic_search_vector_ready_store.go:115:35: unreachable func: legacyVectorReadyQueryer.QueryContext
 internal/query/serve.go:294:6: unreachable func: NewCoreTestMux
 internal/query/service/hostname_evidence.go:16:6: unreachable func: extractObservedHostnames
-internal/query/service/story_overview.go:429:6: unreachable func: buildServiceSupportOverview
+internal/query/service/story_overview.go:447:6: unreachable func: buildServiceSupportOverview
 internal/query/service/story_target_support_reads.go:69:6: unreachable func: LoadServiceStoryTargetSupport
 internal/query/service/story_trace_path.go:100:6: unreachable func: TraceImagePackageSegment
 internal/query/service_alias.go:120:6: unreachable func: enrichServiceQueryContext
