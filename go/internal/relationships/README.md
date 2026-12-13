@@ -100,6 +100,22 @@ any ECR path, matches only an exact repository name. It never uses
 `DiscoveryStats.CrossplanePackageResolution`. The exact slug/name index is
 built once per matcher on first use.
 
+Terraform remote-state evidence (`terraform_remote_state_evidence.go`, issue
+#12701) runs once per pass after the per-envelope loop. It indexes every S3
+`terraform_backends` row with a literal `key` from the envelopes in the pass,
+then resolves each `terraform_data_sources` row with
+`data_type == "terraform_remote_state"` and a literal
+`remote_state_locator.key` through `tfstatebackend.MatchStateKeyOwners`:
+exact literal bucket and key first, then the one non-self repository that owns
+the key when either bucket is interpolated. Two literal buckets that disagree
+never match. A match becomes `TERRAFORM_REMOTE_STATE` (`READS_CONFIG_FROM`)
+with `resolution_mode` `exact_locator` or `unique_key_fallback` in Details.
+Ambiguous and unowned reads emit nothing and are tallied in
+`DiscoveryStats.TerraformRemoteStateResolution`. The index only sees the
+envelopes in the pass: a caller that passes one repository (streaming
+ingestion) gets no remote-state edge, because the owning backend lives in
+another repository's facts.
+
 GCP cloud relationship evidence is routed before the file/content guard because
 `gcp_cloud_relationship` facts are cloud facts, not repository files. The
 extractor emits `EvidenceKindGCPCloudRelationship` only for supported provider

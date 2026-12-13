@@ -132,6 +132,10 @@ var (
 	readsRemoteStateResolutionVocabulary = map[string]struct{}{
 		"locator_hash_exact":   {},
 		"backend_config_exact": {},
+		// unique_key_fallback: the HCL read's bucket was unresolved and
+		// exactly one other repository owns the (backend_kind, key) pair
+		// (issue #12701).
+		"unique_key_fallback": {},
 	}
 	readsCloudResourceResolutionVocabulary = map[string]struct{}{
 		"arn_exact":    {},

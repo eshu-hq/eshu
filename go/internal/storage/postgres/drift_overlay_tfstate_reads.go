@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -246,4 +248,160 @@ func (o TerraformDriftOverlay) LoadDriftConfig(
 		}
 	}
 	return tfstate.NewOverlaidConfig(out, prefixMap, confidenceMap).WithModuleEntries(moduleEntries), nil
+}
+
+// driftCanonicalGroup is one live (repo, scope) backend context.
+type driftCanonicalGroup struct {
+	repoID        string
+	scopeID       string
+	commitID      string
+	observedAt    time.Time
+	repoLocalPath string
+	context       tfstate.TerraformBackendFactContext
+}
+
+// groupDriftCanonicalRows groups surviving rows by (repo, scope) at the
+// scope's active generation — the delta generation for reached
+// delta-active scopes, the rows' own generation otherwise — merges each
+// group's backend contexts in deterministic row order, and converts the
+// groups matching the composite key. Folding base rows into the active
+// group (instead of one group per generation) is what keeps the anchor
+// on the live generation: separate base/delta groups for one repo would
+// read as ambiguity or anchor the drift join at a superseded commit.
+func groupDriftCanonicalRows(
+	rows []driftOverlayRow,
+	targets []deltaOverlayTarget,
+) ([]*driftCanonicalGroup, error) {
+	// The live generation per scope: the delta generation for reached
+	// delta-active scopes, the rows' own generation otherwise. Base rows
+	// surviving the merge belong to a reached scope by construction (an
+	// unresolved or refused base keeps delta rows only), so every group
+	// anchors at a live commit.
+	activeGen := make(map[string]string, len(targets))
+	for _, target := range targets {
+		activeGen[strings.TrimSpace(target.scopeID)] = strings.TrimSpace(target.generationID)
+	}
+	ordered := append([]driftOverlayRow{}, rows...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].repoID != ordered[j].repoID {
+			return ordered[i].repoID < ordered[j].repoID
+		}
+		if ordered[i].scopeID != ordered[j].scopeID {
+			return ordered[i].scopeID < ordered[j].scopeID
+		}
+		if ordered[i].generationID != ordered[j].generationID {
+			return ordered[i].generationID < ordered[j].generationID
+		}
+		if !ordered[i].observedAt.Equal(ordered[j].observedAt) {
+			return ordered[i].observedAt.Before(ordered[j].observedAt)
+		}
+		return ordered[i].factID < ordered[j].factID
+	})
+	groups := map[string]*driftCanonicalGroup{}
+	var order []*driftCanonicalGroup
+	for _, row := range ordered {
+		// Mirror the active-only reader's input hygiene
+		// (tfstate/backend_canonical.go): trim grouping IDs and skip
+		// blank keys so corrupt rows cannot form phantom groups.
+		repoID := strings.TrimSpace(row.repoID)
+		scopeID := strings.TrimSpace(row.scopeID)
+		if repoID == "" || scopeID == "" || strings.TrimSpace(row.generationID) == "" {
+			continue
+		}
+		key := repoID + "\x00" + scopeID
+		group, seen := groups[key]
+		if !seen {
+			commitID := strings.TrimSpace(row.generationID)
+			if active, ok := activeGen[scopeID]; ok {
+				commitID = active
+			}
+			group = &driftCanonicalGroup{
+				repoID:     repoID,
+				scopeID:    scopeID,
+				commitID:   commitID,
+				observedAt: row.observedAt.UTC(),
+			}
+			groups[key] = group
+			order = append(order, group)
+		}
+		contextValue, err := tfstate.DecodeTerraformBackendFactContext(row.contextPayload)
+		if err != nil {
+			return nil, err
+		}
+		group.context = tfstate.MergeTerraformBackendFactContext(group.context, contextValue)
+		if row.observedAt.Before(group.observedAt) {
+			group.observedAt = row.observedAt.UTC()
+		}
+		// Prefer the live generation's checkout root: base rows resolve
+		// the base repository fact, delta rows the delta's. A group with
+		// only base rows (delta touched no backend file) keeps the base
+		// path, which still names the live checkout for that file.
+		if path := row.repoLocalPath; path != "" {
+			if row.generationID == group.commitID || group.repoLocalPath == "" {
+				group.repoLocalPath = path
+			}
+		}
+	}
+	return order, nil
+}
+
+// ListTerraformBackendsByStateKeys answers tfstatebackend.StateKeyBackendQuery
+// (the terraform_remote_state unique-key fallback, issue #12701) over the
+// same delta-overlaid canonical backend read ListTerraformBackendsByLocators
+// runs, so a delta-active scope anchors at its live generation here too.
+func (o TerraformDriftOverlay) ListTerraformBackendsByStateKeys(
+	ctx context.Context,
+	keys []tfstatebackend.BackendStateKey,
+) (map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner, error) {
+	if o.Store == nil {
+		return nil, fmt.Errorf("terraform drift overlay store is required")
+	}
+	keySet := tfstate.NormalizeStateKeySet(keys)
+	out := make(map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner, len(keySet))
+	if len(keySet) == 0 {
+		return out, nil
+	}
+	baseQuery, err := deriveDeltaOverlayBaseQuery(tfstate.ActiveTerraformBackendCanonicalQuery, 1)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	readCtx := db.WithQuerySummary(ctx, tfstate.TerraformBackendReadCanonical)
+	err = o.Store.withDeltaOverlaySnapshot(readCtx, func(snapshot *deltaOverlaySnapshot) error {
+		rows, _, targets, snapErr := o.overlaidRowsOnSnapshot(
+			readCtx, snapshot, o.sink(terraformDriftReadCanonical),
+			tfstate.ActiveTerraformBackendCanonicalQuery, baseQuery, nil, scanDriftCanonicalRow,
+		)
+		if snapErr != nil {
+			return snapErr
+		}
+		return stateKeyOwnersFromDriftRows(rows, targets, keySet, out)
+	})
+	tfstate.RecordBackendRead(readCtx, o.Store.Instruments(), tfstate.TerraformBackendReadCanonical, start, err != nil)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// stateKeyOwnersFromDriftRows groups overlay rows into live (repo, scope)
+// contexts (groupDriftCanonicalRows) and appends a StateKeyOwner for every
+// requested key each context declares, anchored at the live generation.
+func stateKeyOwnersFromDriftRows(
+	rows []driftOverlayRow,
+	targets []deltaOverlayTarget,
+	keySet map[tfstatebackend.BackendStateKey]struct{},
+	out map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner,
+) error {
+	groups, err := groupDriftCanonicalRows(rows, targets)
+	if err != nil {
+		return err
+	}
+	for _, group := range groups {
+		tfstate.AppendStateKeyOwnersFromContext(
+			out, group.repoID, group.scopeID, group.commitID, group.observedAt,
+			group.repoLocalPath, group.context, keySet,
+		)
+	}
+	return nil
 }

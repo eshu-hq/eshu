@@ -284,6 +284,20 @@ var goldenSet = []goldenCase{
 		Rationale: "uses: org/archived-workflows/.github/workflows/old.yml — repo is archived, not in catalog",
 	},
 
+	// TERRAFORM_REMOTE_STATE (prior 0.93; neg 0.8184)
+	{
+		ID: "tf-remote-state-pos-1", Kind: EvidenceKindTerraformRemoteState, Label: goldenPositive, GoldenConfidence: 0.93,
+		Rationale: "remote state bucket and key literals equal exactly one other repo's s3 backend block",
+	},
+	{
+		ID: "tf-remote-state-pos-2", Kind: EvidenceKindTerraformRemoteState, Label: goldenPositive, GoldenConfidence: 0.93,
+		Rationale: "interpolated bucket, literal key 'network/terraform.tfstate' owned by exactly one other repo",
+	},
+	{
+		ID: "tf-remote-state-neg-1", Kind: EvidenceKindTerraformRemoteState, Label: goldenNegative, GoldenConfidence: 0.8184,
+		Rationale: "two repos declare the same key with interpolated buckets — owner is ambiguous",
+	},
+
 	// TERRAFORM_IAM_PERMISSION (prior 0.92; neg 0.8096)
 	{
 		ID: "tf-iam-pos-1", Kind: EvidenceKindTerraformIAMPermission, Label: goldenPositive, GoldenConfidence: 0.92,

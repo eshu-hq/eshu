@@ -18,6 +18,13 @@
 // package dependsOn entry to the repository that builds the package only
 // through an exact owner/name slug or repository-name match against exactly
 // one other catalog repository, never the fuzzy alias matcher.
+// Terraform remote-state extraction (issue #12701) links a
+// `data "terraform_remote_state"` read to the repository whose S3 backend
+// owns the read state key, using tfstatebackend.MatchStateKeyOwners over the
+// backend blocks present in the same DiscoverEvidence pass: exact literal
+// (bucket, key) first, then the unique non-self owner of the key when either
+// bucket is not a literal. A single-repository pass therefore emits no
+// remote-state edge.
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

@@ -17,6 +17,7 @@ var allEvidenceKinds = []EvidenceKind{
 	EvidenceKindTerraformConfigPath,
 	EvidenceKindTerraformIAMPermission,
 	EvidenceKindTerraformModuleSource,
+	EvidenceKindTerraformRemoteState,
 	EvidenceKindTerragruntDependencyConfigPath,
 	EvidenceKindTerragruntConfigAssetPath,
 	EvidenceKindHelmChart,

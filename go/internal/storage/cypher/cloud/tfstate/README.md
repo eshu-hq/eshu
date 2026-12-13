@@ -13,5 +13,6 @@
 
 ## Design invariants
 
+- `READS_REMOTE_STATE` rows must carry a `resolution_mode` in `locator_hash_exact`, `backend_config_exact`, or `unique_key_fallback` (issue #12701); any other value fails the batch closed.
 - Endpoint nodes are NEVER fabricated: both `TerraformStateResource` and `CloudResource` are matched by their unique `uid` constraints before `MERGE`.
 - `RetractAppliedAsEdges` MUST run via sequential `Execute`, NEVER `ExecuteGroup`, matching Eshu's managed-transaction `DELETE` safety contract.

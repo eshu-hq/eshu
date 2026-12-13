@@ -275,70 +275,15 @@ func (q PostgresTerraformBackendQuery) ListTerraformBackendsByLocators(
 	}
 
 	// Blank inputs return above without a sample: they never reach SQL.
-	// The summary labels the postgres.query span when the underlying
-	// queryer is instrumented (#6794 pattern).
 	start := time.Now()
-	ctx = db.WithQuerySummary(ctx, terraformBackendReadCanonical)
-
-	rows, err := q.DB.QueryContext(ctx, listTerraformBackendCanonicalRowsQuery)
+	groups, err := q.loadCanonicalContexts(ctx)
 	if err != nil {
 		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
-		return nil, fmt.Errorf("list terraform backend canonical rows: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	contexts := map[terraformBackendCanonicalContextKey]*terraformBackendCanonicalContext{}
-	order := make([]terraformBackendCanonicalContextKey, 0)
-	for rows.Next() {
-		var repoID string
-		var scopeID string
-		var generationID string
-		var observedAt time.Time
-		var repoLocalPath string
-		var rawContext []byte
-		if err := rows.Scan(&repoID, &scopeID, &generationID, &observedAt, &repoLocalPath, &rawContext); err != nil {
-			recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
-			return nil, fmt.Errorf("scan terraform backend canonical row: %w", err)
-		}
-
-		contextValue, err := decodeTerraformBackendFactContext(rawContext)
-		if err != nil {
-			recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
-			return nil, err
-		}
-		key := terraformBackendCanonicalContextKey{
-			repoID:       strings.TrimSpace(repoID),
-			scopeID:      strings.TrimSpace(scopeID),
-			generationID: strings.TrimSpace(generationID),
-		}
-		if key.repoID == "" || key.scopeID == "" || key.generationID == "" {
-			continue
-		}
-		group, seen := contexts[key]
-		if !seen {
-			group = &terraformBackendCanonicalContext{
-				repoID:        key.repoID,
-				scopeID:       key.scopeID,
-				generationID:  key.generationID,
-				observedAt:    observedAt.UTC(),
-				repoLocalPath: strings.TrimSpace(repoLocalPath),
-			}
-			contexts[key] = group
-			order = append(order, key)
-		}
-		group.context = mergeTerraformBackendFactContext(group.context, contextValue)
-		if observedAt.Before(group.observedAt) {
-			group.observedAt = observedAt.UTC()
-		}
-	}
-	if err := rows.Err(); err != nil {
-		recordBackendRead(ctx, q.Instruments, terraformBackendReadCanonical, start, true)
-		return nil, fmt.Errorf("iterate terraform backend canonical rows: %w", err)
+		return nil, err
 	}
 
 	out := make(map[tfstatebackend.BackendLocatorKey][]tfstatebackend.TerraformBackendRow, len(keySet))
-	for _, key := range order {
-		group := contexts[key]
+	for _, group := range groups {
 		candidates := terraformBackendCandidatesFromContext(group.repoID, group.repoLocalPath, group.context)
 		appendMatchingBackendRowsByKeysFromCandidates(
 			out, group.repoID, group.scopeID, group.generationID, group.observedAt, candidates, keySet,

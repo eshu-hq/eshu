@@ -80,6 +80,26 @@ func AppendMatchingBackendRowsByKeysFromCandidates(
 	appendMatchingBackendRowsByKeysFromCandidates(out, repoID, scopeID, generationID, observedAt, candidates, keySet)
 }
 
+// NormalizeStateKeySet trims and deduplicates state-key lookups, dropping
+// blank ones. See normalizeStateKeySet.
+func NormalizeStateKeySet(keys []tfstatebackend.BackendStateKey) map[tfstatebackend.BackendStateKey]struct{} {
+	return normalizeStateKeySet(keys)
+}
+
+// AppendStateKeyOwnersFromContext appends StateKeyOwner rows for every
+// requested key one repo-generation context declares. See
+// appendStateKeyOwnersFromContext.
+func AppendStateKeyOwnersFromContext(
+	out map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner,
+	repoID, scopeID, generationID string,
+	observedAt time.Time,
+	repoLocalPath string,
+	contextValue TerraformBackendFactContext,
+	keySet map[tfstatebackend.BackendStateKey]struct{},
+) {
+	appendStateKeyOwnersFromContext(out, repoID, scopeID, generationID, observedAt, repoLocalPath, contextValue, keySet)
+}
+
 // NormalizeBackendLocatorKeySet validates and deduplicates batched backend lookup keys.
 func NormalizeBackendLocatorKeySet(keys []tfstatebackend.BackendLocatorKey) (map[tfstatebackend.BackendLocatorKey]struct{}, error) {
 	return normalizeBackendLocatorKeySet(keys)

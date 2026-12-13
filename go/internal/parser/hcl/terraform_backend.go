@@ -111,10 +111,21 @@ var dataRemoteStateSafeConfigAttributes = map[string]struct{}{
 	"workspace_key_prefix": {},
 }
 
-// enrichTerraformRemoteStateDataRow attaches non-secret literal backend and
-// locator metadata from a `data "terraform_remote_state" "<name>"` block onto its
-// `terraform_data_sources` row. Non-literal/interpolated expressions and unlisted
-// config keys (tokens, secrets, role ARNs) are excluded fail-closed.
+// enrichTerraformRemoteStateDataRow attaches non-secret backend and locator
+// metadata from a `data "terraform_remote_state" "<name>"` block onto its
+// `terraform_data_sources` row. Only config keys in
+// dataRemoteStateSafeConfigAttributes are kept; every other key (tokens,
+// secrets, access keys, role ARNs, profiles) is excluded fail-closed.
+//
+// Two maps are emitted:
+//   - remote_state_config holds literal values only. Existing readers
+//     (tfstate.remoteStateLocatorHash) hash these values directly, so an
+//     interpolated value must never appear here.
+//   - remote_state_locator holds every allowlisted value, literal or
+//     interpolated (raw expression text), each with a "<attr>_is_literal"
+//     bool, matching parseTerraformBackends' row convention. Cross-repo
+//     resolution (issue #12701) reads it to tell an unresolved bucket from an
+//     absent one.
 func enrichTerraformRemoteStateDataRow(row map[string]any, block *hclsyntax.Block, source []byte) {
 	if row == nil || block == nil || len(block.Labels) < 2 || block.Labels[0] != "terraform_remote_state" {
 		return
@@ -134,21 +145,27 @@ func enrichTerraformRemoteStateDataRow(row map[string]any, block *hclsyntax.Bloc
 		return
 	}
 	cfg := make(map[string]any)
+	locator := make(map[string]any)
 	for _, item := range objectExpr.Items {
 		name := strings.TrimSpace(strings.Trim(expressionText(item.KeyExpr, source), `"`))
 		if _, allowed := dataRemoteStateSafeConfigAttributes[name]; !allowed {
-			continue
-		}
-		if !isLiteralRemoteStateConfigValue(item.ValueExpr, source) {
 			continue
 		}
 		value := strings.TrimSpace(expressionText(item.ValueExpr, source))
 		if value == "" {
 			continue
 		}
-		cfg[name] = value
+		literal := isLiteralRemoteStateConfigValue(item.ValueExpr, source)
+		locator[name] = value
+		locator[name+"_is_literal"] = literal
+		if literal {
+			cfg[name] = value
+		}
 	}
 	if len(cfg) > 0 {
 		row["remote_state_config"] = cfg
+	}
+	if len(locator) > 0 {
+		row["remote_state_locator"] = locator
 	}
 }
