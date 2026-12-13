@@ -117,13 +117,13 @@ source_coverage:
         non_hot:
           class: operator_query
           policy: validated_query_endpoint
-          source_sha256: e93a51f50f193f0df12f0e55fa0e2e27c89fa598802d5a4ab3d47ede9f863cf4
+          source_sha256: 1b4a3541c282a43f2fa1e7d73f630be24ded14d3ebcd15181deac4ad0d7a8a60
       - symbol: "(*CodeHandler).handleVisualizeQuery"
         count: 1
         non_hot:
           class: operator_query
           policy: validated_query_endpoint
-          source_sha256: d6c5bd12b80a57fa43f6528826b8b39fc8b373d0a9c9652b96dcc42034534c6b
+          source_sha256: d0ed4e060b14ce47af913943e8bcd26d3a006b0a5e562afd654c58b1c5add54c
   - file: codequery/analyzer.go
     calls:
       - symbol: "(*CodeHandler).deadCodeResultsWithGraphIncomingEdges"
