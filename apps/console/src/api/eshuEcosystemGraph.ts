@@ -161,11 +161,28 @@ function slugTail(slug: string): string {
   return index >= 0 && index + 1 < slug.length ? slug.slice(index + 1) : slug;
 }
 
+// findUnique returns the sole matching repository, null when none match, or
+// "ambiguous" when two or more repositories match the same fallback label.
+function findUnique(
+  repos: readonly EcosystemRepository[],
+  predicate: (repo: EcosystemRepository) => boolean,
+): EcosystemRepository | null | "ambiguous" {
+  let match: EcosystemRepository | null = null;
+  for (const repo of repos) {
+    if (!predicate(repo)) continue;
+    if (match !== null) return "ambiguous";
+    match = repo;
+  }
+  return match;
+}
+
 // resolveEdgeTarget finds the edge's target inside the loaded repositories.
 // A non-empty targetId is authoritative: when no loaded repository carries
 // it, the target is outside the loaded set and a same-named repository is not
 // substituted. Without a targetId the target label is matched against name,
-// then slug tail, then id, mirroring how the server derives the label.
+// then slug tail, then id, mirroring how the server derives the label — but
+// returns null if two loaded repositories share the matched label so edges
+// never attach to the wrong repository on legacy servers.
 export function resolveEdgeTarget(
   repos: readonly EcosystemRepository[],
   edge: EcosystemEdge,
@@ -174,12 +191,17 @@ export function resolveEdgeTarget(
     return repos.find((repo) => repo.id === edge.targetId) ?? null;
   }
   if (edge.target === "") return null;
-  return (
-    repos.find((repo) => repo.name === edge.target) ??
-    repos.find((repo) => repo.repoSlug !== "" && slugTail(repo.repoSlug) === edge.target) ??
-    repos.find((repo) => repo.id === edge.target) ??
-    null
+  const byName = findUnique(repos, (repo) => repo.name === edge.target);
+  if (byName === "ambiguous") return null;
+  if (byName !== null) return byName;
+  const bySlugTail = findUnique(
+    repos,
+    (repo) => repo.repoSlug !== "" && slugTail(repo.repoSlug) === edge.target,
   );
+  if (bySlugTail === "ambiguous") return null;
+  if (bySlugTail !== null) return bySlugTail;
+  const byId = findUnique(repos, (repo) => repo.id === edge.target);
+  return byId === "ambiguous" ? null : byId;
 }
 
 // edgeTargetKey is the key an edge's target is indexed under: the resolved

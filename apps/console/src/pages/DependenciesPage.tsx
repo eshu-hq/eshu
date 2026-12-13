@@ -94,7 +94,7 @@ export function DependenciesPage({
             id={`dependencies-tab-${entry.id}`}
             role="tab"
             aria-selected={tab === entry.id}
-            aria-controls={`dependencies-panel-${entry.id}`}
+            aria-controls={tab === entry.id ? `dependencies-panel-${entry.id}` : undefined}
             className={tab === entry.id ? "active" : ""}
             tabIndex={tab === entry.id ? 0 : -1}
             onClick={() => selectTab(entry.id)}

@@ -51,13 +51,13 @@ export function dependencyRowFromRecord(record: DependencyRecord, index: number)
     range: record.dependency_range ?? "",
     dependencyType: record.dependency_type ?? "",
     optional: Boolean(record.optional),
-    edgeId: record.edge_id || contentEdgeKey(record) || `dep-${index}`,
+    edgeId: record.edge_id || contentEdgeKey(record, direction) || `dep-${index}`,
   };
 }
 
 // contentEdgeKey joins the fields that identify one dependency edge; empty
 // when the record carries none of them.
-function contentEdgeKey(record: DependencyRecord): string {
+function contentEdgeKey(record: DependencyRecord, direction: "forward" | "reverse"): string {
   const parts = [
     record.anchor_package_id || record.anchor_package || "",
     record.declaring_version ?? "",
@@ -65,7 +65,8 @@ function contentEdgeKey(record: DependencyRecord): string {
     record.dependency_range ?? "",
     record.dependency_type ?? "",
   ];
-  return parts.every((part) => part === "") ? "" : `dep:${parts.join("|")}`;
+  if (parts.every((part) => part === "")) return "";
+  return `dep:${direction}|${parts.join("|")}|${record.optional ? "opt" : "req"}`;
 }
 
 // dependenciesPath builds the GET /api/v0/dependencies query string from a

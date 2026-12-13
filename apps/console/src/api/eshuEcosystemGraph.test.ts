@@ -231,6 +231,33 @@ describe("graph helpers", () => {
     expect(resolveEdgeTarget(repos, edge)).toBeNull();
   });
 
+  it("refuses to guess when two loaded repositories share a name or slug tail on an older server", () => {
+    const infraA = repo({ name: "infra", repoSlug: "org-a/infra" });
+    const infraB = repo({ name: "infra", repoSlug: "org-b/infra" });
+    const caller = repo({
+      name: "app",
+      repoSlug: "org-a/app",
+      edges: [{ target: "infra", targetId: "", verb: "DEPENDS_ON", sourceTool: "helm" }],
+    });
+    const ambiguousRepos = [caller, infraA, infraB];
+    expect(resolveEdgeTarget(ambiguousRepos, caller.edges[0])).toBeNull();
+    const incoming = incomingEdgesByTarget(ambiguousRepos);
+    expect(incoming.get(ecosystemRepoKey(infraA))).toBeUndefined();
+    expect(incoming.get(ecosystemRepoKey(infraB))).toBeUndefined();
+    expect(incoming.get("infra")?.[0].sourceName).toBe("app");
+
+    const slugA = repo({ name: "", repoSlug: "org-a/shared" });
+    const slugB = repo({ name: "", repoSlug: "org-b/shared" });
+    expect(
+      resolveEdgeTarget([slugA, slugB], {
+        target: "shared",
+        targetId: "",
+        verb: "DEPENDS_ON",
+        sourceTool: "helm",
+      }),
+    ).toBeNull();
+  });
+
   it("indexes incoming dependents across mixed old and new server edges", () => {
     const incoming = incomingEdgesByTarget(repos);
     expect(incoming.get("repository:infra")).toEqual([

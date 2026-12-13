@@ -50,6 +50,28 @@ describe("dependencyRowFromRecord", () => {
     );
   });
 
+  it("includes direction and optionality in the derived content key", () => {
+    const req = dependencyRowFromRecord(
+      { anchor_package_id: "npm://a", related_package_id: "npm://x", optional: false },
+      0,
+    );
+    const opt = dependencyRowFromRecord(
+      { anchor_package_id: "npm://a", related_package_id: "npm://x", optional: true },
+      0,
+    );
+    const rev = dependencyRowFromRecord(
+      {
+        direction: "reverse",
+        anchor_package_id: "npm://a",
+        related_package_id: "npm://x",
+        optional: false,
+      },
+      0,
+    );
+    expect(req.edgeId).not.toBe(opt.edgeId);
+    expect(req.edgeId).not.toBe(rev.edgeId);
+  });
+
   it("falls back to the row index only when the record carries no identifying fields", () => {
     expect(dependencyRowFromRecord({}, 3).edgeId).toBe("dep-3");
   });
