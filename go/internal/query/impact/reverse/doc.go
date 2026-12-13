@@ -8,4 +8,7 @@
 // routes (#12222, #12461). ResolveTraceStartAnchor applies bounded timeouts
 // and scoped grant filtering before ambiguity detection so broad or ambiguous
 // selectors fail fast with 409 Conflict across all supported labels.
+// DNS target and reverse provenance lists are bounded at
+// ProvenanceFetchCeiling rows; paged callers withhold continuations at or past
+// that offset.
 package reverse

@@ -5,9 +5,11 @@ package host
 
 import "github.com/eshu-hq/eshu/go/internal/query/pagination"
 
-// MaxOffset is the inclusive upper bound on the host dossier offset. Every
-// section reads offset+limit rows (probing one more), so the cap keeps the
-// deepest read at scopedSectionFetchCap rows even at MaxLimit (#12741).
+// MaxOffset is the inclusive upper bound on the host dossier offset. It keeps
+// the section read window (offset+limit) at or below scopedSectionFetchCap
+// even at MaxLimit. An unscoped section read probes window+1 rows; a scoped
+// read fetches scopedFetchLimit(window) rows, at most 5x the window, before
+// the grant filter trims them.
 const MaxOffset = scopedSectionFetchCap - MaxLimit
 
 // sectionPage cuts the same [offset, offset+limit) window from every section

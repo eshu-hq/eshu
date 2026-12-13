@@ -302,18 +302,17 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	}
 	startInfo := map[string]any{"id": req.Start}
 	paths := make([]map[string]any, 0)
-	truncated := false
+	rawSaturated, truncated := false, false
 	consumed := 0
 	if start != nil {
 		startInfo = map[string]any{"id": start.ID, "name": start.Name, "labels": start.Labels}
 		var handled bool
-		paths, truncated, consumed, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, req.Offset, limit, anchorMS)
+		paths, rawSaturated, truncated, consumed, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, req.Offset, limit, anchorMS)
 		if handled {
 			return
 		}
 	}
 	resp := map[string]any{"start": startInfo, "paths": paths, "count": len(paths), "limit": limit, "truncated": truncated}
-	attachImpactPaginationAdvance(resp, len(paths), consumed, limit, req.Offset, truncated)
 	if start != nil {
 		// The bridge target bindings seek {uid: $uid}; prefer the start's uid
 		// and fall back to id, which the cloud writers set equal to uid.
@@ -330,6 +329,9 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// After reverse provenance, so returned counts its derived paths; the
+	// continuation advances by raw rows consumed, only on a saturated traversal.
+	attachImpactPaginationAdvance(resp, len(paths), consumed, limit, req.Offset, rawSaturated)
 	if req.Environment != "" {
 		resp["environment"] = req.Environment
 	}

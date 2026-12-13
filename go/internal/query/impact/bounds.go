@@ -126,6 +126,23 @@ func attachImpactPaginationAdvance(resp map[string]any, returned, advance, limit
 	resp["pagination"] = meta
 }
 
+// withholdImpactContinuationAt clears the continuation of a paged response
+// whose next offset is at or past ceiling, the row bound of the route's
+// upstream read: a page there could only be empty. has_more stays as the read
+// reported it, the same way attachImpactPaginationAdvance treats
+// impactMaxOffset.
+func withholdImpactContinuationAt(resp map[string]any, ceiling int) {
+	next, ok := resp["next_offset"].(int)
+	if !ok || next < ceiling {
+		return
+	}
+	resp["next_offset"] = nil
+	if meta, ok := resp["pagination"].(pagination.Metadata); ok {
+		meta.NextArgs = nil
+		resp["pagination"] = meta
+	}
+}
+
 // Closed span attribute keys for the trace-resource-to-code traversal stage
 // (#7931 option C). Values are request-shape facts (labels, bounds, counts,
 // timings), never ids, names, paths, or statement text, so the set stays
@@ -337,8 +354,10 @@ func attachFirstPageReverseProvenance(
 // rows. A filtered page can be short or empty, but the continuation (the
 // returned consumed count) always advances past every raw row the page
 // judged, so a scoped walk never dead-ends or repeats a row. This exposes the
-// raw count the way truncated already does. A capped ownership check or a full
-// probe reports that more paths may follow (#12741).
+// raw count the way truncated already does. A full probe (rawSaturated)
+// drives the continuation; truncated is rawSaturated or a capped ownership
+// check, so a capped last raw page reports truncated without naming a
+// next_offset that could only return an empty page (#12741).
 func (h *Handler) runTraceToCodePathQuery(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -349,7 +368,7 @@ func (h *Handler) runTraceToCodePathQuery(
 	offset int,
 	limit int,
 	anchorMS float64,
-) (paths []map[string]any, truncated bool, consumed int, handled bool) {
+) (paths []map[string]any, rawSaturated, truncated bool, consumed int, handled bool) {
 	window := offset + limit
 	r, traversal := startResourceToCodeTraversal(r, start.Label, maxDepth, limit, offset, access.Scoped())
 	defer traversal.End()
@@ -367,13 +386,14 @@ func (h *Handler) runTraceToCodePathQuery(
 	if rerr != nil {
 		traversal.ObserveRun(r.Context(), h.Instruments, nil, rerr)
 		if tracing.WriteGraphReadError(w, r, rerr, "platform_impact.resource_to_code") {
-			return nil, false, 0, true
+			return nil, false, false, 0, true
 		}
 		tracing.WriteServerFailure(w, r, rerr, http.StatusInternalServerError, resourceToCodePathsFailedMessage)
-		return nil, false, 0, true
+		return nil, false, false, 0, true
 	}
 	traversal.ObserveRun(r.Context(), h.Instruments, rows, nil)
-	saturated := len(rows) > window
+	rawSaturated = len(rows) > window
+	truncated = rawSaturated
 	rawPage, _ := pageImpactRows(rows, offset, limit, false)
 	trimmed := rawPage
 	if access.Scoped() {
@@ -388,12 +408,12 @@ func (h *Handler) runTraceToCodePathQuery(
 		})
 		if err != nil {
 			if tracing.WriteGraphReadError(w, r, err, "platform_impact.resource_to_code") {
-				return nil, false, 0, true
+				return nil, false, false, 0, true
 			}
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceToCodeOwnershipFailedMessage)
-			return nil, false, 0, true
+			return nil, false, false, 0, true
 		}
-		saturated = saturated || capped
+		truncated = truncated || capped
 	}
 	paths = make([]map[string]any, 0, len(trimmed))
 	for _, row := range trimmed {
@@ -409,7 +429,7 @@ func (h *Handler) runTraceToCodePathQuery(
 		})
 	}
 	traversal.SetReturned(len(paths))
-	return paths, saturated, len(rawPage), false
+	return paths, rawSaturated, truncated, len(rawPage), false
 }
 
 func isAdmittedStartContainerImage(start *deployment.ResolvedImpactAnchor, node ownership.Node) bool {

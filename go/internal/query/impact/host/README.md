@@ -10,9 +10,10 @@ Graph-only triage implementation backing `POST /api/v0/impact/host-blast-radius`
   `instance_id`, or `hostname`), optional bounded `limit` (`1..50`, default `25`),
   and optional `offset` (`0..200`, default `0`); unknown JSON fields and invalid
   bounds return `400 Bad Request`.
-- **Section Offset Pagination (#12741)**: `page.go` reads every section with a
-  window of `offset+limit` (capped by `scopedSectionFetchCap`, hence the `200`
-  offset ceiling) and cuts the same `[offset, offset+limit)` page from every
+- **Section Offset Pagination**: `page.go` reads every section with a
+  window of `offset+limit` (kept at or below `scopedSectionFetchCap`, hence
+  the `200` offset ceiling; a scoped read fetches up to 5x the window before
+  the grant filter) and cuts the same `[offset, offset+limit)` page from every
   top-level section list. `query.offset` echoes the applied offset;
   `next_offset` and the canonical `pagination` block continue it, with
   `returned` set to the longest section page. A continuation past `200` is

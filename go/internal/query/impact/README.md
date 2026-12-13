@@ -57,7 +57,7 @@ trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
 `tracing`/`internal/telemetry` for handler spans. It must not import the query
 root or graph drivers.
 
-## Offset pagination (#12741)
+## Offset pagination
 
 Every bounded list route accepts `offset` (`0..10000`, default `0`; out of
 range answers `400`) beside `limit` and answers with `offset`, `next_offset`,
@@ -73,19 +73,29 @@ to the legacy `limit`/`truncated` echo. The helpers live in `bounds.go`.
   entity map (relationships), and trace-resource-to-code (raw traversal rows:
   the page is cut before the scoped interior filter, so a filtered page can be
   short or empty yet `next_offset` still advances by the raw rows it judged
-  and a scoped walk never dead-ends; reverse provenance enrichment runs only
-  on page one).
+  and a scoped walk never dead-ends). Reverse provenance enrichment runs only
+  on page one and its derived paths count in `pagination.returned`. Only a
+  saturated raw traversal continues; a capped ownership check sets
+  `truncated` without a `next_offset`.
 - Change-surface investigation, pre-change, and the developer change plan page
-  graph impact rows only (`depth, name, id`). Code-surface truncation still
-  feeds `truncated` but not `pagination.has_more`.
+  graph impact rows only (`depth, name, id`). `code_surface` is not paged: it
+  is the same on every page, and its truncation feeds `truncated` but not
+  `pagination.has_more` or `next_offset`.
 - Multi-section routes (deployment-config influence, resource investigation)
   cut the same window from every section list through `impactSectionPager`;
-  `returned` is the longest section page.
+  `returned` is the longest section page. The resource-investigation
+  DNSRecord branch also pages `dns_targets` and `consuming_workloads`; its
+  reverse reads stop at `reverse.ProvenanceFetchCeiling` (200) rows, so a
+  continuation at or past that offset is withheld (`truncated` and
+  `has_more` stay true).
 - A continuation that would pass `10000` is withheld: `has_more` stays true,
   but `next_offset` is null and `next_args` is empty, so no response names an
   offset the route would reject.
 - Multi-branch merges (blast radius, change surface) keep cross-page stability
-  only while no branch read saturates; saturation is reported as `has_more`.
+  only while no branch read saturates. `has_more` reports rows past the page
+  in the merged, grant-filtered window; blast radius does not pass branch
+  saturation through, so a branch whose probe rows the grant filter dropped
+  does not set it.
 
 ## Repository impact traversal
 

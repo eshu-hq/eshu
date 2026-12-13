@@ -155,7 +155,14 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
 			return
 		}
-		resp := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, dnsTruncated, dnsTruncated, dnsTruncated).response(req, resolution, selected)
+		// dns_targets and consuming_workloads page with the workload section;
+		// the reverse reads stop at their fetch ceiling, so no continuation
+		// may start at or past it.
+		page := pageResourceInvestigationSections(req, workloads, incomingPaths, outgoingPaths, dnsTruncated, dnsTruncated, dnsTruncated)
+		dnsTargets = page.pager.page(dnsTargets, dnsTruncated)
+		prov.ConsumingWorkloads = page.workloads
+		resp := page.response(req, resolution, selected)
+		withholdImpactContinuationAt(resp, reverse.ProvenanceFetchCeiling)
 		attachInvestigationReverseExtras(resp, dnsMeta, dnsTargets, prov)
 		targetUID := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
 		h.attachLiveKubernetes(r.Context(), resp, selected.Labels, targetUID)

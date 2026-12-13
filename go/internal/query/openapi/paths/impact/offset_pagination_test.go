@@ -69,8 +69,11 @@ func TestImpactRoutesDocumentOffsetPagination(t *testing.T) {
 		{path: "/api/v0/impact/change-surface", maxOffset: 10000},
 		{path: "/api/v0/impact/change-surface/investigate", maxOffset: 10000},
 		{path: "/api/v0/impact/pre-change", maxOffset: 10000},
-		{path: "/api/v0/impact/developer-change-plan", maxOffset: 10000,
-			extra: []string{"direct_impact", "transitive_impact", "impact_summary", "limit"}},
+		{
+			path:      "/api/v0/impact/developer-change-plan",
+			maxOffset: 10000,
+			extra:     []string{"direct_impact", "transitive_impact", "impact_summary", "limit"},
+		},
 		{path: "/api/v0/impact/contracts", maxOffset: 10000},
 		{path: "/api/v0/impact/entity-map", maxOffset: 10000},
 		{path: "/api/v0/impact/trace-resource-to-code", maxOffset: 10000},
