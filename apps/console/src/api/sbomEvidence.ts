@@ -16,6 +16,18 @@ import type { EshuApiClient } from "./client";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
 
+// SbomEvidenceRow is the cheap SBOM/attestation rollup the snapshot carries so
+// the dashboard can show whether supply-chain attestation evidence exists at a
+// glance. The full subject browse + per-subject provenance live on the SBOM
+// page, which calls the same reducer-owned endpoints through this module.
+// total/verified are counts only; this row adds no new graph reads.
+export interface SbomEvidenceRow {
+  readonly total: number;
+  readonly verified: number;
+  readonly sbomCount: number;
+  readonly attestationCount: number;
+}
+
 // SbomEvidenceProvenance mirrors the section-level provenance the console uses
 // elsewhere: "live" when the endpoint answered, "empty" when it answered with
 // no rows, "unavailable" when the call failed or the capability is off.

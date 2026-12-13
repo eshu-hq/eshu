@@ -106,3 +106,62 @@ describe("useAsyncResource", () => {
     await waitFor(() => expect(result.current.error).toBe("fallback error"));
   });
 });
+
+describe("useAsyncResource abort signal", () => {
+  function pendingFetcher() {
+    const signals: AbortSignal[] = [];
+    const fetcher = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((_resolve, reject) => {
+          signals.push(signal);
+          signal.addEventListener("abort", () => reject(new Error("request aborted")));
+        }),
+    );
+    return { fetcher, signals };
+  }
+
+  it("aborts the in-flight request when deps change", async () => {
+    const { fetcher, signals } = pendingFetcher();
+    const { rerender } = renderHook(
+      ({ dep }: { dep: string }) =>
+        useAsyncResource(fetcher, [dep], { enabled: true, fallbackError: "load failed" }),
+      { initialProps: { dep: "a" } },
+    );
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    rerender({ dep: "b" });
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(signals[1]?.aborted).toBe(false);
+  });
+
+  it("aborts the in-flight request and clears loading when enabled flips false", async () => {
+    const { fetcher, signals } = pendingFetcher();
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useAsyncResource(fetcher, ["k1"], { enabled, fallbackError: "load failed" }),
+      { initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(result.current.loading).toBe(true));
+
+    rerender({ enabled: false });
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(result.current.loading).toBe(false);
+    await Promise.resolve();
+    expect(result.current.error).toBeNull();
+  });
+
+  it("aborts the in-flight request on unmount", async () => {
+    const { fetcher, signals } = pendingFetcher();
+    const { unmount } = renderHook(() =>
+      useAsyncResource(fetcher, ["k1"], { enabled: true, fallbackError: "load failed" }),
+    );
+    await waitFor(() => expect(signals).toHaveLength(1));
+
+    unmount();
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+});

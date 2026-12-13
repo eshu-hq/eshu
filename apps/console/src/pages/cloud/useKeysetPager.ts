@@ -7,7 +7,9 @@
 // superseded requests, and each result is tagged with its request key so a
 // page is only shown while it still matches the current scope and cursor.
 // The cursor stack is stored with the scope it belongs to, so a scope change
-// resets paging to page 1 without an effect.
+// resets paging to page 1 without an effect. Every request receives the
+// AbortSignal useAsyncResource owns, so a scope change, a disable (for
+// example live -> demo), or unmount cancels the in-flight HTTP read.
 import { useState } from "react";
 
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -16,10 +18,14 @@ export interface KeysetPagerOptions<C, P> {
   readonly enabled: boolean;
   // scopeKey identifies the filter scope; changing it resets to page 1.
   readonly scopeKey: string;
-  readonly load: (cursor: C | null) => Promise<P>;
+  readonly load: (cursor: C | null, signal: AbortSignal) => Promise<P>;
   readonly nextCursor: (page: P) => C | null;
   readonly cursorKey: (cursor: C | null) => string;
   readonly fallbackError: string;
+  // resetDataOnReload drops the last page whenever the pager is disabled or
+  // reloads, so a page read while live never reappears after the pager is
+  // disabled and re-enabled with the same scope. Defaults to false.
+  readonly resetDataOnReload?: boolean;
 }
 
 export interface KeysetPager<P> {
@@ -47,6 +53,7 @@ interface Tagged<P> {
 
 export function useKeysetPager<C, P>(options: KeysetPagerOptions<C, P>): KeysetPager<P> {
   const { enabled, scopeKey, load, nextCursor, cursorKey, fallbackError } = options;
+  const resetDataOnReload = options.resetDataOnReload === true;
   const [nav, setNav] = useState<NavState<C>>({ scopeKey, stack: [null] });
   // A scope change resets paging during render (React's pattern for
   // resetting state on a prop change, no effect). Storing the reset matters:
@@ -57,9 +64,9 @@ export function useKeysetPager<C, P>(options: KeysetPagerOptions<C, P>): KeysetP
   const requestKey = `${scopeKey}\u0001${cursorKey(cursor)}`;
 
   const resource = useAsyncResource<Tagged<P>>(
-    async () => ({ key: requestKey, page: await load(cursor) }),
+    async (signal) => ({ key: requestKey, page: await load(cursor, signal) }),
     [requestKey],
-    { enabled, initialLoading: enabled, fallbackError },
+    { enabled, initialLoading: enabled, fallbackError, resetDataOnReload },
   );
   const current = resource.data !== null && resource.data.key === requestKey;
   const page = current ? (resource.data?.page ?? null) : null;

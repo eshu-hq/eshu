@@ -225,3 +225,111 @@ describe("iacResources", () => {
     });
   });
 });
+
+describe("iacResources extended kinds", () => {
+  function summaryEnvelope(byKind: Record<string, unknown>, facetKind = "resource") {
+    return {
+      ...envelope([]),
+      data: {
+        ...envelope([]).data,
+        summary: {
+          total: 40,
+          by_kind: byKind,
+          types: [{ kind: facetKind, value: "aws_s3_bucket", count: 4 }],
+          providers: [],
+          modules: [],
+          repositories: [],
+          facet_limit: 200,
+          truncated: {},
+        },
+      },
+    };
+  }
+
+  it("requests and echoes state-resource and backend kinds", async () => {
+    expect(iacResourcesPath({ kind: "state-resource", limit: 10 })).toBe(
+      "/api/v0/iac/resources?limit=10&kind=state-resource",
+    );
+    for (const kind of ["state-resource", "backend"] as const) {
+      const get = vi.fn(async () => ({
+        ...envelope([{ id: `${kind}-1`, kind, name: `${kind}.one` }]),
+        data: { ...envelope([{ id: `${kind}-1`, kind, name: `${kind}.one` }]).data, kind },
+      }));
+      const page = await loadIacResourcesPage({ get } as unknown as EshuApiClient, {
+        kind,
+        limit: 10,
+      });
+      expect(page.kind).toBe(kind);
+      expect(page.rows[0]?.kind).toBe(kind);
+    }
+  });
+
+  it("maps module source and version and leaves them empty for resources", async () => {
+    const get = vi.fn(async () =>
+      envelope([
+        {
+          id: "module-1",
+          kind: "module",
+          name: "network",
+          source: " registry.example.test/sample/vpc/aws ",
+          version: "~> 5.1",
+        },
+        { id: "resource-1", kind: "resource", name: "aws_s3_bucket.logs" },
+      ]),
+    );
+    const page = await loadIacResourcesPage({ get } as unknown as EshuApiClient, { limit: 10 });
+
+    expect(page.rows[0]).toMatchObject({
+      source: "registry.example.test/sample/vpc/aws",
+      version: "~> 5.1",
+    });
+    expect(page.rows[1]).toMatchObject({ source: "", version: "" });
+  });
+
+  it("accepts a three-kind summary and leaves the extended kinds undefined", async () => {
+    const get = vi.fn(async () => summaryEnvelope({ resource: 30, module: 6, "data-source": 4 }));
+    const page = await loadIacResourcesPage({ get } as unknown as EshuApiClient, {
+      includeFacets: true,
+      limit: 10,
+    });
+
+    expect(page.summary?.byKind).toEqual({ resource: 30, module: 6, "data-source": 4 });
+    expect(page.summary?.byKind["state-resource"]).toBeUndefined();
+    expect(page.summary?.byKind.backend).toBeUndefined();
+  });
+
+  it("maps a five-kind summary and state-resource facets", async () => {
+    const get = vi.fn(async () =>
+      summaryEnvelope(
+        { resource: 20, module: 6, "data-source": 4, "state-resource": 8, backend: 2 },
+        "state-resource",
+      ),
+    );
+    const page = await loadIacResourcesPage({ get } as unknown as EshuApiClient, {
+      includeFacets: true,
+      kind: "state-resource",
+      limit: 10,
+    });
+
+    expect(page.summary?.byKind).toEqual({
+      resource: 20,
+      module: 6,
+      "data-source": 4,
+      "state-resource": 8,
+      backend: 2,
+    });
+    expect(page.summary?.types[0]?.kind).toBe("state-resource");
+  });
+
+  it("rejects a summary whose extended kind count is not a non-negative integer", async () => {
+    const get = vi.fn(async () =>
+      summaryEnvelope({ resource: 20, module: 6, "data-source": 4, backend: -1 }),
+    );
+    const page = await loadIacResourcesPage({ get } as unknown as EshuApiClient, {
+      includeFacets: true,
+      limit: 10,
+    });
+
+    expect(page.summary).toBeNull();
+  });
+});

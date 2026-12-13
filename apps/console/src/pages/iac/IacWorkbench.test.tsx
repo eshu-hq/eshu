@@ -1,0 +1,182 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import type { EshuApiClient } from "../../api/client";
+import { demoModel } from "../../console/demoModel";
+import { IacPage } from "../IacPage";
+import {
+  authoritativeIacEnvelope,
+  iacEnvelope,
+  iacRow,
+  LocationProbe,
+  renderIacPage,
+} from "../iacPageTestSupport";
+
+const emptyModel = { ...demoModel, iacResources: [] };
+
+function moduleRow(id: string, name: string) {
+  return {
+    id,
+    kind: "module",
+    name,
+    repo_id: "repository:r1",
+    relative_path: "network.tf",
+    line_number: 4,
+    source: "registry.example.test/sample/vpc/aws",
+    version: "5.1.2",
+  };
+}
+
+describe("IaC workbench tabs", () => {
+  it("keeps the default tab out of the URL and switches views by keyboard", async () => {
+    const get = vi.fn(() => new Promise(() => undefined));
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(
+      <>
+        <IacPage client={client} model={emptyModel} />
+        <LocationProbe />
+      </>,
+    );
+
+    const resources = screen.getByRole("tab", { name: "Resources" });
+    expect(resources).toHaveAttribute("aria-selected", "true");
+    expect(resources).toHaveAttribute("aria-controls", "iac-panel-resources");
+    expect(screen.getByRole("tab", { name: "Provider catalog" })).not.toHaveAttribute(
+      "aria-controls",
+    );
+    expect(screen.getByRole("tab", { name: "Module catalog" })).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByTestId("iac-location")).toHaveTextContent(/^\/iac$/);
+
+    fireEvent.keyDown(resources, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(screen.getByTestId("iac-location")).toHaveTextContent("/iac?tab=providers"),
+    );
+    expect(screen.getByRole("tab", { name: "Provider catalog" })).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Provider catalog" }), { key: "End" });
+    await waitFor(() =>
+      expect(screen.getByTestId("iac-location")).toHaveTextContent("/iac?tab=modules"),
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Module catalog" }), { key: "Home" });
+    await waitFor(() => expect(screen.getByTestId("iac-location")).toHaveTextContent(/^\/iac$/));
+  });
+
+  it("does not call the inventory API while a catalog tab is open", async () => {
+    const get = vi.fn((_path: string) => new Promise(() => undefined));
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />, ["/iac?tab=providers"]);
+
+    expect(await screen.findByLabelText("Filter by provider source")).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    expect(get.mock.calls[0]?.[0]).toBe("/api/v0/terraform/providers?limit=50");
+  });
+});
+
+describe("IaC resources kinds and inspector", () => {
+  it("offers all five kinds and applies a kind chip with authoritative counts", async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValue(authoritativeIacEnvelope([iacRow("r1", "aws_s3_bucket.logs")]));
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />);
+
+    await waitFor(() => expect(screen.getByText("aws_s3_bucket.logs")).toBeInTheDocument());
+    const kinds = within(screen.getByLabelText("Filter by kind")).getAllByRole("option");
+    expect(kinds.map((option) => option.getAttribute("value"))).toEqual([
+      "resource",
+      "module",
+      "data-source",
+      "state-resource",
+      "backend",
+    ]);
+    const chips = within(screen.getByRole("group", { name: "IaC kinds" }));
+    expect(chips.getByRole("button", { name: "Modules · 612" })).toBeInTheDocument();
+    // A config-only summary has no backend count; the chip must not invent one.
+    expect(chips.getByRole("button", { name: "Backends" })).toBeInTheDocument();
+
+    fireEvent.click(chips.getByRole("button", { name: "State resources" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(get.mock.calls[1]?.[0]).toContain("kind=state-resource");
+  });
+
+  it("shows module source and version and gates the inspector pivots on evidence", async () => {
+    const get = vi.fn().mockResolvedValue({
+      ...iacEnvelope([moduleRow("m1", "vpc")]),
+      data: { ...iacEnvelope([moduleRow("m1", "vpc")]).data, kind: "module" },
+    });
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />, ["/iac?kind=module"]);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "vpc" })).toBeInTheDocument());
+    expect(screen.getByRole("columnheader", { name: "Source" })).toBeInTheDocument();
+    expect(screen.getByText("registry.example.test/sample/vpc/aws")).toBeInTheDocument();
+    expect(screen.getByText("5.1.2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "vpc" }));
+    const inspector = within(screen.getByRole("dialog", { name: "vpc" }));
+    expect(inspector.getByRole("link", { name: "Investigate blast radius" })).toHaveAttribute(
+      "href",
+      "/impact?kind=terraform_module&target=vpc",
+    );
+    expect(inspector.getByRole("link", { name: "Repository source" })).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Ar1/source",
+    );
+    expect(inspector.getByRole("link", { name: "Cloud & IaC drift" })).toHaveAttribute(
+      "href",
+      "/cloud-drift",
+    );
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "vpc" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("omits the blast-radius and repository pivots without module or repo evidence", async () => {
+    const bare = { ...iacRow("r9", "aws_kms_key.main"), module: "", repo_id: "" };
+    const get = vi.fn().mockResolvedValue(iacEnvelope([bare]));
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "aws_kms_key.main" }));
+    const inspector = within(screen.getByRole("dialog", { name: "aws_kms_key.main" }));
+    expect(inspector.queryByRole("link", { name: "Investigate blast radius" })).toBeNull();
+    expect(inspector.queryByRole("link", { name: "Repository source" })).toBeNull();
+    expect(inspector.getByRole("link", { name: "Open in Graph Explorer" })).toBeInTheDocument();
+  });
+
+  it("re-reads the same view when Apply is pressed without changes", async () => {
+    const get = vi.fn().mockResolvedValue(iacEnvelope([iacRow("r1", "aws_s3_bucket.logs")]));
+    const client = { get } as unknown as EshuApiClient;
+    renderIacPage(<IacPage client={client} model={emptyModel} />, ["/iac?kind=resource"]);
+
+    await waitFor(() => expect(screen.getByText("aws_s3_bucket.logs")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(get.mock.calls[1]?.[0]).toBe(get.mock.calls[0]?.[0]);
+  });
+
+  it("does not revive a live page after switching to demo and back", async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(iacEnvelope([iacRow("live-1", "aws_s3_bucket.private-live")]))
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    const client = { get } as unknown as EshuApiClient;
+    const rendered = renderIacPage(<IacPage client={client} model={emptyModel} />);
+    await waitFor(() => expect(screen.getByText("aws_s3_bucket.private-live")).toBeInTheDocument());
+
+    rendered.rerender(
+      <MemoryRouter>
+        <IacPage client={client} sourceLabel="demo fixtures" model={demoModel} />
+      </MemoryRouter>,
+    );
+    rendered.rerender(
+      <MemoryRouter>
+        <IacPage client={client} model={emptyModel} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText("aws_s3_bucket.private-live")).not.toBeInTheDocument();
+    expect(screen.getByText("Loading current IaC inventory…")).toBeInTheDocument();
+  });
+});

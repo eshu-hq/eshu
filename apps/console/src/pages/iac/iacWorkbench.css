@@ -1,0 +1,317 @@
+/* IaC & Terraform catalog workbench (#12728): tabs, kind chips, resource
+ * table, inspector rail, and catalog summaries. Every grid track and flex row
+ * can shrink (minmax(0, 1fr), min-width: 0, wrap) so nothing overflows at
+ * 1280x720, and small teal text switches to --deep-teal in the light theme to
+ * keep 4.5:1 contrast. */
+
+.iac-page,
+.iac-tabs-shell,
+.iac-tab-panel {
+  min-width: 0;
+}
+
+.iac-tabs {
+  flex-wrap: wrap;
+  margin-bottom: var(--gap, 14px);
+  max-width: 100%;
+}
+
+.iac-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap, 14px);
+  align-items: start;
+}
+
+.iac-workbench.has-inspector {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+}
+
+@media (max-width: 1100px) {
+  .iac-workbench.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.iac-panel {
+  min-width: 0;
+}
+
+.iac-toolbar {
+  padding: 0 var(--pad, 16px);
+  min-width: 0;
+}
+
+.iac-toolbar .popover-input {
+  min-width: 0;
+  flex: 1 1 150px;
+  max-width: 240px;
+}
+
+.iac-kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px var(--pad, 16px) 0;
+  min-width: 0;
+}
+
+.iac-chip {
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg-field);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.iac-chip.active {
+  border-color: color-mix(in oklab, var(--teal) 50%, transparent);
+  color: var(--teal-bright);
+}
+
+.iac-chip:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.iac-table td {
+  overflow-wrap: anywhere;
+}
+
+.iac-name-cell {
+  max-width: 420px;
+  min-width: 0;
+}
+
+.iac-mono-cell {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.iac-strong {
+  color: var(--bone);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.iac-row-open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--bone);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.iac-row-open:hover,
+.iac-row-open:focus-visible {
+  text-decoration: underline;
+}
+
+.iac-row.selected td {
+  background: var(--accent-soft);
+}
+
+.iac-table a,
+.iac-inspector a,
+.iac-row-pivots a {
+  color: var(--teal-bright);
+  overflow-wrap: anywhere;
+}
+
+.iac-table a:hover,
+.iac-inspector a:hover {
+  text-decoration: underline;
+}
+
+.iac-link-repo {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.iac-pager-note {
+  font-size: 0.78rem;
+}
+
+.iac-inspector {
+  align-self: start;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow, none);
+}
+
+.iac-inspector:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.iac-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.iac-inspector-head > div {
+  min-width: 0;
+}
+
+.iac-inspector-head h3 {
+  margin: 2px 0 0;
+  color: var(--bone);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.iac-inspector-kicker,
+.iac-inspector-section {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.iac-inspector-section {
+  margin: 16px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.iac-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.iac-field dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.iac-field dd {
+  margin: 2px 0 0;
+  color: var(--bone);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.iac-pivots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iac-pivots a {
+  display: inline-block;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  font-size: 0.76rem;
+  padding: 6px 9px;
+}
+
+.iac-catalog-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  margin: 12px var(--pad, 16px);
+}
+
+.iac-catalog-summary > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-field);
+}
+
+.iac-catalog-summary dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.iac-catalog-summary dd {
+  margin: 2px 0 0;
+  color: var(--bone);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.iac-catalog-banner {
+  margin: 0 var(--pad, 16px) 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--med) 40%, transparent);
+  border-radius: 8px;
+  background: var(--bg-field);
+  color: var(--bone);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.iac-catalog-banner p {
+  margin: 0 0 6px;
+}
+
+.iac-catalog-chips,
+.iac-catalog-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iac-catalog-chips li,
+.iac-catalog-reasons li {
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.iac-catalog-message {
+  margin: 12px var(--pad, 16px);
+  font-size: 0.84rem;
+}
+
+.iac-invalid {
+  color: var(--bone);
+}
+
+.iac-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--pad, 16px);
+  font-size: 0.78rem;
+}
+
+.iac-pager-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Small teal text needs the deeper light-theme teal to keep 4.5:1 contrast. */
+:root[data-theme="light"] .iac-chip.active,
+:root[data-theme="light"] .iac-table a,
+:root[data-theme="light"] .iac-inspector a,
+:root[data-theme="light"] .iac-row-pivots a {
+  color: var(--deep-teal);
+}

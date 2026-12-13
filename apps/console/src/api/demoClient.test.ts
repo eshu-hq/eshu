@@ -4,6 +4,7 @@ import { loadCloudResourceSummary } from "./cloudResourceSummary";
 import { createDemoApiClient } from "./demoClient";
 import { demoRepositories } from "./demoFixtures";
 import { loadImpactReview } from "./impactReview";
+import { loadTerraformModules, loadTerraformProviders } from "./terraformCatalog";
 
 describe("demoClient", () => {
   it("returns checkout demo evidence for the supported impact scope", async () => {
@@ -330,5 +331,29 @@ describe("demoClient", () => {
     expect(mismatchProvider.error?.message).toContain(
       "account_id requires provider=aws or cloudflare",
     );
+  });
+
+  it("serves the Terraform provider and module catalogs through the real loaders", async () => {
+    const client = createDemoApiClient();
+
+    const providers = await loadTerraformProviders(client, { groupBy: "provider_source" });
+    expect(providers.groupBy).toBe("provider_source");
+    expect(providers.groups.map((group) => group.providerSource)).toContain(
+      "registry.terraform.io/hashicorp/aws",
+    );
+    expect(providers.truth?.capability).toBe("terraform_catalog.providers.list");
+
+    const skew = await loadTerraformModules(client, { versionBelow: "5" });
+    expect(skew.rows.map((row) => row.rawVersion)).toEqual(["v2.3.0", "v1.9.4", "4.2"]);
+    expect(skew.excluded.total).toBeGreaterThan(0);
+    expect(skew.partialReasons).toContain("terraform_module_range_specs_excluded");
+  });
+
+  it("rejects an invalid catalog request instead of serving rows", async () => {
+    const env = await createDemoApiClient().get<Record<string, unknown>>(
+      "/api/v0/terraform/providers?version_below=5&major_below=4",
+    );
+    expect(env.data).toBeNull();
+    expect(env.error?.message).toBe("send major_below or version_below, not both");
   });
 });

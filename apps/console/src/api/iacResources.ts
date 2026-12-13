@@ -7,10 +7,36 @@ import type { EshuApiClient } from "./client";
 import type { EshuApiRequestOptions } from "./client";
 import type { EshuTruth, FreshnessState, TruthLevel } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
-import type { IacResourceRow } from "./eshuConsoleLive";
 
 /** IaC graph node family accepted by GET /api/v0/iac/resources. */
-export type IacResourceKind = "resource" | "module" | "data-source";
+export type IacResourceKind = "resource" | "module" | "data-source" | "state-resource" | "backend";
+
+/** Every kind the endpoint lists, in display order. */
+export const IAC_RESOURCE_KINDS: readonly IacResourceKind[] = [
+  "resource",
+  "module",
+  "data-source",
+  "state-resource",
+  "backend",
+];
+
+/**
+ * Per-kind current totals. Config-only summaries carry the three config kinds;
+ * extended summaries (go/internal/query/iac/inventory.go) add state-resource
+ * and backend, so those two are optional.
+ */
+export interface IacInventoryByKind {
+  readonly resource: number;
+  readonly module: number;
+  readonly "data-source": number;
+  readonly "state-resource"?: number;
+  readonly backend?: number;
+}
+
+/** Reports whether a wire string names one of the five IaC kinds. */
+export function isIacResourceKind(value: unknown): value is IacResourceKind {
+  return typeof value === "string" && (IAC_RESOURCE_KINDS as readonly string[]).includes(value);
+}
 
 /** Keyset cursor returned by the IaC resource endpoint for the next page. */
 export interface IacResourceCursor {
@@ -41,13 +67,36 @@ export interface IacInventoryFacet {
 /** Current caller-authorized inventory totals and selector facets. */
 export interface IacInventorySummary {
   readonly total: number;
-  readonly byKind: Readonly<Record<IacResourceKind, number>>;
+  readonly byKind: IacInventoryByKind;
   readonly types: readonly IacInventoryFacet[];
   readonly providers: readonly IacInventoryFacet[];
   readonly modules: readonly IacInventoryFacet[];
   readonly repositories: readonly IacInventoryFacet[];
   readonly facetLimit: number;
   readonly truncated: Readonly<Record<string, boolean>>;
+}
+
+// IacResourceRow is one Terraform/IaC node from GET /api/v0/iac/resources. The
+// list defaults to Terraform resources; provider/service/category/module and
+// source locations are present only on canonically attributed nodes, so they may
+// be empty/null for tfstate-only rows.
+export interface IacResourceRow {
+  readonly category: string;
+  readonly id: string;
+  readonly kind: string;
+  readonly lineNumber: number | null;
+  readonly resourceName: string;
+  readonly name: string;
+  readonly type: string;
+  readonly provider: string;
+  readonly service: string;
+  readonly module: string;
+  readonly repoId: string;
+  readonly relativePath: string;
+  // source and version are the Terraform module source and version
+  // constraint; the API fills them for kind=module rows only.
+  readonly source?: string;
+  readonly version?: string;
 }
 
 /** Normalized truth metadata rendered by the IaC inventory page. */
@@ -79,6 +128,8 @@ interface IacResourceRecord {
   readonly resource_service?: string;
   readonly resource_category?: string;
   readonly module?: string;
+  readonly source?: string;
+  readonly version?: string;
   readonly repo_id?: string;
   readonly relative_path?: string;
   readonly line_number?: number;
@@ -187,6 +238,8 @@ function iacInventorySummary(
     !isInventoryCount(record.by_kind.resource) ||
     !isInventoryCount(record.by_kind.module) ||
     !isInventoryCount(record.by_kind["data-source"]) ||
+    !optionalInventoryCount(record.by_kind["state-resource"]) ||
+    !optionalInventoryCount(record.by_kind.backend) ||
     !record.truncated ||
     !validIacInventoryFacets(record.types) ||
     !validIacInventoryFacets(record.providers) ||
@@ -197,11 +250,7 @@ function iacInventorySummary(
   }
   return {
     total: record.total,
-    byKind: {
-      "data-source": record.by_kind["data-source"],
-      module: record.by_kind.module,
-      resource: record.by_kind.resource,
-    },
+    byKind: inventoryByKind(record.by_kind),
     types: iacInventoryFacets(record.types),
     providers: iacInventoryFacets(record.providers),
     modules: iacInventoryFacets(record.modules),
@@ -225,7 +274,7 @@ function validIacInventoryFacet(value: unknown): value is ValidIacInventoryFacet
     typeof record.value === "string" &&
     record.value !== "" &&
     isInventoryCount(record.count) &&
-    (kind === undefined || kind === "resource" || kind === "module" || kind === "data-source")
+    (kind === undefined || isIacResourceKind(kind))
   );
 }
 
@@ -248,7 +297,9 @@ function iacResourceRowFromRecord(record: IacResourceRecord): IacResourceRow {
     repoId: str(record.repo_id),
     resourceName: str(record.resource_name),
     service: str(record.resource_service),
+    source: str(record.source),
     type: str(record.type),
+    version: str(record.version),
   };
 }
 
@@ -262,8 +313,26 @@ function iacPageTruth(truth: EshuTruth | null): IacResourcePageTruth | null {
 }
 
 function iacResourceKind(value: string | undefined): IacResourceKind {
-  if (value === "module" || value === "data-source") return value;
-  return "resource";
+  return isIacResourceKind(value) ? value : "resource";
+}
+
+function inventoryByKind(byKind: Readonly<Record<string, number>>): IacInventoryByKind {
+  const counts: IacInventoryByKind = {
+    "data-source": byKind["data-source"] ?? 0,
+    module: byKind.module ?? 0,
+    resource: byKind.resource ?? 0,
+  };
+  const stateResources = byKind["state-resource"];
+  const backends = byKind.backend;
+  return {
+    ...counts,
+    ...(stateResources === undefined ? {} : { "state-resource": stateResources }),
+    ...(backends === undefined ? {} : { backend: backends }),
+  };
+}
+
+function optionalInventoryCount(value: unknown): boolean {
+  return value === undefined || isInventoryCount(value);
 }
 
 function str(value: string | undefined): string {
