@@ -256,7 +256,7 @@ func TestContractShapesLane2Service(t *testing.T) {
 		props := lane2PropsOf(t, schema, "correlations")
 		lane2RequireExactKeys(t, props, "correlations",
 			"correlations", "count", "limit", "truncated",
-			"missing_evidence", "evidence_summary", "next_cursor")
+			"missing_evidence", "evidence_summary", "next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "correlations", map[string]string{
 			"correlations": "array", "count": "integer", "limit": "integer",
 			"truncated": "boolean", "missing_evidence": "array",

@@ -62,6 +62,7 @@ func routeHandlerProbes() []handlerProbe {
 		route("code_search.content_search", "deployment config, service filter", "/api/v0/deployment-config/query", `{"service_name":"svc","limit":10}`, deployConfigMount),
 		route("code_search.content_search", "deployment config, unscoped", "/api/v0/deployment-config/query", `{"config_kind":"datasource","limit":10}`, deployConfigMount),
 		route("platform_impact.catalog", "repositories by language", "/api/v0/repositories/by-language?language=go&limit=10", "", repositoryMount),
+		route("platform_impact.catalog", "repositories by language count", "/api/v0/repositories/by-language/count?language=go", "", repositoryMount),
 		route("platform_impact.catalog", "language inventory", "/api/v0/repositories/language-inventory?limit=10", "", repositoryMount),
 		route("platform_impact.relationships_catalog", "edges for one verb", "/api/v0/relationships/edges", `{"verb":"CALLS","limit":5}`, infraMount),
 		route("platform_impact.blast_radius", "terraform module target", impactRoot+"blast-radius", `{"target":"m","target_type":"terraform_module"}`, impactMount),
