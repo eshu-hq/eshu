@@ -131,7 +131,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timer = startRepositoryQueryStage(ctx, h.Logger, "repository_context", repoID, "entry_points")
-	entryPoints, entryPointsDegraded, entryPointsTruncated := queryRepoEntryPointsBounded(ctx, h.Neo4j, h.Content, params)
+	entryPoints, entryPointsDegraded, entryPointsTruncated := QueryRepoEntryPoints(ctx, h.Neo4j, h.Content, params)
 	result["entry_points"] = entryPoints
 	timer.Done(ctx, append(degradedReadLogAttrs(len(entryPoints), entryPointsDegraded, entryPointsReadDegradedReason), slog.Bool("truncated", entryPointsTruncated))...)
 	if entryPointsDegraded {
@@ -315,7 +315,7 @@ func (h *Handler) getRepositoryContext(w http.ResponseWriter, r *http.Request) {
 	if len(languageBreakdown) > 0 {
 		result["language_breakdown"] = languageBreakdown
 	}
-	sourceToolRows, sourceToolDegraded, sourceToolTruncated := queryRepoSourceToolBreakdownBounded(ctx, h.Neo4j, params)
+	sourceToolRows, sourceToolDegraded, sourceToolTruncated := QueryRepoSourceToolBreakdown(ctx, h.Neo4j, params)
 	sourceToolBreakdown := buildSourceToolBreakdownFromRows(sourceToolRows)
 	if len(sourceToolBreakdown) > 0 {
 		result["source_tool_breakdown"] = sourceToolBreakdown

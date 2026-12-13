@@ -23,12 +23,9 @@ const (
 	repoConsumersLimit                     = 500
 )
 
-func QueryRepoEntryPoints(ctx context.Context, reader querycontract.GraphQuery, content querycontract.ContentStore, params map[string]any) ([]map[string]any, bool) {
-	rows, degraded, _ := queryRepoEntryPointsBounded(ctx, reader, content, params)
-	return rows, degraded
-}
-
-func queryRepoEntryPointsBounded(ctx context.Context, reader querycontract.GraphQuery, content querycontract.ContentStore, params map[string]any) ([]map[string]any, bool, bool) {
+// QueryRepoEntryPoints returns bounded entry-point functions for a repository
+// along with degraded and truncated flags.
+func QueryRepoEntryPoints(ctx context.Context, reader querycontract.GraphQuery, content querycontract.ContentStore, params map[string]any) ([]map[string]any, bool, bool) {
 	repoID := querycontract.StringVal(params, "repo_id")
 	if entryPoints := repository.LoadRepositoryEntryPoints(ctx, content, repoID); entryPoints != nil {
 		return entryPoints, false, false
@@ -272,14 +269,10 @@ func queryRepoRelationshipOverviewDirection(ctx context.Context, reader querycon
 	return result, false, truncated
 }
 
-// QueryRepoSourceToolBreakdown returns a per-source_tool edge count for the
-// repository, anchored on the repository's id (#3997/#3999).
-func QueryRepoSourceToolBreakdown(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool) {
-	rows, degraded, _ := queryRepoSourceToolBreakdownBounded(ctx, reader, params)
-	return rows, degraded
-}
-
-func queryRepoSourceToolBreakdownBounded(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
+// QueryRepoSourceToolBreakdown returns a bounded per-source_tool edge count
+// for the repository, anchored on the repository's id (#3997/#3999), along
+// with degraded and truncated flags.
+func QueryRepoSourceToolBreakdown(ctx context.Context, reader querycontract.GraphQuery, params map[string]any) ([]map[string]any, bool, bool) {
 	queryParams := querycontract.CopyMap(params)
 	queryParams["limit"] = repoSourceToolBreakdownLimit + 1
 	rows, err := reader.Run(ctx, `

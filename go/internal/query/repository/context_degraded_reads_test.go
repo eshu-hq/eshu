@@ -227,7 +227,7 @@ func TestContextHelpersEnforceCypherLimitAndTruncation(t *testing.T) {
 			wantLimit: repoEntryPointsLimit,
 			row:       map[string]any{"name": "main", "relative_path": "cmd/main.go", "language": "go"},
 			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
-				return queryRepoEntryPointsBounded(t.Context(), reader, nil, params)
+				return QueryRepoEntryPoints(t.Context(), reader, nil, params)
 			},
 		},
 		{
@@ -259,7 +259,7 @@ func TestContextHelpersEnforceCypherLimitAndTruncation(t *testing.T) {
 			wantLimit: repoSourceToolBreakdownLimit,
 			row:       map[string]any{"source_tool": "go_mod", "edge_count": int64(2)},
 			call: func(reader graph.FakeRepoGraphReader) ([]map[string]any, bool, bool) {
-				return queryRepoSourceToolBreakdownBounded(t.Context(), reader, params)
+				return QueryRepoSourceToolBreakdown(t.Context(), reader, params)
 			},
 		},
 		{
@@ -423,7 +423,7 @@ func TestContextHelpersPushTenantGrantAndDeterministicTieBreakers(t *testing.T) 
 				return nil, nil
 			},
 		}
-		_, _, _ = queryRepoEntryPointsBounded(t.Context(), reader, nil, params)
+		_, _, _ = QueryRepoEntryPoints(t.Context(), reader, nil, params)
 		_, _, _ = queryRepoLanguageDistribution(t.Context(), reader, params)
 		if !strings.Contains(epCypher, "ORDER BY fn.name, f.relative_path") {
 			t.Fatalf("entry_points cypher missing tie-breaker:\n%s", epCypher)
