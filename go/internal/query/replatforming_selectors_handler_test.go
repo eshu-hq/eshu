@@ -478,4 +478,30 @@ func TestReplatformingSelectorsHandlerSupportsOffsetAndPaginationMetadata(t *tes
 			t.Fatalf("offset=%s status = %d, want %d; body = %s", bad, got, want, badRec.Body.String())
 		}
 	}
+
+	capReq := httptest.NewRequest(http.MethodGet, "/api/v0/replatforming/selectors?limit=2&offset=9999", nil)
+	capReq.Header.Set("Accept", EnvelopeMIMEType)
+	capRec := httptest.NewRecorder()
+	mux.ServeHTTP(capRec, capReq)
+	if got, want := capRec.Code, http.StatusOK; got != want {
+		t.Fatalf("cap offset status = %d, want %d; body = %s", got, want, capRec.Body.String())
+	}
+	var capEnv ResponseEnvelope
+	if err := json.Unmarshal(capRec.Body.Bytes(), &capEnv); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	capData := capEnv.Data.(map[string]any)
+	if capData["truncated"] != true {
+		t.Fatalf("expected truncated=true near offset cap: %#v", capData)
+	}
+	if _, hasNext := capData["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past offset cap, got %#v", capData["next_offset"])
+	}
+	capMeta := capData["pagination"].(map[string]any)
+	if capMeta["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true near offset cap: %#v", capMeta)
+	}
+	if _, hasNextArgs := capMeta["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past offset cap, got %#v", capMeta["next_args"])
+	}
 }

@@ -218,9 +218,9 @@ func TestKubernetesTopologyGrantLive(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			result, _, err := k8squery.BuildTopology(scopedRequest(tc.scopes, tc.repos), reader, anchor, k8squery.TopologySectionLimit)
+			result, _, err := k8squery.BuildTopologyPage(scopedRequest(tc.scopes, tc.repos), reader, anchor, k8squery.TopologySectionLimit, 0)
 			if err != nil {
-				t.Fatalf("BuildTopology: %v", err)
+				t.Fatalf("BuildTopologyPage: %v", err)
 			}
 			for section, want := range tc.want {
 				got := result.Sections[section]
@@ -237,9 +237,9 @@ func TestKubernetesTopologyGrantLive(t *testing.T) {
 		})
 	}
 
-	result, _, err := k8squery.BuildTopology(httptest.NewRequest(http.MethodGet, "/", nil), reader, anchor, k8squery.TopologySectionLimit)
+	result, _, err := k8squery.BuildTopologyPage(httptest.NewRequest(http.MethodGet, "/", nil), reader, anchor, k8squery.TopologySectionLimit, 0)
 	if err != nil {
-		t.Fatalf("BuildTopology unscoped: %v", err)
+		t.Fatalf("BuildTopologyPage unscoped: %v", err)
 	}
 	traffic := result.Sections[k8squery.SectionTraffic]
 	if !traffic.Truncated || traffic.Count != k8squery.TopologySectionLimit || traffic.GrantFiltered != 0 {

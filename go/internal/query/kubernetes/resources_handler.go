@@ -308,8 +308,11 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 		"truncated":     truncated,
 		"pagination":    pageMeta,
 	}
-	if truncated && len(summary.Buckets) > 0 {
+	if truncated && len(summary.Buckets) > 0 && offset+len(summary.Buckets) <= resourceSummaryMaxOffset {
 		resp["next_offset"] = offset + len(summary.Buckets)
+	} else {
+		pageMeta.NextArgs = nil
+		resp["pagination"] = pageMeta
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
 }

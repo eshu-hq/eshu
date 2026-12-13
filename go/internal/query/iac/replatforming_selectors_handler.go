@@ -199,21 +199,25 @@ func replatformingSelectorResponse(page ReplatformingSelectorPage, limit int, of
 			"finding_count": scope.FindingCount,
 		})
 	}
+	pageMeta := pagination.OffsetLowerBound(len(scopes), limit, offset, page.Truncated, "")
 	resp := map[string]any{
 		"scopes":                scopes,
 		"count":                 len(scopes),
 		"limit":                 limit,
 		"offset":                offset,
 		"truncated":             page.Truncated,
-		"pagination":            pagination.OffsetLowerBound(len(scopes), limit, offset, page.Truncated, ""),
+		"pagination":            pageMeta,
 		"empty_scope_count":     emptyScopeCount,
 		"supported_scope_kinds": []string{"account", "region", "service"},
 		"finding_kinds":         append([]string(nil), replatformingFindingKinds...),
 		"page_sizes":            []int{25, 50, 100, 200},
 		"readiness":             replatformingSelectorReadiness(scopes),
 	}
-	if page.Truncated && len(scopes) > 0 {
+	if page.Truncated && len(scopes) > 0 && offset+len(scopes) <= replatformingSelectorMaxOffset {
 		resp["next_offset"] = offset + len(scopes)
+	} else {
+		pageMeta.NextArgs = nil
+		resp["pagination"] = pageMeta
 	}
 	return resp
 }

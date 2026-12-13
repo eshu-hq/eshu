@@ -231,6 +231,41 @@ func TestGetTopologyConfigurableLimitAndOffset(t *testing.T) {
 	}
 }
 
+func TestGetTopologyWithholdsNextOffsetPastMaxOffsetCap(t *testing.T) {
+	t.Parallel()
+	const totalNeighbors = TopologyMaxSectionOffset + 6
+	neighbors := make([]any, 0, totalNeighbors)
+	for i := 0; i < totalNeighbors; i++ {
+		neighbors = append(neighbors, map[string]any{
+			"neighbor_id": fmt.Sprintf("svc-%04d", i), "neighbor_label": "KubernetesService",
+			"evidence_source": "reducer/kubernetes-topology", "resolution_method": "selector_match",
+		})
+	}
+	graph := &fakeGraph{rowsFor: map[string][]map[string]any{
+		"MATCH (a)<-[rl:SELECTS_POD]-(m:KubernetesService)\n": {{"neighbors": neighbors, "withheld": int64(0)}},
+	}}
+	h := topologyHandler([]ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}, graph)
+
+	w, body := serve(t, h, "/api/v0/kubernetes/topology/o1?limit=10&offset=995", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	data := body["data"].(map[string]any)
+	if data["truncated"] != true {
+		t.Fatalf("expected truncated=true near offset cap: %+v", data)
+	}
+	if _, hasNext := data["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past cap %d, got %v", TopologyMaxSectionOffset, data["next_offset"])
+	}
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true: %+v", pageMeta)
+	}
+	if _, hasNextArgs := pageMeta["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past cap, got %+v", pageMeta["next_args"])
+	}
+}
+
 func TestGetTopologyUnmappedKindReturnsAnchorWithOmission(t *testing.T) {
 	t.Parallel()
 	graph := &fakeGraph{}

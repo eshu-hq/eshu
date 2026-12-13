@@ -55,12 +55,6 @@ type TopologyResult struct {
 	Pagination pagination.Metadata        `json:"pagination"`
 }
 
-// BuildTopology reads and bounds the first page (offset 0) of the neighborhood
-// of anchor under the request's grant.
-func BuildTopology(r *http.Request, reader TopologyReader, anchor ResourceRow, sectionLimit int) (TopologyResult, []querycontract.TruthOmission, error) {
-	return BuildTopologyPage(r, reader, anchor, sectionLimit, 0)
-}
-
 // BuildTopologyPage reads and bounds one offset/limit window of the
 // neighborhood of anchor across every topology section under the request's
 // grant. A kind with no graph label yields empty sections and one "graph"
@@ -134,11 +128,14 @@ func BuildTopologyPage(
 		}
 	}
 	result.Truncated = anyTruncated
-	if anyTruncated && maxReturned > 0 {
+	pageMeta := pagination.OffsetLowerBound(maxReturned, sectionLimit, sectionOffset, anyTruncated, "")
+	if anyTruncated && maxReturned > 0 && sectionOffset+maxReturned <= TopologyMaxSectionOffset {
 		next := sectionOffset + maxReturned
 		result.NextOffset = &next
+	} else {
+		pageMeta.NextArgs = nil
 	}
-	result.Pagination = pagination.OffsetLowerBound(maxReturned, sectionLimit, sectionOffset, anyTruncated, "")
+	result.Pagination = pageMeta
 	trace.SpanFromContext(r.Context()).SetAttributes(attrs...)
 	return result, omissions, nil
 }

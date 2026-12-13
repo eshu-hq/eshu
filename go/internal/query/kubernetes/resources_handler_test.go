@@ -396,3 +396,45 @@ func TestSummarizeResourcesOffsetPaginationAndValidation(t *testing.T) {
 		t.Fatalf("page 2 pagination = %+v", page2Meta)
 	}
 }
+
+func TestSummarizeResourcesWithholdsNextOffsetPastMaxOffsetCap(t *testing.T) {
+	t.Parallel()
+	observed := time.Date(2026, 12, 3, 4, 5, 6, 0, time.UTC)
+	const totalBuckets = resourceSummaryMaxOffset + 6
+	buckets := make([]ResourceSummaryBucket, 0, totalBuckets)
+	for i := 0; i < totalBuckets; i++ {
+		buckets = append(buckets, ResourceSummaryBucket{
+			Value:            "ns",
+			Count:            1,
+			LatestObservedAt: observed,
+		})
+	}
+	store := &fakeLiveObjectStore{
+		summary: ResourceSummary{
+			Buckets:       buckets,
+			TotalBuckets:  int64(totalBuckets),
+			TotalObjects:  int64(totalBuckets),
+			MaxObservedAt: observed,
+		},
+	}
+	h := &Handler{LiveObjects: store}
+
+	w, body := serve(t, h, "/api/v0/kubernetes/resources/summary?limit=10&group_by=namespace&offset=9995", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	data := body["data"].(map[string]any)
+	if data["truncated"] != true {
+		t.Fatalf("expected truncated=true near offset cap: %+v", data)
+	}
+	if _, hasNext := data["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past cap %d, got %v", resourceSummaryMaxOffset, data["next_offset"])
+	}
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true: %+v", pageMeta)
+	}
+	if _, hasNextArgs := pageMeta["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past cap, got %+v", pageMeta["next_args"])
+	}
+}

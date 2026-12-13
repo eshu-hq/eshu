@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 )
 
@@ -132,6 +131,21 @@ type IncidentContextSnapshot struct {
 	Truncated      bool                             `json:"truncated,omitempty"`
 }
 
+// IncidentPaginationMetadata mirrors the canonical offset pagination wire shape
+// without importing internal/query/pagination into the leaf incident model.
+type IncidentPaginationMetadata struct {
+	Mode                string         `json:"mode"`
+	Returned            int            `json:"returned"`
+	Limit               int            `json:"limit"`
+	TotalCount          int            `json:"total_count"`
+	TotalCountAccuracy  string         `json:"total_count_accuracy"`
+	TotalPages          int            `json:"total_pages"`
+	CurrentPage         int            `json:"current_page"`
+	HasMore             bool           `json:"has_more"`
+	NextArgs            map[string]any `json:"next_args,omitempty"`
+	SuggestedRollupTool string         `json:"suggested_rollup_tool,omitempty"`
+}
+
 // IncidentContextResponse is the public API/MCP response for one incident.
 type IncidentContextResponse struct {
 	Query             IncidentContextQuery             `json:"query"`
@@ -144,7 +158,7 @@ type IncidentContextResponse struct {
 	Offset            int                              `json:"offset"`
 	Truncated         bool                             `json:"truncated"`
 	NextOffset        *int                             `json:"next_offset,omitempty"`
-	Pagination        pagination.Metadata              `json:"pagination"`
+	Pagination        IncidentPaginationMetadata       `json:"pagination"`
 	AnswerMetadata    answer.AnswerMetadata            `json:"answer_metadata"`
 	Observability     map[string]any                   `json:"observability,omitempty"`
 	PagerDutyContext  map[string]any                   `json:"pagerduty_context,omitempty"`

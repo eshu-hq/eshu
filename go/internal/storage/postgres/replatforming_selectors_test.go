@@ -22,9 +22,9 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopes(t *testi
 	}}}}
 	store := NewAWSCloudRuntimeDriftFindingStore(db)
 
-	page, err := store.ListActiveReplatformingScopes(context.Background(), 2, nil)
+	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 2, 0, nil)
 	if err != nil {
-		t.Fatalf("ListActiveReplatformingScopes() error = %v, want nil", err)
+		t.Fatalf("ListActiveReplatformingScopesPage() error = %v, want nil", err)
 	}
 	if got, want := len(page.Scopes), 2; got != want {
 		t.Fatalf("len(page.Scopes) = %d, want %d", got, want)
@@ -75,8 +75,8 @@ func TestAWSCloudRuntimeDriftFindingStoreScopesReplatformingSelectorsToExactGran
 		"aws:210987654321:us-west-2:s3",
 	}
 
-	if _, err := store.ListActiveReplatformingScopes(context.Background(), 25, allowedScopeIDs); err != nil {
-		t.Fatalf("ListActiveReplatformingScopes() error = %v, want nil", err)
+	if _, err := store.ListActiveReplatformingScopesPage(context.Background(), 25, 0, allowedScopeIDs); err != nil {
+		t.Fatalf("ListActiveReplatformingScopesPage() error = %v, want nil", err)
 	}
 	if got, want := len(db.queries), 1; got != want {
 		t.Fatalf("query count = %d, want %d", got, want)
@@ -154,9 +154,9 @@ func TestAWSCloudRuntimeDriftFindingStoreSelectorSQLRegexAccepts3PartAnd4PartSco
 		{"aws:123456789012:us-east-1", "123456789012", "us-east-1", "", 4},
 	}}}}
 	store := NewAWSCloudRuntimeDriftFindingStore(db)
-	page, err := store.ListActiveReplatformingScopes(context.Background(), 10, []string{"aws:123456789012:us-east-1"})
+	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 10, 0, []string{"aws:123456789012:us-east-1"})
 	if err != nil {
-		t.Fatalf("ListActiveReplatformingScopes() error = %v, want nil", err)
+		t.Fatalf("ListActiveReplatformingScopesPage() error = %v, want nil", err)
 	}
 	if got, want := len(page.Scopes), 1; got != want {
 		t.Fatalf("len(page.Scopes) = %d, want %d", got, want)

@@ -538,3 +538,42 @@ func TestReplatformingSelectorsOffsetPaginationAndMetadata(t *testing.T) {
 		t.Fatalf("empty grant pagination=%+v", pmEmpty)
 	}
 }
+
+func TestReplatformingSelectorsWithholdsNextOffsetPastMaxOffsetCap(t *testing.T) {
+	t.Parallel()
+	scopes := make([]ReplatformingSelectorScope, 0, 10006)
+	for i := 0; i < 10006; i++ {
+		scopes = append(scopes, ReplatformingSelectorScope{
+			ScopeID:   "aws:111111111111:us-east-1",
+			AccountID: "111111111111",
+			Region:    "us-east-1",
+		})
+	}
+	store := &fakeSelectorOffsetStore{scopes: scopes}
+	mux := http.NewServeMux()
+	(&Handler{Profile: querycontract.ProfileLocalAuthoritative, Management: store}).Mount(mux)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/replatforming/selectors?limit=10&offset=9995", nil)
+	req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var env map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	data := env["data"].(map[string]any)
+	if data["truncated"] != true {
+		t.Fatalf("expected truncated=true near offset cap: %+v", data)
+	}
+	if _, hasNext := data["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past offset cap, got %v", data["next_offset"])
+	}
+	pm := data["pagination"].(map[string]any)
+	if pm["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true: %+v", pm)
+	}
+	if _, hasNextArgs := pm["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past offset cap, got %+v", pm["next_args"])
+	}
+}

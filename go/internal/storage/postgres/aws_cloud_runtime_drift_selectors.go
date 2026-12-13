@@ -36,22 +36,12 @@ type AWSReplatformingScopeSelectorPage struct {
 	Truncated bool
 }
 
-// ListActiveReplatformingScopes lists active AWS collector scopes and the
-// current active-generation drift-finding count for each scope. It reads the
-// small ingestion-scope inventory first and uses the existing
-// (scope_id, generation_id, fact_kind) fact index for each count, avoiding an
-// all-finding DISTINCT scan. The limit is capped and fetched with one lookahead
-// row so truncation is explicit.
-func (s AWSCloudRuntimeDriftFindingStore) ListActiveReplatformingScopes(
-	ctx context.Context,
-	limit int,
-	allowedScopeIDs []string,
-) (AWSReplatformingScopeSelectorPage, error) {
-	return s.ListActiveReplatformingScopesPage(ctx, limit, 0, allowedScopeIDs)
-}
-
 // ListActiveReplatformingScopesPage lists one bounded offset/limit page of
-// active AWS collector scopes and their active-generation drift finding counts.
+// active AWS collector scopes and the current active-generation drift-finding
+// count for each scope. It reads the small ingestion-scope inventory first and
+// uses the existing (scope_id, generation_id, fact_kind) fact index for each
+// count, avoiding an all-finding DISTINCT scan. The limit is capped and fetched
+// with one lookahead row so truncation is explicit.
 func (s AWSCloudRuntimeDriftFindingStore) ListActiveReplatformingScopesPage(
 	ctx context.Context,
 	limit int,

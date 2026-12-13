@@ -21,9 +21,10 @@ import (
 )
 
 const (
-	graphSummaryDefaultHotLimit = 10
-	graphSummaryMaxHotLimit     = 100
-	graphSummaryMaxHotOffset    = 1000
+	graphSummaryDefaultHotLimit   = 10
+	graphSummaryMaxHotLimit       = 100
+	graphSummaryMaxHotOffset      = 1000
+	graphSummaryRawMaxHotEntities = 200
 	// graphSummaryNeedsRepoNote explains why hot-entity ranking and relationship
 	// counts are omitted from the ecosystem-wide packet.
 	graphSummaryNeedsRepoNote = "hot-entity ranking and key-relationship counts require a repo_id scope; only bounded ecosystem-wide label counts are returned without one"
@@ -208,7 +209,7 @@ func (h *InfraHandler) graphSummaryRepoPacket(ctx context.Context, req graphSumm
 	limit := req.hotLimit()
 	offset, _ := req.hotOffset()
 
-	hot, truncated, err := h.graphSummaryHotEntitiesPage(ctx, repoID, limit, offset)
+	hot, truncated, minTotal, maxNextOffset, err := h.graphSummaryHotEntitiesPage(ctx, repoID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +224,7 @@ func (h *InfraHandler) graphSummaryRepoPacket(ctx context.Context, req graphSumm
 		return nil, err
 	}
 
-	pageMeta := pagination.OffsetLowerBound(len(hot), limit, offset, truncated, "")
+	pageMeta := pagination.OffsetLowerBound(len(hot), limit, offset, truncated, "").WithMinTotalCount(minTotal)
 	resp := map[string]any{
 		"scope":                  "repository",
 		"repo_id":                repoID,
@@ -237,7 +238,7 @@ func (h *InfraHandler) graphSummaryRepoPacket(ctx context.Context, req graphSumm
 		"ecosystem_map":          ecosystem,
 		"pagination":             pageMeta,
 	}
-	if truncated && len(hot) > 0 && offset+len(hot) <= graphSummaryMaxHotOffset {
+	if truncated && len(hot) > 0 && offset+len(hot) <= maxNextOffset {
 		resp["next_offset"] = offset + len(hot)
 	} else {
 		pageMeta.NextArgs = nil
@@ -254,15 +255,30 @@ func (h *InfraHandler) graphSummaryHotEntities(ctx context.Context, repoID strin
 	return h.graphSummaryHotEntitiesRaw(ctx, repoID, limit)
 }
 
-func (h *InfraHandler) graphSummaryHotEntitiesPage(ctx context.Context, repoID string, limit, offset int) ([]map[string]any, bool, error) {
+func (h *InfraHandler) graphSummaryHotEntitiesPage(
+	ctx context.Context,
+	repoID string,
+	limit, offset int,
+) ([]map[string]any, bool, int, int, error) {
 	allHot, truncated, err := h.graphSummaryHotEntities(ctx, repoID, offset+limit)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, 0, err
+	}
+	maxNextOffset := graphSummaryMaxHotOffset
+	if h.GraphBackend != GraphBackendNeo4j {
+		maxNextOffset = graphSummaryRawMaxHotEntities - 1
+	}
+	if truncated && len(allHot) < offset+limit {
+		maxNextOffset = min(maxNextOffset, len(allHot)-1)
+	}
+	minTotal := 0
+	if truncated {
+		minTotal = len(allHot) + 1
 	}
 	if offset >= len(allHot) {
-		return []map[string]any{}, false, nil
+		return []map[string]any{}, truncated, minTotal, maxNextOffset, nil
 	}
-	return allHot[offset:], truncated, nil
+	return allHot[offset:], truncated, minTotal, maxNextOffset, nil
 }
 
 // graphSummaryHotEntitiesRaw ranks a bounded, repository-scoped CALLS edge pass
@@ -295,9 +311,10 @@ func (h *InfraHandler) graphSummaryHotEntitiesRaw(ctx context.Context, repoID st
 
 	req := callGraphMetricsRequest{RepoID: repoID, Limit: &limit}
 	rows := callGraphMetricsRows(req, edges)
-	truncated := len(rows) > limit
+	effectiveLimit := min(limit, graphSummaryRawMaxHotEntities)
+	truncated := len(rows) > effectiveLimit
 	if truncated {
-		rows = rows[:limit]
+		rows = rows[:effectiveLimit]
 	}
 	hot := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {

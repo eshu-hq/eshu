@@ -138,7 +138,7 @@ source_coverage:
         entry_ids: [QP-INFRA-GRAPH-SUMMARY-HOT-ENTITIES]
       - symbol: "(*InfraHandler).graphSummaryHotEntitiesRaw"
         count: 1
-        source_sha256: 52a4c7abff26f5e9f124b728429b3a533a426e250493c66b015f5b82916f27c6
+        source_sha256: a90c4001d67efc33913d74394e89775e983c819db3d409e77b965172324013d3
         entry_ids: [QP-CALL-GRAPH-HUBS]
       - {symbol: "(*InfraHandler).graphSummaryRelationshipCounts", count: 1, non_hot_reason: "inventory-only support or bounded read; promote to entry_ids when designated hot"}
       - {symbol: "(*InfraHandler).graphSummaryRepoEcosystemMap", count: 1, non_hot_reason: "inventory-only support or bounded read; promote to entry_ids when designated hot"}

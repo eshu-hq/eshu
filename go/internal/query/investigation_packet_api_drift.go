@@ -16,7 +16,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const driftPacketMaxOffset = 10000
+const (
+	driftPacketMaxFindings = 200
+	driftPacketMaxOffset   = 10000
+)
 
 // Fixed bodies of the failure steps on GET /api/v0/investigations/drift/packet
 // (#7674): the drift finding readback, the packet build, and the
@@ -39,7 +42,7 @@ type driftInvestigationPacketResponse struct {
 }
 
 func parseDriftPacketPagination(r *http.Request) (int, int, error) {
-	limit := cloudRuntimeDriftMaxLimit
+	limit := driftPacketMaxFindings
 	if raw := strings.TrimSpace(QueryParam(r, "limit")); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 || parsed > cloudRuntimeDriftMaxLimit {
@@ -56,6 +59,17 @@ func parseDriftPacketPagination(r *http.Request) (int, int, error) {
 		offset = parsed
 	}
 	return limit, offset, nil
+}
+
+func effectiveDriftPacketLimit(limit int, bounds *packet.PacketBounds) int {
+	maxFindings := driftPacketMaxFindings
+	if bounds != nil && bounds.MaxSourceFacts > 0 && bounds.MaxSourceFacts < maxFindings {
+		maxFindings = bounds.MaxSourceFacts
+	}
+	if limit > maxFindings {
+		return maxFindings
+	}
+	return limit
 }
 
 func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +95,8 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 		h.writeContractError(w, r, http.StatusBadRequest, err.Error(), ErrorCodeInvalidArgument)
 		return
 	}
+	bounds := packetBoundsFromRequest(r)
+	limit = effectiveDriftPacketLimit(limit, bounds)
 	req := cloudRuntimeDriftRequest{
 		ScopeID:          QueryParam(r, "scope_id"),
 		AccountID:        QueryParam(r, "account_id"),
@@ -96,6 +112,16 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 		h.writeContractError(w, r, http.StatusBadRequest, err.Error(), ErrorCodeInvalidArgument)
 		return
 	}
+	// Drift findings key on a cloud ingestion scope_id (AWS account, GCP
+	// project, or Azure subscription), not a git repository (#5167 W5): there
+	// is no repository-to-cloud-scope map on this path, the same reason
+	// GET /api/v0/replatforming/selectors binds AllowedScopeIDs directly
+	// (iac/replatforming_selectors_handler.go). A scoped token must carry an
+	// exact grant for filter.ScopeID; an empty grant or a scope_id outside
+	// the grant returns the same scope_not_found refusal packet the sibling
+	// investigation packet routes use for an unresolved anchor
+	// (getImpactPacket, getDeployableUnitPacket), without reading the drift
+	// finding store.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Scoped() && !access.AllowsDirectScopeID(filter.ScopeID) {
 		pkt, err := refusalPacketForAPI(packet.InvestigationFamilyDrift, packet.PacketRefusalScopeNotFound)
@@ -142,23 +168,27 @@ func (h *CloudRuntimeDriftHandler) getDriftPacket(w http.ResponseWriter, r *http
 	packet.AddSubjectKey(subject, "provider", filter.Provider)
 	packet.AddSubjectKey(subject, "cloud_resource_uid", filter.CloudResourceUID)
 	views := cloudRuntimeDriftFindingViews(rows)
-	pkt, err := packet.BuildDriftPacket(views, subject, truth, packetBoundsFromRequest(r))
+	if len(views) > filter.Limit {
+		views = views[:filter.Limit]
+	}
+	pkt, err := packet.BuildDriftPacket(views, subject, truth, bounds)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, driftPacketBuildFailedMessage)
 		return
 	}
-	truncated := cloudRuntimeDriftTruncated(filter.Offset, len(views), total)
-	pageMeta := pagination.OffsetExact(len(views), filter.Limit, filter.Offset, total, truncated, "")
+	kept := min(len(views), len(pkt.ReducerDecisions))
+	truncated := cloudRuntimeDriftTruncated(filter.Offset, kept, total)
+	pageMeta := pagination.OffsetExact(kept, filter.Limit, filter.Offset, total, truncated, "")
 	var nextOffset *int
-	if truncated && len(views) > 0 && filter.Offset+len(views) <= driftPacketMaxOffset {
-		next := filter.Offset + len(views)
+	if truncated && kept > 0 && filter.Offset+kept <= driftPacketMaxOffset {
+		next := filter.Offset + kept
 		nextOffset = &next
 	} else {
 		pageMeta.NextArgs = nil
 	}
 	WriteSuccess(w, r, http.StatusOK, driftInvestigationPacketResponse{
 		InvestigationEvidencePacket: pkt,
-		Count:                       len(views),
+		Count:                       kept,
 		Limit:                       filter.Limit,
 		Offset:                      filter.Offset,
 		Truncated:                   truncated,

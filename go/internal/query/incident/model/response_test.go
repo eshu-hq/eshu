@@ -125,6 +125,42 @@ func TestBuildIncidentContextResponsePreservesDerivedAndAmbiguousEvidence(t *tes
 	assertIncidentMissing(t, got.MissingEvidence, IncidentSlotWorkItem)
 }
 
+func TestBuildIncidentContextResponseWithholdsNextOffsetPastMaxOffsetCap(t *testing.T) {
+	t.Parallel()
+
+	snapshot := IncidentContextSnapshot{
+		Query: IncidentContextQuery{
+			Provider:           "pagerduty",
+			ProviderIncidentID: "PABC123",
+			Limit:              25,
+			Offset:             9990,
+		},
+		Incident: IncidentContextIncident{
+			Provider:           "pagerduty",
+			ProviderIncidentID: "PABC123",
+			EvidenceFactID:     "incident-fact",
+		},
+		Timeline: []IncidentContextTimelineEvent{
+			{EventID: "event-1", EventType: "triggered", Summary: "Triggered", CreatedAt: "2026-05-31T12:00:00Z"},
+		},
+		Truncated: true,
+	}
+
+	got := BuildIncidentContextResponse(snapshot)
+	if !got.Truncated {
+		t.Fatal("Truncated = false, want true")
+	}
+	if got.NextOffset != nil {
+		t.Fatalf("NextOffset = %d, want nil past MaxOffset (%d)", *got.NextOffset, MaxOffset)
+	}
+	if !got.Pagination.HasMore {
+		t.Fatal("Pagination.HasMore = false, want true")
+	}
+	if len(got.Pagination.NextArgs) != 0 {
+		t.Fatalf("Pagination.NextArgs = %#v, want empty past MaxOffset", got.Pagination.NextArgs)
+	}
+}
+
 func assertIncidentEdge(
 	t *testing.T,
 	edges []IncidentContextEvidenceEdge,

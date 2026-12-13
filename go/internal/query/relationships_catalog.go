@@ -4,10 +4,7 @@
 package query
 
 import (
-	"bytes"
 	"context"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -18,21 +15,30 @@ import (
 )
 
 const (
-	relationshipsCatalogDefaultLimit    = 100
-	relationshipsCatalogMaxLimit        = 200
-	relationshipsCatalogMaxOffset       = 10000
-	relationshipEdgesDefaultLimit       = 50
-	relationshipEdgesMaxLimit           = 200
+	// relationshipEdgesDefaultLimit is the default page size for the per-verb
+	// concrete edge slice.
+	relationshipEdgesDefaultLimit = 50
+	// relationshipEdgesMaxLimit clamps the requested edge page size so a single
+	// verb drill-down can never request an unbounded slice.
+	relationshipEdgesMaxLimit = 200
+	// relationshipBreakdownMaxConcurrency is the retained-data-proven safe
+	// overlap for the catalog's source-label scans on NornicDB. The slots belong
+	// to the handler, so simultaneous HTTP requests share the same cap instead of
+	// multiplying per-request fan-out.
 	relationshipBreakdownMaxConcurrency = 4
 )
 
-// Fixed bodies of failed graph reads on POST /api/v0/relationships/{catalog,edges} (#7674).
+// Fixed bodies of the failed graph reads on POST /api/v0/relationships/catalog
+// and POST /api/v0/relationships/edges (#7674). The graph error can quote
+// Cypher and hosts, so it goes on the request span, never into the body.
 const (
 	relationshipsCatalogReadFailedMessage = "relationships catalog read failed"
 	relationshipEdgesReadFailedMessage    = "relationship edges read failed"
 )
 
-// relationshipVerbTile is one entry in the relationships catalog.
+// relationshipVerbTile is one entry in the relationships catalog: a typed-edge
+// verb with its layer, whole-graph edge count, evidence/source label, and an
+// optional per-source-tool breakdown for Tier-2 verbs that carry source_tool.
 type relationshipVerbTile struct {
 	Verb        string         `json:"verb"`
 	Layer       string         `json:"layer"`
@@ -42,7 +48,8 @@ type relationshipVerbTile struct {
 	SourceTools map[string]int `json:"source_tools,omitempty"`
 }
 
-// relationshipEdge is one concrete typed edge with its endpoints, evidence, and optional source_tool.
+// relationshipEdge is one concrete typed edge with its endpoints, evidence,
+// and the optional source_tool property stamped by the Tier-2 resolver.
 type relationshipEdge struct {
 	SourceID   string `json:"source_id"`
 	SourceName string `json:"source_name"`
@@ -59,7 +66,8 @@ type relationshipEdgesRequest struct {
 	Cursor     *string `json:"cursor"`
 }
 
-// limit clamps the requested edge page size into the bounded range.
+// limit clamps the requested edge page size into the bounded range. The edge
+// Cypher always carries a LIMIT, so the slice can never be unbounded.
 func (req relationshipEdgesRequest) limit() int {
 	if req.Limit == nil {
 		return relationshipEdgesDefaultLimit
@@ -67,45 +75,14 @@ func (req relationshipEdgesRequest) limit() int {
 	return max(1, min(relationshipEdgesMaxLimit, *req.Limit))
 }
 
-type relationshipsCatalogRequest struct {
-	Limit  *int `json:"limit"`
-	Offset *int `json:"offset"`
-}
-
-func parseRelationshipsCatalogRequest(r *http.Request) (int, int, error) {
-	var req relationshipsCatalogRequest
-	if r.Body != nil && r.Body != http.NoBody {
-		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		_ = r.Body.Close()
-		if err != nil {
-			return 0, 0, fmt.Errorf("read request body: %w", err)
-		}
-		if len(bytes.TrimSpace(raw)) > 0 {
-			r.Body = io.NopCloser(bytes.NewReader(raw))
-			if err := ReadJSON(r, &req); err != nil {
-				return 0, 0, err
-			}
-		}
-	}
-	limit := relationshipsCatalogDefaultLimit
-	if req.Limit != nil {
-		if *req.Limit < 1 || *req.Limit > relationshipsCatalogMaxLimit {
-			return 0, 0, fmt.Errorf("limit must be between 1 and %d", relationshipsCatalogMaxLimit)
-		}
-		limit = *req.Limit
-	}
-	offset := 0
-	if req.Offset != nil {
-		if *req.Offset < 0 || *req.Offset > relationshipsCatalogMaxOffset {
-			return 0, 0, fmt.Errorf("offset must be between 0 and %d", relationshipsCatalogMaxOffset)
-		}
-		offset = *req.Offset
-	}
-	return limit, offset, nil
-}
-
 // getRelationshipsCatalog returns the fixed typed-edge verb catalog with one
-// relationship-type-indexed whole-graph count per verb (POST /api/v0/relationships/catalog).
+// relationship-type-indexed whole-graph count per verb.
+//
+// POST /api/v0/relationships/catalog
+//
+// Counts use the anonymous-endpoint relationship-type aggregate so every source
+// label that writes the verb is included. Source-label anchoring applies only
+// to the concrete edge slices and source_tool breakdowns.
 func (h *InfraHandler) getRelationshipsCatalog(w http.ResponseWriter, r *http.Request) {
 	if querycontract.CapabilityUnsupported(h.profile(), relationshipsCatalogCapability) {
 		WriteContractError(
@@ -132,38 +109,7 @@ func (h *InfraHandler) getRelationshipsCatalog(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	totalEdges := 0
-	layers := make(map[string]struct{}, 6)
-	for _, tile := range tiles {
-		totalEdges += tile.Count
-		layers[tile.Layer] = struct{}{}
-	}
-	totalVerbs := len(tiles)
-	paged := []relationshipVerbTile{}
-	if offset < totalVerbs {
-		paged = tiles[offset:min(offset+limit, totalVerbs)]
-	}
-	truncated := offset+len(paged) < totalVerbs
-	pageMeta := pagination.OffsetExact(len(paged), limit, offset, totalVerbs, truncated, "")
-	resp := map[string]any{
-		"verbs":       paged,
-		"count":       len(paged),
-		"verb_count":  totalVerbs,
-		"total_edges": totalEdges,
-		"layer_count": len(layers),
-		"limit":       limit,
-		"offset":      offset,
-		"truncated":   truncated,
-		"pagination":  pageMeta,
-	}
-	if truncated && len(paged) > 0 && offset+len(paged) <= relationshipsCatalogMaxOffset {
-		resp["next_offset"] = offset + len(paged)
-	} else {
-		pageMeta.NextArgs = nil
-		resp["pagination"] = pageMeta
-	}
-
-	WriteSuccess(w, r, http.StatusOK, resp, BuildTruthEnvelope(
+	WriteSuccess(w, r, http.StatusOK, buildRelationshipsCatalogResponse(tiles, limit, offset), BuildTruthEnvelope(
 		h.profile(),
 		relationshipsCatalogCapability,
 		TruthBasisAuthoritativeGraph,
@@ -204,7 +150,9 @@ func (h *InfraHandler) relationshipVerbTiles(ctx context.Context) ([]relationshi
 	return tiles, nil
 }
 
-// relationshipBreakdownSemaphore lazily initializes the handler-wide breakdown slots.
+// relationshipBreakdownSemaphore returns the handler-wide slots shared by all
+// catalog requests. Lazy initialization keeps direct handler construction in
+// tests and embedded callers safe while sync.Once prevents a first-request race.
 func (h *InfraHandler) relationshipBreakdownSemaphore() chan struct{} {
 	h.relationshipBreakdownOnce.Do(func() {
 		h.relationshipBreakdownSlots = make(chan struct{}, relationshipBreakdownMaxConcurrency)
@@ -212,7 +160,10 @@ func (h *InfraHandler) relationshipBreakdownSemaphore() chan struct{} {
 	return h.relationshipBreakdownSlots
 }
 
-// acquireRelationshipBreakdownSlot waits for one handler-wide source-tool breakdown permit.
+// acquireRelationshipBreakdownSlot waits for one handler-wide source-tool
+// breakdown permit and returns its release function. The surrounding queue and
+// in-flight telemetry is label-free and does not change the four-slot admission
+// order, cancellation behavior, or permit ownership contract.
 func (h *InfraHandler) acquireRelationshipBreakdownSlot(ctx context.Context) (func(), error) {
 	slots := h.relationshipBreakdownSemaphore()
 	started := time.Now()
@@ -257,7 +208,10 @@ type relationshipSourceToolBreakdownResult struct {
 	err   error
 }
 
-// relationshipSourceToolBreakdowns returns source-tool distributions keyed by verb.
+// relationshipSourceToolBreakdowns returns source-tool distributions keyed by
+// verb. Each source-owner aggregate owns one handler-wide permit, so the two
+// independent label scans overlap while all catalog requests share the same
+// four-read backend cap.
 func (h *InfraHandler) relationshipSourceToolBreakdowns(ctx context.Context) (map[string]map[string]int, error) {
 	queries := relationshipSourceToolBreakdownCyphers()
 	completed := make(chan relationshipSourceToolBreakdownResult, len(queries))
@@ -308,7 +262,14 @@ func (h *InfraHandler) relationshipSourceToolBreakdown(
 	return h.Neo4j.Run(ctx, cypher, nil)
 }
 
-// getRelationshipEdges returns a bounded slice of concrete edges for one verb (POST /api/v0/relationships/edges).
+// getRelationshipEdges returns a bounded slice of concrete edges for one verb,
+// each with its source and target endpoints plus evidence.
+//
+// POST /api/v0/relationships/edges
+//
+// The verb must be one of the fixed catalog verbs; the edge query is anchored on
+// that verb's source label and always carries a LIMIT, so the slice is bounded.
+// The handler over-fetches limit+1 to set a truncated flag on the indexed path.
 func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Request) {
 	if querycontract.CapabilityUnsupported(h.profile(), relationshipsCatalogCapability) {
 		WriteContractError(
@@ -356,16 +317,27 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		cursor = &decoded
 	}
 
+	// Access scoping (#5167 Group B): an empty grant returns an empty page
+	// without reading the graph; granted callers bind both endpoints via
+	// relationshipEdgesScopeExpr (target when target-attributable).
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+
 	limit := req.limit()
 	var (
 		edges      []relationshipEdge
 		truncated  bool
 		nextCursor string
+		exactEmpty bool
 	)
 	switch {
-	case access.Empty() || (tool != "" && !entry.carriesSourceTool):
+	case access.Empty():
 		edges = []relationshipEdge{}
+		exactEmpty = true
+	// Short-circuit source_tool filters on unstamped Tier-1/Tier-3 verbs so
+	// sparse filters never scan large source labels like File for zero edges.
+	case tool != "" && !entry.carriesSourceTool:
+		edges = []relationshipEdge{}
+		exactEmpty = true
 	default:
 		var err error
 		edges, truncated, nextCursor, err = h.relationshipEdges(r.Context(), entry, tool, limit, cursor, access)
@@ -375,35 +347,7 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	hasCursor := cursor != nil
-	var nextArgs map[string]any
-	if truncated && nextCursor != "" {
-		nextArgs = map[string]any{"cursor": nextCursor}
-	}
-	var pageMeta pagination.Metadata
-	if access.Empty() || (tool != "" && !entry.carriesSourceTool) {
-		pageMeta = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "")
-	} else {
-		pageMeta = pagination.CursorLowerBound(len(edges), limit, hasCursor, truncated, nextArgs, "")
-	}
-	resp := map[string]any{
-		"verb":       entry.verb,
-		"layer":      entry.layer,
-		"evidence":   entry.evidence,
-		"detail":     entry.detail,
-		"edges":      edges,
-		"count":      len(edges),
-		"truncated":  truncated,
-		"has_more":   truncated,
-		"limit":      limit,
-		"pagination": pageMeta,
-	}
-	if truncated && nextCursor != "" {
-		resp["next_cursor"] = nextCursor
-	}
-	if tool != "" {
-		resp["source_tool"] = tool
-	}
+	resp := buildRelationshipEdgesResponse(entry, tool, edges, limit, cursor != nil, truncated, nextCursor, exactEmpty)
 	WriteSuccess(w, r, http.StatusOK, resp, BuildTruthEnvelope(
 		h.profile(),
 		relationshipsCatalogCapability,
@@ -412,7 +356,13 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 	))
 }
 
-// relationshipEdges probes limit+1 source-anchored edges for a verb and emits an opaque keyset next_cursor.
+// relationshipEdges runs the source-anchored edge slice for a verb. It probes
+// limit+1 rows to set the truncation/has_more flag and emits an opaque keyset
+// next_cursor when more rows exist. Unscoped, unfiltered CALLS pages (initial
+// and non-null continuations) start with an index-backed query and fall back to
+// the complete query when fewer than limit+1 anchored rows exist so null-anchor
+// rows stay preserved. Null-tail continuations, other verbs, scoped callers,
+// and source-tool filters use one read so sparse pages do not pay twice.
 func (h *InfraHandler) relationshipEdges(
 	ctx context.Context,
 	entry relationshipVerbEntry,
