@@ -5,4 +5,6 @@
 
 package postgresproof
 
+// raceDetectorEnabled reports a -race build; without -race, capped client
+// receive buffers are logged rather than failing the dial.
 const raceDetectorEnabled = false

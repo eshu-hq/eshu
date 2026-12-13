@@ -113,19 +113,27 @@ type receiveBuffer struct {
 	first *receiveBufferReading
 }
 
+const maxNetConnDepth = 16
+
 // tcpConn returns the TCP connection behind conn, following the NetConn method
-// that wrappers such as *tls.Conn expose.
+// that wrappers such as *tls.Conn expose. Unwrapping stops on a nil, self, or
+// overly deep wrapper chain so a malformed wrapper cannot loop forever.
 func tcpConn(conn net.Conn) (*net.TCPConn, bool) {
-	for {
+	for range maxNetConnDepth {
 		switch c := conn.(type) {
 		case *net.TCPConn:
 			return c, true
 		case interface{ NetConn() net.Conn }:
-			conn = c.NetConn()
+			next := c.NetConn()
+			if next == nil || next == conn {
+				return nil, false
+			}
+			conn = next
 		default:
 			return nil, false
 		}
 	}
+	return nil, false
 }
 
 func (b *receiveBuffer) configure(conn net.Conn) error {
@@ -174,6 +182,7 @@ func receiveBufferShortfall(r receiveBufferReading) error {
 	if r.reported/2 >= r.requested && (r.rmemMax <= 0 || r.rmemMax >= r.requested) {
 		return nil
 	}
+	recommended := max(4<<20, r.requested)
 	return fmt.Errorf("client receive buffer capped: requested=%d reported=%d rmem_max=%d; "+
-		"raise the kernel limit with: sudo sysctl -w net.core.rmem_max=4194304", r.requested, r.reported, r.rmemMax)
+		"raise the kernel limit with: sudo sysctl -w net.core.rmem_max=%d", r.requested, r.reported, r.rmemMax, recommended)
 }

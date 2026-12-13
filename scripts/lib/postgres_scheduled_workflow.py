@@ -485,7 +485,7 @@ def verify_proof_step_exact(
         '          test -z "$effective_config"',
         '          proof_status="$(git -C .. status --porcelain --untracked-files=all)"',
         '          test -z "$proof_status"',
-        *(FRESHNESS_SCALE_PREAMBLE if group == "freshness_links_scale" else GROUP_PREAMBLES.get(group, ())),
+        *(GROUP_PREAMBLES.get(group, ()) + (FRESHNESS_SCALE_PREAMBLE if group == "freshness_links_scale" else ())),
         f'          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group {group})"',
         f"          go test -json -race -count=1 -timeout={timeout} {package_path} "
         f'-run "${{selector}}"{arguments} | tee "${{RUNNER_TEMP}}/{group}.jsonl"',

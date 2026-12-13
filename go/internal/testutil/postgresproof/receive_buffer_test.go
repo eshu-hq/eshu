@@ -242,4 +242,22 @@ func TestReceiveBufferShortfall(t *testing.T) {
 			t.Errorf("%s: error %q does not name the fix", name, err)
 		}
 	}
+	large := receiveBufferReading{requested: (4 << 20) + 1, reported: 8 << 20, rmemMax: 4 << 20}
+	err := receiveBufferShortfall(large)
+	if err == nil || !strings.Contains(err.Error(), "sudo sysctl -w net.core.rmem_max=4194305") {
+		t.Fatalf("receiveBufferShortfall(%+v) = %v, want recommendation >= requested", large, err)
+	}
+}
+
+type selfWrappingConn struct{ net.Conn }
+
+func (c *selfWrappingConn) NetConn() net.Conn { return c }
+
+func TestTCPConnStopsOnCyclicWrapper(t *testing.T) {
+	t.Parallel()
+	client, server := net.Pipe()
+	defer func() { _ = client.Close(); _ = server.Close() }()
+	if got, ok := tcpConn(&selfWrappingConn{Conn: client}); ok || got != nil {
+		t.Fatalf("tcpConn(self-wrapper) = (%v, %v), want (nil, false)", got, ok)
+	}
 }

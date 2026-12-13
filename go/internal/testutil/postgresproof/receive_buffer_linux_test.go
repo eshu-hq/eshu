@@ -107,7 +107,8 @@ func TestClientReceiveBufferCappedRequest(t *testing.T) {
 		}
 		return
 	}
-	if conn != nil || err == nil || !strings.Contains(err.Error(), "sudo sysctl -w net.core.rmem_max=4194304") {
-		t.Fatalf("dial under -race = (%v, %v), want the capped-buffer refusal", conn, err)
+	wantFix := fmt.Sprintf("sudo sysctl -w net.core.rmem_max=%d", max(4<<20, limit+1))
+	if conn != nil || err == nil || !strings.Contains(err.Error(), wantFix) {
+		t.Fatalf("dial under -race = (%v, %v), want capped-buffer refusal naming %q", conn, err, wantFix)
 	}
 }

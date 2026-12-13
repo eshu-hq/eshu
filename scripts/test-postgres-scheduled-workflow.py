@@ -241,6 +241,32 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "command body for aws_cloud"):
             verify(step.replace(raise_line, ""))
 
+    def test_freshness_scale_concatenates_group_preamble(self) -> None:
+        job = WORKFLOW.job_blocks(WORKFLOW_PATH.read_text())["scheduled-freshness-scale"]
+        step = next(
+            part for part in re.split(r"(?m)^(?=      - name: )", job)
+            if part.startswith("      - name: Run freshness scale proofs\n")
+        )
+        extra = "          sudo sysctl -w net.core.rmem_max=4194304"
+        anchor = "          test -z \"$proof_status\"\n"
+        with_extra = step.replace(anchor, anchor + extra + "\n", 1)
+        original = WORKFLOW.GROUP_PREAMBLES
+        try:
+            WORKFLOW.GROUP_PREAMBLES = {**original, "freshness_links_scale": (extra,)}
+            WORKFLOW.verify_proof_step_exact(
+                "freshness_links_scale", with_extra,
+                "./internal/storage/postgres/freshness/links", "30m", "",
+                CONTRACT.DSNS, CONTRACT.DATABASES, {},
+            )
+            with self.assertRaisesRegex(ValueError, "command body for freshness_links_scale"):
+                WORKFLOW.verify_proof_step_exact(
+                    "freshness_links_scale", step,
+                    "./internal/storage/postgres/freshness/links", "30m", "",
+                    CONTRACT.DSNS, CONTRACT.DATABASES, {},
+                )
+        finally:
+            WORKFLOW.GROUP_PREAMBLES = original
+
 
 if __name__ == "__main__":
     unittest.main()

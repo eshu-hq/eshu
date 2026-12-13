@@ -4,6 +4,7 @@
 package postgresproof
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -19,16 +20,19 @@ const receiveBufferReadable = true
 func readReceiveBuffer(conn *net.TCPConn) (int, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("syscall conn: %w", err)
 	}
 	var value int
 	var optErr error
 	if err := raw.Control(func(fd uintptr) {
 		value, optErr = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
 	}); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("control socket: %w", err)
 	}
-	return value, optErr
+	if optErr != nil {
+		return 0, fmt.Errorf("getsockopt SO_RCVBUF: %w", optErr)
+	}
+	return value, nil
 }
 
 // readRmemMax returns net.core.rmem_max, or 0 when it is not readable (some
