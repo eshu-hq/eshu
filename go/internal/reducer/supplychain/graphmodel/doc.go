@@ -16,7 +16,13 @@
 // a Repository id, an exact package_id (and version), an Environment name, or
 // an AdvisoryGroup id. Fail closed: disagreeing evidence for one node at the
 // same fence drops the disputed edge, and a tag, short, or host subject never
-// anchors an image edge. [BuildStats] counts what was withheld.
+// anchors an image edge. [BuildStats] counts what was withheld. An image
+// digest anchor names a single-platform ContainerImage or a multi-arch
+// ContainerImageIndex; the writer seeks both. An SBOM component without a
+// package_id falls back to the canonical id of its purl. A SecurityAlert's
+// FLAGS_REPOSITORY anchor is the canonical repository id its
+// [RepositoryResolver] returns; an unresolved or ambiguous repository writes
+// no edge.
 //
 // SecurityAlert nodes carry metadata only. Properties are copied by name from
 // the typed contracts, which declare no secret value, snippet, SARIF message,

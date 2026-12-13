@@ -31,7 +31,34 @@ type SecurityAlertInput struct {
 	// Envelopes are the handler's loaded facts; only the three alert kinds
 	// of this scope generation are projected.
 	Envelopes []facts.Envelope
+	// ResolveRepository maps an alert's provider repository identity to the
+	// canonical Repository.id the FLAGS_REPOSITORY edge and
+	// SecurityAlert.repository_id carry. Nil keeps the decoded repository_id
+	// as both.
+	ResolveRepository RepositoryResolver
 }
+
+// Repository resolution outcomes.
+const (
+	// RepositoryResolved names exactly one canonical repository.
+	RepositoryResolved = "resolved"
+	// RepositoryUnresolved names no canonical repository.
+	RepositoryUnresolved = "unresolved"
+	// RepositoryAmbiguous names more than one canonical repository.
+	RepositoryAmbiguous = "ambiguous"
+)
+
+// RepositoryResolution is one provider repository's canonical identity.
+// RepositoryID is set only when Outcome is RepositoryResolved.
+type RepositoryResolution struct {
+	RepositoryID string
+	Outcome      string
+}
+
+// RepositoryResolver resolves an alert's decoded repository_id and optional
+// repository_name to the canonical repository. It must fail closed: two
+// candidate repositories are ambiguous, never a pick.
+type RepositoryResolver func(repositoryID, repositoryName string) RepositoryResolution
 
 // SecurityAlertFactKinds are the kinds BuildSecurityAlertGraph reads.
 func SecurityAlertFactKinds() []string {
@@ -49,6 +76,7 @@ func SecurityAlertNodeID(kind, provider, repositoryID, alertKey string) string {
 
 type alertFact struct {
 	kind, provider, repositoryID, key string
+	repositoryName                    string
 	props                             map[string]any
 	advisories                        []string
 }
@@ -75,16 +103,28 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 			stats.UndecodableSkipped++
 			continue
 		}
+		anchor := alert.repositoryID
+		if in.ResolveRepository != nil && !env.IsTombstone {
+			anchor = resolveAlertRepository(in.ResolveRepository, alert, &stats)
+		}
 		alert.props["alert_kind"] = alert.kind
 		alert.props["provider"] = alert.provider
-		alert.props["repository_id"] = alert.repositoryID
+		alert.props["provider_repository_id"] = alert.repositoryID
+		alert.props["repository_id"] = payloadcore.FirstNonBlank(anchor, alert.repositoryID)
+		// The node identity stays on the provider repository id: a
+		// tombstone deletes the node its live fact wrote whatever the
+		// resolver says, and a resolution change only resyncs properties
+		// and the FLAGS_REPOSITORY edge.
 		merge(nodes, env, Node{
 			Label: LabelSecurityAlert, ID: SecurityAlertNodeID(alert.kind, alert.provider, alert.repositoryID, alert.key),
 			Fence: FenceOf(env), Properties: alert.props,
-		}, map[string]string{AnchorRepository: alert.repositoryID, anchorAdvisories: strings.Join(alert.advisories, "\x00")})
+		}, map[string]string{AnchorRepository: anchor, anchorAdvisories: strings.Join(alert.advisories, "\x00")})
 	}
 	write.Nodes, write.Deletions = finish(nodes, &stats, func(c *candidate) []Edge {
-		edges := []Edge{{Type: RelFlagsRepository, TargetLabel: AnchorRepository, TargetKey: c.anchors[AnchorRepository]}}
+		var edges []Edge
+		if repo := c.anchors[AnchorRepository]; repo != "" && !c.conflicts[AnchorRepository] {
+			edges = append(edges, Edge{Type: RelFlagsRepository, TargetLabel: AnchorRepository, TargetKey: repo})
+		}
 		if c.conflicts[anchorAdvisories] || c.anchors[anchorAdvisories] == "" {
 			return edges
 		}
@@ -94,6 +134,22 @@ func BuildSecurityAlertGraph(in SecurityAlertInput) (Write, BuildStats) {
 		return edges
 	})
 	return write, stats
+}
+
+// resolveAlertRepository returns the alert's canonical repository anchor,
+// or "" when the resolver names none or more than one; each such alert is
+// counted, never guessed.
+func resolveAlertRepository(resolve RepositoryResolver, alert alertFact, stats *BuildStats) string {
+	res := resolve(alert.repositoryID, alert.repositoryName)
+	switch {
+	case res.Outcome == RepositoryResolved && strings.TrimSpace(res.RepositoryID) != "":
+		return strings.TrimSpace(res.RepositoryID)
+	case res.Outcome == RepositoryAmbiguous:
+		stats.AmbiguousSkipped++
+	default:
+		stats.UnresolvedSkipped++
+	}
+	return ""
 }
 
 // decodeAlert decodes one alert fact. A live fact that fails decode returns
@@ -195,7 +251,8 @@ func dependencyAlert(env facts.Envelope) (alertFact, error) {
 	return alertFact{
 		kind: AlertKindDependency, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
 		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
-		advisories: refs,
+		repositoryName: trimmed(a.RepositoryName),
+		advisories:     refs,
 		props: map[string]any{
 			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
 			"state": optional(a.ProviderState), "severity": optional(a.Severity), "package_id": optional(a.PackageID),
@@ -217,6 +274,7 @@ func codeScanningAlert(env facts.Envelope) (alertFact, error) {
 	return alertFact{
 		kind: AlertKindCodeScanning, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
 		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
+		repositoryName: trimmed(a.RepositoryName),
 		props: map[string]any{
 			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
 			"state": optional(a.ProviderState), "severity": optional(a.Severity), "rule_id": nonBlank(a.RuleID),
@@ -243,6 +301,7 @@ func secretScanningAlert(env facts.Envelope) (alertFact, error) {
 	return alertFact{
 		kind: AlertKindSecretScanning, provider: payloadcore.FirstNonBlank(trimmed(a.Provider), env.SourceRef.SourceSystem),
 		repositoryID: strings.TrimSpace(a.RepositoryID), key: alertKey(env, a.ProviderAlertID, a.ProviderAlertNumber),
+		repositoryName: trimmed(a.RepositoryName),
 		props: map[string]any{
 			"provider_alert_id": optional(a.ProviderAlertID), "provider_alert_number": optionalInt(a.ProviderAlertNumber),
 			"state": optional(a.ProviderState), "secret_type": nonBlank(a.SecretType),

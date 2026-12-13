@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package graphmodel
+
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+)
+
+const providerRepoID = "security-alert:github:example-org/api"
+
+func providerScopedAlert(kind, alertID string, extra map[string]any) facts.Envelope {
+	payload := map[string]any{
+		"provider": "github", "repository_id": providerRepoID, "repository_name": "api",
+		"provider_alert_id": alertID,
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	return ownFact(kind, kind+"-"+alertID, 1, payload)
+}
+
+// stubResolver resolves by a fixed table and records every lookup.
+type stubResolver struct {
+	table map[string]RepositoryResolution
+	calls []string
+}
+
+func (r *stubResolver) resolve(repositoryID, repositoryName string) RepositoryResolution {
+	r.calls = append(r.calls, repositoryID+"|"+repositoryName)
+	if res, ok := r.table[repositoryID]; ok {
+		return res
+	}
+	return RepositoryResolution{Outcome: RepositoryUnresolved}
+}
+
+func flagsRepositoryTargets(node Node) []string {
+	var out []string
+	for _, e := range node.Edges {
+		if e.Type == RelFlagsRepository {
+			out = append(out, e.TargetKey)
+		}
+	}
+	return out
+}
+
+// TestBuildSecurityAlertGraphResolvesProviderRepositoryToCanonical proves an
+// alert whose repository_id is provider-scoped
+// (security-alert:github:<org>/<repo>) carries the canonical
+// repository:r_<hex> id on both SecurityAlert.repository_id and the
+// FLAGS_REPOSITORY anchor, for all three alert kinds. The node identity stays
+// on the provider id, so a tombstone deletes the node the live fact wrote
+// whatever the resolver later says, and the provider id is kept as metadata.
+func TestBuildSecurityAlertGraphResolvesProviderRepositoryToCanonical(t *testing.T) {
+	resolver := &stubResolver{table: map[string]RepositoryResolution{
+		providerRepoID: {RepositoryID: "repository:r_0a1b2c3d", Outcome: RepositoryResolved},
+	}}
+	write, stats := BuildSecurityAlertGraph(SecurityAlertInput{
+		ScopeID: testScope, GenerationID: testGen, ResolveRepository: resolver.resolve,
+		Envelopes: []facts.Envelope{
+			providerScopedAlert(facts.SecurityAlertRepositoryAlertFactKind, "1", nil),
+			providerScopedAlert(facts.SecurityAlertCodeScanningAlertFactKind, "2", map[string]any{"rule_id": "js/xss"}),
+			providerScopedAlert(facts.SecurityAlertSecretScanningAlertFactKind, "3", map[string]any{"secret_type": "github_pat"}),
+		},
+	})
+	if len(write.Nodes) != 3 {
+		t.Fatalf("nodes = %d, want 3", len(write.Nodes))
+	}
+	for _, node := range write.Nodes {
+		if got := node.Properties["repository_id"]; got != "repository:r_0a1b2c3d" {
+			t.Fatalf("%s repository_id = %v, want the canonical id", node.ID, got)
+		}
+		if got := node.Properties["provider_repository_id"]; got != providerRepoID {
+			t.Fatalf("%s provider_repository_id = %v", node.ID, got)
+		}
+		if got := flagsRepositoryTargets(node); len(got) != 1 || got[0] != "repository:r_0a1b2c3d" {
+			t.Fatalf("%s FLAGS_REPOSITORY targets = %v", node.ID, got)
+		}
+	}
+	ids := map[string]bool{}
+	for _, node := range write.Nodes {
+		ids[node.ID] = true
+	}
+	for kind, key := range map[string]string{AlertKindDependency: "1", AlertKindCodeScanning: "2", AlertKindSecretScanning: "3"} {
+		if want := SecurityAlertNodeID(kind, "github", providerRepoID, key); !ids[want] {
+			t.Fatalf("node ids %v must stay on the provider repository id, missing %s", ids, want)
+		}
+	}
+	if len(resolver.calls) != 3 || resolver.calls[0] != providerRepoID+"|api" {
+		t.Fatalf("resolver calls = %v, want one per alert carrying the repository name", resolver.calls)
+	}
+	if stats.UnresolvedSkipped != 0 || stats.AmbiguousSkipped != 0 {
+		t.Fatalf("stats = %#v", stats)
+	}
+}
+
+// TestBuildSecurityAlertGraphUnresolvedAndAmbiguousRepositoriesFailClosed
+// proves an alert whose provider repository resolves to no canonical
+// repository, or to more than one, still gets its node (keyed and labelled
+// by the provider id) but owns no FLAGS_REPOSITORY edge: the anchor is never
+// guessed, and each case is counted.
+func TestBuildSecurityAlertGraphUnresolvedAndAmbiguousRepositoriesFailClosed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		res                   RepositoryResolution
+		unresolved, ambiguous int
+	}{
+		"unmatched": {RepositoryResolution{Outcome: RepositoryUnresolved}, 1, 0},
+		"ambiguous": {RepositoryResolution{Outcome: RepositoryAmbiguous}, 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := &stubResolver{table: map[string]RepositoryResolution{providerRepoID: tc.res}}
+			write, stats := BuildSecurityAlertGraph(SecurityAlertInput{
+				ScopeID: testScope, GenerationID: testGen, ResolveRepository: resolver.resolve,
+				Envelopes: []facts.Envelope{providerScopedAlert(facts.SecurityAlertRepositoryAlertFactKind, "1", map[string]any{"cve_id": "CVE-2026-0001"})},
+			})
+			if len(write.Nodes) != 1 {
+				t.Fatalf("nodes = %d, want 1", len(write.Nodes))
+			}
+			node := write.Nodes[0]
+			if got := flagsRepositoryTargets(node); len(got) != 0 {
+				t.Fatalf("FLAGS_REPOSITORY = %v, want none", got)
+			}
+			if node.Properties["repository_id"] != providerRepoID || node.Properties["provider_repository_id"] != providerRepoID {
+				t.Fatalf("props = %#v, want the provider id kept, not a guess", node.Properties)
+			}
+			if len(node.Edges) != 1 || node.Edges[0].Type != RelReferencesAdvisory {
+				t.Fatalf("edges = %#v, want only the advisory edge", node.Edges)
+			}
+			if stats.UnresolvedSkipped != tc.unresolved || stats.AmbiguousSkipped != tc.ambiguous {
+				t.Fatalf("stats = %#v", stats)
+			}
+		})
+	}
+}
+
+// TestBuildSecurityAlertGraphWithoutResolverKeepsRepositoryID proves a nil
+// resolver keeps the decoded repository_id as the anchor, unchanged.
+func TestBuildSecurityAlertGraphWithoutResolverKeepsRepositoryID(t *testing.T) {
+	write, _ := BuildSecurityAlertGraph(SecurityAlertInput{
+		ScopeID: testScope, GenerationID: testGen,
+		Envelopes: []facts.Envelope{dependencyAlertFact("7", 1)},
+	})
+	if got := flagsRepositoryTargets(write.Nodes[0]); len(got) != 1 || got[0] != "repository:r1" {
+		t.Fatalf("FLAGS_REPOSITORY = %v", got)
+	}
+}

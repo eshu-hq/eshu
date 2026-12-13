@@ -49,13 +49,14 @@ ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source
 // EdgeRetractCypherTemplate deletes the node's owned edges that are not in
 // its current desired set. Each edge is keyed type|anchor-identity, the same
 // key the writer builds the keep list from, so a full replay retracts
-// nothing. The relationship types are the label's own, so no other writer's
+// nothing. Either image label keys by digest, so an edge to a multi-arch
+// :ContainerImageIndex is kept exactly like one to a :ContainerImage. The relationship types are the label's own, so no other writer's
 // edge is touched. Gated on the winning fence like the merges.
 const EdgeRetractCypherTemplate = `UNWIND $rows AS row
 MATCH (n:{{label}} {id: row.id})
 WHERE ` + fenceIsWinner + `
 MATCH (n)-[e:{{rels}}]-(t)
-WITH e, row, type(e) + '|' + CASE WHEN t:ContainerImage THEN t.digest WHEN t:Environment THEN t.name ELSE t.id END AS key
+WITH e, row, type(e) + '|' + CASE WHEN t:ContainerImage OR t:ContainerImageIndex THEN t.digest WHEN t:Environment THEN t.name ELSE t.id END AS key
 WHERE NOT key IN row.keep
 DELETE e`
 
@@ -83,6 +84,19 @@ WITH e, row, img, img.digest + '|' + CASE WHEN t:PackageVersion THEN 'PackageVer
 WHERE img.digest <> coalesce(row.subject_digest, '') OR (row.components_complete AND NOT key IN row.keep)
 DELETE e`
 
+// ComponentIndexRetractCypher is ComponentRetractCypher for the
+// CONTAINS_COMPONENT edges of a multi-arch :ContainerImageIndex, seeked by
+// the container_image_index_digest index.
+const ComponentIndexRetractCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+UNWIND [d IN [n.subject_digest, row.subject_digest] WHERE d IS NOT NULL] AS digest
+WITH DISTINCT row, digest
+MATCH (img:ContainerImageIndex {digest: digest})-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+WITH e, row, img, img.digest + '|' + CASE WHEN t:PackageVersion THEN 'PackageVersion|' + t.package_id + '|' + t.version ELSE 'Package|' + t.uid END AS key
+WHERE img.digest <> coalesce(row.subject_digest, '') OR (row.components_complete AND NOT key IN row.keep)
+DELETE e`
+
 // ComponentPackageMergeCypher MERGEs (ContainerImage)-[:CONTAINS_COMPONENT
 // {document_id}]->(Package) for an exact package uid. Both endpoints are
 // MATCHed; the document must carry the row's fence.
@@ -90,6 +104,16 @@ const ComponentPackageMergeCypher = `UNWIND $rows AS row
 MATCH (n:SBOMDocument {id: row.id})
 WHERE ` + fenceIsWinner + `
 MATCH (img:ContainerImage {digest: row.via_digest})
+MATCH (t:Package {uid: row.target_key})
+MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
+
+// ComponentIndexPackageMergeCypher is ComponentPackageMergeCypher from a
+// multi-arch :ContainerImageIndex, seeked by its digest index.
+const ComponentIndexPackageMergeCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (img:ContainerImageIndex {digest: row.via_digest})
 MATCH (t:Package {uid: row.target_key})
 MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
@@ -110,6 +134,21 @@ WITH row, img, versions[0] AS t
 MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
 
+// ComponentIndexVersionMergeCypher is ComponentVersionMergeCypher from a
+// multi-arch :ContainerImageIndex, with the same size(...) = 1 ambiguity
+// guard.
+const ComponentIndexVersionMergeCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceIsWinner + `
+MATCH (img:ContainerImageIndex {digest: row.via_digest})
+MATCH (t:PackageVersion {package_id: row.target_key})
+WHERE t.version = row.target_version
+WITH row, img, collect(t) AS versions
+WHERE size(versions) = 1
+WITH row, img, versions[0] AS t
+MERGE (img)-[e:CONTAINS_COMPONENT {document_id: row.id}]->(t)
+ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
+
 // ComponentDeleteCypher deletes a tombstoned SBOM document's
 // CONTAINS_COMPONENT edges before the node itself is deleted. The edges
 // hang off the image, not the document, so DETACH DELETE of the node alone
@@ -120,18 +159,29 @@ WHERE ` + fenceNewerOrEqual + `
 MATCH (img:ContainerImage {digest: n.subject_digest})-[e:CONTAINS_COMPONENT {document_id: row.id}]->()
 DELETE e`
 
+// ComponentIndexDeleteCypher is ComponentDeleteCypher for the edges that
+// hang off a multi-arch :ContainerImageIndex.
+const ComponentIndexDeleteCypher = `UNWIND $rows AS row
+MATCH (n:SBOMDocument {id: row.id})
+WHERE ` + fenceNewerOrEqual + `
+MATCH (img:ContainerImageIndex {digest: n.subject_digest})-[e:CONTAINS_COMPONENT {document_id: row.id}]->()
+DELETE e`
+
 func render(template string, label string) string {
 	return strings.ReplaceAll(template, "{{label}}", label)
 }
 
-func renderEdgeMerge(label string, edge edgeSpec) string {
+// renderEdgeMerge renders the owned-edge MERGE for one physical anchor
+// label: edge.targetLabel itself, or, for an image anchor, either label
+// imageTargets names.
+func renderEdgeMerge(label string, edge edgeSpec, target string) string {
 	pattern := "(n)-[e:" + edge.rel + "]->(t)"
 	if edge.inbound {
 		pattern = "(t)-[e:" + edge.rel + "]->(n)"
 	}
 	return strings.NewReplacer(
-		"{{label}}", label, "{{target}}", edge.targetLabel,
-		"{{key}}", anchorKeys[edge.targetLabel], "{{pattern}}", pattern,
+		"{{label}}", label, "{{target}}", target,
+		"{{key}}", anchorKeys[target], "{{pattern}}", pattern,
 	).Replace(EdgeMergeCypherTemplate)
 }
 

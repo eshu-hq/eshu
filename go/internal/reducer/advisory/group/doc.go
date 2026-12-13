@@ -21,7 +21,9 @@
 //
 // A Group with membership also lists the exact image digests and workload
 // ids of its winners (#12258). The optional ImpactWriter reconciles them as
-// ContainerImage-[:AFFECTED_BY_IMAGE]-> and Workload-[:AFFECTED_BY_WORKLOAD]->
-// edges after the group write; ExactImageDigest is the digest rule both this
+// ContainerImage-[:AFFECTED_BY_IMAGE]-> (or a multi-arch ContainerImageIndex)
+// and Workload-[:AFFECTED_BY_WORKLOAD]-> edges after the group write; a
+// repository-scoped workload id (workload:<repository id>) reaches every
+// workload that repository DEFINES; ExactImageDigest is the digest rule both this
 // package and the supply-chain graph builders use.
 package group

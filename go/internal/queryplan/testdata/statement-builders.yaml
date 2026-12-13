@@ -784,12 +784,13 @@ builders:
     - file: internal/storage/cypher/edge/writer/supplychain/impact.go
       builders:
         - symbol: (*Writer).ReconcileAdvisoryGroupImpactEdges
-          count: 2
+          count: 3
           operation: sourcecypher.OperationCanonicalRetract
           variants:
             - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_IMAGE]-(img:ContainerImage) WHERE NOT img.digest IN $keep DELETE e'
-            - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_WORKLOAD]-(w:Workload) WHERE NOT w.id IN $keep DELETE e'
-          source_sha256: e682df21015f9402016f53b57fdafd30333337499b7a1d8702813ff0a63c6db8
+            - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_IMAGE]-(img:ContainerImageIndex) WHERE NOT img.digest IN $keep DELETE e'
+            - template: 'MATCH (g:AdvisoryGroup {id: $id})<-[e:AFFECTED_BY_WORKLOAD]-(w:Workload) WHERE NOT w.id IN $keep AND NOT EXISTS { MATCH (r:Repository)-[:DEFINES]->(w) WHERE r.id IN $keep_repo_ids } DELETE e'
+          source_sha256: 95612b8d435ad19abaa7c999d5991c9310d50206f8782048a2bac62a0079874d
           exempt: the B-7 golden corpus carries no supply-chain advisory winners, so no impact reconcile fires on either backend; the retract shapes are pinned by the variants above, the supplychain leaf unit tests, and its Neo4j live test (issue #12258)
     - file: internal/storage/cypher/edge/writer/target_probe.go
       builders:

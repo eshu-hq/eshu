@@ -164,5 +164,10 @@
 // An optional SecurityAlertGraphProjector hook (GraphProjector) runs right
 // after it under the same once-per-generation gate, loads all three alert
 // kinds, and projects metadata-only SecurityAlert nodes into the Neo4j
-// supply-chain graph (#12258). Its error fails the intent.
+// supply-chain graph (#12258). Its error fails the intent. It resolves each
+// alert's provider-scoped repository_id to the canonical repository id over
+// the active repository catalog (#12260), failing closed on no match or more
+// than one, so FLAGS_REPOSITORY and SecurityAlert.repository_id carry the
+// same repository:r_<hex> id the Repository node and the retirement cascade
+// use.
 package securityalert

@@ -146,6 +146,26 @@ own kind load and projects metadata-only `SecurityAlert` nodes with
 `FLAGS_REPOSITORY` and `REFERENCES_ADVISORY` edges. Its error fails the
 intent.
 
+Alert facts carry a provider-scoped `repository_id`
+(`security-alert:github:<org>/<repo>`), while `Repository.id` in the graph is
+canonical (`repository:r_<hex>`). The hook therefore hands the builder a
+resolver over the active repository catalog (`ListActiveRepositoryFacts`,
+the same index the reconciliation's #12420 repository mapping reads). An
+already canonical id is kept. Otherwise the resolver tries the exact catalog
+id, the provider `org/repo` slug, the alert's `repository_name`, and the
+slug's last segment, in that order; the first key that names any repository
+decides, and two or more repositories are ambiguous. A resolved alert carries
+the canonical id on `SecurityAlert.repository_id` and its `FLAGS_REPOSITORY`
+anchor, so the repository retirement cascade
+(`storage/cypher/retirement_retract.go`) deletes it. An unresolved or
+ambiguous alert keeps its node and the provider id but owns no
+`FLAGS_REPOSITORY` edge. The catalog is read only when some alert is not
+already canonical. The WARN-or-INFO log `security alert graph repository
+resolution` reports `repositories_resolved`, `repositories_unresolved`,
+`repositories_ambiguous`, `repository_catalog_loaded`, and
+`repository_catalog_size`; the graph metric counts the same alerts as
+`unresolved_skipped` and `ambiguous_skipped`.
+
 ### Org-wide partitioning, bounded batching, and incremental ready writes (#12475)
 
 Large multi-repository `security_alert` generations emit deterministic `:part:`

@@ -158,6 +158,11 @@ type BuildStats struct {
 	// UndecodableSkipped counts own facts that failed decode. The hosting
 	// handler's read-model projector already quarantines them.
 	UndecodableSkipped int
+	// UnresolvedSkipped counts decoded evidence that names no exact anchor
+	// identity, so no edge is guessed: an SBOM component with no package_id
+	// and no parseable purl, or a security alert whose provider repository
+	// resolves to no canonical repository.
+	UnresolvedSkipped int
 }
 
 func ownEnvelopes(envelopes []facts.Envelope, scopeID, generationID string, kinds ...string) []facts.Envelope {

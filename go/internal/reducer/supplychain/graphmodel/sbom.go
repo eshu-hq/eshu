@@ -7,8 +7,10 @@ import (
 	"sort"
 	"strings"
 
+	sbomv1 "github.com/eshu-hq/eshu-sdk/factschema/sbom/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
@@ -201,12 +203,51 @@ func ownComponents(in SBOMInput, stats *BuildStats) (map[string][]component, map
 			}
 			continue
 		}
-		byDocument[documentID] = append(byDocument[documentID], component{
-			packageID: trimmed(decoded.PackageID),
-			version:   trimmed(decoded.Version),
-		})
+		c, ok := componentIdentity(decoded)
+		if !ok {
+			// Decoded, but no exact Package identity: no edge is guessed,
+			// and the document stays retractable.
+			stats.UnresolvedSkipped++
+			continue
+		}
+		byDocument[documentID] = append(byDocument[documentID], c)
 	}
 	return byDocument, incomplete, allIncomplete
+}
+
+// componentIdentity returns the component's Package anchor identity: the
+// collector's canonical package_id, else the canonical packageidentity id
+// derived from its purl (the same id the package registry writer keys
+// Package.uid by). The version is the payload version, else the purl
+// version. A component with neither id nor a parseable purl reports false.
+func componentIdentity(decoded sbomv1.Component) (component, bool) {
+	purl := trimmed(decoded.PURL)
+	packageID := trimmed(decoded.PackageID)
+	if packageID == "" {
+		derived, err := packageidentity.PackageIDFromPURL(purl)
+		if err != nil || strings.TrimSpace(derived) == "" {
+			return component{}, false
+		}
+		packageID = strings.TrimSpace(derived)
+	}
+	return component{
+		packageID: packageID,
+		version:   payloadcore.FirstNonBlank(trimmed(decoded.Version), purlVersion(purl)),
+	}, true
+}
+
+// purlVersion returns the version segment of a purl: the text after the last
+// '@' that follows the last '/', with qualifiers and subpath cut first.
+func purlVersion(purl string) string {
+	base := strings.TrimSpace(purl)
+	if cut := strings.IndexAny(base, "?#"); cut >= 0 {
+		base = base[:cut]
+	}
+	at := strings.LastIndex(base, "@")
+	if at <= strings.LastIndex(base, "/") {
+		return ""
+	}
+	return strings.TrimSpace(base[at+1:])
 }
 
 func componentEdges(components []component, digest string) []Edge {
