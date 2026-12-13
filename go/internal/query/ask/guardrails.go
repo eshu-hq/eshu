@@ -10,6 +10,7 @@ package ask
 // on the assembled askResponse before it is sent to the caller.
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence"
@@ -246,6 +247,9 @@ func capAskResponse(resp *askResponse) {
 		resp.Limitations = append([]string(nil), resp.Limitations[:askMaxLimitations]...)
 	}
 	if handlesCut {
+		if !limitationsCut {
+			resp.Limitations = slices.Clone(resp.Limitations)
+		}
 		resp.Limitations = appendAskLimitation(resp.Limitations, askEvidenceHandlesTruncated)
 	}
 	if limitationsCut {

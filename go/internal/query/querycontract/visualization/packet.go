@@ -351,7 +351,9 @@ func (b *VisualizationBuilder) Finalize() VisualizationPacket {
 		dropped := nodes[VisualizationMaxNodes:]
 		truncation.Truncated = true
 		truncation.DroppedNodeCount = len(dropped)
-		for _, node := range dropped {
+		named := dropped[:min(len(dropped), VisualizationMaxNodes)]
+		truncation.DroppedNodeIDs = make([]string, 0, len(named))
+		for _, node := range named {
 			truncation.DroppedNodeIDs = append(truncation.DroppedNodeIDs, node.ID)
 		}
 		nodes = nodes[:VisualizationMaxNodes]

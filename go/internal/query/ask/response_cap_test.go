@@ -66,3 +66,24 @@ func TestBuildAskResponseBelowCapAddsNoTruncationSignal(t *testing.T) {
 		}
 	}
 }
+
+// TestCapAskResponseDoesNotWriteIntoSourceLimitations proves a handles-only
+// cut appends its truncation token to a copy, never into spare capacity of the
+// limitations slice the response was built from.
+func TestCapAskResponseDoesNotWriteIntoSourceLimitations(t *testing.T) {
+	t.Parallel()
+
+	source := make([]string, 1, 8)
+	source[0] = "kept"
+	handles := make([]evidence.EvidenceCitationHandle, askMaxEvidenceHandles+1)
+	resp := askResponse{Limitations: source, EvidenceHandles: handles}
+
+	capAskResponse(&resp)
+
+	if !slices.Contains(resp.Limitations, askEvidenceHandlesTruncated) {
+		t.Fatalf("limitations = %v, want %q", resp.Limitations, askEvidenceHandlesTruncated)
+	}
+	if spare := source[:2][1]; spare != "" {
+		t.Fatalf("source backing array mutated: spare slot = %q", spare)
+	}
+}

@@ -278,7 +278,7 @@ const (
     "budget": ` + semanticBudgetSchema + `,
     "audit": ` + semanticAuditSchema + `,
     "provider_profiles": ` + semanticProviderProfilesSchema + `,
-    "provider_profiles_truncated": {"type": "boolean", "description": "True when provider_profiles was capped at 100 entries; the kept entries are the highest-count rows in stable order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
+    "provider_profiles_truncated": {"type": "boolean", "description": "True when provider_profiles was capped at 100 entries; the kept entries are the leading 100 profiles in normalized profile_id order. Present only when true. Owner: query status_semantic_extraction.go semanticExtractionListLimit."},
     "detail": {"type": "string", "description": "Status detail; present only when set. Owner: query semanticExtractionStatusToMap."},
     "updated_at": {"type": "string", "format": "date-time", "description": "When the status was last updated; present only when set. Owner: query semanticExtractionStatusToMap."},
     "supported_states": {"type": "array", "description": "Closed extraction state vocabulary. Owner: query semanticExtractionStatusToMap over semantic.ExtractionSupportedStates.", "items": {"type": "string"}},

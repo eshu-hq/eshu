@@ -766,7 +766,7 @@
       "limitations",
       "query_trace"
     ],
-    "bound": "go/internal/query/ask/guardrails.go:222",
+    "bound": "go/internal/query/ask/guardrails.go:223",
     "category": "compute_over_request",
     "reason": "Answers one question; query_trace is bounded by the iteration and per-turn call limits and limitations and evidence handles are capped."
   },

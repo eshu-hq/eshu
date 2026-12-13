@@ -133,6 +133,7 @@ func BuildExplanation(
 // still read the whole dependency chain.
 func capExplanationLists(result *packet.ExplanationResult) {
 	var c explanationListCap
+	capExplanationFinding(&c, result.Finding)
 	result.Evidence = capExplanationList(&c, result.Evidence)
 	result.MissingEvidence = capExplanationList(&c, result.MissingEvidence)
 	result.Advisory.References = capExplanationList(&c, result.Advisory.References)
@@ -169,6 +170,78 @@ func capExplanationLists(result *packet.ExplanationResult) {
 	if c.truncated {
 		result.Truncated = true
 	}
+}
+
+// capExplanationFinding cuts every data-driven list on the embedded finding,
+// and on its nested remediation, reachability, runtime-context, and
+// provenance structs, to ExplanationListLimit. BuildFindingResult copies the
+// row shallowly, so each nested pointer is cloned before it is changed and
+// the caller's row is never mutated.
+func capExplanationFinding(c *explanationListCap, f *packet.FindingResult) {
+	if f == nil {
+		return
+	}
+	f.PriorityReasonCodes = capExplanationList(c, f.PriorityReasonCodes)
+	f.PriorityContributions = capExplanationList(c, f.PriorityContributions)
+	f.WorkloadIDs = capExplanationList(c, f.WorkloadIDs)
+	f.DeploymentIDs = capExplanationList(c, f.DeploymentIDs)
+	f.ServiceIDs = capExplanationList(c, f.ServiceIDs)
+	f.Environments = capExplanationList(c, f.Environments)
+	f.CloudRuntimeResourceRefs = capExplanationList(c, f.CloudRuntimeResourceRefs)
+	f.KubernetesRuntimeWorkloadRefs = capExplanationList(c, f.KubernetesRuntimeWorkloadRefs)
+	f.CatalogEntityRefs = capExplanationList(c, f.CatalogEntityRefs)
+	f.CatalogOwnerRefs = capExplanationList(c, f.CatalogOwnerRefs)
+	f.DependencyPath = capExplanationList(c, f.DependencyPath)
+	f.MissingEvidence = capExplanationList(c, f.MissingEvidence)
+	f.EvidencePath = capExplanationList(c, f.EvidencePath)
+	f.EvidenceFactIDs = capExplanationList(c, f.EvidenceFactIDs)
+	f.VersionResolutionCorroboration = capExplanationList(c, f.VersionResolutionCorroboration)
+	if f.Reachability != nil {
+		reach := *f.Reachability
+		reach.MissingEvidence = capExplanationList(c, reach.MissingEvidence)
+		f.Reachability = &reach
+	}
+	if f.RuntimeContext != nil {
+		rt := *f.RuntimeContext
+		rt.WorkloadIDs = capExplanationList(c, rt.WorkloadIDs)
+		rt.ServiceIDs = capExplanationList(c, rt.ServiceIDs)
+		rt.DeploymentIDs = capExplanationList(c, rt.DeploymentIDs)
+		rt.Environments = capExplanationList(c, rt.Environments)
+		rt.CatalogEntityRefs = capExplanationList(c, rt.CatalogEntityRefs)
+		rt.CatalogOwnerRefs = capExplanationList(c, rt.CatalogOwnerRefs)
+		f.RuntimeContext = &rt
+	}
+	if f.Remediation != nil {
+		rem := *f.Remediation
+		rem.PatchedVersionBranches = capExplanationList(c, rem.PatchedVersionBranches)
+		rem.MissingEvidence = capExplanationList(c, rem.MissingEvidence)
+		f.Remediation = &rem
+	}
+	if f.Provenance != nil {
+		f.Provenance = capExplanationProvenance(c, *f.Provenance)
+	}
+}
+
+// capExplanationProvenance returns a capped copy of p. Element slices whose
+// entries are themselves changed are copied first, so no write reaches the
+// source finding's backing arrays.
+func capExplanationProvenance(c *explanationListCap, p packet.Provenance) *packet.Provenance {
+	p.AlternateSeverities = capExplanationList(c, p.AlternateSeverities)
+	p.FixedVersionBranches = capExplanationList(c, p.FixedVersionBranches)
+	p.AdvisorySources = append([]packet.AdvisorySource(nil), capExplanationList(c, p.AdvisorySources)...)
+	for i := range p.AdvisorySources {
+		p.AdvisorySources[i].ReplacedBy = capExplanationList(c, p.AdvisorySources[i].ReplacedBy)
+	}
+	if p.AdvisoryRetraction != nil {
+		ret := *p.AdvisoryRetraction
+		ret.ReplacedBy = capExplanationList(c, ret.ReplacedBy)
+		ret.Sources = append([]packet.RetractionSource(nil), capExplanationList(c, ret.Sources)...)
+		for i := range ret.Sources {
+			ret.Sources[i].ReplacedBy = capExplanationList(c, ret.Sources[i].ReplacedBy)
+		}
+		p.AdvisoryRetraction = &ret
+	}
+	return &p
 }
 
 // BuildNoEvidenceExplanation returns a bounded explanation for
