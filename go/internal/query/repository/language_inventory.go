@@ -6,6 +6,7 @@ package repository
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
@@ -48,7 +49,7 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	languages := repositoryLanguageFamily(language)
-	page, ok := repositoryLanguagePageFromRequest(w, r, true)
+	page, ok := repositoryLanguagePageFromRequest(w, r)
 	if !ok {
 		return
 	}
@@ -62,28 +63,16 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 	allowedRepositoryIDs := access.GrantedRepositoryIDs()
 	allowedScopeIDs := access.GrantedScopeIDs()
 
-	var aggregate querycontract.RepositoryLanguageAggregate
-	rows := []querycontract.RepositoryLanguageRepository{}
-	var err error
-	truncated := false
-	if page.Limit > 0 {
-		aggregate, rows, err = h.Content.ReadRepositoriesByLanguage(
-			r.Context(), languages, page.Limit+1, page.Offset, allScopes, allowedRepositoryIDs, allowedScopeIDs,
-		)
-		if err != nil {
-			writeReadFailure(w, r, err, "platform_impact.catalog", repositoriesByLanguageReadFailedMessage)
-			return
-		}
-		truncated = len(rows) > page.Limit
-		if truncated {
-			rows = rows[:page.Limit]
-		}
-	} else {
-		aggregate, err = h.Content.CountRepositoriesByLanguage(r.Context(), languages, allScopes, allowedRepositoryIDs, allowedScopeIDs)
-		if err != nil {
-			writeReadFailure(w, r, err, "platform_impact.catalog", repositoriesByLanguageCountFailedMessage)
-			return
-		}
+	aggregate, rows, err := h.Content.ReadRepositoriesByLanguage(
+		r.Context(), languages, page.Limit+1, page.Offset, allScopes, allowedRepositoryIDs, allowedScopeIDs,
+	)
+	if err != nil {
+		writeReadFailure(w, r, err, "platform_impact.catalog", repositoriesByLanguageReadFailedMessage)
+		return
+	}
+	truncated := len(rows) > page.Limit
+	if truncated {
+		rows = rows[:page.Limit]
 	}
 
 	pg := pagination.OffsetExact(len(rows), page.Limit, page.Offset, aggregate.RepositoryCount, truncated, "count_repositories_by_language")
@@ -116,6 +105,63 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 	))
 }
 
+// CountRepositoriesByLanguage serves GET /api/v0/repositories/by-language/count:
+// aggregate repository and file counts for one language family without fetching
+// per-repository coverage rows.
+func (h *Handler) CountRepositoriesByLanguage(w http.ResponseWriter, r *http.Request) {
+	h.countRepositoriesByLanguage(w, r)
+}
+
+func (h *Handler) countRepositoriesByLanguage(w http.ResponseWriter, r *http.Request) {
+	language := strings.ToLower(strings.TrimSpace(querycontract.QueryParam(r, "language")))
+	if language == "" {
+		querycontract.WriteError(w, http.StatusBadRequest, "language is required")
+		return
+	}
+	if h == nil || h.Content == nil {
+		querycontract.WriteError(w, http.StatusServiceUnavailable, "repository language content store is unavailable")
+		return
+	}
+
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	languages := repositoryLanguageFamily(language)
+	if access.Empty() {
+		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+			"language":             language,
+			"normalized_languages": languages,
+			"repository_count":     0,
+			"file_count":           0,
+			"last_indexed_at":      "",
+		}, querycontract.BuildTruthEnvelope(
+			h.profile(),
+			"platform_impact.catalog",
+			querycontract.TruthBasisNoBackendRead,
+			"scoped token grants authorize no repositories; repository language count is zero",
+		))
+		return
+	}
+
+	aggregate, err := h.Content.CountRepositoriesByLanguage(
+		r.Context(), languages, !access.Scoped(), access.GrantedRepositoryIDs(), access.GrantedScopeIDs(),
+	)
+	if err != nil {
+		writeReadFailure(w, r, err, "platform_impact.catalog", repositoriesByLanguageCountFailedMessage)
+		return
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+		"language":             language,
+		"normalized_languages": languages,
+		"repository_count":     aggregate.RepositoryCount,
+		"file_count":           aggregate.FileCount,
+		"last_indexed_at":      formatCoverageTimestamp(aggregate.LastIndexedAt),
+	}, querycontract.BuildTruthEnvelope(
+		h.profile(),
+		"platform_impact.catalog",
+		querycontract.TruthBasisContentIndex,
+		"resolved from indexed repository language coverage count",
+	))
+}
+
 // getRepositoryLanguageInventory serves GET /api/v0/repositories/language-inventory.
 // Access scoping mirrors listRepositoriesByLanguage: content_files carries no
 // grant of its own, so a scoped caller with no grants never reaches the store
@@ -135,7 +181,7 @@ func (h *Handler) getRepositoryLanguageInventory(w http.ResponseWriter, r *http.
 	}
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	page, ok := repositoryLanguagePageFromRequest(w, r, false)
+	page, ok := repositoryLanguagePageFromRequest(w, r)
 	if !ok {
 		return
 	}
@@ -235,13 +281,15 @@ func (h *Handler) writeEmptyRepositoryLanguageInventoryPage(
 	))
 }
 
-func repositoryLanguagePageFromRequest(w http.ResponseWriter, r *http.Request, allowZeroLimit bool) (readmodel.ListPage, bool) {
-	limit := querycontract.QueryParamInt(r, "limit", repositoryLanguageDefaultLimit)
-	if limit < 0 {
-		limit = repositoryLanguageDefaultLimit
-	}
-	if limit == 0 && !allowZeroLimit {
-		limit = repositoryLanguageDefaultLimit
+func repositoryLanguagePageFromRequest(w http.ResponseWriter, r *http.Request) (readmodel.ListPage, bool) {
+	limit := repositoryLanguageDefaultLimit
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed < 1 {
+			querycontract.WriteError(w, http.StatusBadRequest, "limit must be an integer >= 1")
+			return readmodel.ListPage{}, false
+		}
+		limit = parsed
 	}
 	if limit > repositoryLanguageMaxLimit {
 		limit = repositoryLanguageMaxLimit

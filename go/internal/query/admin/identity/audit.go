@@ -251,10 +251,10 @@ func parseAuditLimit(raw string) (int, error) {
 	}
 	limit, err := strconv.Atoi(raw)
 	if err != nil {
-		return 0, fmt.Errorf("limit must be a non-negative integer, got %q", raw)
+		return 0, fmt.Errorf("limit must be a positive integer, got %q", raw)
 	}
-	if limit < 0 {
-		return 0, fmt.Errorf("limit must be non-negative, got %d", limit)
+	if limit < 1 {
+		return 0, fmt.Errorf("limit must be >= 1, got %d", limit)
 	}
 	if limit > maxAuditEventLimit {
 		return maxAuditEventLimit, nil

@@ -123,6 +123,7 @@ GET /api/v0/query-playbooks
 GET /api/v0/replatforming/selectors
 GET /api/v0/repositories
 GET /api/v0/repositories/by-language
+GET /api/v0/repositories/by-language/count
 GET /api/v0/repositories/language-inventory
 GET /api/v0/repositories/{repo_id}/branches
 GET /api/v0/repositories/{repo_id}/content

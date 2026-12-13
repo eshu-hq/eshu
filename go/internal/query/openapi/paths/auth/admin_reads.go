@@ -399,7 +399,7 @@ const AdminReads = `
           {"name": "reason_code", "in": "query", "required": false, "schema": {"type": "string"}},
           {"name": "occurred_after", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
           {"name": "occurred_before", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 500}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500}},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}
         ],
         "responses": {

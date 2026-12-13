@@ -192,6 +192,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/replatforming/selectors` | IaC | paths/iac/replatforming_selectors.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories/by-language` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/repositories/by-language/count` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories/language-inventory` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories/{repo_id}/branches` | Repositories | paths/repository/branches.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories/{repo_id}/content` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

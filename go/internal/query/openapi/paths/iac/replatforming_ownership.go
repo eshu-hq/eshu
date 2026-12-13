@@ -31,7 +31,7 @@ const ReplatformingOwnership = `
                     "description": "Optional finding kinds: orphaned_cloud_resource, unmanaged_cloud_resource, unknown_cloud_resource, or ambiguous_cloud_resource.",
                     "items": {"type": "string"}
                   },
-                  "limit": {"type": "integer", "description": "Maximum findings to compose into the bounded page (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum findings to compose into the bounded page (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based result offset for paging the bounded page.", "default": 0}
                 },
                 "anyOf": [

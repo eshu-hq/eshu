@@ -380,7 +380,10 @@ func normalizeCloudRuntimeDriftRequest(req cloudRuntimeDriftRequest) (MultiCloud
 		return MultiCloudRuntimeDriftFilter{}, err
 	}
 	limit := req.Limit
-	if limit <= 0 {
+	if limit < 0 {
+		return MultiCloudRuntimeDriftFilter{}, fmt.Errorf("limit must be >= 1")
+	}
+	if limit == 0 {
 		limit = cloudRuntimeDriftDefaultLimit
 	}
 	if limit > cloudRuntimeDriftMaxLimit {

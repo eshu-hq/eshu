@@ -269,7 +269,7 @@ func scopedRelationshipEdgesRoute(r *http.Request) bool {
 // content_reader_language_inventory.go) and returns an empty page without a
 // query for an empty-grant scoped caller.
 func scopedRepositoriesByLanguageRoute(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/repositories/by-language"
+	return r.Method == http.MethodGet && (r.URL.Path == "/api/v0/repositories/by-language" || r.URL.Path == "/api/v0/repositories/by-language/count")
 }
 
 // scopedRepositoryLanguageInventoryRoute reports whether the request targets

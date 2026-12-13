@@ -191,6 +191,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/query-playbooks":                                                   scopedRouteTenantDataFree,
 	"GET /api/v0/repositories":                                                      scopedRouteGrantBound,
 	"GET /api/v0/repositories/by-language":                                          scopedRouteGrantBound,
+	"GET /api/v0/repositories/by-language/count":                                    scopedRouteGrantBound,
 	"GET /api/v0/repositories/language-inventory":                                   scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/context":                                    scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/coverage":                                   scopedRouteGrantBound,

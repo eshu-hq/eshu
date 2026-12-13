@@ -95,7 +95,7 @@ const Routes = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "language", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100, "minimum": 0, "maximum": 500}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}},
           {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}}
         ],
         "responses": {
@@ -145,6 +145,41 @@ const Routes = `
                     "next_offset": {"type": "integer", "description": "Next zero-based offset to request when truncated is true and within the 10000 offset cap; absent on terminal pages."},
                     "truncated": {"type": "boolean", "description": "True when more repositories exist past this page, emitted by the repository language handler from the lookahead row."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listRepositoriesByLanguage via pagination.OffsetExact."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
+        }
+      }
+    },
+    "/api/v0/repositories/by-language/count": {
+      "get": {
+        "tags": ["repositories"],
+        "summary": "Count repositories by language",
+        "description": "Returns aggregate repository and file counts for one language family without fetching per-repository coverage rows. Language aliases expand identically to GET /api/v0/repositories/by-language. Scoped tokens receive counts intersected with the caller's granted repositories/ingestion scopes; a scoped caller with no grants receives zero counts without a query.",
+        "operationId": "countRepositoriesByLanguage",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "language", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Repository language aggregate count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "language": {"type": "string", "description": "Echo of the caller's language family selector."},
+                    "normalized_languages": {"type": "array", "items": {"type": "string"}, "description": "Language aliases the selector expanded to (bounded to at most 3 tags in repository.LanguageFamily)."},
+                    "repository_count": {"type": "integer", "description": "Repositories containing files of this language family."},
+                    "file_count": {"type": "integer", "description": "Files of this language family."},
+                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family."}
                   }
                 }
               }
@@ -220,7 +255,7 @@ const Routes = `
             "name": "limit",
             "in": "query",
             "required": false,
-            "schema": {"type": "integer", "default": 2000, "maximum": 5000},
+            "schema": {"type": "integer", "default": 2000, "minimum": 1, "maximum": 5000},
             "description": "Maximum rows returned per entity collection."
           },
           {

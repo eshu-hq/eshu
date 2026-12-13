@@ -474,7 +474,10 @@ func normalizeTerraformConfigStateDriftRequest(req terraformConfigStateDriftRequ
 	if filter.Outcome != "" && filter.Outcome != "exact" && filter.Outcome != "derived" && filter.Outcome != "ambiguous" && filter.Outcome != "unresolved" {
 		return FindingFilter{}, fmt.Errorf("outcome must be exact, derived, ambiguous, or unresolved")
 	}
-	if filter.Limit <= 0 {
+	if filter.Limit < 0 {
+		return FindingFilter{}, fmt.Errorf("limit must be >= 1")
+	}
+	if filter.Limit == 0 {
 		filter.Limit = terraformConfigStateDriftDefaultLimit
 	}
 	if filter.Limit > terraformConfigStateDriftMaxLimit {

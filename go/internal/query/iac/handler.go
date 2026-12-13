@@ -6,6 +6,7 @@ package iac
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -180,7 +181,10 @@ func (h *Handler) handleDeadIaC(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	normalizeDeadIaCPaging(&req)
+	if err := normalizeDeadIaCPaging(&req); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	families := normalizeDeadIaCFamilies(req.Families)
 	if h != nil && h.Reachability != nil {
 		totalFindings, err := h.Reachability.CountLatestCleanupFindings(
@@ -374,8 +378,11 @@ func normalizeDeadIaCRepoScope(req deadIaCRequest) []string {
 	return repoIDs
 }
 
-func normalizeDeadIaCPaging(req *deadIaCRequest) {
-	if req.Limit <= 0 {
+func normalizeDeadIaCPaging(req *deadIaCRequest) error {
+	if req.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
+	}
+	if req.Limit == 0 {
 		req.Limit = deadDefaultLimit
 	}
 	if req.Limit > deadMaxLimit {
@@ -384,6 +391,7 @@ func normalizeDeadIaCPaging(req *deadIaCRequest) {
 	if req.Offset < 0 {
 		req.Offset = 0
 	}
+	return nil
 }
 
 func pageDeadIaCFindings(findings []deadIaCFinding, limit int, offset int) []deadIaCFinding {
