@@ -245,6 +245,15 @@ describe("demoClient", () => {
     expect(owned.rows).toHaveLength(3);
     const searched = await loadCloudResources(client, { limit: 50, q: "checkout-sg" });
     expect(searched.rows.map((row) => row.resourceType)).toEqual(["aws_security_group"]);
+    const byServiceKindQuery = await loadCloudResources(client, {
+      limit: 50,
+      q: "elasticloadbalancing",
+    });
+    expect(byServiceKindQuery.rows.map((row) => row.resourceType)).toEqual(["aws_lb"]);
+    const byServiceKind = await loadCloudResources(client, { limit: 50, serviceKind: "s3" });
+    expect(byServiceKind.rows.map((row) => row.resourceType)).toEqual(["aws_s3_bucket"]);
+    const byState = await loadCloudResources(client, { limit: 50, state: "unmanaged" });
+    expect(byState.rows.map((row) => row.resourceType)).toEqual(["aws_iam_role"]);
   });
 
   it("serves grouped cloud resource summaries for the active filter scope", async () => {
@@ -270,11 +279,36 @@ describe("demoClient", () => {
     }
   });
 
-  it("filters the demo canonical inventory by management origin", async () => {
-    const page = await loadCloudInventory(createDemoApiClient(), {
+  it("filters, validates aliases, and pages the demo canonical inventory", async () => {
+    const client = createDemoApiClient();
+    const observed = await loadCloudInventory(client, {
       limit: 50,
       managementOrigin: "observed",
     });
-    expect(page.rows.map((row) => row.sourceState)).toEqual(["observed_only"]);
+    expect(observed.rows.map((row) => row.sourceState)).toEqual(["observed_only"]);
+
+    const first = await loadCloudInventory(client, { limit: 2 });
+    expect(first.rows).toHaveLength(2);
+    expect(first.truncated).toBe(true);
+    expect(first.nextCursor).toBe("2");
+    const second = await loadCloudInventory(client, { limit: 2, cursor: first.nextCursor });
+    expect(second.rows).toHaveLength(2);
+    expect(second.truncated).toBe(false);
+
+    const gcpScoped = await loadCloudInventory(client, {
+      limit: 50,
+      provider: "gcp",
+      projectId: "demo-proj",
+    });
+    expect(gcpScoped.rows).toEqual([]);
+
+    const missingProvider = await client.get("/api/v0/cloud/inventory?account_id=demo-account");
+    expect(missingProvider.error?.message).toContain("account_id requires provider");
+    const mismatchProvider = await client.get(
+      "/api/v0/cloud/inventory?provider=gcp&account_id=demo-account",
+    );
+    expect(mismatchProvider.error?.message).toContain(
+      "account_id requires provider=aws or cloudflare",
+    );
   });
 });

@@ -106,17 +106,12 @@ export async function demoResponse(
     return { capability: "cloud.resources.summary", data: summary };
   }
   if (method === "GET" && path === "/api/v0/cloud/inventory") {
-    const { filterCloudInventory } = await import("./demoCloudFixtures");
-    const resources = filterCloudInventory(params);
-    return {
-      capability: "cloud.inventory.list",
-      data: {
-        count: resources.length,
-        limit: numberParam(params, "limit", 50),
-        resources,
-        truncated: false,
-      },
-    };
+    const { cloudInventoryResponse } = await import("./demoCloudFixtures");
+    const result = cloudInventoryResponse(params);
+    if ("error" in result) {
+      return unsupported("cloud.inventory.list", result.error);
+    }
+    return { capability: "cloud.inventory.list", data: result.data };
   }
   if (method === "POST" && path === "/api/v0/cloud/runtime-drift/findings") {
     const { cloudDriftResponse, driftScopeMessage, isDemoCloudRuntimeRequest } =

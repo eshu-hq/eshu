@@ -152,6 +152,10 @@ function validate(params: URLSearchParams): string | null {
   const origin = (params.get("management_origin") ?? "").trim();
   if (origin !== "" && !["declared", "applied", "observed"].includes(origin))
     return "management_origin must be one of: declared, applied, observed";
+  const hasType = params.has("after_resource_type");
+  const hasId = params.has("after_id");
+  if (hasType !== hasId) return "after_resource_type and after_id must be provided together";
+  if (hasId && (params.get("after_id") ?? "").trim() === "") return "after_id must not be empty";
   return null;
 }
 

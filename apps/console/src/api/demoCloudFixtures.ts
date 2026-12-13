@@ -19,27 +19,34 @@ const demoOwnerRepoId = "repository:checkout-service";
 // enrichment (management_origin, owning_repo_id, terraform_state_address)
 // and allowlisted attributes the live endpoint returns.
 const cloudResources: readonly DemoCloudResource[] = [
-  cloudResource("aws_lb.frontend", "aws_lb", "frontend", "active", {
+  cloudResource("aws_lb.frontend", "aws_lb", "frontend", "elasticloadbalancing", "active", {
     management_origin: "applied",
     owning_repo_id: demoOwnerRepoId,
     terraform_state_address: "module.checkout.aws_lb.frontend",
     attributes: { scheme: "internet-facing", type: "application" },
   }),
-  cloudResource("aws_iam_role.checkout_task", "aws_iam_role", "checkout-task", "unmanaged", {
+  cloudResource("aws_iam_role.checkout_task", "aws_iam_role", "checkout-task", "iam", "unmanaged", {
     management_origin: "observed",
     attributes: { max_session_duration: 3600, path: "/service/" },
   }),
-  cloudResource("aws_s3_bucket.assets", "aws_s3_bucket", "checkout-assets", "active", {
+  cloudResource("aws_s3_bucket.assets", "aws_s3_bucket", "checkout-assets", "s3", "active", {
     management_origin: "declared",
     owning_repo_id: demoOwnerRepoId,
     terraform_state_address: "module.checkout.aws_s3_bucket.assets",
     attributes: { versioning: true, encryption: "aws:kms" },
   }),
-  cloudResource("aws_security_group.checkout", "aws_security_group", "checkout-sg", "active", {
-    management_origin: "declared",
-    owning_repo_id: demoOwnerRepoId,
-    terraform_state_address: "module.checkout.aws_security_group.checkout",
-  }),
+  cloudResource(
+    "aws_security_group.checkout",
+    "aws_security_group",
+    "checkout-sg",
+    "ec2",
+    "active",
+    {
+      management_origin: "declared",
+      owning_repo_id: demoOwnerRepoId,
+      terraform_state_address: "module.checkout.aws_security_group.checkout",
+    },
+  ),
 ];
 
 const inventoryRows = cloudResources.map((resource) => ({
@@ -58,16 +65,71 @@ const inventoryRows = cloudResources.map((resource) => ({
   tag_value_fingerprints: { service: "checkout-service" },
 }));
 
-// filterCloudInventory applies the inventory endpoint's provider, account and
-// management_origin filters (the demo corpus has one scope).
-export function filterCloudInventory(params: URLSearchParams): readonly Record<string, unknown>[] {
-  const accountMatches = optionalParamMatches(params, "account_id", demoAccountId);
-  return inventoryRows.filter(
+const DEMO_INVENTORY_PROVIDERS = new Set(["aws", "gcp", "azure", "cloudflare"]);
+const DEMO_INVENTORY_ORIGINS = new Set(["declared", "applied", "observed"]);
+const DEMO_INVENTORY_ALIAS_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  account_id: ["aws", "cloudflare"],
+  project_id: ["gcp"],
+  subscription_id: ["azure"],
+};
+
+// cloudInventoryResponse mirrors go/internal/query/cloud_inventory_readback.go:
+// validates provider, management_origin, provider-specific account aliases,
+// and non-negative integer cursor paging.
+export function cloudInventoryResponse(
+  params: URLSearchParams,
+): { readonly data: Record<string, unknown> } | { readonly error: string } {
+  const provider = (params.get("provider") ?? "").trim().toLowerCase();
+  if (provider !== "" && !DEMO_INVENTORY_PROVIDERS.has(provider)) {
+    return { error: "provider must be one of aws, gcp, azure, or cloudflare" };
+  }
+  const origin = (params.get("management_origin") ?? "").trim().toLowerCase();
+  if (origin !== "" && !DEMO_INVENTORY_ORIGINS.has(origin)) {
+    return { error: "management_origin must be one of declared, applied, or observed" };
+  }
+  const scopeId = (params.get("scope_id") ?? "").trim();
+  let accountAlias = "";
+  if (scopeId === "") {
+    for (const key of ["account_id", "project_id", "subscription_id"] as const) {
+      const value = (params.get(key) ?? "").trim();
+      if (value === "") continue;
+      if (provider === "") return { error: `${key} requires provider` };
+      const allowed = DEMO_INVENTORY_ALIAS_PROVIDERS[key];
+      if (!allowed.includes(provider)) {
+        return {
+          error: `${key} requires provider=${allowed.join(" or ")}, got provider=${provider}`,
+        };
+      }
+      accountAlias = value;
+      break;
+    }
+  }
+  const rawLimit = (params.get("limit") ?? "").trim();
+  const limit = rawLimit === "" ? 50 : Number(rawLimit);
+  if (!Number.isInteger(limit) || limit < 1) return { error: "limit must be a positive integer" };
+  const rawCursor = (params.get("cursor") ?? "").trim();
+  const offset = rawCursor === "" ? 0 : Number(rawCursor);
+  if (!Number.isInteger(offset) || offset < 0) {
+    return { error: "cursor must be a non-negative integer" };
+  }
+  const matched = inventoryRows.filter(
     (row) =>
-      accountMatches &&
-      optionalParamMatches(params, "provider", row.provider) &&
-      optionalParamMatches(params, "management_origin", row.management_origin),
+      (scopeId === "" || row.scope_id === scopeId) &&
+      (accountAlias === "" || accountAlias === demoAccountId) &&
+      (provider === "" || row.provider === provider) &&
+      (origin === "" || row.management_origin === origin),
   );
+  const page = matched.slice(offset, offset + limit);
+  const truncated = offset + limit < matched.length;
+  return {
+    data: {
+      count: page.length,
+      limit,
+      resources: page,
+      truncated,
+      ...(truncated ? { next_cursor: String(offset + limit) } : {}),
+    },
+  };
 }
 
 const safetyGate = {
@@ -183,7 +245,7 @@ export function isDemoAwsRuntimeRequest(body: unknown): boolean {
 // filterCloudResources mirrors the list/summary filters of the live endpoint:
 // exact-match fields plus a q search over the same fields the server's
 // CloudResourceOwnerSearchTextSQL concatenates (name, uid, ARN, type,
-// service, region, account and state).
+// service_name, service_kind, region, account and state).
 export function filterCloudResources(params: URLSearchParams): readonly DemoCloudResource[] {
   const q = (params.get("q")?.trim() ?? "").toLowerCase();
   return cloudResources.filter(
@@ -192,6 +254,8 @@ export function filterCloudResources(params: URLSearchParams): readonly DemoClou
       optionalParamMatches(params, "resource_type", resource.resource_type) &&
       optionalParamMatches(params, "region", resource.region) &&
       optionalParamMatches(params, "account_id", resource.account_id) &&
+      optionalParamMatches(params, "service_kind", resource.service_kind) &&
+      optionalParamMatches(params, "state", resource.state) &&
       optionalParamMatches(params, "management_origin", resource.management_origin) &&
       optionalParamMatches(params, "owning_repo_id", resource.owning_repo_id ?? "") &&
       (q === "" ||
@@ -201,6 +265,7 @@ export function filterCloudResources(params: URLSearchParams): readonly DemoClou
           resource.arn,
           resource.resource_type,
           resource.service_name,
+          resource.service_kind,
           resource.region,
           resource.account_id,
           resource.state,
@@ -325,6 +390,7 @@ interface DemoCloudResource {
   readonly region: string;
   readonly resource_type: string;
   readonly service_name: string;
+  readonly service_kind: string;
   readonly state: string;
   readonly management_origin: string;
   readonly owning_repo_id?: string;
@@ -336,6 +402,7 @@ function cloudResource(
   name: string,
   resourceType: string,
   serviceName: string,
+  serviceKind: string,
   state: string,
   enrichment: Pick<DemoCloudResource, "management_origin"> &
     Partial<Pick<DemoCloudResource, "owning_repo_id" | "terraform_state_address" | "attributes">>,
@@ -350,6 +417,7 @@ function cloudResource(
     region: demoRegion,
     resource_type: resourceType,
     service_name: serviceName,
+    service_kind: serviceKind,
     state,
     ...enrichment,
   };

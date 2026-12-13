@@ -111,6 +111,20 @@ describe("cloudMockBody", () => {
       new URLSearchParams("group_by=constructor"),
     );
     expect(protoGroup?.error).not.toBeNull();
+    const halfCursor = cloudMockBody(
+      "/api/v0/cloud/resources",
+      "GET",
+      new URLSearchParams("after_id=r1"),
+    );
+    expect(halfCursor?.error).toMatchObject({
+      message: "after_resource_type and after_id must be provided together",
+    });
+    const emptyAfterId = cloudMockBody(
+      "/api/v0/cloud/resources",
+      "GET",
+      new URLSearchParams("after_resource_type=aws_lb&after_id="),
+    );
+    expect(emptyAfterId?.error).toMatchObject({ message: "after_id must not be empty" });
   });
 
   it("serves the canonical inventory with filters and cursor paging", async () => {
