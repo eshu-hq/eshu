@@ -166,3 +166,127 @@ func TestScanningAlertsSpecHasNoRawSecretColumn(t *testing.T) {
 		}
 	}
 }
+
+// TestScanningAlertSupersededAliasRows proves #12784's alias cleanup input:
+// every alert canonicalized from a different repository_id yields one
+// fenced delete row on its pre-canonicalization key, deduplicated by that key
+// keeping the fencing winner and sorted for a stable row-lock order, while an
+// alert with no alias, or an alias equal to its own repository_id, yields
+// none.
+func TestScanningAlertSupersededAliasRows(t *testing.T) {
+	alert := func(key, repo, alias string, token int64) ScanningAlert {
+		return ScanningAlert{
+			Fence: Fence{Token: token, ObservedAt: testTime}, AlertKind: AlertKindCodeScanning, Provider: "github",
+			RepositoryID: repo, AlertKey: key, SupersededRepositoryID: alias,
+		}
+	}
+	rows := supersededAliasRows([]ScanningAlert{
+		alert("2", "repository:r_1", " security-alert:github:o/api ", 1),
+		alert("1", "repository:r_1", "security-alert:github:o/api", 1),
+		alert("1", "repository:r_1", "security-alert:github:o/api", 3),
+		alert("3", "repository:r_1", "", 1),
+		alert("4", "repository:r_1", "repository:r_1", 1),
+	}, "g")
+	want := [][]string{
+		append([]string{AlertKindCodeScanning, "github", "security-alert:github:o/api", "1"}, fenceCells(Fence{Token: 3, ObservedAt: testTime}, "g")...),
+		append([]string{AlertKindCodeScanning, "github", "security-alert:github:o/api", "2"}, fenceCells(Fence{Token: 1, ObservedAt: testTime}, "g")...),
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("alias rows = %v, want %v", rows, want)
+	}
+	for i := range want {
+		if strings.Join(rows[i], "|") != strings.Join(want[i], "|") {
+			t.Fatalf("alias row %d = %v, want %v", i, rows[i], want[i])
+		}
+	}
+}
+
+// TestScanningAlertDeletionRowsCoverSupersededAlias proves a canonicalized
+// tombstone deletes both its canonical key and its pre-canonicalization
+// alias key under the same fence, and a tombstone with no distinct alias
+// deletes only its own key.
+func TestScanningAlertDeletionRowsCoverSupersededAlias(t *testing.T) {
+	f := Fence{Token: 2, ObservedAt: testTime}
+	key := ScanningAlertKey{AlertKind: AlertKindSecretScanning, Provider: "github", RepositoryID: "repository:r_1", AlertKey: "9"}
+	rows, err := scanningAlertDeletionRows([]ScanningAlertDeletion{
+		{Fence: f, ScanningAlertKey: key, SupersededRepositoryID: "security-alert:github:o/api"},
+		{Fence: f, ScanningAlertKey: key, SupersededRepositoryID: "repository:r_1"},
+	}, "g")
+	if err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	cells := fenceCells(f, "g")
+	want := []string{
+		strings.Join(append([]string{AlertKindSecretScanning, "github", "repository:r_1", "9"}, cells...), "|"),
+		strings.Join(append([]string{AlertKindSecretScanning, "github", "security-alert:github:o/api", "9"}, cells...), "|"),
+		strings.Join(append([]string{AlertKindSecretScanning, "github", "repository:r_1", "9"}, cells...), "|"),
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("deletion rows = %v, want %v", rows, want)
+	}
+	for i := range want {
+		if got := strings.Join(rows[i], "|"); got != want[i] {
+			t.Fatalf("deletion row %d = %q, want %q", i, got, want[i])
+		}
+	}
+}
+
+// emptyRows is a result set with no rows: the scope has no active generation.
+type emptyRows struct{}
+
+func (emptyRows) Next() bool        { return false }
+func (emptyRows) Scan(...any) error { return nil }
+func (emptyRows) Err() error        { return nil }
+func (emptyRows) Close() error      { return nil }
+
+// failingTx takes the scope lock, then fails the exec numbered failAt
+// (1-based, the lock is 1).
+type failingTx struct {
+	execs, failAt         int
+	err                   error
+	committed, rolledBack bool
+}
+
+func (tx *failingTx) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	tx.execs++
+	if tx.execs == tx.failAt {
+		return nil, tx.err
+	}
+	return driverResult(0), nil
+}
+
+func (tx *failingTx) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return emptyRows{}, nil
+}
+
+func (tx *failingTx) Commit() error   { tx.committed = true; return nil }
+func (tx *failingTx) Rollback() error { tx.rolledBack = true; return nil }
+
+type failingBeginner struct {
+	countingDB
+	tx *failingTx
+}
+
+func (b *failingBeginner) Begin(context.Context) (db.Transaction, error) { return b.tx, nil }
+
+// TestUpsertScanningAlertsAliasPruneFailureRollsBack proves a failed
+// superseded-alias delete fails the whole write with the cause wrapped and
+// the step named, and rolls the transaction back so no upsert commits
+// without its alias cleanup.
+func TestUpsertScanningAlertsAliasPruneFailureRollsBack(t *testing.T) {
+	sentinel := errors.New("alias delete failed")
+	tx := &failingTx{failAt: 2, err: sentinel}
+	_, err := NewStore(&failingBeginner{tx: tx}).UpsertScanningAlerts(context.Background(), ScanningAlertWrite{
+		ScopeID: "s", GenerationID: "g",
+		Alerts: []ScanningAlert{{
+			Fence: Fence{Token: 1, ObservedAt: testTime}, AlertKind: AlertKindCodeScanning, Provider: "github",
+			RepositoryID: "repository:r_1", AlertKey: "1", SupersededRepositoryID: "security-alert:github:o/api",
+		}},
+	})
+	if !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "prune superseded scanning alert aliases") {
+		t.Fatalf("error = %v, want the alias prune failure wrapped and named", err)
+	}
+	if tx.committed || !tx.rolledBack || tx.execs != 2 {
+		t.Fatalf("tx committed=%v rolledBack=%v execs=%d, want rollback right after the alias delete", tx.committed, tx.rolledBack, tx.execs)
+	}
+}

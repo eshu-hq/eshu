@@ -38,6 +38,10 @@ type Result struct {
 	// Quarantined lists input_invalid facts. The calling handler records
 	// them, deduplicated against its own quarantine list.
 	Quarantined []factdecode.QuarantinedFact
+	// Repositories counts the scanning alert projection's repository
+	// resolution outcomes (#12784). It is nil for every other read model and
+	// for a scanning alert projection run without a resolver.
+	Repositories *RepositoryResolutionCounts
 	// quarantinedByTable attributes Quarantined to the table the fact would
 	// have written, for the row metric.
 	quarantinedByTable map[string]int
@@ -185,11 +189,12 @@ func (p *Projector) record(ctx context.Context, name, scopeID, generationID stri
 		upserted, stale, deleted, pruned = upserted+t.Upserted, stale+t.StaleSkipped, deleted+t.Deleted, pruned+t.Pruned
 	}
 	reason, level := fenceRejectionReason(result.Superseded, stale)
-	trace.SpanFromContext(ctx).SetAttributes(
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(
 		attribute.Int64("supply_chain.stale_skipped", stale),
 		attribute.String("supply_chain.fence_rejection_reason", reason),
 	)
-	slog.Log(ctx, level, "supply chain read model projection completed",
+	attrs := []any{
 		log.ScopeID(scopeID),
 		log.GenerationID(generationID),
 		slog.String("read_model", name),
@@ -202,7 +207,27 @@ func (p *Projector) record(ctx context.Context, name, scopeID, generationID stri
 		slog.Bool("superseded", result.Superseded),
 		slog.String("fence_rejection_reason", reason),
 		slog.Float64("duration_seconds", duration.Seconds()),
-	)
+	}
+	if repos := result.Repositories; repos != nil {
+		// An unresolved or ambiguous repository keeps its alerts under the
+		// raw provider id, which canonical repository filters never match,
+		// so the line is WARN whenever either count is non-zero.
+		if repos.Unresolved+repos.Ambiguous > 0 {
+			level = slog.LevelWarn
+		}
+		span.SetAttributes(
+			attribute.Int("supply_chain.repositories_resolved", repos.Resolved),
+			attribute.Int("supply_chain.repositories_unresolved", repos.Unresolved),
+			attribute.Int("supply_chain.repositories_ambiguous", repos.Ambiguous),
+			attribute.Int64("supply_chain.pruned", pruned),
+		)
+		attrs = append(attrs,
+			slog.Int("repositories_resolved", repos.Resolved),
+			slog.Int("repositories_unresolved", repos.Unresolved),
+			slog.Int("repositories_ambiguous", repos.Ambiguous),
+		)
+	}
+	slog.Log(ctx, level, "supply chain read model projection completed", attrs...)
 }
 
 // fenceRejectionReason names why rows were skipped (#12769) and the

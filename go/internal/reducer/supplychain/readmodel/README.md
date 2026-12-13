@@ -36,9 +36,12 @@ quarantined facts once, deduplicated with its own list.
 - `ProjectSBOMComponents` / `SBOMRequest` / `DocumentContext` /
   `SBOMFactKinds`.
 - `ProjectScanningAlerts` / `ScanningAlertsRequest` /
-  `ScanningAlertFactKinds`.
+  `ScanningAlertFactKinds`. `ScanningAlertsRequest.ResolveRepository` is a
+  `graphmodel.RepositoryResolver`; the handler passes the same resolver it
+  builds for the alert graph, so this package never imports the handler.
 - `ProjectCICD` / `CICDRequest` / `CICDFactKinds`.
-- `Result` — store counts, `Built`, and `Quarantined`.
+- `Result` — store counts, `Built`, `Quarantined`, and `Repositories`
+  (`RepositoryResolutionCounts`, scanning alerts only).
 
 ## Rules
 
@@ -56,6 +59,14 @@ quarantined facts once, deduplicated with its own list.
 - Scanning alert rows carry metadata only. The Secret Scanning contract is
   closed: a payload with an undeclared key, such as a raw secret, fails
   decode and is quarantined, so it never reaches a row.
+- Scanning alert rows are keyed by the canonical `repository:r_<hex>` id the
+  read-model queries and scoped repository grants filter on (#12784). With
+  a resolver, a resolved alert or tombstone takes the canonical id, keeps
+  the raw provider id on `provider_repository_id` (filled from the raw
+  `repository_id` when the fact carries none), and passes the raw id as
+  `SupersededRepositoryID` so the store deletes the row stored under it. An
+  unresolved or ambiguous repository keeps its raw id and is counted, never
+  dropped or quarantined. Without a resolver, rows keep the decoded id.
 - A CI run's environment is the lexically first environment observation for
   its (provider, run, attempt). A blank attempt reads as `"1"`.
 - A run-less delta generation that observes environments carries a
@@ -78,6 +89,15 @@ is `superseded_generation` (another generation was active; INFO),
 `stale_fence` (stored rows outranked some rows under the generation-aware
 fence, #12769; WARN), or `none` (INFO). The caller's active span gets
 `supply_chain.stale_skipped` and `supply_chain.fence_rejection_reason`.
+
+A scanning alert call run with a resolver also logs `repositories_resolved`,
+`repositories_unresolved`, and `repositories_ambiguous` (distinct repository
+identities by outcome) and sets `supply_chain.repositories_resolved`,
+`supply_chain.repositories_unresolved`, `supply_chain.repositories_ambiguous`,
+and `supply_chain.pruned` on the span. `pruned_count` and the `pruned` row
+outcome count superseded alias rows the store deleted. The log is WARN when
+either unresolved or ambiguous count is non-zero: those alerts stay under the
+raw provider id, which canonical repository filters do not match.
 
 ## Verification
 

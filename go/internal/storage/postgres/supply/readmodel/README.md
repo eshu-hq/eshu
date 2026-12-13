@@ -18,7 +18,7 @@ does not import reducer, projector, or query packages.
 - `Store.ReplaceSBOMComponents` — upserts components, applies tombstones,
   and prunes absent components of each fully replaced document.
 - `Store.UpsertScanningAlerts` — upserts alerts and applies tombstones. It
-  never prunes.
+  never prunes by absence; it deletes only superseded alias rows (below).
 - `Store.UpsertCICD` — upserts runs and deployments in one transaction and
   applies tombstones. It never prunes.
 - `Fence`, `SBOMComponent`, `SBOMComponentDeletion`, `SBOMDocumentReplace`,
@@ -77,6 +77,18 @@ Each write method runs one transaction:
 - Scanning alerts and CI/CD rows are never pruned by absence: alerts change
   state in place, one alert generation can be split across reducer
   partitions, and CI/CD generations can be partial deltas.
+- A `ScanningAlert` or `ScanningAlertDeletion` may carry
+  `SupersededRepositoryID`, the raw provider `repository_id` the reducer
+  canonicalized away (#12784). In the same transaction, before the
+  upserts, the write deletes the alert's row under that alias primary key
+  `(scope_id, alert_kind, provider, <alias>, alert_key)` when the alert's
+  fence outranks or equals the stored one under the same generation-aware
+  rule tombstones use, so a stale write never deletes a newer row. These
+  deletions count as `Pruned`; a canonicalized tombstone also deletes its
+  alias key, counted as `Deleted`. Alias rows are deduplicated by key,
+  sorted, and batched by `upsertBatchSize`; a replay finds none and prunes
+  0. The alias key is the full primary key, so the delete uses
+  `security_scanning_alerts_current_pkey` and needs no migration.
 - `security_scanning_alerts_current` holds metadata only. No column stores a
   raw secret value, a matched snippet, a SARIF message, or a free-text
   comment. The migration test and a hermetic spec test both guard this.

@@ -137,6 +137,17 @@ partitioned generation projects once. It loads its kinds separately through
 with `factdecode.DedupeQuarantined`. Rows are metadata only; a secret scanning
 payload with an undeclared key, such as a raw secret, is quarantined.
 
+The read-model queries, `get_service_story` posture, and scoped repository
+grants filter `security_scanning_alerts_current.repository_id` on the
+canonical `repository:r_<hex>` id (#12784). When any scanning alert or
+tombstone carries a non-canonical `repository_id`, the hook passes the
+projector the same fail-closed resolver the alert graph uses (below), so
+resolved rows are stored under the canonical id with the raw provider id on
+`provider_repository_id`, and the store deletes the row an earlier
+projection stored under the raw id. Unresolved or ambiguous alerts keep the
+raw id and are counted in the projector's completion log. The read model and
+the graph share one catalog read per pass (`alertRepositoryCatalog`).
+
 ### Alert graph (#12258)
 
 An optional `GraphProjector` hook (`graph_projection.go`) runs right after the

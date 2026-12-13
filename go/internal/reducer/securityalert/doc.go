@@ -159,7 +159,12 @@
 // secret scanning alert facts into security_scanning_alerts_current before
 // evaluation, on an unpartitioned intent or partition 0 only (#12257). Its
 // error fails the intent, and its quarantined facts merge into the handler's
-// list through factdecode.DedupeQuarantined.
+// list through factdecode.DedupeQuarantined. When any scanning alert or
+// tombstone names a non-canonical repository_id, the hook hands the
+// projector the graph's fail-closed repository resolver below, so rows are
+// keyed by the canonical repository id the read-model queries and scoped
+// repository grants filter on (#12784); both projections share one active
+// repository catalog read per pass.
 //
 // An optional SecurityAlertGraphProjector hook (GraphProjector) runs right
 // after it under the same once-per-generation gate, loads all three alert

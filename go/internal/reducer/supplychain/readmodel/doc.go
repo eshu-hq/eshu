@@ -24,9 +24,25 @@
 // (#12769): the token orders one generation's writes, observed_at orders
 // writes of different generations.
 //
+// A scanning alert projection keys each row by the canonical
+// repository:r_<hex> id (#12784) when the request carries a
+// ScanningAlertsRequest.ResolveRepository resolver: a resolved alert or
+// tombstone is stored under the canonical id, keeps the raw provider id on
+// provider_repository_id, and hands the store that raw id as
+// SupersededRepositoryID, so the store deletes any row stored under it in
+// the same transaction. An unresolved or ambiguous repository keeps its raw
+// id; the alert is never dropped or quarantined for it. [Result.Repositories]
+// counts each distinct repository identity by outcome.
+//
 // Every projection emits eshu_dp_supply_chain_read_model_rows_total{table,
 // outcome}, the span attributes supply_chain.stale_skipped and
 // supply_chain.fence_rejection_reason, and the log "supply chain read model
 // projection completed" with fence_rejection_reason superseded_generation,
-// stale_fence, or none. The log is WARN for stale_fence and INFO otherwise.
+// stale_fence, or none. A scanning alert projection run with a resolver also
+// logs repositories_resolved, repositories_unresolved, and
+// repositories_ambiguous and sets the span attributes
+// supply_chain.repositories_resolved, supply_chain.repositories_unresolved,
+// supply_chain.repositories_ambiguous, and supply_chain.pruned (superseded
+// alias rows deleted). The log is WARN for stale_fence or for any
+// unresolved or ambiguous repository, and INFO otherwise.
 package readmodel
