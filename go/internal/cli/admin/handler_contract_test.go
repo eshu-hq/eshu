@@ -45,7 +45,7 @@ func bodyCalls() []bodyCall {
 			},
 			store: func(t *testing.T, s *recordingStore) {
 				want := queryadmin.WorkItemFilter{
-					Statuses: []string{"failed"}, ScopeID: "scope-1", Stage: "projector", FailureClass: "timeout", Limit: 7,
+					Statuses: []string{"failed"}, ScopeID: "scope-1", Stage: "projector", FailureClass: "timeout", Limit: 8,
 				}
 				if !reflect.DeepEqual(s.workItems, want) {
 					t.Fatalf("store received %+v, want %+v", s.workItems, want)
@@ -59,7 +59,7 @@ func bodyCalls() []bodyCall {
 				return err
 			},
 			store: func(t *testing.T, s *recordingStore) {
-				want := queryadmin.DecisionQueryFilter{RepositoryID: "repo-1", SourceRunID: "run-1", Limit: 9}
+				want := queryadmin.DecisionQueryFilter{RepositoryID: "repo-1", SourceRunID: "run-1", Limit: 10}
 				if !reflect.DeepEqual(s.decisions, want) {
 					t.Fatalf("store received %+v, want %+v", s.decisions, want)
 				}
@@ -137,8 +137,8 @@ func bodyCalls() []bodyCall {
 				return err
 			},
 			store: func(t *testing.T, s *recordingStore) {
-				if s.replayEvents.Limit != 11 {
-					t.Fatalf("store received %+v, want limit 11", s.replayEvents)
+				if s.replayEvents.Limit != 12 {
+					t.Fatalf("store received %+v, want limit 12", s.replayEvents)
 				}
 			},
 		},
