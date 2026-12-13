@@ -86,6 +86,9 @@ func (s PostgresLiveObjectStore) SummarizeLiveObjects(ctx context.Context, f Res
 	if f.Limit <= 0 || f.Limit > resourceMaxLimit+1 {
 		return ResourceSummary{}, fmt.Errorf("%w: limit must be between 1 and %d", errInvalidResourceFilter, resourceMaxLimit)
 	}
+	if f.Offset < 0 || f.Offset > resourceSummaryMaxOffset {
+		return ResourceSummary{}, fmt.Errorf("%w: offset must be between 0 and %d", errInvalidResourceFilter, resourceSummaryMaxOffset)
+	}
 	if f.Grant.empty() {
 		return ResourceSummary{Buckets: []ResourceSummaryBucket{}}, nil
 	}

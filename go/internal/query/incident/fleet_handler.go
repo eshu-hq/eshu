@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -142,14 +143,17 @@ func (h *FleetHandler) listIncidents(w http.ResponseWriter, r *http.Request) {
 		"limit":     limit,
 		"truncated": truncated,
 	}
+	var nextCursor string
 	if truncated && len(rows) > 0 {
-		token, err := encodeIncidentFleetCursor(match, rows[len(rows)-1].keyset())
+		var err error
+		nextCursor, err = encodeIncidentFleetCursor(match, rows[len(rows)-1].keyset())
 		if err != nil {
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, listIncidentsFailedMessage)
 			return
 		}
-		body["next_cursor"] = token
+		body["next_cursor"] = nextCursor
 	}
+	body["pagination"] = fleetCursorPagination(len(rows), limit, after != nil, truncated, nextCursor, truth)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
 }
 
@@ -181,10 +185,11 @@ func (h *FleetHandler) listPagerDutyServices(w http.ResponseWriter, r *http.Requ
 		services = append(services, projectPagerDutyServiceRow(row))
 	}
 	body := map[string]any{
-		"services":  services,
-		"count":     len(services),
-		"limit":     limit,
-		"truncated": truncated,
+		"services":   services,
+		"count":      len(services),
+		"limit":      limit,
+		"truncated":  truncated,
+		"pagination": fleetCursorPagination(len(services), limit, querycontract.QueryParam(r, "cursor") != "", truncated, nextCursor, truth),
 	}
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
@@ -222,6 +227,7 @@ func (h *FleetHandler) listEscalationPolicies(w http.ResponseWriter, r *http.Req
 		"count":               len(policies),
 		"limit":               limit,
 		"truncated":           truncated,
+		"pagination":          fleetCursorPagination(len(policies), limit, querycontract.QueryParam(r, "cursor") != "", truncated, nextCursor, truth),
 	}
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
@@ -257,15 +263,27 @@ func (h *FleetHandler) getOnCallSchedule(w http.ResponseWriter, r *http.Request)
 		schedules = append(schedules, projectOnCallScheduleRow(row))
 	}
 	body := map[string]any{
-		"schedules": schedules,
-		"count":     len(schedules),
-		"limit":     limit,
-		"truncated": truncated,
+		"schedules":  schedules,
+		"count":      len(schedules),
+		"limit":      limit,
+		"truncated":  truncated,
+		"pagination": fleetCursorPagination(len(schedules), limit, querycontract.QueryParam(r, "cursor") != "", truncated, nextCursor, truth),
 	}
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, truth)
+}
+
+func fleetCursorPagination(count, limit int, hasCursor, truncated bool, nextCursor string, truth *querycontract.TruthEnvelope) pagination.Metadata {
+	var nextArgs map[string]any
+	if nextCursor != "" {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	if truth != nil && truth.Basis == querycontract.TruthBasisNoBackendRead {
+		return pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "")
+	}
+	return pagination.CursorLowerBound(count, limit, hasCursor, truncated, nextArgs, "")
 }
 
 func (h *FleetHandler) executeEntityBrowse(

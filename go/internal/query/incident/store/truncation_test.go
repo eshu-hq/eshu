@@ -83,6 +83,11 @@ func TestReadIncidentContextTimelineTruncatedWhenVisibleRowDrops(t *testing.T) {
 			t.Fatalf("lookahead event E3 leaked into the visible window: %+v", ev)
 		}
 	}
+	snapshot.Query.Limit = 2
+	resp := model.BuildIncidentContextResponse(snapshot)
+	if resp.NextOffset == nil || *resp.NextOffset != 2 || !resp.Pagination.HasMore || resp.Pagination.NextArgs["offset"] != 2 {
+		t.Fatalf("BuildIncidentContextResponse #4733 pagination = next_offset:%v pagination:%+v", resp.NextOffset, resp.Pagination)
+	}
 }
 
 // TestReadIncidentContextRelatedChangesTruncatedWhenVisibleRowDrops is the same

@@ -90,6 +90,10 @@ func BuildIncidentContextResponse(snapshot IncidentContextSnapshot) IncidentCont
 		ambiguous = []IncidentContextEvidenceEdge{}
 	}
 
+	returned := len(timeline)
+	if len(changes) > returned {
+		returned = len(changes)
+	}
 	response := IncidentContextResponse{
 		Query:             snapshot.Query,
 		Incident:          snapshot.Incident,
@@ -98,10 +102,68 @@ func BuildIncidentContextResponse(snapshot IncidentContextSnapshot) IncidentCont
 		EvidencePath:      path,
 		MissingEvidence:   missing,
 		AmbiguousEvidence: ambiguous,
+		Offset:            snapshot.Query.Offset,
 		Truncated:         snapshot.Truncated,
+	}
+	if snapshot.Truncated && snapshot.Query.Limit > 0 {
+		// #4733: SQL OFFSET skips raw rows before typed decode, so continuation
+		// advances by the raw window width (offset + limit) even when malformed
+		// rows inside the window were dropped on decode.
+		next := snapshot.Query.Offset + snapshot.Query.Limit
+		if next <= MaxOffset {
+			response.NextOffset = &next
+		}
+		response.Pagination = buildIncidentOffsetPagination(returned, snapshot.Query.Limit, snapshot.Query.Offset, true, next)
+	} else {
+		response.Pagination = buildIncidentOffsetPagination(returned, snapshot.Query.Limit, snapshot.Query.Offset, false, 0)
 	}
 	response.AnswerMetadata = incidentContextAnswerMetadata(response)
 	return response
+}
+
+func buildIncidentOffsetPagination(returned, limit, offset int, truncated bool, next int) IncidentPaginationMetadata {
+	returned = max(0, returned)
+	limit = max(0, limit)
+	offset = max(0, offset)
+
+	var (
+		totalCount int
+		accuracy   string
+		nextArgs   map[string]any
+	)
+	switch {
+	case truncated:
+		totalCount = max(next+1, offset+returned+1)
+		accuracy = "lower_bound"
+		if next <= MaxOffset {
+			nextArgs = map[string]any{"offset": next}
+		}
+	case offset == 0 || returned > 0:
+		totalCount = offset + returned
+		accuracy = "exact"
+	default:
+		totalCount = 0
+		accuracy = "lower_bound"
+	}
+
+	var totalPages, currentPage int
+	if limit > 0 {
+		currentPage = offset/limit + 1
+		if totalCount > 0 {
+			totalPages = (totalCount + limit - 1) / limit
+		}
+	}
+	return IncidentPaginationMetadata{
+		Mode:               "offset",
+		Returned:           returned,
+		Limit:              limit,
+		TotalCount:         totalCount,
+		TotalCountAccuracy: accuracy,
+		TotalPages:         totalPages,
+		CurrentPage:        currentPage,
+		HasMore:            truncated,
+		NextArgs:           nextArgs,
+	}
 }
 
 func normalizeIncidentContextEdge(edge IncidentContextEvidenceEdge) IncidentContextEvidenceEdge {

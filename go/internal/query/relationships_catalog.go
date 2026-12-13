@@ -72,14 +72,7 @@ func (req relationshipEdgesRequest) limit() int {
 	if req.Limit == nil {
 		return relationshipEdgesDefaultLimit
 	}
-	switch {
-	case *req.Limit < 1:
-		return 1
-	case *req.Limit > relationshipEdgesMaxLimit:
-		return relationshipEdgesMaxLimit
-	default:
-		return *req.Limit
-	}
+	return max(1, min(relationshipEdgesMaxLimit, *req.Limit))
 }
 
 // getRelationshipsCatalog returns the fixed typed-edge verb catalog with one
@@ -93,15 +86,16 @@ func (req relationshipEdgesRequest) limit() int {
 func (h *InfraHandler) getRelationshipsCatalog(w http.ResponseWriter, r *http.Request) {
 	if querycontract.CapabilityUnsupported(h.profile(), relationshipsCatalogCapability) {
 		WriteContractError(
-			w,
-			r,
-			http.StatusNotImplemented,
+			w, r, http.StatusNotImplemented,
 			"relationships catalog requires an authoritative platform graph",
-			ErrorCodeUnsupportedCapability,
-			relationshipsCatalogCapability,
-			h.profile(),
-			querycontract.RequiredProfile(relationshipsCatalogCapability),
+			ErrorCodeUnsupportedCapability, relationshipsCatalogCapability,
+			h.profile(), querycontract.RequiredProfile(relationshipsCatalogCapability),
 		)
+		return
+	}
+	limit, offset, err := parseRelationshipsCatalogRequest(r)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if h == nil || h.Neo4j == nil {
@@ -115,19 +109,7 @@ func (h *InfraHandler) getRelationshipsCatalog(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	totalEdges := 0
-	layers := make(map[string]struct{}, 6)
-	for _, tile := range tiles {
-		totalEdges += tile.Count
-		layers[tile.Layer] = struct{}{}
-	}
-
-	WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"verbs":       tiles,
-		"verb_count":  len(tiles),
-		"total_edges": totalEdges,
-		"layer_count": len(layers),
-	}, BuildTruthEnvelope(
+	WriteSuccess(w, r, http.StatusOK, buildRelationshipsCatalogResponse(tiles, limit, offset), BuildTruthEnvelope(
 		h.profile(),
 		relationshipsCatalogCapability,
 		TruthBasisAuthoritativeGraph,
@@ -291,14 +273,10 @@ func (h *InfraHandler) relationshipSourceToolBreakdown(
 func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Request) {
 	if querycontract.CapabilityUnsupported(h.profile(), relationshipsCatalogCapability) {
 		WriteContractError(
-			w,
-			r,
-			http.StatusNotImplemented,
+			w, r, http.StatusNotImplemented,
 			"relationship edges require an authoritative platform graph",
-			ErrorCodeUnsupportedCapability,
-			relationshipsCatalogCapability,
-			h.profile(),
-			querycontract.RequiredProfile(relationshipsCatalogCapability),
+			ErrorCodeUnsupportedCapability, relationshipsCatalogCapability,
+			h.profile(), querycontract.RequiredProfile(relationshipsCatalogCapability),
 		)
 		return
 	}
@@ -349,14 +327,17 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		edges      []relationshipEdge
 		truncated  bool
 		nextCursor string
+		exactEmpty bool
 	)
 	switch {
 	case access.Empty():
 		edges = []relationshipEdge{}
+		exactEmpty = true
 	// Short-circuit source_tool filters on unstamped Tier-1/Tier-3 verbs so
 	// sparse filters never scan large source labels like File for zero edges.
 	case tool != "" && !entry.carriesSourceTool:
 		edges = []relationshipEdge{}
+		exactEmpty = true
 	default:
 		var err error
 		edges, truncated, nextCursor, err = h.relationshipEdges(r.Context(), entry, tool, limit, cursor, access)
@@ -366,22 +347,7 @@ func (h *InfraHandler) getRelationshipEdges(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	resp := map[string]any{
-		"verb":      entry.verb,
-		"layer":     entry.layer,
-		"evidence":  entry.evidence,
-		"detail":    entry.detail,
-		"edges":     edges,
-		"truncated": truncated,
-		"has_more":  truncated,
-		"limit":     limit,
-	}
-	if truncated && nextCursor != "" {
-		resp["next_cursor"] = nextCursor
-	}
-	if tool != "" {
-		resp["source_tool"] = tool
-	}
+	resp := buildRelationshipEdgesResponse(entry, tool, edges, limit, cursor != nil, truncated, nextCursor, exactEmpty)
 	WriteSuccess(w, r, http.StatusOK, resp, BuildTruthEnvelope(
 		h.profile(),
 		relationshipsCatalogCapability,

@@ -71,6 +71,7 @@ type CloudResourceSummaryFilter struct {
 	ExtraOwningRepoUIDs  []string
 	Query                string
 	Limit                int
+	Offset               int
 	AllScopes            bool
 	AllowedRepositoryIDs []string
 	AllowedScopeIDs      []string
@@ -84,9 +85,11 @@ type CloudResourceSummaryGroup struct {
 
 // CloudResourceSummary holds the grouped counts and total for /cloud/resources/summary.
 type CloudResourceSummary struct {
-	Total     int64
-	Groups    []CloudResourceSummaryGroup
-	Truncated bool
+	Total          int64
+	Groups         []CloudResourceSummaryGroup
+	TotalGroups    int
+	HasTotalGroups bool
+	Truncated      bool
 }
 
 // CloudResourceSummaryStore executes grouped cloud resource summaries against

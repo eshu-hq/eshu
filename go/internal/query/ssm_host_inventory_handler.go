@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
@@ -26,6 +27,7 @@ const (
 const (
 	ssmHostInventorySummaryDefaultLimit = 50
 	ssmHostInventorySummaryMaxLimit     = 200
+	ssmHostInventorySummaryMaxOffset    = 10000
 )
 
 var ssmHostInventorySummaryGroupBy = map[string]struct{}{
@@ -142,9 +144,10 @@ func (h *SSMHostInventoryHandler) listHostInventory(w http.ResponseWriter, r *ht
 		return
 	}
 
+	hasCursor := strings.TrimSpace(QueryParam(r, "cursor")) != ""
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		WriteSuccess(w, r, http.StatusOK, ssmHostInventoryResponse(ssmHostInventoryReadModel{}), BuildTruthEnvelope(
+		WriteSuccess(w, r, http.StatusOK, ssmHostInventoryResponse(ssmHostInventoryReadModel{}, filter, hasCursor, true), BuildTruthEnvelope(
 			h.profile(),
 			ssmHostInventoryReadbackCapability,
 			TruthBasisSemanticFacts,
@@ -166,7 +169,7 @@ func (h *SSMHostInventoryHandler) listHostInventory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	WriteSuccess(w, r, http.StatusOK, ssmHostInventoryResponse(readModel), BuildTruthEnvelope(
+	WriteSuccess(w, r, http.StatusOK, ssmHostInventoryResponse(readModel, filter, hasCursor, false), BuildTruthEnvelope(
 		h.profile(),
 		ssmHostInventoryReadbackCapability,
 		TruthBasisSemanticFacts,
@@ -213,12 +216,15 @@ func (h *SSMHostInventoryHandler) summarizeHostInventory(w http.ResponseWriter, 
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		WriteSuccess(w, r, http.StatusOK, ssmHostInventorySummary{
+		empty := ssmHostInventorySummary{
 			ByStatus: map[string]int{},
 			GroupBy:  groupBy,
 			Groups:   []ssmHostSummaryGroup{},
 			Limit:    limit,
-		}, BuildTruthEnvelope(
+			Offset:   filter.Offset,
+		}
+		empty.recomputePagination()
+		WriteSuccess(w, r, http.StatusOK, empty, BuildTruthEnvelope(
 			h.profile(),
 			ssmHostInventorySummaryCapability,
 			TruthBasisNoBackendRead,
@@ -366,6 +372,15 @@ func (h *SSMHostInventoryHandler) summaryFilterFromRequest(w http.ResponseWriter
 		}
 		limit = parsed
 	}
+	offset := 0
+	if raw := strings.TrimSpace(QueryParam(r, "offset")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > ssmHostInventorySummaryMaxOffset {
+			h.writeInvalidArgumentFor(w, r, ssmHostInventorySummaryCapability, "offset must be an integer between 0 and 10000")
+			return ssmHostInventoryFilter{}, "", 0, false
+		}
+		offset = parsed
+	}
 	return ssmHostInventoryFilter{
 		InstanceID:      strings.TrimSpace(QueryParam(r, "instance_id")),
 		AccountID:       strings.TrimSpace(QueryParam(r, "account_id")),
@@ -374,6 +389,7 @@ func (h *SSMHostInventoryHandler) summaryFilterFromRequest(w http.ResponseWriter
 		PlatformName:    strings.TrimSpace(QueryParam(r, "platform_name")),
 		PlatformVersion: strings.TrimSpace(QueryParam(r, "platform_version")),
 		EOLOnly:         eolOnly,
+		Offset:          offset,
 	}, groupBy, limit, true
 }
 
@@ -429,10 +445,8 @@ func (h *SSMHostInventoryHandler) writeInvalidArgumentFor(w http.ResponseWriter,
 	)
 }
 
-// ssmHostInventoryResponse builds the bounded list envelope body. Hosts carry
-// the committed observation rows with the read-time status overlay; the
-// response never synthesizes vulnerability or supply-chain findings.
-func ssmHostInventoryResponse(readModel ssmHostInventoryReadModel) map[string]any {
+// ssmHostInventoryResponse builds the bounded list envelope body without synthesizing findings.
+func ssmHostInventoryResponse(readModel ssmHostInventoryReadModel, filter ssmHostInventoryFilter, hasCursor, emptyGrant bool) map[string]any {
 	hosts := make([]any, 0, len(readModel.Hosts))
 	for _, host := range readModel.Hosts {
 		hosts = append(hosts, map[string]any{
@@ -453,9 +467,29 @@ func ssmHostInventoryResponse(readModel ssmHostInventoryReadModel) map[string]an
 			"facts_truncated":        host.FactsTruncated,
 		})
 	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = ssmHostInventoryDefaultLimit
+	}
+	truncated := readModel.NextCursor != ""
+	var pageMeta pagination.Metadata
+	if emptyGrant {
+		pageMeta = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_ssm_host_inventory")
+	} else {
+		var nextArgs map[string]any
+		if truncated {
+			nextArgs = map[string]any{"cursor": readModel.NextCursor}
+		}
+		observedMore := truncated && filter.Status == ""
+		pageMeta = pagination.CursorLowerBoundScan(len(hosts), limit, hasCursor, truncated, observedMore, nextArgs, "count_ssm_host_inventory")
+	}
 	return map[string]any{
 		"hosts":           hosts,
+		"count":           len(hosts),
+		"limit":           limit,
+		"truncated":       truncated,
 		"malformed_facts": readModel.MalformedFacts,
 		"next_cursor":     readModel.NextCursor,
+		"pagination":      pageMeta,
 	}
 }

@@ -6,6 +6,9 @@ package query
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -72,5 +75,79 @@ func TestGraphSummaryHotEntitiesFailsClosedAtEdgeScanSentinel(t *testing.T) {
 	_, _, err := handler.graphSummaryHotEntities(context.Background(), "repository:r_large", 10)
 	if !errors.Is(err, errGraphSummaryScopeTooBroad) {
 		t.Fatalf("graphSummaryHotEntities() error = %v, want errGraphSummaryScopeTooBroad", err)
+	}
+}
+
+func TestGraphSummaryPacketNonNeo4j200Plus1CeilingPreservesTruncationAndWithholdsNextOffset(t *testing.T) {
+	t.Parallel()
+
+	edges := make([]map[string]any, 0, 220)
+	for i := 1; i <= 220; i++ {
+		targetID := fmt.Sprintf("fn-%03d", i)
+		edges = append(edges, callGraphMetricEdgeRow(
+			"fn-000", "hub.go", "go", "Hub", 1,
+			targetID, "leaf.go", "go", targetID, i,
+		))
+	}
+	reader := &graphSummaryRecordingReader{
+		single: func(_ string, _ map[string]any) (map[string]any, error) {
+			return map[string]any{"count": int64(0)}, nil
+		},
+		multi: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "[call:CALLS]") {
+				return edges, nil
+			}
+			return nil, nil
+		},
+	}
+	handler := &InfraHandler{Profile: ProfileProduction, Neo4j: reader}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/ecosystem/graph-summary", strings.NewReader(`{"repo_id":"repo-1","offset":150,"limit":100}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	data := decodeGraphSummaryData(t, w.Body.Bytes())
+	if data["count"] != float64(50) {
+		t.Fatalf("count=%v, want 50 (capped at 200-row raw fetch ceiling)", data["count"])
+	}
+	if data["truncated"] != true || data["hot_entities_truncated"] != true {
+		t.Fatalf("expected truncated=true and hot_entities_truncated=true at 200+1 cap, got %#v", data)
+	}
+	if _, hasNext := data["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld at 200-row raw fetch ceiling, got %v", data["next_offset"])
+	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true, got %#v", data["pagination"])
+	}
+	if _, hasNextArgs := pm["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld at 200-row raw fetch ceiling, got %#v", pm["next_args"])
+	}
+
+	reqPastCap := httptest.NewRequest(http.MethodPost, "/api/v0/ecosystem/graph-summary", strings.NewReader(`{"repo_id":"repo-1","offset":205,"limit":50}`))
+	reqPastCap.Header.Set("Content-Type", "application/json")
+	wPast := httptest.NewRecorder()
+	mux.ServeHTTP(wPast, reqPastCap)
+	if wPast.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", wPast.Code, wPast.Body.String())
+	}
+	dataPast := decodeGraphSummaryData(t, wPast.Body.Bytes())
+	if dataPast["count"] != float64(0) || dataPast["truncated"] != true || dataPast["hot_entities_truncated"] != true {
+		t.Fatalf("expected count=0 and truncated=true past 200-row raw fetch ceiling, got %#v", dataPast)
+	}
+	if _, hasNext := dataPast["next_offset"]; hasNext {
+		t.Fatalf("expected next_offset withheld past 200-row raw fetch ceiling, got %v", dataPast["next_offset"])
+	}
+	pmPast := dataPast["pagination"].(map[string]any)
+	if pmPast["has_more"] != true {
+		t.Fatalf("expected pagination.has_more=true past 200-row raw fetch ceiling, got %#v", pmPast)
+	}
+	if _, hasNextArgs := pmPast["next_args"]; hasNextArgs {
+		t.Fatalf("expected pagination.next_args withheld past 200-row raw fetch ceiling, got %#v", pmPast["next_args"])
 	}
 }

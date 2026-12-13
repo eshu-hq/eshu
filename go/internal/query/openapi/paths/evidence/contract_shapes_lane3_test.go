@@ -305,8 +305,8 @@ func TestContractShapesLane3Evidence(t *testing.T) {
 		props := propsOf(t, schema, "incident context")
 		requireExactKeys(t, props, "incident context",
 			"query", "incident", "timeline", "related_changes", "evidence_path",
-			"missing_evidence", "ambiguous_evidence", "truncated", "answer_metadata",
-			"observability", "pagerduty_context")
+			"missing_evidence", "ambiguous_evidence", "offset", "truncated", "next_offset",
+			"pagination", "answer_metadata", "observability", "pagerduty_context")
 		requireAllDescribed(t, props, "incident context")
 		obsProps := propsOf(t, child(t, props, "observability", "incident context"), "incident context observability")
 		requireExactKeys(t, obsProps, "incident context observability",
@@ -327,12 +327,12 @@ func TestContractShapesLane3Evidence(t *testing.T) {
 		queryProps := propsOf(t, query, "incident query")
 		requireExactKeys(t, queryProps, "incident query",
 			"provider", "provider_incident_id", "scope_id", "service_id",
-			"since", "until", "limit")
+			"since", "until", "limit", "offset")
 		requireAllDescribed(t, queryProps, "incident query")
 		requireScalarTypes(t, queryProps, "incident query", map[string]string{
 			"provider": "string", "provider_incident_id": "string",
 			"scope_id": "string", "service_id": "string", "since": "string",
-			"until": "string", "limit": "integer",
+			"until": "string", "limit": "integer", "offset": "integer",
 		})
 
 		// Owner: IncidentContextIncident is the provider-reported anchor:

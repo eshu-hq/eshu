@@ -56,7 +56,8 @@ RETURN count(DISTINCT dep) AS count`},
 const graphSummaryRepoLanguagesCypher = `MATCH (r:Repository {id: $repo_id})-[:REPO_CONTAINS]->(f:File)
 WHERE f.language IS NOT NULL
 RETURN f.language AS language, count(DISTINCT f) AS file_count
-ORDER BY file_count DESC`
+ORDER BY file_count DESC, language ASC
+LIMIT 100`
 
 // The 50,001st raw edge is counted before pair deduplication or ranking. A
 // missing UID triggers the unchanged Go path, whose key fallback uses id.

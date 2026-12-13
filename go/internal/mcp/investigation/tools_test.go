@@ -35,10 +35,10 @@ func TestToolsPreserveInvestigationRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal investigation tools: %v", err)
 	}
-	if got, want := len(encoded), 5595; got != want {
+	if got, want := len(encoded), 5953; got != want {
 		t.Fatalf("serialized investigation definitions length = %d, want %d", got, want)
 	}
-	const wantDefinitionsHash = "c61bf434001a82d4aa0cf7eac2bdb80aafc9140143b1c30878f25c3c46dc6d97"
+	const wantDefinitionsHash = "dd2cf912a36a23a0cec684e3ac749b3e1d3409d78b0287c4e6d0bfc24f5f50e6"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("investigation definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

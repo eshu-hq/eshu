@@ -77,6 +77,7 @@ const AWSRuntimeDrift = `
                     "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by iac.writeAWSRuntimeDriftFindings from ManagementFilter.Offset."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by iac.ManagementTruncated."},
                     "next_offset": {"type": ["integer", "null"], "description": "Offset to fetch the next page (0 when not truncated), emitted by iac.ManagementNextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by iac.writeAWSRuntimeDriftFindings."},
                     "truth_basis": {"type": "string", "description": "Truth-basis label for this readback, emitted by iac.writeAWSRuntimeDriftFindings (always materialized_reducer_rows)."},
                     "analysis_status": {"type": "string", "description": "Read-model status label for this readback, emitted by iac.writeAWSRuntimeDriftFindings (always materialized_aws_runtime_drift)."},
                     "graph_projection_note": {"type": "string", "description": "Read-model projection note emitted by iac.writeAWSRuntimeDriftFindings: this surface reads the reducer read model and the graph projection stays gated."},

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -156,11 +157,12 @@ func (h *ImageHandler) listImages(w http.ResponseWriter, r *http.Request) {
 	if access.Scoped() && access.Empty() {
 		recordImageListDuration(r.Context(), start, "ok")
 		WriteSuccess(w, r, http.StatusOK, map[string]any{
-			"images":    []ImageRow{},
-			"count":     0,
-			"limit":     limit,
-			"offset":    offset,
-			"truncated": false,
+			"images":     []ImageRow{},
+			"count":      0,
+			"limit":      limit,
+			"offset":     offset,
+			"truncated":  false,
+			"pagination": pagination.OffsetExact(0, limit, offset, 0, false, ""),
 		}, BuildTruthEnvelope(
 			h.profile(),
 			imageListCapability,
@@ -243,11 +245,12 @@ func (h *ImageHandler) listImages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	body := map[string]any{
-		"images":    images,
-		"count":     len(images),
-		"limit":     limit,
-		"offset":    offset,
-		"truncated": truncated,
+		"images":     images,
+		"count":      len(images),
+		"limit":      limit,
+		"offset":     offset,
+		"truncated":  truncated,
+		"pagination": pagination.OffsetLowerBound(len(images), limit, offset, truncated, ""),
 	}
 	if truncated {
 		body["next_cursor"] = map[string]any{"offset": offset + limit}

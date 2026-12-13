@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -226,8 +227,15 @@ func (h *Handler) writePage(
 		"excluded_from_comparison": excluded,
 		"partial_reasons":          reasons,
 	}
+	var nextArgs map[string]any
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	if basis == querycontract.TruthBasisNoBackendRead {
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(len(rows), req.limit, req.cursor != nil, truncated, nextArgs, "")
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body,
 		querycontract.BuildTruthEnvelope(h.profile(), Capability, basis, reason))

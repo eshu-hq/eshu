@@ -98,6 +98,10 @@ func TestHandleTerraformConfigStateDriftFindingsReturnsOutcomes(t *testing.T) {
 	if _, ok := data["limitations"].([]any); !ok {
 		t.Fatalf("data[limitations] missing or not an array: %#v", data["limitations"])
 	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "offset" || pm["total_count"].(float64) != 1 || pm["total_count_accuracy"] != "exact" || pm["has_more"] != false {
+		t.Fatalf("data[pagination] = %+v, want exact offset metadata", pm)
+	}
 }
 
 // TestHandleTerraformConfigStateDriftFindingsRequiresScopeID proves scope_id

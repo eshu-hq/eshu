@@ -48,9 +48,9 @@ func TestOpenAPISpecIncludesKubernetesLiveRoutes(t *testing.T) {
 		operationID string
 		required    []string
 	}{
-		"/api/v0/kubernetes/resources":            {operationID: "listKubernetesResources", required: []string{"resources", "count", "limit", "truncated"}},
-		"/api/v0/kubernetes/resources/summary":    {operationID: "countKubernetesResources", required: []string{"group_by", "buckets", "count", "total_buckets", "total_objects", "limit", "truncated"}},
-		"/api/v0/kubernetes/topology/{object_id}": {operationID: "getKubernetesTopology", required: []string{"anchor", "graph_label", "sections", "section_limit"}},
+		"/api/v0/kubernetes/resources":            {operationID: "listKubernetesResources", required: []string{"resources", "count", "limit", "truncated", "pagination"}},
+		"/api/v0/kubernetes/resources/summary":    {operationID: "countKubernetesResources", required: []string{"group_by", "buckets", "count", "total_buckets", "total_objects", "limit", "offset", "truncated", "pagination"}},
+		"/api/v0/kubernetes/topology/{object_id}": {operationID: "getKubernetesTopology", required: []string{"anchor", "graph_label", "sections", "section_limit", "offset", "truncated", "pagination"}},
 	} {
 		get := testutil.MustMapField(t, testutil.MustMapField(t, paths, path), "get")
 		if got := get["operationId"]; got != want.operationID {

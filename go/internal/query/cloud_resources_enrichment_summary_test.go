@@ -768,3 +768,115 @@ func (g *routingCloudGraphQuery) Run(_ context.Context, cypher string, params ma
 func (g *routingCloudGraphQuery) RunSingle(context.Context, string, map[string]any) (map[string]any, error) {
 	return nil, errors.New("RunSingle not used by cloud resources")
 }
+
+func TestSummarizeCloudResourcesOffsetAndPagination(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rejects invalid offset", func(t *testing.T) {
+		t.Parallel()
+		store := &stubEnrichedCloudResourceStore{}
+		mux := newPagedCloudHandler(&stubCloudGraphQuery{}, store)
+		for _, raw := range []string{"-1", "10001", "abc"} {
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources/summary?offset="+raw, nil)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if got, want := w.Code, http.StatusBadRequest; got != want {
+				t.Fatalf("offset=%s status=%d, want %d; body=%s", raw, got, want, w.Body.String())
+			}
+		}
+	})
+
+	t.Run("postgres summary forwards offset and emits next_offset and pagination", func(t *testing.T) {
+		t.Parallel()
+		store := &stubEnrichedCloudResourceStore{
+			summary: CloudResourceSummary{
+				Total:     12,
+				Truncated: true,
+				Groups: []CloudResourceSummaryGroup{
+					{Key: "aws_ec2_instance", Count: 4},
+					{Key: "aws_rds_instance", Count: 3},
+				},
+			},
+		}
+		mux := newPagedCloudHandler(&stubCloudGraphQuery{}, store)
+		req := httptest.NewRequest(http.MethodGet,
+			"/api/v0/cloud/resources/summary?group_by=management_origin&limit=2&offset=2",
+			nil,
+		)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status=%d, want %d; body=%s", got, want, w.Body.String())
+		}
+		if store.summaryFilter.Offset != 2 || store.summaryFilter.Limit != 2 {
+			t.Fatalf("summaryFilter = %+v, want Offset=2 Limit=2", store.summaryFilter)
+		}
+		body := decodeCloudBody(t, w)
+		if body["offset"] != float64(2) || body["next_offset"] != float64(4) {
+			t.Fatalf("offset/next_offset = %v/%v, want 2/4", body["offset"], body["next_offset"])
+		}
+		pm, ok := body["pagination"].(map[string]any)
+		if !ok || pm["mode"] != "offset" || pm["has_more"] != true || pm["returned"] != float64(2) {
+			t.Fatalf("pagination = %#v", body["pagination"])
+		}
+		nextArgs, _ := pm["next_args"].(map[string]any)
+		if nextArgs["offset"] != float64(4) {
+			t.Fatalf("pagination.next_args = %#v, want offset=4", nextArgs)
+		}
+	})
+
+	t.Run("neo4j direct summary slices by offset with exact total_count", func(t *testing.T) {
+		t.Parallel()
+		graph := &stubCloudGraphQuery{rows: []map[string]any{
+			{"key": "aws_s3_bucket", "count": int64(10)},
+			{"key": "aws_ec2_instance", "count": int64(5)},
+			{"key": "aws_rds_instance", "count": int64(2)},
+		}}
+		mux := newPagedCloudHandler(graph, &stubEnrichedCloudResourceStore{})
+		req := httptest.NewRequest(http.MethodGet,
+			"/api/v0/cloud/resources/summary?group_by=resource_type&limit=1&offset=1",
+			nil,
+		)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if got, want := w.Code, http.StatusOK; got != want {
+			t.Fatalf("status=%d, want %d; body=%s", got, want, w.Body.String())
+		}
+		body := decodeCloudBody(t, w)
+		if body["total"] != float64(17) || body["count"] != float64(1) || body["offset"] != float64(1) || body["next_offset"] != float64(2) {
+			t.Fatalf("unexpected neo4j summary body: %#v", body)
+		}
+		groups := body["groups"].([]any)
+		if groups[0].(map[string]any)["key"] != "aws_ec2_instance" {
+			t.Fatalf("groups[0] = %#v, want aws_ec2_instance", groups[0])
+		}
+		pm := body["pagination"].(map[string]any)
+		if pm["total_count"] != float64(3) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+			t.Fatalf("pagination = %#v", pm)
+		}
+	})
+
+	t.Run("summary SQL appends OFFSET only when Offset > 0", func(t *testing.T) {
+		t.Parallel()
+		sqlZero, _ := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+			GroupBy:   "resource_type",
+			Limit:     11,
+			AllScopes: true,
+		}, cloudResourceFactMatches{})
+		if strings.Contains(sqlZero, "OFFSET $") {
+			t.Fatalf("zero-offset SQL must not carry OFFSET $:\n%s", sqlZero)
+		}
+		sqlPaged, argsPaged := buildCloudResourceSummaryQueryWithMatches(CloudResourceSummaryFilter{
+			GroupBy:   "resource_type",
+			Limit:     11,
+			Offset:    20,
+			AllScopes: true,
+		}, cloudResourceFactMatches{})
+		if !strings.Contains(sqlPaged, "LIMIT $1 OFFSET $2") {
+			t.Fatalf("paged summary SQL missing LIMIT $1 OFFSET $2:\n%s", sqlPaged)
+		}
+		if len(argsPaged) != 2 || argsPaged[1] != 20 {
+			t.Fatalf("paged args = %#v, want [11 20]", argsPaged)
+		}
+	})
+}

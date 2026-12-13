@@ -15,6 +15,8 @@ import (
 const (
 	// resourceMaxLimit bounds every live Kubernetes resource page and summary.
 	resourceMaxLimit = 200
+	// resourceSummaryMaxOffset bounds offset continuation on grouped counts.
+	resourceSummaryMaxOffset = 10000
 	// resourceQueryMinRunes is the shortest q substring the trigram index can
 	// serve selectively; shorter input would walk the whole index.
 	resourceQueryMinRunes = 3
@@ -155,6 +157,8 @@ type ResourceSummaryFilter struct {
 	GroupBy ResourceGroupBy
 	// Limit is the bucket budget sent to SQL (the handler asks for limit+1).
 	Limit int
+	// Offset is the zero-based bucket offset sent to SQL.
+	Offset int
 }
 
 // ResourceSummaryBucket is one grouped count. Value "" is the unbound bucket

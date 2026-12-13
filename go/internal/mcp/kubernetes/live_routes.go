@@ -38,6 +38,13 @@ func setNonEmpty(q map[string]string, key, value string) {
 	}
 }
 
+// setOptionalInt sets q[key] when the caller supplied a numeric argument.
+func setOptionalInt(q map[string]string, args routecontract.Arguments, key string) {
+	if v, ok := args.OptionalFloat(key); ok {
+		q[key] = strconv.Itoa(int(v))
+	}
+}
+
 // resourcesRequest maps list_kubernetes_resources to
 // GET /api/v0/kubernetes/resources. The handler owns the 1..200 limit bound
 // and the filter validation; the cursor is opaque and bound to the filters.
@@ -53,6 +60,7 @@ func resourcesRequest(args routecontract.Arguments) routecontract.Request {
 func resourceSummaryRequest(args routecontract.Arguments) routecontract.Request {
 	q := liveFilterQuery(args)
 	setNonEmpty(q, "group_by", args.String("group_by"))
+	setOptionalInt(q, args, "offset")
 	return routecontract.Request{Method: "GET", Path: "/api/v0/kubernetes/resources/summary", Query: q}
 }
 
@@ -62,6 +70,8 @@ func resourceSummaryRequest(args routecontract.Arguments) routecontract.Request 
 func topologyRequest(args routecontract.Arguments) routecontract.Request {
 	q := map[string]string{}
 	setNonEmpty(q, "cluster_id", args.String("cluster_id"))
+	setOptionalInt(q, args, "limit")
+	setOptionalInt(q, args, "offset")
 	return routecontract.Request{
 		Method: "GET",
 		Path:   "/api/v0/kubernetes/topology/" + url.PathEscape(args.String("object_id")),

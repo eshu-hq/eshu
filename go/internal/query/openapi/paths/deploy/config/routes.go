@@ -41,7 +41,7 @@ const Routes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items", "count", "limit", "truncated", "filters"],
+                  "required": ["items", "count", "limit", "truncated", "pagination", "filters"],
                   "properties": {
                     "items": {
                       "type": "array",
@@ -73,6 +73,7 @@ const Routes = `
                     "limit": {"type": "integer", "description": "Normalized page limit emitted by deployconfig.Handler.writePage."},
                     "truncated": {"type": "boolean", "description": "True when more matching rows exist emitted by deployconfig.Handler.writePage."},
                     "next_cursor": {"type": "string", "description": "Opaque cursor emitted by deployconfig.Handler.writePage when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by deployconfig.Handler.writePage."},
                     "filters": {
                       "type": "object",
                       "additionalProperties": false,
