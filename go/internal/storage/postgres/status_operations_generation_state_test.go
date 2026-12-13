@@ -4,6 +4,8 @@
 package postgres
 
 import (
+	"context"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -60,5 +62,62 @@ func TestBuildLiveActivityQueryComputesGenerationStateOnBoundedRowsOnly(t *testi
 	}
 	if !strings.Contains(query, "AS generation_state") {
 		t.Fatalf("buildLiveActivityQuery must project generation_state, got:\n%s", query)
+	}
+}
+
+func TestReadLiveActivityPageClampsNegativeOffsetAndPassesPositiveOffset(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		limit      int
+		offset     int
+		wantArgs   []any
+		wantOffset bool
+	}{
+		{
+			name:       "negative_offset_clamped_to_zero",
+			limit:      7,
+			offset:     -3,
+			wantArgs:   []any{8},
+			wantOffset: false,
+		},
+		{
+			name:       "zero_offset_omits_offset_clause",
+			limit:      7,
+			offset:     0,
+			wantArgs:   []any{8},
+			wantOffset: false,
+		},
+		{
+			name:       "positive_offset_forwarded_to_query",
+			limit:      7,
+			offset:     3,
+			wantArgs:   []any{8, 3},
+			wantOffset: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			queryer := &fakeQueryer{responses: []fakeRows{{}}}
+			store := NewLiveActivityStore(queryer)
+			rows, truncated, err := store.ReadLiveActivityPage(context.Background(), tc.limit, tc.offset, true, nil, nil)
+			if err != nil || len(rows) != 0 || truncated {
+				t.Fatalf("ReadLiveActivityPage() = (%v, %v, %v), want (empty, false, nil)", rows, truncated, err)
+			}
+			if len(queryer.queries) != 1 || len(queryer.args) != 1 {
+				t.Fatalf("queries = %d, want 1", len(queryer.queries))
+			}
+			if !reflect.DeepEqual(queryer.args[0], tc.wantArgs) {
+				t.Fatalf("query args = %#v, want %#v", queryer.args[0], tc.wantArgs)
+			}
+			if tc.wantOffset {
+				if !strings.Contains(queryer.queries[0], "LIMIT $1 OFFSET $2") {
+					t.Fatalf("query missing OFFSET clause:\n%s", queryer.queries[0])
+				}
+			} else if strings.Contains(queryer.queries[0], "OFFSET") {
+				t.Fatalf("query must omit OFFSET clause when offset=%d:\n%s", tc.offset, queryer.queries[0])
+			}
+		})
 	}
 }

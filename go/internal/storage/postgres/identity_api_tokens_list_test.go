@@ -4,6 +4,8 @@
 package postgres
 
 import (
+	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -80,5 +82,45 @@ func TestIdentitySubjectStoreListAPITokensBySubjectRejectsBlankInputs(t *testing
 	}
 	if _, err := store.ListAPITokensBySubject(nil, "subject-hash", time.Time{}); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
 		t.Fatal("expected error for zero asOf")
+	}
+}
+
+func TestIdentitySubjectStoreListAPITokensBySubjectPageClampsLimitAndOffset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		limit      int
+		offset     int
+		wantLimit  int
+		wantOffset int
+	}{
+		{name: "negative_limit_and_offset", limit: -5, offset: -3, wantLimit: 100, wantOffset: 0},
+		{name: "zero_limit_and_offset", limit: 0, offset: 0, wantLimit: 100, wantOffset: 0},
+		{name: "min_positive_limit", limit: 1, offset: 3, wantLimit: 1, wantOffset: 3},
+		{name: "distinct_limit_and_offset", limit: 7, offset: 3, wantLimit: 7, wantOffset: 3},
+		{name: "exact_max_probe_limit", limit: 501, offset: 3, wantLimit: 501, wantOffset: 3},
+		{name: "above_max_probe_limit", limit: 502, offset: 3, wantLimit: 501, wantOffset: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			queryer := &fakeQueryer{responses: []fakeRows{{}}}
+			store := &IdentitySubjectStore{database: listQueryer{queryer}}
+			items, err := store.ListAPITokensBySubjectPage(context.Background(), "subject-hash", now, tc.limit, tc.offset)
+			if err != nil {
+				t.Fatalf("ListAPITokensBySubjectPage() error = %v", err)
+			}
+			if len(items) != 0 {
+				t.Fatalf("items = %#v, want empty", items)
+			}
+			if len(queryer.args) != 1 {
+				t.Fatalf("queries = %d, want 1", len(queryer.args))
+			}
+			wantArgs := []any{"subject-hash", tc.wantLimit, tc.wantOffset}
+			if !reflect.DeepEqual(queryer.args[0], wantArgs) {
+				t.Fatalf("query args = %#v, want %#v", queryer.args[0], wantArgs)
+			}
+		})
 	}
 }

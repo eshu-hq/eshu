@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -100,6 +101,48 @@ func TestListTerminalFailuresReadsNothingForAnInactiveInstance(t *testing.T) {
 			}
 			if len(queryer.args) != 1 {
 				t.Fatalf("queries = %d, want only the instance read (no failure query for an inactive instance)", len(queryer.args))
+			}
+		})
+	}
+}
+
+func TestListTerminalFailureAcksBindsClampedLimitAndOffset(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		limit      int
+		offset     int
+		wantLimit  int
+		wantOffset int
+	}{
+		{name: "default_when_zero", limit: 0, offset: 0, wantLimit: defaultTerminalFailureAckListLimit, wantOffset: 0},
+		{name: "default_when_negative", limit: -5, offset: -3, wantLimit: defaultTerminalFailureAckListLimit, wantOffset: 0},
+		{name: "distinct_positive_limit_and_offset", limit: 7, offset: 3, wantLimit: 7, wantOffset: 3},
+		{name: "exact_max_limit", limit: maxTerminalFailureAckListLimit, offset: 3, wantLimit: maxTerminalFailureAckListLimit, wantOffset: 3},
+		{name: "max_limit_plus_one_probe", limit: maxTerminalFailureAckListLimit + 1, offset: 3, wantLimit: maxTerminalFailureAckListLimit + 1, wantOffset: 3},
+		{name: "above_max_limit_plus_one_clamped", limit: maxTerminalFailureAckListLimit + 50, offset: 3, wantLimit: maxTerminalFailureAckListLimit + 1, wantOffset: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			queryer := &fakeQueryer{responses: []fakeRows{{}}}
+			store := NewTerminalFailureAckStore(listQueryer{queryer}, nil)
+			records, err := store.ListTerminalFailureAcks(context.Background(), TerminalFailureAckListFilter{
+				CollectorKind: " security_alert ",
+				InstanceID:    " alerts ",
+				ScopeID:       " scope-1 ",
+				Limit:         tc.limit,
+				Offset:        tc.offset,
+			})
+			if err != nil || len(records) != 0 {
+				t.Fatalf("ListTerminalFailureAcks() = (%v, %v), want (empty, nil)", records, err)
+			}
+			if len(queryer.args) != 1 {
+				t.Fatalf("queries = %d, want 1", len(queryer.args))
+			}
+			wantArgs := []any{"security_alert", "alerts", "scope-1", tc.wantLimit, tc.wantOffset}
+			if !reflect.DeepEqual(queryer.args[0], wantArgs) {
+				t.Fatalf("query args = %#v, want %#v", queryer.args[0], wantArgs)
 			}
 		})
 	}

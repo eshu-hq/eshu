@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
@@ -104,6 +105,89 @@ func TestGovernanceAuditReaderSummariesUseQueryOnlyPort(t *testing.T) {
 			}
 			if tenant != "" && (len(args) != 1 || args[0] != tenant) {
 				t.Fatalf("tenant args = %v", args)
+			}
+		})
+	}
+}
+
+func TestGovernanceAuditReaderListLimitAndOffsetBounds(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		limit      int
+		offset     int
+		wantArgs   []any
+		wantOffset bool
+	}{
+		{
+			name:       "negative_limit_and_negative_offset",
+			limit:      -5,
+			offset:     -3,
+			wantArgs:   []any{defaultGovernanceAuditLimit},
+			wantOffset: false,
+		},
+		{
+			name:       "zero_limit_and_zero_offset",
+			limit:      0,
+			offset:     0,
+			wantArgs:   []any{defaultGovernanceAuditLimit},
+			wantOffset: false,
+		},
+		{
+			name:       "distinct_positive_limit_and_offset",
+			limit:      7,
+			offset:     3,
+			wantArgs:   []any{7, 3},
+			wantOffset: true,
+		},
+		{
+			name:       "exact_max_limit_is_not_promoted_to_plus_one",
+			limit:      maxGovernanceAuditLimit,
+			offset:     3,
+			wantArgs:   []any{maxGovernanceAuditLimit, 3},
+			wantOffset: true,
+		},
+		{
+			name:       "max_limit_plus_one_probe_is_preserved",
+			limit:      maxGovernanceAuditLimit + 1,
+			offset:     3,
+			wantArgs:   []any{maxGovernanceAuditLimit + 1, 3},
+			wantOffset: true,
+		},
+		{
+			name:       "above_max_limit_plus_one_is_clamped_to_max_plus_one",
+			limit:      maxGovernanceAuditLimit + 2,
+			offset:     3,
+			wantArgs:   []any{maxGovernanceAuditLimit + 1, 3},
+			wantOffset: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			database := &fake.ExecQueryer{QueryResponses: []fake.Rows{{}}}
+			reader := NewGovernanceAuditReader(database)
+			_, err := reader.List(context.Background(), GovernanceAuditQuery{
+				OperatorAuthorized: true,
+				Limit:              tc.limit,
+				Offset:             tc.offset,
+			})
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+			if len(database.Queries) != 1 {
+				t.Fatalf("queries = %d, want 1", len(database.Queries))
+			}
+			q := database.Queries[0]
+			if !reflect.DeepEqual(q.Args, tc.wantArgs) {
+				t.Fatalf("query args = %#v, want %#v", q.Args, tc.wantArgs)
+			}
+			if tc.wantOffset {
+				if !strings.Contains(q.Query, "LIMIT $1 OFFSET $2") {
+					t.Fatalf("query missing OFFSET clause:\n%s", q.Query)
+				}
+			} else if strings.Contains(q.Query, "OFFSET") {
+				t.Fatalf("query must omit OFFSET clause when offset=%d:\n%s", tc.offset, q.Query)
 			}
 		})
 	}
