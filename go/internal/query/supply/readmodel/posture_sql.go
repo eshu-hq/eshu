@@ -124,13 +124,11 @@ ORDER BY validity ASC, secret_type ASC`
 // payload keys written by securityalert.PostgresSecurityAlertReconciliationWriter.
 func buildDependabotPostureQuery(repoID string, grant Grant) (string, []any) {
 	args := &sqlArgs{}
-	preds := []string{
-		"fact.fact_kind = 'reducer_security_alert_reconciliation'",
-		"fact.is_tombstone = FALSE",
+	extraPreds := []string{
 		"fact.payload->>'repository_id' = " + args.add(repoID),
 	}
 	if gp := dependabotGrantPredicate(grant, args); gp != "" {
-		preds = append(preds, gp)
+		extraPreds = append(extraPreds, gp)
 	}
 	query := `WITH candidate_facts AS MATERIALIZED (
   SELECT fact.fact_id,
@@ -139,7 +137,10 @@ func buildDependabotPostureQuery(repoID string, grant Grant) (string, []any) {
          fact.observed_at,
          fact.ingested_at,
          fact.payload
-  FROM fact_records AS fact` + whereClause(preds) + `
+  FROM fact_records AS fact
+  WHERE fact.fact_kind = 'reducer_security_alert_reconciliation'
+    AND fact.is_tombstone = FALSE
+    AND ` + strings.Join(extraPreds, " AND ") + `
 ),
 current_alerts AS (
   SELECT fact.payload,

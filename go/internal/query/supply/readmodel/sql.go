@@ -25,6 +25,7 @@ const codeScanningAlertColumns = `scope_id, provider, repository_id, repository_
 // secretScanningAlertColumns enforces the metadata-only security invariant at
 // the SQL projection layer: no raw secret, snippet, SARIF message, or comment
 // column exists or may ever be selected.
+// #nosec G101 -- SQL column projection list for metadata-only secret-scanning alerts, not a credential
 const secretScanningAlertColumns = `scope_id, provider, repository_id, repository_name, alert_key,
        fact_id, provider_repository_id, provider_alert_id, provider_alert_number,
        state, secret_type, secret_type_display_name, validity, resolution,

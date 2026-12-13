@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 525/526 surfaces satisfied (99.81%)** — mode: blocking.
+**Overall: 530/531 surfaces satisfied (99.81%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 192 | 192 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 197 | 197 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 90 | 91 | 98.90% | 1 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **525** | **526** | **99.81%** | **1** | **0** | **13** |
+| **Total** | **530** | **531** | **99.81%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 273 | 273 | 100.00% | 0 | 0 | 3 |
+| baseline | 278 | 278 | 100.00% | 0 | 0 | 3 |
 | cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 205 | 206 | 99.51% | 1 | 0 | 1 |
@@ -50,7 +50,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (525)
+## Covered surfaces (530)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -94,8 +94,10 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:call_graph.transitive_callees` | baseline | correlation | golden-corpus-gate-neo4j | `rc-11` |
 | `capability:call_graph.transitive_callers` | baseline | correlation | golden-corpus-gate-neo4j | `rc-11` |
 | `capability:capability_catalog.list` | baseline | capability_claim | capability-inventory | `capability_catalog.list` |
+| `capability:ci_cd.deployments.list` | baseline | capability_claim | capability-inventory | `ci_cd.deployments.list` |
 | `capability:ci_cd.run_correlations.aggregate` | baseline | capability_claim | capability-inventory | `ci_cd.run_correlations.aggregate` |
 | `capability:ci_cd.run_correlations.list` | baseline | capability_claim | capability-inventory | `ci_cd.run_correlations.list` |
+| `capability:ci_cd.runs.list` | baseline | capability_claim | capability-inventory | `ci_cd.runs.list` |
 | `capability:cloud_dns.records.list` | baseline | capability_claim | capability-inventory | `cloud_dns.records.list` |
 | `capability:cloud_inventory.readback.list` | baseline | capability_claim | capability-inventory | `cloud_inventory.readback.list` |
 | `capability:cloud_runtime_drift.readback.list` | baseline | capability_claim | capability-inventory | `cloud_runtime_drift.readback.list` |
@@ -246,6 +248,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:ssm_host_inventory.readback.summary` | baseline | capability_claim | capability-inventory | `ssm_host_inventory.readback.summary` |
 | `capability:supply_chain.advisory_catalog.list` | baseline | capability_claim | capability-inventory | `supply_chain.advisory_catalog.list` |
 | `capability:supply_chain.advisory_evidence.list` | baseline | capability_claim | capability-inventory | `supply_chain.advisory_evidence.list` |
+| `capability:supply_chain.code_scanning_alerts.list` | baseline | capability_claim | capability-inventory | `supply_chain.code_scanning_alerts.list` |
 | `capability:supply_chain.container_image_identities.aggregate` | baseline | capability_claim | capability-inventory | `supply_chain.container_image_identities.aggregate` |
 | `capability:supply_chain.container_image_identities.list` | baseline | capability_claim | capability-inventory | `supply_chain.container_image_identities.list` |
 | `capability:supply_chain.impact_explanation.read` | baseline | capability_claim | capability-inventory | `supply_chain.impact_explanation.read` |
@@ -253,6 +256,8 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:supply_chain.impact_findings.list` | baseline | capability_claim | capability-inventory | `supply_chain.impact_findings.list` |
 | `capability:supply_chain.sbom_attestation_attachments.aggregate` | baseline | capability_claim | capability-inventory | `supply_chain.sbom_attestation_attachments.aggregate` |
 | `capability:supply_chain.sbom_attestation_attachments.list` | baseline | capability_claim | capability-inventory | `supply_chain.sbom_attestation_attachments.list` |
+| `capability:supply_chain.sbom_components.list` | baseline | capability_claim | capability-inventory | `supply_chain.sbom_components.list` |
+| `capability:supply_chain.secret_scanning_alerts.list` | baseline | capability_claim | capability-inventory | `supply_chain.secret_scanning_alerts.list` |
 | `capability:supply_chain.security_alert_reconciliations.aggregate` | baseline | capability_claim | capability-inventory | `supply_chain.security_alert_reconciliations.aggregate` |
 | `capability:supply_chain.security_alert_reconciliations.list` | baseline | capability_claim | capability-inventory | `supply_chain.security_alert_reconciliations.list` |
 | `capability:supply_chain.vulnerability_scanner.contract.read` | baseline | capability_claim | capability-inventory | `supply_chain.vulnerability_scanner.contract.read` |

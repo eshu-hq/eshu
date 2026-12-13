@@ -123,6 +123,7 @@ const (
 	// SpanQueryCodeScanningAlertsList names the span for GET /api/v0/supply-chain/code-scanning/alerts.
 	SpanQueryCodeScanningAlertsList = "query.supply_chain.code_scanning_alerts.list"
 	// SpanQuerySecretScanningAlertsList names the span for GET /api/v0/supply-chain/secret-scanning/alerts.
+	// #nosec G101 -- OTel span name constant for secret-scanning alerts, not a credential
 	SpanQuerySecretScanningAlertsList = "query.supply_chain.secret_scanning_alerts.list"
 	// SpanQueryCICDRunsList names the span for GET /api/v0/ci-cd/runs.
 	SpanQueryCICDRunsList = "query.cicd.runs.list"

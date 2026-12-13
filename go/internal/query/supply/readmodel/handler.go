@@ -23,6 +23,7 @@ const sbomComponentsRoute = "GET /api/v0/supply-chain/sbom-components"
 
 const codeScanningAlertsRoute = "GET /api/v0/supply-chain/code-scanning/alerts"
 
+// #nosec G101 -- HTTP route pattern for metadata-only secret-scanning alerts, not a credential
 const secretScanningAlertsRoute = "GET /api/v0/supply-chain/secret-scanning/alerts"
 
 const (
@@ -132,7 +133,7 @@ func (h *Handler) listSBOMComponents(w http.ResponseWriter, r *http.Request) {
 		Limit: limit + 1,
 	})
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, CapabilitySBOMComponents) {
+		if tracing.WriteGraphReadError(w, r, err, CapabilitySBOMComponents) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, sbomComponentsReadFailedMessage)
@@ -211,7 +212,7 @@ func (h *Handler) listCodeScanningAlerts(w http.ResponseWriter, r *http.Request)
 		Limit: limit + 1,
 	})
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, CapabilityCodeScanningAlerts) {
+		if tracing.WriteGraphReadError(w, r, err, CapabilityCodeScanningAlerts) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeScanningReadFailedMessage)
@@ -293,7 +294,7 @@ func (h *Handler) listSecretScanningAlerts(w http.ResponseWriter, r *http.Reques
 		Limit: limit + 1,
 	})
 	if err != nil {
-		if querycontract.WriteGraphReadError(w, r, err, CapabilitySecretScanningAlerts) {
+		if tracing.WriteGraphReadError(w, r, err, CapabilitySecretScanningAlerts) {
 			return
 		}
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, secretScanningReadFailedMessage)
