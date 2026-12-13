@@ -19,13 +19,13 @@ import (
 //
 // It reads Bases and ResourceRefs TOGETHER, and the union is the whole point.
 // An earlier version of this function read only ResourceRefs, on the reasoning
-// that a same-repo path cannot be a deployment source. That reasoning is wrong
-// here, and Eshu's own confidence calibration corpus is where it shows:
-// `resources: [../payments-service/base]` is a golden positive at 0.90 — a
-// sibling directory naming another repository's config — while `./base` is a
-// golden negative at 0.792. Both are meant to reach the catalog matcher, and
-// the calibration layer is what tells them apart. Reading ResourceRefs alone
-// would have dropped the positive along with the negative.
+// that a same-repo-shaped path cannot be a deployment source. That reasoning
+// is wrong for parent refs, and Eshu's confidence calibration corpus is where
+// it shows: `resources: [../payments-service/base]` is a golden positive at
+// 0.90 — a sibling directory naming another repository's config. Reading
+// ResourceRefs alone would have dropped that positive. Issue #12708 drops
+// only explicit `./` and `/` same-repo refs (withoutSameRepoKustomizeRefs),
+// which cannot name another repository, before scoped matching.
 //
 // Measured against the raw path it replaces, the union carries every value the
 // raw read produced plus the entries under the legacy `bases:` key, which
@@ -50,7 +50,7 @@ func discoverStructuredKustomizeEvidence(
 
 	appendValues := func(values []string, kind EvidenceKind, rationale string) {
 		for _, value := range values {
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, value, filePath,
 				kind, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(kind), rationale,
 				"kustomize", matcher, seen, extra,
@@ -62,7 +62,7 @@ func discoverStructuredKustomizeEvidence(
 		resources := make([]string, 0, len(overlay.ResourceRefs)+len(overlay.Bases))
 		resources = append(resources, overlay.ResourceRefs...)
 		resources = append(resources, overlay.Bases...)
-		appendValues(withoutLocalManifestFiles(resources), EvidenceKindKustomizeResource,
+		appendValues(withoutSameRepoKustomizeRefs(withoutLocalManifestFiles(resources)), EvidenceKindKustomizeResource,
 			"Kustomize resources source deployment config from the target repository")
 		appendValues(overlay.HelmRefs, EvidenceKindKustomizeHelmChart,
 			"Kustomize Helm configuration deploys from the target repository")

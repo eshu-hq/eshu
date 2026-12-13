@@ -407,19 +407,15 @@ spec:
 
 // TestRealParserStructuredKustomizeEvidence proves discoverStructuredKustomizeEvidence
 // resolves a remote Kustomize base, a Helm chart reference, and an image
-// reference from a REAL-PARSER-emitted kustomize_overlays payload, and that a
-// same-repo base still reaches the catalog matcher.
+// reference from a REAL-PARSER-emitted kustomize_overlays payload.
 //
-// That last part reverses what an earlier version of this test asserted, and
-// the reversal is the point (#5609). Reading only the parser's resource_refs
-// would drop every same-repo path before the matcher saw it, on the reasoning
-// that a path inside this repository cannot be a deployment source. Eshu does
-// not model it that way: the confidence calibration corpus scores
+// Reading only the parser's resource_refs would drop every same-repo-shaped
+// path before the matcher saw it (#5609), so the structured path still reads
+// Bases and ResourceRefs together: the calibration corpus scores
 // `resources: [../payments-service/base]` as a positive at 0.90 -- a sibling
-// directory naming another repository's config -- and `./base` as a negative
-// at 0.792. Both are meant to reach the matcher, and the calibration layer is
-// what separates them. So the structured path reads Bases and ResourceRefs
-// together.
+// directory naming another repository's config. Issue #12708 narrows only
+// explicit `./` and `/` same-repo refs: `./base` is dropped before matching,
+// while the parent ref above is kept.
 func TestRealParserStructuredKustomizeEvidence(t *testing.T) {
 	t.Parallel()
 
@@ -427,6 +423,7 @@ func TestRealParserStructuredKustomizeEvidence(t *testing.T) {
 kind: Kustomization
 resources:
   - github.com/acme/deployable-source//k8s?ref=v1.4.0
+  - ../payments-service/base
   - ./base
 helmCharts:
   - name: redis
@@ -456,10 +453,10 @@ images:
 		{RepoID: "repo-deployable-source", Aliases: []string{"github.com/acme/deployable-source"}},
 		{RepoID: "repo-redis-chart", Aliases: []string{"redis"}},
 		{RepoID: "repo-checkout-image", Aliases: []string{"checkout-service"}},
-		// A catalog repository aliased to the document's local base. Both the
-		// raw path and the typed path match it, which is what keeps the two
-		// paths in agreement -- discounting it is the calibration layer's job.
-		{RepoID: "repo-named-like-a-local-dir", Aliases: []string{"./base"}},
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+		// A catalog repository aliased to the document's local base. Neither
+		// path may match it after #12708 drops explicit `./` refs.
+		{RepoID: "repo-named-like-a-local-dir", Aliases: []string{"./base", "base"}},
 	}
 
 	evidence := DiscoverEvidence(envelopes, catalog)
@@ -468,14 +465,13 @@ images:
 	for _, item := range evidence {
 		targets[item.TargetRepoID] = true
 	}
-	for _, want := range []string{"repo-deployable-source", "repo-redis-chart", "repo-checkout-image"} {
+	for _, want := range []string{"repo-deployable-source", "repo-redis-chart", "repo-checkout-image", "repo-payments"} {
 		if !targets[want] {
 			t.Errorf("no evidence resolved to %s; got %#v", want, targets)
 		}
 	}
-	if !targets["repo-named-like-a-local-dir"] {
-		t.Error("the same-repo base did not reach the catalog matcher; reading resource_refs " +
-			"alone drops the calibration corpus's 0.90 sibling-directory positive along with " +
-			"the negatives it was meant to exclude")
+	if targets["repo-named-like-a-local-dir"] {
+		t.Error("the explicit ./ same-repo base reached the catalog matcher; " +
+			"issue #12708 drops it while keeping ../ sibling-directory refs")
 	}
 }

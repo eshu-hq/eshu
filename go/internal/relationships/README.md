@@ -70,6 +70,16 @@ inside larger hyphenated repository slugs. The private Terraform registry
 provider alias rule is preserved. A per-call `seen` map deduplicates facts
 within a single pass.
 
+Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
+`helm_kustomize_precision.go` (issue #12708) on both raw and structured
+paths. Discovery is skipped under a `tests`, `test`, `testdata`, `fixtures`,
+`__fixtures__`, `examples`, `example`, or `templates` directory segment
+(`charts/` stays allowed). `Chart.yaml` never contributes its own `name`,
+and `home` or `sources` must be URL-shaped. URL and path candidates need a
+full segment match; bare names need one unique catalog owner and length at
+least 4, and generic tokens never match. Explicit `./` and `/` Kustomize
+refs are dropped, while `../` and remote refs stay.
+
 Crossplane package evidence (`crossplane_package_evidence.go`, issue #12641)
 runs before the artifact-type switch, because a package manifest can share a
 file with any other YAML family and the switch stops at its first match. It

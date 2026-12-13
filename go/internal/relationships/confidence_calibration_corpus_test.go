@@ -478,19 +478,19 @@ var goldenSet = []goldenCase{
 	// HELM_CHART_REFERENCE (prior 0.90; neg 0.792; ambiguous 0.72 < 0.75 valid)
 	{
 		ID: "helm-chart-pos-1", Kind: EvidenceKindHelmChart, Label: goldenPositive, GoldenConfidence: 0.90,
-		Rationale: "Chart.yaml name: payments-service resolves to one catalog repo by alias",
+		Rationale: "Chart.yaml dependencies[].repository https://github.com/acme/payments-service resolves to one catalog repo by path segment",
 	},
 	{
 		ID: "helm-chart-pos-2", Kind: EvidenceKindHelmChart, Label: goldenPositive, GoldenConfidence: 0.90,
-		Rationale: "Chart.yaml name: auth-service resolves to one catalog repo by alias",
+		Rationale: "Chart.yaml dependencies[].repository https://github.com/acme/auth-service resolves to one catalog repo by path segment",
 	},
 	{
 		ID: "helm-chart-neg-1", Kind: EvidenceKindHelmChart, Label: goldenNegative, GoldenConfidence: 0.792,
-		Rationale: "Chart.yaml name: common matches multiple catalog repos — ambiguous without more context",
+		Rationale: "Chart.yaml dependencies[].name: common matches multiple catalog repos — ambiguous bare name without a unique owner",
 	},
 	{
 		ID: "helm-chart-ambiguous-1", Kind: EvidenceKindHelmChart, Label: goldenAmbiguous, GoldenConfidence: 0.72,
-		Rationale: "Chart.yaml name: svc — very short alias; degraded-confidence match needs corroboration",
+		Rationale: "Chart.yaml dependencies[].name: svc — very short bare alias; degraded-confidence match needs corroboration",
 	},
 
 	// TERRAFORM_CONFIG_PATH (prior 0.90; neg 0.792; ambiguous 0.72)

@@ -288,37 +288,40 @@ relationship types, and the families above are unchanged by the module move.
 
 ### Kustomize paths that stay inside the repository
 
-A `resources`, `components`, or `bases` entry naming a path inside the same
-repository is still offered to the repository catalog matcher. That is
-deliberate, and it is worth being explicit about because the opposite is a
-reasonable guess.
-
 Kustomize repositories are often laid out so a sibling directory IS another
 repository's config, checked out alongside. So `../payments-service/base` can
 genuinely name the `payments-service` repository, while `./base` names nothing
-outside this one. Both reach the matcher; what separates them is the confidence
-they earn. Eshu's calibration corpus scores the first as a strong reference and
-the second as a negative, and a short or generic path segment such as `../svc`
-is scored ambiguous — a degraded match needing corroboration.
+outside this one. Eshu's calibration corpus scores the first as a strong
+reference. Filtering every same-repo-shaped path out before the matcher would
+remove that strong reference, so the extractor does not do that.
 
-Filtering same-repo directory paths out before the matcher would remove the
-negatives and the strong references together, so the extractor does not try to.
-
-One narrow class is dropped before matching: an entry that is a manifest file
+Two narrow classes are dropped before matching. The first is a manifest file
 inside the overlay's own repository, such as `s3.yaml`, `./install.yaml`, or
 `overlays/report.yaml`. It has a `.yaml`, `.yml`, or `.json` suffix, no `..`
 segment, no URL scheme, `:`, `@`, or `?`, and, when the path has more than one
-segment, a first segment without a dot. The catalog
-matcher strips a trailing `.yaml`, so without this rule `s3.yaml` would match a
-repository named `s3` (issue #12696). A `..` path such as
-`../payments-service/deployment.yaml`, a host-style remote such as
-`github.com/org/repo/deploy.yaml`, and a directory base such as `./base` are
-unaffected.
+segment, a first segment without a dot. The catalog matcher strips a trailing
+`.yaml`, so without this rule `s3.yaml` would match a repository named `s3`
+(issue #12696). A `..` path such as `../payments-service/deployment.yaml` and
+a host-style remote such as `github.com/org/repo/deploy.yaml` are unaffected.
+
+The second class is an explicit same-repo reference: a `./` entry that does
+not escape with `..` after cleaning, or an absolute `/` entry (issue #12708).
+Parent refs such as `../payments-service/base` and remote refs such as
+`github.com/acme/deployable-source//k8s?ref=v1.4.0` are kept.
 
 Kustomize evidence comes only from `resources`, `components`, `bases`,
 `helmCharts`, and `images`. Inline patches, generators, and annotations are
 never offered to the matcher, so an IAM policy action like `s3:GetObject` in a
 patch cannot create a `DEPLOYS_FROM` edge (issue #12696).
+
+Helm and Kustomize `DEPLOYS_FROM` matching is also scoped (issue #12708).
+Discovery is skipped when any directory segment is `tests`, `test`,
+`testdata`, `fixtures`, `__fixtures__`, `examples`, `example`, or `templates`;
+`charts/` is not banned. `Chart.yaml` never contributes its own `name`, and
+`home` or `sources` must be URL-shaped. URL and path candidates must match a
+full path segment after scheme, tag, digest, query, and fragment are removed.
+Bare names must have one unique catalog owner and length at least 4, and
+generic tokens such as `s3`, `install`, and `report` never match on these legs.
 
 The local/remote split still matters for a different reason: it decides which
 entries can support an `EXTENDS_BASE` edge between overlays. A remote target in
@@ -333,7 +336,7 @@ A repository can contain several evidence families at once:
 
 - Argo CD Applications and ApplicationSets
 - Kustomize overlays
-- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references (`Chart.yaml` `name`, `home`, `sources`, and dependency `name` and `repository` only; free-text fields such as `description` and `keywords` are never matched)
+- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references (URL-shaped `Chart.yaml` `home` and `sources`, plus dependency `name` and `repository` only; the chart's own `name` and free-text fields such as `description` and `keywords` are never matched)
 - Terraform or Terragrunt modules
 - Dockerfiles or Docker Compose files
 - GitHub Actions workflows

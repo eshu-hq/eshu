@@ -37,7 +37,7 @@ func discoverStructuredHelmEvidence(
 				map[string]any{"helm_chart_name": chartName},
 				"helm_dependency_name", chartName, "", "", "", candidate,
 			)
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, candidate, filePath,
 				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
 				"Helm chart metadata references the target repository",
@@ -53,7 +53,7 @@ func discoverStructuredHelmEvidence(
 				},
 				"helm_dependency_repository", chartName, "", "", "", normalized,
 			)
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, normalized, filePath,
 				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
 				"Helm chart metadata references the target repository",
@@ -74,7 +74,7 @@ func discoverStructuredHelmEvidence(
 				},
 				"helm_image_repository", valuesName, "", "", "", normalized,
 			)
-			evidence = append(evidence, matchCatalog(
+			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, normalized, filePath,
 				EvidenceKindHelmValues, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmValues),
 				"Helm values reference the target repository",
