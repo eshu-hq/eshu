@@ -5,6 +5,7 @@ package query
 
 import (
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status"
@@ -17,6 +18,60 @@ const semanticExtractionStatusCapability = "semantic_extraction.status"
 // semanticExtractionStatusReadFailedMessage is the fixed body of a failed
 // status snapshot read on GET /api/v0/status/semantic-extraction (#7674).
 const semanticExtractionStatusReadFailedMessage = "semantic extraction status read failed"
+
+// semanticExtractionListLimit caps every list on the semantic extraction
+// status read model that grows with operator configuration or observed
+// data: provider_profiles, queue.source_class_counts,
+// queue.failure_class_counts, queue.provider_profile_counts,
+// budget.decision_counts, and audit.actor_class_counts. A capped list sets a
+// sibling <list>_truncated boolean; lists at or under the cap are unchanged.
+const semanticExtractionListLimit = 100
+
+// capSemanticExtractionList bounds rows to semanticExtractionListLimit and
+// reports whether it dropped any. With a count function it keeps the rows
+// with the highest counts and restores their original order, so the kept set
+// is the most significant and the order stays deterministic; without one it
+// keeps the first rows in input order.
+func capSemanticExtractionList[T any](rows []T, count func(T) int) ([]T, bool) {
+	if len(rows) <= semanticExtractionListLimit {
+		return rows, false
+	}
+	if count == nil {
+		return rows[:semanticExtractionListLimit], true
+	}
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return count(rows[order[a]]) > count(rows[order[b]])
+	})
+	keep := order[:semanticExtractionListLimit]
+	sort.Ints(keep)
+	out := make([]T, 0, semanticExtractionListLimit)
+	for _, idx := range keep {
+		out = append(out, rows[idx])
+	}
+	return out, true
+}
+
+// setCappedSemanticCounts stores the capped list under key and its
+// <key>_truncated flag when the cap dropped rows.
+func setCappedSemanticCounts[T any](
+	out map[string]any,
+	key string,
+	rows []T,
+	count func(T) int,
+	toMaps func([]T) []map[string]any,
+) {
+	kept, truncated := capSemanticExtractionList(rows, count)
+	out[key] = toMaps(kept)
+	if truncated {
+		out[key+"_truncated"] = true
+	}
+}
+
+func namedCountValue(row shared.NamedCount) int { return row.Count }
 
 func (h *StatusHandler) profile() QueryProfile {
 	if h == nil || h.Profile == "" {
@@ -59,6 +114,9 @@ func semanticExtractionStatusToMap(snapshot semantic.ExtractionStatus) map[strin
 	}
 	if len(statusJSON.ProviderProfiles) > 0 {
 		result["provider_profiles"] = statusJSON.ProviderProfiles
+		if statusJSON.ProviderProfilesTruncated {
+			result["provider_profiles_truncated"] = true
+		}
 	}
 	if statusJSON.Queue != nil {
 		result["queue"] = statusJSON.Queue
@@ -88,10 +146,10 @@ func statusJSONFromSemanticExtraction(snapshot semantic.ExtractionStatus) semant
 		DocumentationObservationsEnabled: normalized.DocumentationObservationsEnabled,
 		CodeHintsEnabled:                 normalized.CodeHintsEnabled,
 		DeterministicPathsAffected:       normalized.DeterministicPathsAffected,
-		ProviderProfiles:                 semanticProviderProfilesToMaps(normalized.ProviderProfiles),
 		SupportedStates:                  semantic.ExtractionSupportedStates(),
 		SupportedProviderProfileStates:   semantic.ProviderProfileSupportedStates(),
 	}
+	view.ProviderProfiles, view.ProviderProfilesTruncated = semanticProviderProfilesToMaps(normalized.ProviderProfiles)
 	if semanticExtractionQueueHasValues(normalized.Queue) {
 		view.Queue = semanticExtractionQueueToMap(normalized.Queue)
 	}
@@ -117,6 +175,7 @@ type semanticExtractionStatusView struct {
 	DeterministicPathsAffected       bool
 	UpdatedAt                        string
 	ProviderProfiles                 []map[string]any
+	ProviderProfilesTruncated        bool
 	Queue                            map[string]any
 	Budget                           map[string]any
 	Audit                            map[string]any
@@ -124,10 +183,11 @@ type semanticExtractionStatusView struct {
 	SupportedProviderProfileStates   []string
 }
 
-func semanticProviderProfilesToMaps(profiles []semantic.ProviderProfileStatus) []map[string]any {
+func semanticProviderProfilesToMaps(profiles []semantic.ProviderProfileStatus) ([]map[string]any, bool) {
 	if len(profiles) == 0 {
-		return nil
+		return nil, false
 	}
+	profiles, truncated := capSemanticExtractionList(profiles, nil)
 	rows := make([]map[string]any, 0, len(profiles))
 	for _, profile := range profiles {
 		row := map[string]any{
@@ -157,7 +217,7 @@ func semanticProviderProfilesToMaps(profiles []semantic.ProviderProfileStatus) [
 		}
 		rows = append(rows, row)
 	}
-	return rows
+	return rows, truncated
 }
 
 func semanticExtractionQueueHasValues(snapshot semantic.ExtractionQueueSnapshot) bool {
@@ -186,13 +246,19 @@ func semanticExtractionQueueToMap(snapshot semantic.ExtractionQueueSnapshot) map
 		out["status_counts"] = namedCountsToMaps(snapshot.StatusCounts)
 	}
 	if len(snapshot.SourceClassCounts) > 0 {
-		out["source_class_counts"] = namedCountsToMaps(snapshot.SourceClassCounts)
+		setCappedSemanticCounts(out, "source_class_counts", snapshot.SourceClassCounts, namedCountValue, namedCountsToMaps)
 	}
 	if len(snapshot.FailureClassCounts) > 0 {
-		out["failure_class_counts"] = namedCountsToMaps(snapshot.FailureClassCounts)
+		setCappedSemanticCounts(out, "failure_class_counts", snapshot.FailureClassCounts, namedCountValue, namedCountsToMaps)
 	}
 	if len(snapshot.ProviderProfileCounts) > 0 {
-		out["provider_profile_counts"] = semanticProviderProfileQueueCountsToMaps(snapshot.ProviderProfileCounts)
+		setCappedSemanticCounts(
+			out,
+			"provider_profile_counts",
+			snapshot.ProviderProfileCounts,
+			func(row semantic.ExtractionProviderProfileQueueCount) int { return row.Count },
+			semanticProviderProfileQueueCountsToMaps,
+		)
 	}
 	if len(snapshot.PolicyDecisionCounts) > 0 {
 		out["policy_decision_counts"] = semanticDecisionCountsToMaps(snapshot.PolicyDecisionCounts)
@@ -227,7 +293,13 @@ func semanticExtractionBudgetToMap(snapshot semantic.ExtractionBudgetSnapshot) m
 		"exhausted":               snapshot.Exhausted,
 	}
 	if len(snapshot.DecisionCounts) > 0 {
-		out["decision_counts"] = semanticBudgetDecisionCountsToMaps(snapshot.DecisionCounts)
+		setCappedSemanticCounts(
+			out,
+			"decision_counts",
+			snapshot.DecisionCounts,
+			func(row semantic.ExtractionBudgetDecisionCount) int { return row.Count },
+			semanticBudgetDecisionCountsToMaps,
+		)
 	}
 	return out
 }
@@ -240,7 +312,7 @@ func semanticExtractionAuditHasValues(snapshot semantic.ExtractionAuditSnapshot)
 func semanticExtractionAuditToMap(snapshot semantic.ExtractionAuditSnapshot) map[string]any {
 	out := map[string]any{}
 	if len(snapshot.ActorClassCounts) > 0 {
-		out["actor_class_counts"] = namedCountsToMaps(snapshot.ActorClassCounts)
+		setCappedSemanticCounts(out, "actor_class_counts", snapshot.ActorClassCounts, namedCountValue, namedCountsToMaps)
 	}
 	if len(snapshot.ACLStateCounts) > 0 {
 		out["acl_state_counts"] = namedCountsToMaps(snapshot.ACLStateCounts)

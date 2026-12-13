@@ -26,7 +26,7 @@ const Scan = `
                   "candidate_kind": {"type": "string", "description": "Optional exact candidate kind. Restricts the bounded scan to the selected kind and rejects unsupported values instead of falling back to Function.", "enum": ["Function", "Class", "Struct", "Interface", "Trait", "SqlFunction"]},
                   "repo_id": {"type": "string", "description": "Optional repository selector (canonical ID, name, slug, or path)"},
                   "language": {"type": "string", "description": "Optional parser language filter. Use this when validating one language family, for example csharp, c, dart, haskell, kotlin, elixir, perl, php, groovy, or sql."},
-                  "limit": {"type": "integer", "description": "Maximum dead-code candidates to return (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum dead-code candidates to return (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "exclude_decorated_with": {
                     "type": "array",
                     "description": "Optional list of decorator names to exclude from the results.",

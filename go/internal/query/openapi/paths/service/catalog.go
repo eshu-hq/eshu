@@ -141,7 +141,8 @@ const Catalog = `
                         "after_correlation_id": {"type": "string", "description": "Correlation id of the last row, emitted by listCorrelations for the next page cursor."}
                       },
                       "required": ["after_correlation_id"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by listCorrelations."}
                   },
                   "required": ["correlations", "count", "limit", "truncated", "evidence_summary"]
                 }

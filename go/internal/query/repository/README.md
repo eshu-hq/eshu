@@ -154,6 +154,16 @@ read failed`, `content store not configured`, or `content store coverage
 unavailable`, never the error text. Before degrading, `writeCoverageVerdict`
 answers a reader fence (503 with `Retry-After`) and a client cancel (499).
 
+Nested-list bounds. Coverage caps `languages` at `StatsItemLimit` (50), kept by
+file_count descending then language, and sets `languages_truncated`. Context
+bounds the Postgres read-model path like the graph path: 500 outgoing
+relationships (also the `relationship_overview` outgoing half), 500 incoming
+overview rows, and 500 consumers, each disclosed through `relationships_truncated`,
+`relationship_overview_truncated`, or `consumers_truncated` in `partial_reasons`.
+Story caps read-model workload names, platform types, and content-coverage
+languages at `repositoryStoryStringRowLimit` (500) and reports
+`story_rows_truncated`.
+
 The fence rule (#7674 acceptance bullet 2): a fence answers the retryable 503
 on every route whose read failure answers an error response, and no route folds
 a fence into a null or fabricated headline fact; a route whose headline fact

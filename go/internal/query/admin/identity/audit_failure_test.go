@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 
@@ -156,4 +158,21 @@ func (f failingAuditReader) SummarizeAuditEvents(context.Context) (governanceaud
 
 func (f failingAuditReader) SummarizeAuditEventsForTenant(context.Context, string) (governanceaudit.Summary, error) {
 	return governanceaudit.Summary{}, f.err
+}
+
+func TestListAuditEventsRejectsNonPositiveLimit(t *testing.T) {
+	t.Parallel()
+
+	handler := &ReadHandler{Audit: failingAuditReader{err: errors.New("should not read")}}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	for _, raw := range []string{"0", "-1"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/admin/audit/events?limit="+raw, nil)
+		req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{Mode: auth.AuthModeShared, AllScopes: true}))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("limit=%s status = %d, want 400; body=%s", raw, rec.Code, rec.Body.String())
+		}
+	}
 }

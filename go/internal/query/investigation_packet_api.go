@@ -14,6 +14,41 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
+const (
+	supplyChainImpactPacketDefaultMaxSourceFacts = 200
+	supplyChainImpactPacketMaxOffset             = 10000
+)
+
+func supplyChainImpactPacketPaging(r *http.Request) (int, int) {
+	limit := QueryParamInt(r, "max_source_facts", supplyChainImpactPacketDefaultMaxSourceFacts)
+	if limit <= 0 || limit > supplyChainImpactPacketDefaultMaxSourceFacts {
+		limit = supplyChainImpactPacketDefaultMaxSourceFacts
+	}
+	offset := QueryParamInt(r, "offset", 0)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > supplyChainImpactPacketMaxOffset {
+		offset = supplyChainImpactPacketMaxOffset
+	}
+	return limit, offset
+}
+
+func packetPaginationFromMetadata(pg pagination.Metadata) *packet.PacketPagination {
+	return &packet.PacketPagination{
+		Mode:                string(pg.Mode),
+		Returned:            pg.Returned,
+		Limit:               pg.Limit,
+		TotalCount:          pg.TotalCount,
+		TotalCountAccuracy:  string(pg.TotalCountAccuracy),
+		TotalPages:          pg.TotalPages,
+		CurrentPage:         pg.CurrentPage,
+		HasMore:             pg.HasMore,
+		NextArgs:            pg.NextArgs,
+		SuggestedRollupTool: pg.SuggestedRollupTool,
+	}
+}
+
 func packetBoundsFromRequest(r *http.Request) *packet.PacketBounds {
 	maxSourceFacts := QueryParamInt(r, "max_source_facts", 0)
 	if maxSourceFacts <= 0 {
@@ -72,32 +107,51 @@ func NewSupplyChainImpactPacketResponder() supplychain.ImpactPacketResponder {
 }
 
 // RespondSupplyChainImpactPacket composes body and truth into the portable
-// packet and writes it, exactly as the pre-move getImpactPacket did.
+// packet, applies source-facts offset/max_source_facts paging with canonical
+// pagination metadata, and writes it.
 func (supplyChainImpactPacketResponder) RespondSupplyChainImpactPacket(
 	w http.ResponseWriter,
 	r *http.Request,
 	body packet.ExplanationResult,
 	truth *querycontract.TruthEnvelope,
 ) {
-	pkt, err := packet.BuildSupplyChainImpactPacket(body, truth, packetBoundsFromRequest(r))
+	limit, offset := supplyChainImpactPacketPaging(r)
+	pkt, err := packet.BuildSupplyChainImpactPacket(body, truth,
+		&packet.PacketBounds{MaxSourceFacts: limit, SourceFactsOffset: offset})
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, supplyChainImpactPacketBuildFailedMessage)
 		return
 	}
+	// Source facts map one to one from the explanation's evidence, so its
+	// length is the full source layer the window was cut from.
+	totalFacts := len(body.Evidence)
+	returned := len(pkt.SourceFacts)
+	hasMore := offset+returned < totalFacts
+	pg := pagination.OffsetExact(returned, limit, offset, totalFacts, hasMore, "")
+	if body.Truncated {
+		// The explain read capped an evidence-derived list, so totalFacts is
+		// only what survived that cap. Facts past it are not reachable by a
+		// larger offset, so has_more stays tied to the served layer and the
+		// total is reported as a lower bound.
+		pg.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
+	pkt.Pagination = packetPaginationFromMetadata(pg)
 	writeInvestigationPacket(w, r, pkt)
 }
 
 // RespondSupplyChainImpactScopeRefusal writes the scope-not-found refusal
-// packet, exactly as the pre-move getImpactPacket did.
+// packet, carrying canonical empty pagination metadata.
 func (supplyChainImpactPacketResponder) RespondSupplyChainImpactScopeRefusal(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
+	limit, offset := supplyChainImpactPacketPaging(r)
 	pkt, err := refusalPacketForAPI(packet.InvestigationFamilySupplyChainImpact, packet.PacketRefusalScopeNotFound)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, supplyChainImpactRefusalPacketFailedMessage)
 		return
 	}
+	pkt.Pagination = packetPaginationFromMetadata(pagination.OffsetExact(0, limit, offset, 0, false, ""))
 	writeInvestigationPacket(w, r, pkt)
 }
 
@@ -158,18 +212,7 @@ func (deployableUnitPacketResponder) RespondDeployableUnitPacketPage(
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, deployableUnitPacketBuildFailedMessage)
 		return
 	}
-	pkt.Pagination = &packet.PacketPagination{
-		Mode:                string(pg.Mode),
-		Returned:            pg.Returned,
-		Limit:               pg.Limit,
-		TotalCount:          pg.TotalCount,
-		TotalCountAccuracy:  string(pg.TotalCountAccuracy),
-		TotalPages:          pg.TotalPages,
-		CurrentPage:         pg.CurrentPage,
-		HasMore:             pg.HasMore,
-		NextArgs:            pg.NextArgs,
-		SuggestedRollupTool: pg.SuggestedRollupTool,
-	}
+	pkt.Pagination = packetPaginationFromMetadata(pg)
 	writeInvestigationPacket(w, r, pkt)
 }
 

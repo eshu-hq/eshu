@@ -292,7 +292,7 @@ func TestContractShapesLane2Supply(t *testing.T) {
 		doc := lane2Fragment(t, AdvisoryEvidence, "AdvisoryEvidence")
 		schema := lane2SchemaAt(t, doc, "/api/v0/supply-chain/vulnerabilities/{advisory_id}", "get")
 		props := lane2PropsOf(t, schema, "vuln detail")
-		lane2RequireExactKeys(t, props, "vuln detail",
+		vulnDetailKeys := []string{
 			"advisory_key", "canonical_id", "cve_ids", "ghsa_ids", "osv_ids",
 			"source_ids", "sources", "affected_packages", "affected_products",
 			"epss", "kev", "references", "source_disagreements",
@@ -302,18 +302,15 @@ func TestContractShapesLane2Supply(t *testing.T) {
 			"affected_product_count", "affected_products_truncated",
 			"reference_count", "references_truncated",
 			"evidence_fact_count", "evidence_fact_ids_truncated",
-			"truncated")
-		lane2RequireDescribed(t, props, "vuln detail",
-			"advisory_key", "canonical_id", "cve_ids", "ghsa_ids", "osv_ids",
-			"source_ids", "sources", "affected_packages", "affected_products",
-			"epss", "kev", "references", "source_disagreements",
-			"evidence_fact_ids",
-			"latest_observed_at", "source_freshness", "source_confidence",
-			"affected_package_count", "affected_packages_truncated",
-			"affected_product_count", "affected_products_truncated",
-			"reference_count", "references_truncated",
-			"evidence_fact_count", "evidence_fact_ids_truncated",
-			"truncated")
+			"cve_id_count", "cve_ids_truncated", "ghsa_id_count", "ghsa_ids_truncated",
+			"osv_id_count", "osv_ids_truncated", "source_id_count", "source_ids_truncated",
+			"source_count", "sources_truncated", "epss_count", "epss_truncated",
+			"kev_count", "kev_truncated", "source_disagreement_count",
+			"source_disagreements_truncated",
+			"truncated",
+		}
+		lane2RequireExactKeys(t, props, "vuln detail", vulnDetailKeys...)
+		lane2RequireDescribed(t, props, "vuln detail", vulnDetailKeys...)
 		lane2RequireNoBareObjects(t, schema, "vuln detail")
 	})
 

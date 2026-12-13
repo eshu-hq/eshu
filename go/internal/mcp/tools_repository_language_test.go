@@ -38,7 +38,7 @@ func TestResolveRouteMapsCountRepositoriesByLanguage(t *testing.T) {
 	if got, want := route.Method, "GET"; got != want {
 		t.Fatalf("route.Method = %q, want %q", got, want)
 	}
-	if got, want := route.Path, "/api/v0/repositories/by-language"; got != want {
+	if got, want := route.Path, "/api/v0/repositories/by-language/count"; got != want {
 		t.Fatalf("route.Path = %q, want %q", got, want)
 	}
 }

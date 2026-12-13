@@ -33,10 +33,14 @@ func terraformStateStatusToMap(report tfstate.Report) map[string]any {
 			"source_handle":     row.SourceHandle,
 		})
 	}
-	return map[string]any{
+	result := map[string]any{
 		"warning_summary": summary,
 		"recent_warnings": recentWarnings,
 	}
+	if report.RecentWarningsTruncated {
+		result["recent_warnings_truncated"] = true
+	}
+	return result
 }
 
 // withTerraformStateSource adds the terraform_state_source object (#7009) that

@@ -6,6 +6,7 @@ package query
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
@@ -299,13 +300,49 @@ func flowSummariesToSlice(flows []status.FlowSummary) []map[string]any {
 	return result
 }
 
+// coordinatorCollectorInstanceLimit caps collector_instances on every route
+// that renders the coordinator section. The registry grows with the fleet, so
+// the array is bounded after a deterministic (collector_kind, instance_id) sort
+// and collector_instances_truncated reports the cut.
+const coordinatorCollectorInstanceLimit = 200
+
+// coordinatorCollectorBackpressureLimit caps collector_backpressure, one row
+// per collector instance and source system, after a deterministic sort.
+// collector_backpressure_truncated reports the cut.
+const coordinatorCollectorBackpressureLimit = 200
+
+// coordinatorSourcePacingLimit caps source_pacing, one row per source system,
+// after a deterministic source_system sort. source_pacing_truncated reports the
+// cut.
+const coordinatorSourcePacingLimit = 200
+
+// capCoordinatorRows sorts a copy of rows with less, then keeps at most limit
+// of them. It reports whether rows were dropped, so the caller can set the
+// matching truncation signal instead of truncating silently.
+func capCoordinatorRows[T any](rows []T, limit int, less func(a, b T) bool) ([]T, bool) {
+	sorted := append([]T(nil), rows...)
+	sort.SliceStable(sorted, func(i, j int) bool { return less(sorted[i], sorted[j]) })
+	if len(sorted) <= limit {
+		return sorted, false
+	}
+	return sorted[:limit], true
+}
+
 func coordinatorToMap(snapshot *status.CoordinatorSnapshot) map[string]any {
 	if snapshot == nil {
 		return map[string]any{}
 	}
 
-	instances := make([]map[string]any, 0, len(snapshot.CollectorInstances))
-	for _, instance := range snapshot.CollectorInstances {
+	keptInstances, instancesTruncated := capCoordinatorRows(
+		snapshot.CollectorInstances, coordinatorCollectorInstanceLimit,
+		func(a, b collector.InstanceSummary) bool {
+			if a.CollectorKind != b.CollectorKind {
+				return a.CollectorKind < b.CollectorKind
+			}
+			return a.InstanceID < b.InstanceID
+		})
+	instances := make([]map[string]any, 0, len(keptInstances))
+	for _, instance := range keptInstances {
 		instances = append(instances, map[string]any{
 			"instance_id":      instance.InstanceID,
 			"collector_kind":   instance.CollectorKind,
@@ -320,8 +357,19 @@ func coordinatorToMap(snapshot *status.CoordinatorSnapshot) map[string]any {
 		})
 	}
 
-	backpressure := make([]map[string]any, 0, len(snapshot.CollectorBackpressure))
-	for _, bp := range snapshot.CollectorBackpressure {
+	keptBackpressure, backpressureTruncated := capCoordinatorRows(
+		snapshot.CollectorBackpressure, coordinatorCollectorBackpressureLimit,
+		func(a, b collector.BackpressureSnapshot) bool {
+			if a.CollectorKind != b.CollectorKind {
+				return a.CollectorKind < b.CollectorKind
+			}
+			if a.CollectorInstanceID != b.CollectorInstanceID {
+				return a.CollectorInstanceID < b.CollectorInstanceID
+			}
+			return a.SourceSystem < b.SourceSystem
+		})
+	backpressure := make([]map[string]any, 0, len(keptBackpressure))
+	for _, bp := range keptBackpressure {
 		backpressure = append(backpressure, map[string]any{
 			"collector_kind":        bp.CollectorKind,
 			"collector_instance_id": bp.CollectorInstanceID,
@@ -332,8 +380,11 @@ func coordinatorToMap(snapshot *status.CoordinatorSnapshot) map[string]any {
 		})
 	}
 
-	sourcePacing := make([]map[string]any, 0, len(snapshot.SourcePacing))
-	for _, pacing := range snapshot.SourcePacing {
+	keptPacing, pacingTruncated := capCoordinatorRows(
+		snapshot.SourcePacing, coordinatorSourcePacingLimit,
+		func(a, b collector.SourcePacingSnapshot) bool { return a.SourceSystem < b.SourceSystem })
+	sourcePacing := make([]map[string]any, 0, len(keptPacing))
+	for _, pacing := range keptPacing {
 		entry := map[string]any{
 			"source_system":        pacing.SourceSystem,
 			"slowed":               pacing.Slowed,
@@ -362,6 +413,15 @@ func coordinatorToMap(snapshot *status.CoordinatorSnapshot) map[string]any {
 		"active_claims":           snapshot.ActiveClaims,
 		"overdue_claims":          snapshot.OverdueClaims,
 		"oldest_pending_age":      snapshot.OldestPendingAge.Seconds(),
+	}
+	if instancesTruncated {
+		result["collector_instances_truncated"] = true
+	}
+	if backpressureTruncated {
+		result["collector_backpressure_truncated"] = true
+	}
+	if pacingTruncated {
+		result["source_pacing_truncated"] = true
 	}
 	if recent := snapshot.RecentFailures; recent != nil {
 		result["recent_failures"] = map[string]any{

@@ -69,6 +69,7 @@ type FilterSummary struct {
 	BaselineWindowDays int    `json:"baseline_window_days,omitempty"`
 	CurrentDate        string `json:"current_date,omitempty"`
 	Section            string `json:"section,omitempty"`
+	Limit              int    `json:"limit,omitempty"`
 	MaxDeltas          int    `json:"max_deltas"`
 	MaxTickets         int    `json:"max_tickets"`
 	Offset             int    `json:"offset,omitempty"`
@@ -181,6 +182,10 @@ func (r *Response) recomputePagination() {
 	}
 	warningsLim := DefaultMaxScanLapseWarnings
 	accountsLim := DefaultMaxAccounts
+	if r.Filters.Limit > 0 {
+		warningsLim = r.Filters.Limit
+		accountsLim = r.Filters.Limit
+	}
 
 	totalWarnings := max(r.TotalScanLapseWarnings, r.Offset+len(r.ScanLapseWarnings))
 	if r.ScanLapseWarningsTruncated && totalWarnings <= r.Offset+len(r.ScanLapseWarnings) {

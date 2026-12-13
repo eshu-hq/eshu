@@ -25,7 +25,7 @@ const Graph = `
                 "properties": {
                   "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Offset paging needs an ORDER BY with a unique tie-breaker and no LIMIT of its own."},
                   "cypher_query": {"type": "string"},
-                  "limit": {"type": "integer", "default": 100, "maximum": 1000}
+                  "limit": {"type": "integer", "default": 100, "minimum": 1, "maximum": 1000}
                 }
               }
             }
@@ -78,7 +78,7 @@ const Graph = `
                 "properties": {
                   "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Offset paging needs an ORDER BY with a unique tie-breaker and no LIMIT of its own."},
                   "cypher_query": {"type": "string"},
-                  "limit": {"type": "integer", "default": 100, "maximum": 1000}
+                  "limit": {"type": "integer", "default": 100, "minimum": 1, "maximum": 1000}
                 }
               }
             }

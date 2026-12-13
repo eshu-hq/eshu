@@ -26,6 +26,10 @@ mutate legacy top-level pagination fields on individual endpoints.
   was queried.
 - `OffsetLowerBound` — constructs offset-mode metadata when only bounded page
   probing (`limit + 1`) was performed.
+- `OffsetPageLowerBound` — constructs offset-mode metadata when `offset` counts
+  a different unit than the returned items (fingerprint groups, raw edge
+  rows), so `total_count` is `returned` and never adds the offset; the caller
+  sets `next_args` in its own offset unit.
 - `CursorExact` — constructs cursor-mode metadata when the matching total count
   was queried.
 - `CursorLowerBound` — constructs cursor-mode metadata when only bounded

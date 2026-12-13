@@ -63,6 +63,13 @@ func classifyTools(tools []toolSurface, l toolLedgers) toolReport {
 			r.violate("%s: limit alias needs a reason", name)
 		}
 	}
+	for name, alias := range l.continuations {
+		if _, ok := byName[name]; !ok {
+			r.violate("%s: stale continuation alias, no such read-only tool", name)
+		} else if strings.TrimSpace(alias.Reason) == "" || alias.Param == "" {
+			r.violate("%s: continuation alias needs a param and a reason", name)
+		}
+	}
 	sorted := slices.Clone(tools)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].name < sorted[j].name })
 	for _, tool := range sorted {
@@ -76,14 +83,15 @@ func classifyTool(r *toolReport, tool toolSurface, l toolLedgers) {
 	if alias, ok := l.aliases[tool.name]; ok {
 		limitName = alias.Param
 	}
+	contAlias := checkContinuationAlias(r, tool, limitName, l)
 	var listFacets []string
 	listFacets = append(listFacets, limitFacets(tool.props, limitName)...)
-	if continuationArg(tool.props) == "" {
+	if continuationArg(tool.props, contAlias) == "" {
 		listFacets = append(listFacets, facetContinuationAbsent)
 	}
 	slices.Sort(listFacets)
 	_, hasLimit := tool.props[limitName]
-	declaresList := hasLimit || continuationArg(tool.props) != ""
+	declaresList := hasLimit || continuationArg(tool.props, contAlias) != ""
 	backedByScalar := len(tool.routes) == 1 && l.httpScalar[tool.routes[0]]
 
 	entry, isScalar := l.scalar[tool.name]
@@ -103,6 +111,32 @@ func classifyTool(r *toolReport, tool toolSurface, l toolLedgers) {
 		r.violate("%s: read-only tool is not list-pagination compliant (missing %s); declare a bounded %s and a continuation argument, or classify it in testdata",
 			tool.name, strings.Join(expectedToolPending(declaresList, listFacets, backedByScalar), ", "), limitName)
 	}
+}
+
+// checkContinuationAlias validates the tool's continuation alias and returns
+// its param, or "" when the tool has none or the alias is invalid. A valid
+// alias names a declared integer argument with minimum >= 0 that is neither a
+// canonical continuation name nor the tool's limit argument.
+func checkContinuationAlias(r *toolReport, tool toolSurface, limitName string, l toolLedgers) string {
+	alias, ok := l.continuations[tool.name]
+	if !ok {
+		return ""
+	}
+	schema, declared := tool.props[alias.Param].(map[string]any)
+	minimum, hasMinimum := schema["minimum"].(float64)
+	switch {
+	case !declared:
+		r.violate("%s: continuation alias names %q, which the tool does not declare", tool.name, alias.Param)
+	case isCanonicalContinuation(alias.Param):
+		r.violate("%s: continuation alias names %q, which already counts as a continuation argument", tool.name, alias.Param)
+	case alias.Param == limitName:
+		r.violate("%s: continuation alias names %q, which is the tool's limit argument", tool.name, alias.Param)
+	case schema["type"] != "integer" || !hasMinimum || minimum < 0:
+		r.violate("%s: continuation alias %q must be an integer argument with minimum >= 0", tool.name, alias.Param)
+	default:
+		return alias.Param
+	}
+	return ""
 }
 
 // expectedToolPending is the facet set a pending row must record: the list

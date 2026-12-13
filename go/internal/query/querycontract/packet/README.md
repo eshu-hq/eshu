@@ -14,7 +14,7 @@ identity helpers that read it.
 | `validate.go` | internal contract gates run by `NewInvestigationEvidencePacket`: bounds, citations, refusal consistency |
 | `identity.go` | packet id, content digest, reducer-decision and reference checks |
 | `drift.go` | `BuildDriftPacket` and drift finding vocabulary |
-| `supply_chain.go` | `BuildSupplyChainImpactPacket`, `AddSubjectKey` |
+| `supply_chain.go` | `BuildSupplyChainImpactPacket` (pages source facts by `PacketBounds.SourceFactsOffset`; an upstream-truncated explanation marks `source_facts` truncated), `AddSubjectKey` |
 | `supply_chain_types.go` | advisory, explanation, and scope types for supply-chain packets |
 | `deployable_unit.go` | `BuildDeployableUnitPacket` and admission-decision vocabulary |
 | `readiness.go`, `readiness_classify.go`, `readiness_normalize.go`, `readiness_unsupported.go` | readiness labels, classification, normalization |

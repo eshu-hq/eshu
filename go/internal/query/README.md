@@ -465,9 +465,9 @@ poison `projection_bug` never drains via a scope-wide replay without force.
   node first.
 - Repository-language inventory reads use the Postgres content index through
   `CountRepositoriesByLanguage`, `ReadRepositoriesByLanguage`, and
-  `RepositoryLanguageInventory`. The by-language route uses one statement for
-  the aggregate and bounded page when `limit > 0`; `limit=0` remains a
-  count-only read without per-repository coverage fan-out.
+  `RepositoryLanguageInventory`. By-language reads aggregate and page in one
+  statement and reject `limit=0`; count-only reads use `/by-language/count`,
+  which skips per-repository coverage fan-out.
 - Repository source browsing reads optional `ListRepositoryRefs` support from
   the content store. `/branches` prefers those source-backed refs, while
   `/tree` and `/content` reject a selected ref that is unknown, unavailable, or

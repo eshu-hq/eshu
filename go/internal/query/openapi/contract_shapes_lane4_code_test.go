@@ -89,10 +89,10 @@ func TestContractShapesLane4Code(t *testing.T) {
 		findings := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/code/divergence/findings", "post", "200"), "divergence-findings")
 		lane4RequireExactKeys(t, findings, "divergence-findings",
 			"repo_id", "kind", "limit", "offset", "findings", "count",
-			"truncated", "next_offset", "suppressions", "source_backend")
+			"truncated", "next_offset", "suppressions", "source_backend", "pagination")
 		lane4RequireDescribed(t, findings, "divergence-findings",
 			"repo_id", "kind", "limit", "offset", "findings", "count",
-			"truncated", "next_offset", "suppressions", "source_backend")
+			"truncated", "next_offset", "suppressions", "source_backend", "pagination")
 		// Owner: codedivergence/results.go ResultMap emits finding_id, kind,
 		// fingerprint, score, members, and reasons per finding.
 		findingItems := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, findings, "findings", "findings"), "findings"), "findings[]")
@@ -100,10 +100,10 @@ func TestContractShapesLane4Code(t *testing.T) {
 			"finding_id", "kind", "fingerprint", "score", "members", "reasons")
 		report := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/code/divergence/report", "post", "200"), "divergence-report")
 		lane4RequireExactKeys(t, report, "divergence-report",
-			"repo_id", "counts", "total", "top", "top_per_kind", "truncated",
+			"repo_id", "counts", "total", "top", "limit", "top_per_kind", "truncated",
 			"suppressions", "source_backend", "offset", "next_offset", "pagination")
 		lane4RequireDescribed(t, report, "divergence-report",
-			"repo_id", "counts", "total", "top", "top_per_kind", "truncated",
+			"repo_id", "counts", "total", "top", "limit", "top_per_kind", "truncated",
 			"suppressions", "source_backend")
 		for _, key := range []string{"counts", "truncated", "suppressions"} {
 			node, ok := report[key].(map[string]any)
@@ -130,10 +130,10 @@ func TestContractShapesLane4Code(t *testing.T) {
 		owners := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/codeowners/ownership", "get", "200"), "owners")
 		lane4RequireExactKeys(t, owners, "owners",
 			"ownership", "repository_id", "repositories", "filters", "count", "limit", "truncated",
-			"next_cursor", "effective_owner", "default_owners")
+			"next_cursor", "pagination", "effective_owner", "default_owners")
 		lane4RequireDescribed(t, owners, "owners",
 			"ownership", "repository_id", "repositories", "filters", "count", "limit", "truncated",
-			"next_cursor", "effective_owner", "default_owners")
+			"next_cursor", "pagination", "effective_owner", "default_owners")
 		rows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, owners, "ownership", "owners"), "ownership"), "ownership[]")
 		lane4RequireExactKeys(t, rows, "owners.ownership[]",
 			"pattern", "source_path", "order_index", "owner_ref")

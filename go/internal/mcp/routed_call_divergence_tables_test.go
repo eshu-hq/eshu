@@ -29,7 +29,7 @@ var handlerRejectedRequired = []requiredFieldRow{
 	{"ask", []string{"question"}, "POST /api/v0/ask: query/ask Handler answers 400 question is required"},
 	{"compare_code_paths", []string{"repo_id"}, "POST /api/v0/code/call-chain/compare: 400 repo_id is required"},
 	{"compare_environments", []string{"left", "right", "workload_id"}, "POST /api/v0/compare/environments: 400 workload_id is required"},
-	{"count_repositories_by_language", []string{"language"}, "GET /api/v0/repositories/by-language: 400 language is required"},
+	{"count_repositories_by_language", []string{"language"}, "GET /api/v0/repositories/by-language/count: 400 language is required"},
 	{"count_secrets_iam_posture", []string{"scope_id"}, "GET /api/v0/secrets-iam/posture-summary: 400 scope_id is required"},
 	{"derive_visualization_packet", []string{"source_response", "view"}, "POST /api/v0/visualizations/derive: 400 view is required"},
 	{"dispatch_cfg_summary", []string{"repo_id"}, "POST /api/v0/code/flow/cfg-summary: 400 repo_id is required"},

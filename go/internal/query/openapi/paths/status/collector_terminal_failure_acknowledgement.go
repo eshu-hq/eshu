@@ -197,6 +197,7 @@ const CollectorTerminalFailureAcknowledgement = `
                     "count": {"type": "integer", "description": "Failed scopes in this page, unacknowledged before acknowledged."},
                     "truncated": {"type": "boolean", "description": "True when more scopes matched than the limit."},
                     "next_cursor": {"type": "string", "description": "Present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by admin collector-failures query."},
                     "items": {
                       "type": "array",
                       "description": "One entry per failed scope of the instance, newest unacknowledged and acknowledged failures as applicable.",

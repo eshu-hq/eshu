@@ -34,7 +34,7 @@ const Routes = `
                     "items": {"type": "string"}
                   },
                   "include_ambiguous": {"type": "boolean", "description": "Include dynamic-reference candidates.", "default": false},
-                  "limit": {"type": "integer", "description": "Maximum findings to return (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum findings to return (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based result offset for paging findings.", "default": 0}
                 }
               }
@@ -119,7 +119,7 @@ const Routes = `
                     "description": "Optional finding kinds: orphaned_cloud_resource, unmanaged_cloud_resource, unknown_cloud_resource, ambiguous_cloud_resource, image_version_drift, or value_comparison_inconclusive.",
                     "items": {"type": "string"}
                   },
-                  "limit": {"type": "integer", "description": "Maximum findings to return (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum findings to return (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based result offset for paging findings.", "default": 0}
                 },
                 "anyOf": [
@@ -315,7 +315,7 @@ const Routes = `
                     "description": "Optional finding kinds: orphaned_cloud_resource, unmanaged_cloud_resource, unknown_cloud_resource, ambiguous_cloud_resource, image_version_drift, or value_comparison_inconclusive.",
                     "items": {"type": "string"}
                   },
-                  "limit": {"type": "integer", "description": "Maximum findings to inspect (default 100, max 500).", "default": 100},
+                  "limit": {"type": "integer", "description": "Maximum findings to inspect (default 100, max 500).", "default": 100, "minimum": 1, "maximum": 500},
                   "offset": {"type": "integer", "description": "Zero-based result offset for paging findings.", "default": 0}
                 },
                 "anyOf": [

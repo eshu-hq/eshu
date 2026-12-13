@@ -85,7 +85,7 @@ func (h *CodeHandler) handleTopicInvestigation(w http.ResponseWriter, r *http.Re
 	defer span.End()
 
 	var req CodeTopicInvestigationRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -105,6 +105,10 @@ func (h *CodeHandler) handleTopicInvestigation(w http.ResponseWriter, r *http.Re
 	req.Topic = strings.TrimSpace(req.topic())
 	if req.Topic == "" {
 		WriteError(w, http.StatusBadRequest, "topic is required")
+		return
+	}
+	if req.Limit < 0 {
+		WriteError(w, http.StatusBadRequest, "limit must be >= 1")
 		return
 	}
 	if req.Offset < 0 {

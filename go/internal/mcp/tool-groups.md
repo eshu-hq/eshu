@@ -109,7 +109,7 @@ Representative tool-to-route mappings from `resolveRoute` (`dispatch.go:207`):
 | `export_supply_chain_impact_packet` | GET | `/api/v0/investigations/supply-chain/impact/packet` |
 | `export_cloud_runtime_drift_packet` | GET | `/api/v0/investigations/drift/packet` |
 | `list_security_alert_reconciliations` | GET | `/api/v0/supply-chain/security-alerts/reconciliations` (accepts repository ids or human repository selectors; rows include Eshu-owned `eshu_package.observed_version` when installed-version evidence exists) |
-| `count_repositories_by_language` | GET | `/api/v0/repositories/by-language?limit=0` |
+| `count_repositories_by_language` | GET | `/api/v0/repositories/by-language/count` |
 | `list_repositories_by_language` | GET | `/api/v0/repositories/by-language` |
 | `get_repository_language_inventory` | GET | `/api/v0/repositories/language-inventory` |
 | `get_repository_stats` | GET | `/api/v0/repositories/{repo_id}/stats` |

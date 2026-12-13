@@ -46,7 +46,7 @@ const (
 
 func readContentSearchRequest(r *http.Request) (contentSearchRequest, error) {
 	var req contentSearchRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		return contentSearchRequest{}, err
 	}
 	return req, nil
@@ -55,6 +55,9 @@ func readContentSearchRequest(r *http.Request) (contentSearchRequest, error) {
 func (req contentSearchRequest) validate() error {
 	if req.pattern() == "" {
 		return errors.New("query is required")
+	}
+	if req.Limit < 0 {
+		return errors.New("limit must be >= 1")
 	}
 	if req.Offset > ContentSearchMaxOffset {
 		return fmt.Errorf("offset exceeds maximum of %d", ContentSearchMaxOffset)

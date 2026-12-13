@@ -24,7 +24,9 @@ import (
 // the freshness state. No provider is consulted, so the packet is deterministic.
 //
 // A nil bounds override uses the contract defaults; a non-nil override (for
-// example the CLI --max-source-facts flag) lowers a per-layer cap.
+// example the CLI --max-source-facts flag) lowers a per-layer cap, and its
+// SourceFactsOffset pages the source layer before the packet is derived. An
+// upstream-truncated result marks the source layer truncated.
 func BuildSupplyChainImpactPacket(result ExplanationResult, truth *querycontract.TruthEnvelope, bounds *PacketBounds) (InvestigationEvidencePacket, error) {
 	in := InvestigationPacketInput{
 		Family:     InvestigationFamilySupplyChainImpact,
@@ -33,6 +35,9 @@ func BuildSupplyChainImpactPacket(result ExplanationResult, truth *querycontract
 		Generation: strings.TrimSpace(result.Freshness.LatestObservedAt),
 		Truth:      supplyChainPacketTruth(truth, result.Freshness),
 		Bounds:     bounds,
+		// Truncated means the explain read capped an evidence-derived list,
+		// so the packet's source layer is a lower bound of the evidence.
+		SourceFactsIncomplete: result.Truncated,
 	}
 
 	sourceFacts, knownFactIDs := supplyChainPacketSourceFacts(result.Evidence)

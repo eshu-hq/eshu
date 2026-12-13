@@ -27,7 +27,7 @@ const (
 
 func (h *CodeHandler) handleRelationshipStory(w http.ResponseWriter, r *http.Request) {
 	var req codemodel.RelationshipStoryRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

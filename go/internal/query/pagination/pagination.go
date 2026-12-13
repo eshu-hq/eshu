@@ -328,3 +328,41 @@ func cloneNextArgs(hasMore bool, nextArgs map[string]any) map[string]any {
 	}
 	return maps.Clone(nextArgs)
 }
+
+// OffsetPageLowerBound builds offset-mode metadata for a route whose offset
+// counts a different unit than the items it returns, such as fingerprint
+// groups or raw edge rows paged into suppressed or deduplicated findings.
+// offset + returned would mix units and can exceed the true item total, so
+// total_count is only the items this page proves exist: returned. hasMore
+// means more source units remain, which may all be suppressed or duplicates,
+// so it adds nothing to the floor. Accuracy is exact only on a complete first
+// page. next_args is left nil because the continuation offset is in the
+// source unit the caller owns; the caller sets it.
+func OffsetPageLowerBound(
+	returned int,
+	limit int,
+	offset int,
+	hasMore bool,
+	suggestedRollupTool string,
+) Metadata {
+	returned = clampNonNegative(returned)
+	limit = clampNonNegative(limit)
+	offset = clampNonNegative(offset)
+
+	totalCount := returned
+	accuracy := AccuracyLowerBound
+	if offset == 0 && !hasMore {
+		accuracy = AccuracyExact
+	}
+	return Metadata{
+		Mode:                ModeOffset,
+		Returned:            returned,
+		Limit:               limit,
+		TotalCount:          totalCount,
+		TotalCountAccuracy:  accuracy,
+		TotalPages:          calcTotalPages(totalCount, limit),
+		CurrentPage:         calcOffsetCurrentPage(offset, limit),
+		HasMore:             hasMore,
+		SuggestedRollupTool: suggestedRollupTool,
+	}
+}

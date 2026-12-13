@@ -12,8 +12,11 @@ calling unexported dispatch code.
 - List pagination (`pagination_test.go`): every `mcp.ReadOnlyTools()` tool
   is compliant (an integer `limit` with `minimum >= 1` and `maximum > 0`, or
   the alias in `testdata/limit_aliases.json`, plus `cursor`, `offset`,
-  `rank_cursor`, or an `after_*` argument), on the scalar allowlist, or on
-  the pending ledger. The gate calls each tool once and records the OpenAPI
+  `rank_cursor`, an `after_*` argument, or the alias in
+  `testdata/continuation_aliases.json`), on the scalar allowlist, or on the
+  pending ledger. A continuation alias counts only for its own tool and must
+  name a declared integer argument with `minimum >= 0` that is neither a
+  canonical continuation name nor the tool's limit argument. The gate calls each tool once and records the OpenAPI
   operation it reaches. A scalar row must name that operation as
   `backing_route`, and the operation must be on the HTTP scalar allowlist in
   `internal/query/openapi/conformance/testdata/scalar_routes.json`. A tool

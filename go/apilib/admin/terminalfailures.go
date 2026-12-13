@@ -148,6 +148,11 @@ func ServeCollectorFailuresQueryGated(w http.ResponseWriter, r *http.Request, st
 		writeError(w, http.StatusBadRequest, "collector_kind and instance_id are required")
 		return
 	}
+	effectiveLimit, _, errMsg := validateBodyLimitOffset(req.Limit, 0, adminQueryDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	page, err := store.ListTerminalFailures(r.Context(), TerminalFailureListFilter{
 		CollectorKind: req.CollectorKind, InstanceID: req.InstanceID, Limit: req.Limit, Cursor: req.Cursor,
 	})
@@ -171,9 +176,14 @@ func ServeCollectorFailuresQueryGated(w http.ResponseWriter, r *http.Request, st
 		items = append(items, entry)
 	}
 	body := map[string]any{"count": len(items), "truncated": page.Truncated, "items": items}
+	var nextArgs map[string]any
 	if page.Truncated {
 		body["next_cursor"] = page.NextCursor
+		if page.NextCursor != "" {
+			nextArgs = map[string]any{"cursor": page.NextCursor}
+		}
 	}
+	body["pagination"] = paginationCursorLowerBound(len(items), effectiveLimit, strings.TrimSpace(req.Cursor) != "", page.Truncated, nextArgs)
 	writeJSON(w, http.StatusOK, body)
 }
 

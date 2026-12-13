@@ -31,7 +31,8 @@ const Compare = `
                   "repo_id": {"type": "string", "description": "Required repository selector scoping both entities to one repository."},
                   "cross_repo": {"type": "boolean", "description": "Single-repo v1 refuses cross_repo with 400; scope both entities to repo_id, per handleCompareCodePaths.", "default": false},
                   "max_depth": {"type": "integer", "description": "Maximum path depth (default 4, max 6)", "default": 4},
-                  "max_paths": {"type": "integer", "description": "Maximum distinct simple paths (default 5, max 20)", "default": 5}
+                  "max_paths": {"type": "integer", "description": "Maximum distinct simple paths (default 5, max 20)", "default": 5},
+                  "limit": {"type": "integer", "description": "Maximum distinct simple paths per page (1..20, default 5); standard alias for max_paths.", "default": 5, "minimum": 1, "maximum": 20}
                 },
                 "required": ["repo_id"]
               }
@@ -85,6 +86,7 @@ const Compare = `
                     "truncated": {"type": "boolean", "description": "True when the path enumeration stopped early, per handleCompareCodePaths."},
                     "max_depth": {"type": "integer", "description": "Depth bound applied by handleCompareCodePaths."},
                     "max_paths": {"type": "integer", "description": "Path bound applied by handleCompareCodePaths."},
+                    "limit": {"type": "integer", "description": "Page size bound applied by handleCompareCodePaths (echoes max_paths)."},
                     "visited": {"type": "integer", "description": "Graph rows visited during the bounded traversal, per handleCompareCodePaths."},
                     "source_backend": {"type": "string", "description": "Backend that served the comparison, per handleCompareCodePaths."}
                   }

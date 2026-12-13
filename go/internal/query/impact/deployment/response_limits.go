@@ -37,3 +37,15 @@ func attachCappedRows(response map[string]any, key, limitsKey string, rows []map
 		"drilldown_tool": hostnameEntrypointDrilldownTool,
 	}
 }
+
+// capTraceAPISurface cuts api_surface.endpoints and the hostnames, docs_routes,
+// spec_paths, spec_versions, and api_versions lists to
+// querycontract.ContextStoryItemLimit at emission, on a copy, after the story,
+// lineage, and overview counts have read the full surface. The surface already
+// reports endpoint_count and the spec counts, so a cut changes only what ships;
+// detail_limit and detail_truncated name an endpoint cut, and lists_truncated
+// names a string-list cut. The surface is returned as-is when nothing is cut.
+func capTraceAPISurface(surface map[string]any) map[string]any {
+	capped, _, _ := querycontract.CapAPISurface(surface)
+	return capped
+}

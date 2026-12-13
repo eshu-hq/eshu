@@ -4,11 +4,12 @@
 package repository
 
 import (
+	"context"
+	"sort"
+
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 )
-
-import "context"
 
 // repositoryStoryStringRowLimit bounds queryRepositoryStoryStringRows's
 // per-read row count. 500 mirrors the repo's established defensive-backstop
@@ -17,8 +18,9 @@ import "context"
 // that ceiling, to 501, so truncation is detectable -- the same limit+1
 // idiom this file's own queryRepositoryStoryStringRows uses below).
 // Unlike a genuinely unreachable defensive backstop, real repositories CAN
-// hit this bound on the graph-fallback path -- the read-model path in
-// repository_read_model_summary.go is unbounded (P1 review follow-up to
+// hit this bound on the graph-fallback path, and the read-model workloads and
+// platforms plus the content-coverage languages are capped at the same bound
+// (capSortedStrings, capCoverageLanguages) (P1 review follow-up to
 // #5764): the story's workload_count and
 // platform_count fields (handler.go's "graph_summary" stage log,
 // story.go's "%d workload(s) and %d platform signal(s)" narrative,
@@ -109,7 +111,8 @@ func queryRepositoryStoryWorkloadNames(
 	readModelSummary *repository.RepositoryReadModelSummary,
 ) ([]string, bool, error) {
 	if readModelSummary != nil && readModelSummary.Available {
-		return readModelSummary.WorkloadNames, false, nil
+		names, truncated := capSortedStrings(readModelSummary.WorkloadNames, repositoryStoryStringRowLimit)
+		return names, truncated, nil
 	}
 	// RETURN DISTINCT here (P1 review follow-up to #5764): two Workload nodes
 	// can share a name, so this Cypher can return duplicate raw rows -- the
@@ -136,7 +139,8 @@ func queryRepositoryStoryPlatformTypes(
 	readModelSummary *repository.RepositoryReadModelSummary,
 ) ([]string, bool, error) {
 	if readModelSummary != nil && readModelSummary.Available {
-		return readModelSummary.PlatformTypes, false, nil
+		types, truncated := capSortedStrings(readModelSummary.PlatformTypes, repositoryStoryStringRowLimit)
+		return types, truncated, nil
 	}
 	// RETURN DISTINCT here: this Cypher emits one row per WorkloadInstance
 	// path (two extra hops past the anchor: INSTANCE_OF, RUNS_ON), not one
@@ -165,8 +169,15 @@ func queryRepositoryStoryLanguages(
 	fallback map[string]any,
 	contentCoverage *querycontract.RepositoryContentCoverage,
 ) ([]string, bool, error) {
-	if languages, ok := repositoryLanguageNamesFromCoverage(contentCoverage); ok {
-		return languages, false, nil
+	if contentCoverage != nil && contentCoverage.Available {
+		// The content-store languages list is unbounded, so cap it at the same
+		// row limit as the graph-fallback read and disclose the cut.
+		capped, truncated := capCoverageLanguages(contentCoverage.Languages, repositoryStoryStringRowLimit)
+		languages, _ := repositoryLanguageNamesFromCoverage(&querycontract.RepositoryContentCoverage{
+			Available: true,
+			Languages: capped,
+		})
+		return languages, truncated, nil
 	}
 	return queryRepositoryStoryStringRows(ctx, reader, params, "languages", "language", `
 		MATCH (r:Repository {id: $repo_id})-[:REPO_CONTAINS]->(f:File)
@@ -240,6 +251,19 @@ func queryRepositoryStoryStringRows(
 		values = append(values, value)
 	}
 	return values, truncated, nil
+}
+
+// capSortedStrings caps a read-model string list at limit. A list at or under
+// limit is returned unchanged; a longer one is sorted ascending first (the
+// graph-fallback ORDER BY) so the kept names are stable, and the bool reports
+// the cut so the story discloses story_rows_truncated.
+func capSortedStrings(values []string, limit int) ([]string, bool) {
+	if len(values) <= limit {
+		return values, false
+	}
+	sorted := append(make([]string, 0, len(values)), values...)
+	sort.Strings(sorted)
+	return sorted[:limit], true
 }
 
 const storyRowsTruncatedReason = StoryRowsTruncatedReason

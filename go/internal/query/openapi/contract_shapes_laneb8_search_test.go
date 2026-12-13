@@ -255,9 +255,9 @@ func TestContractShapesLaneB8Search(t *testing.T) {
 		props := propsOf(t, schemaAt(t, "/api/v0/content/dockerfile-installs/search", "post"), "dockerfile installs")
 		// writeDockerfileInstallSearch emits exactly these keys.
 		requireExactKeys(t, props, "dockerfile installs",
-			"package", "matches", "limit", "truncated", "next_cursor")
+			"package", "matches", "limit", "truncated", "next_cursor", "pagination")
 		requireDescribed(t, props, "dockerfile installs",
-			"package", "matches", "limit", "truncated", "next_cursor")
+			"package", "matches", "limit", "truncated", "next_cursor", "pagination")
 		requireScalarTypes(t, props, "dockerfile installs", map[string]string{
 			"package": "string", "limit": "integer", "truncated": "boolean",
 		})
@@ -279,8 +279,8 @@ func TestContractShapesLaneB8Search(t *testing.T) {
 		t.Parallel()
 		props := propsOf(t, schemaAt(t, "/api/v0/content/php-config/search", "post"), "php config")
 		// writePHPConfigSearch emits exactly these keys.
-		requireExactKeys(t, props, "php config", "results", "count", "limit", "truncated", "next_cursor")
-		requireDescribed(t, props, "php config", "results", "count", "limit", "truncated", "next_cursor")
+		requireExactKeys(t, props, "php config", "results", "count", "limit", "truncated", "next_cursor", "pagination")
+		requireDescribed(t, props, "php config", "results", "count", "limit", "truncated", "next_cursor", "pagination")
 		requireScalarTypes(t, props, "php config", map[string]string{
 			"count": "integer", "limit": "integer", "truncated": "boolean", "next_cursor": "string",
 		})

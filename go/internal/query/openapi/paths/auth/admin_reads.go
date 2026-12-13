@@ -399,7 +399,7 @@ const AdminReads = `
           {"name": "reason_code", "in": "query", "required": false, "schema": {"type": "string"}},
           {"name": "occurred_after", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
           {"name": "occurred_before", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 500}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500}},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}
         ],
         "responses": {
@@ -471,6 +471,7 @@ const AdminReads = `
                     "event_type_counts": {"$ref": "#/components/schemas/AdminAuditCountList", "description": "Low-cardinality counts by event type, per auditSummaryJSON."},
                     "decision_counts": {"$ref": "#/components/schemas/AdminAuditCountList", "description": "Low-cardinality counts by decision, per auditSummaryJSON."},
                     "reason_counts": {"$ref": "#/components/schemas/AdminAuditCountList", "description": "Low-cardinality counts by reason, per auditSummaryJSON."},
+                    "reason_counts_truncated": {"type": "boolean", "description": "True when reason_counts was capped at 100 reason codes (highest counts kept, original order). Present only when true. Owner: auditSummaryReasonCountLimit in query/admin/identity/audit.go."},
                     "actor_class_counts": {"$ref": "#/components/schemas/AdminAuditCountList", "description": "Low-cardinality counts by actor class, per auditSummaryJSON."},
                     "scope_class_counts": {"$ref": "#/components/schemas/AdminAuditCountList", "description": "Low-cardinality counts by scope class, per auditSummaryJSON."}
                   },

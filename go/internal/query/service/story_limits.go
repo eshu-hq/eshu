@@ -75,3 +75,13 @@ func mergeServiceRelationshipRow(existing map[string]any, incoming map[string]an
 		existing["rationale"] = querycontract.StringVal(incoming, "rationale")
 	}
 }
+
+// shippedListsTruncated reports whether a string list the story ships was cut
+// to serviceStoryItemLimit: the api_surface lists (lists_truncated) or
+// documentation_overview.api_spec_paths (api_spec_paths_truncated). Both cuts
+// are bounded views of a list whose total another field already reports, so
+// result_limits.truncated must not read false next to them.
+func shippedListsTruncated(apiSurface, workloadContext map[string]any) bool {
+	return querycontract.BoolVal(apiSurface, "lists_truncated") ||
+		querycontract.BoolVal(querycontract.MapValue(workloadContext, "documentation_overview"), "api_spec_paths_truncated")
+}

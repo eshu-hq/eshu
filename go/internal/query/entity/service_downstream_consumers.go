@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/service"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -136,12 +137,22 @@ func (h *Handler) GetServiceDownstreamConsumers(w http.ResponseWriter, r *http.R
 		"ordering":             "repository,repo_id",
 		"page_size":            limit,
 	}
+	var nextArgs map[string]any
 	if page.HasNext && page.NextCursor != nil {
 		body["next_cursor"] = map[string]any{
 			"repository": page.NextCursor.Repository,
 			"repo_id":    page.NextCursor.RepoID,
 		}
+		nextArgs = map[string]any{
+			"after_repository": page.NextCursor.Repository,
+			"after_repo_id":    page.NextCursor.RepoID,
+		}
 	}
+	pageMeta := pagination.CursorLowerBound(len(page.Consumers), limit, after != nil, page.HasNext, nextArgs, "")
+	if page.LowerBound {
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
+	body["pagination"] = pageMeta
 	if page.Sources.MergeCap {
 		body["ceiling_reached"] = true
 	}

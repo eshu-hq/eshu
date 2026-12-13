@@ -30,7 +30,7 @@ const Security = `
                     "items": {"type": "string", "enum": ["api_token", "aws_access_key", "password_literal", "private_key", "secret_literal", "slack_token"]}
                   },
                   "include_suppressed": {"type": "boolean", "default": false},
-                  "limit": {"type": "integer", "default": 25, "maximum": 200},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "maximum": 10000}
                 }
               }

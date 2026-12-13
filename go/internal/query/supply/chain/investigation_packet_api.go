@@ -5,8 +5,11 @@ package chain
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
@@ -21,6 +24,27 @@ const supplyChainImpactPacketOperation = "supply_chain_impact_packet_read"
 // impactPacketReadFailedMessage is this route's fixed failure body (#7674); the
 // response never carries err.Error().
 const impactPacketReadFailedMessage = "supply-chain impact packet read failed"
+
+const (
+	supplyChainImpactPacketMaxSourceFactsLimit = 200
+	supplyChainImpactPacketMaxOffset           = 10000
+)
+
+func validateImpactPacketPaging(r *http.Request) error {
+	if raw := strings.TrimSpace(querycontract.QueryParam(r, "max_source_facts")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > supplyChainImpactPacketMaxSourceFactsLimit {
+			return fmt.Errorf("max_source_facts must be an integer between 1 and %d", supplyChainImpactPacketMaxSourceFactsLimit)
+		}
+	}
+	if raw := strings.TrimSpace(querycontract.QueryParam(r, "offset")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > supplyChainImpactPacketMaxOffset {
+			return fmt.Errorf("offset must be an integer between 0 and %d", supplyChainImpactPacketMaxOffset)
+		}
+	}
+	return nil
+}
 
 // ImpactPacketResponder composes and writes the portable
 // investigation packet for a supply-chain impact explanation. Root package
@@ -109,6 +133,10 @@ func (h *Handler) getImpactPacket(w http.ResponseWriter, r *http.Request) {
 	})
 	if !filter.HasBoundedScope() {
 		querycontract.WriteError(w, http.StatusBadRequest, "finding_id, or advisory_id/cve_id plus package_id, repository_id, subject_digest, image_ref, workload_id, or service_id is required")
+		return
+	}
+	if err := validateImpactPacketPaging(r); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if h.ImpactExplanations == nil {

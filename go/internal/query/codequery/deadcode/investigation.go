@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codeshaping"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -103,17 +104,28 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 	allReturned := deadCodeInvestigationAllReturned(scan)
 	analysis := codemodel.BuildDeadCodeAnalysisForLanguage(allReturned, req.ExcludeDecoratedWith, scan.PolicyStats, req.Language)
 
+	truncated := scan.DisplayTruncated || scan.CandidateScanTruncated
+	activeReturned := len(scan.CleanupReady) + len(scan.Ambiguous)
+	nextOffset := deadCodeInvestigationNextOffset(req, scan)
+	pageMeta := pagination.OffsetLowerBound(activeReturned, req.Limit, req.Offset, truncated, "")
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	} else if nextInt, ok := nextOffset.(int); ok {
+		pageMeta.NextArgs = map[string]any{"offset": nextInt}
+	}
+
 	data := map[string]any{
 		"repo_id":                        req.RepoID,
 		"language":                       req.Language,
 		"limit":                          req.Limit,
 		"offset":                         req.Offset,
-		"truncated":                      scan.DisplayTruncated || scan.CandidateScanTruncated,
+		"truncated":                      truncated,
 		"display_truncated":              scan.DisplayTruncated,
 		"candidate_scan_truncated":       scan.CandidateScanTruncated,
 		"suppressed_truncated":           scan.SuppressedTruncated,
 		"suppressed_limit":               scan.SuppressedLimit,
-		"next_offset":                    deadCodeInvestigationNextOffset(req, scan),
+		"next_offset":                    nextOffset,
+		"pagination":                     pageMeta,
 		"candidate_scan_limit":           scan.CandidateScanLimit,
 		"candidate_scan_limit_per_label": scan.CandidateScanLimitPerLabel,
 		"candidate_scan_pages":           scan.CandidateScanPages,
@@ -143,7 +155,10 @@ func (a *Analyzer) HandleDeadCodeInvestigation(w http.ResponseWriter, r *http.Re
 }
 
 func normalizeDeadCodeInvestigationRequest(req *DeadCodeInvestigationRequest) error {
-	if req.Limit <= 0 {
+	if req.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
+	}
+	if req.Limit == 0 {
 		req.Limit = codeshaping.DeadCodeDefaultLimit
 	}
 	if req.Limit > DeadCodeMaxLimit {

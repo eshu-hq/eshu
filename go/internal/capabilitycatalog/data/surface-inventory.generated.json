@@ -543,6 +543,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/repositories/by-language/count",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/repositories/language-inventory",
       "readiness": "implemented"
     },

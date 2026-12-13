@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
@@ -91,6 +92,7 @@ func repositoryCoverageResponse(
 		"file_count":               0,
 		"entity_count":             0,
 		"languages":                []map[string]any{},
+		"languages_truncated":      false,
 		"graph_available":          graphStats.Available,
 		"server_content_available": contentCoverage.Available,
 		"graph_gap_count":          graphGapCount,
@@ -117,7 +119,9 @@ func repositoryCoverageResponse(
 	coverage["server_content_available"] = contentCoverage.Available
 	coverage["file_count"] = contentCoverage.FileCount
 	coverage["entity_count"] = contentCoverage.EntityCount
-	coverage["languages"] = coverageLanguageMaps(contentCoverage.Languages)
+	languages, languagesTruncated := capCoverageLanguages(contentCoverage.Languages, repositoryStatsItemLimit)
+	coverage["languages"] = coverageLanguageMaps(languages)
+	coverage["languages_truncated"] = languagesTruncated
 	if latest := latestCoverageTimestamp(contentCoverage.FileIndexedAt, contentCoverage.EntityIndexedAt); !latest.IsZero() {
 		coverage["content_last_indexed_at"] = latest.Format(time.RFC3339Nano)
 	}
@@ -140,6 +144,29 @@ func (h *Handler) queryRepositoryGraphCoverageStatsWithTimeout(
 	graphCtx, cancel := context.WithTimeout(ctx, repositoryGraphCoverageStatsTimeout)
 	defer cancel()
 	return h.queryRepositoryGraphCoverageStats(graphCtx, repoID)
+}
+
+// capCoverageLanguages bounds the coverage languages list to limit, reusing the
+// stats route's StatsItemLimit so both routes cap the same list identically.
+// A list at or under limit is returned unchanged. A longer list is sorted by
+// file_count descending then language ascending (the content-store ORDER BY)
+// before it is cut, so the kept languages are stable, and the bool reports the
+// truncation so callers never read a capped list as the full inventory.
+func capCoverageLanguages(
+	languages []querycontract.RepositoryLanguageCount,
+	limit int,
+) ([]querycontract.RepositoryLanguageCount, bool) {
+	if len(languages) <= limit {
+		return languages, false
+	}
+	sorted := append(make([]querycontract.RepositoryLanguageCount, 0, len(languages)), languages...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].FileCount != sorted[j].FileCount {
+			return sorted[i].FileCount > sorted[j].FileCount
+		}
+		return sorted[i].Language < sorted[j].Language
+	})
+	return sorted[:limit], true
 }
 
 // coverageLanguageMaps forwards to taxonomy.CoverageLanguageMaps, which

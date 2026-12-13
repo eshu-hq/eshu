@@ -38,6 +38,13 @@ gates), `internal/answerguardrail`, `internal/ask/{facet,render}`,
 The root query package imports this package for aliases only; this package
 must never import root.
 
+## Response bounds
+
+`buildAskResponse` caps `limitations` at 50 and `evidence_handles` at 100
+after the guardrails run, keeping the leading entries in dispatch order. A cut
+appends the `limitations_truncated` or `evidence_handles_truncated` limitation
+token so a client can see the response is a bounded subset.
+
 ## Telemetry
 
 Unchanged by the #6642 move: engine failures log `ask engine error`

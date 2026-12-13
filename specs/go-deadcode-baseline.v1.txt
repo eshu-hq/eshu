@@ -41,7 +41,7 @@ apilib/admin/poisonedlinks.go:86:6: unreachable func: PoisonedLinksToSlice
 apilib/admin/replayevents.go:30:6: unreachable func: ServeReplayEventsQuery
 apilib/admin/replayevents.go:92:6: unreachable func: ReplayEventsToSlice
 apilib/admin/terminalfailures.go:116:6: unreachable func: ServeCollectorFailuresQuery
-apilib/admin/terminalfailures.go:184:6: unreachable func: ServeAcknowledgementsQuery
+apilib/admin/terminalfailures.go:194:6: unreachable func: ServeAcknowledgementsQuery
 apilib/readyz.go:102:6: unreachable func: MountReadiness
 apilib/readyz.go:50:6: unreachable func: writeReadinessVerdict
 apilib/readyz.go:70:6: unreachable func: checkReadiness
@@ -1577,7 +1577,7 @@ internal/query/codequery/code_search_mount.go:70:6: unreachable func: MountCodeS
 internal/query/codequery/entity_labels.go:101:6: unreachable func: nornicDBRelationshipMetadataCypher
 internal/query/codequery/entity_labels.go:91:6: unreachable func: nornicDBRelationshipMetadataPredicate
 internal/query/codequery/handler.go:260:23: unreachable func: CodeHandler.searchGraphEntities
-internal/query/codequery/import_dependencies.go:200:6: unreachable func: ImportDependencyParams
+internal/query/codequery/import_dependencies.go:212:6: unreachable func: ImportDependencyParams
 internal/query/codequery/import_dependencies_execution.go:33:6: unreachable func: uniqueImportDependencyScopes
 internal/query/codequery/relationships/story/nornicdb.go:209:6: unreachable func: NornicDBInheritanceDepthCypher
 internal/query/codequery/repository_selector.go:72:23: unreachable func: CodeHandler.resolveRepositorySelector
@@ -1585,7 +1585,7 @@ internal/query/codequery/result_enrichment.go:35:23: unreachable func: CodeHandl
 internal/query/codequery/result_enrichment.go:54:6: unreachable func: ResultContentEntityType
 internal/query/codequery/route_handlers.go:46:6: unreachable func: splitRouteToCallerRelationships
 internal/query/codequery/search/enrich.go:81:6: unreachable func: EnrichResultsWithContentMetadataByEntityID
-internal/query/codequery/security_secrets.go:167:23: unreachable func: CodeHandler.hardcodedSecretRows
+internal/query/codequery/security_secrets.go:171:23: unreachable func: CodeHandler.hardcodedSecretRows
 internal/query/codequery/story_forwarders.go:22:6: unreachable func: relationshipStoryData
 internal/query/codequery/story_forwarders.go:33:6: unreachable func: relationshipStoryDepthSummary
 internal/query/codequery/story_nornicdb.go:350:6: unreachable func: NornicDBRelationshipStoryGraphCypher
@@ -1788,7 +1788,7 @@ internal/query/querycontract/repository_authz.go:124:6: unreachable func: Normal
 internal/query/querycontract/story_evidence_detail.go:54:6: unreachable func: StoryHandleListFamilies
 internal/query/querycontract/story_row_helpers.go:158:6: unreachable func: ContainsAllSubstrings
 internal/query/relationship_confidence_basis.go:22:6: unreachable func: relationshipConfidenceBasis
-internal/query/repository/coverage.go:187:6: unreachable func: QueryMaxIndexedAt
+internal/query/repository/coverage.go:214:6: unreachable func: QueryMaxIndexedAt
 internal/query/repository/deployed/infra/capability.go:16:6: unreachable func: Support
 internal/query/repository/deployed/infra/telemetry.go:59:6: unreachable func: resetTelemetryInstrumentsForTest
 internal/query/repository/javascript_semantics.go:34:30: unreachable func: JavaScriptSemantics.Present
@@ -1864,7 +1864,7 @@ internal/query/semanticsearch/semantic_search_vector_ready_store.go:100:6: unrea
 internal/query/semanticsearch/semantic_search_vector_ready_store.go:115:35: unreachable func: legacyVectorReadyQueryer.QueryContext
 internal/query/serve.go:294:6: unreachable func: NewCoreTestMux
 internal/query/service/hostname_evidence.go:16:6: unreachable func: extractObservedHostnames
-internal/query/service/story_overview.go:431:6: unreachable func: buildServiceSupportOverview
+internal/query/service/story_overview.go:439:6: unreachable func: buildServiceSupportOverview
 internal/query/service/story_target_support_reads.go:69:6: unreachable func: LoadServiceStoryTargetSupport
 internal/query/service/story_trace_path.go:100:6: unreachable func: TraceImagePackageSegment
 internal/query/service_alias.go:120:6: unreachable func: enrichServiceQueryContext
@@ -1877,7 +1877,7 @@ internal/query/service_alias.go:199:6: unreachable func: buildGraphDependents
 internal/query/status_extra_read_admission_wire.go:24:6: unreachable func: NewStatusExtraReadAdmission
 internal/query/status_extra_read_admission_wire.go:45:6: unreachable func: NewStatusExtraReadAdmissionWithQueryer
 internal/query/status_governance_read_admission.go:101:6: unreachable func: NewStatusGovernanceReadAdmissionWithQueryer
-internal/query/status_mappers.go:90:6: unreachable func: statusReportToMap
+internal/query/status_mappers.go:91:6: unreachable func: statusReportToMap
 internal/query/supply/chain/advisory/catalog_store.go:35:6: unreachable func: NewPostgresCatalogStore
 internal/query/supply/chain/advisory/catalog_store.go:40:6: unreachable func: NewPostgresCatalogStoreWithReadStore
 internal/query/supply/chain/advisory/evidence_store.go:58:6: unreachable func: NewPostgresEvidenceStore
@@ -1887,7 +1887,7 @@ internal/query/supply/chain/alerts/store.go:74:6: unreachable func: NewPostgresS
 internal/query/supply/chain/impact/aggregates.go:173:6: unreachable func: NewPostgresAggregateStore
 internal/query/supply/chain/impact/aggregates.go:184:6: unreachable func: NewPostgresAggregateStoreWithReadModel
 internal/query/supply/chain/impact/aggregates.go:200:33: unreachable func: PostgresAggregateStore.readFromWinnersFor
-internal/query/supply/chain/impact/explain_postgres.go:250:31: unreachable func: PostgresFindingStore.loadSupplyChainImpactEvidenceFacts
+internal/query/supply/chain/impact/explain_postgres.go:253:31: unreachable func: PostgresFindingStore.loadSupplyChainImpactEvidenceFacts
 internal/query/supply/chain/impact/findings.go:139:6: unreachable func: NewPostgresFindingStore
 internal/query/supply/chain/impact/findings.go:150:6: unreachable func: NewPostgresFindingStoreWithReadModel
 internal/query/supply/chain/impact/readiness_postgres.go:52:6: unreachable func: NewPostgresReadinessStore

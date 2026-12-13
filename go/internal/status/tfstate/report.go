@@ -9,6 +9,9 @@ package tfstate
 type Report struct {
 	LastSerials    []LocatorSerial
 	RecentWarnings []LocatorWarning
-	WarningsByKind map[string]map[string][]LocatorWarning
-	WarningSummary []WarningSummary
+	// RecentWarningsTruncated is true when more than MaxRecentWarningsTotal
+	// recent warning rows were read and the oldest were dropped.
+	RecentWarningsTruncated bool
+	WarningsByKind          map[string]map[string][]LocatorWarning
+	WarningSummary          []WarningSummary
 }

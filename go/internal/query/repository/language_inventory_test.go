@@ -156,13 +156,23 @@ func TestGetRepositoryLanguageInventoryRendersAdminRows(t *testing.T) {
 	}
 }
 
-func TestListRepositoriesByLanguageCountOnlyKeepsCountRead(t *testing.T) {
+func TestCountRepositoriesByLanguageKeepsCountRead(t *testing.T) {
 	t.Parallel()
 	store := &combinedLanguageStore{}
 	handler := &Handler{Content: store}
-	req := languageInventoryAdminRequest(t, "/api/v0/repositories/by-language?language=go&limit=0")
+
+	// GET /api/v0/repositories/by-language rejects limit=0 (minimum: 1).
+	badReq := languageInventoryAdminRequest(t, "/api/v0/repositories/by-language?language=go&limit=0")
+	badW := httptest.NewRecorder()
+	handler.ListRepositoriesByLanguage(badW, badReq)
+	if got, want := badW.Code, http.StatusBadRequest; got != want {
+		t.Fatalf("by-language limit=0 status = %d, want %d; body = %s", got, want, badW.Body.String())
+	}
+
+	// Dedicated GET /api/v0/repositories/by-language/count uses the count-only store read.
+	req := languageInventoryAdminRequest(t, "/api/v0/repositories/by-language/count?language=go")
 	w := httptest.NewRecorder()
-	handler.ListRepositoriesByLanguage(w, req)
+	handler.CountRepositoriesByLanguage(w, req)
 	if got, want := w.Code, http.StatusOK; got != want {
 		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
 	}
@@ -170,8 +180,13 @@ func TestListRepositoriesByLanguageCountOnlyKeepsCountRead(t *testing.T) {
 		t.Fatalf("combined calls = %d, legacy calls = %d; want 0, 1", store.combinedCalls, store.legacyCalls)
 	}
 	resp := testutil.DecodeResponseBody(t, w)
-	if got, want := resp["repositories"].([]any); !want || len(got) != 0 {
-		t.Fatalf("repositories = %#v, want empty array", resp["repositories"])
+	if _, hasRepos := resp["repositories"]; hasRepos {
+		t.Fatalf("count response unexpectedly included repositories: %#v", resp)
+	}
+	// last_indexed_at is a date-time; with no indexed files it is omitted
+	// rather than served as an empty, schema-invalid string.
+	if v, ok := resp["last_indexed_at"]; ok {
+		t.Fatalf("last_indexed_at = %#v, want omitted when no timestamp is known", v)
 	}
 }
 

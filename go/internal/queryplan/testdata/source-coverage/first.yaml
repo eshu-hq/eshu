@@ -117,13 +117,13 @@ source_coverage:
         non_hot:
           class: operator_query
           policy: validated_query_endpoint
-          source_sha256: 422c28cd55684bd27a7e682671a70e14fb90e76da6701fbf8a60b73546585d50
+          source_sha256: 1b4a3541c282a43f2fa1e7d73f630be24ded14d3ebcd15181deac4ad0d7a8a60
       - symbol: "(*CodeHandler).handleVisualizeQuery"
         count: 1
         non_hot:
           class: operator_query
           policy: validated_query_endpoint
-          source_sha256: 4ddad54fb7a01bd654a83a729ef8abb62a33ba088f0548ffd0bd550f8cfce723
+          source_sha256: d0ed4e060b14ce47af913943e8bcd26d3a006b0a5e562afd654c58b1c5add54c
   - file: codequery/analyzer.go
     calls:
       - symbol: "(*CodeHandler).deadCodeResultsWithGraphIncomingEdges"
@@ -225,7 +225,7 @@ source_coverage:
       - {symbol: "loadBulkRepositorySelectorsFromGraph", count: 1, non_hot: {class: keyed_support, source_sha256: 0d3ef145b10e4f3a9ea4b979dd46a735ff7e721675d70c941209d90ed70fcd4c, key_bound: bounded_key_batch, max_keys: 100, max_results: 1000}}
   - file: ownership/handler.go
     calls:
-      - {symbol: "(*Handler).executeBatch", count: 2, non_hot: {class: keyed_support, source_sha256: 87220839b7c97ec39e2cb702658689fba2da6eee27b470bf6a31b3cf645e4d6a, key_bound: bounded_key_batch, max_keys: 100, max_results: 5000}}
+      - {symbol: "(*Handler).executeBatch", count: 2, non_hot: {class: keyed_support, source_sha256: a2875113091e722094d4be612fedd34c68082b39b71f6ce0107a86fc731f998f, key_bound: bounded_key_batch, max_keys: 100, max_results: 5000}}
   - file: ownership/hydrate.go
     calls:
       - {symbol: "(*Handler).hydrateCodeowners", count: 1, non_hot: {class: keyed_support, source_sha256: 310a5ad85262c004278ca5bbc320c45d65bb956845f172e5b318e3fd3c69c2ad, key_bound: bounded_key_batch, max_keys: 100, max_results: 10001}}
@@ -248,7 +248,7 @@ source_coverage:
       - {symbol: "(*Handler).contractImpactResponse", count: 1, non_hot: {class: keyed_support, source_sha256: 8cb808babba9119be1feaea73c3cbf09ffe1bdab1b2a84c325125c163934cc42, key_bound: single_key, max_results: 101}}
   - file: dependency/handler.go
     calls:
-      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 8808b3a8d2e04cf947946ca9e20eaf14df4de4246028f32b3326fe8daa0df800, entry_ids: [QP-SC-DEPS]}
+      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: f55a57fd291f05d102993223c8f712c0fa931d92c533fa60f46f11cc3ef00ae5, entry_ids: [QP-SC-DEPS]}
   - file: entity/context_handler.go
     calls:
       - symbol: "(*Handler).GetEntityContext"

@@ -34,7 +34,8 @@ func capContextBudgetRows(ctx map[string]any) (artifactTotal int, truncated bool
 	apiTruncated := capContextAPISurface(ctx)
 	infraTruncated := capContextInfrastructure(ctx)
 	candidatesTruncated := capContextEntrypointCandidates(ctx)
-	return artifactTotal, evidenceTruncated || apiTruncated || infraTruncated || candidatesTruncated
+	docsTruncated := nameContextDocumentationSpecPathCut(ctx)
+	return artifactTotal, evidenceTruncated || apiTruncated || infraTruncated || candidatesTruncated || docsTruncated
 }
 
 // capContextEntrypointCandidates cuts the entrypoint_candidates list to
@@ -80,9 +81,47 @@ func capContextDeploymentEvidence(ctx map[string]any) (artifactTotal int, trunca
 	if len(evidence) == 0 {
 		return artifactTotal, false
 	}
+	shaped, cutKeys := capDeploymentEvidenceKeys(evidence, contextEvidenceRowKeys)
+	for _, key := range cutKeys {
+		appendContextLimitation(ctx, "deployment_evidence_"+key+"_truncated")
+		truncated = true
+	}
+	// The graph read cuts each direction at its own limit before this runs and
+	// reports it as artifacts_truncated; promote that so the cut is not silent.
+	if BoolVal(evidence, "artifacts_truncated") {
+		appendContextLimitation(ctx, "deployment_evidence_artifacts_truncated")
+		truncated = true
+	}
+	if len(cutKeys) > 0 {
+		ctx["deployment_evidence"] = shaped
+	}
+	return artifactTotal, truncated
+}
+
+// traceEvidenceRowKeys are the content-derived deployment_evidence row lists
+// the trace route cuts. artifacts is left to its graph read bound: the trace
+// route reports it through artifact lineage, not through a 50-row preview.
+var traceEvidenceRowKeys = []string{"delivery_paths", "delivery_workflows", "shared_config_paths"}
+
+// CapDeploymentEvidenceContentRows cuts the content-derived deployment_evidence
+// row lists (delivery_paths, delivery_workflows, shared_config_paths) to
+// ContextStoryItemLimit on a copy, so the trace route stops shipping every row
+// the content fallback built. raw_limits on the copy reports the pre-cut count
+// of each cut list. It returns evidence itself, and no keys, when nothing was
+// cut.
+func CapDeploymentEvidenceContentRows(evidence map[string]any) (map[string]any, []string) {
+	return capDeploymentEvidenceKeys(evidence, traceEvidenceRowKeys)
+}
+
+// capDeploymentEvidenceKeys cuts the named evidence row lists on a copy and
+// returns the copy plus the keys it cut, in keys order. raw_limits records the
+// pre-cut count per cut list, and artifacts_truncated is set when the artifact
+// rows were cut.
+func capDeploymentEvidenceKeys(evidence map[string]any, keys []string) (map[string]any, []string) {
 	var shaped map[string]any
+	var cutKeys []string
 	rawLimits := map[string]any{}
-	for _, key := range contextEvidenceRowKeys {
+	for _, key := range keys {
 		rows := MapSliceValue(evidence, key)
 		capped, cut := CapMapRows(rows, ContextStoryItemLimit)
 		if !cut {
@@ -97,49 +136,115 @@ func capContextDeploymentEvidence(ctx map[string]any) (artifactTotal int, trunca
 			"limit":     ContextStoryItemLimit,
 			"truncated": true,
 		}
-		appendContextLimitation(ctx, "deployment_evidence_"+key+"_truncated")
-		truncated = true
-	}
-	// The graph read cuts each direction at its own limit before this runs and
-	// reports it as artifacts_truncated; promote that so the cut is not silent.
-	if BoolVal(evidence, "artifacts_truncated") {
-		appendContextLimitation(ctx, "deployment_evidence_artifacts_truncated")
-		truncated = true
+		cutKeys = append(cutKeys, key)
 	}
 	if shaped == nil {
-		return artifactTotal, truncated
+		return evidence, nil
 	}
 	if _, cutArtifacts := rawLimits["artifacts"]; cutArtifacts {
 		shaped["artifacts_truncated"] = true
 	}
 	shaped["raw_limits"] = rawLimits
-	ctx["deployment_evidence"] = shaped
-	return artifactTotal, truncated
+	return shaped, cutKeys
 }
 
-// capContextAPISurface cuts api_surface.endpoints to ContextStoryItemLimit and
-// ships the endpoint rows once. deployment_overview carries a second copy of
-// the same rows; it keeps the counts and names where the rows are.
-func capContextAPISurface(ctx map[string]any) bool {
-	surface := MapValue(ctx, "api_surface")
-	endpoints := MapSliceValue(surface, "endpoints")
-	if len(endpoints) == 0 {
-		return false
+// apiSurfaceStringListKeys are the api_surface string lists the content
+// fallback builds from every observed spec, docs route and hostname. They had
+// no bound of their own, so a repository with many specs shipped every value.
+var apiSurfaceStringListKeys = []string{"hostnames", "docs_routes", "spec_paths", "spec_versions", "api_versions"}
+
+// CapStringRows truncates rows to limit, reporting whether truncation happened.
+func CapStringRows(rows []string, limit int) ([]string, bool) {
+	if len(rows) <= limit {
+		return rows, false
 	}
-	truncated := BoolVal(surface, "detail_truncated")
-	if capped, cut := CapMapRows(endpoints, ContextStoryItemLimit); cut {
-		shaped := CopyMap(surface)
+	return rows[:limit:limit], true
+}
+
+// CapAPISurfaceLists cuts the api_surface string lists (hostnames, docs_routes,
+// spec_paths, spec_versions, api_versions) to ContextStoryItemLimit on a copy
+// of the surface and sets lists_truncated, so a map shared with a read model is
+// never mutated. It returns the cut keys in list order, and surface itself when
+// nothing was cut. The counts the surface already reports (spec_count and
+// friends) are not rewritten.
+func CapAPISurfaceLists(surface map[string]any) (map[string]any, []string) {
+	var shaped map[string]any
+	var cutKeys []string
+	for _, key := range apiSurfaceStringListKeys {
+		capped, cut := CapStringRows(StringSliceVal(surface, key), ContextStoryItemLimit)
+		if !cut {
+			continue
+		}
+		if shaped == nil {
+			shaped = CopyMap(surface)
+		}
+		shaped[key] = capped
+		cutKeys = append(cutKeys, key)
+	}
+	if shaped == nil {
+		return surface, nil
+	}
+	shaped["lists_truncated"] = true
+	return shaped, cutKeys
+}
+
+// CapAPISurface cuts api_surface.endpoints and the string lists to
+// ContextStoryItemLimit on a copy of the surface. An endpoint cut sets
+// detail_limit and detail_truncated; a list cut sets lists_truncated and names
+// the lists in the returned keys. It returns surface itself when nothing was
+// cut.
+func CapAPISurface(surface map[string]any) (shaped map[string]any, endpointsCut bool, listKeys []string) {
+	shaped = surface
+	if capped, cut := CapMapRows(MapSliceValue(surface, "endpoints"), ContextStoryItemLimit); cut {
+		shaped = CopyMap(surface)
 		shaped["endpoints"] = capped
 		shaped["detail_limit"] = ContextStoryItemLimit
 		shaped["detail_truncated"] = true
-		ctx["api_surface"] = shaped
-		truncated = true
+		endpointsCut = true
 	}
-	if truncated {
+	shaped, listKeys = CapAPISurfaceLists(shaped)
+	return shaped, endpointsCut, listKeys
+}
+
+// capContextAPISurface cuts api_surface.endpoints and its string lists to
+// ContextStoryItemLimit and ships the endpoint rows once. deployment_overview
+// carries a second copy of the same rows; it keeps the counts and names where
+// the rows are. Each cut is named on ctx["limitations"]: the endpoint cut keeps
+// api_surface_endpoints_truncated, and each list cut names its own list.
+func capContextAPISurface(ctx map[string]any) bool {
+	surface := MapValue(ctx, "api_surface")
+	if len(surface) == 0 {
+		return false
+	}
+	hasEndpoints := len(MapSliceValue(surface, "endpoints")) > 0
+	shaped, endpointsCut, listKeys := CapAPISurface(surface)
+	if endpointsCut || len(listKeys) > 0 {
+		ctx["api_surface"] = shaped
+	}
+	endpointsTruncated := hasEndpoints && (endpointsCut || BoolVal(surface, "detail_truncated"))
+	if endpointsTruncated {
 		appendContextLimitation(ctx, "api_surface_endpoints_truncated")
 	}
-	dropContextOverviewEndpoints(ctx)
-	return truncated
+	for _, key := range listKeys {
+		appendContextLimitation(ctx, "api_surface_"+key+"_truncated")
+	}
+	if hasEndpoints {
+		dropContextOverviewEndpoints(ctx)
+	}
+	return endpointsTruncated || len(listKeys) > 0
+}
+
+// nameContextDocumentationSpecPathCut promotes the cut the service builder
+// already applied to documentation_overview.api_spec_paths (it flags the
+// overview with api_spec_paths_truncated) onto ctx["limitations"], so the cut
+// reaches partial_reasons and result_limits.truncated. No other consumer reads
+// the full list: api_spec_count carries the total.
+func nameContextDocumentationSpecPathCut(ctx map[string]any) bool {
+	if !BoolVal(MapValue(ctx, "documentation_overview"), "api_spec_paths_truncated") {
+		return false
+	}
+	appendContextLimitation(ctx, "documentation_overview_api_spec_paths_truncated")
+	return true
 }
 
 // dropContextOverviewEndpoints removes the endpoint rows from

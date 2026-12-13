@@ -144,9 +144,9 @@ func TestContractShapesLaneB9RepoSupply(t *testing.T) {
 		where := "GET /api/v0/dependencies"
 		top := propsOf(t, schema200(t, "/api/v0/dependencies", "get"), where)
 		requireExactKeys(t, top, where,
-			"dependencies", "direction", "count", "limit", "truncated", "next_cursor")
+			"dependencies", "direction", "count", "limit", "truncated", "next_cursor", "pagination")
 		requireDescribed(t, top, where,
-			"dependencies", "direction", "count", "limit", "truncated", "next_cursor")
+			"dependencies", "direction", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["dependencies"].(map[string]any), where+" dependencies")
 		dprops := propsOf(t, items, where+" dependencies[]")
 		// Owner: dependency.Row.

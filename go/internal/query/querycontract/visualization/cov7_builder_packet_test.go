@@ -274,3 +274,25 @@ func TestCov7MergeHelpers(t *testing.T) {
 		t.Fatalf("presentation = %#v, want higher priority winning", kept)
 	}
 }
+
+// TestFinalizeBoundsDroppedNodeIDs proves the dropped-node ID list is itself
+// capped at VisualizationMaxNodes while DroppedNodeCount keeps the full total.
+func TestFinalizeBoundsDroppedNodeIDs(t *testing.T) {
+	t.Parallel()
+
+	total := 3*VisualizationMaxNodes + 7
+	builder := NewVisualizationBuilder(VisualizationViewGraphQuery, "huge")
+	for i := 0; i < total; i++ {
+		builder.AddNode(VisualizationNode{ID: fmt.Sprintf("n-%04d", i)})
+	}
+	got := builder.Finalize().Truncation
+	if want := total - VisualizationMaxNodes; got.DroppedNodeCount != want {
+		t.Fatalf("DroppedNodeCount = %d, want full dropped total %d", got.DroppedNodeCount, want)
+	}
+	if len(got.DroppedNodeIDs) != VisualizationMaxNodes {
+		t.Fatalf("len(DroppedNodeIDs) = %d, want capped at %d", len(got.DroppedNodeIDs), VisualizationMaxNodes)
+	}
+	if want := fmt.Sprintf("n-%04d", VisualizationMaxNodes); got.DroppedNodeIDs[0] != want {
+		t.Fatalf("DroppedNodeIDs[0] = %q, want first dropped ID %q", got.DroppedNodeIDs[0], want)
+	}
+}

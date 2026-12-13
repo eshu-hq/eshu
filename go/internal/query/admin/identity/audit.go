@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -162,9 +163,41 @@ func auditEventJSON(event governanceaudit.Event) map[string]any {
 	return row
 }
 
+// auditSummaryReasonCountLimit caps reason_counts on GET
+// /api/v0/auth/admin/audit/summary. Reason codes are the only count list on
+// that route whose key space is open (the others are closed enums), so a long
+// tail of distinct reason codes would otherwise grow the response with data.
+// When the cap drops rows the projection sets reason_counts_truncated.
+const auditSummaryReasonCountLimit = 100
+
+// capAuditReasonCounts keeps the auditSummaryReasonCountLimit reason codes
+// with the highest counts, in their original order, and reports whether any
+// were dropped. Ties keep the earlier row, so the kept set is deterministic
+// for a deterministic input order.
+func capAuditReasonCounts(counts []governanceaudit.Count) ([]governanceaudit.Count, bool) {
+	if len(counts) <= auditSummaryReasonCountLimit {
+		return counts, false
+	}
+	order := make([]int, len(counts))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		return counts[order[a]].Count > counts[order[b]].Count
+	})
+	keep := order[:auditSummaryReasonCountLimit]
+	sort.Ints(keep)
+	out := make([]governanceaudit.Count, 0, auditSummaryReasonCountLimit)
+	for _, idx := range keep {
+		out = append(out, counts[idx])
+	}
+	return out, true
+}
+
 // auditSummaryJSON projects the aggregate audit summary to safe counts.
 func auditSummaryJSON(summary governanceaudit.Summary) map[string]any {
-	return map[string]any{
+	reasons, reasonsTruncated := capAuditReasonCounts(summary.ReasonCounts)
+	out := map[string]any{
 		"total":              summary.Total,
 		"allowed":            summary.Allowed,
 		"denied":             summary.Denied,
@@ -172,10 +205,14 @@ func auditSummaryJSON(summary governanceaudit.Summary) map[string]any {
 		"last_occurred_at":   summary.LastOccurredAt.UTC(),
 		"event_type_counts":  auditCounts(summary.EventTypeCounts),
 		"decision_counts":    auditCounts(summary.DecisionCounts),
-		"reason_counts":      auditCounts(summary.ReasonCounts),
+		"reason_counts":      auditCounts(reasons),
 		"actor_class_counts": auditCounts(summary.ActorClassCounts),
 		"scope_class_counts": auditCounts(summary.ScopeClassCounts),
 	}
+	if reasonsTruncated {
+		out["reason_counts_truncated"] = true
+	}
+	return out
 }
 
 func auditCounts(counts []governanceaudit.Count) []map[string]any {
@@ -214,10 +251,10 @@ func parseAuditLimit(raw string) (int, error) {
 	}
 	limit, err := strconv.Atoi(raw)
 	if err != nil {
-		return 0, fmt.Errorf("limit must be a non-negative integer, got %q", raw)
+		return 0, fmt.Errorf("limit must be a positive integer, got %q", raw)
 	}
-	if limit < 0 {
-		return 0, fmt.Errorf("limit must be non-negative, got %d", limit)
+	if limit < 1 {
+		return 0, fmt.Errorf("limit must be >= 1, got %d", limit)
 	}
 	if limit > maxAuditEventLimit {
 		return maxAuditEventLimit, nil

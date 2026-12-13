@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -134,6 +135,7 @@ func (h *DocumentationHandler) documentationFindingInventory(w http.ResponseWrit
 			"group_by":    string(dimension),
 			"truncated":   false,
 			"next_offset": nil,
+			"pagination":  pagination.OffsetLowerBound(0, limit, offset, false, ""),
 			"scope":       documentationFindingAggregateScope(filter),
 		}
 		WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
@@ -157,6 +159,11 @@ func (h *DocumentationHandler) documentationFindingInventory(w http.ResponseWrit
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := nextDocumentationFindingAggregateOffset(offset, limit, truncated)
+	pageMeta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "")
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -164,7 +171,8 @@ func (h *DocumentationHandler) documentationFindingInventory(w http.ResponseWrit
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": nextDocumentationFindingAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
+		"pagination":  pageMeta,
 		"scope":       documentationFindingAggregateScope(filter),
 	}
 	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(

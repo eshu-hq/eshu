@@ -4,6 +4,7 @@
 package query
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -14,6 +15,14 @@ import (
 const (
 	investigationWorkflowDefaultLimit = 20
 	investigationWorkflowMaxLimit     = 200
+
+	// investigationWorkflowMaxMissingEvidence caps the caller-supplied
+	// missing_evidence keys on POST /api/v0/investigation-workflows/resolve.
+	// The resolver emits one unmatched_missing_evidence entry per distinct
+	// unmatched key, so bounding the request bounds that response array. The
+	// catalog routes only a handful of keys per workflow; the OpenAPI
+	// request schema publishes the same value as maxItems.
+	investigationWorkflowMaxMissingEvidence = 100
 )
 
 // InvestigationWorkflowHandler exposes the deterministic investigation workflow
@@ -126,6 +135,11 @@ func (h *InvestigationWorkflowHandler) resolve(w http.ResponseWriter, r *http.Re
 	workflowID := strings.TrimSpace(req.WorkflowID)
 	if workflowID == "" {
 		h.writeError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument, "workflow_id is required")
+		return
+	}
+	if len(req.MissingEvidence) > investigationWorkflowMaxMissingEvidence {
+		h.writeError(w, r, http.StatusBadRequest, ErrorCodeInvalidArgument,
+			fmt.Sprintf("missing_evidence must contain at most %d entries", investigationWorkflowMaxMissingEvidence))
 		return
 	}
 	workflow, ok := LookupInvestigationWorkflow(workflowID)

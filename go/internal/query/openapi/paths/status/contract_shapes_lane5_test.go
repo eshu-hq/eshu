@@ -372,7 +372,7 @@ func TestContractShapesLane5Status(t *testing.T) {
 		query := schemaAt(t, doc, "/api/v0/admin/collector-failures/query", "post")
 		queryProps := propsOf(t, query, "collector-failures/query")
 		requireExactKeys(t, queryProps, "collector-failures/query",
-			"count", "truncated", "next_cursor", "items")
+			"count", "truncated", "next_cursor", "pagination", "items")
 		failed := itemsOf(t,
 			child(t, queryProps, "items", "collector-failures/query"), "items")
 		requireExactKeys(t, propsOf(t, failed, "items[]"), "items[]",

@@ -5,6 +5,7 @@ package repository
 
 import (
 	"context"
+	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -185,4 +186,81 @@ func repositoryReadModelDependencies(readModel *repository.RepositoryRelationshi
 		dependencies = append(dependencies, dependency)
 	}
 	return dependencies
+}
+
+// relationshipReadModelCaps reports which read-model relationship sets the
+// per-set caps truncated, so the context route can disclose them with the same
+// partial_reasons the graph path uses.
+type relationshipReadModelCaps struct {
+	// outgoingTruncated marks outgoing rows past repoDependenciesLimit, the
+	// bound on the relationships list and the overview's outgoing half.
+	outgoingTruncated bool
+	// incomingTruncated marks incoming rows past
+	// repoRelationshipOverviewDirectionLimit.
+	incomingTruncated bool
+	// consumersTruncated marks consumers past repoConsumersLimit.
+	consumersTruncated bool
+}
+
+// capRepositoryRelationshipReadModel bounds the Postgres read-model path of the
+// repository context route to the same per-set limits the graph path enforces:
+// repoDependenciesLimit outgoing rows (also the relationship_overview outgoing
+// half), repoRelationshipOverviewDirectionLimit incoming rows, and
+// repoConsumersLimit consumers. A set at or under its cap is returned in its
+// original order. A set over its cap is sorted by the graph ORDER BY
+// (type, related name, related id, resolved id) before it is cut, so the kept
+// rows are stable across reads. The input read model is never mutated.
+func capRepositoryRelationshipReadModel(
+	readModel *repository.RepositoryRelationshipReadModel,
+) (*repository.RepositoryRelationshipReadModel, relationshipReadModelCaps) {
+	if readModel == nil {
+		return nil, relationshipReadModelCaps{}
+	}
+	var outgoing, incoming []map[string]any
+	for _, row := range readModel.Relationships {
+		if querycontract.StringVal(row, "direction") == "incoming" {
+			incoming = append(incoming, row)
+		} else {
+			outgoing = append(outgoing, row)
+		}
+	}
+	var caps relationshipReadModelCaps
+	if len(outgoing) > repoDependenciesLimit {
+		outgoing = capSortedRows(outgoing, repoDependenciesLimit, "target_name", "target_id")
+		caps.outgoingTruncated = true
+	}
+	if len(incoming) > repoRelationshipOverviewDirectionLimit {
+		incoming = capSortedRows(incoming, repoRelationshipOverviewDirectionLimit, "source_name", "source_id")
+		caps.incomingTruncated = true
+	}
+	relationships := readModel.Relationships
+	if caps.outgoingTruncated || caps.incomingTruncated {
+		relationships = append(append(make([]map[string]any, 0, len(outgoing)+len(incoming)), outgoing...), incoming...)
+	}
+	consumers := readModel.Consumers
+	if len(consumers) > repoConsumersLimit {
+		consumers = capSortedRows(consumers, repoConsumersLimit, "name", "id")
+		caps.consumersTruncated = true
+	}
+	return &repository.RepositoryRelationshipReadModel{
+		Available:     readModel.Available,
+		Relationships: relationships,
+		Consumers:     consumers,
+	}, caps
+}
+
+// capSortedRows returns the first limit rows of a copy of rows ordered by
+// type, nameKey, idKey, resolved_id. The copy keeps the caller's slice intact.
+func capSortedRows(rows []map[string]any, limit int, nameKey, idKey string) []map[string]any {
+	sorted := append(make([]map[string]any, 0, len(rows)), rows...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		for _, key := range [...]string{"type", nameKey, idKey, "resolved_id"} {
+			left, right := querycontract.StringVal(sorted[i], key), querycontract.StringVal(sorted[j], key)
+			if left != right {
+				return left < right
+			}
+		}
+		return false
+	})
+	return sorted[:limit]
 }

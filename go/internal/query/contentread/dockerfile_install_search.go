@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -79,9 +80,10 @@ func (h *ContentHandler) searchDockerfileInstalls(w http.ResponseWriter, r *http
 			return
 		}
 	}
+	hasCursor := req.Cursor != nil
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		h.writeDockerfileInstallSearch(w, r, name, nil, false, nil, req.Limit)
+		h.writeDockerfileInstallSearch(w, r, name, nil, hasCursor, false, nil, req.Limit)
 		return
 	}
 	normalized, err := h.normalizeContentSearchRequest(r.Context(), contentSearchRequest{RepoID: req.RepoID, RepoIDs: req.RepoIDs})
@@ -97,7 +99,7 @@ func (h *ContentHandler) searchDockerfileInstalls(w http.ResponseWriter, r *http
 		repoIDs = []string{normalized.repoID()}
 	}
 	if access.Scoped() && len(repoIDs) == 0 {
-		h.writeDockerfileInstallSearch(w, r, name, nil, false, nil, req.Limit)
+		h.writeDockerfileInstallSearch(w, r, name, nil, hasCursor, false, nil, req.Limit)
 		return
 	}
 	basis := dockerfileInstallCursorBasis(name, repoIDs)
@@ -137,17 +139,20 @@ func (h *ContentHandler) searchDockerfileInstalls(w http.ResponseWriter, r *http
 		last := entities[len(entities)-1]
 		next = dockerfileInstallCursor{Basis: basis, RepoID: last.RepoID, RelativePath: last.RelativePath, StartLine: last.StartLine, EntityID: last.EntityID}
 	}
-	h.writeDockerfileInstallSearch(w, r, name, rows, truncated, next, req.Limit)
+	h.writeDockerfileInstallSearch(w, r, name, rows, hasCursor, truncated, next, req.Limit)
 }
 
-func (h *ContentHandler) writeDockerfileInstallSearch(w http.ResponseWriter, r *http.Request, name string, rows []map[string]any, truncated bool, cursor any, limit int) {
+func (h *ContentHandler) writeDockerfileInstallSearch(w http.ResponseWriter, r *http.Request, name string, rows []map[string]any, hasCursor, truncated bool, cursor any, limit int) {
 	if rows == nil {
 		rows = []map[string]any{}
 	}
 	data := map[string]any{"package": name, "matches": rows, "limit": limit, "truncated": truncated}
+	var nextArgs map[string]any
 	if cursor != nil {
 		data["next_cursor"] = cursor
+		nextArgs = map[string]any{"cursor": cursor}
 	}
+	data["pagination"] = pagination.CursorLowerBound(len(rows), limit, hasCursor, truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, data, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from indexed Dockerfile install entities"))
 }
 

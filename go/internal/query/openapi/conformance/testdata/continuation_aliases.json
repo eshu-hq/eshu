@@ -1,0 +1,6 @@
+{
+  "POST /api/v0/content/files/read": {
+    "param": "byte_offset",
+    "reason": "The file read is a byte window over one file; it resumes at byte_offset (the response next_byte_offset and pagination.next_args.byte_offset), not an offset or cursor."
+  }
+}

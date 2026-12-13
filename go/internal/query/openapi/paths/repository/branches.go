@@ -85,7 +85,8 @@ const Branches = `
                     "tags_truncated": {
                       "type": "boolean",
                       "description": "Deprecated in favor of truncated/next_cursor. True when more tags exist beyond what tags[] carries in this page; omitted when false."
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by getRepositoryBranches."}
                   }
                 }
               }

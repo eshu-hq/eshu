@@ -40,11 +40,14 @@ func awsRuntimeDriftFindingsSchema() map[string]any {
 				"type":        "integer",
 				"description": "Maximum drift findings to return",
 				"default":     100,
+				"minimum":     1,
+				"maximum":     500,
 			},
 			"offset": map[string]any{
 				"type":        "integer",
 				"description": "Zero-based result offset for paging findings",
 				"default":     0,
+				"minimum":     0,
 			},
 		},
 	}

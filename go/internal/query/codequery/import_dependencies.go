@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/imports"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -41,10 +42,21 @@ func (h *CodeHandler) handleImportDependencyInvestigation(w http.ResponseWriter,
 	)
 	defer span.End()
 
-	var req codemodel.ImportDependencyRequest
-	if err := ReadJSON(r, &req); err != nil {
+	var wire struct {
+		codemodel.ImportDependencyRequest
+		Limit *int `json:"limit"`
+	}
+	if err := ReadJSON(r, &wire); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	req := wire.ImportDependencyRequest
+	if wire.Limit != nil {
+		if *wire.Limit < 1 {
+			WriteError(w, http.StatusBadRequest, "limit must be >= 1")
+			return
+		}
+		req.Limit = *wire.Limit
 	}
 	if querycontract.CapabilityUnsupported(h.profile(), importDependencyCapability) {
 		WriteContractError(
@@ -94,7 +106,7 @@ func (h *CodeHandler) handleImportDependencyInvestigation(w http.ResponseWriter,
 		// the two pages cannot be reworded apart. Each route's test still pins
 		// the text as a literal, which is what catches a rewording of the
 		// constant itself.
-		emptyPage := codemodel.ImportDependencyResponse(req, nil)
+		emptyPage := attachImportDependencyPagination(codemodel.ImportDependencyResponse(req, nil))
 		emptyPage["source_backend"] = querycontract.NoBackendReadSourceBackend
 		WriteSuccess(
 			w,
@@ -189,7 +201,7 @@ func (h *CodeHandler) importDependencyData(ctx context.Context, req codemodel.Im
 			attribute.Int("eshu.import_dependencies.cycle_java_edges_missing_package", enumeration.JavaPackageUnknown),
 		)
 	}
-	return codemodel.ImportDependencyResponseWithCycleEnumeration(req, rows, enumeration), nil
+	return attachImportDependencyPagination(codemodel.ImportDependencyResponseWithCycleEnumeration(req, rows, enumeration)), nil
 }
 
 // ImportDependencyParams builds the parameter map the import-dependency
@@ -199,4 +211,27 @@ func (h *CodeHandler) importDependencyData(ctx context.Context, req codemodel.Im
 // sends rather than a rewrite of it.
 func ImportDependencyParams(req codemodel.ImportDependencyRequest) map[string]any {
 	return imports.Params(req)
+}
+
+func attachImportDependencyPagination(resp map[string]any) map[string]any {
+	build := pagination.OffsetLowerBound
+	if StringVal(resp, "query_type") == "package_imports" {
+		// offset counts raw import-edge rows while count is deduplicated
+		// unique modules, so the offset must not be added to the count.
+		build = pagination.OffsetPageLowerBound
+	}
+	pageMeta := build(
+		IntVal(resp, "count"),
+		IntVal(resp, "limit"),
+		IntVal(resp, "offset"),
+		BoolVal(resp, "has_more"),
+		"",
+	)
+	if resp["next_offset"] == nil {
+		pageMeta.NextArgs = nil
+	} else if nextInt, ok := resp["next_offset"].(int); ok {
+		pageMeta.NextArgs = map[string]any{"offset": nextInt}
+	}
+	resp["pagination"] = pageMeta
+	return resp
 }

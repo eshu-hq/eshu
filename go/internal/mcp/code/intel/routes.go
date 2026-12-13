@@ -124,7 +124,14 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"start_entity_id": args.String("start_entity_id"),
 			"end_entity_id":   args.String("end_entity_id"),
 			"max_depth":       args.IntOr("max_depth", 4),
-			"max_paths":       args.IntOr("max_paths", 5),
+		}
+		if _, hasLimit := args["limit"]; hasLimit {
+			body["limit"] = args.IntOr("limit", 5)
+			if _, hasMaxPaths := args["max_paths"]; hasMaxPaths {
+				body["max_paths"] = args.IntOr("max_paths", 5)
+			}
+		} else {
+			body["max_paths"] = args.IntOr("max_paths", 5)
 		}
 		if offset := args.IntOr("offset", 0); offset != 0 {
 			body["offset"] = offset

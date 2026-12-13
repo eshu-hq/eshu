@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -287,11 +288,19 @@ func semanticEvidenceResponse(
 	if rows == nil {
 		rows = []map[string]any{}
 	}
+	nextCursor := strings.TrimSpace(readModel.NextCursor)
+	hasMore := nextCursor != ""
+	var nextArgs map[string]any
+	if hasMore {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	pageMeta := pagination.CursorLowerBound(len(rows), page.limit, strings.TrimSpace(page.cursor) != "", hasMore, nextArgs, "")
 	body := map[string]any{
 		responseKey:          rows,
 		"count":              len(rows),
 		"limit":              page.limit,
-		"truncated":          strings.TrimSpace(readModel.NextCursor) != "",
+		"truncated":          hasMore,
+		"pagination":         pageMeta,
 		"states":             documentationGenerationReadStates(len(rows) == 0, "no_semantic_evidence", readModel.EmptyReason),
 		"generation_binding": documentationGenerationBindingResponse(filter.GenerationID, readModel.Binding),
 	}

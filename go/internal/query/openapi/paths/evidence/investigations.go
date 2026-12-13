@@ -25,7 +25,8 @@ const Investigations = `
           {"name": "image_ref", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Exact image reference stored on reducer-owned impact findings."},
           {"name": "workload_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Reducer-admitted workload anchor."},
           {"name": "service_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Reducer-admitted service anchor."},
-          {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."}
+          {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 200}, "description": "Optional source-facts page size cap (1-200, default 200)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Optional zero-based source-facts pagination offset (0-10000, default 0)."}
         ],
         "responses": {
           "403": {"$ref": "#/components/responses/Forbidden"},

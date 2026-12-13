@@ -220,4 +220,27 @@ func TestHandleImportDependencyInvestigationFiltersUnscopedCrossRepoCalls(t *tes
 	if !ok || len(calls) != 1 {
 		t.Fatalf("cross_module_calls = %#v, want one same-repository call", resp["cross_module_calls"])
 	}
+	if _, hasPagination := resp["pagination"].(map[string]any); !hasPagination {
+		t.Fatalf("response missing canonical pagination metadata: %#v", resp)
+	}
+}
+
+func TestHandleImportDependencyInvestigationRejectsNonPositiveExplicitLimit(t *testing.T) {
+	t.Parallel()
+
+	handler := &CodeHandler{Neo4j: fakeGraphReader{}}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	for _, body := range []string{
+		`{"query_type":"imports_by_file","repo_id":"repo-1","limit":0}`,
+		`{"query_type":"imports_by_file","repo_id":"repo-1","limit":-5}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/imports/investigate", bytes.NewBufferString(body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("body %s status = %d, want 400; body=%s", body, w.Code, w.Body.String())
+		}
+	}
 }

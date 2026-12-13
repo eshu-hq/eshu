@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/phpconfig"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -71,9 +72,10 @@ func (h *ContentHandler) searchPHPConfig(w http.ResponseWriter, r *http.Request)
 		querycontract.WriteError(w, http.StatusNotImplemented, "PHP configuration search unavailable")
 		return
 	}
+	hasCursor := strings.TrimSpace(req.Cursor) != ""
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context()).WithCanonicalScopeRepositories()
 	if access.Empty() {
-		h.writePHPConfigSearch(w, r, []querycontract.EntityContent{}, req.Limit, false, name, req.RepoID)
+		h.writePHPConfigSearch(w, r, []querycontract.EntityContent{}, req.Limit, hasCursor, false, name, req.RepoID)
 		return
 	}
 	if req.RepoID != "" {
@@ -110,17 +112,21 @@ func (h *ContentHandler) searchPHPConfig(w http.ResponseWriter, r *http.Request)
 	for i := range results {
 		results[i].SourceCache = ""
 	}
-	h.writePHPConfigSearch(w, r, results, req.Limit, truncated, name, req.RepoID)
+	h.writePHPConfigSearch(w, r, results, req.Limit, hasCursor, truncated, name, req.RepoID)
 }
 
-func (h *ContentHandler) writePHPConfigSearch(w http.ResponseWriter, r *http.Request, results []querycontract.EntityContent, limit int, truncated bool, name, repoID string) {
+func (h *ContentHandler) writePHPConfigSearch(w http.ResponseWriter, r *http.Request, results []querycontract.EntityContent, limit int, hasCursor, truncated bool, name, repoID string) {
 	response := map[string]any{"results": results, "count": len(results), "limit": limit, "truncated": truncated}
+	var nextArgs map[string]any
 	if truncated {
 		last := results[len(results)-1]
 		position := querycontract.PHPConfigCursor{Name: name, FilterRepoID: repoID, RepoID: last.RepoID, RelativePath: last.RelativePath, StartLine: last.StartLine, EntityID: last.EntityID}
 		encoded, _ := json.Marshal(position)
-		response["next_cursor"] = base64.RawURLEncoding.EncodeToString(encoded)
+		token := base64.RawURLEncoding.EncodeToString(encoded)
+		response["next_cursor"] = token
+		nextArgs = map[string]any{"cursor": token}
 	}
+	response["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, response, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from guarded PHP configuration entities"))
 }
 

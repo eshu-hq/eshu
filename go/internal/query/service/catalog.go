@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -179,11 +180,16 @@ func (h *CatalogHandler) listCorrelations(w http.ResponseWriter, r *http.Request
 	if missing := serviceCatalogMissingEvidence(filter, len(results)); len(missing) > 0 {
 		body["missing_evidence"] = missing
 	}
+	var nextArgs map[string]any
 	if truncated && len(results) > 0 {
 		body["next_cursor"] = map[string]string{
 			"after_correlation_id": results[len(results)-1].CorrelationID,
 		}
+		nextArgs = map[string]any{
+			"after_correlation_id": results[len(results)-1].CorrelationID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterCorrelationID != "", truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		serviceCatalogCorrelationsCapability,
@@ -202,6 +208,7 @@ func (h *CatalogHandler) writeEmptyServiceCatalogCorrelationPage(
 		"count":        0,
 		"limit":        limit,
 		"truncated":    false,
+		"pagination":   pagination.CursorLowerBound(0, limit, false, false, nil, ""),
 		"evidence_summary": CatalogEvidenceSummary{
 			LocalDescriptors: CatalogLocalDescriptorEvidence{
 				State:  "not_checked",

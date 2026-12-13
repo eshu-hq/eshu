@@ -112,7 +112,8 @@ const componentsSemanticEvidence = `      "SemanticEvidenceRow": {
           "truncated": {"type": "boolean", "description": "True when more rows exist past this page. Owner: query.semanticEvidenceResponse."},
           "states": {"type": "array", "items": {"type": "string"}, "description": "An empty page reports no_semantic_evidence and, when proven, scope_not_found or no_active_generation."},
           "generation_binding": {"type": "object", "description": "Generation the page was read at. Owner: query.documentationGenerationBindingResponse.", "properties": {"mode": {"type": "string", "enum": ["active", "explicit"], "description": "Whether the read used the active generation or an explicit one. Owner: query.documentationGenerationBindingResponse."}, "generation_id": {"type": "string", "description": "Explicit generation id; empty on the active path. Owner: query.documentationGenerationBindingResponse."}, "is_active": {"type": "boolean", "description": "Whether the bound generation is the active one. Owner: query.documentationGenerationBindingResponse."}}, "required": ["mode", "generation_id", "is_active"]},
-          "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; absent when the page is complete. Owner: query.semanticEvidenceResponse."}
+          "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; absent when the page is complete. Owner: query.semanticEvidenceResponse."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by query.semanticEvidenceResponse."}
         }
       },
       "SemanticCodeHintList": {
@@ -125,7 +126,8 @@ const componentsSemanticEvidence = `      "SemanticEvidenceRow": {
           "truncated": {"type": "boolean", "description": "True when more rows exist past this page. Owner: query.semanticEvidenceResponse."},
           "states": {"type": "array", "items": {"type": "string"}, "description": "An empty page reports no_semantic_evidence and, when proven, scope_not_found or no_active_generation."},
           "generation_binding": {"type": "object", "description": "Generation the page was read at. Owner: query.documentationGenerationBindingResponse.", "properties": {"mode": {"type": "string", "enum": ["active", "explicit"], "description": "Whether the read used the active generation or an explicit one. Owner: query.documentationGenerationBindingResponse."}, "generation_id": {"type": "string", "description": "Explicit generation id; empty on the active path. Owner: query.documentationGenerationBindingResponse."}, "is_active": {"type": "boolean", "description": "Whether the bound generation is active. Owner: query.documentationGenerationBindingResponse."}}, "required": ["mode", "generation_id", "is_active"]},
-          "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; absent when the page is complete. Owner: query.semanticEvidenceResponse."}
+          "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; absent when the page is complete. Owner: query.semanticEvidenceResponse."},
+          "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by query.semanticEvidenceResponse."}
         }
       },
 `

@@ -13,7 +13,7 @@ func PacketTools() []toolcontract.ToolDefinition {
 			Description: "Export an investigation_evidence_packet.v2 artifact for one bounded supply-chain impact investigation. The packet is composed by the shared evidence-packet builder used by API and CLI surfaces, preserving truth labels, missing evidence, refusal state, reproduce handles, and source-fact bounds.",
 			InputSchema: map[string]any{
 				"type": "object",
-				"properties": investigationPacketProperties(map[string]any{
+				"properties": supplyChainImpactPacketProperties(map[string]any{
 					"finding_id": map[string]any{
 						"type":        "string",
 						"description": "Exact reducer-owned finding id. Preferred when known.",
@@ -148,6 +148,24 @@ func investigationPacketProperties(properties map[string]any) map[string]any {
 		"type":        "integer",
 		"description": "Optional lower cap for the packet source_facts layer.",
 		"minimum":     1,
+	}
+	return properties
+}
+
+func supplyChainImpactPacketProperties(properties map[string]any) map[string]any {
+	properties["max_source_facts"] = map[string]any{
+		"type":        "integer",
+		"description": "Optional source-facts page size cap (1-200, default 200).",
+		"default":     200,
+		"minimum":     1,
+		"maximum":     200,
+	}
+	properties["offset"] = map[string]any{
+		"type":        "integer",
+		"description": "Zero-based source-facts offset for paging (0-10000, default 0).",
+		"default":     0,
+		"minimum":     0,
+		"maximum":     10000,
 	}
 	return properties
 }

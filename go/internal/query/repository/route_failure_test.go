@@ -328,7 +328,7 @@ func repositoryRouteSteps() []routeStep {
 		{"by-language/read", "/api/v0/repositories/by-language?language=go", repositoriesByLanguageReadFailedMessage, func(err error) *Handler {
 			return &Handler{Content: stepStore("read_by_language", err)}
 		}},
-		{"by-language/count", "/api/v0/repositories/by-language?language=go&limit=0", repositoriesByLanguageCountFailedMessage, func(err error) *Handler {
+		{"by-language/count", "/api/v0/repositories/by-language/count?language=go", repositoriesByLanguageCountFailedMessage, func(err error) *Handler {
 			return &Handler{Content: stepStore("count_by_language", err)}
 		}},
 		{"language-inventory", "/api/v0/repositories/language-inventory", repositoryLanguageInventoryFailedMessage, func(err error) *Handler {

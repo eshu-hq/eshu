@@ -81,6 +81,13 @@ func reportCodeDivergenceTool() toolcontract.ToolDefinition {
 					"type":        "string",
 					"description": "Canonical repository identifier; required and resolved against the caller's grant",
 				},
+				"limit": map[string]any{
+					"type":        "integer",
+					"description": "Maximum findings carried per kind (1-10, default 3); standard pagination alias for top_per_kind",
+					"default":     3,
+					"minimum":     1,
+					"maximum":     10,
+				},
 				"top_per_kind": map[string]any{
 					"type":        "integer",
 					"description": "Top findings carried per kind; 0 selects the default; counts still cover the whole scanned window",

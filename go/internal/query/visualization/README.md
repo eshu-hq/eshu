@@ -22,6 +22,14 @@ read model (`incident/model`) -- those are separate leaves this package
 calls into. Does not own `*TruthEnvelope` itself, only the truth this route's
 own derivation reports.
 
+## Bounds
+
+Nodes and edges are capped at `MaxNodes`/`MaxEdges`. An unsupported packet
+(for example the zero-citation evidence-citation branch, which echoes the
+source response's `recommended_next_calls`) keeps at most
+`contractviz.VisualizationMaxNextCalls` (25) next calls in caller order and
+records `VisualizationNextCallsTruncatedReason` in `limitations` when it cuts.
+
 ## Layout
 
 - `handler.go` -- `Handler`, `Mount`, `deriveVisualizationPacket`'s per-view

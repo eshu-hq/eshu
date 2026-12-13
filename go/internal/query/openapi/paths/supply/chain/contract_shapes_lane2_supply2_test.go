@@ -65,7 +65,7 @@ func TestContractShapesLane2Supply2(t *testing.T) {
 		lane2RequireExactKeys(t, props, "tag history",
 			"tag_history", "count", "limit", "offset", "truncated",
 			"image_ref", "repository_id", "tag", "grant_filtered",
-			"next_cursor")
+			"next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "tag history", map[string]string{
 			"tag_history": "array", "count": "integer", "limit": "integer",
 			"truncated": "boolean", "next_cursor": "string",

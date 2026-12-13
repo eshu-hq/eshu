@@ -43,6 +43,20 @@ workload story route keeps its own bounded dossier and is not covered here.
   largest service measured).
 - `deployment_overview.api_surface` keeps its counts but not the endpoint rows;
   `endpoints_shipped_at` points at the top-level `api_surface.endpoints`.
+- The `api_surface` string lists `hostnames`, `docs_routes`, `spec_paths`,
+  `spec_versions`, and `api_versions` are each cut to 50 values, and
+  `documentation_overview.api_spec_paths` is cut to 50 paths. A list cut sets
+  `api_surface.lists_truncated` and names the list in `partial_reasons` as
+  `api_surface_<list>_truncated`; a spec path cut sets
+  `documentation_overview.api_spec_paths_truncated` and adds
+  `documentation_overview_api_spec_paths_truncated`. Either sets
+  `result_limits.truncated`. `spec_count` and `api_spec_count` keep the totals.
+  The service story and `POST /api/v0/impact/trace-deployment-chain` apply the
+  same 50-value cut and flags; the trace route also cuts
+  `deployment_evidence.delivery_paths`, `delivery_workflows`, and
+  `shared_config_paths` to 50 rows with `deployment_evidence.raw_limits`
+  reporting the pre-cut counts, and cuts `api_surface.endpoints` to 50 rows
+  with `api_surface.detail_truncated`.
 
 ## Evidence detail
 

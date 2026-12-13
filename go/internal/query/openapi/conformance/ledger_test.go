@@ -18,6 +18,7 @@ const (
 	scalarRoutesFile  = "testdata/scalar_routes.json"
 	pendingRoutesFile = "testdata/pending_routes.json"
 	limitAliasesFile  = "testdata/limit_aliases.json"
+	contAliasesFile   = "testdata/continuation_aliases.json"
 )
 
 // scalarCategories are the only reasons a read route may skip list
@@ -51,14 +52,23 @@ type limitAlias struct {
 	Reason string `json:"reason"`
 }
 
-// ledgers is everything the gate classifies against.
-type ledgers struct {
-	scalar  map[string]scalarEntry
-	pending map[string][]string
-	aliases map[string]limitAlias
+// continuationAlias names the continuation input of a surface that resumes
+// by an input other than cursor, offset, rank_cursor, or after_*. The aliased
+// input must be a declared integer with minimum >= 0.
+type continuationAlias struct {
+	Param  string `json:"param"`
+	Reason string `json:"reason"`
 }
 
-// loadLedgers reads the three ledger files and fails when any is not in
+// ledgers is everything the gate classifies against.
+type ledgers struct {
+	scalar        map[string]scalarEntry
+	pending       map[string][]string
+	aliases       map[string]limitAlias
+	continuations map[string]continuationAlias
+}
+
+// loadLedgers reads the four ledger files and fails when any is not in
 // canonical form (sorted keys, two-space indent, trailing newline), so a
 // review diff of a ledger is always a minimal, sorted change.
 func loadLedgers(t *testing.T) ledgers {
@@ -67,6 +77,7 @@ func loadLedgers(t *testing.T) ledgers {
 	readCanonical(t, scalarRoutesFile, &out.scalar)
 	readCanonical(t, pendingRoutesFile, &out.pending)
 	readCanonical(t, limitAliasesFile, &out.aliases)
+	readCanonical(t, contAliasesFile, &out.continuations)
 	return out
 }
 

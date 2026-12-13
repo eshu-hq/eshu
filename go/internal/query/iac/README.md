@@ -135,6 +135,14 @@ each is a trimmed copy, not a byte-identical one (non-comment code lines:
 `resources_scope_auth_fakes_test.go` 97 of 138, `replatforming_management_store_fake_test.go`
 63 of 96, `resources_graph_read_sweep_test.go` 73 of 116).
 
+## Exact-finding bounds
+
+`POST /api/v0/iac/management-status` and `.../explain` cap
+`finding.evidence` (and so `evidence_groups`) at 100 atoms and dedupe then cap
+`service_candidates`, `environment_candidates`, and `dependency_paths` at 50
+each, keeping the stored order's leading entries. A cut adds the
+`evidence_truncated: ...` entry to `limitations`.
+
 ## Move evidence
 
 Measured on this worktree's base `98e0f5b23`: a detached worktree at that

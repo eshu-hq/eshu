@@ -12,6 +12,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -71,6 +72,7 @@ type ecosystemDependencyGraphResponse struct {
 	NextCursor     string                               `json:"next_cursor,omitempty"`
 	Truncated      bool                                 `json:"truncated"`
 	EdgesTruncated bool                                 `json:"edges_truncated,omitempty"`
+	Pagination     pagination.Metadata                  `json:"pagination"`
 	Repositories   []ecosystemDependencyGraphRepository `json:"repositories"`
 }
 
@@ -148,8 +150,10 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 	recordScopeGrantInlineCap(r.Context(), h.Instruments, access, "infra_ecosystem_dependency_graph")
 	if access.Empty() {
 		outcome = telemetry.EcosystemDependencyGraphOutcomeOK
+		empty := emptyEcosystemDependencyGraph(params.scope, time.Now().UTC())
+		empty.Pagination = pagination.CursorExact(0, params.limit, 0, params.hasCursor, false, nil, "")
 		WriteSuccess(w, r, http.StatusOK,
-			emptyEcosystemDependencyGraph(params.scope, time.Now().UTC()),
+			empty,
 			ecosystemDependencyGraphTruth(h.profile(), access, false, false))
 		return
 	}
@@ -191,6 +195,17 @@ func (h *InfraHandler) getEcosystemDependencyGraph(w http.ResponseWriter, r *htt
 	response.HasMore = hasMore
 	response.NextCursor = nextCursor
 	response.EdgesTruncated = edgeTruncated
+	var nextArgs map[string]any
+	if hasMore && nextCursor != "" {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	if scanTruncated {
+		pageMeta := pagination.CursorLowerBound(len(repos), params.limit, params.hasCursor, hasMore, nextArgs, "").WithMinTotalCount(totalCount)
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
+		response.Pagination = pageMeta
+	} else {
+		response.Pagination = pagination.CursorExact(len(repos), params.limit, totalCount, params.hasCursor, hasMore, nextArgs, "")
+	}
 	if response.Org == "" {
 		// A repository matched only through its remote URL carries no slug
 		// owner, so the derived org is empty; echo the requested org.

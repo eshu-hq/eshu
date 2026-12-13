@@ -5,6 +5,7 @@ package ownership
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -48,7 +49,9 @@ func (h *Handler) profile() querycontract.QueryProfile {
 
 // Resolve serves POST /api/v0/ownership/resolve: a bounded batch resolution of
 // 1..100 cloud/OCI resource or repository selectors to owning Git repositories
-// and CODEOWNERS declarations.
+// and CODEOWNERS declarations. The optional limit/offset window pages the
+// validated selector list; both the graph and empty-grant paths resolve only
+// the requested page.
 func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 	r, span := startQueryHandlerSpan(r, telemetry.SpanQueryOwnershipResolve, resolveRoute, Capability)
 	defer span.End()
@@ -67,15 +70,16 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, trimmedSelectors, err := parseResolveRequest(r)
+	req, err := parseResolveRequest(r)
 	if err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	setResolveWindowAttributes(span, req.window)
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context()).WithCanonicalScopeRepositories()
 	if access.Empty() {
-		resp := buildEmptyGrantResponse(req.Resources)
+		resp := buildEmptyGrantResponse(req.page, req.window)
 		span.SetAttributes(
 			attribute.Int("eshu.ownership.requested", resp.Count),
 			attribute.Int("eshu.ownership.resolved", resp.ResolvedCount),
@@ -108,7 +112,7 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 	queryCtx, cancel := context.WithTimeout(r.Context(), resolveReadTimeout)
 	defer cancel()
 
-	resp, err := h.executeBatch(queryCtx, req.Resources, trimmedSelectors, access)
+	resp, err := h.executeBatch(queryCtx, req.page, req.trimmedPage, req.window, access)
 	if err != nil {
 		err = querycontract.ClassifyBoundedGraphReadError(queryCtx, err)
 		if tracing.WriteGraphReadError(w, r, err, Capability) {
@@ -136,8 +140,13 @@ func (h *Handler) executeBatch(
 	ctx context.Context,
 	rawSelectors []string,
 	trimmedSelectors []string,
+	window resolveWindow,
 	access querycontract.RepositoryAccessFilter,
 ) (ResolveResponse, error) {
+	if len(rawSelectors) == 0 {
+		// Past-the-end page: nothing to resolve, so no backend leg runs.
+		return ResolveResponse{Results: []ResolutionResult{}, Pagination: window.metadata(0)}, nil
+	}
 	// Leg 1: Batched indexed CloudResource + OciRegistryRepository anchor lookup.
 	lookupKeys, targetByKey := buildAnchorLookupKeys(trimmedSelectors)
 	anchorCypher, anchorParams := AnchorCloudResourcesCypher(lookupKeys, anchorBranchLimit, anchorTotalLimit)
@@ -284,7 +293,7 @@ func (h *Handler) executeBatch(
 		ResolvedCount:   resolvedCount,
 		AmbiguousCount:  ambiguousCount,
 		UnresolvedCount: unresolvedCount,
-		Pagination:      pagination.OffsetExact(len(results), MaxResources, 0, len(results), false, ""),
+		Pagination:      window.metadata(len(results)),
 	}, nil
 }
 
@@ -307,29 +316,72 @@ func hasGrantedExactResourceOwner(
 	return false
 }
 
-func parseResolveRequest(r *http.Request) (ResolveRequest, []string, error) {
+// resolveWindow is the validated page window over the full selector list.
+type resolveWindow struct {
+	limit  int
+	offset int
+	total  int
+}
+
+// metadata reports exact offset pagination for a page of returned selectors.
+// total is the full validated selector count, so the total is always exact and
+// next_args advances by the number of selectors actually returned.
+func (w resolveWindow) metadata(returned int) pagination.Metadata {
+	return pagination.OffsetExact(returned, w.limit, w.offset, w.total, w.offset+returned < w.total, "")
+}
+
+// parsedResolveRequest is a validated request: the full selector list has been
+// checked, and page/trimmedPage hold only the requested window in input order.
+type parsedResolveRequest struct {
+	window      resolveWindow
+	page        []string
+	trimmedPage []string
+}
+
+func parseResolveRequest(r *http.Request) (parsedResolveRequest, error) {
 	var req ResolveRequest
 	if err := querycontract.ReadJSON(r, &req); err != nil {
-		return ResolveRequest{}, nil, err
+		return parsedResolveRequest{}, err
 	}
 	if len(req.Resources) == 0 {
-		return ResolveRequest{}, nil, fmt.Errorf("resources must contain between 1 and %d selectors", MaxResources)
+		return parsedResolveRequest{}, fmt.Errorf("resources must contain between 1 and %d selectors", MaxResources)
 	}
 	if len(req.Resources) > MaxResources {
-		return ResolveRequest{}, nil, fmt.Errorf("resources must contain at most %d selectors", MaxResources)
+		return parsedResolveRequest{}, fmt.Errorf("resources must contain at most %d selectors", MaxResources)
+	}
+	limit := DefaultLimit
+	if req.Limit != nil {
+		limit = *req.Limit
+		if limit < 1 || limit > MaxLimit {
+			return parsedResolveRequest{}, fmt.Errorf("limit must be between 1 and %d", MaxLimit)
+		}
+	}
+	offset := 0
+	if req.Offset != nil {
+		offset = *req.Offset
+		if offset < 0 {
+			return parsedResolveRequest{}, errors.New("offset must be >= 0")
+		}
 	}
 	trimmed := make([]string, len(req.Resources))
 	for i, raw := range req.Resources {
 		clean := strings.TrimSpace(raw)
 		if clean == "" {
-			return ResolveRequest{}, nil, fmt.Errorf("resources[%d] must be a non-empty selector", i)
+			return parsedResolveRequest{}, fmt.Errorf("resources[%d] must be a non-empty selector", i)
 		}
 		trimmed[i] = clean
 	}
-	return req, trimmed, nil
+	total := len(req.Resources)
+	start := min(offset, total)
+	end := start + min(limit, total-start)
+	return parsedResolveRequest{
+		window:      resolveWindow{limit: limit, offset: offset, total: total},
+		page:        req.Resources[start:end],
+		trimmedPage: trimmed[start:end],
+	}, nil
 }
 
-func buildEmptyGrantResponse(rawSelectors []string) ResolveResponse {
+func buildEmptyGrantResponse(rawSelectors []string, window resolveWindow) ResolveResponse {
 	results := make([]ResolutionResult, len(rawSelectors))
 	for i, rawSel := range rawSelectors {
 		results[i] = ResolutionResult{
@@ -345,6 +397,6 @@ func buildEmptyGrantResponse(rawSelectors []string) ResolveResponse {
 		Results:         results,
 		Count:           len(results),
 		UnresolvedCount: len(results),
-		Pagination:      pagination.OffsetExact(len(results), MaxResources, 0, len(results), false, ""),
+		Pagination:      window.metadata(len(results)),
 	}
 }

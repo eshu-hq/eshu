@@ -60,7 +60,7 @@ func importDependencyTool() ToolDefinition {
 					"type":        "integer",
 					"description": "Maximum dependency rows to return",
 					"default":     25,
-					"minimum":     0,
+					"minimum":     1,
 					"maximum":     200,
 				},
 				"offset": map[string]any{

@@ -17,6 +17,7 @@ const (
 	scalarToolsFile      = "testdata/scalar_tools.json"
 	pendingToolsFile     = "testdata/pending_tools.json"
 	limitAliasesFile     = "testdata/limit_aliases.json"
+	contAliasesFile      = "testdata/continuation_aliases.json"
 	httpScalarRoutesFile = "../../query/openapi/conformance/testdata/scalar_routes.json"
 )
 
@@ -35,12 +36,21 @@ type limitAlias struct {
 	Reason string `json:"reason"`
 }
 
+// continuationAlias names the continuation argument of a tool that resumes
+// by an argument other than cursor, offset, rank_cursor, or after_*. The
+// aliased argument must be a declared integer with minimum >= 0.
+type continuationAlias struct {
+	Param  string `json:"param"`
+	Reason string `json:"reason"`
+}
+
 // toolLedgers is everything the tool gate classifies against.
 type toolLedgers struct {
-	scalar     map[string]scalarTool
-	pending    map[string][]string
-	aliases    map[string]limitAlias
-	httpScalar map[string]bool
+	scalar        map[string]scalarTool
+	pending       map[string][]string
+	aliases       map[string]limitAlias
+	continuations map[string]continuationAlias
+	httpScalar    map[string]bool
 }
 
 // loadToolLedgers reads the MCP ledgers (canonical form required) and the
@@ -51,6 +61,7 @@ func loadToolLedgers(t *testing.T) toolLedgers {
 	readCanonical(t, scalarToolsFile, &out.scalar)
 	readCanonical(t, pendingToolsFile, &out.pending)
 	readCanonical(t, limitAliasesFile, &out.aliases)
+	readCanonical(t, contAliasesFile, &out.continuations)
 	raw, err := os.ReadFile(filepath.FromSlash(httpScalarRoutesFile))
 	if err != nil {
 		t.Fatalf("read %s: %v", httpScalarRoutesFile, err)

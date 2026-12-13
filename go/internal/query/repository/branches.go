@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
@@ -82,9 +83,12 @@ func (h *Handler) getRepositoryBranches(w http.ResponseWriter, r *http.Request) 
 			"tags":           tags,
 			"truncated":      truncated,
 		}
+		var nextArgs map[string]any
 		if truncated {
 			response["next_cursor"] = nextCursor
+			nextArgs = map[string]any{"cursor": nextCursor}
 		}
+		response["pagination"] = pagination.CursorExact(len(window), limit, len(refs), cursor != nil, truncated, nextArgs, "")
 		// tags_truncated is deprecated in favor of truncated/next_cursor but
 		// keeps its original meaning: more tags exist beyond what tags[]
 		// carries in this page, derived from the exact in-memory remainder.
@@ -132,6 +136,7 @@ func (h *Handler) getRepositoryBranches(w http.ResponseWriter, r *http.Request) 
 			"branches":       branches,
 			"tags":           make([]map[string]any, 0),
 			"truncated":      false, // the single-entry fallback never paginates
+			"pagination":     pagination.CursorExact(len(branches), limit, len(branches), cursor != nil, false, nil, ""),
 		},
 		querycontract.BuildTruthEnvelope(
 			h.profile(),

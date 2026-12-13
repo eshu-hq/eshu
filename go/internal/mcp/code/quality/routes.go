@@ -20,6 +20,12 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		if entityID := args.String("entity_id"); entityID != "" {
 			body["entity_id"] = entityID
 		}
+		if _, hasLimit := args["limit"]; hasLimit {
+			body["limit"] = args.IntOr("limit", 10)
+		}
+		if offset := args.IntOr("offset", 0); offset != 0 {
+			body["offset"] = offset
+		}
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/complexity", Body: body}, true
 	case "find_most_complex_functions":
 		body := map[string]any{

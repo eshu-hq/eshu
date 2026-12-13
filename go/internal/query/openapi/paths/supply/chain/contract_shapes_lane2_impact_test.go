@@ -251,19 +251,19 @@ func TestContractShapesLane2Impact(t *testing.T) {
 			"outcome", "evidence_packet_handle", "input", "finding",
 			"advisory", "component", "version", "dependency_chain",
 			"anchors", "impact_path", "evidence", "readiness",
-			"missing_evidence", "freshness", "remediation")
+			"missing_evidence", "freshness", "remediation", "truncated")
 		lane2RequireScalarTypes(t, props, "explain", map[string]string{
 			"outcome": "string", "input": "object", "finding": "object",
 			"advisory": "object", "component": "object", "version": "object",
 			"anchors": "object", "impact_path": "array", "evidence": "array",
 			"readiness": "object", "missing_evidence": "array",
-			"freshness": "object",
+			"freshness": "object", "truncated": "boolean",
 		})
 		lane2RequireDescribed(t, props, "explain",
 			"outcome", "evidence_packet_handle", "input", "finding",
 			"advisory", "component", "version", "dependency_chain",
 			"anchors", "impact_path", "evidence", "readiness",
-			"missing_evidence", "freshness", "remediation")
+			"missing_evidence", "freshness", "remediation", "truncated")
 
 		// Owner: packet.ExplanationFilter echoes the bounded scope the
 		// caller supplied (grants are excluded from JSON).

@@ -56,6 +56,35 @@ type WarningSummary struct {
 // without limits across restarts.
 const MaxRecentWarnings = 50
 
+// MaxRecentWarningsTotal caps the recent warning rows the status surface
+// returns across all locators. MaxRecentWarnings bounds each locator, but the
+// locator count grows with the Terraform-state fleet, so the sum needs its own
+// bound. BoundRecentWarnings keeps the newest rows, and the report flags the
+// cut with RecentWarningsTruncated.
+const MaxRecentWarningsTotal = 200
+
+// BoundRecentWarnings keeps at most MaxRecentWarningsTotal rows, preferring the
+// most recently observed (ties broken by locator hash, then warning kind, so the
+// kept set is stable). It reports whether rows were dropped. Callers still run
+// SortWarnings on the result for wire ordering.
+func BoundRecentWarnings(rows []LocatorWarning) ([]LocatorWarning, bool) {
+	if len(rows) <= MaxRecentWarningsTotal {
+		return rows, false
+	}
+	newest := CloneWarnings(rows)
+	sort.SliceStable(newest, func(i, j int) bool {
+		left, right := newest[i], newest[j]
+		if !left.ObservedAt.Equal(right.ObservedAt) {
+			return left.ObservedAt.After(right.ObservedAt)
+		}
+		if left.SafeLocatorHash != right.SafeLocatorHash {
+			return left.SafeLocatorHash < right.SafeLocatorHash
+		}
+		return left.WarningKind < right.WarningKind
+	})
+	return newest[:MaxRecentWarningsTotal], true
+}
+
 // CloneSerials returns a defensive copy of a serial slice so the
 // report cannot be mutated by callers after rendering.
 func CloneSerials(rows []LocatorSerial) []LocatorSerial {

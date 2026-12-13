@@ -228,7 +228,7 @@ func (h *CloudRuntimeDriftHandler) listFindings(w http.ResponseWriter, r *http.R
 	}
 
 	var req cloudRuntimeDriftRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		h.writeContractError(w, r, http.StatusBadRequest, err.Error(), ErrorCodeInvalidArgument)
 		return
 	}
@@ -380,7 +380,10 @@ func normalizeCloudRuntimeDriftRequest(req cloudRuntimeDriftRequest) (MultiCloud
 		return MultiCloudRuntimeDriftFilter{}, err
 	}
 	limit := req.Limit
-	if limit <= 0 {
+	if limit < 0 {
+		return MultiCloudRuntimeDriftFilter{}, fmt.Errorf("limit must be >= 1")
+	}
+	if limit == 0 {
 		limit = cloudRuntimeDriftDefaultLimit
 	}
 	if limit > cloudRuntimeDriftMaxLimit {

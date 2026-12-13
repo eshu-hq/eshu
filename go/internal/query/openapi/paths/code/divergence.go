@@ -28,7 +28,7 @@ const Divergence = `
                 "properties": {
                   "repo_id": {"type": "string", "description": "Canonical repository identifier; required and resolved against the caller's grant"},
                   "kind": {"type": "string", "enum": ["", "exact", "renamed", "drifted", "wrapper_bypass", "convention_outlier", "parallel_implementation.exact", "parallel_implementation.renamed", "parallel_implementation.drifted", "parallel_implementation.wrapper_bypass", "parallel_implementation.convention_outlier"], "default": "", "description": "Family; blank reads all five. wrapper_bypass nominates from wrapper-family exact groups and qualifies one target at a time over one-hop graph rows; its fingerprint carries the target entity id. convention_outlier sweeps same-role cohorts (interface implementers, router handlers, package siblings) over cohort-bounded graph rows; its fingerprint carries the cohort address plus the majority callee. The qualified parallel_implementation.* spellings select the same families."},
-                  "limit": {"type": "integer", "default": 25, "maximum": 100, "description": "Caps nominating groups per kind, not emitted findings: one wrapper family can qualify several targets, so a page may carry more findings than this limit"},
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100, "description": "Caps nominating groups per kind, not emitted findings: one wrapper family can qualify several targets, so a page may carry more findings than this limit"},
                   "offset": {"type": "integer", "default": 0, "maximum": 10000},
                   "include_tests": {"type": "boolean", "default": false, "description": "Opt test-file copies back into the member set (exact, renamed, and convention_outlier families; test files suppress by default). Drifted pairs touching test files are dropped at write, so include_tests has no effect on drifted findings"}
                 }
@@ -108,6 +108,7 @@ const Divergence = `
                     "count": {"type": "integer", "description": "Findings on this page counted by handleDivergenceFindings."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past this page, per handleDivergenceFindings."},
                     "next_offset": {"type": "integer", "description": "Cursor advance past the pre-suppression stat window, per nextDivergenceOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by handleDivergenceFindings."},
                     "suppressions": {"type": "object", "description": "Suppression counts by rule, per handleDivergenceFindings; keys are suppression rule names.", "additionalProperties": {"type": "integer"}},
                     "source_backend": {"type": "string", "description": "Backend that served the findings (content store, plus graph for wrapper/outlier tracks), per handleDivergenceFindings."}
                   },
@@ -208,6 +209,7 @@ const Divergence = `
                   "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Applies to each kind's ranked findings."},
                   "repo_id": {"type": "string", "description": "Canonical repository identifier; required and resolved against the caller's grant"},
                   "top_per_kind": {"type": "integer", "default": 3, "minimum": 0, "maximum": 10, "description": "Top findings carried per kind; 0 selects the default; counts still cover the whole scanned window"},
+                  "limit": {"type": "integer", "default": 3, "minimum": 1, "maximum": 10, "description": "Top findings carried per kind (1..10, default 3); standard alias for top_per_kind."},
                   "include_tests": {"type": "boolean", "default": false, "description": "Opt test-file copies back into the member set (exact, renamed, and convention_outlier families; test files suppress by default). Drifted pairs touching test files are dropped at write, so include_tests has no effect on drifted findings"}
                 }
               }
@@ -232,6 +234,7 @@ const Divergence = `
                     "total": {"type": "integer", "description": "Total assembled findings across families counted by handleDivergenceReport."},
                     "top": {"type": "object", "description": "Top findings per family in final score order, per handleDivergenceReport; keys are family names.", "additionalProperties": {"type": "array", "items": {"type": "object", "description": "One top finding (open map). Owner: handleDivergenceReport.", "additionalProperties": true}}},
                     "top_per_kind": {"type": "integer", "description": "Top-findings bound echoed by handleDivergenceReport."},
+                    "limit": {"type": "integer", "description": "Page size bound applied by handleDivergenceReport (echoes top_per_kind)."},
                     "truncated": {"type": "object", "description": "Per-family truncation flags marking capped windows, per handleDivergenceReport; keys are family names.", "additionalProperties": {"type": "boolean"}},
                     "suppressions": {"type": "object", "description": "Suppression counts by rule, per handleDivergenceReport; keys are suppression rule names.", "additionalProperties": {"type": "integer"}},
                     "source_backend": {"type": "string", "description": "Backend that served the report, per handleDivergenceReport."}

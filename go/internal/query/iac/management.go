@@ -309,7 +309,7 @@ func (h *Handler) handleUnmanagedCloudResources(w http.ResponseWriter, r *http.R
 	}
 
 	var req managementRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -399,7 +399,10 @@ func normalizeIaCManagementRequest(req managementRequest) (ManagementFilter, err
 	if filter.Region != "" && !postgres.ValidAWSCloudRuntimeDriftRegion(filter.Region) {
 		return ManagementFilter{}, fmt.Errorf("region must contain only lowercase letters, digits, and hyphens")
 	}
-	if filter.Limit <= 0 {
+	if filter.Limit < 0 {
+		return ManagementFilter{}, fmt.Errorf("limit must be >= 1")
+	}
+	if filter.Limit == 0 {
 		filter.Limit = managementDefaultLimit
 	}
 	if filter.Limit > managementMaxLimit {

@@ -102,7 +102,8 @@ type Dependencies struct {
 	// WriteGraphReadError writes the bounded graph-read error contract,
 	// reporting whether it handled err.
 	WriteGraphReadError func(w http.ResponseWriter, r *http.Request, err error, capability string) bool
-	// ReadJSON decodes a request body.
+	// ReadJSON strictly decodes a request body and refuses an explicit
+	// limit below 1 (querycontract.ReadJSONPositiveLimit).
 	ReadJSON func(r *http.Request, v any) error
 }
 

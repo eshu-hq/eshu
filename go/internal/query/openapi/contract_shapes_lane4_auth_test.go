@@ -58,7 +58,7 @@ func TestContractShapesLane4Auth(t *testing.T) {
 		lane4RequireExactKeys(t, summary, "audit-summary",
 			"total", "allowed", "denied", "unavailable", "last_occurred_at",
 			"event_type_counts", "decision_counts", "reason_counts",
-			"actor_class_counts", "scope_class_counts")
+			"actor_class_counts", "scope_class_counts", "reason_counts_truncated")
 	})
 
 	t.Run("invitation revoke names owner keys", func(t *testing.T) {

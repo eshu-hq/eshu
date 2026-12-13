@@ -10,7 +10,7 @@ const OwnershipResolve = `
       "post": {
         "tags": ["codeowners"],
         "summary": "Batch resolve cloud resources and repository selectors to owning repositories and CODEOWNERS",
-        "description": "Resolves 1 to 100 cloud resource selectors (ARNs, CloudResource or OciRegistryRepository UIDs, resource IDs, names) or repository selectors (canonical IDs, names, or org/repo slugs) to their owning Git repositories and CODEOWNERS defaults/overrides in one bounded batch call. Strictly prefers exact provenance (Terraform state match/backend, owning_repo_id, BUILT_FROM, exact service catalog, direct repository selector) over derived provenance (DERIVED_OWNED_BY and derived service catalog), fails closed as ambiguous with sorted bounded candidates on ties, and enforces scoped repository grants without cross-tenant existence oracles.",
+        "description": "Resolves 1 to 100 cloud resource selectors (ARNs, CloudResource or OciRegistryRepository UIDs, resource IDs, names) or repository selectors (canonical IDs, names, or org/repo slugs) to their owning Git repositories and CODEOWNERS defaults/overrides in one bounded batch call. The optional limit and offset window the resources array: the full array is validated first, then only resources[offset:offset+limit] is resolved and returned in input order, and pagination reports the window with next_args.offset to continue. Strictly prefers exact provenance (Terraform state match/backend, owning_repo_id, BUILT_FROM, exact service catalog, direct repository selector) over derived provenance (DERIVED_OWNED_BY and derived service catalog), fails closed as ambiguous with sorted bounded candidates on ties, and enforces scoped repository grants without cross-tenant existence oracles.",
         "operationId": "resolveResourceOwners",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -32,6 +32,19 @@ const OwnershipResolve = `
                       "type": "string",
                       "description": "One non-empty cloud resource or repository selector."
                     }
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "Page size over the resources array: how many selectors to resolve and return starting at offset.",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 100
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "description": "Zero-based index into the resources array where the page starts. An offset at or past the array length returns an empty exact page.",
+                    "minimum": 0,
+                    "default": 0
                   }
                 },
                 "required": ["resources"]
@@ -53,7 +66,7 @@ const OwnershipResolve = `
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "results": {
                       "type": "array",
-                      "description": "Per-selector ownership resolution results in input order.",
+                      "description": "Per-selector ownership resolution results for the requested page of the resources array, in input order.",
                       "items": {
                         "type": "object",
                         "description": "One selector's resolved, ambiguous, or unresolved ownership outcome.",
@@ -160,17 +173,17 @@ const OwnershipResolve = `
                         "required": ["selector", "status", "default_codeowners", "path_override_owners", "has_codeowners"]
                       }
                     },
-                    "count": {"type": "integer", "description": "Total selectors processed in this batch."},
-                    "resolved_count": {"type": "integer", "description": "Count of selectors with status resolved."},
-                    "ambiguous_count": {"type": "integer", "description": "Count of selectors with status ambiguous."},
-                    "unresolved_count": {"type": "integer", "description": "Count of selectors with status unresolved."}
+                    "count": {"type": "integer", "description": "Selectors resolved in this page (equals pagination.returned)."},
+                    "resolved_count": {"type": "integer", "description": "Count of selectors with status resolved in this page."},
+                    "ambiguous_count": {"type": "integer", "description": "Count of selectors with status ambiguous in this page."},
+                    "unresolved_count": {"type": "integer", "description": "Count of selectors with status unresolved in this page."}
                   },
                   "required": ["results", "count", "resolved_count", "ambiguous_count", "unresolved_count"]
                 }
               }
             }
           },
-          "400": {"description": "Invalid JSON, unknown field, fewer than 1 or more than 100 selectors, or empty/blank selector"},
+          "400": {"description": "Invalid JSON, unknown field, fewer than 1 or more than 100 selectors, empty/blank selector, limit outside 1..100, or negative offset"},
           "500": {"description": "Resource ownership resolution backend query failed"},
           "501": {"description": "Capability unsupported for the active query profile"},
           "503": {"description": "Authoritative graph backend unavailable"}

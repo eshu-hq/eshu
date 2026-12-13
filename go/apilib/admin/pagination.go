@@ -74,6 +74,52 @@ func paginationOffsetLowerBound(returned, limit, offset int, hasMore bool) Pagin
 	}
 }
 
+func paginationCursorLowerBound(returned, limit int, hasCursor, hasMore bool, nextArgs map[string]any) PaginationMetadata {
+	if returned < 0 {
+		returned = 0
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	var (
+		totalCount int
+		accuracy   string
+	)
+	switch {
+	case !hasCursor && !hasMore:
+		totalCount = returned
+		accuracy = "exact"
+	case hasMore:
+		totalCount = returned + 1
+		accuracy = "lower_bound"
+	default:
+		totalCount = returned
+		accuracy = "lower_bound"
+	}
+	currentPage := 1
+	if hasCursor {
+		currentPage = 0
+	}
+	var clonedNext map[string]any
+	if hasMore && len(nextArgs) > 0 {
+		clonedNext = make(map[string]any, len(nextArgs))
+		for k, v := range nextArgs {
+			clonedNext[k] = v
+		}
+	}
+	return PaginationMetadata{
+		Mode:               "cursor",
+		Returned:           returned,
+		Limit:              limit,
+		TotalCount:         totalCount,
+		TotalCountAccuracy: accuracy,
+		TotalPages:         calcTotalPages(totalCount, limit),
+		CurrentPage:        currentPage,
+		HasMore:            hasMore,
+		NextArgs:           clonedNext,
+	}
+}
+
 // PaginationOffsetExact constructs canonical exact-total offset pagination metadata.
 func PaginationOffsetExact(returned, limit, offset, totalCount int, hasMore bool) PaginationMetadata {
 	if returned < 0 {

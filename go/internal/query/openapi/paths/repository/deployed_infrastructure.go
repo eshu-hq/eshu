@@ -95,6 +95,7 @@ const DeployedInfrastructure = `
                     "limit": {"type": "integer", "description": "Page size applied to items."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset pagination cursor when truncated due to remaining pages."},
                     "truncated": {"type": "boolean", "description": "True when additional items remain or a per-leg candidate bound fired."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by repository/deployed/infra.Handler."},
                     "partial_reasons": {"type": "array", "description": "Reasons the result set may be incomplete. live_kubernetes_read_failed, observability_read_failed, or incidents_read_failed means only that enrichment section is missing; the graph trace is whole.", "items": {"type": "string"}},
                     "live_kubernetes": {
                       "type": "object",

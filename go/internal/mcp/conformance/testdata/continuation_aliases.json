@@ -1,0 +1,6 @@
+{
+  "get_file_content": {
+    "param": "byte_offset",
+    "reason": "Serves POST /api/v0/content/files/read, a byte window over one file that resumes at byte_offset; it has no offset or cursor argument."
+  }
+}

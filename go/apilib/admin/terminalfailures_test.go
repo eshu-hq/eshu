@@ -95,7 +95,7 @@ func TestServeCollectorFailuresQuerySuccessShape(t *testing.T) {
 	const want = `{"count":2,"items":[` +
 		`{"acknowledged":false,"failed_at":"2026-10-24T10:00:00Z","failure_class":"rate_limited","failure_operation":"list_org_alerts","scope_id":"scope-b","work_item_id":"work-b"},` +
 		`{"acknowledged":true,"acknowledged_at":"2026-10-24T10:01:00Z","failed_at":"2026-10-24T10:00:00Z","failure_class":"auth_denied","failure_operation":"list_org_alerts","scope_id":"scope-c","work_item_id":"work-c"}` +
-		`],"next_cursor":"scope-c","truncated":true}` + "\n"
+		`],"next_cursor":"scope-c","pagination":{"mode":"cursor","returned":2,"limit":2,"total_count":3,"total_count_accuracy":"lower_bound","total_pages":2,"current_page":0,"has_more":true,"next_args":{"cursor":"scope-c"}},"truncated":true}` + "\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %s\nwant   %s", rec.Body.String(), want)
 	}

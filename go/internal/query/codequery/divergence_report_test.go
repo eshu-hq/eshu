@@ -295,3 +295,38 @@ func TestCodeHandlerDivergenceReportDegradesSlowGraphTracks(t *testing.T) {
 		t.Fatalf("truth.level = %q, want derived", envelope.Truth.Level)
 	}
 }
+
+func TestCodeHandlerDivergenceReportLimitAlias(t *testing.T) {
+	t.Parallel()
+
+	handler := &CodeHandler{Content: shapedDivergenceStore{}, Neo4j: deadlineGraph{}, Profile: ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/divergence/report", bytes.NewBufferString(`{"repo_id":"repo-x","limit":2}`))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("limit=2 status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if payload["limit"] != float64(2) || payload["top_per_kind"] != float64(2) {
+		t.Fatalf("limit=%v top_per_kind=%v, want 2 and 2", payload["limit"], payload["top_per_kind"])
+	}
+
+	for _, bad := range []string{
+		`{"repo_id":"repo-x","limit":2,"top_per_kind":3}`,
+		`{"repo_id":"repo-x","limit":-1}`,
+		`{"repo_id":"repo-x","limit":11}`,
+	} {
+		req = httptest.NewRequest(http.MethodPost, "/api/v0/code/divergence/report", bytes.NewBufferString(bad))
+		w = httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("bad body %s status = %d, want 400; body=%s", bad, w.Code, w.Body.String())
+		}
+	}
+}

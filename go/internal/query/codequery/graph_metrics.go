@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/metrics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -36,11 +37,23 @@ const (
 // CallGraphMetricsData body below.
 type callGraphMetricsRequest = codemodel.CallGraphMetricsRequest
 
-// callGraphMetricsResponse forwards to codemodel.CallGraphMetricsResponse so
-// CallGraphMetricsData keeps its pre-move declaration bytes (Go has no
-// function aliases).
+// callGraphMetricsResponse forwards to codemodel.CallGraphMetricsResponse and
+// attaches canonical offset pagination metadata so codemodel stays free of
+// pagination package imports.
 func callGraphMetricsResponse(req callGraphMetricsRequest, rows []map[string]any) map[string]any {
-	return codemodel.CallGraphMetricsResponse(req, rows)
+	resp := codemodel.CallGraphMetricsResponse(req, rows)
+	pageMeta := pagination.OffsetLowerBound(
+		IntVal(resp, "count"),
+		IntVal(resp, "limit"),
+		IntVal(resp, "offset"),
+		BoolVal(resp, "truncated"),
+		"",
+	)
+	if resp["next_offset"] == nil {
+		pageMeta.NextArgs = nil
+	}
+	resp["pagination"] = pageMeta
+	return resp
 }
 
 // callGraphMetricsEdgesCypher forwards to the metrics leaf so

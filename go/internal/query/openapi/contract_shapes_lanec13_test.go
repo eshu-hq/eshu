@@ -306,7 +306,7 @@ func TestContractShapesLaneC13(t *testing.T) {
 		requireExactKeys(t, surfaceProps, "WorkloadContext.api_surface",
 			"truth_basis", "endpoint_count", "method_count", "operation_id_count", "endpoints",
 			"source_paths", "spec_paths", "spec_versions", "api_versions", "detail_limit", "detail_truncated",
-			"frameworks", "framework_route_count", "spec_count", "parsed_spec_count", "docs_routes", "hostnames")
+			"frameworks", "framework_route_count", "spec_count", "parsed_spec_count", "docs_routes", "hostnames", "lists_truncated")
 		depOverview := child(t, props, "deployment_overview", "WorkloadContext")
 		depOverviewProps := propsOf(t, depOverview, "WorkloadContext.deployment_overview")
 		depSurfProps := propsOf(t, child(t, depOverviewProps, "api_surface", "WorkloadContext.deployment_overview"), "WorkloadContext.deployment_overview.api_surface")

@@ -47,6 +47,7 @@ type DivergenceReportRequest struct {
 	RepoID string `json:"repo_id"`
 	// TopPerKind caps the top findings per kind. Zero selects the default.
 	TopPerKind   int  `json:"top_per_kind"`
+	Limit        int  `json:"limit"`
 	Offset       int  `json:"offset"`
 	IncludeTests bool `json:"include_tests"`
 	// AllowedRepositoryIDs is never populated from the request body.
@@ -75,6 +76,15 @@ func (r DivergenceReportRequest) validate() error {
 	if r.TopPerKind > divergenceReportMaxTop {
 		return fmt.Errorf("top_per_kind must be <= 10")
 	}
+	if r.Limit < 0 {
+		return fmt.Errorf("limit must be >= 1")
+	}
+	if r.Limit > divergenceReportMaxTop {
+		return fmt.Errorf("limit must be <= 10")
+	}
+	if r.Limit > 0 && r.TopPerKind > 0 && r.Limit != r.TopPerKind {
+		return fmt.Errorf("limit and top_per_kind must match when both are provided")
+	}
 	if r.Offset < 0 {
 		return fmt.Errorf("offset must be >= 0")
 	}
@@ -85,13 +95,17 @@ func (r DivergenceReportRequest) validate() error {
 }
 
 func (r DivergenceReportRequest) normalizedTop() int {
-	if r.TopPerKind <= 0 {
+	val := r.TopPerKind
+	if val <= 0 {
+		val = r.Limit
+	}
+	if val <= 0 {
 		return DivergenceReportDefaultTop
 	}
-	if r.TopPerKind > divergenceReportMaxTop {
+	if val > divergenceReportMaxTop {
 		return divergenceReportMaxTop
 	}
-	return r.TopPerKind
+	return val
 }
 
 func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +118,7 @@ func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Requ
 	defer span.End()
 
 	var req DivergenceReportRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -171,6 +185,7 @@ func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Requ
 			"total":          data.total,
 			"top":            data.top,
 			"top_per_kind":   topN,
+			"limit":          topN,
 			"offset":         req.Offset,
 			"next_offset":    nextOffset,
 			"pagination":     pageMeta,

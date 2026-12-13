@@ -332,10 +332,10 @@ func TestContractShapesLaneB9RepoNarrative(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/repositories/{repo_id}/branches", "get"), where)
 		requireExactKeys(t, top, where,
 			"default_branch", "branches", "tags", "truncated", "next_cursor",
-			"tags_truncated")
+			"tags_truncated", "pagination")
 		requireDescribed(t, top, where,
 			"default_branch", "branches", "tags", "truncated", "next_cursor",
-			"tags_truncated")
+			"tags_truncated", "pagination")
 		bitems := itemsOf(t, top["branches"].(map[string]any), where+" branches")
 		bprops := propsOf(t, bitems, where+" branches[]")
 		// Owner: readmodel.RefWindowEntries branch rows.

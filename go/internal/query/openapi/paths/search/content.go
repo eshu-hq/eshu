@@ -186,7 +186,7 @@ const Content = `
                     "type": "string",
                     "description": "Alias for query used by MCP content-search tools. Case-insensitive substring to find in file content. Matched literally: %, _, and \\ are ordinary characters, not wildcards or regular expression syntax."
                   },
-                  "limit": {"type": "integer", "default": 50, "maximum": 200},
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
                   "budget_ms": {"type": "integer", "minimum": 100, "maximum": 10000, "description": "Optional per-request work budget in milliseconds for searches with no repository filter. Omitted uses ESHU_CONTENT_SEARCH_BUDGET_MS. Refused (400) when the search is scoped."},
                   "cursor": {
@@ -312,7 +312,7 @@ const Content = `
                     "type": "string",
                     "description": "Alias for query used by MCP content-search tools. Case-insensitive substring to find in entity source snippets. Matched literally: %, _, and \\ are ordinary characters, not wildcards or regular expression syntax."
                   },
-                  "limit": {"type": "integer", "default": 50, "maximum": 200},
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
                   "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000},
                   "cursor": {
                     "type": "object",
@@ -415,7 +415,8 @@ const Content = `
                         "start_line": {"type": "integer", "description": "Start line of the last served row. Owner: contentread.searchDockerfileInstalls."},
                         "entity_id": {"type": "string", "description": "Entity id of the last served row. Owner: contentread.searchDockerfileInstalls."}
                       }
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by contentread.writeDockerfileInstallSearch."}
                   }
                 }
               }
@@ -452,7 +453,8 @@ const Content = `
               "count": {"type": "integer", "description": "Rows in this page. Owner: contentread.writePHPConfigSearch."},
               "limit": {"type": "integer", "description": "Page size the configuration read ran under. Owner: contentread.writePHPConfigSearch."},
               "truncated": {"type": "boolean", "description": "True when configuration rows remain past this page. Owner: contentread.writePHPConfigSearch."},
-              "next_cursor": {"type": "string", "description": "Present when truncated is true; pass as cursor to continue"}
+              "next_cursor": {"type": "string", "description": "Present when truncated is true; pass as cursor to continue"},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by contentread.writePHPConfigSearch."}
             }
           }}}},
           "400": {"$ref": "#/components/responses/BadRequest"},

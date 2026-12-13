@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -126,6 +127,7 @@ func QueryRepoAPISurfacePaged(ctx context.Context, reader querycontract.GraphQue
 	if pageTruncated {
 		surface["next_offset"] = offset + len(rows)
 	}
+	surface["pagination"] = pagination.OffsetExact(len(rows), limit, offset, endpointCount, pageTruncated, "")
 	return surface, nil
 }
 

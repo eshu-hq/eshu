@@ -18,7 +18,8 @@ For every operation in `openapi.Spec()`:
 - A read route is compliant when it declares all of these:
   - a `limit` input (or the alias in `testdata/limit_aliases.json`) that is an
     integer with `minimum >= 1` and `maximum > 0`
-  - a continuation input: `cursor`, `offset`, `rank_cursor`, or `after_*`
+  - a continuation input: `cursor`, `offset`, `rank_cursor`, `after_*`, or
+    the alias in `testdata/continuation_aliases.json`
   - a 200 schema whose top-level `pagination` is
     `{"$ref": "#/components/schemas/PaginationMetadata"}`
 - Inputs are query and path parameters plus top-level JSON request-body
@@ -26,7 +27,7 @@ For every operation in `openapi.Spec()`:
 
 ## Ledgers
 
-All three files are canonical JSON (sorted keys, two-space indent, trailing
+All four files are canonical JSON (sorted keys, two-space indent, trailing
 newline). The gate rejects any other formatting.
 
 - `testdata/scalar_routes.json` lists the routes that return one item, a
@@ -46,6 +47,11 @@ newline). The gate rejects any other formatting.
   matches its route fails, and so does a row whose route is fully fixed.
 - `testdata/limit_aliases.json` names the page-size input of a route that
   does not call it `limit`, with a reason.
+- `testdata/continuation_aliases.json` names the continuation input of a
+  route that resumes by some other input, such as the `byte_offset` of a
+  byte-window read, with a reason. The alias counts only for its own route.
+  It must name a declared integer input with `minimum >= 0` that is not a
+  canonical continuation name and not the route's limit input.
 
 ## Shrink-only rule
 
