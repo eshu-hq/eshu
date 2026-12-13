@@ -6,6 +6,24 @@ set -euo pipefail
 event_name="${GITHUB_EVENT_NAME:-}"
 scope="${GO_RACE_SCOPE:-full}"
 packages_str="${GO_RACE_PACKAGES:-}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="${GO_RACE_REPO_ROOT:-$(cd "${script_dir}/../.." && pwd)}"
+
+if [[ -z "${ESHU_PAGINATION_LEDGER_BASE:-}" && "${event_name}" == "pull_request" ]]; then
+	# shellcheck source=scripts/lib/gate-diff-base.sh
+	. "${script_dir}/../lib/gate-diff-base.sh"
+	ledger_base="$(eshu_gate_merge_ref_parent "${repo_root}")"
+	if [[ -z "${ledger_base}" ]]; then
+		eshu_gate_resolve_diff_base "go-race-pagination-ledger" "${repo_root}" ""
+		ledger_base="${eshu_gate_diff_base}"
+	fi
+	if [[ -z "${ledger_base}" ]]; then
+		printf 'go-race: FAIL: unable to resolve pagination ledger base commit on pull_request\n' >&2
+		printf 'FIX: check out with fetch-depth >= 2 or set ESHU_PAGINATION_LEDGER_BASE explicitly.\n' >&2
+		exit 1
+	fi
+	export ESHU_PAGINATION_LEDGER_BASE="${ledger_base}"
+fi
 
 if [[ "${event_name}" == "pull_request" && "${scope}" == "changed-tests" ]]; then
 	if [[ -z "${packages_str}" ]]; then
@@ -36,8 +54,6 @@ fi
 
 shard_index="${SHARD_INDEX:?SHARD_INDEX is required in full mode}"
 shard_total="${SHARD_TOTAL:?SHARD_TOTAL is required in full mode}"
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd "${script_dir}/../.." && pwd)"
 weights_file="${GO_RACE_WEIGHTS_FILE:-${repo_root}/specs/go-race-shard-weights.tsv}"
 
 shard_pkgs="$(go list ./... | python3 "${script_dir}/select-go-race-shard.py" \

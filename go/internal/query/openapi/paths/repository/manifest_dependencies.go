@@ -66,6 +66,7 @@ const ManifestDependencies = `
                       },
                       "required": ["after_observed_at", "after_fact_id"]
                     },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata, emitted by the manifest handler through pagination.CursorLowerBound on every page."},
                     "freshness": {
                       "type": "object",
                       "description": "Generation state behind this page, emitted by the manifest handler from ManifestDependencyPage.Freshness.",

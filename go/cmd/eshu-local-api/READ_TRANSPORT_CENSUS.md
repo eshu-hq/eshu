@@ -28,8 +28,9 @@ rg -n 'CoreReadContractsVersion' go --glob '*.go' | rg -v '_test\.go'
 find go/internal/query/openapi -name '*.go' | wc -l
 ```
 
-Result at census time: 278 route rows across 66 families; 156 OpenAPI
-fragment files; `CoreReadContractsVersion = "v0"`.
+Result re-measured 2026-12-13: 324 route rows across 66 families; 322 Go
+files under `go/internal/query/openapi`, 178 of them non-test fragment files
+under `paths/`; `CoreReadContractsVersion = "v0"`.
 
 ## Disposition rule (executor proposal, needs Leaf B confirmation)
 
@@ -187,7 +188,7 @@ admission-contract clients.
   shapes in `querycontract/http.go` and `truth.go`), pagination (bounded
   `limit` params, offset-ordered pages with `page_position`, resume cursor
   with `truncated` and `TruthLevelPartial`), capability/profile gating
-  (`unsupported_capability`, truth labels), OpenAPI parity (156 fragment
+  (`unsupported_capability`, truth labels), OpenAPI parity (178 non-test fragment
   files under `go/internal/query/openapi/paths`, the operation-id
   convention test, `apicontract_drift_test`), authz parity
   (`auth_scoped_routes_completeness`, fail-closed

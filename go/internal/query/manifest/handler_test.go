@@ -134,6 +134,15 @@ func TestListManifestDependenciesServesPageAndCursor(t *testing.T) {
 	if !ok || freshness["scope_found"] != true || freshness["freshness_state"] != "fresh" {
 		t.Fatalf("freshness = %v, want the active generation state", body["freshness"])
 	}
+	// The OpenAPI fragment declares this block as PaginationMetadata; pin it
+	// so the published contract cannot outlive the handler emitting it.
+	page, ok := body["pagination"].(map[string]any)
+	if !ok || page["mode"] != "cursor" || page["returned"] != float64(1) || page["limit"] != float64(1) || page["has_more"] != true {
+		t.Fatalf("pagination = %v, want cursor mode returned 1 limit 1 has_more true", body["pagination"])
+	}
+	if next, _ := page["next_args"].(map[string]any); next["after_fact_id"] != "fact-1" {
+		t.Fatalf("pagination.next_args = %v, want the first row's keyset", page["next_args"])
+	}
 	if store.calls != 1 || store.last.scopeID != "repo-1" || store.last.fetchLimit != 2 || store.last.hasCursor || store.last.includeDev {
 		t.Fatalf("store call = %+v, want scope repo-1 fetchLimit 2 no cursor, runtime only", store.last)
 	}

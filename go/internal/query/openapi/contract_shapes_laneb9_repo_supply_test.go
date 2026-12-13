@@ -171,10 +171,10 @@ func TestContractShapesLaneB9RepoSupply(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/repository/manifest-dependencies", "get"), where)
 		requireExactKeys(t, top, where,
 			"repository_id", "dependencies", "count", "limit", "truncated",
-			"include_dev_dependencies", "next_cursor", "freshness")
+			"include_dev_dependencies", "next_cursor", "pagination", "freshness")
 		requireDescribed(t, top, where,
 			"repository_id", "dependencies", "count", "limit", "truncated",
-			"include_dev_dependencies", "next_cursor", "freshness")
+			"include_dev_dependencies", "next_cursor", "pagination", "freshness")
 		items := itemsOf(t, top["dependencies"].(map[string]any), where+" dependencies")
 		dprops := propsOf(t, items, where+" dependencies[]")
 		// Owner: manifest.ManifestDependencyRow.
