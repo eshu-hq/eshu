@@ -1,38 +1,39 @@
 // pages/ImagesPage.tsx
-// Container image (OCI) inventory browser. Lists images from
-// GET /api/v0/images — digest, tags, registry/repository, media type, and size —
-// with offset-based pagination via next_cursor and optional exact-match filters.
-//
-// Data note: ContainerImage nodes carry no workload edges in the graph
-// (DEPLOYS_FROM is Repository->Repository), so this surface deliberately does NOT
-// show a "deploying workloads" column. It surfaces image node properties only and
-// never fabricates deployment links.
-import { useEffect, useState } from "react";
+// Zero-useEffect 3-tab Container Images & Identities Workbench (#12771):
+//   - Tab 1 (OCI Inventory): GET /api/v0/images (authoritative graph inventory,
+//     preserving route-catalog selectors and honest no-workload-edges contract)
+//   - Tab 2 (Reducer Identities): lazy-loaded /identities/count, /inventory,
+//     and keyset-paged /identities with source-bridge diagnostics
+//   - Tab 3 (Tag History): lazy-loaded GET /api/v0/images/tag-history with
+//     sealed string next_cursor continuation.
+
+import { lazy, Suspense, useMemo, useState, type KeyboardEvent } from "react";
+import { useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
-import type { SectionProvenance } from "../api/eshuConsoleLive";
-import { loadImages } from "../api/imageInventory";
-import type { ImageRow } from "../api/imageInventory";
-import { Panel, StatTile, Badge, TruthChip, FreshDot } from "../components/atoms";
-import { uiTruth, uiFresh } from "../console/types";
+import {
+  loadImagesPage,
+  type ImageSectionPage,
+  type ImagesListPageData,
+} from "../api/imageWorkbench";
+import { StatTile } from "../components/atoms";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import { ImagesInventoryTab } from "./images/ImagesInventoryTab";
+import {
+  buildImagesSearchParams,
+  clampImagesLimit,
+  IMAGES_WORKBENCH_TABS,
+  queryStateFromSearch,
+  type ImagesWorkbenchTab,
+} from "./images/imagesTabState";
 import "./liveInventory.css";
+import "./imagesPage.css";
 
-const PAGE_SIZE = 50;
+const ImagesIdentitiesTab = lazy(() => import("./images/ImagesIdentitiesTab"));
+const ImagesTagHistoryTab = lazy(() => import("./images/ImagesTagHistoryTab"));
 
-function fmtBytes(n: number | null): string {
-  if (n === null) return "—";
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)} MB`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)} kB`;
-  return `${n} B`;
-}
-
-function shortDigest(digest: string): string {
-  if (digest === "") return "—";
-  const body = digest.startsWith("sha256:") ? digest.slice("sha256:".length) : digest;
-  return body.length > 12
-    ? `${digest.slice(0, digest.indexOf(":") + 1)}${body.slice(0, 12)}…`
-    : digest;
+function distinctCount(values: readonly string[]): number {
+  return new Set(values.filter((value) => value !== "")).size;
 }
 
 export function ImagesPage({
@@ -42,203 +43,199 @@ export function ImagesPage({
   readonly client?: EshuApiClient;
   readonly sourceLabel?: string;
 }): React.JSX.Element {
-  const [images, setImages] = useState<readonly ImageRow[] | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [provenance, setProvenance] = useState<SectionProvenance>("live");
-  const [truthLevel, setTruthLevel] = useState<string | undefined>(undefined);
-  const [freshState, setFreshState] = useState<string | undefined>(undefined);
-  const [q, setQ] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = useMemo(() => queryStateFromSearch(searchParams), [searchParams]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setImages([]);
-      return;
+  const limit = clampImagesLimit(query.limit, 50, 200);
+  const invScopeKey = `${query.repositoryId}|${query.tag}|${query.digest}|${limit}`;
+  const [paging, setPaging] = useState({ scope: invScopeKey, offset: 0 });
+  if (paging.scope !== invScopeKey) setPaging({ scope: invScopeKey, offset: 0 });
+  const offset = paging.scope === invScopeKey ? paging.offset : 0;
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const canLoad = client !== undefined;
+  const inventoryResource = useAsyncResource<ImageSectionPage<ImagesListPageData>>(
+    (signal) =>
+      loadImagesPage(
+        client!,
+        {
+          limit,
+          offset,
+          digest: query.digest || undefined,
+          repositoryId: query.repositoryId || undefined,
+          tag: query.tag || undefined,
+        },
+        { signal },
+      ),
+    [client, invScopeKey, offset, reloadNonce],
+    {
+      enabled: canLoad && query.tab === "inventory",
+      initialLoading: canLoad && query.tab === "inventory",
+      resetDataOnReload: true,
+      fallbackError: "failed to load container image inventory",
+    },
+  );
+
+  const imageRows = inventoryResource.data?.data.images ?? null;
+  const kpiUnavailable =
+    !canLoad ||
+    (inventoryResource.loading && imageRows === null) ||
+    inventoryResource.error !== null;
+  const displayRows = imageRows ?? [];
+  const registryCount = distinctCount(displayRows.map((img) => img.registry));
+  const repositoryCount = distinctCount(displayRows.map((img) => img.repository));
+  const taggedCount = displayRows.filter((img) => img.tag !== "").length;
+
+  function patchQuery(patch: Readonly<Record<string, string | null>>): void {
+    setSearchParams(buildImagesSearchParams(searchParams, patch));
+  }
+
+  function selectTab(nextTab: ImagesWorkbenchTab): void {
+    if (nextTab !== query.tab) patchQuery({ tab: nextTab });
+  }
+
+  function pivotTab(
+    nextTab: ImagesWorkbenchTab,
+    patch: Readonly<Record<string, string | null>>,
+  ): void {
+    setSearchParams(buildImagesSearchParams(searchParams, { ...patch, tab: nextTab }));
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, idx: number): void {
+    const count = IMAGES_WORKBENCH_TABS.length;
+    let nextIdx = -1;
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % count;
+    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + count) % count;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = count - 1;
+    if (nextIdx >= 0) {
+      event.preventDefault();
+      const target = IMAGES_WORKBENCH_TABS[nextIdx];
+      if (!target) return;
+      selectTab(target.id);
+      document.getElementById(`images-tab-${target.id}`)?.focus();
     }
-    setBusy(true);
-    void loadImages(client, { limit: PAGE_SIZE, offset }).then((page) => {
-      if (cancelled) return;
-      setImages(page.images);
-      setNextOffset(page.nextOffset);
-      setProvenance(page.provenance);
-      setTruthLevel(page.truth?.level);
-      setFreshState(page.truth?.freshness.state);
-      setBusy(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, offset]);
-
-  const rows = (images ?? []).filter((r) => {
-    if (q === "") return true;
-    const hay = `${r.name} ${r.repository} ${r.registry} ${r.tag} ${r.digest}`.toLowerCase();
-    return hay.includes(q.toLowerCase());
-  });
-  const imageRows = images ?? [];
-  const registryCount = distinctCount(imageRows.map((image) => image.registry));
-  const repositoryCount = distinctCount(imageRows.map((image) => image.repository));
-  const taggedCount = imageRows.filter((image) => image.tag !== "").length;
-
-  const sub =
-    images === null
-      ? "loading…"
-      : provenance === "unavailable"
-        ? "unavailable"
-        : `${sourceLabel} · ${rows.length} shown`;
+  }
 
   return (
-    <div className="page">
+    <div className="page images-page" style={{ maxWidth: "none" }}>
       <div className="page-intro">
         <h2>Container Images</h2>
         <p>
-          OCI registry inventory from <span className="mono">GET /api/v0/images</span>: digest,
-          tags, registry/repository, media type, and size.
+          OCI registry inventory from <span className="mono">GET /api/v0/images</span>, reducer
+          image identities, and tag mutation history.
         </p>
       </div>
 
-      <div className="grid g-4">
-        <StatTile
-          label="Images loaded"
-          value={images === null || provenance === "unavailable" ? "—" : imageRows.length}
-          color="var(--teal)"
-          sub="bounded page from OCI inventory"
-        />
-        <StatTile
-          label="Registries"
-          value={images === null || provenance === "unavailable" ? "—" : registryCount}
-          color="var(--blue)"
-          sub="distinct in this page"
-        />
-        <StatTile
-          label="Repositories"
-          value={images === null || provenance === "unavailable" ? "—" : repositoryCount}
-          color="var(--violet)"
-          sub="image repositories"
-        />
-        <StatTile
-          label="Tagged"
-          value={images === null || provenance === "unavailable" ? "—" : taggedCount}
-          color="var(--ember)"
-          sub="rows with tags"
-        />
+      <div className="mt">
+        <div
+          aria-label="Container image workbench views"
+          className="seg images-tabs"
+          role="tablist"
+        >
+          {IMAGES_WORKBENCH_TABS.map((item, idx) => {
+            const active = query.tab === item.id;
+            return (
+              <button
+                aria-controls={`images-panel-${item.id}`}
+                aria-selected={active}
+                className={active ? "active" : undefined}
+                id={`images-tab-${item.id}`}
+                key={item.id}
+                onClick={() => selectTab(item.id)}
+                onKeyDown={(e) => onTabKeyDown(e, idx)}
+                role="tab"
+                tabIndex={active ? 0 : -1}
+                type="button"
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          aria-labelledby={`images-tab-${query.tab}`}
+          id={`images-panel-${query.tab}`}
+          role="tabpanel"
+        >
+          {query.tab === "inventory" ? (
+            <>
+              <div className="grid g-4">
+                <StatTile
+                  color="var(--teal)"
+                  label="Images loaded"
+                  sub="bounded page from OCI inventory"
+                  value={kpiUnavailable || imageRows === null ? "—" : displayRows.length}
+                />
+                <StatTile
+                  color="var(--blue)"
+                  label="Registries"
+                  sub="distinct in this page"
+                  value={kpiUnavailable || imageRows === null ? "—" : registryCount}
+                />
+                <StatTile
+                  color="var(--violet)"
+                  label="Repositories"
+                  sub="image repositories"
+                  value={kpiUnavailable || imageRows === null ? "—" : repositoryCount}
+                />
+                <StatTile
+                  color="var(--ember)"
+                  label="Tagged"
+                  sub="rows with tags"
+                  value={kpiUnavailable || imageRows === null ? "—" : taggedCount}
+                />
+              </div>
+              <div className="mt">
+                <ImagesInventoryTab
+                  canLoad={canLoad}
+                  error={inventoryResource.error}
+                  limit={limit}
+                  loading={inventoryResource.loading}
+                  offset={offset}
+                  onNext={(nextOffset) => setPaging({ scope: invScopeKey, offset: nextOffset })}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  onPrev={() =>
+                    setPaging({ scope: invScopeKey, offset: Math.max(0, offset - limit) })
+                  }
+                  onRetry={() => setReloadNonce((n) => n + 1)}
+                  page={inventoryResource.data}
+                  query={query}
+                  sourceLabel={sourceLabel}
+                />
+              </div>
+            </>
+          ) : (
+            <Suspense
+              fallback={
+                <div className="conn-state compact" role="status">
+                  <div aria-hidden className="conn-spinner" />
+                  <p>Loading container images view…</p>
+                </div>
+              }
+            >
+              {query.tab === "identities" ? (
+                <ImagesIdentitiesTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  query={query}
+                />
+              ) : (
+                <ImagesTagHistoryTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  query={query}
+                  sourceLabel={sourceLabel}
+                />
+              )}
+            </Suspense>
+          )}
+        </div>
       </div>
-
-      <Panel
-        className="flush mt"
-        title="Image inventory"
-        sub={sub}
-        action={
-          <div className="panel-action-stack">
-            {truthLevel ? <TruthChip level={uiTruth(truthLevel)} /> : null}
-            {freshState ? <FreshDot state={uiFresh(freshState)} /> : null}
-            <div className="searchbox compact">
-              <input
-                placeholder="Filter this page…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </div>
-          </div>
-        }
-      >
-        {images === null ? (
-          <div className="conn-state compact">
-            <div className="conn-spinner" aria-hidden />
-            <p>Loading container images…</p>
-          </div>
-        ) : provenance === "unavailable" ? (
-          <p className="empty">
-            Container image inventory unavailable from this source. The OCI registry collector may
-            not be enabled.
-          </p>
-        ) : (
-          <>
-            <div className="table-scroll">
-              <table className="tbl wide">
-                <thead>
-                  <tr>
-                    <th>Repository</th>
-                    <th>Tag</th>
-                    <th>Digest</th>
-                    <th>Media type</th>
-                    <th>Size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="t-name">
-                        {r.repository || r.name || "—"}
-                        {r.registry ? (
-                          <div className="t-mut mono" style={{ fontSize: ".72rem" }}>
-                            {r.registry}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td>
-                        {r.tag ? (
-                          <Badge tone="teal">{r.tag}</Badge>
-                        ) : (
-                          <span className="t-mut">—</span>
-                        )}
-                      </td>
-                      <td
-                        className="t-mut mono"
-                        style={{ fontSize: ".74rem" }}
-                        title={r.digest || undefined}
-                      >
-                        {shortDigest(r.digest)}
-                      </td>
-                      <td className="t-mut mono" style={{ fontSize: ".72rem" }}>
-                        {r.mediaType || r.artifactType || "—"}
-                      </td>
-                      <td>{fmtBytes(r.sizeBytes)}</td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="empty">
-                        {q !== ""
-                          ? "No images match this filter."
-                          : "No container images from this source."}
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pager-row">
-              <span className="t-mut" style={{ fontSize: ".76rem" }}>
-                rows {offset + 1}–{offset + (images?.length ?? 0)}
-              </span>
-              <button
-                className="btn-ghost"
-                disabled={busy || offset === 0}
-                onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-              >
-                ← Prev
-              </button>
-              <button
-                className="btn-ghost"
-                disabled={busy || nextOffset === null}
-                onClick={() => {
-                  if (nextOffset !== null) setOffset(nextOffset);
-                }}
-              >
-                Next →
-              </button>
-            </div>
-          </>
-        )}
-      </Panel>
     </div>
   );
-}
-
-function distinctCount(values: readonly string[]): number {
-  return new Set(values.filter((value) => value !== "")).size;
 }
