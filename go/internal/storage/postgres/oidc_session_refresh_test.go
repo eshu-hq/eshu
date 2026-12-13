@@ -69,6 +69,56 @@ func TestOIDCLoginStoreResolvesActiveRoleGrantsForRefresh(t *testing.T) {
 	}
 }
 
+func TestOIDCLoginStoreRefreshDowngradesRevokedOwnerToActiveCatalogRole(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	ownerDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{{rows: [][]any{{"owner", "sha256:policy"}}}},
+	}
+	ownerSession, ok, err := NewOIDCLoginStore(ownerDB).ResolveActiveRoleGrants(
+		context.Background(),
+		OIDCRoleGrantQuery{
+			ProviderConfigID: "provider",
+			TenantID:         "tenant",
+			WorkspaceID:      "workspace",
+			RoleIDs:          []string{"owner"},
+			AsOf:             now,
+		},
+	)
+	if err != nil || !ok {
+		t.Fatalf("initial owner refresh resolution = %#v, %v, %t", ownerSession, err, ok)
+	}
+	if !ownerSession.AllScopes || ownerSession.PolicyRevisionHash != "sha256:policy" {
+		t.Fatalf("initial owner session = %#v, want AllScopes owner session", ownerSession)
+	}
+
+	developerDB := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"developer", "sha256:policy"}}},
+			{rows: [][]any{{"scope_a"}}},
+			{rows: [][]any{{"repo_a", "scope_a"}}},
+			{rows: [][]any{{"repository_content", "source_content"}}},
+		},
+	}
+	downgraded, ok, err := NewOIDCLoginStore(developerDB).ResolveActiveRoleGrants(
+		context.Background(),
+		OIDCRoleGrantQuery{
+			ProviderConfigID: "provider",
+			TenantID:         "tenant",
+			WorkspaceID:      "workspace",
+			RoleIDs:          []string{"owner"},
+			AsOf:             now,
+		},
+	)
+	if err != nil || !ok {
+		t.Fatalf("downgraded refresh resolution = %#v, %v, %t", downgraded, err, ok)
+	}
+	if downgraded.AllScopes || !equalStringSlices(downgraded.AllowedPermissionFeatures, []string{"repository_content"}) {
+		t.Fatalf("downgraded session = %#v, want catalog-enforced developer grants", downgraded)
+	}
+}
+
 func TestOIDCLoginStoreResolveActiveRoleGrantsDeniesWhenRoleTombstoned(t *testing.T) {
 	t.Parallel()
 

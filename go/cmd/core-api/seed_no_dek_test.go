@@ -38,6 +38,15 @@ func (r *seedStubRows) Next() bool {
 }
 
 func (r *seedStubRows) Scan(dest ...any) error {
+	if len(dest) == 2 {
+		if tenantID, ok := dest[0].(*string); ok {
+			*tenantID = "tenant_seed"
+		}
+		if policyRevisionHash, ok := dest[1].(*string); ok {
+			*policyRevisionHash = "sha256:policy"
+		}
+		return nil
+	}
 	if len(dest) != 1 {
 		return nil
 	}
@@ -176,4 +185,16 @@ func TestStartupCompositionEnvSeededNoDEK(t *testing.T) {
 	if stub.begins == 0 {
 		t.Fatal("env-seeded without DEK ran no transaction, want the bootstrap insert")
 	}
+	if !seedStubQueriesContain(stub.queries, "FROM tenants") {
+		t.Fatalf("startup seed did not reconcile authorization catalog: %#v", stub.queries)
+	}
+}
+
+func seedStubQueriesContain(queries []string, want string) bool {
+	for _, query := range queries {
+		if strings.Contains(query, want) {
+			return true
+		}
+	}
+	return false
 }

@@ -88,6 +88,10 @@ It lives outside `internal/query` because
 - The OIDC rate limiter is per process: each binary keeps its own budget.
 - Store spans use the `otel` global tracer, so the caller's global
   `TracerProvider` applies.
+- DB-backed OIDC and GitHub group mappings preserve the authorization
+  distinction: an active `owner` role produces `AllScopes` and a non-owner
+  role produces catalog-enforced permission grants. Browser-session creation
+  records the sticky SSO-admin proof only for the former.
 
 ## Verification
 

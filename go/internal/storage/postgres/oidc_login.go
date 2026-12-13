@@ -57,10 +57,13 @@ type OIDCGroupGrantQuery struct {
 //
 // AllowedPermissionFeatures and AllowedPermissionDataClasses carry the same
 // permission-catalog grants a scoped token for the resolved roles would carry,
-// so an OIDC cookie session enforces identically.
+// so an OIDC cookie session enforces identically. An active owner role instead
+// sets AllScopes and returns no catalog snapshot because it is the super-user
+// path; inactive or revoked owner rows never reach this result.
 type OIDCGroupGrantResolution struct {
 	RoleIDs                      []string
 	PolicyRevisionHash           string
+	AllScopes                    bool
 	AllowedScopeIDs              []string
 	AllowedRepositoryIDs         []string
 	AllowedPermissionFeatures    []string
@@ -178,6 +181,13 @@ func (s *OIDCLoginStore) ResolveGroupRoleGrants(
 	if err != nil || len(roles) == 0 {
 		return OIDCGroupGrantResolution{}, false, err
 	}
+	if containsRoleID(roles, localIdentityOwnerRoleID) {
+		return OIDCGroupGrantResolution{
+			RoleIDs:            roles,
+			PolicyRevisionHash: policyRevisionHash,
+			AllScopes:          true,
+		}, true, nil
+	}
 	scopes, err := s.resolveOIDCScopes(ctx, query, roles)
 	if err != nil {
 		return OIDCGroupGrantResolution{}, false, err
@@ -201,6 +211,15 @@ func (s *OIDCLoginStore) ResolveGroupRoleGrants(
 		AllowedPermissionFeatures:    features,
 		AllowedPermissionDataClasses: dataClasses,
 	}, true, nil
+}
+
+func containsRoleID(roleIDs []string, wanted string) bool {
+	for _, roleID := range roleIDs {
+		if roleID == wanted {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *OIDCLoginStore) resolveOIDCRoles(

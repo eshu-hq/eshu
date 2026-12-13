@@ -47,6 +47,13 @@ func (s *OIDCLoginStore) ResolveActiveRoleGrants(
 	if err != nil || len(roles) == 0 {
 		return OIDCGroupGrantResolution{}, false, err
 	}
+	if containsRoleID(roles, localIdentityOwnerRoleID) {
+		return OIDCGroupGrantResolution{
+			RoleIDs:            roles,
+			PolicyRevisionHash: policyRevisionHash,
+			AllScopes:          true,
+		}, true, nil
+	}
 	grantQuery := OIDCGroupGrantQuery{
 		ProviderConfigID: query.ProviderConfigID,
 		TenantID:         query.TenantID,

@@ -230,6 +230,9 @@ func TestOIDCLoginStoreResolvesGroupsThroughRolesToGrants(t *testing.T) {
 	if got, want := resolution.AllowedPermissionDataClasses, []string{"ask_reasoning", "source_content"}; !equalStringSlices(got, want) {
 		t.Fatalf("AllowedPermissionDataClasses = %#v, want %#v", got, want)
 	}
+	if resolution.AllScopes {
+		t.Fatal("AllScopes = true, want false for a non-owner catalog role")
+	}
 	if resolution.PolicyRevisionHash != "sha256:policy" {
 		t.Fatalf("PolicyRevisionHash = %q, want sha256:policy", resolution.PolicyRevisionHash)
 	}
@@ -242,6 +245,78 @@ func TestOIDCLoginStoreResolvesGroupsThroughRolesToGrants(t *testing.T) {
 	if strings.Contains(db.queries[0].query, "group_name") ||
 		!strings.Contains(db.queries[0].query, "external_group_hash = ANY($5::text[])") {
 		t.Fatalf("role query uses unsafe group shape:\n%s", db.queries[0].query)
+	}
+}
+
+func TestOIDCLoginStoreOwnerRoleGetsAllScopesWithoutCatalogEnforcement(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 11, 35, 0, 0, time.UTC)
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"owner", "sha256:policy"}}},
+			{rows: [][]any{{"scope_a"}}},
+			{rows: [][]any{{"repo_a", "scope_a"}}},
+			{rows: [][]any{{"repository_content", "source_content"}}},
+		},
+	}
+
+	resolution, ok, err := NewOIDCLoginStore(db).ResolveGroupRoleGrants(
+		context.Background(),
+		OIDCGroupGrantQuery{
+			ProviderConfigID:    "okta-dev",
+			TenantID:            "tenant_a",
+			WorkspaceID:         "workspace_a",
+			ExternalGroupHashes: []string{"sha256:owner-group"},
+			AsOf:                now,
+		},
+	)
+	if err != nil {
+		t.Fatalf("ResolveGroupRoleGrants() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("ResolveGroupRoleGrants() ok = false, want true")
+	}
+	if !resolution.AllScopes {
+		t.Fatal("AllScopes = false, want true for an active owner role")
+	}
+	if len(resolution.AllowedPermissionFeatures) != 0 ||
+		len(resolution.AllowedPermissionDataClasses) != 0 {
+		t.Fatalf("owner resolution retained catalog grants: %#v/%#v", resolution.AllowedPermissionFeatures, resolution.AllowedPermissionDataClasses)
+	}
+}
+
+func TestOIDCLoginStoreRevokedOwnerRoleDoesNotGetAllScopes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 11, 40, 0, 0, time.UTC)
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{"developer", "sha256:policy"}}},
+			{rows: [][]any{{"scope_a"}}},
+			{rows: [][]any{{"repo_a", "scope_a"}}},
+			{rows: [][]any{{"repository_content", "source_content"}}},
+		},
+	}
+
+	resolution, ok, err := NewOIDCLoginStore(db).ResolveGroupRoleGrants(
+		context.Background(),
+		OIDCGroupGrantQuery{
+			ProviderConfigID:    "okta-dev",
+			TenantID:            "tenant_a",
+			WorkspaceID:         "workspace_a",
+			ExternalGroupHashes: []string{"sha256:revoked-owner-group"},
+			AsOf:                now,
+		},
+	)
+	if err != nil {
+		t.Fatalf("ResolveGroupRoleGrants() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("ResolveGroupRoleGrants() ok = false, want true for the remaining active role")
+	}
+	if resolution.AllScopes {
+		t.Fatal("AllScopes = true, want false when owner is inactive/revoked")
 	}
 }
 

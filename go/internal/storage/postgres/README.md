@@ -136,7 +136,7 @@ High-signal invariants for this package:
 - Workflow, AWS pagination, AWS scan-status, webhook, incident freshness, and
   hosted tenant/workspace grant stores use fencing, coalescing, or idempotent
   conflict keys so stale workers or replayed deliveries cannot overwrite newer
-  durable truth.
+  durable truth; authorization catalog reconciliation is insert-only during bootstrap/startup, preserves custom/inactive rows, and only active `owner` mappings are `AllScopes`.
 - `GovernanceAuditStore`, tenant/workspace grants, scoped API tokens, hash-only
   browser sessions (with OIDC staleness and policy-revision rechecks), local
   identity bootstrap/invites/MFA/break-glass, and hash-only SAML SSO never store

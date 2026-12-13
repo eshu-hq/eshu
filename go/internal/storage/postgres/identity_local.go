@@ -405,6 +405,15 @@ func insertBootstrapLocalIdentity(
 	if _, err := database.ExecContext(ctx, tenantstore.UpsertWorkspaceRecordQuery, record.TenantID, record.WorkspaceID, "active", "", record.PolicyRevisionHash, record.CreatedAt, scalars.NullTime(time.Time{})); err != nil {
 		return fmt.Errorf("upsert bootstrap workspace: %w", err)
 	}
+	if err := seedBuiltInAuthorizationCatalog(
+		ctx,
+		database,
+		record.TenantID,
+		record.PolicyRevisionHash,
+		record.CreatedAt,
+	); err != nil {
+		return fmt.Errorf("seed bootstrap authorization catalog: %w", err)
+	}
 	if err := insertLocalIdentityUserCredential(ctx, database, localIdentityUserCredentialRecord{
 		UserID:                 record.UserID,
 		SubjectIDHash:          record.SubjectIDHash,

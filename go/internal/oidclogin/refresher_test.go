@@ -6,6 +6,7 @@ package oidclogin
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -117,6 +118,64 @@ func TestRefresherPreservesSessionAndExtendsWindowWhenStillAuthorized(t *testing
 	}
 	if got := store.updated[0].ExternalGroupHashes; len(got) != 1 || got[0] != "sha256:group" {
 		t.Fatalf("updated group hashes = %#v, want stored group hash", got)
+	}
+}
+
+func TestRefresherDowngradesOwnerSessionToDeveloperCatalogSnapshot(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	store := &fakeSessionRefreshStore{
+		stale: []StaleSession{{
+			SessionHash:              "sha256:owner-session",
+			ExternalProviderConfigID: "provider",
+			ExternalSubjectIDHash:    "sha256:subject",
+			TenantID:                 "tenant",
+			WorkspaceID:              "workspace",
+			PolicyRevisionHash:       "sha256:policy",
+			ExternalGroupHashes:      []string{"sha256:group"},
+			RoleIDs:                  []string{"owner"},
+			AllScopes:                true,
+		}},
+	}
+	resolver := &fakeRefreshResolver{
+		ok: true,
+		resolution: GrantResolution{
+			RoleIDs:                      []string{"developer"},
+			PolicyRevisionHash:           "sha256:policy",
+			AllScopes:                    false,
+			AllowedScopeIDs:              []string{"scope_a"},
+			PermissionCatalogEnforced:    true,
+			AllowedPermissionFeatures:    []string{"docs_semantic", "repository_content"},
+			AllowedPermissionDataClasses: []string{"documentation_semantic", "repository_metadata", "source_content"},
+		},
+	}
+	refresher := NewRefresher(store, resolver, RefreshConfig{
+		BatchSize: 10, Window: 15 * time.Minute, SubjectLookup: alwaysActiveSubjectLookup{},
+	}, WithRefreshNow(func() time.Time { return now }))
+
+	outcome, err := refresher.RefreshOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RefreshOnce() error = %v", err)
+	}
+	if outcome.Refreshed != 1 || outcome.Revoked != 0 {
+		t.Fatalf("outcome = %#v, want one refreshed session", outcome)
+	}
+	if len(store.updated) != 1 {
+		t.Fatalf("updated sessions = %d, want 1", len(store.updated))
+	}
+	update := store.updated[0]
+	if update.AllScopes {
+		t.Fatalf("updated authorization = %#v, want AllScopes=false on owner downgrade", update)
+	}
+	if got, want := update.RoleIDs, []string{"developer"}; !slices.Equal(got, want) {
+		t.Fatalf("updated role IDs = %#v, want %#v", got, want)
+	}
+	if got, want := update.AllowedPermissionFeatures, []string{"docs_semantic", "repository_content"}; !slices.Equal(got, want) {
+		t.Fatalf("updated features = %#v, want %#v", got, want)
+	}
+	if got, want := update.AllowedPermissionDataClasses, []string{"documentation_semantic", "repository_metadata", "source_content"}; !slices.Equal(got, want) {
+		t.Fatalf("updated data classes = %#v, want %#v", got, want)
 	}
 }
 
