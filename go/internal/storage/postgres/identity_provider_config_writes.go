@@ -87,6 +87,8 @@ func (s *IdentitySubjectStore) CreateProviderConfig(
 		nullTextParam(create.EntityIDHash),
 		nullTextParam(create.ClientIDHash),
 		create.Now.UTC(),
+		nullTextParam(create.DisplayLabel),
+		nullTextParam(create.BrandPreset),
 	)
 	if err != nil {
 		return ProviderConfigWriteResult{}, fmt.Errorf("insert provider config: %w", err)
@@ -255,6 +257,22 @@ func (s *IdentitySubjectStore) UpdateProviderConfig(
 		// concurrent tombstone between that lock and this UPDATE is the only
 		// way this branch is reached.
 		return ProviderConfigWriteResult{Found: false}, nil
+	}
+	if update.DisplayLabel != nil || update.BrandPreset != nil {
+		// Same transaction and row lock as the revision change, so a reader
+		// never sees the new revision with the old branding.
+		if _, err := tx.ExecContext(
+			ctx,
+			setProviderConfigBrandingQuery,
+			update.ProviderConfigID,
+			update.TenantID,
+			update.DisplayLabel != nil,
+			optionalTextParam(update.DisplayLabel),
+			update.BrandPreset != nil,
+			optionalTextParam(update.BrandPreset),
+		); err != nil {
+			return ProviderConfigWriteResult{}, fmt.Errorf("update provider config branding: %w", err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

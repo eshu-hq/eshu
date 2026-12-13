@@ -30,6 +30,8 @@ type fakeProviderConfigRow struct {
 	status           string
 	activeRevisionID string
 	tombstoned       bool
+	displayLabel     string
+	brandPreset      string
 }
 
 type fakeProviderConfigRevisionRow struct {
@@ -88,6 +90,18 @@ func (database *providerConfigFakeDB) ExecContext(_ context.Context, query strin
 		// the provider is trusted again.
 		row.status = "draft"
 		return affectedResult{affected: 1}, nil
+	case setProviderConfigBrandingQuery:
+		row := database.configs[args[0].(string)]
+		if row == nil || row.tenantID != args[1].(string) {
+			return affectedResult{affected: 0}, nil
+		}
+		if args[2].(bool) {
+			row.displayLabel, _ = args[3].(string)
+		}
+		if args[4].(bool) {
+			row.brandPreset, _ = args[5].(string)
+		}
+		return affectedResult{affected: 1}, nil
 	case supersedeProviderConfigRevisionQuery:
 		providerConfigID := args[0].(string)
 		revisionID := args[1].(string)
@@ -128,6 +142,8 @@ func (database *providerConfigFakeDB) QueryContext(_ context.Context, query stri
 			providerKeyHash: providerKeyHash,
 			status:          "draft",
 		}
+		database.configs[providerConfigID].displayLabel, _ = args[9].(string)
+		database.configs[providerConfigID].brandPreset, _ = args[10].(string)
 		return &scalarRows{data: [][]any{{providerConfigID}}}, nil
 	case activateProviderConfigActiveRevisionQuery:
 		providerConfigID := args[0].(string)
@@ -188,6 +204,7 @@ func (database *providerConfigFakeDB) QueryContext(_ context.Context, query stri
 		now := time.Now().UTC()
 		return &scalarRows{data: [][]any{{
 			providerConfigID, tenantID, row.providerKind, row.status, activeRevisionID, now, now, sealed, configuration,
+			nullTextParam(row.displayLabel), nullTextParam(row.brandPreset),
 		}}}, nil
 	case setProviderConfigStatusQuery:
 		providerConfigID := args[0].(string)
@@ -220,7 +237,7 @@ func (database *providerConfigFakeDB) QueryContext(_ context.Context, query stri
 			if row.activeRevisionID != "" {
 				activeRevisionID = row.activeRevisionID
 			}
-			data = append(data, []any{providerConfigID, tenantID, row.providerKind, row.status, activeRevisionID, now, now, sealed, configuration})
+			data = append(data, []any{providerConfigID, tenantID, row.providerKind, row.status, activeRevisionID, now, now, sealed, configuration, nullTextParam(row.displayLabel), nullTextParam(row.brandPreset)})
 		}
 		return &scalarRows{data: data}, nil
 	case selectProviderConfigRevisionsQuery:

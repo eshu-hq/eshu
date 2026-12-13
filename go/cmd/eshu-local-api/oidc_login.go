@@ -170,6 +170,8 @@ func newOIDCLoginHandler(
 	if resolver := newOIDCDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, oidclogin.WithDBProviderResolver(resolver))
 	}
+	serviceOptions = append(serviceOptions,
+		oidclogin.WithDefaultTenantID(query.ResolveDefaultTenantID(getenv(envDefaultTenantID))))
 	// Explicit login client (status-quo-ante, no dial guard yet): login
 	// fails closed without one, so a bare factory would disable OIDC login.
 	loginClient := &http.Client{Timeout: 15 * time.Second}

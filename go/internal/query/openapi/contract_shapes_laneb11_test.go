@@ -299,12 +299,13 @@ func TestContractShapesLaneB11(t *testing.T) {
 			"provider_config_id", "provider_kind", "status",
 			"active_revision_id", "configuration", "has_secret",
 			"secret_fingerprint", "key_id", "shadowed_by_environment",
-			"managed_by", "created_at", "updated_at")
+			"managed_by", "display_label", "brand_preset", "created_at", "updated_at")
 		requireDescribedTypes(t, cfgProps, "AdminProviderConfig", map[string]string{
 			"provider_config_id": "string", "provider_kind": "string",
 			"status": "string", "active_revision_id": "string",
 			"configuration": "object", "has_secret": "boolean",
 			"secret_fingerprint": "string", "key_id": "string",
+			"display_label": "string", "brand_preset": "string",
 			"created_at": "string", "updated_at": "string",
 		})
 		// Owner Detail.Configuration is map[string]any: a genuine open

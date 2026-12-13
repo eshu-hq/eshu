@@ -3,7 +3,11 @@
 
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/authbrand"
+)
 
 // TestIconHintCoupledToDisplayLabelForLoginFacingKinds is a coupling guard
 // between displayLabelForKind and iconHintForKind: for every provider_kind
@@ -60,6 +64,35 @@ func TestIconHintCoupledToDisplayLabelForLoginFacingKinds(t *testing.T) {
 		hint := iconHintForKind(kind)
 		if !validIconHints[hint] {
 			t.Errorf("displayLabelForKind(%q) = %q (login-facing) but iconHintForKind(%q) = %q, want one of {\"oidc\", \"saml\"}", kind, label, kind, hint)
+		}
+	}
+}
+
+// TestBrandPresetLabelAndIconHintStayCoupled pins the preset surface added by
+// #12774: for every provider kind and every closed-set preset the shared
+// authbrand helpers accept, the pre-auth label is non-empty and the icon hint
+// is in the OpenAPI icon_hint enum, which now includes "okta".
+func TestBrandPresetLabelAndIconHintStayCoupled(t *testing.T) {
+	t.Parallel()
+
+	validIconHints := map[string]bool{"oidc": true, "saml": true, "github": true, "okta": true}
+	kinds := []string{"external_oidc", "external_saml", "external_github"}
+	presets := []string{"", "github", "okta", "oidc", "saml"}
+
+	for _, kind := range kinds {
+		for _, rawPreset := range presets {
+			preset, err := authbrand.NormalizeBrandPreset(kind, rawPreset)
+			if err != nil {
+				// Preset not compatible with this kind; the write path
+				// rejects it, so it can never be stored.
+				continue
+			}
+			if label := authbrand.DisplayLabel(kind, ""); label == "" {
+				t.Errorf("DisplayLabel(%q, \"\") = \"\", want a generic fallback", kind)
+			}
+			if hint := authbrand.IconHint(kind, preset); !validIconHints[hint] {
+				t.Errorf("IconHint(%q, %q) = %q, want one of oidc|saml|github|okta", kind, preset, hint)
+			}
 		}
 	}
 }

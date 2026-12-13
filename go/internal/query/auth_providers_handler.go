@@ -28,31 +28,52 @@ const (
 	authPostureFailedMessage        = "failed to derive auth posture"
 )
 
+// DefaultAuthTenantID is the tenant pre-auth discovery and DB-backed login use
+// when a request names no tenant_id and ESHU_DEFAULT_TENANT_ID is unset
+// (#12774). It matches the tenant the first-admin bootstrap creates.
+const DefaultAuthTenantID = "default"
+
+// ResolveDefaultTenantID returns the trimmed ESHU_DEFAULT_TENANT_ID value, or
+// DefaultAuthTenantID when it is blank. Hosts call it once at wiring time and
+// pass the result to AuthProviderListHandler.DefaultTenantID and to the OIDC
+// and GitHub login services, so all three agree on one default.
+func ResolveDefaultTenantID(raw string) string {
+	if tenant := strings.TrimSpace(raw); tenant != "" {
+		return tenant
+	}
+	return DefaultAuthTenantID
+}
+
 // AuthProviderItem is a single configured login provider safe to expose
 // pre-authentication. It carries only the opaque provider_config_id required by
-// the begin*Login helpers and a safe generic display label derived from the
-// provider_kind. No domain, metadata URL, IdP entity ID, client ID, org name,
-// group name, or credential is included.
+// the begin*Login helpers, a login-button label, and an icon hint. The label
+// and hint are the operator's validated display_label and brand_preset when
+// set (#12774) and otherwise generic values derived from the provider_kind. No
+// domain, metadata URL, IdP entity ID, client ID, org name, group name, or
+// credential is included.
 type AuthProviderItem struct {
 	// ProviderConfigID is the opaque operator-assigned config identifier.
 	// It is intentionally exposed because the OIDC/SAML redirect endpoints
 	// require it as a path or query parameter; operators choose login-facing IDs.
 	ProviderConfigID string `json:"provider_config_id"`
-	// DisplayLabel is a safe human-readable label for the login button.
-	// Derived generically from ProviderKind ("Single sign-on (OIDC)" or
-	// "Single sign-on (SAML)") and never echoes a domain, org, or metadata name.
+	// DisplayLabel is the human-readable label for the login button: the
+	// operator's display_label when one is set and passes the authbrand
+	// rules (trimmed, at most 64 characters, no angle brackets or control
+	// characters), otherwise a generic protocol label ("Single sign-on
+	// (OIDC)", "Single sign-on (SAML)", or "GitHub"). The server itself
+	// never adds a domain, issuer, or metadata name to it.
 	DisplayLabel string `json:"display_label"`
 	// ProviderKind is the protocol class: "oidc" or "saml". Used by the UI to
 	// select the correct begin*Login redirect helper.
 	ProviderKind string `json:"provider_kind"`
-	// IconHint is a generic icon selector for the login button, derived from
-	// ProviderKind the same way DisplayLabel is (see displayLabelForKind /
-	// iconHintForKind in cmd/eshu-local-api/auth_providers.go). It is intentionally
-	// coarse ("oidc" / "saml") rather than a brand identifier (e.g. "okta"):
-	// the backend never learns or echoes which specific IdP brand a DB- or
-	// env-registered provider is, only its protocol class. Kept as a field
-	// distinct from ProviderKind so the console can change icon selection
-	// independently of the value used to pick the redirect helper.
+	// IconHint is the icon selector for the login button, always one of the
+	// closed set {"oidc", "saml", "github", "okta"}. It is the operator's
+	// brand_preset when one is set and fits the provider kind (see
+	// internal/authbrand), otherwise the protocol class derived from
+	// ProviderKind. The backend still never learns or echoes an issuer or
+	// domain: the preset is an icon key the operator picked, not a detected
+	// IdP. Kept distinct from ProviderKind so the console can change icon
+	// selection independently of the value used to pick the redirect helper.
 	IconHint string `json:"icon_hint"`
 }
 
@@ -78,9 +99,11 @@ type PagedAuthProviderStore interface {
 // configured OIDC/SAML providers, whether the local password form is
 // offered, and whether self-service personal API tokens are offered — one
 // discovery call instead of the console separately fetching providers and
-// the sign-in policy. When tenant_id is absent or empty the handler returns
-// the safe zero-configuration default — it never falls back to a global
-// cross-tenant scan. When no providers are configured the handler also
+// the sign-in policy. When tenant_id is absent or empty the handler lists
+// DefaultTenantID's providers (ESHU_DEFAULT_TENANT_ID, default "default";
+// #12774) — it never falls back to a global cross-tenant scan. An unwired
+// store yields the safe zero-configuration default. When no providers are
+// configured the handler also
 // returns an empty providers array so the UI can reliably distinguish
 // "unavailable" from "none configured". The response carries
 // Cache-Control: public, max-age=60 to reduce anonymous DB load; CDN or
@@ -89,6 +112,11 @@ type PagedAuthProviderStore interface {
 // (uncached) load, matching issue #5165's no-restart-required requirement.
 type AuthProviderListHandler struct {
 	Store AuthProviderStore
+	// DefaultTenantID is the tenant listed when the request names no
+	// tenant_id. Blank means DefaultAuthTenantID. Hosts set it from
+	// ResolveDefaultTenantID(ESHU_DEFAULT_TENANT_ID) so single-tenant
+	// deployments need no tenant hint on the login page.
+	DefaultTenantID string
 	// Policy supplies the tenant's sign-in policy for the
 	// local_login_offered field. Nil is safe (matches Store's nil-safe
 	// convention): local_login_offered then defaults to true, the same
@@ -108,14 +136,17 @@ func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Requ
 		WriteError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	tenantID := QueryParam(r, "tenant_id")
-	if h == nil || h.Store == nil || tenantID == "" {
+	if h == nil || h.Store == nil {
 		WriteJSON(w, http.StatusOK, authPosturePageJSON(AuthPosture{
 			Providers:                []AuthProviderItem{},
 			LocalLoginOffered:        true,
 			SelfServiceTokensOffered: true,
 		}, limit, offset))
 		return
+	}
+	tenantID := QueryParam(r, "tenant_id")
+	if tenantID == "" {
+		tenantID = ResolveDefaultTenantID(h.DefaultTenantID)
 	}
 	if paged, ok := h.Store.(PagedAuthProviderStore); ok {
 		items, truncated, err := paged.ListLoginProvidersPage(r.Context(), tenantID, limit, offset)

@@ -34,6 +34,11 @@ type Service struct {
 	// does not match any env-file provider. Optional — nil means GitHub
 	// login serves env-file providers only. Set via WithDBProviderResolver.
 	dbProviders DBProviderResolver
+	// defaultTenantID is the tenant a DB-backed provider lookup uses when the
+	// request names none (#12774). It never applies to env-file providers,
+	// which resolve their own tenant. Empty means "no default": an omitted
+	// tenant then skips the DB lookup, as before. Set via WithDefaultTenantID.
+	defaultTenantID string
 }
 
 // NewService constructs a GitHub login service.
@@ -273,6 +278,9 @@ func (s *Service) provider(ctx context.Context, providerConfigID, tenantID, work
 		}
 	}
 	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		tenantID = s.defaultTenantID
+	}
 	if s.dbProviders != nil && providerConfigID != "" && tenantID != "" {
 		dbProvider, found, err := s.dbProviders.ResolveProvider(ctx, providerConfigID, tenantID, strings.TrimSpace(workspaceID))
 		if err != nil {

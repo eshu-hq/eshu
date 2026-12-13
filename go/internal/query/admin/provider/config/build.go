@@ -46,6 +46,11 @@ type builtProviderConfigWrite struct {
 	configurationJSON string
 	secretJSON        string
 	metadataForHash   string
+	// displayLabel and brandPreset are the validated branding edits (#12774):
+	// nil when the request omitted the field, a pointer to "" when it asked
+	// to clear it.
+	displayLabel *string
+	brandPreset  *string
 }
 
 // oidcConfigurationFields is the non-secret OIDC configuration JSON shape.
@@ -82,11 +87,13 @@ type samlSecretFields struct {
 	SPCertificate string `json:"sp_certificate"`
 }
 
-// buildProviderConfigWrite validates an admin write request and assembles the
-// configuration/secret JSON and hashes CreateProviderConfig/UpdateProviderConfig
-// need. It returns a plain error (not a sentinel) for every validation
-// failure — the caller maps any error from this function to 400.
-func buildProviderConfigWrite(body providerConfigWriteRequest) (builtProviderConfigWrite, error) {
+// buildKindProviderConfigWrite validates the kind-specific part of an admin
+// write request and assembles the configuration/secret JSON and hashes
+// CreateProviderConfig/UpdateProviderConfig need; buildProviderConfigWrite
+// (branding.go) layers the kind-independent branding on top. It returns a
+// plain error (not a sentinel) for every validation failure — the caller maps
+// any error from this function to 400.
+func buildKindProviderConfigWrite(body providerConfigWriteRequest) (builtProviderConfigWrite, error) {
 	switch strings.TrimSpace(strings.ToLower(body.ProviderKind)) {
 	case "oidc":
 		return buildOIDCProviderConfigWrite(body)

@@ -239,7 +239,8 @@ func BuildWiring(deps Deps) (*query.CoreAuthWiring, error) {
 	}
 
 	authProviders := &query.AuthProviderListHandler{
-		Store: newCoreAuthProviderListStore(rawDB, samlHandler, oidcLoginHandler, githubLoginHandler),
+		Store:           newCoreAuthProviderListStore(rawDB, samlHandler, oidcLoginHandler, githubLoginHandler),
+		DefaultTenantID: query.ResolveDefaultTenantID(EnvOrEmpty(getenv, coreEnvDefaultTenantID)),
 	}
 	if sessionAdapter != nil {
 		authProviders.Policy = sessionAdapter

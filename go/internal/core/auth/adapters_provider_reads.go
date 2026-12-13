@@ -255,6 +255,8 @@ func (a *coreProviderConfigReadAdapter) toAdminDetail(
 		SecretKeyID:           detail.SecretKeyID,
 		ShadowedByEnvironment: shadowed,
 		ManagedBy:             managedBy,
+		DisplayLabel:          detail.DisplayLabel,
+		BrandPreset:           detail.BrandPreset,
 		CreatedAt:             detail.CreatedAt,
 		UpdatedAt:             detail.UpdatedAt,
 	}

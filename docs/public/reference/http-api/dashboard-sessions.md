@@ -11,7 +11,7 @@ message, never backend error text: see
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/v0/auth/providers` | **Public pre-auth, tenant-scoped.** Derives the tenant's sign-in posture (issue #5165): active OIDC/SAML/GitHub providers for the login page (`provider_kind` one of `oidc`, `saml`, `github` — issue #5166 adds `github`, F-5), whether the local username/password form is offered (`local_login_offered`, false under `require_sso`), and whether self-service personal API tokens are offered (`self_service_tokens_offered`). This is the single reusable posture derivation (`query.DeriveAuthPosture`) issue #5163's MCP OAuth-discovery route also consumes. When `tenant_id` is absent the response is always the safe zero-configuration default (empty providers, both offered flags true) — the endpoint never performs a global cross-tenant scan. Providers carry only opaque `provider_config_id` values, a display label, and an `icon_hint` — for `oidc`/`saml` these are safe generic protocol-class labels with no IdP brand information; `github` is the one deliberate exception (display label `"GitHub"`, icon hint `"github"`; the console composes this into the button text "Continue with GitHub") since a GitHub provider IS github.com or a GitHub Enterprise Server instance by construction, not an operator-chosen brand to protect. No secrets, metadata URLs, IdP hostnames, or org names are ever returned. Response carries `Cache-Control: public, max-age=60`. |
+| `GET /api/v0/auth/providers` | **Public pre-auth, tenant-scoped.** Derives the tenant's sign-in posture (issue #5165): active OIDC/SAML/GitHub providers for the login page (`provider_kind` one of `oidc`, `saml`, `github` — issue #5166 adds `github`, F-5), whether the local username/password form is offered (`local_login_offered`, false under `require_sso`), and whether self-service personal API tokens are offered (`self_service_tokens_offered`). This is the single reusable posture derivation (`query.DeriveAuthPosture`) issue #5163's MCP OAuth-discovery route also consumes. When `tenant_id` is absent the endpoint reads the default tenant (`ESHU_DEFAULT_TENANT_ID`, default `default`), so a single-tenant console needs no tenant parameter; an explicit `tenant_id` still scopes the response, and the endpoint never performs a global cross-tenant scan. Providers carry only opaque `provider_config_id` values, a display label, and an `icon_hint` (`oidc`, `saml`, `github`, or `okta`). Without operator branding, `oidc`/`saml` entries use the safe generic labels `Single sign-on (OIDC)` and `Single sign-on (SAML)`; an operator can set `display_label` (at most 64 characters, no angle brackets or control characters) and `brand_preset` (`github`, `okta`, `oidc`, `saml`; `github` only on GitHub providers, `saml` only on SAML, `oidc` only on OIDC, `okta` on OIDC or SAML) on a provider config, and those are the only brand information returned. `github` is the one built-in exception (display label `"GitHub"`, icon hint `"github"`; the console composes this into the button text "Continue with GitHub") since a GitHub provider IS github.com or a GitHub Enterprise Server instance by construction, not an operator-chosen brand to protect. No secrets, metadata URLs, IdP hostnames, or org names are ever returned. Response carries `Cache-Control: public, max-age=60`. |
 | `GET /api/v0/auth/oidc/login` | Starts a backend OIDC Authorization Code login and redirects the browser to the configured provider. |
 | `GET /api/v0/auth/oidc/callback` | Completes OIDC login, validates state/nonce/provider proof, maps external groups to Eshu roles/grants, and issues browser-session cookies. |
 | `GET /api/v0/auth/github/login` | Starts a backend GitHub Authorization Code login (issue #5166, F-5) and redirects the browser to the configured GitHub (or GitHub Enterprise Server) provider. GitHub is plain OAuth2, not OIDC — see `go/internal/githublogin`'s package docs — so there is no discovery, no ID token, and no nonce parameter. |
@@ -186,7 +186,10 @@ external subject, and group-claim material. Raw SAML assertions, raw NameID
 values, raw group values, provider secrets, and private operator endpoints must
 not appear in API responses, logs, docs, issues, or proof artifacts.
 
-SAML routes are enabled by `ESHU_SAML_PROVIDERS_JSON`. Each provider entry
+SAML routes are enabled by `ESHU_SAML_PROVIDERS_JSON`, by `ESHU_AUTH_SAML_ENABLED=true`
+(DB-backed providers only, no env providers), or both. `ESHU_AUTH_SAML_ENABLED=false`
+disables SAML even when `ESHU_SAML_PROVIDERS_JSON` is set, and an unparsable value
+fails API startup. Each env provider entry
 uses a `provider_config_id` that already exists as an active
 `identity_provider_configs` row, references IdP metadata through an environment
 handle, validates the expected issuer and configured group claim names, and
@@ -197,8 +200,8 @@ rows, stale group claims, or revoked grants fail closed. Malformed provider
 JSON, unknown fields, or missing metadata env values fail closed during API
 wiring.
 
-Once the SAML runtime is enabled by at least one `ESHU_SAML_PROVIDERS_JSON`
-entry, an enabled (`status: active`) DB-backed `external_saml` provider config
+Once the SAML runtime is enabled (by an `ESHU_SAML_PROVIDERS_JSON` entry or
+`ESHU_AUTH_SAML_ENABLED=true`), an enabled (`status: active`) DB-backed `external_saml` provider config
 also resolves for login: it decrypts its sealed `sp_private_key`/
 `sp_certificate` only in the `samlauth` login/authn path (never in any read
 surface), and requires `service_provider_entity_id`/`service_provider_acs_url`/
@@ -206,6 +209,7 @@ surface), and requires `service_provider_entity_id`/`service_provider_acs_url`/
 them fails closed rather than presenting a non-functional login button. A DB
 row that collides on `provider_config_id` with an env-registered provider is
 always served from env config (`shadowed_by_environment`), matching OIDC's
-precedence. A deployment with zero `ESHU_SAML_PROVIDERS_JSON` entries has the
-SAML runtime disabled entirely, regardless of DB-backed provider configs
-(unlike OIDC, SAML has no DB-only activation toggle yet).
+precedence. A deployment with neither `ESHU_SAML_PROVIDERS_JSON` entries nor
+`ESHU_AUTH_SAML_ENABLED=true` has the SAML runtime disabled entirely,
+regardless of DB-backed provider configs. DB-only SAML also needs the provider
+secret encryption key; without it the routes mount but no provider resolves.

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,12 @@ import (
 )
 
 const envSAMLProvidersJSON = "ESHU_SAML_PROVIDERS_JSON"
+
+// envAuthSAMLEnabled is the explicit SAML activation switch (#12774). true
+// mounts the SAML routes with DB-backed providers only; false disables SAML
+// even when envSAMLProvidersJSON is set. Unset leaves the env-file path as the
+// only activation trigger.
+const envAuthSAMLEnabled = "ESHU_AUTH_SAML_ENABLED"
 
 var _ query.SAMLStore = (*postgresSAMLStore)(nil)
 
@@ -57,6 +64,12 @@ type samlProviderEnvConfig struct {
 	ClockSkewSeconds                 int      `json:"clock_skew_seconds"`
 }
 
+// newSAMLHandler builds the SAML handler. Activation mirrors OIDC and GitHub
+// (#12774): ESHU_AUTH_SAML_ENABLED=false disables SAML even when
+// ESHU_SAML_PROVIDERS_JSON is set, an unparsable value fails startup, true
+// mounts the routes with no env providers (admin-registered DB providers
+// only), and with the variable unset ESHU_SAML_PROVIDERS_JSON alone still
+// activates SAML. It returns nil when no activation path applies.
 func newSAMLHandler(
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
@@ -65,7 +78,18 @@ func newSAMLHandler(
 	cookieSecureMode query.CookieSecureMode,
 	providerSecretKeyring *secretcrypto.Keyring,
 ) (*query.SAMLHandler, error) {
-	if strings.TrimSpace(getenv(envSAMLProvidersJSON)) == "" {
+	enabled := false
+	if rawEnabled := strings.TrimSpace(getenv(envAuthSAMLEnabled)); rawEnabled != "" {
+		parsed, err := strconv.ParseBool(rawEnabled)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", envAuthSAMLEnabled, err)
+		}
+		if !parsed {
+			return nil, nil
+		}
+		enabled = true
+	}
+	if strings.TrimSpace(getenv(envSAMLProvidersJSON)) == "" && !enabled {
 		return nil, nil
 	}
 	if rawDB == nil {
@@ -115,9 +139,6 @@ func newPostgresSAMLStore(
 	providers, err := loadSAMLProviderConfigs(getenv)
 	if err != nil {
 		return nil, err
-	}
-	if len(providers) == 0 {
-		return nil, errors.New("at least one SAML provider is required")
 	}
 	return &postgresSAMLStore{
 		ledger:      ledger,

@@ -23,6 +23,11 @@ computes a given auth family.
   a DEK is set, while env-file providers keep working. A malformed DEK fails
   with `configure provider secret keyring`; only core-api's generated-mode
   seed (not exported here) still needs a DEK.
+- Default tenant and SAML switch (#12774): `BuildAuthWiring` reads
+  `ESHU_DEFAULT_TENANT_ID` (default `default`) and `ESHU_AUTH_SAML_ENABLED`
+  from `AuthWiringDeps.Getenv`, so a standalone host gets the same
+  single-tenant provider discovery, branded labels, and DB-only SAML as
+  core-api with no extra wiring.
 - With a nil `AuthWiringDeps.DB`, every handler is still built and the
   DB-backed routes fail closed at request time: session and login routes
   answer 503, and setup routes answer 500, as core-api does.

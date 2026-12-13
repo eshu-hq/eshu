@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/eshu-hq/eshu/go/internal/authbrand"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
@@ -25,16 +26,17 @@ import (
 //   - OIDC providers registered via ESHU_AUTH_OIDC_CONFIG_FILE env config that
 //     are also active in identity_provider_configs for the requested tenant
 //
-// Only provider_config_id and a safe generic display label are returned.
+// Only provider_config_id, a safe display label (generic per kind, or an
+// operator-set label), and an icon hint are returned.
 // No domain, metadata URL, entity ID, client ID, org name, or group name is
 // ever included — see query.AuthProviderItem for the allowed surface.
 type authProviderListStore struct {
 	// identity provides the DB-backed provider listing and activity check.
 	identity *pgstatus.IdentitySubjectStore
 	// samlRuntimeEnabled reports whether the SAML login runtime is mounted at
-	// all (samlHandler != nil, i.e. ESHU_SAML_PROVIDERS_JSON is set). SAML has
-	// no DB-only activation toggle — unlike OIDC's ESHU_AUTH_OIDC_ENABLED — so
-	// when this is false, query.APIRouter.Mount never registers
+	// all (samlHandler != nil, i.e. ESHU_SAML_PROVIDERS_JSON is set or
+	// ESHU_AUTH_SAML_ENABLED=true, #12774). When this is false,
+	// query.APIRouter.Mount never registers
 	// /api/v0/auth/saml/providers/{id}/login (see its `if a.SAML != nil`
 	// gate). A DB-backed external_saml row must never be surfaced as a login
 	// option while this is false: the button would 404 every time.
@@ -172,19 +174,14 @@ func (s *authProviderListStore) ListLoginProvidersPage(
 		}
 		result := make([]query.AuthProviderItem, 0, min(len(dbItems), limit))
 		for _, item := range dbItems {
-			label := displayLabelForKind(item.ProviderKind)
-			if label == "" {
+			providerItem, ok := loginProviderItem(item)
+			if !ok {
 				continue
 			}
 			if len(result) == limit {
 				return result, true, nil
 			}
-			result = append(result, query.AuthProviderItem{
-				ProviderConfigID: item.ProviderConfigID,
-				DisplayLabel:     label,
-				ProviderKind:     canonicalKind(item.ProviderKind),
-				IconHint:         iconHintForKind(item.ProviderKind),
-			})
+			result = append(result, providerItem)
 		}
 		return result, false, nil
 	}
@@ -209,20 +206,15 @@ func (s *authProviderListStore) ListLoginProvidersPage(
 			if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
 				continue
 			}
-			label := displayLabelForKind(item.ProviderKind)
-			if label == "" {
+			providerItem, ok := loginProviderItem(item)
+			if !ok {
 				continue
 			}
 			if _, dup := seen[item.ProviderConfigID]; dup {
 				continue
 			}
 			seen[item.ProviderConfigID] = struct{}{}
-			result = append(result, query.AuthProviderItem{
-				ProviderConfigID: item.ProviderConfigID,
-				DisplayLabel:     label,
-				ProviderKind:     canonicalKind(item.ProviderKind),
-				IconHint:         iconHintForKind(item.ProviderKind),
-			})
+			result = append(result, providerItem)
 			if len(result) >= target {
 				break
 			}
@@ -328,30 +320,34 @@ func (s *authProviderListStore) appendEnvLoginProviders(
 	return result
 }
 
-// displayLabelForKind returns a safe generic label for a provider_kind value.
-// NEVER echoes a domain, metadata URL, org name, or IdP identifier.
-// Returns "" for unknown or non-login-facing kinds (e.g. "local").
-//
-// GitHub (issue #5166, F-5) is the one exception to "never name the IdP
-// brand": unlike OIDC/SAML, where the underlying IdP is an operator choice
-// this label deliberately hides, a GitHub provider IS github.com (or a
-// GitHub Enterprise Server instance) by construction — there is no distinct
-// brand to protect. The label is "GitHub" (not "Continue with GitHub"): the
-// console's SSO button template already renders "Continue with
-// {display_label}" (LoginPage.tsx) for every provider_kind, so the issue's
-// acceptance criteria — the login page rendering "Continue with GitHub" —
-// is satisfied by composition, not by this label carrying the verb itself.
-func displayLabelForKind(kind string) string {
-	switch kind {
-	case "external_oidc", "oidc":
-		return "Single sign-on (OIDC)"
-	case "external_saml", "saml":
-		return "Single sign-on (SAML)"
-	case "external_github", "github":
-		return "GitHub"
-	default:
-		return ""
+// loginProviderItem builds the pre-auth view of one DB-backed provider row.
+// The label and icon come from authbrand, which uses the operator's
+// display_label and brand_preset only while they still pass today's
+// validation and otherwise falls back to the generic protocol label and icon
+// (#12774). ok is false for a kind that is not login-facing (e.g. "local").
+// Env-registered providers carry no DB branding and use the generic helpers
+// below.
+func loginProviderItem(row pgstatus.LoginProviderItem) (query.AuthProviderItem, bool) {
+	label := authbrand.DisplayLabel(row.ProviderKind, row.DisplayLabel)
+	if label == "" {
+		return query.AuthProviderItem{}, false
 	}
+	return query.AuthProviderItem{
+		ProviderConfigID: row.ProviderConfigID,
+		DisplayLabel:     label,
+		ProviderKind:     canonicalKind(row.ProviderKind),
+		IconHint:         authbrand.IconHint(row.ProviderKind, row.BrandPreset),
+	}, true
+}
+
+// displayLabelForKind returns the generic protocol label for a provider_kind
+// value ("Single sign-on (OIDC)", "Single sign-on (SAML)", "GitHub") and ""
+// for an unknown or non-login-facing kind such as "local". It never echoes a
+// domain, metadata URL, org name, or IdP identifier. GitHub is named because a
+// GitHub provider IS github.com (or a GitHub Enterprise Server instance) by
+// construction; the console composes "Continue with {display_label}".
+func displayLabelForKind(kind string) string {
+	return authbrand.DisplayLabel(kind, "")
 }
 
 // canonicalKind normalises the DB provider_kind to the short form used in the
@@ -369,21 +365,9 @@ func canonicalKind(kind string) string {
 	}
 }
 
-// iconHintForKind returns a generic icon selector for a provider_kind value,
-// derived the same way displayLabelForKind is. It intentionally carries no
-// IdP brand information (see AuthProviderItem.IconHint's doc comment) — only
-// the protocol class, so the console can pick a generic OIDC/SAML glyph
-// without the backend ever learning or echoing which specific IdP an
-// operator configured.
+// iconHintForKind returns the protocol-class icon selector for a provider_kind
+// value: "oidc", "saml", or "github". A DB-backed provider with a brand_preset
+// uses authbrand.IconHint with that preset instead (see loginProviderItem).
 func iconHintForKind(kind string) string {
-	switch kind {
-	case "external_oidc", "oidc":
-		return "oidc"
-	case "external_saml", "saml":
-		return "saml"
-	case "external_github", "github":
-		return "github"
-	default:
-		return ""
-	}
+	return authbrand.IconHint(kind, "")
 }

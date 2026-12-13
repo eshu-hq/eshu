@@ -56,12 +56,18 @@ type AdminAPITokenListItem struct {
 
 // LoginProviderItem is the minimal pre-auth view of one configured identity
 // provider used by the public /api/v0/auth/providers discovery endpoint.
-// Only provider_config_id and provider_kind are selected — no hashed or private
-// IdP fields (issuer_hash, metadata_url_hash, entity_id_hash, client_id_hash,
-// credential_handle, tenant_id) are exposed.
+// Only provider_config_id, provider_kind, and the operator-chosen login-button
+// branding (display_label, brand_preset; #12774) are selected — no hashed or
+// private IdP fields (issuer_hash, metadata_url_hash, entity_id_hash,
+// client_id_hash, credential_handle, tenant_id) are exposed.
 type LoginProviderItem struct {
 	ProviderConfigID string
 	ProviderKind     string
+	// DisplayLabel and BrandPreset are the operator-chosen login-button
+	// branding (#12774); "" means unset. They are returned raw: the pre-auth
+	// layer re-validates them through internal/authbrand before exposing them.
+	DisplayLabel string
+	BrandPreset  string
 }
 
 // listActiveLoginProvidersQuery selects the active OIDC, SAML, and GitHub
@@ -73,7 +79,9 @@ type LoginProviderItem struct {
 const listActiveLoginProvidersQuery = `
 SELECT
     provider_config_id,
-    provider_kind
+    provider_kind,
+    COALESCE(display_label, ''),
+    COALESCE(brand_preset, '')
 FROM identity_provider_configs
 WHERE tenant_id = $1
   AND provider_kind IN ('external_oidc', 'external_saml', 'external_github')
@@ -111,7 +119,7 @@ func (s *IdentitySubjectStore) ListActiveLoginProvidersPage(
 	var items []LoginProviderItem
 	for rows.Next() {
 		var item LoginProviderItem
-		if err := rows.Scan(&item.ProviderConfigID, &item.ProviderKind); err != nil {
+		if err := rows.Scan(&item.ProviderConfigID, &item.ProviderKind, &item.DisplayLabel, &item.BrandPreset); err != nil {
 			return nil, fmt.Errorf("scan active login provider item: %w", err)
 		}
 		items = append(items, item)

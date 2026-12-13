@@ -30,8 +30,10 @@ INSERT INTO identity_provider_configs (
     duplicate_of_provider_config_id,
     created_at,
     updated_at,
-    tombstoned_at
-) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, NULL, NULL, NULL, $9, $9, NULL)
+    tombstoned_at,
+    display_label,
+    brand_preset
+) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, NULL, NULL, NULL, $9, $9, NULL, $10, $11)
 ON CONFLICT (tenant_id, provider_kind, provider_key_hash)
     WHERE tombstoned_at IS NULL
     DO NOTHING
@@ -140,4 +142,16 @@ SET status = $3,
     updated_at = $4
 WHERE provider_config_id = $1 AND tenant_id = $2 AND tombstoned_at IS NULL
 RETURNING status
+`
+
+// setProviderConfigBrandingQuery applies an Update's optional branding edit
+// (#12774) on the provider row the caller already holds locked. $3/$5 say
+// whether the label/preset is being set at all; when false the stored value
+// is kept, so an update that omits a field never clears it. A false flag
+// ignores its value parameter, which the caller passes as NULL.
+const setProviderConfigBrandingQuery = `
+UPDATE identity_provider_configs
+SET display_label = CASE WHEN $3::boolean THEN $4::text ELSE display_label END,
+    brand_preset = CASE WHEN $5::boolean THEN $6::text ELSE brand_preset END
+WHERE provider_config_id = $1 AND tenant_id = $2 AND tombstoned_at IS NULL
 `

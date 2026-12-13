@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,8 +60,14 @@ type coreSAMLProviderDBResolver interface {
 	ResolveProvider(ctx context.Context, providerConfigID string) (query.SAMLProviderConfig, bool, error)
 }
 
-// newCoreSAMLHandler builds the SAML handler. It returns nil when
-// ESHU_SAML_PROVIDERS_JSON is unset (SAML has no DB-only activation).
+// newCoreSAMLHandler builds the SAML handler. Activation mirrors OIDC and
+// GitHub (#12774): ESHU_AUTH_SAML_ENABLED=false disables SAML even when
+// ESHU_SAML_PROVIDERS_JSON is set, an unparsable value fails startup,
+// ESHU_AUTH_SAML_ENABLED=true mounts the routes with no env providers (DB-backed
+// providers only, admin-registered through the provider CRUD API), and with the
+// variable unset ESHU_SAML_PROVIDERS_JSON alone still activates SAML. It
+// returns nil when no activation path applies. Env providers, when present,
+// keep precedence over a DB row with the same provider_config_id.
 func newCoreSAMLHandler(
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
@@ -70,7 +77,18 @@ func newCoreSAMLHandler(
 	providerSecretKeyring *secretcrypto.Keyring,
 	logger *slog.Logger,
 ) (*query.SAMLHandler, error) {
-	if EnvOrEmpty(getenv, coreEnvSAMLProvidersJSON) == "" {
+	enabled := false
+	if rawEnabled := EnvOrEmpty(getenv, coreEnvAuthSAMLEnabled); rawEnabled != "" {
+		parsed, err := strconv.ParseBool(rawEnabled)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", coreEnvAuthSAMLEnabled, err)
+		}
+		if !parsed {
+			return nil, nil
+		}
+		enabled = true
+	}
+	if EnvOrEmpty(getenv, coreEnvSAMLProvidersJSON) == "" && !enabled {
 		return nil, nil
 	}
 	if rawDB == nil {
@@ -81,9 +99,11 @@ func newCoreSAMLHandler(
 	}
 	dbProviders := newCoreSAMLDBProviderResolver(rawDB, providerSecretKeyring)
 	if dbProviders == nil && providerSecretKeyring == nil && logger != nil {
-		// ESHU_SAML_PROVIDERS_JSON is set, so SAML login is being wired: name
-		// that DB-backed providers cannot resolve sealed secrets without the
-		// DEK. Env-file providers are unaffected.
+		// SAML login is being wired (ESHU_SAML_PROVIDERS_JSON or
+		// ESHU_AUTH_SAML_ENABLED): name that DB-backed providers cannot
+		// resolve sealed secrets without the DEK. Env-file providers are
+		// unaffected; a DB-only deployment serves no provider until a DEK is
+		// configured.
 		logger.Warn(
 			"saml db-backed providers disabled: provider secret encryption key not configured; env-file providers are unaffected",
 			telemetry.EventAttr("auth.saml.db_providers.keyring_unconfigured"),
@@ -123,9 +143,9 @@ func newCorePostgresSAMLStore(
 	if err != nil {
 		return nil, err
 	}
-	if len(providers) == 0 {
-		return nil, errors.New("at least one SAML provider is required")
-	}
+	// An empty env provider set is valid: it is the DB-only SAML runtime that
+	// ESHU_AUTH_SAML_ENABLED=true selects (#12774). newCoreSAMLHandler never
+	// builds the store without one of the two activation paths.
 	return &coreSAMLStore{
 		ledger:      ledger,
 		identity:    identity,

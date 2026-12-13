@@ -36,7 +36,9 @@ SELECT
     c.created_at,
     c.updated_at,
     r.sealed_secret,
-    r.configuration
+    r.configuration,
+    c.display_label,
+    c.brand_preset
 FROM identity_provider_configs c
 LEFT JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
@@ -58,7 +60,9 @@ SELECT
     c.created_at,
     c.updated_at,
     r.sealed_secret,
-    r.configuration
+    r.configuration,
+    c.display_label,
+    c.brand_preset
 FROM identity_provider_configs c
 LEFT JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
@@ -94,7 +98,9 @@ SELECT
     c.provider_kind,
     r.revision_id,
     r.sealed_secret,
-    r.configuration
+    r.configuration,
+    c.display_label,
+    c.brand_preset
 FROM identity_provider_configs c
 JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id
@@ -129,7 +135,7 @@ func (s *IdentitySubjectStore) GetProviderConfigDetail(
 		return ProviderConfigDetail{}, false, nil
 	}
 	var detail ProviderConfigDetail
-	var activeRevisionID, sealedSecret, configuration sql.NullString
+	var activeRevisionID, sealedSecret, configuration, displayLabel, brandPreset sql.NullString
 	if err := rows.Scan(
 		&detail.ProviderConfigID,
 		&detail.TenantID,
@@ -140,9 +146,13 @@ func (s *IdentitySubjectStore) GetProviderConfigDetail(
 		&detail.UpdatedAt,
 		&sealedSecret,
 		&configuration,
+		&displayLabel,
+		&brandPreset,
 	); err != nil {
 		return ProviderConfigDetail{}, false, fmt.Errorf("scan provider config detail: %w", err)
 	}
+	detail.DisplayLabel = displayLabel.String
+	detail.BrandPreset = brandPreset.String
 	if activeRevisionID.Valid {
 		detail.ActiveRevisionID = activeRevisionID.String
 	}
@@ -194,7 +204,7 @@ func (s *IdentitySubjectStore) ListProviderConfigsPage(
 	var items []ProviderConfigDetail
 	for rows.Next() {
 		var detail ProviderConfigDetail
-		var activeRevisionID, sealedSecret, configuration sql.NullString
+		var activeRevisionID, sealedSecret, configuration, displayLabel, brandPreset sql.NullString
 		if err := rows.Scan(
 			&detail.ProviderConfigID,
 			&detail.TenantID,
@@ -205,9 +215,13 @@ func (s *IdentitySubjectStore) ListProviderConfigsPage(
 			&detail.UpdatedAt,
 			&sealedSecret,
 			&configuration,
+			&displayLabel,
+			&brandPreset,
 		); err != nil {
 			return nil, fmt.Errorf("scan provider config: %w", err)
 		}
+		detail.DisplayLabel = displayLabel.String
+		detail.BrandPreset = brandPreset.String
 		if activeRevisionID.Valid {
 			detail.ActiveRevisionID = activeRevisionID.String
 		}

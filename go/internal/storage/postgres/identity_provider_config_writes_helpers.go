@@ -100,3 +100,13 @@ func nullTextParam(value string) any {
 	}
 	return value
 }
+
+// optionalTextParam maps an optional edit to a SQL text parameter: nil and a
+// pointer to "" both bind NULL, which the caller's set-flag distinguishes
+// ("keep" versus "clear").
+func optionalTextParam(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return nullTextParam(*value)
+}

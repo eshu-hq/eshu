@@ -128,6 +128,8 @@ func (a *providerConfigMutationAdapter) CreateProviderConfig(
 		ConfigurationHash: req.ConfigurationHash,
 		MetadataHash:      req.MetadataHash,
 		PlaintextSecret:   req.PlaintextSecret,
+		DisplayLabel:      req.DisplayLabel,
+		BrandPreset:       req.BrandPreset,
 		Now:               req.Now,
 	})
 	if err != nil {
@@ -152,6 +154,8 @@ func (a *providerConfigMutationAdapter) UpdateProviderConfig(
 		ConfigurationHash: req.ConfigurationHash,
 		MetadataHash:      req.MetadataHash,
 		PlaintextSecret:   req.PlaintextSecret,
+		DisplayLabel:      req.DisplayLabel,
+		BrandPreset:       req.BrandPreset,
 		Now:               req.Now,
 	})
 	if err != nil {

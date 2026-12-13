@@ -97,6 +97,16 @@ type providerConfigWriteRequest struct {
 	BaseURL     string   `json:"base_url,omitempty"`
 	APIBaseURL  string   `json:"api_base_url,omitempty"`
 	AllowedOrgs []string `json:"allowed_orgs,omitempty"`
+
+	// Login-button branding (#12774), valid for every provider kind.
+	// DisplayLabel is operator text shown on the pre-auth login page; it is
+	// trimmed, capped at 64 characters, and rejected when it carries angle
+	// brackets or control characters. BrandPreset is one of github, okta,
+	// oidc, or saml and must fit ProviderKind. On create, an omitted field
+	// stores NULL. On update, an omitted field keeps the stored value and an
+	// explicit empty string clears it, hence the pointers.
+	DisplayLabel *string `json:"display_label,omitempty"`
+	BrandPreset  *string `json:"brand_preset,omitempty"`
 }
 
 // providerConfigRevertRequest is the JSON body for reverting to a prior

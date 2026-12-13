@@ -80,6 +80,13 @@ itself succeeded. Leaving the field empty lets the browser-session store
 default it to the live workspace hash at session-create time, matching the
 DB-backed group-mapping resolver's already-safe behavior.
 
+Default tenant (#12774): `WithDefaultTenantID` sets the tenant used for the
+DB-backed provider lookup when a login request carries no `tenant_id`. An
+explicit tenant still wins, and an env-file provider keeps its own tenant
+without any default applied. With no default configured, an omitted tenant
+fails closed without calling the DB resolver. The hosts pass
+`ESHU_DEFAULT_TENANT_ID` (default `default`).
+
 Login-time grant resolution is not an IdP polling loop. OIDC-backed browser
 sessions store hash-only provider proof metadata and force provider
 reauthentication after the configured stale window; the login package only

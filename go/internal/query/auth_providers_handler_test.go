@@ -176,9 +176,11 @@ func TestAuthProvidersHandlerCrossTenantIsolation(t *testing.T) {
 	}
 }
 
-// TestAuthProvidersHandlerEmptyTenantIDReturnsEmpty proves that omitting
-// tenant_id returns an empty list without calling the store (no global scan).
-func TestAuthProvidersHandlerEmptyTenantIDReturnsEmpty(t *testing.T) {
+// TestAuthProvidersHandlerEmptyTenantIDUsesDefaultTenant proves that omitting
+// tenant_id scopes the read to the default tenant only (#12774): another
+// tenant's providers are never listed and there is no global scan. This
+// replaced the earlier contract where an omitted tenant_id skipped the store.
+func TestAuthProvidersHandlerEmptyTenantIDUsesDefaultTenant(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeAuthProviderStore{
@@ -192,7 +194,6 @@ func TestAuthProvidersHandlerEmptyTenantIDReturnsEmpty(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.Mount(mux)
 
-	// No tenant_id param → must return empty, never call store.
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -207,13 +208,13 @@ func TestAuthProvidersHandlerEmptyTenantIDReturnsEmpty(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if len(resp.Providers) != 0 {
-		t.Errorf("expected empty list when tenant_id omitted, got %d providers: %s",
+		t.Errorf("expected empty list for a default tenant with no providers, got %d providers: %s",
 			len(resp.Providers), rec.Body.String())
 	}
-	// Store must NOT have been called — no global scan.
-	if store.lastTenantID != "" {
-		t.Errorf("store was called with tenantID=%q when tenant_id was omitted; expected no store call",
-			store.lastTenantID)
+	// The store is asked about the default tenant, never another tenant and
+	// never an empty tenant (which would be a global scan).
+	if store.lastTenantID != DefaultAuthTenantID {
+		t.Errorf("store tenantID = %q, want %q when tenant_id was omitted", store.lastTenantID, DefaultAuthTenantID)
 	}
 }
 

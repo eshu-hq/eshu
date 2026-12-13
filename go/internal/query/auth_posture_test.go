@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
@@ -231,8 +232,8 @@ func TestAuthProvidersHandlerGuardsAndOffsetValidation(t *testing.T) {
 		t.Fatalf("nil handler status = %d, want 200", nilRec.Code)
 	}
 
-	// Empty tenant_id on a PagedAuthProviderStore must return the safe default
-	// without touching either store.
+	// Omitted tenant_id on a PagedAuthProviderStore reads the default tenant
+	// (#12774), never the empty-string key or another tenant's providers.
 	pagedStore := &pagedFakeAuthProviderStore{
 		byTenant: map[string][]AuthProviderItem{
 			"":         {{ProviderConfigID: "leaked", ProviderKind: "oidc"}},
@@ -247,17 +248,20 @@ func TestAuthProvidersHandlerGuardsAndOffsetValidation(t *testing.T) {
 	emptyRec := httptest.NewRecorder()
 	mux.ServeHTTP(emptyRec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?limit=7&offset=3", nil))
 	if emptyRec.Code != http.StatusOK {
-		t.Fatalf("empty tenant_id status = %d, want 200", emptyRec.Code)
+		t.Fatalf("omitted tenant_id status = %d, want 200", emptyRec.Code)
 	}
 	var emptyResp pageResp
 	if err := json.Unmarshal(emptyRec.Body.Bytes(), &emptyResp); err != nil {
-		t.Fatalf("decode empty tenant_id response: %v", err)
+		t.Fatalf("decode omitted tenant_id response: %v", err)
 	}
-	if len(emptyResp.Providers) != 0 || !emptyResp.LocalLoginOffered || !emptyResp.SelfServiceTokensOffered {
-		t.Fatalf("empty tenant_id posture = %+v, want empty providers with local_login_offered=true and self_service_tokens_offered=true", emptyResp)
+	if len(emptyResp.Providers) != 0 || !emptyResp.SelfServiceTokensOffered {
+		t.Fatalf("omitted tenant_id posture = %+v, want no providers from other tenants and self_service_tokens_offered=true", emptyResp)
 	}
-	if pagedStore.lastLimit != 0 || len(policy.tenantIDs) != 0 {
-		t.Fatalf("empty tenant_id touched stores: lastLimit=%d policyCalls=%d", pagedStore.lastLimit, len(policy.tenantIDs))
+	if strings.Contains(emptyRec.Body.String(), "leaked") {
+		t.Fatalf("omitted tenant_id leaked the empty-key tenant's providers: %s", emptyRec.Body.String())
+	}
+	if len(policy.tenantIDs) != 1 || policy.tenantIDs[0] != DefaultAuthTenantID {
+		t.Fatalf("omitted tenant_id policy tenants = %v, want exactly [%s]", policy.tenantIDs, DefaultAuthTenantID)
 	}
 
 	// Valid paged read must expose self_service_tokens_offered=true and exact next_offset=offset+count.
