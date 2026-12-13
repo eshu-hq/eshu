@@ -28,7 +28,8 @@ const (
 const defaultLimitName = "limit"
 
 // continuationNames are the exact continuation input names; any input with
-// the after_ prefix (a keyset cursor) also counts.
+// the after_ prefix (a keyset cursor) also counts, and so does the one input a
+// route names in testdata/continuation_aliases.json.
 var continuationNames = []string{"cursor", "offset", "rank_cursor"}
 
 // limitFacets measures the page-size input: it must be an integer with
@@ -55,8 +56,10 @@ func limitFacets(inputs map[string]map[string]any, limitName string) []string {
 	return out
 }
 
-// continuationInput returns the first continuation input name, or "".
-func continuationInput(inputs map[string]map[string]any) string {
+// continuationInput returns the first continuation input name, or "". alias
+// is the per-route continuation input from testdata/continuation_aliases.json
+// ("" when the route has none); it counts only for that route.
+func continuationInput(inputs map[string]map[string]any, alias string) string {
 	for _, name := range continuationNames {
 		if _, ok := inputs[name]; ok {
 			return name
@@ -72,7 +75,21 @@ func continuationInput(inputs map[string]map[string]any) string {
 	if len(names) > 0 {
 		return names[0]
 	}
+	if _, ok := inputs[alias]; ok && alias != "" {
+		return alias
+	}
 	return ""
+}
+
+// isCanonicalContinuation reports whether name already counts as a
+// continuation input without an alias.
+func isCanonicalContinuation(name string) bool {
+	for _, canonical := range continuationNames {
+		if name == canonical {
+			return true
+		}
+	}
+	return strings.HasPrefix(name, "after_")
 }
 
 // number reads a JSON number decoded as float64.

@@ -53,7 +53,14 @@ func TestSelectorSeedsNameRegisteredTools(t *testing.T) {
 
 func fixtureTools() []toolSurface {
 	bounded := map[string]any{"type": "integer", "minimum": float64(1), "maximum": float64(100)}
+	window := map[string]any{
+		"max_bytes":   bounded,
+		"byte_offset": map[string]any{"type": "integer", "minimum": float64(0)},
+		"label":       map[string]any{"type": "string"},
+	}
 	return []toolSurface{
+		{name: "read_window", props: window, routes: []string{"POST /window"}},
+		{name: "read_window_b", props: window, routes: []string{"POST /window2"}},
 		{name: "list_rows", props: map[string]any{"limit": bounded, "offset": map[string]any{"type": "integer"}}, routes: []string{"GET /rows"}},
 		{name: "list_loose", props: map[string]any{"limit": map[string]any{"type": "integer"}, "cursor": map[string]any{"type": "string"}}, routes: []string{"GET /loose"}},
 		{name: "get_item", props: map[string]any{"id": map[string]any{"type": "string"}}, routes: []string{"GET /item/{id}"}},
@@ -63,10 +70,15 @@ func fixtureTools() []toolSurface {
 
 func fixtureToolLedgers() toolLedgers {
 	return toolLedgers{
-		scalar:     map[string]scalarTool{"get_item": {BackingRoute: "GET /item/{id}", Reason: "one item"}},
-		pending:    map[string][]string{"list_loose": {facetLimitMaximumAbsent, facetLimitMinimumAbsent}, "get_story": {facetBackingRouteNotScalar}},
-		aliases:    map[string]limitAlias{},
-		httpScalar: map[string]bool{"GET /item/{id}": true},
+		scalar: map[string]scalarTool{"get_item": {BackingRoute: "GET /item/{id}", Reason: "one item"}},
+		pending: map[string][]string{
+			"list_loose":    {facetLimitMaximumAbsent, facetLimitMinimumAbsent},
+			"get_story":     {facetBackingRouteNotScalar},
+			"read_window_b": {facetBackingRouteNotScalar},
+		},
+		aliases:       map[string]limitAlias{"read_window": {Param: "max_bytes", Reason: "byte window size"}},
+		continuations: map[string]continuationAlias{"read_window": {Param: "byte_offset", Reason: "byte window resume offset"}},
+		httpScalar:    map[string]bool{"GET /item/{id}": true},
 	}
 }
 
@@ -74,8 +86,8 @@ func TestClassifyToolsAcceptsCleanFixture(t *testing.T) {
 	t.Parallel()
 
 	r := classifyTools(fixtureTools(), fixtureToolLedgers())
-	if len(r.violations) != 0 || len(r.compliant) != 1 || len(r.scalar) != 1 || len(r.pending) != 2 {
-		t.Fatalf("report = %+v, want 1 compliant, 1 scalar, 2 pending, no violations", r)
+	if len(r.violations) != 0 || len(r.compliant) != 2 || len(r.scalar) != 1 || len(r.pending) != 3 {
+		t.Fatalf("report = %+v, want 2 compliant, 1 scalar, 3 pending, no violations", r)
 	}
 }
 
@@ -113,8 +125,14 @@ func TestClassifyToolsRejectsMisclassification(t *testing.T) {
 			want: `get_story: backing route "GET /story/{id}" is not on the HTTP scalar allowlist`,
 		},
 		"scalar row names the wrong route": {
-			mutate: func(tools []toolSurface, _ *toolLedgers) { tools[2].routes = []string{"GET /other"} },
-			want:   `get_item: scalar row names backing route "GET /item/{id}" but the tool calls [GET /other]`,
+			mutate: func(tools []toolSurface, _ *toolLedgers) {
+				for i := range tools {
+					if tools[i].name == "get_item" {
+						tools[i].routes = []string{"GET /other"}
+					}
+				}
+			},
+			want: `get_item: scalar row names backing route "GET /item/{id}" but the tool calls [GET /other]`,
 		},
 		"unclassified scalar-backed tool": {
 			mutate: func(_ []toolSurface, l *toolLedgers) { delete(l.scalar, "get_item") },
@@ -125,6 +143,46 @@ func TestClassifyToolsRejectsMisclassification(t *testing.T) {
 				l.aliases["list_rows"] = limitAlias{Param: "max_rows", Reason: "r"}
 			},
 			want: `list_rows: limit alias names "max_rows"`,
+		},
+		"continuation alias naming an undeclared argument": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["read_window"] = continuationAlias{Param: "byte_cursor", Reason: "r"}
+			},
+			want: `read_window: continuation alias names "byte_cursor", which the tool does not declare`,
+		},
+		"continuation alias without reason": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["read_window"] = continuationAlias{Param: "byte_offset", Reason: ""}
+			},
+			want: "read_window: continuation alias needs a param and a reason",
+		},
+		"stale continuation alias": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["gone"] = continuationAlias{Param: "byte_offset", Reason: "r"}
+			},
+			want: "gone: stale continuation alias",
+		},
+		"continuation alias on non-integer argument": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["read_window"] = continuationAlias{Param: "label", Reason: "r"}
+			},
+			want: `read_window: continuation alias "label" must be an integer argument with minimum >= 0`,
+		},
+		"continuation alias on canonical name": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["list_rows"] = continuationAlias{Param: "offset", Reason: "r"}
+			},
+			want: `list_rows: continuation alias names "offset", which already counts`,
+		},
+		"continuation alias on limit argument": {
+			mutate: func(_ []toolSurface, l *toolLedgers) {
+				l.continuations["read_window"] = continuationAlias{Param: "max_bytes", Reason: "r"}
+			},
+			want: `read_window: continuation alias names "max_bytes", which is the tool's limit argument`,
+		},
+		"continuation alias does not cover another tool": {
+			mutate: func(_ []toolSurface, l *toolLedgers) { delete(l.pending, "read_window_b") },
+			want:   "read_window_b: read-only tool is not list-pagination compliant (missing backing_route_not_scalar)",
 		},
 	}
 	for name, tc := range cases {

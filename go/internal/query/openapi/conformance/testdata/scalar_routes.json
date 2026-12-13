@@ -4,6 +4,18 @@
     "category": "status_probe",
     "reason": "Operator report of the shared-projection tuning knobs and their current values; one object, no row collection."
   },
+  "GET /api/v0/auth/admin/audit/summary": {
+    "arrays": [
+      "actor_class_counts",
+      "decision_counts",
+      "event_type_counts",
+      "reason_counts",
+      "scope_class_counts"
+    ],
+    "bound": "go/internal/query/admin/identity/audit.go:171",
+    "category": "bounded_composite",
+    "reason": "Returns one audit summary of counters grouped by closed event, decision, actor, and scope classes; reason_counts is capped at 100 rows with reason_counts_truncated."
+  },
   "GET /api/v0/auth/admin/provider-configs/{provider_config_id}": {
     "arrays": [],
     "category": "single_item",
@@ -13,6 +25,27 @@
     "arrays": [],
     "category": "single_item",
     "reason": "Reads the tenant's single sign-in policy document for administrators."
+  },
+  "GET /api/v0/auth/browser-session": {
+    "arrays": [
+      "auth.allowed_permission_features",
+      "auth.allowed_repository_ids",
+      "auth.allowed_scope_ids",
+      "auth.role_ids"
+    ],
+    "bound": "go/internal/storage/postgres/oidc_login.go:20",
+    "category": "single_item",
+    "reason": "Reads the caller's one browser session; its role, scope, repository, and permission grant lists are loaded with SQL LIMIT clamped to maxOIDCGrantLimit."
+  },
+  "GET /api/v0/auth/profile": {
+    "arrays": [
+      "allowed_permission_features",
+      "memberships",
+      "role_ids"
+    ],
+    "bound": "go/internal/storage/postgres/oidc_login.go:20",
+    "category": "single_item",
+    "reason": "Reads the caller's one profile; role and permission lists come from the session grants clamped to maxOIDCGrantLimit and memberships holds at most one row."
   },
   "GET /api/v0/auth/saml/providers/{provider_id}/metadata": {
     "arrays": [],
@@ -34,6 +67,24 @@
     "category": "count",
     "reason": "Returns one count of CI/CD run correlations for the filter; the paged rows are GET /api/v0/ci-cd/run-correlations."
   },
+  "GET /api/v0/collector-extraction-readiness/{family}": {
+    "arrays": [
+      "family.blockers",
+      "family.criteria"
+    ],
+    "bound": "go/internal/extraction/extraction.go:77",
+    "category": "single_item",
+    "reason": "Reads readiness for one collector family; criteria and blockers are drawn from the closed eight-criterion set."
+  },
+  "GET /api/v0/component-extensions/{component_id}/diagnostics": {
+    "arrays": [
+      "component.activations",
+      "component.states"
+    ],
+    "bound": "go/internal/query/component_extensions.go:389",
+    "category": "single_item",
+    "reason": "Reads diagnostics for one component; states is a closed lifecycle set and activations is capped with activations_truncated."
+  },
   "GET /api/v0/documentation/evidence-packets/{packet_id}/freshness": {
     "arrays": [],
     "category": "single_item",
@@ -44,20 +95,114 @@
     "category": "count",
     "reason": "Returns one count of documentation findings for the filter; the paged rows are the findings list route."
   },
+  "GET /api/v0/documentation/findings/{finding_id}/evidence-packet": {
+    "arrays": [
+      "evidence_refs",
+      "linked_entities",
+      "truncated_fields"
+    ],
+    "bound": "go/internal/query/documentation_packet_read_model.go:18",
+    "category": "single_item",
+    "reason": "Reads one finding's evidence packet; evidence_refs and linked_entities are capped at 50 items with truncated_fields naming each cut."
+  },
   "GET /api/v0/ecosystem/overview": {
     "arrays": [],
     "category": "bounded_composite",
     "reason": "Returns fixed ecosystem totals as scalar counters with no row collection."
+  },
+  "GET /api/v0/entities/{entity_id}/context": {
+    "arrays": [
+      "labels",
+      "partial_reasons",
+      "relationships"
+    ],
+    "bound": "go/internal/query/querycontract/story_row_helpers.go:35",
+    "category": "single_item",
+    "reason": "Reads context for one entity; relationships are capped at ContextStoryItemLimit and labels and partial_reasons are closed sets."
+  },
+  "GET /api/v0/evidence/bundle": {
+    "arrays": [
+      "bounds.truncated_layers",
+      "contents.operator_state",
+      "missing_evidence",
+      "redaction.rules",
+      "reproduce",
+      "validation.checks"
+    ],
+    "bound": "go/internal/evidencebundle/live.go:250",
+    "category": "bounded_composite",
+    "reason": "Builds one live evidence bundle whose arrays are fixed literal sets plus at most one truncated layer."
+  },
+  "GET /api/v0/evidence/relationships/{resolved_id}": {
+    "arrays": [
+      "details.evidence_kinds",
+      "details.evidence_preview",
+      "evidence_kinds",
+      "evidence_preview"
+    ],
+    "bound": "go/internal/relationships/resolver.go:206",
+    "category": "single_item",
+    "reason": "Reads evidence for one resolved relationship; evidence_kinds is the closed EvidenceKind set and evidence_preview is capped at write time."
   },
   "GET /api/v0/fact-schema-versions/{fact_kind}": {
     "arrays": [],
     "category": "single_item",
     "reason": "Reads the schema version record of one fact_kind."
   },
+  "GET /api/v0/index-status": {
+    "arrays": [
+      "aws_materialization.domains",
+      "coordinator.collector_backpressure",
+      "coordinator.collector_instances",
+      "coordinator.completeness_counts",
+      "coordinator.run_status_counts",
+      "coordinator.source_pacing",
+      "coordinator.work_item_status_counts",
+      "queue_blockages",
+      "reasons",
+      "semantic_extraction.provider_profiles",
+      "semantic_extraction.supported_provider_profile_states",
+      "semantic_extraction.supported_states",
+      "terraform_state.recent_warnings",
+      "terraform_state.warning_summary",
+      "withheld_sections"
+    ],
+    "bound": "go/internal/query/status_mappers.go:307",
+    "category": "status_probe",
+    "reason": "Reports index status as one object; coordinator instance, backpressure, and pacing rows are capped with truncation flags, and health reasons, warnings, and blockages are capped."
+  },
   "GET /api/v0/infra/resources/count": {
     "arrays": [],
     "category": "count",
     "reason": "Returns one count of infrastructure resources for the filter; the paged rows are the resource search routes."
+  },
+  "GET /api/v0/ingesters/{ingester}": {
+    "arrays": [
+      "coordinator.collector_backpressure",
+      "coordinator.collector_instances",
+      "coordinator.completeness_counts",
+      "coordinator.run_status_counts",
+      "coordinator.source_pacing",
+      "coordinator.work_item_status_counts",
+      "domain_backlogs",
+      "health.reasons",
+      "stage_summaries"
+    ],
+    "bound": "go/internal/query/status_mappers.go:307",
+    "category": "status_probe",
+    "reason": "Reports one ingester's status; coordinator rows are capped with truncation flags and domain backlogs are capped by DomainLimit."
+  },
+  "GET /api/v0/investigations/services/{service_name}": {
+    "arrays": [
+      "evidence_families_found",
+      "investigation_findings",
+      "recommended_next_calls",
+      "repositories_considered",
+      "repositories_with_evidence"
+    ],
+    "bound": "go/internal/query/service/investigation_packet.go:157",
+    "category": "bounded_composite",
+    "reason": "Builds one service investigation packet; considered repositories are capped at 50, findings follow six closed families, and next calls are capped at 8."
   },
   "GET /api/v0/openapi.json": {
     "arrays": [],
@@ -74,20 +219,517 @@
     "category": "single_item",
     "reason": "Reads one file's content at path and ref in one repository."
   },
+  "GET /api/v0/repositories/{repo_id}/context": {
+    "arrays": [
+      "api_surface.api_versions",
+      "api_surface.endpoints",
+      "api_surface.frameworks",
+      "api_surface.source_paths",
+      "api_surface.spec_paths",
+      "api_surface.spec_versions",
+      "consumers",
+      "partial_reasons",
+      "relationship_overview.controller_driven",
+      "relationship_overview.evidence_types",
+      "relationship_overview.iac_driven",
+      "relationship_overview.other_relationships",
+      "relationship_overview.relationship_types",
+      "relationship_overview.relationships",
+      "relationship_overview.workflow_driven",
+      "relationships"
+    ],
+    "bound": "go/internal/query/repository/context_helpers.go:20",
+    "category": "bounded_composite",
+    "reason": "Reads context for one repository; relationship, overview, and consumer rows are capped at 500 on both the graph and read-model paths with truncation reasons."
+  },
+  "GET /api/v0/repositories/{repo_id}/coverage": {
+    "arrays": [
+      "languages"
+    ],
+    "bound": "go/internal/query/repository/stats_limits.go:20",
+    "category": "single_item",
+    "reason": "Reads coverage for one repository; languages is capped at StatsItemLimit with languages_truncated."
+  },
+  "GET /api/v0/repositories/{repo_id}/freshness": {
+    "arrays": [
+      "outstanding_by_stage",
+      "shared_enrichment.pending_domains"
+    ],
+    "bound": "go/internal/reducer/contract/domain.go:239",
+    "category": "single_item",
+    "reason": "Reads freshness for one repository generation; outstanding rows group by stage and closed status, and pending domains come from the closed projection-domain set."
+  },
+  "GET /api/v0/repositories/{repo_id}/stats": {
+    "arrays": [
+      "coverage.missing_evidence",
+      "entity_types",
+      "languages",
+      "partial_reasons"
+    ],
+    "bound": "go/internal/query/repository/stats_limits.go:20",
+    "category": "bounded_composite",
+    "reason": "Reads stats for one repository; languages and entity types are capped at StatsItemLimit and missing-evidence reasons are closed."
+  },
+  "GET /api/v0/repositories/{repo_id}/story": {
+    "arrays": [
+      "answer_metadata.evidence_handles",
+      "answer_metadata.limitations",
+      "answer_metadata.missing_evidence",
+      "answer_metadata.partial_reasons",
+      "answer_metadata.recommended_next_calls",
+      "coverage_summary.entity_types",
+      "coverage_summary.languages",
+      "coverage_summary.missing_evidence",
+      "deployment_overview.delivery_family_paths",
+      "deployment_overview.delivery_family_story",
+      "deployment_overview.delivery_paths",
+      "deployment_overview.delivery_workflows",
+      "deployment_overview.infrastructure_families",
+      "deployment_overview.platforms",
+      "deployment_overview.shared_config_paths",
+      "deployment_overview.topology_story",
+      "deployment_overview.workloads",
+      "evidence_boundaries",
+      "gitops_overview.observed_targets",
+      "gitops_overview.tool_families",
+      "infrastructure_overview.families",
+      "limitations",
+      "relationship_overview.controller_driven",
+      "relationship_overview.evidence_types",
+      "relationship_overview.iac_driven",
+      "relationship_overview.other_relationships",
+      "relationship_overview.relationship_types",
+      "relationship_overview.relationships",
+      "relationship_overview.workflow_driven",
+      "semantic_overview.infrastructure_families",
+      "story_sections",
+      "support_overview.languages"
+    ],
+    "bound": "go/internal/query/repository/story_counts.go:34",
+    "category": "bounded_composite",
+    "reason": "Builds one repository story; string row lists are capped at 500 with story_rows_truncated and section and family lists are closed sets."
+  },
+  "GET /api/v0/repositories/{repo_id}/working-context": {
+    "arrays": [
+      "ci_cd_dependencies.items",
+      "environments.items",
+      "gitops_controllers.items",
+      "package_and_tf_deps.items",
+      "platform_providers.items",
+      "reverse_dependents_sample"
+    ],
+    "bound": "go/internal/query/repository/working/sections.go:15",
+    "category": "bounded_composite",
+    "reason": "Builds one repository working context; every section's items list has a fixed per-section cap."
+  },
+  "GET /api/v0/secrets-iam/posture-summary": {
+    "arrays": [
+      "summary.identity_trust_chains_by_state",
+      "summary.posture_gaps_by_gap_type",
+      "summary.privilege_observations_by_risk_type",
+      "summary.privilege_observations_by_severity",
+      "summary.secret_access_paths_by_state"
+    ],
+    "bound": "go/internal/reducer/secretsiam/secrets_iam_trust_chain.go:32",
+    "category": "bounded_composite",
+    "reason": "Returns posture counters grouped by state, risk type, severity, and gap type, which the reducer writes only from closed literal sets."
+  },
+  "GET /api/v0/security/cve/{cve_id}/correlation": {
+    "arrays": [
+      "blast_radius",
+      "cloud_runtime",
+      "code_impact",
+      "containers_and_sboms.container_images",
+      "containers_and_sboms.sbom_attachments",
+      "missing_bridges",
+      "security_alerts",
+      "summary.cloud_accounts"
+    ],
+    "bound": "go/internal/query/security/cve_correlation_fetch.go:118",
+    "category": "bounded_composite",
+    "reason": "Correlates one CVE; every evidence leg runs with a fixed LIMIT or bounded batch limit and missing bridges are fixed literals."
+  },
   "GET /api/v0/security/posture": {
     "arrays": [],
     "category": "bounded_composite",
     "reason": "Returns fixed posture counters for one account or environment scope with no row collection."
+  },
+  "GET /api/v0/services/{service_name}/context": {
+    "arrays": [
+      "api_surface.api_versions",
+      "api_surface.docs_routes",
+      "api_surface.endpoints",
+      "api_surface.frameworks",
+      "api_surface.hostnames",
+      "api_surface.source_paths",
+      "api_surface.spec_paths",
+      "api_surface.spec_versions",
+      "cloud_resources",
+      "consumer_repositories",
+      "dependencies",
+      "dependents",
+      "deployment_overview.config_environments",
+      "deployment_overview.deployment_tool_families",
+      "deployment_overview.environments",
+      "deployment_overview.materialized_environments",
+      "deployment_overview.platforms",
+      "documentation_overview.api_spec_paths",
+      "entrypoint_candidates",
+      "entrypoints",
+      "hostnames",
+      "infrastructure",
+      "ingress_posture.edges",
+      "instances",
+      "limitations",
+      "network_paths",
+      "observed_config_environments",
+      "partial_reasons",
+      "provisioned_platforms",
+      "provisioning_source_chains",
+      "story_sections",
+      "topology_edges",
+      "uncorrelated_cloud_resources"
+    ],
+    "bound": "go/internal/query/querycontract/story_row_helpers.go:35",
+    "category": "bounded_composite",
+    "reason": "Reads context for one service; WorkloadContextResultLimits caps every row and API-surface list at ContextStoryItemLimit and names each cut in limitations."
+  },
+  "GET /api/v0/services/{service_name}/intelligence-report": {
+    "arrays": [
+      "eol_risks",
+      "limitations",
+      "recommended_next_calls",
+      "sections",
+      "suggested_investigations",
+      "truth.omissions"
+    ],
+    "bound": "go/internal/serviceintelhttp/supply_chain_source.go:128",
+    "category": "bounded_composite",
+    "reason": "Composes one service intelligence report; sections are closed, suggestions are capped at 12, and EOL risks are read in at most 10 pages of 200."
+  },
+  "GET /api/v0/services/{service_name}/story": {
+    "arrays": [
+      "answer_metadata.evidence_handles",
+      "answer_metadata.limitations",
+      "answer_metadata.missing_evidence",
+      "answer_metadata.partial_reasons",
+      "answer_metadata.recommended_next_calls",
+      "api_surface.endpoints",
+      "api_surface.source_paths",
+      "api_surface.spec_paths",
+      "ci_cd_evidence.missing_evidence",
+      "cloud_resources",
+      "code_to_runtime_trace.missing_segments",
+      "code_to_runtime_trace.segments",
+      "consumer_repositories",
+      "dependents",
+      "deployment_lanes",
+      "deployment_overview.config_environments",
+      "deployment_overview.deployment_tool_families",
+      "deployment_overview.environments",
+      "deployment_overview.materialized_environments",
+      "deployment_overview.platforms",
+      "documentation_overview.api_spec_paths",
+      "downstream_consumers.content_consumers",
+      "downstream_consumers.graph_dependents",
+      "entrypoint_candidates",
+      "entrypoints",
+      "evidence_boundaries",
+      "evidence_graph.edges",
+      "evidence_graph.nodes",
+      "hostnames",
+      "incidents.current_on_calls",
+      "incidents.escalation_policies",
+      "incidents.recent_incidents",
+      "incidents.services",
+      "ingress_posture.edges",
+      "investigation.evidence_families_found",
+      "investigation.investigation_findings",
+      "investigation.recommended_next_calls",
+      "investigation.repositories_considered",
+      "investigation.repositories_with_evidence",
+      "limitations",
+      "live_kubernetes.objects",
+      "network_paths",
+      "observability.alert_rules",
+      "observability.dashboards",
+      "observability.observed_calls",
+      "observed_config_environments",
+      "provisioning_source_chains",
+      "service_identity.limitations",
+      "story_sections",
+      "uncorrelated_cloud_resources",
+      "upstream_dependencies"
+    ],
+    "bound": "go/internal/query/service/story_dossier.go:18",
+    "category": "bounded_composite",
+    "reason": "Builds one service story dossier; row and API-surface lists are capped at serviceStoryItemLimit and incident, observability, and live lists at 25."
+  },
+  "GET /api/v0/status/answer-narration": {
+    "arrays": [
+      "supported_reasons",
+      "supported_states",
+      "validator_reason_codes"
+    ],
+    "bound": "go/internal/status/answer_narration.go:48",
+    "category": "status_probe",
+    "reason": "Reports answer narration capability; its arrays are closed supported-state, reason, and validator code sets."
+  },
+  "GET /api/v0/status/freshness-causality": {
+    "arrays": [
+      "causes",
+      "recent_transitions"
+    ],
+    "bound": "go/internal/storage/postgres/status_queries.go:84",
+    "category": "status_probe",
+    "reason": "Reports freshness causality; causes is the closed cause set and recent transitions are read with LIMIT 5."
+  },
+  "GET /api/v0/status/governance": {
+    "arrays": [
+      "reasons",
+      "supported_modes",
+      "supported_states"
+    ],
+    "bound": "go/internal/query/status_governance.go:407",
+    "category": "status_probe",
+    "reason": "Reports hosted governance status; reasons pass a closed allowlist and modes and states are literal sets."
+  },
+  "GET /api/v0/status/hosted-readiness": {
+    "arrays": [
+      "checks",
+      "coordinator.collector_backpressure",
+      "coordinator.collector_instances",
+      "coordinator.completeness_counts",
+      "coordinator.run_status_counts",
+      "coordinator.source_pacing",
+      "coordinator.work_item_status_counts",
+      "diagnostic_paths",
+      "failure_classes"
+    ],
+    "bound": "go/internal/query/status_mappers.go:307",
+    "category": "status_probe",
+    "reason": "Reports hosted readiness; checks and diagnostic paths are fixed, and coordinator rows are capped with truncation flags."
+  },
+  "GET /api/v0/status/index": {
+    "arrays": [
+      "aws_materialization.domains",
+      "coordinator.collector_backpressure",
+      "coordinator.collector_instances",
+      "coordinator.completeness_counts",
+      "coordinator.run_status_counts",
+      "coordinator.source_pacing",
+      "coordinator.work_item_status_counts",
+      "queue_blockages",
+      "reasons",
+      "semantic_extraction.provider_profiles",
+      "semantic_extraction.supported_provider_profile_states",
+      "semantic_extraction.supported_states",
+      "terraform_state.recent_warnings",
+      "terraform_state.warning_summary",
+      "withheld_sections"
+    ],
+    "bound": "go/internal/query/status_mappers.go:307",
+    "category": "status_probe",
+    "reason": "Reports index status as one object; coordinator instance, backpressure, and pacing rows are capped with truncation flags, and health reasons, warnings, and blockages are capped."
+  },
+  "GET /api/v0/status/ingesters/{ingester}": {
+    "arrays": [
+      "coordinator.collector_backpressure",
+      "coordinator.collector_instances",
+      "coordinator.completeness_counts",
+      "coordinator.run_status_counts",
+      "coordinator.source_pacing",
+      "coordinator.work_item_status_counts",
+      "domain_backlogs",
+      "health.reasons",
+      "stage_summaries"
+    ],
+    "bound": "go/internal/query/status_mappers.go:307",
+    "category": "status_probe",
+    "reason": "Reports one ingester's status; coordinator rows are capped with truncation flags and domain backlogs are capped by DomainLimit."
+  },
+  "GET /api/v0/status/operator-control-plane": {
+    "arrays": [
+      "collector_families",
+      "dead_letters.by_domain",
+      "health.reasons",
+      "reducer_domains",
+      "retry_policies"
+    ],
+    "bound": "go/internal/status/operator_control_plane.go:197",
+    "category": "status_probe",
+    "reason": "Reports the operator control plane; reducer domains use DomainLimit 256, catalog drift rows and retired instances are capped with truncation flags, and health reasons are capped."
   },
   "GET /api/v0/status/pipeline": {
     "arrays": [],
     "category": "status_probe",
     "reason": "Reports the pipeline stage status as one object of fixed stage counters."
   },
+  "GET /api/v0/status/semantic-extraction": {
+    "arrays": [
+      "audit.acl_state_counts",
+      "audit.actor_class_counts",
+      "budget.decision_counts",
+      "provider_profiles",
+      "queue.failure_class_counts",
+      "queue.guard_decision_counts",
+      "queue.policy_decision_counts",
+      "queue.provider_profile_counts",
+      "queue.source_class_counts",
+      "queue.status_counts",
+      "supported_provider_profile_states",
+      "supported_states"
+    ],
+    "bound": "go/internal/query/status_semantic_extraction.go:28",
+    "category": "status_probe",
+    "reason": "Reports semantic extraction status; provider profiles and every grouped count list are capped at 100 with truncation flags."
+  },
+  "GET /api/v0/supply-chain/container-images/identities/count": {
+    "arrays": [
+      "source_bridge.image_repository_ids",
+      "source_bridge.missing_evidence",
+      "source_bridge.warnings"
+    ],
+    "bound": "go/internal/query/supply/chain/container_image_identity_aggregates_handler.go:268",
+    "category": "count",
+    "reason": "Returns aggregate container image identity counts; missing_evidence is a closed literal set and the list fields are not emitted on this route."
+  },
+  "GET /api/v0/supply-chain/impact/explain": {
+    "arrays": [
+      "advisory.references",
+      "advisory.sources",
+      "anchors.catalog_entities",
+      "anchors.catalog_owners",
+      "anchors.deployments",
+      "anchors.environments",
+      "anchors.evidence_fact_ids",
+      "anchors.image_digests",
+      "anchors.image_refs",
+      "anchors.lockfile_paths",
+      "anchors.manifest_paths",
+      "anchors.provider_alerts",
+      "anchors.sbom_documents",
+      "anchors.services",
+      "anchors.workloads",
+      "dependency_chain.path",
+      "evidence",
+      "finding.kubernetes_runtime_workload_refs",
+      "impact_path",
+      "missing_evidence",
+      "readiness.evidence_sources",
+      "readiness.incomplete_reasons",
+      "readiness.missing_evidence",
+      "readiness.source_snapshots",
+      "readiness.source_states",
+      "readiness.unsupported_targets",
+      "remediation.missing_evidence",
+      "remediation.patched_version_branches"
+    ],
+    "bound": "go/internal/query/supply/chain/impact/explain.go:41",
+    "category": "single_item",
+    "reason": "Explains one impact finding; evidence facts load with SQL LIMIT and every derived list is capped at ExplanationListLimit with truncated."
+  },
   "GET /api/v0/supply-chain/impact/findings/count": {
     "arrays": [],
     "category": "count",
     "reason": "Returns one count of supply-chain impact findings for the filter; the paged rows are the impact findings list route."
+  },
+  "GET /api/v0/supply-chain/sbom-attestations/attachments/count": {
+    "arrays": [
+      "missing_evidence"
+    ],
+    "bound": "go/internal/query/sbom_attestation_attachments.go:253",
+    "category": "count",
+    "reason": "Returns aggregate SBOM attestation attachment counts; missing_evidence is a closed literal set."
+  },
+  "GET /api/v0/supply-chain/security-alerts/reconciliations/count": {
+    "arrays": [
+      "coverage.reasons"
+    ],
+    "bound": "go/internal/query/supply/chain/security_alert_unread_reason.go:34",
+    "category": "count",
+    "reason": "Returns aggregate security alert reconciliation counts; coverage reasons come from a closed token set."
+  },
+  "GET /api/v0/supply-chain/vulnerabilities/{advisory_id}": {
+    "arrays": [
+      "affected_packages",
+      "affected_products",
+      "cve_ids",
+      "epss",
+      "evidence_fact_ids",
+      "ghsa_ids",
+      "kev",
+      "osv_ids",
+      "references",
+      "source_disagreements",
+      "source_ids",
+      "sources"
+    ],
+    "bound": "go/internal/query/supply/chain/vulnerability_detail_handler.go:20",
+    "category": "single_item",
+    "reason": "Reads one advisory; every list and nested list is capped at vulnerabilityDetailMaxItems with per-list truncation flags."
+  },
+  "GET /api/v0/supply-chain/vulnerability-scanner/contract": {
+    "arrays": [
+      "filters",
+      "remediation_packet.missing_states",
+      "remediation_packet.sections",
+      "remediation_packet.surfaces",
+      "response_fields",
+      "routes"
+    ],
+    "bound": "go/internal/query/supply/chain/scanner_contract.go:92",
+    "category": "bounded_composite",
+    "reason": "Returns the static vulnerability scanner read contract; every array is a fixed literal list."
+  },
+  "GET /api/v0/workloads/{workload_id}/context": {
+    "arrays": [
+      "api_surface.api_versions",
+      "api_surface.docs_routes",
+      "api_surface.endpoints",
+      "api_surface.frameworks",
+      "api_surface.hostnames",
+      "api_surface.source_paths",
+      "api_surface.spec_paths",
+      "api_surface.spec_versions",
+      "cloud_resources",
+      "consumer_repositories",
+      "dependencies",
+      "dependents",
+      "deployment_overview.config_environments",
+      "deployment_overview.deployment_tool_families",
+      "deployment_overview.environments",
+      "deployment_overview.materialized_environments",
+      "deployment_overview.platforms",
+      "documentation_overview.api_spec_paths",
+      "entrypoint_candidates",
+      "entrypoints",
+      "hostnames",
+      "infrastructure",
+      "ingress_posture.edges",
+      "instances",
+      "limitations",
+      "network_paths",
+      "observed_config_environments",
+      "partial_reasons",
+      "provisioned_platforms",
+      "provisioning_source_chains",
+      "story_sections",
+      "topology_edges",
+      "uncorrelated_cloud_resources"
+    ],
+    "bound": "go/internal/query/querycontract/story_row_helpers.go:35",
+    "category": "bounded_composite",
+    "reason": "Reads context for one workload; WorkloadContextResultLimits caps every row and API-surface list at ContextStoryItemLimit and names each cut in limitations."
+  },
+  "GET /api/v0/workloads/{workload_id}/story": {
+    "arrays": [
+      "evidence_boundaries",
+      "partial_reasons"
+    ],
+    "bound": "go/internal/query/querycontract/evidence/boundaries.go:35",
+    "category": "single_item",
+    "reason": "Builds one workload story string; evidence_boundaries and partial_reasons are closed sets."
   },
   "GET /health": {
     "arrays": [],
@@ -99,6 +741,35 @@
     "category": "status_probe",
     "reason": "Process readiness probe."
   },
+  "POST /api/v0/answer-quality/score": {
+    "arrays": [
+      "criteria",
+      "follow_up_issues",
+      "prompt_scores"
+    ],
+    "bound": "go/internal/cli/support/handler.go:31",
+    "category": "compute_over_request",
+    "reason": "Scores the caller-supplied prompts; criteria are fixed and the request body is capped at 1 MiB."
+  },
+  "POST /api/v0/ask": {
+    "arrays": [
+      "artifacts",
+      "evidence_handles",
+      "limitations",
+      "query_trace"
+    ],
+    "bound": "go/internal/query/ask/guardrails.go:222",
+    "category": "compute_over_request",
+    "reason": "Answers one question; query_trace is bounded by the iteration and per-turn call limits and limitations and evidence handles are capped."
+  },
+  "POST /api/v0/code/divergence/investigate": {
+    "arrays": [
+      "next_steps"
+    ],
+    "bound": "go/internal/query/codedivergence/investigate.go:11",
+    "category": "compute_over_request",
+    "reason": "Plans one divergence investigation; next_steps is capped at MaxInvestigateSteps."
+  },
   "POST /api/v0/content/entities/read": {
     "arrays": [],
     "category": "single_item",
@@ -109,14 +780,189 @@
     "category": "windowed_single_item",
     "reason": "Reads one line window (start_line..end_line) of one file."
   },
+  "POST /api/v0/iac/management-status": {
+    "arrays": [
+      "finding.dependency_paths",
+      "finding.drifted_attributes",
+      "finding.environment_candidates",
+      "finding.evidence",
+      "finding.missing_evidence",
+      "finding.service_candidates",
+      "finding.warning_flags",
+      "limitations",
+      "safety_gate.redactions",
+      "safety_gate.refused_actions",
+      "safety_gate.warnings"
+    ],
+    "bound": "go/internal/query/iac/management_surface.go:37",
+    "category": "single_item",
+    "reason": "Reads one exact IaC management finding; evidence is capped at 100 atoms and candidate lists at 50, with a limitations entry on truncation."
+  },
+  "POST /api/v0/iac/management-status/explain": {
+    "arrays": [
+      "evidence_groups",
+      "finding.dependency_paths",
+      "finding.drifted_attributes",
+      "finding.environment_candidates",
+      "finding.evidence",
+      "finding.missing_evidence",
+      "finding.service_candidates",
+      "finding.warning_flags",
+      "limitations",
+      "safety_gate.redactions",
+      "safety_gate.refused_actions",
+      "safety_gate.warnings"
+    ],
+    "bound": "go/internal/query/iac/management_surface.go:37",
+    "category": "single_item",
+    "reason": "Explains one exact IaC management finding; evidence is capped at 100 atoms and candidate lists at 50, and evidence groups are a closed layer set."
+  },
+  "POST /api/v0/impact/explain-dependency-path": {
+    "arrays": [
+      "path.hops",
+      "source.labels",
+      "target.labels",
+      "withheld_sections"
+    ],
+    "bound": "go/internal/query/impact/handler.go:415",
+    "category": "single_item",
+    "reason": "Explains one dependency path; hops are bounded by the [*1..8] traversal and withheld sections are fixed literals."
+  },
+  "POST /api/v0/impact/trace-deployment-chain": {
+    "arrays": [
+      "api_surface.api_versions",
+      "api_surface.docs_routes",
+      "api_surface.endpoints",
+      "api_surface.frameworks",
+      "api_surface.hostnames",
+      "api_surface.spec_paths",
+      "api_surface.spec_versions",
+      "cloud_resource_limits.ordering",
+      "cloud_resources",
+      "consumer_repositories",
+      "controller_driven_paths",
+      "controller_overview.controller_kinds",
+      "controller_overview.controllers",
+      "controller_overview.entities",
+      "controller_overview.observed_targets",
+      "delivery_paths",
+      "dependents",
+      "deployment_evidence.artifacts",
+      "deployment_evidence.delivery_paths",
+      "deployment_evidence.delivery_workflows",
+      "deployment_evidence.shared_config_paths",
+      "deployment_evidence.tool_families",
+      "deployment_fact_summary.ecs_matched_containers",
+      "deployment_fact_summary.limitations",
+      "deployment_fact_summary.missing_evidence",
+      "deployment_facts",
+      "deployment_overview.config_environments",
+      "deployment_overview.deployment_tool_families",
+      "deployment_overview.environments",
+      "deployment_overview.materialized_environments",
+      "deployment_overview.platform_kinds",
+      "deployment_overview.platforms",
+      "deployment_overview.provenance_families",
+      "deployment_source_limits.ordering",
+      "deployment_sources",
+      "documentation_overview.api_spec_paths",
+      "entrypoints",
+      "evidence_boundaries",
+      "gitops_overview.observed_targets",
+      "gitops_overview.tool_families",
+      "hostnames",
+      "image_refs",
+      "image_registry_truth",
+      "image_registry_truth_limits.truncated_image_refs",
+      "instances",
+      "k8s_relationships",
+      "k8s_resource_limits.ordering",
+      "k8s_resources",
+      "network_paths",
+      "observed_config_environments",
+      "provisioned_platforms",
+      "provisioning_source_chains",
+      "runtime_overview.environments",
+      "story_sections",
+      "topology_edges",
+      "uncorrelated_cloud_resources"
+    ],
+    "bound": "go/internal/query/querycontract/story_row_helpers.go:35",
+    "category": "bounded_composite",
+    "reason": "Traces one service deployment chain; row, API-surface, and deployment-evidence lists are capped at ContextStoryItemLimit and enrichment at 100."
+  },
+  "POST /api/v0/impact/trace-exposure-path": {
+    "arrays": [
+      "paths",
+      "source.labels",
+      "withheld_sections"
+    ],
+    "bound": "go/internal/query/impact/exposure_path.go:33",
+    "category": "bounded_composite",
+    "reason": "Traces exposure paths from one source; paths are read with LIMIT exposurePathResultLimit and depth is clamped to 10."
+  },
+  "POST /api/v0/investigation-workflows/resolve": {
+    "arrays": [
+      "resolved.blocked_next_calls",
+      "resolved.recommended_next_calls",
+      "resolved.unmatched_missing_evidence"
+    ],
+    "bound": "go/internal/query/investigation_workflow_handler.go:25",
+    "category": "compute_over_request",
+    "reason": "Resolves the caller's missing evidence against a static workflow catalog; requests over 100 missing_evidence keys are rejected."
+  },
   "POST /api/v0/investigation/packet/render": {
     "arrays": [],
     "category": "non_json_document",
     "reason": "Renders the caller-supplied packet into one document in the requested format."
   },
+  "POST /api/v0/query-playbooks/resolve": {
+    "arrays": [
+      "resolved.calls",
+      "resolved.failure_modes"
+    ],
+    "bound": "go/internal/query/playbook/catalog.go:19",
+    "category": "compute_over_request",
+    "reason": "Resolves one playbook from the static catalog into its fixed calls and failure modes."
+  },
+  "POST /api/v0/report/bundle/capture": {
+    "arrays": [
+      "evidence.citations",
+      "evidence.fact_refs",
+      "payloads.excerpts",
+      "payloads.facts",
+      "redaction.rules",
+      "validation.checks"
+    ],
+    "bound": "go/internal/cli/support/handler.go:29",
+    "category": "compute_over_request",
+    "reason": "Captures the caller-supplied report into one bundle; the request body is capped at 8 MiB and validation checks are fixed."
+  },
   "POST /api/v0/report/bundle/validate": {
     "arrays": [],
     "category": "compute_over_request",
     "reason": "Validates the caller-supplied report bundle and returns one verdict object."
+  },
+  "POST /api/v0/service/report/compose": {
+    "arrays": [
+      "limitations",
+      "recommended_next_calls",
+      "sections",
+      "suggested_investigations"
+    ],
+    "bound": "go/internal/cli/support/handler.go:28",
+    "category": "compute_over_request",
+    "reason": "Composes one report from the caller-supplied dossier; the request body is capped at 1 MiB and sections and suggestions are bounded."
+  },
+  "POST /api/v0/visualizations/derive": {
+    "arrays": [
+      "visualization_packet.edges",
+      "visualization_packet.limitations",
+      "visualization_packet.nodes",
+      "visualization_packet.recommended_next_calls"
+    ],
+    "bound": "go/internal/query/querycontract/visualization/packet.go:43",
+    "category": "compute_over_request",
+    "reason": "Derives one visualization packet; nodes, edges, and next calls are capped by VisualizationMax* constants."
   }
 }

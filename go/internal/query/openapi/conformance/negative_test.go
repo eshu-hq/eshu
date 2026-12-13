@@ -9,7 +9,8 @@ import (
 )
 
 // fixtureSpec is a synthetic OpenAPI document: one compliant list route, one
-// lookalike list route, one scalar route, and one mutation.
+// lookalike list route, two byte-window routes that resume by byte_offset
+// (only /window has aliases), one scalar route, and one mutation.
 const fixtureSpec = `{
   "paths": {
     "/list": {"get": {
@@ -32,6 +33,28 @@ const fixtureSpec = `{
         "pagination": {"type": "object", "properties": {"limit": {"type": "integer"}, "has_more": {"type": "boolean"}}}
       }}}}}}
     }},
+    "/window": {"get": {
+      "parameters": [
+        {"name": "max_bytes", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1024}},
+        {"name": "byte_offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+        {"name": "label", "in": "query", "schema": {"type": "string"}}
+      ],
+      "responses": {"200": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+        "content": {"type": "string"},
+        "pagination": {"$ref": "#/components/schemas/PaginationMetadata"}
+      }}}}}}
+    }},
+    "/window2": {"get": {
+      "parameters": [
+        {"name": "max_bytes", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1024}},
+        {"name": "byte_offset", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+        {"name": "label", "in": "query", "schema": {"type": "string"}}
+      ],
+      "responses": {"200": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+        "content": {"type": "string"},
+        "pagination": {"$ref": "#/components/schemas/PaginationMetadata"}
+      }}}}}}
+    }},
     "/item/{id}": {"get": {
       "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
       "responses": {"200": {"content": {"application/json": {"schema": {"type": "object", "properties": {
@@ -49,6 +72,8 @@ func fixtureOwnership() map[string]string {
 		"GET /list":      channelRead,
 		"GET /lookalike": channelRead,
 		"GET /item/{id}": channelRead,
+		"GET /window":    channelRead,
+		"GET /window2":   channelRead,
 		"POST /write":    channelMutation,
 	}
 }
@@ -61,8 +86,14 @@ func fixtureLedgers() ledgers {
 		},
 		pending: map[string][]string{
 			"GET /lookalike": {facetLimitMaximumAbsent, facetLimitMinimumAbsent, facetResponsePagination},
+			"GET /window2":   {facetContinuationAbsent, facetLimitParamAbsent},
 		},
-		aliases: map[string]limitAlias{},
+		aliases: map[string]limitAlias{
+			"GET /window": {Param: "max_bytes", Reason: "byte window size"},
+		},
+		continuations: map[string]continuationAlias{
+			"GET /window": {Param: "byte_offset", Reason: "byte window resume offset"},
+		},
 	}
 }
 
@@ -73,8 +104,8 @@ func TestClassifyAcceptsCleanFixture(t *testing.T) {
 	if len(r.violations) != 0 {
 		t.Fatalf("violations = %v, want none", r.violations)
 	}
-	if len(r.compliant) != 1 || len(r.scalar) != 1 || len(r.pending) != 1 || len(r.mutation) != 1 {
-		t.Fatalf("buckets = %d/%d/%d/%d, want 1/1/1/1", len(r.compliant), len(r.scalar), len(r.pending), len(r.mutation))
+	if len(r.compliant) != 2 || len(r.scalar) != 1 || len(r.pending) != 2 || len(r.mutation) != 1 {
+		t.Fatalf("buckets = %d/%d/%d/%d, want 2/1/2/1", len(r.compliant), len(r.scalar), len(r.pending), len(r.mutation))
 	}
 }
 
@@ -149,6 +180,46 @@ func TestClassifyRejectsMisclassification(t *testing.T) {
 				l.aliases["GET /list"] = limitAlias{Param: "max_rows", Reason: "r"}
 			},
 			want: `GET /list: limit alias names "max_rows"`,
+		},
+		"continuation alias naming an undeclared input": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /window"] = continuationAlias{Param: "byte_cursor", Reason: "r"}
+			},
+			want: `GET /window: continuation alias names "byte_cursor", which the operation does not declare`,
+		},
+		"continuation alias without reason": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /window"] = continuationAlias{Param: "byte_offset", Reason: " "}
+			},
+			want: "GET /window: continuation alias needs a param and a reason",
+		},
+		"stale continuation alias": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /gone"] = continuationAlias{Param: "byte_offset", Reason: "r"}
+			},
+			want: "GET /gone: stale continuation alias row",
+		},
+		"continuation alias on non-integer input": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /window"] = continuationAlias{Param: "label", Reason: "r"}
+			},
+			want: `GET /window: continuation alias "label" must be an integer input with minimum >= 0`,
+		},
+		"continuation alias on canonical name": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /lookalike"] = continuationAlias{Param: "offset", Reason: "r"}
+			},
+			want: `GET /lookalike: continuation alias names "offset", which already counts`,
+		},
+		"continuation alias on limit input": {
+			mutate: func(_ map[string]string, l *ledgers) {
+				l.continuations["GET /window"] = continuationAlias{Param: "max_bytes", Reason: "r"}
+			},
+			want: `GET /window: continuation alias names "max_bytes", which is the route's limit input`,
+		},
+		"continuation alias does not cover another route": {
+			mutate: func(_ map[string]string, l *ledgers) { delete(l.pending, "GET /window2") },
+			want:   "GET /window2: read route is not list-pagination compliant (missing continuation_absent, limit_param_absent)",
 		},
 	}
 	for name, tc := range cases {

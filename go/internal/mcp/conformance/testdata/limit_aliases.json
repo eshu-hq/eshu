@@ -7,6 +7,10 @@
     "param": "sample_limit",
     "reason": "Serves GET /api/v0/freshness/changed-since, which pages its sampled rows by sample_limit; limit is not an argument of this tool."
   },
+  "get_file_content": {
+    "param": "max_bytes",
+    "reason": "Serves POST /api/v0/content/files/read, which bounds each byte window by max_bytes; limit is not an argument of this tool."
+  },
   "get_service_changed_since": {
     "param": "sample_limit",
     "reason": "Serves GET /api/v0/freshness/services/changed-since, which pages its sampled rows by sample_limit; limit is not an argument of this tool."

@@ -10,5 +10,9 @@
   "GET /api/v0/investigations/supply-chain/impact/packet": {
     "param": "max_source_facts",
     "reason": "The impact packet bounds its source-fact rows by max_source_facts; limit is not an input of this route."
+  },
+  "POST /api/v0/content/files/read": {
+    "param": "max_bytes",
+    "reason": "The file read bounds each byte window by max_bytes (default 65536, max 1048576); limit is not an input of this route."
   }
 }

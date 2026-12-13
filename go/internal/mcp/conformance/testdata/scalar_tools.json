@@ -1,4 +1,8 @@
 {
+  "ask": {
+    "backing_route": "POST /api/v0/ask",
+    "reason": "Answers one question; query_trace is bounded by the iteration and per-turn call limits and limitations and evidence handles are capped."
+  },
   "check_documentation_evidence_packet_freshness": {
     "backing_route": "GET /api/v0/documentation/evidence-packets/{packet_id}/freshness",
     "reason": "Reports freshness of one documentation evidence packet version."
@@ -6,6 +10,10 @@
   "count_ci_cd_run_correlations": {
     "backing_route": "GET /api/v0/ci-cd/run-correlations/count",
     "reason": "Returns one count; list_ci_cd_run_correlations pages the rows."
+  },
+  "count_container_image_identities": {
+    "backing_route": "GET /api/v0/supply-chain/container-images/identities/count",
+    "reason": "Returns aggregate container image identity counts; missing_evidence is a closed literal set and the list fields are not emitted on this route."
   },
   "count_documentation_findings": {
     "backing_route": "GET /api/v0/documentation/findings/count",
@@ -19,9 +27,53 @@
     "backing_route": "GET /api/v0/package-registry/packages/count",
     "reason": "Returns one count; the package-registry packages list tool pages the rows."
   },
+  "count_sbom_attestation_attachments": {
+    "backing_route": "GET /api/v0/supply-chain/sbom-attestations/attachments/count",
+    "reason": "Returns aggregate SBOM attestation attachment counts; missing_evidence is a closed literal set."
+  },
+  "count_secrets_iam_posture": {
+    "backing_route": "GET /api/v0/secrets-iam/posture-summary",
+    "reason": "Returns posture counters grouped by state, risk type, severity, and gap type, which the reducer writes only from closed literal sets."
+  },
+  "count_security_alert_reconciliations": {
+    "backing_route": "GET /api/v0/supply-chain/security-alerts/reconciliations/count",
+    "reason": "Returns aggregate security alert reconciliation counts; coverage reasons come from a closed token set."
+  },
   "count_supply_chain_impact_findings": {
     "backing_route": "GET /api/v0/supply-chain/impact/findings/count",
     "reason": "Returns one count; the supply-chain impact findings list tool pages the rows."
+  },
+  "derive_visualization_packet": {
+    "backing_route": "POST /api/v0/visualizations/derive",
+    "reason": "Derives one visualization packet; nodes, edges, and next calls are capped by VisualizationMax* constants."
+  },
+  "explain_dependency_path": {
+    "backing_route": "POST /api/v0/impact/explain-dependency-path",
+    "reason": "Explains one dependency path; hops are bounded by the [*1..8] traversal and withheld sections are fixed literals."
+  },
+  "explain_iac_management_status": {
+    "backing_route": "POST /api/v0/iac/management-status/explain",
+    "reason": "Explains one exact IaC management finding; evidence is capped at 100 atoms and candidate lists at 50, and evidence groups are a closed layer set."
+  },
+  "explain_supply_chain_impact": {
+    "backing_route": "GET /api/v0/supply-chain/impact/explain",
+    "reason": "Explains one impact finding; evidence facts load with SQL LIMIT and every derived list is capped at ExplanationListLimit with truncated."
+  },
+  "get_answer_narration_status": {
+    "backing_route": "GET /api/v0/status/answer-narration",
+    "reason": "Reports answer narration capability; its arrays are closed supported-state, reason, and validator code sets."
+  },
+  "get_collector_extraction_readiness": {
+    "backing_route": "GET /api/v0/collector-extraction-readiness/{family}",
+    "reason": "Reads readiness for one collector family; criteria and blockers are drawn from the closed eight-criterion set."
+  },
+  "get_component_extension_diagnostics": {
+    "backing_route": "GET /api/v0/component-extensions/{component_id}/diagnostics",
+    "reason": "Reads diagnostics for one component; states is a closed lifecycle set and activations is capped with activations_truncated."
+  },
+  "get_documentation_evidence_packet": {
+    "backing_route": "GET /api/v0/documentation/findings/{finding_id}/evidence-packet",
+    "reason": "Reads one finding's evidence packet; evidence_refs and linked_entities are capped at 50 items with truncated_fields naming each cut."
   },
   "get_ecosystem_overview": {
     "backing_route": "GET /api/v0/ecosystem/overview",
@@ -31,6 +83,10 @@
     "backing_route": "POST /api/v0/content/entities/read",
     "reason": "Reads one content entity by entity_id."
   },
+  "get_entity_context": {
+    "backing_route": "GET /api/v0/entities/{entity_id}/context",
+    "reason": "Reads context for one entity; relationships are capped at ContextStoryItemLimit and labels and partial_reasons are closed sets."
+  },
   "get_fact_schema_version": {
     "backing_route": "GET /api/v0/fact-schema-versions/{fact_kind}",
     "reason": "Reads the schema version record of one fact_kind."
@@ -38,5 +94,113 @@
   "get_file_lines": {
     "backing_route": "POST /api/v0/content/files/lines",
     "reason": "Reads one line window of one file."
+  },
+  "get_freshness_causality": {
+    "backing_route": "GET /api/v0/status/freshness-causality",
+    "reason": "Reports freshness causality; causes is the closed cause set and recent transitions are read with LIMIT 5."
+  },
+  "get_hosted_governance_status": {
+    "backing_route": "GET /api/v0/status/governance",
+    "reason": "Reports hosted governance status; reasons pass a closed allowlist and modes and states are literal sets."
+  },
+  "get_hosted_readiness": {
+    "backing_route": "GET /api/v0/status/hosted-readiness",
+    "reason": "Reports hosted readiness; checks and diagnostic paths are fixed, and coordinator rows are capped with truncation flags."
+  },
+  "get_iac_management_status": {
+    "backing_route": "POST /api/v0/iac/management-status",
+    "reason": "Reads one exact IaC management finding; evidence is capped at 100 atoms and candidate lists at 50, with a limitations entry on truncation."
+  },
+  "get_index_status": {
+    "backing_route": "GET /api/v0/index-status",
+    "reason": "Reports index status as one object; coordinator instance, backpressure, and pacing rows are capped with truncation flags, and health reasons, warnings, and blockages are capped."
+  },
+  "get_ingester_status": {
+    "backing_route": "GET /api/v0/status/ingesters/{ingester}",
+    "reason": "Reports one ingester's status; coordinator rows are capped with truncation flags and domain backlogs are capped by DomainLimit."
+  },
+  "get_operator_control_plane": {
+    "backing_route": "GET /api/v0/status/operator-control-plane",
+    "reason": "Reports the operator control plane; reducer domains use DomainLimit 256, catalog drift rows and retired instances are capped with truncation flags, and health reasons are capped."
+  },
+  "get_relationship_evidence": {
+    "backing_route": "GET /api/v0/evidence/relationships/{resolved_id}",
+    "reason": "Reads evidence for one resolved relationship; evidence_kinds is the closed EvidenceKind set and evidence_preview is capped at write time."
+  },
+  "get_repo_context": {
+    "backing_route": "GET /api/v0/repositories/{repo_id}/context",
+    "reason": "Reads context for one repository; relationship, overview, and consumer rows are capped at 500 on both the graph and read-model paths with truncation reasons."
+  },
+  "get_repo_story": {
+    "backing_route": "GET /api/v0/repositories/{repo_id}/story",
+    "reason": "Builds one repository story; string row lists are capped at 500 with story_rows_truncated and section and family lists are closed sets."
+  },
+  "get_repo_summary": {
+    "backing_route": "GET /api/v0/repositories/{repo_id}/stats",
+    "reason": "Reads stats for one repository; languages and entity types are capped at StatsItemLimit and missing-evidence reasons are closed."
+  },
+  "get_repository_coverage": {
+    "backing_route": "GET /api/v0/repositories/{repo_id}/coverage",
+    "reason": "Reads coverage for one repository; languages is capped at StatsItemLimit with languages_truncated."
+  },
+  "get_repository_freshness": {
+    "backing_route": "GET /api/v0/repositories/{repo_id}/freshness",
+    "reason": "Reads freshness for one repository generation; outstanding rows group by stage and closed status, and pending domains come from the closed projection-domain set."
+  },
+  "get_semantic_capability_status": {
+    "backing_route": "GET /api/v0/status/semantic-extraction",
+    "reason": "Reports semantic extraction status; provider profiles and every grouped count list are capped at 100 with truncation flags."
+  },
+  "get_service_context": {
+    "backing_route": "GET /api/v0/services/{service_name}/context",
+    "reason": "Reads context for one service; WorkloadContextResultLimits caps every row and API-surface list at ContextStoryItemLimit and names each cut in limitations."
+  },
+  "get_service_intelligence_report": {
+    "backing_route": "GET /api/v0/services/{service_name}/intelligence-report",
+    "reason": "Composes one service intelligence report; sections are closed, suggestions are capped at 12, and EOL risks are read in at most 10 pages of 200."
+  },
+  "get_service_story": {
+    "backing_route": "GET /api/v0/services/{service_name}/story",
+    "reason": "Builds one service story dossier; row and API-surface lists are capped at serviceStoryItemLimit and incident, observability, and live lists at 25."
+  },
+  "get_vulnerability_detail": {
+    "backing_route": "GET /api/v0/supply-chain/vulnerabilities/{advisory_id}",
+    "reason": "Reads one advisory; every list and nested list is capped at vulnerabilityDetailMaxItems with per-list truncation flags."
+  },
+  "get_vulnerability_scanner_read_contract": {
+    "backing_route": "GET /api/v0/supply-chain/vulnerability-scanner/contract",
+    "reason": "Returns the static vulnerability scanner read contract; every array is a fixed literal list."
+  },
+  "get_workload_context": {
+    "backing_route": "GET /api/v0/workloads/{workload_id}/context",
+    "reason": "Reads context for one workload; WorkloadContextResultLimits caps every row and API-surface list at ContextStoryItemLimit and names each cut in limitations."
+  },
+  "get_workload_story": {
+    "backing_route": "GET /api/v0/workloads/{workload_id}/story",
+    "reason": "Builds one workload story string; evidence_boundaries and partial_reasons are closed sets."
+  },
+  "investigate_code_divergence": {
+    "backing_route": "POST /api/v0/code/divergence/investigate",
+    "reason": "Plans one divergence investigation; next_steps is capped at MaxInvestigateSteps."
+  },
+  "investigate_service": {
+    "backing_route": "GET /api/v0/investigations/services/{service_name}",
+    "reason": "Builds one service investigation packet; considered repositories are capped at 50, findings follow six closed families, and next calls are capped at 8."
+  },
+  "resolve_investigation_workflow": {
+    "backing_route": "POST /api/v0/investigation-workflows/resolve",
+    "reason": "Resolves the caller's missing evidence against a static workflow catalog; requests over 100 missing_evidence keys are rejected."
+  },
+  "resolve_query_playbook": {
+    "backing_route": "POST /api/v0/query-playbooks/resolve",
+    "reason": "Resolves one playbook from the static catalog into its fixed calls and failure modes."
+  },
+  "trace_deployment_chain": {
+    "backing_route": "POST /api/v0/impact/trace-deployment-chain",
+    "reason": "Traces one service deployment chain; row, API-surface, and deployment-evidence lists are capped at ContextStoryItemLimit and enrichment at 100."
+  },
+  "trace_exposure_path": {
+    "backing_route": "POST /api/v0/impact/trace-exposure-path",
+    "reason": "Traces exposure paths from one source; paths are read with LIMIT exposurePathResultLimit and depth is clamped to 10."
   }
 }

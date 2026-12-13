@@ -1,38 +1,11 @@
 {
-  "ask": [
-    "backing_route_not_scalar"
-  ],
   "calculate_cyclomatic_complexity": [
     "backing_route_not_scalar"
   ],
   "compare_code_paths": [
     "limit_param_absent"
   ],
-  "count_container_image_identities": [
-    "backing_route_not_scalar"
-  ],
   "count_repositories_by_language": [
-    "backing_route_not_scalar"
-  ],
-  "count_sbom_attestation_attachments": [
-    "backing_route_not_scalar"
-  ],
-  "count_secrets_iam_posture": [
-    "backing_route_not_scalar"
-  ],
-  "count_security_alert_reconciliations": [
-    "backing_route_not_scalar"
-  ],
-  "derive_visualization_packet": [
-    "backing_route_not_scalar"
-  ],
-  "explain_dependency_path": [
-    "backing_route_not_scalar"
-  ],
-  "explain_iac_management_status": [
-    "backing_route_not_scalar"
-  ],
-  "explain_supply_chain_impact": [
     "backing_route_not_scalar"
   ],
   "export_supply_chain_impact_packet": [
@@ -53,95 +26,11 @@
   "find_symbol": [
     "limit_minimum_absent"
   ],
-  "get_answer_narration_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_collector_extraction_readiness": [
-    "backing_route_not_scalar"
-  ],
-  "get_component_extension_diagnostics": [
-    "backing_route_not_scalar"
-  ],
-  "get_documentation_evidence_packet": [
-    "backing_route_not_scalar"
-  ],
-  "get_entity_context": [
-    "backing_route_not_scalar"
-  ],
-  "get_file_content": [
-    "backing_route_not_scalar"
-  ],
-  "get_freshness_causality": [
-    "backing_route_not_scalar"
-  ],
-  "get_hosted_governance_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_hosted_readiness": [
-    "backing_route_not_scalar"
-  ],
-  "get_iac_management_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_index_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_ingester_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_operator_control_plane": [
-    "backing_route_not_scalar"
-  ],
-  "get_relationship_evidence": [
-    "backing_route_not_scalar"
-  ],
-  "get_repo_context": [
-    "backing_route_not_scalar"
-  ],
-  "get_repo_story": [
-    "backing_route_not_scalar"
-  ],
-  "get_repo_summary": [
-    "backing_route_not_scalar"
-  ],
-  "get_repository_coverage": [
-    "backing_route_not_scalar"
-  ],
-  "get_repository_freshness": [
-    "backing_route_not_scalar"
-  ],
   "get_security_remediation_progress": [
     "limit_param_absent"
   ],
-  "get_semantic_capability_status": [
-    "backing_route_not_scalar"
-  ],
-  "get_service_context": [
-    "backing_route_not_scalar"
-  ],
-  "get_service_intelligence_report": [
-    "backing_route_not_scalar"
-  ],
-  "get_service_story": [
-    "backing_route_not_scalar"
-  ],
-  "get_vulnerability_detail": [
-    "backing_route_not_scalar"
-  ],
-  "get_vulnerability_scanner_read_contract": [
-    "backing_route_not_scalar"
-  ],
-  "get_workload_context": [
-    "backing_route_not_scalar"
-  ],
-  "get_workload_story": [
-    "backing_route_not_scalar"
-  ],
   "inspect_code_inventory": [
     "limit_minimum_absent"
-  ],
-  "investigate_code_divergence": [
-    "backing_route_not_scalar"
   ],
   "investigate_code_topic": [
     "limit_minimum_absent"
@@ -155,29 +44,11 @@
   "investigate_import_dependencies": [
     "limit_minimum_zero"
   ],
-  "investigate_service": [
-    "backing_route_not_scalar"
-  ],
   "list_aws_runtime_drift_findings": [
     "limit_maximum_absent",
     "limit_minimum_absent"
   ],
   "report_code_divergence": [
     "limit_param_absent"
-  ],
-  "resolve_investigation_workflow": [
-    "backing_route_not_scalar"
-  ],
-  "resolve_query_playbook": [
-    "backing_route_not_scalar"
-  ],
-  "resolve_resource_owners": [
-    "backing_route_not_scalar"
-  ],
-  "trace_deployment_chain": [
-    "backing_route_not_scalar"
-  ],
-  "trace_exposure_path": [
-    "backing_route_not_scalar"
   ]
 }

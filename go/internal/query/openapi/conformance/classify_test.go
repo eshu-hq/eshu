@@ -102,6 +102,12 @@ func checkLedgerKeys(r *report, ops map[string]operation, ownership map[string]s
 			r.violate("%s: limit alias needs a param and a reason", key)
 		}
 	}
+	for key, alias := range l.continuations {
+		check("continuation alias", key)
+		if strings.TrimSpace(alias.Reason) == "" || alias.Param == "" {
+			r.violate("%s: continuation alias needs a param and a reason", key)
+		}
+	}
 }
 
 // classifyRead measures one read operation and checks it against its
@@ -116,8 +122,9 @@ func classifyRead(r *report, doc document, op operation, l ledgers) {
 			r.violate("%s: limit alias names %q, which the operation does not declare", key, limitName)
 		}
 	}
-	listFacets := measureListFacets(doc, op, inputs, limitName)
-	declaresList := declaresListFacet(doc, op, inputs, limitName)
+	contAlias := checkContinuationAlias(r, key, inputs, limitName, l)
+	listFacets := measureListFacets(doc, op, inputs, limitName, contAlias)
+	declaresList := declaresListFacet(doc, op, inputs, limitName, contAlias)
 	arrays := doc.arrayProperties(op)
 	entry, isScalar := l.scalar[key]
 	recorded, isPending := l.pending[key]
@@ -135,11 +142,37 @@ func classifyRead(r *report, doc document, op operation, l ledgers) {
 	}
 }
 
+// checkContinuationAlias validates the route's continuation alias and returns
+// its param, or "" when the route has none or the alias is invalid. A valid
+// alias names a declared integer input with minimum >= 0 that is neither a
+// canonical continuation name nor the route's limit input.
+func checkContinuationAlias(r *report, key string, inputs map[string]map[string]any, limitName string, l ledgers) string {
+	alias, ok := l.continuations[key]
+	if !ok {
+		return ""
+	}
+	schema, declared := inputs[alias.Param]
+	minimum, hasMinimum := number(schema["minimum"])
+	switch {
+	case !declared:
+		r.violate("%s: continuation alias names %q, which the operation does not declare", key, alias.Param)
+	case isCanonicalContinuation(alias.Param):
+		r.violate("%s: continuation alias names %q, which already counts as a continuation input", key, alias.Param)
+	case alias.Param == limitName:
+		r.violate("%s: continuation alias names %q, which is the route's limit input", key, alias.Param)
+	case schema["type"] != "integer" || !hasMinimum || minimum < 0:
+		r.violate("%s: continuation alias %q must be an integer input with minimum >= 0", key, alias.Param)
+	default:
+		return alias.Param
+	}
+	return ""
+}
+
 // measureListFacets returns the sorted facets the operation is missing from
 // the full list contract; nil means compliant.
-func measureListFacets(doc document, op operation, inputs map[string]map[string]any, limitName string) []string {
+func measureListFacets(doc document, op operation, inputs map[string]map[string]any, limitName, contAlias string) []string {
 	out := limitFacets(inputs, limitName)
-	if continuationInput(inputs) == "" {
+	if continuationInput(inputs, contAlias) == "" {
 		out = append(out, facetContinuationAbsent)
 	}
 	if !doc.documentsPagination(op) {
@@ -151,11 +184,11 @@ func measureListFacets(doc document, op operation, inputs map[string]map[string]
 // declaresListFacet reports whether the operation declares any piece of list
 // pagination: the limit input, a continuation input, or a top-level
 // pagination response property of any shape.
-func declaresListFacet(doc document, op operation, inputs map[string]map[string]any, limitName string) bool {
+func declaresListFacet(doc document, op operation, inputs map[string]map[string]any, limitName, contAlias string) bool {
 	if _, ok := inputs[limitName]; ok {
 		return true
 	}
-	if continuationInput(inputs) != "" {
+	if continuationInput(inputs, contAlias) != "" {
 		return true
 	}
 	_, ok := doc.rawProperties(doc.okSchema(op))["pagination"]

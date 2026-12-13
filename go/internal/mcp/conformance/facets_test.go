@@ -28,7 +28,8 @@ const (
 const defaultLimitName = "limit"
 
 // continuationNames are the exact continuation argument names; any argument
-// with the after_ prefix also counts.
+// with the after_ prefix also counts, and so does the one argument a tool
+// names in testdata/continuation_aliases.json.
 var continuationNames = []string{"cursor", "offset", "rank_cursor"}
 
 // limitFacets measures the page-size argument: an integer with minimum >= 1
@@ -55,8 +56,10 @@ func limitFacets(props map[string]any, limitName string) []string {
 	return out
 }
 
-// continuationArg returns the first continuation argument name, or "".
-func continuationArg(props map[string]any) string {
+// continuationArg returns the first continuation argument name, or "". alias
+// is the tool's continuation alias ("" when it has none); it counts only for
+// that tool.
+func continuationArg(props map[string]any, alias string) string {
 	for _, name := range continuationNames {
 		if _, ok := props[name]; ok {
 			return name
@@ -72,5 +75,19 @@ func continuationArg(props map[string]any) string {
 	if len(names) > 0 {
 		return names[0]
 	}
+	if _, ok := props[alias]; ok && alias != "" {
+		return alias
+	}
 	return ""
+}
+
+// isCanonicalContinuation reports whether name already counts as a
+// continuation argument without an alias.
+func isCanonicalContinuation(name string) bool {
+	for _, canonical := range continuationNames {
+		if name == canonical {
+			return true
+		}
+	}
+	return strings.HasPrefix(name, "after_")
 }
