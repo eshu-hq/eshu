@@ -1,4 +1,8 @@
-import { loadCICDRunCorrelationReview } from "./cicdRunCorrelations";
+import {
+  loadCICDRunCorrelationInventory,
+  loadCICDRunCorrelationReview,
+  loadCICDRunCorrelationsList,
+} from "./cicdRunCorrelations";
 import { EshuApiClient } from "./client";
 import { inspectionRequest } from "../test/inspectionRequest";
 
@@ -62,10 +66,136 @@ describe("ci/cd run correlation adapter", () => {
       "derived",
     ]);
     expect(result.list.data.correlations[0]?.runId).toBe("12345");
+    expect(result.list.data.correlations[0]?.environmentEvidence).toBe("deploy_event");
+    expect(result.list.data.collectorReadiness).toEqual({
+      collectorKind: "ci_cd_run",
+      counts: { resultsReturned: 1, resultsTruncated: false },
+      readinessState: "ready_with_results",
+    });
+    expect(result.list.data.evidenceSummary.staticWorkflowArtifacts.candidatePoolStatus).toBe(
+      "unknown_at_limit",
+    );
     expect(result.list.data.evidenceSummary.missingEvidence).toContain(
       "ci_run_to_image_artifact_evidence_missing",
     );
     expect(result.list.truth?.capability).toBe("ci_cd.run_correlations.list");
+  });
+
+  it("issues count, inventory, and list concurrently and forwards AbortSignal", async () => {
+    const started: string[] = [];
+    const resolvers: (() => void)[] = [];
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const client = new EshuApiClient({
+      baseUrl: "http://localhost:8080",
+      fetcher: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const request = inspectionRequest(input, init);
+        const url = new URL(request.url);
+        started.push(url.pathname);
+        signals.push(init?.signal);
+        await new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        });
+        if (url.pathname.endsWith("/count")) {
+          return Response.json({
+            data: countPayload(),
+            error: null,
+            truth: truthEnvelope("ci_cd.run_correlations.aggregate"),
+          });
+        }
+        if (url.pathname.endsWith("/inventory")) {
+          return Response.json({
+            data: inventoryPayload(),
+            error: null,
+            truth: truthEnvelope("ci_cd.run_correlations.aggregate"),
+          });
+        }
+        return Response.json({
+          data: listPayload(),
+          error: null,
+          truth: truthEnvelope("ci_cd.run_correlations.list"),
+        });
+      },
+    });
+
+    const controller = new AbortController();
+    const pending = loadCICDRunCorrelationReview(
+      client,
+      { repositoryId: "repo-api" },
+      { signal: controller.signal },
+    );
+
+    // All 3 requests start before the first resolves.
+    expect(started).toEqual([
+      "/api/v0/ci-cd/run-correlations/count",
+      "/api/v0/ci-cd/run-correlations/inventory",
+      "/api/v0/ci-cd/run-correlations",
+    ]);
+    expect(signals.every((sig) => sig !== null && sig !== undefined)).toBe(true);
+    for (const resolve of resolvers) resolve();
+
+    const result = await pending;
+    expect(result.list.status).toBe("ready");
+  });
+
+  it("clamps inventoryOffset and only sends offset when > 0", async () => {
+    const calls: string[] = [];
+    const client = new EshuApiClient({
+      baseUrl: "http://localhost:8080",
+      fetcher: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const request = inspectionRequest(input, init);
+        const url = new URL(request.url);
+        calls.push(`${url.pathname}${url.search}`);
+        return Response.json({
+          data: inventoryPayload(),
+          error: null,
+          truth: truthEnvelope("ci_cd.run_correlations.aggregate"),
+        });
+      },
+    });
+
+    await loadCICDRunCorrelationInventory(client, {
+      inventoryGroup: "environment",
+      inventoryLimit: 10,
+      inventoryOffset: 0,
+    });
+    await loadCICDRunCorrelationInventory(client, {
+      inventoryGroup: "environment",
+      inventoryLimit: 10,
+      inventoryOffset: 25000,
+    });
+
+    expect(calls).toEqual([
+      "/api/v0/ci-cd/run-correlations/inventory?group_by=environment&limit=10",
+      "/api/v0/ci-cd/run-correlations/inventory?group_by=environment&limit=10&offset=10000",
+    ]);
+  });
+
+  it("loads standalone list pages with cursor", async () => {
+    const calls: string[] = [];
+    const client = new EshuApiClient({
+      baseUrl: "http://localhost:8080",
+      fetcher: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const request = inspectionRequest(input, init);
+        const url = new URL(request.url);
+        calls.push(`${url.pathname}${url.search}`);
+        return Response.json({
+          data: listPayload(),
+          error: null,
+          truth: truthEnvelope("ci_cd.run_correlations.list"),
+        });
+      },
+    });
+
+    const section = await loadCICDRunCorrelationsList(client, {
+      afterCorrelationId: "correlation-1",
+      limit: 10,
+      repositoryId: "repo-api",
+    });
+
+    expect(calls).toEqual([
+      "/api/v0/ci-cd/run-correlations?repository_id=repo-api&after_correlation_id=correlation-1&limit=10",
+    ]);
+    expect(section.status).toBe("ready");
   });
 
   it("skips the expensive row list until an anchor is present", async () => {
@@ -174,6 +304,11 @@ function inventoryPayload(): Record<string, unknown> {
 
 function listPayload(): Record<string, unknown> {
   return {
+    collector_readiness: {
+      collector_kind: "ci_cd_run",
+      counts: { results_returned: 1, results_truncated: false },
+      readiness_state: "ready_with_results",
+    },
     correlations: [
       {
         artifact_digest: "sha256:abc",
@@ -183,6 +318,7 @@ function listPayload(): Record<string, unknown> {
         correlation_id: "correlation-1",
         correlation_kind: "workflow_artifact",
         environment: "prod",
+        environment_evidence: "deploy_event",
         evidence_fact_ids: ["fact-run", "fact-artifact"],
         image_ref: "registry.example.test/team/api:prod",
         outcome: "exact",
@@ -205,6 +341,7 @@ function listPayload(): Record<string, unknown> {
         state: "present",
       },
       static_workflow_artifacts: {
+        candidate_pool_status: "unknown_at_limit",
         count: 2,
         evidence_class: "workflow_image_ref",
         image_ref_count: 1,

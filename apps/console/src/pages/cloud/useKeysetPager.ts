@@ -39,11 +39,15 @@ export interface KeysetPager<P> {
   readonly canNext: boolean;
   readonly next: () => void;
   readonly prev: () => void;
+  // retry re-issues the current cursor request without resetting the cursor
+  // stack so a transient page-N failure can be retried in place.
+  readonly retry: () => void;
 }
 
 interface NavState<C> {
   readonly scopeKey: string;
   readonly stack: readonly (C | null)[];
+  readonly retryNonce: number;
 }
 
 interface Tagged<P> {
@@ -54,14 +58,15 @@ interface Tagged<P> {
 export function useKeysetPager<C, P>(options: KeysetPagerOptions<C, P>): KeysetPager<P> {
   const { enabled, scopeKey, load, nextCursor, cursorKey, fallbackError } = options;
   const resetDataOnReload = options.resetDataOnReload === true;
-  const [nav, setNav] = useState<NavState<C>>({ scopeKey, stack: [null] });
+  const [nav, setNav] = useState<NavState<C>>({ scopeKey, stack: [null], retryNonce: 0 });
   // A scope change resets paging during render (React's pattern for
   // resetting state on a prop change, no effect). Storing the reset matters:
   // otherwise returning to an earlier scope would revive its old stack.
-  if (nav.scopeKey !== scopeKey) setNav({ scopeKey, stack: [null] });
+  if (nav.scopeKey !== scopeKey) setNav({ scopeKey, stack: [null], retryNonce: 0 });
   const stack: readonly (C | null)[] = nav.scopeKey === scopeKey ? nav.stack : [null];
+  const retryNonce = nav.scopeKey === scopeKey ? nav.retryNonce : 0;
   const cursor = stack[stack.length - 1] ?? null;
-  const requestKey = `${scopeKey}\u0001${cursorKey(cursor)}`;
+  const requestKey = `${scopeKey}\u0001${cursorKey(cursor)}\u0001${retryNonce}`;
 
   const resource = useAsyncResource<Tagged<P>>(
     async (signal) => ({ key: requestKey, page: await load(cursor, signal) }),
@@ -84,11 +89,15 @@ export function useKeysetPager<C, P>(options: KeysetPagerOptions<C, P>): KeysetP
     canNext: !loading && next !== null,
     next: () => {
       if (loading || next === null) return;
-      setNav({ scopeKey, stack: [...stack, next] });
+      setNav({ scopeKey, stack: [...stack, next], retryNonce: 0 });
     },
     prev: () => {
       if (loading || stack.length <= 1) return;
-      setNav({ scopeKey, stack: stack.slice(0, -1) });
+      setNav({ scopeKey, stack: stack.slice(0, -1), retryNonce: 0 });
+    },
+    retry: () => {
+      if (loading) return;
+      setNav({ scopeKey, stack, retryNonce: retryNonce + 1 });
     },
   };
 }
