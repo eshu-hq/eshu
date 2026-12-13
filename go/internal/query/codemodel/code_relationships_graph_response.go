@@ -10,38 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// RelationshipGraphRowCypher returns the single-row relationship Cypher
-// fragment matching entities with a bare `MATCH (e)` label scan filtered by
-// predicate. Use RelationshipGraphRowCypherAnchored instead when the caller
-// already knows the entity's repository, so the scan starts from a bounded
-// repository->file->entity path rather than a global scan filtered
-// afterward. access binds a scoped caller's grant; see
-// RelationshipGraphRowCypherFromAnchor.
-func RelationshipGraphRowCypher(predicate string, access querycontract.RepositoryAccessFilter) string {
-	return RelationshipGraphRowCypherAnchored("MATCH (e)", predicate, access)
-}
-
-// RelationshipGraphRowCypherAnchored is RelationshipGraphRowCypher with the
-// entity match clause supplied by the caller instead of the bare "MATCH (e)"
-// scan -- e.g. "MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)"
-// to anchor the scan on a known repository.
-//
-// Issue #6786 defect 2: the repo-filtered relationship lookup used to render
-// the repository filter as a backward multi-hop EXISTS spliced into the
-// bare-scan predicate ("e.name = $name AND EXISTS { MATCH (e)<-[:CONTAINS]-
-// (f:File)<-[:REPO_CONTAINS]-(repo:Repository) WHERE repo.id = $repo_id }").
-// NornicDB v1.3.3 silently ignores that backward multi-hop EXISTS, so a
-// same-named entity in a different repository still matched and RunSingle
-// returned whichever row came back first, regardless of the requested
-// repo_id. Anchoring the MATCH itself on the repository -- the same shape
-// entity.BuildResolveEntityGraphQuery already uses -- makes the repository
-// scope part of the graph traversal instead of a post-hoc existence check,
-// which both backends evaluate correctly.
-func RelationshipGraphRowCypherAnchored(matchClause, predicate string, access querycontract.RepositoryAccessFilter) string {
-	return RelationshipGraphRowCypherFromAnchor(matchClause+` WHERE `+predicate, access)
-}
-
-// RelationshipGraphRowCypherFromAnchor is the single-row relationship read
+// relationshipGraphRowCypherFromAnchor builds the single-row relationship read
 // with the entity-binding clause supplied whole, so a caller can bind e with a
 // clause that takes no trailing WHERE -- the Neo4j entity-id read passes
 // Neo4jEntityIDAnchor("e", "$entity_id") here (issue #7057).
@@ -63,10 +32,6 @@ func RelationshipGraphRowCypherAnchored(matchClause, predicate string, access qu
 //
 // A node with no repo_id fails the predicate, which is the fail-closed
 // answer: the graph cannot attribute it to a granted repository.
-func RelationshipGraphRowCypherFromAnchor(anchorClause string, access querycontract.RepositoryAccessFilter) string {
-	return relationshipGraphRowCypherFromAnchor(anchorClause, access, "", "")
-}
-
 func relationshipGraphRowCypherFromAnchor(anchorClause string, access querycontract.RepositoryAccessFilter, direction, relationshipType string) string {
 	anchorGrant, targetGrant, sourceGrant := "", "", ""
 	if access.Scoped() {

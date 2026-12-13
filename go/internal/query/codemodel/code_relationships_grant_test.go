@@ -31,9 +31,9 @@ func TestRelationshipGraphRowCypherBindsAnchorAndNeighbours(t *testing.T) {
 	t.Parallel()
 	scoped := relGrantScoped()
 	for name, cypher := range map[string]string{
-		"entity_id": RelationshipGraphRowCypherFromAnchor(Neo4jEntityIDAnchor("e", "$entity_id"), scoped),
-		"name":      RelationshipGraphRowCypher("e.name = $name", scoped),
-		"name_repo": RelationshipGraphRowCypherAnchored("MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e)", "e.name = $name", scoped),
+		"entity_id": RelationshipGraphRowCypherFromAnchorFiltered(Neo4jEntityIDAnchor("e", "$entity_id"), scoped, "both", ""),
+		"name":      RelationshipGraphRowCypherFromAnchorFiltered("MATCH (e) WHERE e.name = $name", scoped, "both", ""),
+		"name_repo": RelationshipGraphRowCypherFromAnchorFiltered("MATCH (anchorRepo:Repository {id: $repo_id})-[:REPO_CONTAINS]->(anchorFile:File)-[:CONTAINS]->(e) WHERE e.name = $name", scoped, "both", ""),
 	} {
 		norm := querycontract.NormalizeCypherWhitespace(cypher)
 		// The entity-id anchor is a CALL () { ... RETURN e } subquery and each
@@ -52,7 +52,7 @@ func TestRelationshipGraphRowCypherBindsAnchorAndNeighbours(t *testing.T) {
 				t.Fatalf("%s: clause %q missing or after RETURN/LIMIT:\n%s", name, clause, norm)
 			}
 		}
-		if unscoped := RelationshipGraphRowCypherFromAnchor(Neo4jEntityIDAnchor("e", "$entity_id"), querycontract.RepositoryAccessFilter{AllScopes: true}); strings.Contains(unscoped, "allowed_") {
+		if unscoped := RelationshipGraphRowCypherFromAnchorFiltered(Neo4jEntityIDAnchor("e", "$entity_id"), querycontract.RepositoryAccessFilter{AllScopes: true}, "both", ""); strings.Contains(unscoped, "allowed_") {
 			t.Fatalf("unscoped Neo4j read renders grant text:\n%s", unscoped)
 		}
 	}

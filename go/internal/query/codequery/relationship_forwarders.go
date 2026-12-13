@@ -106,14 +106,3 @@ func (h *CodeHandler) nornicDBRelationshipMetadataRow(
 	}
 	return relationships.MetadataRow(ctx, h.Neo4j, entityID, name, repoID, codeGrantAccessFilter(ctx), label)
 }
-
-func (h *CodeHandler) relationshipsGraphRow(
-	ctx context.Context,
-	entityID string,
-	name string,
-	repoID string,
-	direction string,
-	relationshipType string,
-) (map[string]any, error) {
-	return h.relationshipsGraphRowPaged(ctx, entityID, name, repoID, direction, relationshipType, codemodel.RelationshipsDefaultLimit, 0)
-}
