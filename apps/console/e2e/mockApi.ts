@@ -11,6 +11,7 @@ import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
+import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
 import { handleSecretsIamRoute } from "./mockApiSecretsIam.ts";
@@ -253,30 +254,8 @@ export async function installMockApi(page: Page): Promise<void> {
       return;
     }
 
-    // ── Boot: images ──
-    if (method === "GET" && path === "/api/v0/images") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            {
-              images: [
-                {
-                  digest: "sha256:abc123",
-                  registry: "docker.io",
-                  repo: "sample/checkout-service",
-                  tag: "1.4.2",
-                  services: ["checkout-service"],
-                  vulns: { critical: 0, high: 1, medium: 3, low: 0 },
-                },
-              ],
-            },
-            "images.list",
-          ),
-        ),
-      });
-    }
+    // ── Boot + page: container images, tag history, & reducer identities ──
+    if (await handleImagesRoute(route, path, method, params)) return;
 
     // ── Boot + page: IaC inventory and Terraform catalogs (wire-faithful) ──
     if (await handleIacRoute(route, path, method, params)) return;

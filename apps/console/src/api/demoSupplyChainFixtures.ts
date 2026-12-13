@@ -1,32 +1,9 @@
 // api/demoSupplyChainFixtures.ts
-// Container image, SBOM attestation, and package-dependency demo fixtures.
+// SBOM attestation and package-dependency demo fixtures.
 // Split out of demoFixtures.ts and dynamically imported from demoClient.ts's
 // fetcher (issue #5139) so this surface's payload weight only lands in a
 // session that actually queries the supply-chain pages.
 import { demoDigest } from "./demoFixtures";
-
-export const imageList = {
-  count: 1,
-  images: [
-    {
-      artifact_type: "",
-      config_digest: "sha256:cfg9876543210",
-      digest: demoDigest,
-      id: `oci-image://registry.example/sample/checkout@${demoDigest}`,
-      media_type: "application/vnd.oci.image.manifest.v1+json",
-      name: "checkout",
-      registry: "registry.example",
-      repository: "sample/checkout",
-      repository_id: "oci-registry://registry.example/sample/checkout",
-      size_bytes: 28475610,
-      source_system: "oci_registry",
-      tag: "1.4.2",
-    },
-  ],
-  limit: 50,
-  offset: 0,
-  truncated: false,
-} as const;
 
 export const sbomCount = {
   by_artifact_kind: { attestation: 1, sbom: 2 },

@@ -6,7 +6,7 @@
 // Repository->Repository), so there is deliberately no "deploying workloads"
 // field here — the page must not fabricate one.
 
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
 import type { SectionProvenance } from "./eshuConsoleLive";
@@ -95,6 +95,7 @@ export async function loadImages(
     repositoryId?: string;
     tag?: string;
   } = {},
+  requestOptions?: EshuApiRequestOptions,
 ): Promise<ImagePage> {
   const limit = opts.limit ?? 50;
   const offset = opts.offset ?? 0;
@@ -103,7 +104,12 @@ export async function loadImages(
   if (opts.repositoryId) params.set("repository_id", opts.repositoryId);
   if (opts.tag) params.set("tag", opts.tag);
   try {
-    const env = await client.get<ImageListResponse>(`/api/v0/images?${params.toString()}`);
+    const env =
+      requestOptions?.signal !== undefined
+        ? await client.get<ImageListResponse>(`/api/v0/images?${params.toString()}`, {
+            signal: requestOptions.signal,
+          })
+        : await client.get<ImageListResponse>(`/api/v0/images?${params.toString()}`);
     if (env.error) throw new EshuEnvelopeError(env.error);
     const rows = imageRowsFromResponse(env.data);
     const nextOffset = env.data?.truncated ? (env.data?.next_cursor?.offset ?? null) : null;
@@ -113,7 +119,13 @@ export async function loadImages(
       truth: env.truth ?? null,
       provenance: rows.length > 0 ? "live" : "empty",
     };
-  } catch {
+  } catch (err: unknown) {
+    const isTimeout =
+      typeof err === "object" &&
+      err !== null &&
+      "name" in err &&
+      (err as { readonly name?: unknown }).name === "TimeoutError";
+    if (requestOptions?.signal?.aborted && !isTimeout) throw err;
     return { images: [], nextOffset: null, truth: null, provenance: "unavailable" };
   }
 }

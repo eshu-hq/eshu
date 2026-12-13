@@ -136,7 +136,7 @@ func TestBuildCICDGraphTombstonesSnapshotAndScope(t *testing.T) {
 		PatchSnapshot: []facts.Envelope{snapshot, foreignSnapshot},
 		RunImages:     []RunImage{{Provider: "github_actions", RunID: "300", RunAttempt: "1", Digest: digestA}},
 	})
-	wantDel := []Deletion{{Label: LabelCIRun, ID: RunNodeID("github_actions", "100", ""), Fence: Fence{Token: 1, ObservedAt: t0}}}
+	wantDel := []Deletion{{Label: LabelCIRun, ID: RunNodeID("github_actions", "100", ""), Fence: Fence{GenerationID: testGen, Token: 1, ObservedAt: t0}}}
 	if !reflect.DeepEqual(write.Deletions, wantDel) {
 		t.Fatalf("deletions = %#v", write.Deletions)
 	}

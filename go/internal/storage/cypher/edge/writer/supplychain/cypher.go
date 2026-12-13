@@ -5,17 +5,37 @@ package supplychain
 
 import (
 	"strings"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 // fenceNewerOrEqual admits a row whose fence is not older than the stored
-// node's: a strictly higher fencing token, or the same token and an
-// observed_at no older. It is the #12257 read-model fence rule.
-const fenceNewerOrEqual = `(row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))`
+// node's under the generation-aware rule the #12257 read models use
+// (#12769). The fencing token is a per-work-item lease token that restarts
+// at 1 every generation, so it orders only writes of one generation: the
+// same generation compares the token, then observed_at; different
+// generations compare observed_at, then the token, then the greater
+// generation_id. A newer generation on its first lease therefore replaces an
+// older generation that retried, a late retry of the older generation never
+// regresses the newer one, and of two generations with the same
+// (observed_at, token) exactly one wins in either arrival order, as in
+// graphmodel.Fence.After.
+const fenceNewerOrEqual = `((coalesce(n.generation_id, '') = row.generation_id AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))) OR (coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.generation_id > coalesce(n.generation_id, '')))))))`
 
 // fenceIsWinner admits a row only when the stored node carries exactly its
-// fence, that is, after the node statements accepted this row. Edge writes
-// and retracts of an outranked row are skipped.
-const fenceIsWinner = `n.fencing_token = row.fencing_token AND n.observed_at_ns = row.observed_at_ns`
+// fence (generation, token, and observed_at), that is, after the node
+// statements accepted this row. Edge writes and retracts of an outranked row
+// are skipped.
+const fenceIsWinner = `coalesce(n.generation_id, '') = row.generation_id AND n.fencing_token = row.fencing_token AND n.observed_at_ns = row.observed_at_ns`
+
+// fenceRejectedReturn reports, as the counted-write column, how many matched
+// rows the stored node's fence outranked. The writer reads it through
+// sourcecypher.CountedWriteExecutor and reports it as
+// graphmodel.WriteStats.FenceRejected; a plain executor ignores the row. An
+// aggregate with no grouping key returns exactly one row, even when nothing
+// matched.
+const fenceRejectedReturn = `
+RETURN count(CASE WHEN admitted THEN null ELSE 1 END) AS ` + sourcecypher.MatchedCountColumn
 
 // NodeCreateCypherTemplate MERGEs the node on id alone (a unique id
 // constraint backs every label) and stamps every property and the fence only
@@ -28,12 +48,14 @@ ON CREATE SET n += row.props, n.fencing_token = row.fencing_token, n.observed_at
 // NodeUpdateCypherTemplate resyncs a matched node when the row's fence is
 // not older and its content hash differs. The hash covers the properties,
 // fence, scope, and generation, so a replay sets zero properties. A null in
-// row.props removes the stored property.
+// row.props removes the stored property. It returns the count of matched
+// rows the stored fence rejected (fenceRejectedReturn).
 const NodeUpdateCypherTemplate = `UNWIND $rows AS row
 MATCH (n:{{label}} {id: row.id})
-WHERE ` + fenceNewerOrEqual + `
-  AND coalesce(n.content_hash, '') <> row.content_hash
-SET n += row.props, n.fencing_token = row.fencing_token, n.observed_at_ns = row.observed_at_ns, n.content_hash = row.content_hash, n.scope_id = row.scope_id, n.generation_id = row.generation_id, n.evidence_source = row.evidence_source`
+WITH n, row, ` + fenceNewerOrEqual + ` AS admitted
+FOREACH (_ IN CASE WHEN admitted AND coalesce(n.content_hash, '') <> row.content_hash THEN [1] ELSE [] END |
+  SET n += row.props, n.fencing_token = row.fencing_token, n.observed_at_ns = row.observed_at_ns, n.content_hash = row.content_hash, n.scope_id = row.scope_id, n.generation_id = row.generation_id, n.evidence_source = row.evidence_source)` +
+	fenceRejectedReturn
 
 // EdgeMergeCypherTemplate MERGEs one owned edge on its endpoint pair. The
 // anchor is MATCHed, never MERGEd: an absent anchor writes no edge and no
@@ -61,11 +83,13 @@ WHERE NOT key IN row.keep
 DELETE e`
 
 // NodeDeleteCypherTemplate removes a tombstoned node and every edge on it,
-// when the tombstone's fence is not older than the stored node's.
+// when the tombstone's fence is not older than the stored node's. It returns
+// the count of matched rows the stored fence rejected (fenceRejectedReturn).
 const NodeDeleteCypherTemplate = `UNWIND $rows AS row
 MATCH (n:{{label}} {id: row.id})
-WHERE ` + fenceNewerOrEqual + `
-DETACH DELETE n`
+WITH n, ` + fenceNewerOrEqual + ` AS admitted
+FOREACH (_ IN CASE WHEN admitted THEN [1] ELSE [] END | DETACH DELETE n)` +
+	fenceRejectedReturn
 
 // ComponentRetractCypher deletes an SBOM document's stale CONTAINS_COMPONENT
 // edges. It runs before the node update so it can still read the stored

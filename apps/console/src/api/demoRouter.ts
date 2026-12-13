@@ -241,9 +241,15 @@ export async function demoResponse(
     const { demoCicdDeploymentsResponse } = await import("./demoCicdFixtures");
     return invalidOr("ci_cd.deployments.list", demoCicdDeploymentsResponse(params));
   }
-  if (method === "GET" && path === "/api/v0/images") {
-    const { imageList } = await import("./demoSupplyChainFixtures");
-    return { capability: "platform_impact.container_image_list", data: imageList };
+  if (
+    method === "GET" &&
+    (path === "/api/v0/images" ||
+      path === "/api/v0/images/tag-history" ||
+      path.startsWith("/api/v0/supply-chain/container-images/identities"))
+  ) {
+    const { demoImagesResponse } = await import("./demoImagesFixtures");
+    const result = demoImagesResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
   }
   if (method === "GET" && path === "/api/v0/supply-chain/sbom-attestations/attachments/count") {
     const { sbomCount } = await import("./demoSupplyChainFixtures");

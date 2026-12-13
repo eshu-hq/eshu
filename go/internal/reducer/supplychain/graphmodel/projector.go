@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -80,7 +83,13 @@ func (p *Projector) project(ctx context.Context, write Write, built BuildStats, 
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeNodesDeleted, int64(written.NodesDeleted))
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeEdgesCreated, int64(written.EdgesCreated))
 	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeEdgesDeleted, int64(written.EdgesDeleted))
-	slog.InfoContext(ctx, "supply chain graph projection completed",
+	inst.RecordSupplyChainGraphWrites(ctx, write.Family, telemetry.SupplyChainGraphOutcomeFenceRejected, int64(written.FenceRejected))
+	reason, level := fenceRejectionReason(written.FenceRejected)
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.Int("supply_chain.fence_rejected", written.FenceRejected),
+		attribute.String("supply_chain.fence_rejection_reason", reason),
+	)
+	slog.Log(ctx, level, "supply chain graph projection completed",
 		log.ScopeID(write.ScopeID),
 		log.GenerationID(write.GenerationID),
 		slog.String("family", write.Family),
@@ -95,7 +104,19 @@ func (p *Projector) project(ctx context.Context, write Write, built BuildStats, 
 		slog.Int("edges_created", written.EdgesCreated),
 		slog.Int("edges_deleted", written.EdgesDeleted),
 		slog.Int("properties_set", written.PropertiesSet),
+		slog.Int("fence_rejected", written.FenceRejected),
+		slog.String("fence_rejection_reason", reason),
 		slog.Float64("duration_seconds", p.now().Sub(start).Seconds()),
 	)
 	return written, nil
+}
+
+// fenceRejectionReason names why the write left nodes unchanged (#12769)
+// and the completion log level: stale_fence at WARN when a stored node's
+// fence outranked a node update or deletion, none at INFO otherwise.
+func fenceRejectionReason(rejected int) (string, slog.Level) {
+	if rejected > 0 {
+		return "stale_fence", slog.LevelWarn
+	}
+	return "none", slog.LevelInfo
 }
