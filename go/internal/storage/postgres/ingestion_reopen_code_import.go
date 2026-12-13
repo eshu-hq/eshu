@@ -96,6 +96,14 @@ func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithReport(
 		reopenBlock.End(err, attrs...)
 	}()
 
+	// #12724: on the periodic pass, read the owed set and flag its
+	// in-flight items for replay before listing the succeeded ones.
+	var owed []maintenanceReopenOwedRow
+	if skippedPartitions != nil {
+		if owed, err = s.prepareOwedRelationshipReopen(ctx, "code_import_repo_edge", report); err != nil {
+			return 0, err
+		}
+	}
 	items, err := listSucceededCodeImportRepoEdgeWorkItems(ctx, s.database)
 	if err != nil {
 		return 0, err
@@ -107,7 +115,7 @@ func (s IngestionStore) reopenCodeImportRepoEdgeWorkItemsWithReport(
 	// #11728 owed set): see ingestion_reopen_circuit_breaker.go. A nil
 	// skip-set is a standalone one-shot, never a periodic pass, so it
 	// reopens every candidate and never touches the owed set.
-	result, err := s.applyRelationshipDomainReopen(ctx, "code_import_repo_edge", items, gateResult, skippedPartitions, instruments, report)
+	result, err := s.applyRelationshipDomainReopen(ctx, "code_import_repo_edge", items, gateResult, skippedPartitions, owed, instruments, report)
 	if err != nil {
 		return 0, err
 	}

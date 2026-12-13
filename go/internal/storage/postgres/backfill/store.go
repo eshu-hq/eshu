@@ -24,6 +24,12 @@ import (
 type EvidenceStore interface {
 	UpsertEvidenceFacts(ctx context.Context, generationID string, evidence []relationships.EvidenceFact) error
 	UpsertEvidenceFactsCounted(ctx context.Context, generationID string, evidence []relationships.EvidenceFact) (int64, error)
+	// RetractTerraformRemoteStateEvidence deletes the TERRAFORM_REMOTE_STATE
+	// READS_CONFIG_FROM rows sourced at sourceRepoID under generationID that
+	// are not in keep, and returns the rows deleted (issue #12724). keep is
+	// matched by the same content-addressed evidence_id the upsert writes, so
+	// a pass that keeps every row deletes nothing.
+	RetractTerraformRemoteStateEvidence(ctx context.Context, generationID, sourceRepoID string, keep []relationships.EvidenceFact) (int64, error)
 }
 
 // PhaseStore publishes graph-projection phase rows. It is the seam through
@@ -103,6 +109,14 @@ type Store struct {
 	// without remote-state evidence. The root seam wires the tfstate
 	// canonical backend adapter.
 	LoadTerraformRemoteState TerraformRemoteStateLoader
+	// remoteStateRetraction is the pass's terraform_remote_state retraction
+	// plan (#12724), set through WithTerraformRemoteStateRetraction. Nil
+	// retracts nothing.
+	remoteStateRetraction TerraformRemoteStateRetraction
+	// remoteStateRetractionInstruments records the retraction counter. It is
+	// separate from Instruments because the partition-scoped pass runs this
+	// Store with nil Instruments and passes its own.
+	remoteStateRetractionInstruments *telemetry.Instruments
 }
 
 // NewStore builds a Store over database, adopting the transaction beginner

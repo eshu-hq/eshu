@@ -51,6 +51,11 @@ func (s Store) validateReopenConfig() error {
 
 // validateReopenCollaborators checks the reopen fields shared by both paths.
 func (s Store) validateReopenCollaborators() error {
+	if s.ClearReopenOwed != nil && s.FlagInFlightReplay == nil {
+		// Clearing owed rows without flagging in-flight items drops the
+		// replay of an item mid-run on the old evidence (#12724).
+		return errors.New("partition-scoped maintenance in-flight replay callback is required when owed rows are cleared")
+	}
 	if s.GateReopen == nil {
 		return errors.New("partition-scoped maintenance reopen gate callback is required")
 	}

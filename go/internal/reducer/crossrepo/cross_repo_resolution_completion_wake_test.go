@@ -94,7 +94,7 @@ func TestCrossRepoResolutionWakesDeployableUnitCorrelationsOnInsertedRows(t *tes
 	waker := &stubCorrelationWaker{result: CompletionWakeResult{Reopened: 1}}
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader:  evidenceLoader,
-		IntentWriter:    &recordingRepoDependencyIntentWriter{},
+		IntentWriter:    &recordingRepoDependencyIntentWriter{sink: persister},
 		Persister:       persister,
 		CorrelationWake: waker,
 	}
@@ -134,7 +134,7 @@ func TestCrossRepoResolutionWakesOnRetryThatInsertedNothing(t *testing.T) {
 	waker := &stubCorrelationWaker{}
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader:  evidenceLoader,
-		IntentWriter:    &recordingRepoDependencyIntentWriter{},
+		IntentWriter:    &recordingRepoDependencyIntentWriter{sink: persister},
 		Persister:       persister,
 		CorrelationWake: waker,
 	}
@@ -170,7 +170,7 @@ func TestCrossRepoResolutionWakeErrorFailsResolution(t *testing.T) {
 	waker := &stubCorrelationWaker{wakeErr: fmt.Errorf("wake unavailable")}
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader:  evidenceLoader,
-		IntentWriter:    &recordingRepoDependencyIntentWriter{},
+		IntentWriter:    &recordingRepoDependencyIntentWriter{sink: persister},
 		Persister:       persister,
 		CorrelationWake: waker,
 	}
@@ -226,6 +226,9 @@ func TestCrossRepoResolutionCompletionWakeContentionBound(t *testing.T) {
 	t0 := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
 	claimedAt := t0
 	makeHandler := func(now time.Time) CrossRepoRelationshipHandler {
+		persister := &stubCompletionPersister{
+			upsertResult: ResolvedUpsertResult{Inserted: 1, RepoIDs: []string{"infra-repo", "app-repo"}},
+		}
 		return CrossRepoRelationshipHandler{
 			EvidenceLoader: &fakeEvidenceFactLoader{
 				facts: []relationships.EvidenceFact{{
@@ -236,10 +239,8 @@ func TestCrossRepoResolutionCompletionWakeContentionBound(t *testing.T) {
 					Confidence:       0.99,
 				}},
 			},
-			IntentWriter: &recordingRepoDependencyIntentWriter{},
-			Persister: &stubCompletionPersister{
-				upsertResult: ResolvedUpsertResult{Inserted: 1, RepoIDs: []string{"infra-repo", "app-repo"}},
-			},
+			IntentWriter:    &recordingRepoDependencyIntentWriter{sink: persister},
+			Persister:       persister,
 			CorrelationWake: &stubCorrelationWaker{wakeErr: fakeContentionWakeErr{msg: "55P03 lock timeout"}},
 			Now:             func() time.Time { return now },
 		}

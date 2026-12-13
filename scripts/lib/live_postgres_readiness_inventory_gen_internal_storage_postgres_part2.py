@@ -230,6 +230,9 @@ TABLE = {
             "TestListAllDeployableUnitAdmittedAnchorReposConvergesAfterSupersedingDecisionLive",
             "TestListAllDeployableUnitAdmittedAnchorReposBreaksDecidedAtTiesLive",
         ),
+        "go/internal/storage/postgres/ingestion_reopen_inflight_replay_live_test.go": (
+            "TestMaintenanceReopenInFlightReplayLive",
+        ),
         "go/internal/storage/postgres/ingestion_reopen_owed_f2_interleave_live_test.go": (
             "TestMaintenanceReopenOwedInsertThenDeleteVersusSiteALive",
             "TestMaintenanceReopenOwedDeleteThenInsertDeadlocksLive",

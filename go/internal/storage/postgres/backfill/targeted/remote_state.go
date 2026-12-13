@@ -4,25 +4,119 @@
 package targeted
 
 import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // remoteStateClosureReaders returns the repositories whose
-// terraform_remote_state evidence touches an owed repository (issue #12701):
-// an owed reader's own linked reads (forward) and any reader of a state key
-// an owed repository owns (reverse). Evidence lives under the reader's
-// generation, so these readers are affected exactly as inbound sources are.
-// A read that links to no single owner writes nothing and adds no reader.
+// terraform_remote_state evidence touches an owed repository (issues #12701,
+// #12724): an owed reader (forward) and any reader of a state key an owed
+// repository currently owns (reverse), whatever the match outcome. Evidence
+// lives under the reader's generation, so these readers are affected exactly
+// as inbound sources are. A read whose key an owed owner made ambiguous still
+// adds its reader, so the pass re-derives that reader's evidence (zero links)
+// and retracts the row it linked before. Readers whose stored evidence targets
+// an owed repository that no longer owns the key come from
+// loadStoredRemoteStateReaders.
 func remoteStateClosureReaders(
 	index relationships.TerraformRemoteStateIndex,
 	owedRepos map[string]backfill.RepositoryGenerationIdentity,
 ) map[string]struct{} {
 	readers := map[string]struct{}{}
-	for _, fact := range relationships.ResolveTerraformRemoteStateEvidence(index, repoIDSet(owedRepos)).Evidence {
-		readers[fact.SourceRepoID] = struct{}{}
+	for _, read := range index.Reads {
+		reader := strings.TrimSpace(read.ReaderRepoID)
+		if reader == "" {
+			continue
+		}
+		if _, owed := owedRepos[reader]; owed {
+			readers[reader] = struct{}{}
+			continue
+		}
+		for _, owner := range index.Owners[read.Request.Key] {
+			if _, owed := owedRepos[strings.TrimSpace(owner.Row.RepoID)]; owed {
+				readers[reader] = struct{}{}
+				break
+			}
+		}
 	}
 	return readers
+}
+
+// listStoredRemoteStateReadersSQL returns the readers whose committed
+// terraform_remote_state evidence, under a generation the index observed a
+// read in, targets one of the given repositories (#12724). It is the reverse
+// arm for an owner that dropped or moved a key: that owner is gone from the
+// index's owner set, so only the stored row still names it. The generation and
+// relationship_type equality ride relationship_evidence_generation_idx; kind
+// and type are bound from the Go constants.
+const listStoredRemoteStateReadersSQL = `
+SELECT DISTINCT source_repo_id
+FROM relationship_evidence_facts
+WHERE generation_id = ANY($1::text[])
+  AND relationship_type = $2
+  AND evidence_kind = $3
+  AND target_repo_id = ANY($4::text[])
+  AND source_repo_id IS NOT NULL
+ORDER BY source_repo_id
+`
+
+// loadStoredRemoteStateReaders returns the readers of index whose stored
+// remote-state evidence targets an owed repository. Only generations the
+// index observed a read in are searched, so a reader that no longer reads
+// remote state, or a superseded generation, is never pulled in by this arm.
+func loadStoredRemoteStateReaders(
+	ctx context.Context,
+	queryer db.Queryer,
+	index relationships.TerraformRemoteStateIndex,
+	owedRepos map[string]backfill.RepositoryGenerationIdentity,
+) (map[string]struct{}, error) {
+	readers := map[string]struct{}{}
+	generations := map[string]struct{}{}
+	for _, read := range index.Reads {
+		if generationID := strings.TrimSpace(read.ReaderGenerationID); generationID != "" {
+			generations[generationID] = struct{}{}
+		}
+	}
+	if len(generations) == 0 || len(owedRepos) == 0 {
+		return readers, nil
+	}
+	rows, err := queryer.QueryContext(ctx, listStoredRemoteStateReadersSQL,
+		sortedRemoteStateKeys(generations),
+		string(relationships.RelReadsConfigFrom),
+		string(relationships.EvidenceKindTerraformRemoteState),
+		sortedRemoteStateKeys(repoIDSet(owedRepos)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list stored terraform_remote_state readers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var repoID string
+		if err := rows.Scan(&repoID); err != nil {
+			return nil, fmt.Errorf("scan stored terraform_remote_state reader: %w", err)
+		}
+		readers[repoID] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate stored terraform_remote_state readers: %w", err)
+	}
+	return readers, nil
+}
+
+// sortedRemoteStateKeys returns the keys of set in ascending order.
+func sortedRemoteStateKeys(set map[string]struct{}) []string {
+	out := make([]string, 0, len(set))
+	for key := range set {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // remoteStateReaderPartitions returns, per closure reader, the (scope_id,

@@ -49,8 +49,8 @@ func ownershipTestFacts() []relationships.EvidenceFact {
 func TestCrossRepoResolutionEmitsOnlyOwnedEdges(t *testing.T) {
 	t.Parallel()
 
-	intentWriter := &recordingRepoDependencyIntentWriter{}
 	persister := &fakeResolutionPersister{}
+	intentWriter := &recordingRepoDependencyIntentWriter{sink: persister}
 	handler := CrossRepoRelationshipHandler{
 		EvidenceLoader: &fakeEvidenceFactLoader{facts: ownershipTestFacts()},
 		IntentWriter:   intentWriter,

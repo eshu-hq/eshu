@@ -31,7 +31,9 @@
 //     terraform_remote_state data source (served by the migration-496 partial
 //     index fact_records_terraform_remote_state_readers_idx), then resolves
 //     owners for only the read keys through the canonical backend rows. The
-//     deferred relationship backfill calls it once per pass.
+//     deferred relationship backfill calls it once per pass, and keys its
+//     same-generation retraction (#12724) on each read's observed reader
+//     scope and generation, so a read must carry them to ever be retracted.
 //
 // The loader takes only db.Queryer and fails closed on a nil DB. Three
 // loader methods stay exported because the root AWS runtime-drift consumer

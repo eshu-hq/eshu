@@ -39,8 +39,8 @@ with `retirement_id`, `repository_id`, `scope_id`, and `outcome`:
   retirement: the config-artifact version and state rows (kept on purpose: the
   version is a monotonic fence counter and the config-artifact walker converges
   the repository to an empty derive), the projected-edge ledgers that a graph
-  retraction reads (tracked by #10822), and the append-only resolved
-  relationship rows, which leave the generation-joined readers but stay on disk
+  retraction reads (tracked by #10822), and the resolved relationship
+  rows, which leave the generation-joined readers but stay on disk
   (tracked by #10823).
 - `blocked` — a designed purge exit that wrote nothing, with
   `blocked_reason`, `blocked_detail`, and `blocking_statuses` inline.

@@ -39,7 +39,15 @@ type Store struct {
 	// commits with the delete. It must only delete, never insert. Nil sends
 	// no owed statement; a pass whose Backfill.RecordReopenOwed is set must
 	// set it too (validatePassConfig), or its owed rows would never clear.
-	ClearReopenOwed    func(ctx context.Context, tx db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) error
+	ClearReopenOwed func(ctx context.Context, tx db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) error
+	// FlagInFlightReplay marks the claimed or running items of one
+	// relationship domain in partitions for one replay (#12724), on the
+	// reopen transaction, and returns how many it flagged. The reopen calls it
+	// once per relationship domain, before that domain's succeeded listing,
+	// with the same partitions ClearReopenOwed clears: an item mid-run on the
+	// old evidence then re-runs when it ACKs instead of losing its replay with
+	// the owed row. A store that sets ClearReopenOwed must set it too.
+	FlagInFlightReplay func(ctx context.Context, tx db.Transaction, domain string, partitions []backfill.ScopeGenerationPartition) (int64, error)
 	CorrelationDomains []string
 	Queries            Queries
 	// InboundBudget bounds the anchor-scoped inbound fact load the closure

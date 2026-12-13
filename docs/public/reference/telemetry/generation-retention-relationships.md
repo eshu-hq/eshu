@@ -19,8 +19,8 @@ A relationship generation is removable when all three hold:
 
 Every delete statement re-checks all three in its own snapshot, so a
 generation that stops being an orphan between the census and a batch is
-skipped, never deleted. `resolved_relationships` is append-only and this sweep
-does not touch it. A later change owns removing those rows.
+skipped, never deleted. This sweep does not touch `resolved_relationships`;
+its only removal is the cross-repo same-generation replace (#12724). A later change owns removing those rows.
 
 **Served contract.** `GET /api/v0/evidence/relationships/{resolved_id}` joins
 the generation row, so once the sweep removes a generation every `resolved_id`

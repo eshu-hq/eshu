@@ -3945,6 +3945,17 @@ type Instruments struct {
 	// means stacks read state no indexed repository owns.
 	TerraformRemoteStateResolution metric.Int64Counter
 
+	// RelationshipGenerationRetractions counts what a same-generation rerun
+	// took back out of relationship storage (issue #12724), labeled by kind:
+	// remote_state_evidence_deleted (stale TERRAFORM_REMOTE_STATE evidence rows
+	// the deferred backfill deleted), remote_state_retract_skipped_stale_index
+	// (readers whose index snapshot predates their current generation, so no
+	// delete ran), and from deployment_mapping resolved_pruned,
+	// candidates_pruned, intents_pruned (rows of the generation the new
+	// resolution no longer produces) and retract_reopened (repo_dependency
+	// retract intents reopened so the graph drops the pruned edges).
+	RelationshipGenerationRetractions metric.Int64Counter
+
 	// ArgoCDApplicationSetTemplateSource counts the ApplicationSet template
 	// sources that resolved to a catalog repository during evidence discovery
 	// (go/internal/storage/postgres/ingestion.go), labeled by outcome
@@ -9380,6 +9391,16 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register TerraformRemoteStateResolution counter: %w", err)
+	}
+
+	inst.RelationshipGenerationRetractions, err = meter.Int64Counter(
+		"eshu_dp_relationship_generation_retractions_total",
+		metric.WithDescription(
+			"Total rows and items a same-generation relationship rerun retracted, by kind (remote_state_evidence_deleted, remote_state_retract_skipped_stale_index, resolved_pruned, candidates_pruned, intents_pruned, retract_reopened)",
+		),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register RelationshipGenerationRetractions counter: %w", err)
 	}
 
 	inst.ArgoCDApplicationSetTemplateSource, err = meter.Int64Counter(

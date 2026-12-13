@@ -154,6 +154,21 @@ tests:
     class: postgres_ci
     reason: "#7816 disposable PostgreSQL 18 proof that readiness/producer.Store counts only the active generation's workload_materialization rows (older, newer pending, and sibling-domain rows never count), returns the newest in-flight last-workable time, max(GREATEST(COALESCE(reopened_at, created_at), COALESCE(last_attempt_at, created_at), COALESCE(visible_at, created_at), COALESCE(claim_until, created_at))), and the newest claim_until over in-flight rows only, and that its plan reaches fact_work_items through fact_work_items_scope_generation_idx with no sequential scan; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 2.5s on postgres:18; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/shared_intent_generation_replace_claim_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12724 disposable PostgreSQL 18 proof that the same-generation repo_dependency replace is fenced on the reducer claim: a deployment_mapping execution whose claim was taken over (stale last_attempt_at) or expired (claim_until in the past) fails with ErrExecutionClaimRejected and changes no relationship_candidates, resolved_relationships, shared_projection_intents, or claimant row, so it can neither prune a valid successor's edges nor reopen retract:repo:R, nor resurrect a retracted edge; a live claim over the same input writes, so the snapshots can fail; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/shared_intent_generation_replace_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12724 disposable PostgreSQL 18 proof of the same-generation repo_dependency replace for terraform_remote_state: an owner drop prunes the reader's intent, resolved row, and candidate, reopens the retract unit, and wakes the dropped owner, and a repeat is a no-op; an owner move prunes the old owner and writes the new one; ambiguity leaves zero remote-state edges; pruning the reader's only edge wakes the reader's own items, and a re-add of the same identity with new content reopens them again; a crash between the replace and the wake still wakes on retry; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 5.5 s on local PostgreSQL 18.6 on 2026-12-13; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/shared_intent_generation_replace_neo4j_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12724 graph-truth proof on Neo4j Community: the real resolver replaces the reader generation, the real repo_dependency projection runner drains the live intents, and the real edge writer drops the stale READS_CONFIG_FROM edge after the owner drops the key, then moves it, then a second owner makes it ambiguous, while the unrelated DEPLOYS_FROM edge survives; disposable database from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN, gated by the ESHU_NEO4J_URI env Skip (with a Neo4j backend the runner also requires ESHU_GRAPH_BACKEND=neo4j and ESHU_NEO4J_USERNAME/PASSWORD); under 1 s on local PostgreSQL 18.6 and Neo4j 2026.08.1 on 2026-12-13; enrolled in the live-postgres-readiness runner, which also provides the Neo4j service"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/shared_intent_pending_age_plan_live_test.go
     tag: ~
     class: postgres_ci

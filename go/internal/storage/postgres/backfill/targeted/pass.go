@@ -285,6 +285,11 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 		result.EvidenceFacts++
 	}
 
+	// Every affected reader's remote-state evidence was resolved forward over
+	// all its reads, so its stale rows under the observed generation are
+	// retracted in its batch (#12724).
+	s.Backfill = s.Backfill.WithTerraformRemoteStateRetraction(
+		backfill.TerraformRemoteStateRetractionFor(remoteState, repoIDSet(closure.affectedRepos)), instruments)
 	// The write revises skipped with its inserted rows (#7636; nil stays nil)
 	// and owes the other contributing partitions before its memo (#11728).
 	written, err := s.writeTargetedMaintenanceEvidence(ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint, skipped)

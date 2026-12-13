@@ -27,9 +27,15 @@ import (
 // (same join, same status filter, same source-or-target repository match).
 // resolved rows are immutable once written (insertResolvedSQL is ON CONFLICT
 // DO NOTHING and nothing UPDATEs them), so the id set identifies their
-// content. It changes when a dependency scope activates a new generation,
-// when a row is appended under an already-active generation (a re-run
-// deployment_mapping), when a generation leaves the active set, and when a
+// content. The one removal, the same-generation replace's prune (#12724,
+// deleteStaleResolvedSQL in the parent package), only shrinks the set, which
+// moves the fingerprint. It records both ends of each pruned row, and its
+// completion wake over them reopens every item that read the row. So a later
+// re-add of the same identity (same resolved_id, possibly new content) is
+// compared against a fingerprint recorded without it. The fingerprint changes
+// when a dependency scope activates a new generation, when a row is appended
+// under an already-active generation (a re-run deployment_mapping), when a
+// row is pruned (#12724), when a generation leaves the active set, and when a
 // scope the item never read gains a matching row. A generation-id fingerprint
 // would miss the append.
 //

@@ -25,4 +25,12 @@
 // another generation than the one written under is refused. Evidence is
 // emitted only for affected readers, and the result reports it as
 // RemoteStateEvidenceFacts.
+//
+// Retraction (#12724) widens the reverse closure in two ways. A reader whose
+// key has more than one owner joins when any of those owners is owed, so an
+// ambiguity retracts its old edge. A reader whose stored remote-state evidence,
+// under the generation the index observed it in, targets an owed repository
+// joins too (loadStoredRemoteStateReaders), so a dropped or moved key retracts
+// even though the current index no longer links the two. The pass plans the
+// retraction for affected readers only.
 package targeted

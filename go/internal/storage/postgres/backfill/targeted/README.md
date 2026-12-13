@@ -49,6 +49,16 @@ would deadlock (40P01). After each relationship domain's updates comes that
 domain's owed delete. The rules are named L1 to L3 in the root
 `ingestion_reopen_owed.go`.
 
+Clearing an owed row must not lose the replay of an item that was mid-run
+when the evidence changed (#12724). Before each relationship domain's
+succeeded listing, `FlagInFlightReplay` sets `cross_scope_replay_required` on
+that domain's claimed or running items in the ungated partitions, locked in
+work item id `COLLATE "C"` order (L1). The migration 093/365 trigger turns
+such an item's succeeded ACK back into `pending` (`cross_scope_replay`). An
+ACK that commits while the flag waits on its row drops out of the flag and is
+reopened by the listing that follows. `FlagInFlightReplay` is required
+whenever `ClearReopenOwed` is set.
+
 Terraform remote state (#12701) is resolved here, not in
 `relationships.DiscoverEvidence`. The pass loads the canonical reader and
 owner index once (`backfill.Store.LoadTerraformRemoteState`, required).
@@ -67,6 +77,17 @@ logs the per-direction tallies with `pass=targeted`.
 `remote_state_live_test.go` is the live differential for both orders, two
 owners, a variable-default owner bucket, a reader that drops the read, and a
 reader that advances between the index load and the closure's generation read.
+
+Retraction (#12724): `remoteStateClosureReaders` also adds a reader whose key
+has several owners when any of them is owed, and `loadStoredRemoteStateReaders`
+adds a reader whose stored `TERRAFORM_REMOTE_STATE` evidence, under the
+generation the index observed it in, targets an owed repository. The second
+query rides `relationship_evidence_generation_idx`; kind and type are bound
+from the Go constants. The pass then plans the retraction for affected readers
+only (`backfill.TerraformRemoteStateRetractionFor`).
+`remote_state_retraction_live_test.go` is the live differential for an owner
+that drops the key, an owner that moves it, a second owner that makes it
+ambiguous, an idempotent repeat, and a reader superseded mid-pass.
 
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and

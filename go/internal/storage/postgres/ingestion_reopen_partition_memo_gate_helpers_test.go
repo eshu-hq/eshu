@@ -109,7 +109,7 @@ func resolveCrossRepoIntents(t *testing.T, ctx context.Context, db *sql.DB, scop
 	adapter := SQLDB{DB: db}
 	handler := crossrepo.CrossRepoRelationshipHandler{
 		EvidenceLoader: NewRelationshipStore(adapter),
-		IntentWriter:   NewSharedIntentStore(adapter),
+		IntentWriter:   NewSharedIntentAcceptanceWriter(adapter),
 	}
 	count, err := handler.Resolve(ctx, scopeID, generationID)
 	if err != nil {

@@ -173,7 +173,12 @@ func (s Store) writeTargetedMaintenanceEvidence(
 //
 //   - L1: per domain (both relationship and correlation domains), the
 //     fact_work_items updates come first, in canonical work item id order, and
-//     for relationship domains the owed statements come last. Each update is
+//     for relationship domains the owed statements come last. A relationship
+//     domain's fact_work_items updates are two sorted statements: the
+//     in-flight replay flag (FlagInFlightReplay, #12724) over claimed/running
+//     rows, then the succeeded reopen. The two lock disjoint statuses, and a
+//     row moves between them only through an ACK or a claim that needs the
+//     row lock, so the pair cannot close a cycle with another reopen. Each update is
 //     one single-row UPDATE by work_item_id, so the row lock order is the
 //     statement order. The whole pass sorts its admitted relationship items
 //     (planMaintenanceReopenWave) and its listed correlation items
@@ -197,8 +202,9 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 ) (map[string]int, error) {
 	reopened := make(map[string]int)
 	// #11615: actually-transitioned rows for the per-reason counter, emitted
-	// after the commit below.
-	var transitioned int64
+	// after the commit below. replayFlagged counts in-flight items flagged
+	// for replay (#12724), emitted under the cross_scope_replay reason.
+	var transitioned, replayFlagged int64
 	if len(affected) == 0 {
 		return reopened, nil
 	}
@@ -230,6 +236,17 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 		{"code_import_repo_edge", s.Queries.CodeImportRepoEdge},
 	} {
 		block := startTargetedReopenBlock(ctx, tracer)
+		// #12724: flag the in-flight items of the partitions whose owed rows
+		// this domain clears, before the succeeded listing, so an item mid-run
+		// on the old evidence re-runs when it ACKs.
+		if s.FlagInFlightReplay != nil && len(ungated) > 0 {
+			flagged, err := s.FlagInFlightReplay(ctx, tx, relationship.domain, ungated)
+			if err != nil {
+				endTargetedReopenBlock(block, err, relationship.domain, 0, 0)
+				return nil, err
+			}
+			replayFlagged += flagged
+		}
 		items, err := listSucceededRelationshipWorkItemsForPartitions(ctx, tx, relationship.query, relationship.domain, affected)
 		if err != nil {
 			endTargetedReopenBlock(block, err, relationship.domain, 0, 0)
@@ -330,6 +347,7 @@ func (s Store) ReopenTargetedMaintenanceWorkItems(
 	// per-reason counter after the commit so a rolled-back pass never
 	// counts. transitioned counts actual transitions, not listings.
 	telemetry.RecordReducerRequeue(ctx, instruments, telemetry.RequeueReasonMaintenanceReopen, transitioned)
+	telemetry.RecordReducerRequeue(ctx, instruments, telemetry.RequeueReasonCrossScopeReplay, replayFlagged)
 	return reopened, nil
 }
 

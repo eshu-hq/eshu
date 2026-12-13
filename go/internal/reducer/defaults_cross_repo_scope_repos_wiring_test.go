@@ -105,3 +105,16 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 		t.Fatalf("scope reader calls = %d, want 1: the registration wired a different seam", repos.calls)
 	}
 }
+
+// ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
+// UpsertIntents; this double does not model same-generation pruning.
+func (w stubCrossRepoIntentWriter) ReplaceRepoDependencyGenerationIntents(
+	ctx context.Context,
+	req crossrepo.RepoDependencyGenerationReplace,
+) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	if len(rows) == 0 {
+		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	}
+	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}

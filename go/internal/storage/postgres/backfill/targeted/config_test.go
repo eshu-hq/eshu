@@ -89,6 +89,12 @@ func TestTargetedPassRejectsIncompleteStoreBeforeDatabase(t *testing.T) {
 				return nil
 			}
 		}, "partition-scoped maintenance owed clear callback is required when owed rows are recorded"},
+		{"owed clear without in-flight replay flag", func(s *Store) {
+			s.ClearReopenOwed = func(context.Context, db.Transaction, string, []backfill.ScopeGenerationPartition) error {
+				return nil
+			}
+			s.FlagInFlightReplay = nil
+		}, "partition-scoped maintenance in-flight replay callback is required when owed rows are cleared"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -18,6 +18,21 @@
 // resolvedRelationshipSourceTool derive the edge's evidence_type and
 // source_tool tokens from its primary evidence kind.
 //
+// The handler writes a generation through
+// RepoDependencyIntentWriter.ReplaceRepoDependencyGenerationIntents (#12724),
+// not a plain upsert, because a same-generation rerun can shrink the resolved
+// set (the deferred backfill retracts terraform_remote_state evidence under the
+// reader's active generation). The replace prunes the generation's write
+// intents, resolved rows, and candidates outside the new set, reopens the
+// retract row of each acceptance unit that lost a row, and returns every
+// repository, source or target, that any replace of the generation took a row
+// from. That set is read back from
+// the retract rows, so the completion wake re-derives it after a crash.
+// Candidates and resolved rows persist inside the same replace transaction,
+// and a claimed run carries its RepoDependencyReplaceClaim so the writer can
+// reject a taken-over or expired claim with ErrExecutionClaimRejected before
+// any write.
+//
 // CrossRepoEvidenceSource is exported because the Ifá assert gate partitions on
 // it: workload materialization writes the identical
 // (WorkloadInstance)-[:RUNS_ON]->(Platform) shape under a different
@@ -51,14 +66,17 @@
 //
 // # Observability
 //
-// Resolve emits five instruments registered in internal/telemetry:
+// Resolve emits these instruments, registered in internal/telemetry:
 // eshu_dp_cross_repo_resolution_duration_seconds once per generation,
 // eshu_dp_cross_repo_evidence_loaded_total after deduping the loaded evidence
 // facts, eshu_dp_cross_repo_edges_resolved_total once per owned edge routed for
 // materialization, eshu_dp_cross_repo_edges_dropped_total once per edge withheld
 // by the ownership partition, and
 // eshu_dp_cross_repo_activation_fenced_total when durable acceptance intents
-// fail to commit and activation is fenced, and
+// (or the generation replace) fail to commit and activation is fenced,
+// eshu_dp_relationship_generation_retractions_total{kind} with intents_pruned,
+// resolved_pruned, candidates_pruned, and retract_reopened when a replace
+// prunes rows, and
 // eshu_dp_relationship_incremental_trigger_duration_seconds (trigger_kind="completion_wake")
 // when post-activation correlation waking runs across newly resolved and prior
 // active/superseded target repos (including empty-evidence retractions). Every

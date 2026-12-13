@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,19 @@ import (
 // short of dropping a whole generation's table. A statement that updates or
 // deletes a row can change content, or take a row away and add another, with
 // the id set unchanged, and the item would then be skipped on a stale result.
+//
+// One removal is sanctioned (#12724): deleteStaleResolvedSQL in
+// shared_intents_upsert.go, the same-generation replace's prune of rows the
+// resolution no longer emits, keyed by the conflict identity within one
+// generation. A prune strictly shrinks the id set, so the fingerprint moves.
+// Its ABA risk is a later re-add of the same identity (same resolved_id, new
+// content). The replace closes it: it records the pruned rows' source and
+// target repositories durably, and the completion wake over them reopens every
+// item that read a pruned row. That item then records a fingerprint without
+// the row, so a re-add moves it again
+// (TestSharedIntentGenerationReplaceRemoteStateLive). The guard blanks exactly
+// that one statement in exactly that one file. Any other mutation, or a second
+// copy of it, still fails.
 //
 // The sources are enumerated from the module, so a later writer is held to the
 // rule without anyone editing this test.
@@ -126,6 +140,10 @@ func scanResolvedRowMutations(files map[string]string) []string {
 	var violations []string
 	for name, src := range files {
 		src = stripScanComments(name, src)
+		src, problem := withoutSanctionedResolvedPrune(name, src)
+		if problem != "" {
+			violations = append(violations, problem)
+		}
 		for _, pattern := range resolvedRowMutationPatterns {
 			if loc := pattern.FindStringIndex(src); loc != nil {
 				excerpt := strings.Join(strings.Fields(src[loc[0]:minInt(loc[1]+40, len(src))]), " ")
@@ -135,6 +153,28 @@ func scanResolvedRowMutations(files map[string]string) []string {
 	}
 	sort.Strings(violations)
 	return violations
+}
+
+// sanctionedResolvedPruneFile and sanctionedResolvedPruneSQL name the one
+// sanctioned resolved_relationships removal (#12724, see the guard header).
+const (
+	sanctionedResolvedPruneFile = "go/internal/storage/postgres/shared_intents_upsert.go"
+	sanctionedResolvedPruneSQL  = "DELETE FROM resolved_relationships AS resolved` + staleResolvedIdentityPredicateSQL + `"
+)
+
+// withoutSanctionedResolvedPrune blanks the sanctioned prune in the one file
+// allowed to hold it, and reports a problem when that file holds it any number
+// of times but once. Every other file is returned unchanged, so the statement
+// copied anywhere else is still a violation.
+func withoutSanctionedResolvedPrune(name, src string) (string, string) {
+	slashed := filepath.ToSlash(name)
+	if slashed != sanctionedResolvedPruneFile && !strings.HasSuffix(slashed, "/"+sanctionedResolvedPruneFile) {
+		return src, ""
+	}
+	if n := strings.Count(src, sanctionedResolvedPruneSQL); n != 1 {
+		return src, name + ": the sanctioned resolved prune appears " + strconv.Itoa(n) + " times, want exactly 1"
+	}
+	return strings.Replace(src, sanctionedResolvedPruneSQL, strings.Repeat(" ", len(sanctionedResolvedPruneSQL)), 1), ""
 }
 
 func minInt(a, b int) int {
@@ -279,6 +319,53 @@ func TestResolvedRelationshipsAppendOnlyGuardBitesOnPlantedWriters(t *testing.T)
 		got := scanResolvedRowMutations(map[string]string{name: planted})
 		if len(got) == 0 {
 			t.Errorf("planted %s was not flagged", name)
+		}
+	}
+}
+
+// TestResolvedRelationshipsSanctionedPruneStaysNarrow is the seeded RED/GREEN
+// set for the one sanctioned removal: it passes alone in its file, and a second
+// mutation beside it, a second copy of it, or the statement in another file
+// still fails the guard.
+func TestResolvedRelationshipsSanctionedPruneStaysNarrow(t *testing.T) {
+	t.Parallel()
+
+	prune := "const del = `" + sanctionedResolvedPruneSQL + "`\n"
+	if got := scanResolvedRowMutations(map[string]string{sanctionedResolvedPruneFile: "package x\n" + prune}); len(got) != 0 {
+		t.Fatalf("sanctioned prune alone flagged: %v", got)
+	}
+	for label, files := range map[string]map[string]string{
+		"second delete beside it": {sanctionedResolvedPruneFile: "package x\n" + prune +
+			"const q = `DELETE FROM resolved_relationships WHERE generation_id = $1`\n"},
+		"update beside it": {sanctionedResolvedPruneFile: "package x\n" + prune +
+			"const q = `UPDATE resolved_relationships SET confidence = 1`\n"},
+		"two copies":       {sanctionedResolvedPruneFile: "package x\n" + prune + prune},
+		"in another file":  {"go/internal/storage/postgres/other.go": "package x\n" + prune},
+		"lookalike path":   {"evil_" + sanctionedResolvedPruneFile: "package x\n" + prune},
+		"prune moved away": {sanctionedResolvedPruneFile: "package x\nconst q = `DELETE FROM resolved_relationships`\n"},
+	} {
+		if got := scanResolvedRowMutations(files); len(got) == 0 {
+			t.Errorf("%s was not flagged", label)
+		}
+	}
+}
+
+// TestResolvedRelationshipsSanctionedPruneIsGenerationScoped pins the shape the
+// guard's soundness argument depends on: the sanctioned prune removes rows of
+// one generation only, and only those whose conflict identity the resolution
+// no longer emits.
+func TestResolvedRelationshipsSanctionedPruneIsGenerationScoped(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"WHERE resolved.generation_id = $1",
+		"AND NOT EXISTS (",
+		"COALESCE(resolved.source_entity_id, resolved.source_repo_id)",
+		"COALESCE(resolved.target_entity_id, resolved.target_repo_id)",
+		"kept.relationship_type = resolved.relationship_type",
+	} {
+		if !strings.Contains(deleteStaleResolvedSQL, want) {
+			t.Errorf("deleteStaleResolvedSQL lost %q", want)
 		}
 	}
 }
