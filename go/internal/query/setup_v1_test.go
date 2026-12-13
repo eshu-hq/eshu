@@ -27,8 +27,8 @@ func TestSetupStateClaimModeReflectsTokenAndSeal(t *testing.T) {
 		wantClaim string
 	}{
 		{"open generated credential", true, "", SetupClaimModeGeneratedCredential},
-		{"open setup token", true, "secret-setup-token", SetupClaimModeSetupToken},
-		{"sealed hides token presence", false, "secret-setup-token", SetupClaimModeSealed},
+		{"open setup token", true, "secret-setup-token-0123456789abcdef", SetupClaimModeSetupToken},
+		{"sealed hides token presence", false, "secret-setup-token-0123456789abcdef", SetupClaimModeSealed},
 		{"sealed without token", false, "", SetupClaimModeSealed},
 	}
 	for _, tc := range cases {
@@ -68,7 +68,11 @@ func TestSetupTokenClaimVerifyAndZeroEffectAfterSeal(t *testing.T) {
 	if NewSetupTokenVerifier("   ") != nil {
 		t.Fatal("NewSetupTokenVerifier must return nil for whitespace-only token")
 	}
+	if NewSetupTokenVerifier(strings.Repeat("a", MinSetupTokenLength-1)) != nil {
+		t.Fatalf("NewSetupTokenVerifier must return nil for token shorter than %d bytes", MinSetupTokenLength)
+	}
 
+	const validSetupToken = "universal-setup-token-1234567890abcdef"
 	store := &fakeSetupStore{
 		needsSetup: true,
 		owner: SetupOwner{
@@ -82,23 +86,26 @@ func TestSetupTokenClaimVerifyAndZeroEffectAfterSeal(t *testing.T) {
 		Sessions:           &fakeBrowserSessionStore{},
 		NewSecret:          sequenceSecrets("cred-1", "sess-1", "csrf-1", "mfa-1"),
 		PasswordCost:       4,
-		SetupTokenVerifier: NewSetupTokenVerifier("universal-setup-token-123"),
+		SetupTokenVerifier: NewSetupTokenVerifier(validSetupToken),
 	}
 	mux := http.NewServeMux()
 	handler.Mount(mux)
 
-	// Wrong token -> 401.
+	// Wrong token -> 401 with uniform message mentioning setup token & credential.
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/claim",
-		bytes.NewBufferString(`{"setup_token":"wrong-token"}`)))
+		bytes.NewBufferString(`{"setup_token":"wrong-token-0123456789abcdefghijkl"}`)))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong setup_token status = %d, want 401", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "setup token") {
+		t.Fatalf("401 body = %s, want clear setup-token guidance", rec.Body.String())
 	}
 
 	// Valid token -> 200 claimed.
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/claim",
-		bytes.NewBufferString(`{"setup_token":"universal-setup-token-123"}`)))
+		bytes.NewBufferString(`{"setup_token":"`+validSetupToken+`"}`)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid setup_token status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -106,7 +113,7 @@ func TestSetupTokenClaimVerifyAndZeroEffectAfterSeal(t *testing.T) {
 	// Step 2 with setup_token + new_username.
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/admin",
-		bytes.NewBufferString(`{"setup_token":"universal-setup-token-123","new_username":"alice","new_password":"very-strong-password-1"}`)))
+		bytes.NewBufferString(`{"setup_token":"`+validSetupToken+`","new_username":"alice","new_password":"very-strong-password-1"}`)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("setup/admin with setup_token status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -123,9 +130,9 @@ func TestSetupTokenClaimVerifyAndZeroEffectAfterSeal(t *testing.T) {
 		path string
 		body string
 	}{
-		{"/api/v0/auth/setup/claim", `{"setup_token":"universal-setup-token-123"}`},
-		{"/api/v0/auth/setup/admin", `{"setup_token":"universal-setup-token-123","new_password":"very-strong-password-1"}`},
-		{"/api/v0/auth/setup/mfa", `{"setup_token":"universal-setup-token-123"}`},
+		{"/api/v0/auth/setup/claim", `{"setup_token":"` + validSetupToken + `"}`},
+		{"/api/v0/auth/setup/admin", `{"setup_token":"` + validSetupToken + `","new_password":"very-strong-password-1"}`},
+		{"/api/v0/auth/setup/mfa", `{"setup_token":"` + validSetupToken + `"}`},
 	} {
 		rec = httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body)))
@@ -306,6 +313,12 @@ func (s *atomicRaceSetupStore) SetupNeeded(_ context.Context) (bool, error) {
 	return !s.sealed, nil
 }
 
+func (s *atomicRaceSetupStore) SetupClaimOpen(_ context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.sealed && !s.consumed, nil
+}
+
 func (s *atomicRaceSetupStore) VerifyBootstrapCredential(_ context.Context, u, p string) (bool, error) {
 	return u == "admin" && p == "bootstrap-pw", nil
 }
@@ -315,13 +328,21 @@ func (s *atomicRaceSetupStore) ResolveSetupOwner(_ context.Context) (SetupOwner,
 }
 
 func (s *atomicRaceSetupStore) UpdateSetupAdmin(_ context.Context, _ SetupAdminUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sealed {
+		return ErrSetupAlreadyCompleted
+	}
+	if s.consumed {
+		return ErrSetupCredentialsConsumed
+	}
 	return nil
 }
 
 func (s *atomicRaceSetupStore) CompleteSetupMFA(_ context.Context, in CompleteSetupMFAInput) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sealed || (in.DeferSeal && s.consumed) {
+	if s.sealed || s.consumed {
 		return false, nil
 	}
 	s.mfaPersistRuns++

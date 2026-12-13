@@ -325,7 +325,9 @@ func TestContractShapesAccAuth(t *testing.T) {
 		// setup_mfa_handler.go answers 409 on concurrent completion and
 		// 500 on code generation, session, and commit failures.
 		requireCode(t, "/api/v0/auth/setup-state", "get", "500")
+		requireCode(t, "/api/v0/auth/setup/claim", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/claim", "post", "500")
+		requireCode(t, "/api/v0/auth/setup/admin", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/admin", "post", "500")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "500")

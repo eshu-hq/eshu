@@ -18,6 +18,8 @@ import (
 type fakeSetupStore struct {
 	needsSetup        bool
 	needsSetupErr     error
+	claimClosed       bool
+	claimOpenErr      error
 	validUsername     string
 	validPassword     string
 	verifyErr         error
@@ -44,6 +46,13 @@ type fakeSetupStore struct {
 
 func (s *fakeSetupStore) SetupNeeded(_ context.Context) (bool, error) {
 	return s.needsSetup, s.needsSetupErr
+}
+
+func (s *fakeSetupStore) SetupClaimOpen(_ context.Context) (bool, error) {
+	if s.claimOpenErr != nil {
+		return false, s.claimOpenErr
+	}
+	return s.needsSetup && !s.claimClosed, nil
 }
 
 func (s *fakeSetupStore) VerifyBootstrapCredential(_ context.Context, username, password string) (bool, error) {

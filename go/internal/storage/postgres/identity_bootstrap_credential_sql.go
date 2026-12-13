@@ -51,8 +51,11 @@ WHERE tenant_id = $1
 
 // consumeBootstrapCredentialQuery destroys the retrievable ciphertext on the
 // bootstrap subject's first successful login and permanently seals
-// setup_completed_at (issue #12776). subject_id_hash scopes the update so a
-// different subject's login can never consume this row.
+// setup_completed_at (issue #12776). Requiring a non-empty sealed_credential
+// ensures a normal owner login after `eshu admin reopen-setup` (where
+// sealed_credential is already empty) is a no-op and never silently re-seals
+// setup. subject_id_hash scopes the update so a different subject's login can
+// never consume this row.
 const consumeBootstrapCredentialQuery = `
 UPDATE identity_bootstrap_credentials
 SET sealed_credential = '',
@@ -62,6 +65,18 @@ WHERE tenant_id = $1
   AND workspace_id = $2
   AND subject_id_hash = $3
   AND consumed_at IS NULL
+  AND sealed_credential <> ''
+`
+
+// selectBootstrapCredentialUsernameHashQuery reads the current owner username
+// hash so ResetBootstrapCredential can refuse a mismatched --username override
+// after a super-user rename (issue #12776).
+// #nosec G101 -- SQL SELECT whose const name contains "Credential"; fully-parameterized query
+const selectBootstrapCredentialUsernameHashQuery = `
+SELECT username_hash
+FROM identity_bootstrap_credentials
+WHERE tenant_id = $1
+  AND workspace_id = $2
 `
 
 // selectBootstrapCredentialSubjectQuery resolves the owning subject for a
@@ -87,10 +102,33 @@ SELECT EXISTS (
 )
 `
 
+// selectSetupClaimOpenQuery reports whether pre-auth wizard steps 1-3 (claim,
+// admin, mfa) are still open for (tenant, workspace): neither permanently
+// sealed nor already consumed by step 3 (issue #12776).
+const selectSetupClaimOpenQuery = `
+SELECT EXISTS (
+    SELECT 1
+    FROM identity_bootstrap_credentials
+    WHERE tenant_id = $1
+      AND workspace_id = $2
+      AND setup_completed_at IS NULL
+      AND consumed_at IS NULL
+)
+`
+
 // selectBootstrapSetupCompletedBySlotQuery reports whether the bootstrap slot
 // is already sealed. Run inside pg_advisory_xact_lock(3456).
 const selectBootstrapSetupCompletedBySlotQuery = `
 SELECT setup_completed_at IS NOT NULL
+FROM identity_bootstrap_credentials
+WHERE tenant_id = $1
+  AND workspace_id = $2
+`
+
+// selectBootstrapSetupStateBySlotQuery reports both setup_completed_at and
+// consumed_at for the bootstrap slot under pg_advisory_xact_lock(3456).
+const selectBootstrapSetupStateBySlotQuery = `
+SELECT setup_completed_at IS NOT NULL, consumed_at IS NOT NULL
 FROM identity_bootstrap_credentials
 WHERE tenant_id = $1
   AND workspace_id = $2
@@ -110,7 +148,9 @@ WHERE tenant_id = $1
 `
 
 // completeSetupSealQuery atomically destroys any remaining bootstrap envelope
-// and records the permanent setup_completed_at seal for a subject.
+// and records the permanent setup_completed_at seal for a subject during step 3
+// (defer_seal=false). Requiring consumed_at IS NULL guarantees a second MFA
+// call cannot run after an earlier defer_seal=true call already consumed step 3.
 const completeSetupSealQuery = `
 UPDATE identity_bootstrap_credentials
 SET sealed_credential = '',
@@ -120,6 +160,7 @@ WHERE tenant_id = $1
   AND workspace_id = $2
   AND subject_id_hash = $3
   AND setup_completed_at IS NULL
+  AND consumed_at IS NULL
 `
 
 // completeSetupSealBySlotQuery atomically destroys any remaining bootstrap

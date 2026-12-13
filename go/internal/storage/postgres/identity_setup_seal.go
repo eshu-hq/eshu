@@ -21,6 +21,15 @@ var ErrLocalIdentityUsernameConflict = errors.New("local identity username alrea
 // been sealed via setup_completed_at.
 var ErrSetupAlreadyCompleted = errors.New("first-run setup is already completed")
 
+// ErrSetupCredentialsConsumed indicates step 3 (MFA enrollment) has already
+// consumed the setup credentials; only authenticated step 4 completion remains.
+var ErrSetupCredentialsConsumed = errors.New("setup credentials have already been consumed")
+
+// ErrBootstrapCredentialUsernameMismatch indicates a reset-initial-credential
+// caller supplied a username whose hash does not match the bootstrap row's
+// current owning username (for example, using the pre-rename username).
+var ErrBootstrapCredentialUsernameMismatch = errors.New("bootstrap credential username does not match owning identity")
+
 // SetupAdminUpdate carries the atomic setup step-2 update: rotating the owner's
 // local password and optionally renaming the owner's login username (updating
 // subject_id_hash and profile_handle_hash while keeping user_id, memberships,
@@ -64,6 +73,36 @@ func (s *IdentitySubjectStore) SetupNeeded(
 		return false, fmt.Errorf("select setup needed: %w", err)
 	}
 	return needed, rows.Err()
+}
+
+// SetupClaimOpen reports whether pre-auth wizard steps 1-3 (claim, admin, mfa)
+// are still open for (tenantID, workspaceID): the bootstrap row exists and
+// neither setup_completed_at nor consumed_at is set (issue #12776).
+func (s *IdentitySubjectStore) SetupClaimOpen(
+	ctx context.Context,
+	tenantID, workspaceID string,
+) (bool, error) {
+	if s.database == nil {
+		return false, errors.New("identity subject store database is required")
+	}
+	tenantID = strings.TrimSpace(tenantID)
+	workspaceID = strings.TrimSpace(workspaceID)
+	if tenantID == "" || workspaceID == "" {
+		return false, errors.New("setup claim open check requires tenant_id and workspace_id")
+	}
+	rows, err := s.database.QueryContext(ctx, selectSetupClaimOpenQuery, tenantID, workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("select setup claim open: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	var open bool
+	if err := rows.Scan(&open); err != nil {
+		return false, fmt.Errorf("select setup claim open: %w", err)
+	}
+	return open, rows.Err()
 }
 
 // ReopenSetup clears setup_completed_at on the (tenantID, workspaceID)
@@ -201,12 +240,15 @@ func (s *IdentitySubjectStore) UpdateSetupAdmin(
 	if _, err := tx.ExecContext(ctx, bootstrapCredentialLockQuery); err != nil {
 		return fmt.Errorf("lock bootstrap credential: %w", err)
 	}
-	sealed, err := selectBootstrapSetupCompletedBySlot(ctx, tx, in.TenantID, in.WorkspaceID)
+	sealed, consumed, err := selectBootstrapSetupStateBySlot(ctx, tx, in.TenantID, in.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	if sealed {
 		return ErrSetupAlreadyCompleted
+	}
+	if consumed {
+		return ErrSetupCredentialsConsumed
 	}
 
 	if in.NewSubjectIDHash != "" && in.NewSubjectIDHash != in.CurrentSubjectIDHash {
@@ -294,6 +336,62 @@ func selectBootstrapSetupCompletedBySlot(
 		return false, fmt.Errorf("select bootstrap setup completed state: %w", err)
 	}
 	return sealed, rows.Err()
+}
+
+func selectBootstrapSetupStateBySlot(
+	ctx context.Context,
+	database db.ExecQueryer,
+	tenantID, workspaceID string,
+) (sealed bool, consumed bool, err error) {
+	rows, err := database.QueryContext(ctx, selectBootstrapSetupStateBySlotQuery, tenantID, workspaceID)
+	if err != nil {
+		return false, false, fmt.Errorf("select bootstrap setup slot state: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return false, false, fmt.Errorf("select bootstrap setup slot state: %w", err)
+		}
+		return true, true, nil // missing row fails closed as already sealed
+	}
+	if err := rows.Scan(&sealed, &consumed); err != nil {
+		return false, false, fmt.Errorf("select bootstrap setup slot state: %w", err)
+	}
+	return sealed, consumed, rows.Err()
+}
+
+func verifyBootstrapCredentialUsernameHash(
+	ctx context.Context,
+	database db.ExecQueryer,
+	tenantID, workspaceID, wantUsernameHash string,
+) error {
+	wantUsernameHash = strings.TrimSpace(wantUsernameHash)
+	if wantUsernameHash == "" {
+		return nil
+	}
+	rows, err := database.QueryContext(ctx, selectBootstrapCredentialUsernameHashQuery, tenantID, workspaceID)
+	if err != nil {
+		return fmt.Errorf("select bootstrap credential username hash: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("select bootstrap credential username hash: %w", err)
+		}
+		return ErrBootstrapCredentialNotFound
+	}
+	var storedHash string
+	if err := rows.Scan(&storedHash); err != nil {
+		return fmt.Errorf("select bootstrap credential username hash: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("select bootstrap credential username hash: %w", err)
+	}
+	storedHash = strings.TrimSpace(storedHash)
+	if storedHash != "" && storedHash != wantUsernameHash {
+		return ErrBootstrapCredentialUsernameMismatch
+	}
+	return nil
 }
 
 func selectLocalIdentitySubjectCollision(

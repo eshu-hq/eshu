@@ -18,6 +18,7 @@ var frozenSetupAdmission = []string{
 	"CompleteSetup func(context.Context, time.Time) (bool, error)",
 	"CompleteSetupMFA func(context.Context, query.CompleteSetupMFAInput) (bool, error)",
 	"ResolveSetupOwner func(context.Context) (query.SetupOwner, error)",
+	"SetupClaimOpen func(context.Context) (bool, error)",
 	"SetupNeeded func(context.Context) (bool, error)",
 	"UpdateSetupAdmin func(context.Context, query.SetupAdminUpdate) error",
 	"VerifyBootstrapCredential func(context.Context, string, string) (bool, error)",

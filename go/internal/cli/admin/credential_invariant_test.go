@@ -288,7 +288,9 @@ type fakeCredentialDB struct {
 	// reads inside its transaction. Leaving subjectIDHash empty drives the
 	// not-found failure without a Postgres.
 	subjectIDHash string
+	usernameHash  string
 	ownerUserID   string
+	auditExecErr  error
 }
 
 func (f *fakeCredentialDB) record(query string, args []any) {
@@ -299,6 +301,9 @@ func (f *fakeCredentialDB) record(query string, args []any) {
 
 func (f *fakeCredentialDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
 	f.record(query, args)
+	if f.auditExecErr != nil && strings.Contains(query, "INSERT INTO governance_audit_events") {
+		return nil, f.auditExecErr
+	}
 	return fakeCredentialResult{}, nil
 }
 
@@ -315,6 +320,11 @@ func (f *fakeCredentialDB) QueryContext(_ context.Context, query string, args ..
 			return &fakeCredentialRows{}, nil
 		}
 		return &fakeCredentialRows{rows: [][]string{{f.subjectIDHash}}}, nil
+	case strings.Contains(query, "SELECT username_hash"):
+		if f.subjectIDHash == "" && f.usernameHash == "" {
+			return &fakeCredentialRows{}, nil
+		}
+		return &fakeCredentialRows{rows: [][]string{{f.usernameHash}}}, nil
 	case strings.Contains(query, "SELECT user_id"):
 		if f.ownerUserID == "" {
 			return &fakeCredentialRows{}, nil

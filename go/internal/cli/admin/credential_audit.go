@@ -5,6 +5,7 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,6 +48,7 @@ const (
 	bootstrapCredentialAuditReasonReset          = "bootstrap_credential_reset"           // #nosec G101 -- audit reason-code label, not a credential value
 	bootstrapCredentialAuditReasonResetFailed    = "bootstrap_credential_reset_failed"    // #nosec G101 -- audit reason-code label, not a credential value
 	setupAuditReasonReopened                     = "setup_reopened"                       // #nosec G101 -- audit reason-code label, not a credential value
+	setupAuditReasonReopenDenied                 = "setup_reopen_denied"                  // #nosec G101 -- audit reason-code label, not a credential value
 	setupAuditReasonReopenFailed                 = "setup_reopen_failed"                  // #nosec G101 -- audit reason-code label, not a credential value
 )
 
@@ -115,17 +117,34 @@ func auditBootstrapCredentialReset(ctx context.Context, appender GovernanceAudit
 	auditBootstrapCredentialCLIEvent(ctx, appender, reason, decision, keyID)
 }
 
-// auditSetupReopened records a `setup_reopened` (allowed) or
-// `setup_reopen_failed` (denied) durable governance audit event for
-// `eshu admin reopen-setup --confirm` (issue #12776).
-func auditSetupReopened(ctx context.Context, appender GovernanceAuditAppender, reopenErr error) {
-	reason := setupAuditReasonReopened
-	decision := governanceaudit.DecisionAllowed
-	if reopenErr != nil {
-		reason = setupAuditReasonReopenFailed
-		decision = governanceaudit.DecisionDenied
+// auditSetupReopened records a `setup_reopened` (allowed),
+// `setup_reopen_denied` (refused by ESHU_AUTH_SETUP_REOPEN / --confirm), or
+// `setup_reopen_failed` (store error) durable governance audit event for
+// `eshu admin reopen-setup --confirm` (issue #12776). Unlike the fire-and-
+// forget credential helpers above, this returns any audit-append error so the
+// caller surfaces it instead of silently discarding an audit failure.
+func auditSetupReopened(
+	ctx context.Context,
+	appender GovernanceAuditAppender,
+	reason string,
+	decision governanceaudit.Decision,
+) error {
+	if appender == nil {
+		return nil
 	}
-	auditBootstrapCredentialCLIEvent(ctx, appender, reason, decision, "")
+	if err := appender.Append(ctx, []governanceaudit.Event{{
+		Type:        governanceaudit.EventTypeBootstrap,
+		ActorClass:  governanceaudit.ActorClassSystem,
+		ScopeClass:  governanceaudit.ScopeClassAdmin,
+		Decision:    decision,
+		ReasonCode:  reason,
+		OccurredAt:  time.Now().UTC(),
+		TenantID:    pgstorage.BootstrapAdminTenantID,
+		WorkspaceID: pgstorage.BootstrapAdminWorkspaceID,
+	}}); err != nil {
+		return fmt.Errorf("append governance audit event: %w", err)
+	}
+	return nil
 }
 
 // auditBootstrapCredentialCLIEvent appends one bounded, values-excluded

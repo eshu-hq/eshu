@@ -71,8 +71,12 @@ type OpenableBootstrapCredential struct {
 // callers (the `eshu admin reset-initial-credential` CLI) own that via
 // crypto/rand, secretcrypto.Keyring.Seal, and bcrypt.
 type ResetBootstrapCredentialInput struct {
-	TenantID               string
-	WorkspaceID            string
+	TenantID    string
+	WorkspaceID string
+	// UsernameHash, when non-empty, is verified against the bootstrap row's
+	// stored username_hash under lock 3456 so resetting with a stale pre-rename
+	// username fails closed with ErrBootstrapCredentialUsernameMismatch.
+	UsernameHash           string
 	SealedCredential       string
 	KeyID                  string
 	PasswordHash           string
@@ -370,6 +374,9 @@ func (s *IdentitySubjectStore) ResetBootstrapCredential(
 	}
 	subjectIDHash, err := selectBootstrapCredentialSubject(ctx, tx, in.TenantID, in.WorkspaceID)
 	if err != nil {
+		return err
+	}
+	if err := verifyBootstrapCredentialUsernameHash(ctx, tx, in.TenantID, in.WorkspaceID, in.UsernameHash); err != nil {
 		return err
 	}
 	userID, err := selectBootstrapCredentialOwnerUserID(ctx, tx, subjectIDHash)

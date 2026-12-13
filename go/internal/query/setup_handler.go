@@ -38,19 +38,25 @@ const (
 	SetupClaimModeSealed              = "sealed"
 )
 
+// MinSetupTokenLength is the minimum trimmed byte length accepted for
+// ESHU_SETUP_TOKEN[_FILE] (issue #12776). Tokens shorter than 32 bytes fail
+// closed.
+const MinSetupTokenLength = 32
+
 // NewSetupTokenVerifier returns a constant-time verifier for an operator-
 // supplied ESHU_SETUP_TOKEN[_FILE] value using SHA-256 digests and
 // crypto/subtle.ConstantTimeCompare so input length never leaks timing
-// information. A blank/whitespace-only token fails closed by returning nil.
+// information. A blank, whitespace-only, or short (<32 byte) token fails
+// closed by returning nil.
 func NewSetupTokenVerifier(token string) func(string) bool {
 	trimmed := strings.TrimSpace(token)
-	if trimmed == "" {
+	if len(trimmed) < MinSetupTokenLength {
 		return nil
 	}
 	want := sha256.Sum256([]byte(trimmed))
 	return func(candidate string) bool {
 		candidate = strings.TrimSpace(candidate)
-		if candidate == "" {
+		if len(candidate) < MinSetupTokenLength {
 			return false
 		}
 		got := sha256.Sum256([]byte(candidate))
@@ -127,7 +133,7 @@ func (h *SetupHandler) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SetupHandler) handleClaim(w http.ResponseWriter, r *http.Request) {
-	if !h.ready(w) || !h.requireSetupOpen(w, r) {
+	if !h.ready(w) || !h.requireSetupOpen(w, r) || !h.requireSetupClaimOpen(w, r, "claim") {
 		return
 	}
 	var req setupClaimRequest
@@ -154,7 +160,7 @@ func (h *SetupHandler) handleClaim(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request) {
-	if !h.ready(w) || !h.requireSetupOpen(w, r) {
+	if !h.ready(w) || !h.requireSetupOpen(w, r) || !h.requireSetupClaimOpen(w, r, "admin") {
 		return
 	}
 	var req setupAdminRequest
@@ -215,6 +221,12 @@ func (h *SetupHandler) handleCreateAdmin(w http.ResponseWriter, r *http.Request)
 		}
 		if errors.Is(err, ErrSetupAlreadyCompleted) {
 			WriteError(w, http.StatusGone, "first-run setup is no longer available; this instance already has an identity")
+			return
+		}
+		if errors.Is(err, ErrSetupCredentialsConsumed) {
+			h.auditSetup(r, governanceaudit.DecisionDenied, "setup_admin_already_consumed")
+			h.recordOutcome(r, "admin_denied")
+			WriteError(w, http.StatusConflict, setupCredentialsConsumedMessage)
 			return
 		}
 		h.recordOutcome(r, "admin_error")
@@ -298,8 +310,32 @@ func (h *SetupHandler) requireSetupOpen(w http.ResponseWriter, r *http.Request) 
 	return true
 }
 
-const setupInvalidCredentialMessage = "bootstrap credential is invalid or expired; " +
-	"retrieve it again with `eshu admin initial-credential` or regenerate it with `eshu admin reset-initial-credential`"
+// requireSetupClaimOpen rejects pre-auth steps 1-3 once step 3 (including
+// defer_seal=true) has already consumed the bootstrap credentials, preventing
+// ESHU_SETUP_TOKEN[_FILE] or generated credentials from re-entering steps 1-3
+// while authenticated step 4 (POST /api/v0/auth/setup/complete) remains open
+// (issue #12776).
+func (h *SetupHandler) requireSetupClaimOpen(w http.ResponseWriter, r *http.Request, step string) bool {
+	open, err := h.Store.SetupClaimOpen(r.Context())
+	if err != nil {
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, setupStateFailedMessage)
+		return false
+	}
+	if !open {
+		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_"+step+"_already_consumed")
+		h.recordOutcome(r, step+"_denied")
+		WriteError(w, http.StatusConflict, setupCredentialsConsumedMessage)
+		return false
+	}
+	return true
+}
+
+const (
+	setupCredentialsConsumedMessage = "setup credentials were already finalized; complete setup via POST /api/v0/auth/setup/complete"
+	setupInvalidCredentialMessage   = "invalid setup credential or setup token; " +
+		"verify ESHU_SETUP_TOKEN[_FILE] if configured, or retrieve/reset the bootstrap credential with " +
+		"`eshu admin initial-credential` or `eshu admin reset-initial-credential`"
+)
 
 const (
 	setupMinPasswordLength = 12

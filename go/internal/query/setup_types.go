@@ -17,6 +17,10 @@ var ErrSetupUsernameConflict = errors.New("setup admin username already exists")
 // setup_completed_at.
 var ErrSetupAlreadyCompleted = errors.New("first-run setup is already completed")
 
+// ErrSetupCredentialsConsumed indicates step 3 (MFA enrollment) already
+// consumed the setup credentials; only authenticated step 4 completion remains.
+var ErrSetupCredentialsConsumed = errors.New("setup bootstrap credentials have already been consumed")
+
 // SetupStore is the query-layer port for the first-run setup wizard
 // (epic #4962, issue #4965, issue #12776). It never touches secretcrypto or
 // DEK material directly — that stays in the cmd/api / core/auth adapter,
@@ -48,6 +52,12 @@ type SetupStore interface {
 	// when it returns false — once setup_completed_at is recorded, the wizard
 	// stays permanently closed even across credential resets or ESHU_SETUP_TOKEN.
 	SetupNeeded(ctx context.Context) (bool, error)
+	// SetupClaimOpen reports whether pre-auth steps 1-3 (claim, admin, mfa)
+	// are still open: setup_completed_at IS NULL AND consumed_at IS NULL.
+	// Once step 3 consumes credentials (including defer_seal=true), steps 1-3
+	// reject both generated credentials and ESHU_SETUP_TOKEN[_FILE], leaving
+	// only authenticated POST /api/v0/auth/setup/complete open (#12776).
+	SetupClaimOpen(ctx context.Context) (bool, error)
 	// VerifyBootstrapCredential checks submitted plaintext username/password
 	// against the sealed bootstrap credential envelope. ok is false for any
 	// mismatch, missing, or already-consumed credential — the caller never

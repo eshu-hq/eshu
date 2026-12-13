@@ -77,6 +77,12 @@ func (a *corePostgresSetupAdapter) SetupNeeded(ctx context.Context) (bool, error
 	return a.store.SetupNeeded(ctx, pgstatus.BootstrapAdminTenantID, pgstatus.BootstrapAdminWorkspaceID)
 }
 
+// SetupClaimOpen reports whether pre-auth wizard steps 1-3 remain open:
+// setup_completed_at IS NULL AND consumed_at IS NULL (issue #12776).
+func (a *corePostgresSetupAdapter) SetupClaimOpen(ctx context.Context) (bool, error) {
+	return a.store.SetupClaimOpen(ctx, pgstatus.BootstrapAdminTenantID, pgstatus.BootstrapAdminWorkspaceID)
+}
+
 // VerifyBootstrapCredential checks submitted plaintext against the sealed
 // envelope in constant time. Every non-match returns ok=false, err=nil so a
 // wrong guess cannot probe instance state.
@@ -176,6 +182,8 @@ func mapCoreSetupAdminError(err error) error {
 		return query.ErrSetupUsernameConflict
 	case errors.Is(err, pgstatus.ErrSetupAlreadyCompleted):
 		return query.ErrSetupAlreadyCompleted
+	case errors.Is(err, pgstatus.ErrSetupCredentialsConsumed):
+		return query.ErrSetupCredentialsConsumed
 	default:
 		return err
 	}

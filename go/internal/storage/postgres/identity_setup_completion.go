@@ -76,11 +76,10 @@ func (s *IdentitySubjectStore) CompleteSetupMFA(
 	if err != nil {
 		return false, err
 	}
-	if setupCompleted || (in.DeferSeal && consumed) {
-		// A concurrent completion (or deferred MFA enrollment) already won the
-		// race inside this same advisory-locked critical section. Roll back
-		// without touching MFA — there is nothing to orphan because nothing
-		// was written yet.
+	if setupCompleted || consumed {
+		// A concurrent completion or an earlier defer_seal=true MFA enrollment
+		// already won the race inside this advisory-locked critical section.
+		// Roll back without touching MFA so recovery codes are never orphaned.
 		return false, nil
 	}
 

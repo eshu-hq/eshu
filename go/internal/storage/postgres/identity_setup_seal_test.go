@@ -41,12 +41,137 @@ func TestResetBootstrapCredentialDoesNotClearSetupCompletedAt(t *testing.T) {
 	}
 }
 
-func TestConsumeBootstrapCredentialAlsoSetsSetupCompletedAt(t *testing.T) {
+func TestConsumeBootstrapCredentialAlsoSetsSetupCompletedAtOnlyWhenSealedNonEmpty(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(consumeBootstrapCredentialQuery, "setup_completed_at = COALESCE(setup_completed_at, $4)") {
-		t.Fatalf("consumeBootstrapCredentialQuery must seal setup_completed_at:\n%s", consumeBootstrapCredentialQuery)
+	for _, want := range []string{
+		"setup_completed_at = COALESCE(setup_completed_at, $4)",
+		"sealed_credential <> ''",
+	} {
+		if !strings.Contains(consumeBootstrapCredentialQuery, want) {
+			t.Fatalf("consumeBootstrapCredentialQuery must contain %q:\n%s", want, consumeBootstrapCredentialQuery)
+		}
 	}
+}
+
+func TestSetupClaimOpenRequiresUnsealedAndUnconsumed(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []bool{true, false} {
+		db := &fakeExecQueryer{
+			queryResponses: []queueFakeRows{{rows: [][]any{{want}}}},
+		}
+		got, err := NewIdentitySubjectStore(db).SetupClaimOpen(context.Background(), BootstrapAdminTenantID, BootstrapAdminWorkspaceID)
+		if err != nil {
+			t.Fatalf("SetupClaimOpen() error = %v", err)
+		}
+		if got != want {
+			t.Fatalf("SetupClaimOpen() = %t, want %t", got, want)
+		}
+		if len(db.queries) != 1 || !strings.Contains(db.queries[0].query, "setup_completed_at IS NULL") || !strings.Contains(db.queries[0].query, "consumed_at IS NULL") {
+			t.Fatalf("SetupClaimOpen query must check both setup_completed_at IS NULL and consumed_at IS NULL: %#v", db.queries)
+		}
+	}
+}
+
+func TestCompleteSetupMFARejectsImmediateSealAfterDeferredConsume(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeBeginnerExecQueryer{
+		fakeExecQueryer: fakeExecQueryer{
+			// setup_completed_at=false, consumed_at=true (an earlier defer_seal=true already ran)
+			queryResponses: []queueFakeRows{{rows: [][]any{{false, true}}}},
+		},
+	}
+	completed, err := NewIdentitySubjectStore(db).CompleteSetupMFA(context.Background(), CompleteSetupMFAInput{
+		TenantID:      BootstrapAdminTenantID,
+		WorkspaceID:   BootstrapAdminWorkspaceID,
+		SubjectIDHash: "sha256:owner",
+		DeferSeal:     false,
+		MFA: LocalIdentityMFAReset{
+			UserID:             "user-1",
+			MFAFactorID:        "factor-second",
+			MFAFactorKind:      "recovery_code",
+			RecoveryCodeHashes: []string{"sha256:orphaned-code"},
+			ResetAt:            time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CompleteSetupMFA(DeferSeal=false) error = %v", err)
+	}
+	if completed {
+		t.Fatal("CompleteSetupMFA(DeferSeal=false) must fail closed after earlier defer_seal=true consumed step 3")
+	}
+	for _, exec := range db.execs {
+		if strings.Contains(exec.query, "identity_mfa_") {
+			t.Fatalf("mutated MFA table after consumed_at was already set: %#v", db.execs)
+		}
+	}
+	if db.committed {
+		t.Fatal("must roll back without committing")
+	}
+}
+
+func TestResetBootstrapCredentialRejectsMismatchedUsernameAfterRename(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	makeInput := func(usernameHash string) ResetBootstrapCredentialInput {
+		return ResetBootstrapCredentialInput{
+			TenantID: BootstrapAdminTenantID, WorkspaceID: BootstrapAdminWorkspaceID,
+			UsernameHash: usernameHash, SealedCredential: "ESK1.key1.nonce.ct", KeyID: "key1",
+			PasswordHash: "$2a$10$hash", PasswordAlgorithm: "bcrypt", PasswordParametersHash: "sha256:bcrypt",
+			MFAFactorID: "factor-1", RecoveryCodeHash: "sha256:rc", ResetAt: now,
+		}
+	}
+
+	t.Run("old pre-rename username rejected without mutating password or MFA", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeBeginnerExecQueryer{
+			fakeExecQueryer: fakeExecQueryer{
+				queryResponses: []queueFakeRows{
+					{rows: [][]any{{"sha256:alice"}}}, // selectBootstrapCredentialSubjectQuery
+					{rows: [][]any{{"sha256:alice"}}}, // selectBootstrapCredentialUsernameHashQuery
+				},
+			},
+		}
+		err := NewIdentitySubjectStore(db).ResetBootstrapCredential(context.Background(), makeInput("sha256:admin"))
+		if !errors.Is(err, ErrBootstrapCredentialUsernameMismatch) {
+			t.Fatalf("ResetBootstrapCredential() error = %v, want ErrBootstrapCredentialUsernameMismatch", err)
+		}
+		if db.committed {
+			t.Fatal("must not commit on username mismatch")
+		}
+		for _, exec := range db.execs {
+			if strings.Contains(exec.query, "identity_local_credentials") || strings.Contains(exec.query, "identity_mfa_") {
+				t.Fatalf("mutated credential/MFA on username mismatch: %#v", db.execs)
+			}
+		}
+	})
+
+	t.Run("current renamed username succeeds", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeBeginnerExecQueryer{
+			fakeExecQueryer: fakeExecQueryer{
+				queryResponses: []queueFakeRows{
+					{rows: [][]any{{"sha256:alice"}}}, // selectBootstrapCredentialSubjectQuery
+					{rows: [][]any{{"sha256:alice"}}}, // selectBootstrapCredentialUsernameHashQuery
+					{rows: [][]any{{"user-alice"}}},   // selectBootstrapCredentialOwnerUserIDQuery
+				},
+				execResults: []sql.Result{
+					fakeResultWithRowsAffected{rowsAffected: 1}, // lock 3456
+					fakeResultWithRowsAffected{rowsAffected: 1}, // resetBootstrapCredentialQuery
+					fakeResultWithRowsAffected{rowsAffected: 1}, // rotateBootstrapCredentialPasswordQuery
+				},
+			},
+		}
+		if err := NewIdentitySubjectStore(db).ResetBootstrapCredential(context.Background(), makeInput("sha256:alice")); err != nil {
+			t.Fatalf("ResetBootstrapCredential(matching username) error = %v", err)
+		}
+		if !db.committed {
+			t.Fatal("expected commit")
+		}
+	})
 }
 
 func TestReopenSetupClearsSetupCompletedAtUnderAdvisoryLock(t *testing.T) {
@@ -237,8 +362,8 @@ func TestUpdateSetupAdminRenamesUsernameAndRotatesPasswordAtomically(t *testing.
 	db := &fakeBeginnerExecQueryer{
 		fakeExecQueryer: fakeExecQueryer{
 			queryResponses: []queueFakeRows{
-				{rows: [][]any{{false}}}, // setup_completed_at IS NOT NULL -> false
-				{rows: [][]any{{false}}}, // collision check -> false
+				{rows: [][]any{{false, false}}}, // setup_completed_at=false, consumed_at=false
+				{rows: [][]any{{false}}},        // collision check -> false
 			},
 			execResults: []sql.Result{
 				fakeResultWithRowsAffected{rowsAffected: 1}, // lock 3456
@@ -314,8 +439,8 @@ func TestUpdateSetupAdminRejectsUsernameCollisionAndSealedState(t *testing.T) {
 		db := &fakeBeginnerExecQueryer{
 			fakeExecQueryer: fakeExecQueryer{
 				queryResponses: []queueFakeRows{
-					{rows: [][]any{{false}}}, // unsealed
-					{rows: [][]any{{true}}},  // collision!
+					{rows: [][]any{{false, false}}}, // unsealed, unconsumed
+					{rows: [][]any{{true}}},         // collision!
 				},
 			},
 		}
@@ -333,7 +458,7 @@ func TestUpdateSetupAdminRejectsUsernameCollisionAndSealedState(t *testing.T) {
 		db := &fakeBeginnerExecQueryer{
 			fakeExecQueryer: fakeExecQueryer{
 				queryResponses: []queueFakeRows{
-					{rows: [][]any{{true}}}, // already sealed!
+					{rows: [][]any{{true, true}}}, // already sealed!
 				},
 			},
 		}
@@ -343,6 +468,24 @@ func TestUpdateSetupAdminRejectsUsernameCollisionAndSealedState(t *testing.T) {
 		}
 		if db.committed {
 			t.Fatal("must not commit when sealed")
+		}
+	})
+
+	t.Run("step 3 consumed returns ErrSetupCredentialsConsumed", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeBeginnerExecQueryer{
+			fakeExecQueryer: fakeExecQueryer{
+				queryResponses: []queueFakeRows{
+					{rows: [][]any{{false, true}}}, // unsealed, but step 3 already consumed!
+				},
+			},
+		}
+		err := NewIdentitySubjectStore(db).UpdateSetupAdmin(context.Background(), baseUpdate)
+		if !errors.Is(err, ErrSetupCredentialsConsumed) {
+			t.Fatalf("UpdateSetupAdmin() error = %v, want ErrSetupCredentialsConsumed", err)
+		}
+		if db.committed {
+			t.Fatal("must not commit after step 3 consumed")
 		}
 	})
 }

@@ -6,6 +6,7 @@ package admin
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 
@@ -76,8 +77,8 @@ func TestReopenSetupFailsClosedWithoutEnvOrConfirm(t *testing.T) {
 				t.Fatalf("reopenUpdates = %d, want 0 when refused", database.reopenUpdates)
 			}
 			got := wantExactlyOneAuditEvent(t, &database.fakeCredentialDB, tc.name)
-			if got.reason != setupAuditReasonReopenFailed {
-				t.Fatalf("audit reason = %q, want %q", got.reason, setupAuditReasonReopenFailed)
+			if got.reason != setupAuditReasonReopenDenied {
+				t.Fatalf("audit reason = %q, want %q", got.reason, setupAuditReasonReopenDenied)
 			}
 			if got.decision != string(governanceaudit.DecisionDenied) {
 				t.Fatalf("audit decision = %q, want %q", got.decision, governanceaudit.DecisionDenied)
@@ -105,6 +106,39 @@ func TestReopenSetupClearsSealAndAuditsSetupReopened(t *testing.T) {
 	}
 }
 
+func TestReopenSetupSurfacesAuditAppendError(t *testing.T) {
+	t.Parallel()
+
+	auditBoom := errors.New("audit insert unavailable")
+
+	t.Run("success path surfaces audit error", func(t *testing.T) {
+		t.Parallel()
+		database := &fakeReopenDB{
+			fakeCredentialDB:   fakeCredentialDB{auditExecErr: auditBoom},
+			reopenRowsAffected: 1,
+		}
+		err := ReopenSetup(context.Background(), database, true, true)
+		if !errors.Is(err, auditBoom) {
+			t.Fatalf("ReopenSetup() error = %v, want wrapped %v", err, auditBoom)
+		}
+	})
+
+	t.Run("denied path surfaces both policy denial and audit error", func(t *testing.T) {
+		t.Parallel()
+		database := &fakeReopenDB{
+			fakeCredentialDB:   fakeCredentialDB{auditExecErr: auditBoom},
+			reopenRowsAffected: 1,
+		}
+		err := ReopenSetup(context.Background(), database, false, true)
+		if !errors.Is(err, auditBoom) {
+			t.Fatalf("ReopenSetup() error = %v, want wrapped %v", err, auditBoom)
+		}
+		if !strings.Contains(err.Error(), "ESHU_AUTH_SETUP_REOPEN=true") {
+			t.Fatalf("ReopenSetup() error = %q, want policy refusal preserved", err.Error())
+		}
+	})
+}
+
 func TestReopenSetupFailsWhenNoBootstrapRowExists(t *testing.T) {
 	t.Parallel()
 
@@ -123,4 +157,50 @@ func TestReopenSetupFailsWhenNoBootstrapRowExists(t *testing.T) {
 	if got.decision != string(governanceaudit.DecisionDenied) {
 		t.Fatalf("audit decision = %q, want %q", got.decision, governanceaudit.DecisionDenied)
 	}
+}
+
+func TestResetInitialCredentialRejectsOldUsernameAfterRenameAndAcceptsNew(t *testing.T) {
+	t.Parallel()
+
+	keyring := newCredentialInvariantKeyring(t, "key-a")
+
+	t.Run("old pre-rename username fails closed", func(t *testing.T) {
+		t.Parallel()
+		database := &fakeCredentialDB{
+			subjectIDHash: identityHash("alice"),
+			usernameHash:  identityHash("alice"),
+			ownerUserID:   "user-alice",
+		}
+		_, err := ResetInitialCredential(context.Background(), database, keyring, "admin")
+		if err == nil {
+			t.Fatal("ResetInitialCredential(old username) error = nil, want mismatch refusal")
+		}
+		if !strings.Contains(err.Error(), "does not match") {
+			t.Fatalf("error = %q, want username mismatch guidance", err.Error())
+		}
+		got := wantExactlyOneAuditEvent(t, database, "reset username mismatch")
+		if got.reason != bootstrapCredentialAuditReasonResetFailed {
+			t.Fatalf("audit reason = %q, want %q", got.reason, bootstrapCredentialAuditReasonResetFailed)
+		}
+	})
+
+	t.Run("current renamed username succeeds", func(t *testing.T) {
+		t.Parallel()
+		database := &fakeCredentialDB{
+			subjectIDHash: identityHash("alice"),
+			usernameHash:  identityHash("alice"),
+			ownerUserID:   "user-alice",
+		}
+		payload, err := ResetInitialCredential(context.Background(), database, keyring, "alice")
+		if err != nil {
+			t.Fatalf("ResetInitialCredential(renamed username) error = %v", err)
+		}
+		if payload.Username != "alice" || payload.Password == "" || payload.RecoveryCode == "" {
+			t.Fatalf("payload = %+v, want alice with generated secrets", payload)
+		}
+		got := wantExactlyOneAuditEvent(t, database, "reset renamed username")
+		if got.reason != bootstrapCredentialAuditReasonReset {
+			t.Fatalf("audit reason = %q, want %q", got.reason, bootstrapCredentialAuditReasonReset)
+		}
+	})
 }

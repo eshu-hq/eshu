@@ -55,7 +55,7 @@ const Setup = `
                 "properties": {
                   "username": {"type": "string", "description": "Generated bootstrap admin username."},
                   "password": {"type": "string", "description": "Generated bootstrap admin password."},
-                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."}
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value (minimum 32 characters) verified in constant time."}
                 }
               }
             }
@@ -68,6 +68,7 @@ const Setup = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
+          "409": {"description": "Setup credentials were already finalized by step 3; complete setup via POST /api/v0/auth/setup/complete."},
           "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
           "500": {"description": "Checking the bootstrap credential or resolving the setup owner failed, per the setup claim handler."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -92,7 +93,7 @@ const Setup = `
                 "properties": {
                   "username": {"type": "string", "description": "Generated bootstrap admin username."},
                   "password": {"type": "string", "description": "Generated bootstrap admin password."},
-                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."},
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value (minimum 32 characters) verified in constant time."},
                   "new_username": {"type": "string", "description": "Optional replacement login username for the bootstrap super-user (2-128 chars, starts with ASCII alphanumeric). Defaults to keeping the existing username when omitted."},
                   "new_password": {"type": "string", "description": "Replacement administrator password (minimum 12 characters)."}
                 }
@@ -121,7 +122,7 @@ const Setup = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
-          "409": {"description": "Requested new_username is already held by another identity user."},
+          "409": {"description": "Requested new_username is already held by another identity user, or setup credentials were already finalized by step 3."},
           "410": {"description": "Setup is no longer available; setup_completed_at is already sealed."},
           "500": {"description": "Updating the bootstrap administrator or resolving the setup owner failed, per the setup admin handler."},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -145,7 +146,7 @@ const Setup = `
                 "properties": {
                   "username": {"type": "string", "description": "Generated bootstrap admin username."},
                   "password": {"type": "string", "description": "Generated bootstrap admin password."},
-                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value verified in constant time."},
+                  "setup_token": {"type": "string", "description": "Optional pre-shared ESHU_SETUP_TOKEN[_FILE] value (minimum 32 characters) verified in constant time."},
                   "defer_seal": {"type": "boolean", "description": "When true, issues recovery codes and the authenticated owner session without setting setup_completed_at yet, deferring permanent seal to POST /api/v0/auth/setup/complete."}
                 }
               }

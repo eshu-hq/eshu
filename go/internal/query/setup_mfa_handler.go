@@ -28,7 +28,7 @@ const (
 // rotate MFA and consume (and, unless defer_seal is true, permanently seal via
 // setup_completed_at) the bootstrap credential (#4965, #4990, #12776).
 func (h *SetupHandler) handleCompleteMFA(w http.ResponseWriter, r *http.Request) {
-	if !h.ready(w) || !h.requireSetupOpen(w, r) {
+	if !h.ready(w) || !h.requireSetupOpen(w, r) || !h.requireSetupClaimOpen(w, r, "mfa") {
 		return
 	}
 	var req setupMFARequest
@@ -87,6 +87,10 @@ func (h *SetupHandler) handleCompleteMFA(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !completed {
+		// Never emit Set-Cookie on a 409 losing race (issue #12776 P3-6):
+		// headers have not been flushed yet, so stripping Set-Cookie guarantees
+		// the losing caller receives no session cookies alongside the 409.
+		w.Header().Del("Set-Cookie")
 		h.auditSetup(r, governanceaudit.DecisionDenied, "setup_mfa_concurrent_completion")
 		h.recordOutcome(r, "mfa_denied")
 		WriteError(w, http.StatusConflict, "setup was already completed by a concurrent request")

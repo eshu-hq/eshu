@@ -28,9 +28,11 @@ const (
 //
 // Fail-closed rules:
 //   - Neither env var set: returns (nil, nil) (generated-credential mode only).
-//   - ESHU_SETUP_TOKEN_FILE set to an unreadable path or an empty/whitespace-
-//     only file: returns an error.
-//   - ESHU_SETUP_TOKEN set to whitespace-only: returns an error.
+//   - ESHU_SETUP_TOKEN_FILE set to an unreadable path, an empty/whitespace-
+//     only file, or a token shorter than query.MinSetupTokenLength (32 bytes):
+//     returns an actionable error without printing the token value.
+//   - ESHU_SETUP_TOKEN set to whitespace-only or shorter than 32 bytes:
+//     returns an actionable error without printing the token value.
 func LoadSetupTokenVerifier(getenv func(string) string) (func(string) bool, error) {
 	if getenv == nil {
 		return nil, nil
@@ -44,12 +46,18 @@ func LoadSetupTokenVerifier(getenv func(string) string) (func(string) bool, erro
 		if token == "" {
 			return nil, fmt.Errorf("%s is empty", SetupTokenFileEnv)
 		}
+		if len(token) < query.MinSetupTokenLength {
+			return nil, fmt.Errorf("%s must be at least %d characters (got %d)", SetupTokenFileEnv, query.MinSetupTokenLength, len(token))
+		}
 		return query.NewSetupTokenVerifier(token), nil
 	}
 	if raw := getenv(SetupTokenEnv); raw != "" {
 		token := strings.TrimSpace(raw)
 		if token == "" {
 			return nil, fmt.Errorf("%s is empty", SetupTokenEnv)
+		}
+		if len(token) < query.MinSetupTokenLength {
+			return nil, fmt.Errorf("%s must be at least %d characters (got %d)", SetupTokenEnv, query.MinSetupTokenLength, len(token))
 		}
 		return query.NewSetupTokenVerifier(token), nil
 	}

@@ -119,6 +119,10 @@ func (a *postgresSetupAdapter) SetupNeeded(ctx context.Context) (bool, error) {
 	return a.store.SetupNeeded(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
 }
 
+func (a *postgresSetupAdapter) SetupClaimOpen(ctx context.Context) (bool, error) {
+	return a.store.SetupClaimOpen(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+}
+
 // VerifyBootstrapCredential opens the sealed bootstrap credential envelope
 // and compares the submitted plaintext in constant time. It never
 // distinguishes "no credential", "already consumed", "wrong key", or "wrong
@@ -188,6 +192,8 @@ func (a *postgresSetupAdapter) UpdateSetupAdmin(ctx context.Context, update quer
 			return query.ErrSetupUsernameConflict
 		case errors.Is(err, pgstorage.ErrSetupAlreadyCompleted):
 			return query.ErrSetupAlreadyCompleted
+		case errors.Is(err, pgstorage.ErrSetupCredentialsConsumed):
+			return query.ErrSetupCredentialsConsumed
 		default:
 			return err
 		}
