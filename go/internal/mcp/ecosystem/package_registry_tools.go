@@ -32,6 +32,10 @@ func packageRegistryDefinitionTools() []toolcontract.ToolDefinition {
 						"minimum":     1,
 						"maximum":     200,
 					},
+					"cursor": map[string]any{
+						"type":        "string",
+						"description": "Opaque keyset pagination cursor returned as next_cursor by a prior page.",
+					},
 				},
 				"required": []string{"limit"},
 			},
@@ -52,6 +56,10 @@ func packageRegistryDefinitionTools() []toolcontract.ToolDefinition {
 						"default":     50,
 						"minimum":     1,
 						"maximum":     200,
+					},
+					"cursor": map[string]any{
+						"type":        "string",
+						"description": "Opaque keyset pagination cursor returned as next_cursor by a prior page.",
 					},
 				},
 				"required": []string{"package_id", "limit"},

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -196,6 +197,11 @@ func (h *Handler) sbomAttestationAttachmentInventory(w http.ResponseWriter, r *h
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := NextSBOMAttestationAttachmentAggregateOffset(offset, limit, truncated)
+	meta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_sbom_attestation_attachments")
+	if nextOffset == nil {
+		meta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -203,7 +209,8 @@ func (h *Handler) sbomAttestationAttachmentInventory(w http.ResponseWriter, r *h
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": NextSBOMAttestationAttachmentAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
+		"pagination":  meta,
 		"scope":       SBOMAttestationAttachmentAggregateScope(filter),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(

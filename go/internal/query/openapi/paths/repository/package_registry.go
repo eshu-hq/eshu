@@ -19,6 +19,7 @@ const PackageRegistry = `
           {"name": "package_id", "in": "query", "schema": {"type": "string"}, "description": "Exact Package.uid lookup."},
           {"name": "ecosystem", "in": "query", "schema": {"type": "string"}, "description": "Package ecosystem scope such as npm, maven, pypi, go, cargo, hex, or nuget."},
           {"name": "name", "in": "query", "schema": {"type": "string"}, "description": "Normalized package name. Requires ecosystem when package_id is absent."},
+          {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Opaque keyset pagination cursor from next_cursor."},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
         ],
         "responses": {
@@ -83,6 +84,8 @@ const PackageRegistry = `
                     "count": {"type": "integer", "description": "Rows returned in this page, emitted by the registry handler as len(results)."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the registry handler from the normalized limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the registry handler from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque keyset continuation cursor emitted when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata naming count_package_registry_packages as suggested_rollup_tool."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   },
                   "required": ["packages", "identity_issues", "count", "limit", "truncated"]
@@ -106,6 +109,7 @@ const PackageRegistry = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "package_id", "in": "query", "required": true, "schema": {"type": "string"}, "description": "Package.uid to anchor the version lookup."},
+          {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Opaque keyset pagination cursor from next_cursor."},
           {"name": "limit", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
         ],
         "responses": {
@@ -143,6 +147,8 @@ const PackageRegistry = `
                     "count": {"type": "integer", "description": "Rows returned in this page, emitted by the registry handler as len(results)."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the registry handler from the normalized limit."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the registry handler from the lookahead row."},
+                    "next_cursor": {"type": "string", "description": "Opaque keyset continuation cursor emitted when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   },
                   "required": ["versions", "count", "limit", "truncated"]
@@ -226,6 +232,7 @@ const PackageRegistry = `
                       },
                       "required": ["after_version_id", "after_dependency_id"]
                     },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   },
                   "required": ["dependencies", "count", "limit", "truncated"]
@@ -306,6 +313,7 @@ const PackageRegistry = `
                       },
                       "required": ["after_correlation_id"]
                     },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   },
                   "required": ["correlations", "count", "limit", "truncated"]
@@ -394,7 +402,8 @@ const PackageRegistry = `
                         "after_correlation_id": {"type": "string", "description": "Consumption correlation id of the last chain, emitted by the registry handler from the phase-1 page cursor."}
                       },
                       "required": ["after_correlation_id"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["chains", "count", "limit", "truncated", "publishers_truncated"]
                 }

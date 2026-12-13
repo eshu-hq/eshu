@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -76,7 +77,9 @@ type RemediationResourcesResponse struct {
 	Count               int                         `json:"count"`
 	Limit               int                         `json:"limit"`
 	Offset              int                         `json:"offset"`
+	NextOffset          *int                        `json:"next_offset"`
 	Truncated           bool                        `json:"truncated"`
+	Pagination          pagination.Metadata         `json:"pagination"`
 	CollectorCapReached bool                        `json:"collector_cap_reached"`
 	CappedAccounts      []CappedAccountFeed         `json:"capped_accounts,omitempty"`
 	Filters             RemediationResourcesFilters `json:"filters"`

@@ -112,6 +112,43 @@ func TestListGenerationLifecyclePassesGrantToQuery(t *testing.T) {
 	})
 }
 
+func TestListGenerationLifecycleOffsetPassesGrantAndOffsetToQuery(t *testing.T) {
+	t.Parallel()
+
+	queryer := &fakeQueryer{responses: []fakeRows{{}}}
+	store := StatusStore{queryer: queryer}
+
+	page, err := store.ListGenerationLifecycle(context.Background(), generation.LifecycleFilter{
+		GenerationID:         "someone-elses-generation",
+		Scoped:               true,
+		AllowedRepositoryIDs: []string{"repo-a"},
+		AllowedScopeIDs:      []string{"scope-a"},
+		Limit:                10,
+		Offset:               20,
+	})
+	if err != nil {
+		t.Fatalf("ListGenerationLifecycle: %v", err)
+	}
+	if page.Offset != 20 {
+		t.Fatalf("page.Offset = %d, want 20", page.Offset)
+	}
+	if len(queryer.args) == 0 {
+		t.Fatalf("expected the lifecycle offset query to run")
+	}
+
+	assertGrantBinds(t, queryer.args[0], grantBindPositions{
+		totalArgs:  11,
+		scopedIdx:  7,
+		repoIdx:    8,
+		scopeIdx:   9,
+		wantRepos:  []string{"repo-a"},
+		wantScopes: []string{"scope-a"},
+	})
+	if got, want := queryer.args[0][10], 20; got != want {
+		t.Fatalf("arg[10] (offset) = %#v, want %d", got, want)
+	}
+}
+
 // TestResolveChangedSinceScopePassesGrantToQuery is the same proof for
 // changed-since. Its scope resolution is where the grant binds, so a future
 // change that drops these arguments reopens the cross-tenant selector read
@@ -170,6 +207,15 @@ func TestFreshnessGrantPredicatesArePresentInTheShippedSQL(t *testing.T) {
 		{
 			name:  "generations",
 			query: listGenerationLifecycleQuery,
+			fragment: []string{
+				"$8::boolean = false",
+				"scope.scope_kind = 'repository' AND scope.source_key = ANY($9)",
+				"generation.scope_id = ANY($10)",
+			},
+		},
+		{
+			name:  "generations-offset",
+			query: listGenerationLifecycleOffsetQuery,
 			fragment: []string{
 				"$8::boolean = false",
 				"scope.scope_kind = 'repository' AND scope.source_key = ANY($9)",

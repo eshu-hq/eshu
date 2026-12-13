@@ -571,3 +571,138 @@ func TestCloudflareEdgePostureAndDownstreamToxicHosts(t *testing.T) {
 		t.Fatalf("bad origin_bypass_state status = %d, want 400", recBad.Code)
 	}
 }
+
+func TestSecurityPaginationContinuationAndMetadata(t *testing.T) {
+	t.Parallel()
+
+	t.Run("findings summary limit offset next_offset and pagination", func(t *testing.T) {
+		t.Parallel()
+		var gotOffset, gotMaxGroups any
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "total_groups") {
+					return []map[string]any{{"total_findings": int64(30), "total_groups": int64(5)}}, nil
+				}
+				if !strings.Contains(cypher, "RETURN group_key AS key") {
+					return nil, nil
+				}
+				gotOffset = params["offset"]
+				gotMaxGroups = params["max_groups"]
+				return []map[string]any{
+					{"key": "acct-2", "count": int64(10), "high_count": int64(10)},
+					{"key": "acct-3", "count": int64(8), "medium_count": int64(8)},
+					{"key": "acct-4", "count": int64(6), "low_count": int64(6)},
+				}, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings/summary?group_by=account_id&limit=2&offset=1", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		if gotOffset != 1 || gotMaxGroups != 3 {
+			t.Fatalf("params offset=%v max_groups=%v, want 1 and 3", gotOffset, gotMaxGroups)
+		}
+		var env struct {
+			Data SecurityFindingsSummaryResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Count != 2 || env.Data.Limit != 2 || env.Data.Offset != 1 || !env.Data.Truncated {
+			t.Fatalf("summary page = %+v", env.Data)
+		}
+		if env.Data.NextOffset == nil || *env.Data.NextOffset != 3 {
+			t.Fatalf("next_offset = %v, want 3", env.Data.NextOffset)
+		}
+		if env.Data.Pagination.Mode != "offset" || env.Data.Pagination.TotalCount != 5 || !env.Data.Pagination.HasMore {
+			t.Fatalf("pagination = %+v", env.Data.Pagination)
+		}
+	})
+
+	t.Run("remediation top-actions offset next_offset and global rank", func(t *testing.T) {
+		t.Parallel()
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "CloudSecurityFinding") {
+					return []map[string]any{
+						{"uid": "f1", "finding_type": "t1", "severity_label": "CRITICAL", "severity_rank": int64(5), "account_id": "a1"},
+						{"uid": "f2", "finding_type": "t2", "severity_label": "HIGH", "severity_rank": int64(4), "account_id": "a1"},
+						{"uid": "f3", "finding_type": "t3", "severity_label": "MEDIUM", "severity_rank": int64(3), "account_id": "a1"},
+					}, nil
+				}
+				return nil, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/top-actions?limit=1&offset=1", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data TopRemediationActionsResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Count != 1 || env.Data.Offset != 1 || env.Data.Actions[0].Rank != 2 || env.Data.NextOffset == nil || *env.Data.NextOffset != 2 {
+			t.Fatalf("top-actions page = %+v", env.Data)
+		}
+		if !env.Data.Pagination.HasMore || env.Data.Pagination.TotalCount != 3 {
+			t.Fatalf("top-actions pagination = %+v", env.Data.Pagination)
+		}
+	})
+
+	t.Run("cloudflare section pagination pages sibling lists cleanly", func(t *testing.T) {
+		t.Parallel()
+		fg := &fakeCVEGraph{
+			handler: func(cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "count(r) AS total_dns_records") {
+					return []map[string]any{{"total_dns_records": int64(0)}}, nil
+				}
+				if params["resource_type"] == "cloudflare_access_app" {
+					return []map[string]any{
+						{"uid": "cf:app-2", "resource_id": "app-2", "resource_type": "cloudflare_access_app", "name": "App 2"},
+						{"uid": "cf:app-3", "resource_id": "app-3", "resource_type": "cloudflare_access_app", "name": "App 3"},
+					}, nil
+				}
+				return nil, nil
+			},
+		}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/edge/cloudflare?section=access_apps&limit=1&offset=1", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data CloudflareEdgeResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(env.Data.AccessApps) != 1 || env.Data.Count != 1 || env.Data.Offset != 1 || env.Data.NextOffset == nil || *env.Data.NextOffset != 2 {
+			t.Fatalf("cloudflare section=access_apps page = %+v", env.Data)
+		}
+		if !env.Data.Pagination.HasMore || env.Data.Pagination.NextArgs["section"] != "access_apps" {
+			t.Fatalf("cloudflare pagination = %+v", env.Data.Pagination)
+		}
+	})
+}

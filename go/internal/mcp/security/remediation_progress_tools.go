@@ -67,6 +67,13 @@ func remediationProgressTools() []toolcontract.ToolDefinition {
 						"maximum":     500,
 						"description": "Maximum ticket verification verdicts and unticketed exposures returned (1..500, default 100).",
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+						"description": "Zero-based pagination offset across deltas, ticket_verdicts, unticketed_exposures, scan_lapse_warnings, and by_account.",
+					},
 				},
 				"required": []string{},
 			},

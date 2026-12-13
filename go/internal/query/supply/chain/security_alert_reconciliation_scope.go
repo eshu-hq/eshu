@@ -112,6 +112,7 @@ func (h *Handler) writeEmptySecurityAlertReconciliationInventory(
 		"group_by":    string(dimension),
 		"truncated":   false,
 		"next_offset": nil,
+		"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, "count_security_alert_reconciliations"),
 		"scope":       map[string]string{},
 	}
 	truth := querycontract.BuildTruthEnvelope(

@@ -389,5 +389,42 @@ func TestSummarizeComputePostureAndListComputePosture(t *testing.T) {
 		if !env.Data.Truncated || env.Truth == nil || !env.Truth.Truncated || len(env.Data.Groups) >= len(groups) {
 			t.Fatalf("expected truncated summary, got data.truncated=%v truth=%+v groups=%d", env.Data.Truncated, env.Truth, len(env.Data.Groups))
 		}
+		if env.Data.NextOffset == nil || *env.Data.NextOffset != len(env.Data.Groups) || !env.Data.Pagination.HasMore {
+			t.Fatalf("expected advancing next_offset and pagination after summary budget trim: next_offset=%v pagination=%+v", env.Data.NextOffset, env.Data.Pagination)
+		}
+	})
+
+	t.Run("summary forwards offset and emits next_offset and pagination", func(t *testing.T) {
+		t.Parallel()
+		store := &stubPostureStore{
+			totals: cloudposture.PostureTotals{TotalResources: 10},
+			groups: []cloudposture.PostureRollupGroup{
+				{Key: "UBUNTU", ResourceCount: 4},
+				{Key: "DEBIAN", ResourceCount: 3},
+				{Key: "AL2023", ResourceCount: 2},
+			},
+		}
+		h := &Handler{Posture: store, Profile: querycontract.ProfileProduction}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/compute-posture/summary?group_by=platform&limit=2&offset=5", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if store.lastFilter.Offset != 5 {
+			t.Fatalf("Rollup filter.Offset = %d, want 5", store.lastFilter.Offset)
+		}
+		var env struct {
+			Data SummaryResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Offset != 5 || env.Data.NextOffset == nil || *env.Data.NextOffset != 7 || !env.Data.Pagination.HasMore {
+			t.Fatalf("summary offset pagination = %+v", env.Data)
+		}
 	})
 }

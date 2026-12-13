@@ -48,7 +48,7 @@ package postgres
 // asserts each by index and TestFreshnessGrantPredicatesArePresentInTheShippedSQL
 // asserts the predicate text, so renumbering without updating both fails loudly
 // rather than silently binding the grant to the wrong argument.
-const listGenerationLifecycleQuery = `
+const listGenerationLifecycleCTEHead = `
 WITH paged_generations AS (
     SELECT
         generation.scope_id,
@@ -86,7 +86,9 @@ WITH paged_generations AS (
            OR (scope.scope_kind = 'repository' AND scope.source_key = ANY($9))
            OR generation.scope_id = ANY($10))
     ORDER BY generation.observed_at DESC, generation.generation_id ASC
-    LIMIT $7
+    LIMIT $7`
+
+const listGenerationLifecycleOuterSelect = `
 )
 SELECT
     generation.scope_id,
@@ -175,3 +177,9 @@ LEFT JOIN LATERAL (
 ) AS warnings ON TRUE
 ORDER BY generation.observed_at DESC, generation.generation_id ASC
 `
+
+const listGenerationLifecycleQuery = listGenerationLifecycleCTEHead + listGenerationLifecycleOuterSelect
+
+// listGenerationLifecycleOffsetQuery binds zero-based offset pagination ($11)
+// inside paged_generations so LATERAL rollups execute only for the paged slice.
+const listGenerationLifecycleOffsetQuery = listGenerationLifecycleCTEHead + "\n    OFFSET $11" + listGenerationLifecycleOuterSelect

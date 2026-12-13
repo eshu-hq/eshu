@@ -236,14 +236,14 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: ca48bb3946fd52c7942bf8597f71f54109563f0434a2ab21302a93d6a6ce69ec
+          source_sha256: a17ac67043e8cb90233a6c9828ecbe126d1ea0e82e6def3d6bfa771dbccda107
           key_bound: single_key
           max_results: 201
       - symbol: "(*Handler).listVersions"
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 1a28320e7d13be2e91b018b1d5298ee5bf33e5ba0ea77de90852f275c8284f12
+          source_sha256: ab00dc1bd07f8733a82dc38ceaf3ed303ffda747d8a4e5dfa9ed69f8e07e64e6
           key_bound: single_key
           max_results: 201
   - file: package/registry/version_counts.go
@@ -274,7 +274,7 @@ source_coverage:
           max_results: 501
   - file: package/registry/dependencies_handler.go
     calls:
-      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: 173bbc477acbb4ac651e19690e751032ee4a9e8d55e2187e6ae140641f8e7467, entry_ids: [QP-SC-PKGREG-DEPS]}
+      - {symbol: "(*Handler).listDependencies", count: 1, source_sha256: ffa9cc0d8625546d9e264f624eed87766fd8dc98871ed2b9465a9ebaf62ba322, entry_ids: [QP-SC-PKGREG-DEPS]}
   - file: package/registry/scoped_access.go
     calls:
       - symbol: "packageRegistryAnchorVisibility"
@@ -505,7 +505,7 @@ source_coverage:
       - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 2215134a03ee4e1086ab47e49c7d3d1adc87e6c1b7cbcd054d572cf6e43dcfa3, key_bound: single_key, max_results: 201}}
   - file: security/findings_summary.go
     calls:
-      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: d9daac8145bebf9da57435d6f2baf70d7d17867fcefe9c72ace722b67c294359, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 356a859646620f81c0a9f6580f589ff29aad0e70dcc70d0f55d59fc6f9719dce, key_bound: single_key, max_results: 201}}
   - file: security/cve_correlation_fetch.go
     calls:
       - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}
@@ -520,15 +520,15 @@ source_coverage:
       - {symbol: "(*Handler).launchRemediationGraphReads", count: 3, non_hot: {class: keyed_support, source_sha256: 15c634bfdc506a26bab410ab0f7d025e87be2e6010dbb5a925e3c095443b5233, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}
   - file: security/remediation_resources.go
     calls:
-      - {symbol: "(*Handler).listRemediationResources", count: 2, non_hot: {class: keyed_support, source_sha256: decad618693a1edf4586b1eecb932149f10aa7e0ccce359147385b82c34ec200, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).listRemediationResources", count: 2, non_hot: {class: keyed_support, source_sha256: 7cf8d71432bcf6bf4e583f292a3d855f21b8b71a1f6936c6aae51bfd784c81cb, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).enrichRemediationResources", count: 5, non_hot: {class: keyed_support, source_sha256: 3d6dc394c60765198b96f1305d93655a0af51a687a85cb3ca3bd3ac695c78908, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: security/network_groups.go
     calls:
-      - {symbol: "(*Handler).listSecurityGroups", count: 4, non_hot: {class: keyed_support, source_sha256: 02bfdf7933d345caedd85bacabdfd4f2a31731c44e078dc0110c9bdcd537bf8f, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
+      - {symbol: "(*Handler).listSecurityGroups", count: 4, non_hot: {class: keyed_support, source_sha256: 2b2d85c0c951003355dedb71f8dc25107cdf680d007200c710724f2d2c6ff0ed, key_bound: bounded_key_batch, max_keys: 1000, max_results: 10000}}
   - file: security/edge_cloudflare.go
     calls:
-      - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: 4241a1195c414f4e089a5d151956df6dfec1dc8927e2e9019be33607020cca84, key_bound: single_key, max_results: 101}}
-      - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: a62342b55663ecfa46e82c2919d2ff13d407fddd64b19cbcda1afbc79af7090d, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).listCloudflareEdge", count: 2, non_hot: {class: keyed_support, source_sha256: b00f08cd70c58fcf26964d84326898c1b871a914bcba4c1be37ac8658f8ab183, key_bound: single_key, max_results: 101}}
+      - {symbol: "(*Handler).fetchCloudflareInventoryBucket", count: 1, non_hot: {class: keyed_support, source_sha256: 10c3423295671ea562d5223be0d469ae1446e89910fb92a8e6cfa08b811ebef7, key_bound: single_key, max_results: 101}}
       - {symbol: "(*Handler).hydrateCloudflareDownstreamToxicHosts", count: 2, non_hot: {class: keyed_support, source_sha256: fb88c95f40351749d135428876c17c776f6e5660d78f16467e7fadb5ccb44fdf, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: impact/host/reads.go
     calls:

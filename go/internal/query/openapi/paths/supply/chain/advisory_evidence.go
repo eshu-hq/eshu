@@ -230,7 +230,8 @@ const AdvisoryEvidence = `
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listAdvisoryEvidence."},
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listAdvisoryEvidence only when truncated carries the last row key forward; absent otherwise.", "properties": {
                       "after_advisory_key": {"type": "string", "description": "Advisory key of the last row, emitted by listAdvisoryEvidence for the next page cursor."}
-                    }}
+                    }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata."}
                   },
                   "required": ["advisories", "count", "detail", "limit", "scope", "truncated"]
                 }

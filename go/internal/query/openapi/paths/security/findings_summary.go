@@ -24,7 +24,9 @@ const securityFindingsSummaryRoutes = `
           {"name": "exploit_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.exploit_available boolean equality (unpopulated NULL nodes are excluded)."},
           {"name": "fix_available", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter matching explicit f.fix_available boolean equality (unpopulated NULL nodes are excluded)."},
           {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."},
-          {"name": "dedup_delegated_admin", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Collapse duplicate delegated-admin/member-account rows sharing identical dedup_key (default true)."}
+          {"name": "dedup_delegated_admin", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Collapse duplicate delegated-admin/member-account rows sharing identical dedup_key (default true)."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum grouped buckets returned per page (1-200, default 50)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based group pagination offset (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -65,7 +67,12 @@ const securityFindingsSummaryRoutes = `
                         "cross_tool_deduped": {"type": "integer", "description": "Total findings coalesced across multiple tools."}
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when distinct groups exceeded the bounded group limit."},
+                    "count": {"type": "integer", "description": "Number of grouped buckets returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied group page limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based group page offset."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based group offset when truncated is true."},
+                    "truncated": {"type": "boolean", "description": "True when distinct groups exceeded the bounded group limit or response byte budget."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata across distinct summary groups."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

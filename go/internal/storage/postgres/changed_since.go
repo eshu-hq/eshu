@@ -74,6 +74,7 @@ func (s StatusStore) ComputeChangedSinceDelta(
 		CurrentActiveGenerationID: scope.currentGenerationID,
 		CurrentObservedAt:         changedsince.Timestamp(scope.currentObservedAt),
 		SampleLimit:               filter.SampleLimit,
+		Offset:                    filter.Offset,
 		Building:                  scope.hasPending,
 	}
 
@@ -121,7 +122,7 @@ func (s StatusStore) ComputeChangedSinceDelta(
 	// ledger when a link chain covers the window. Every miss falls back to
 	// the legacy diff below, so the wire contract never changes; flag off,
 	// no ledger SQL is issued at all.
-	if s.LedgerReadEnabled {
+	if s.LedgerReadEnabled && filter.Offset == 0 {
 		categories, outcome, served := s.tryLedgerRead(
 			ctx,
 			scope.scopeID,
@@ -136,12 +137,13 @@ func (s StatusStore) ComputeChangedSinceDelta(
 		}
 	}
 
-	categories, err := s.changedSinceCategories(
+	categories, err := s.changedSinceCategoriesPage(
 		ctx,
 		scope.scopeID,
 		prior.generationID,
 		scope.currentGenerationID,
 		filter.SampleLimit,
+		filter.Offset,
 	)
 	if err != nil {
 		return changedsince.Summary{}, err
@@ -304,14 +306,21 @@ func (s StatusStore) changedSinceCategories(
 	scopeID, priorGenerationID, currentGenerationID string,
 	sampleLimit int,
 ) ([]changedsince.CategoryDelta, error) {
-	rows, err := s.queryer.QueryContext(
-		ctx,
-		changedSinceDeltaQuery,
-		scopeID,
-		priorGenerationID,
-		currentGenerationID,
-		sampleLimit+1,
-	)
+	return s.changedSinceCategoriesPage(ctx, scopeID, priorGenerationID, currentGenerationID, sampleLimit, 0)
+}
+
+func (s StatusStore) changedSinceCategoriesPage(
+	ctx context.Context,
+	scopeID, priorGenerationID, currentGenerationID string,
+	sampleLimit, sampleOffset int,
+) ([]changedsince.CategoryDelta, error) {
+	query := changedSinceDeltaQuery
+	args := []any{scopeID, priorGenerationID, currentGenerationID, sampleLimit + 1}
+	if sampleOffset > 0 {
+		query = changedSinceDeltaOffsetQuery
+		args = append(args, sampleOffset)
+	}
+	rows, err := s.queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("changed-since diff: %w", err)
 	}

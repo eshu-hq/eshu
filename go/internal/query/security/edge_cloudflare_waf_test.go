@@ -103,7 +103,7 @@ func TestCloudflareEdgeInventoryQueryStaysScopeBound(t *testing.T) {
 	t.Parallel()
 
 	scoped := querycontract.RepositoryAccessFilter{AllowedScopeIDs: []string{"cloudflare:acct-allowed"}}
-	cypher, params := buildCloudflareEdgeInventoryTypeQuery(scoped, "", "cloudflare_waf_ruleset")
+	cypher, params := buildCloudflareEdgeInventoryTypeQuery(scoped, "", "cloudflare_waf_ruleset", 0, maxCloudflareInventoryItems)
 	if !strings.Contains(cypher, "r.scope_id IN $allowed_scope_ids") {
 		t.Fatalf("scoped inventory query missing scope predicate:\n%s", cypher)
 	}

@@ -340,9 +340,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		where := "GET /api/v0/secrets-iam/identity-trust-chains"
 		top := propsOf(t, schema200(t, "/api/v0/secrets-iam/identity-trust-chains", "get"), where)
 		requireExactKeys(t, top, where,
-			"identity_trust_chains", "count", "limit", "truncated", "next_cursor")
+			"identity_trust_chains", "count", "limit", "truncated", "next_cursor", "pagination")
 		requireDescribed(t, top, where,
-			"identity_trust_chains", "count", "limit", "truncated", "next_cursor")
+			"identity_trust_chains", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["identity_trust_chains"].(map[string]any), where+" identity_trust_chains")
 		cprops := propsOf(t, items, where+" identity_trust_chains[]")
 		// Owner: secrets.IAMIdentityTrustChainResult.
@@ -365,8 +365,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/secrets-iam/posture-gaps"
 		top := propsOf(t, schema200(t, "/api/v0/secrets-iam/posture-gaps", "get"), where)
-		requireExactKeys(t, top, where, "posture_gaps", "count", "limit", "truncated", "next_cursor")
-		requireDescribed(t, top, where, "posture_gaps", "count", "limit", "truncated", "next_cursor")
+		requireExactKeys(t, top, where, "posture_gaps", "count", "limit", "truncated", "next_cursor", "pagination")
+		requireDescribed(t, top, where, "posture_gaps", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["posture_gaps"].(map[string]any), where+" posture_gaps")
 		gprops := propsOf(t, items, where+" posture_gaps[]")
 		// Owner: secrets.IAMPostureGapResult.
@@ -429,9 +429,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		where := "GET /api/v0/secrets-iam/privilege-posture-observations"
 		top := propsOf(t, schema200(t, "/api/v0/secrets-iam/privilege-posture-observations", "get"), where)
 		requireExactKeys(t, top, where,
-			"privilege_posture_observations", "count", "limit", "truncated", "next_cursor")
+			"privilege_posture_observations", "count", "limit", "truncated", "next_cursor", "pagination")
 		requireDescribed(t, top, where,
-			"privilege_posture_observations", "count", "limit", "truncated", "next_cursor")
+			"privilege_posture_observations", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["privilege_posture_observations"].(map[string]any), where+" privilege_posture_observations")
 		oprops := propsOf(t, items, where+" privilege_posture_observations[]")
 		// Owner: secrets.IAMPrivilegePostureObservationResult.
@@ -451,9 +451,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		where := "GET /api/v0/secrets-iam/secret-access-paths"
 		top := propsOf(t, schema200(t, "/api/v0/secrets-iam/secret-access-paths", "get"), where)
 		requireExactKeys(t, top, where,
-			"secret_access_paths", "count", "limit", "truncated", "next_cursor")
+			"secret_access_paths", "count", "limit", "truncated", "next_cursor", "pagination")
 		requireDescribed(t, top, where,
-			"secret_access_paths", "count", "limit", "truncated", "next_cursor")
+			"secret_access_paths", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["secret_access_paths"].(map[string]any), where+" secret_access_paths")
 		pprops := propsOf(t, items, where+" secret_access_paths[]")
 		// Owner: secrets.IAMSecretAccessPathResult.

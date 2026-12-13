@@ -64,6 +64,7 @@ func TestRoutePreservesPackageRegistryRequestContracts(t *testing.T) {
 		"after_correlation_id": "correlation-1",
 		"after_dependency_id":  "dependency-1",
 		"after_version_id":     "version-1",
+		"cursor":               "cursor-token-1",
 		"ecosystem":            "npm",
 		"group_by":             "registry",
 		"limit":                float64(25),
@@ -86,6 +87,7 @@ func TestRoutePreservesPackageRegistryRequestContracts(t *testing.T) {
 		{
 			toolName: "list_package_registry_packages",
 			want: routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/packages", Query: map[string]string{
+				"cursor":     "cursor-token-1",
 				"ecosystem":  "npm",
 				"limit":      "25",
 				"name":       "team-api",
@@ -118,6 +120,7 @@ func TestRoutePreservesPackageRegistryRequestContracts(t *testing.T) {
 		{
 			toolName: "list_package_registry_versions",
 			want: routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/versions", Query: map[string]string{
+				"cursor":     "cursor-token-1",
 				"limit":      "25",
 				"package_id": "pkg:npm://registry.example/team-api",
 			}},
@@ -245,6 +248,7 @@ func TestRouteHandlesNilAndTypedNilPackageRegistryArguments(t *testing.T) {
 			t.Fatalf("%s: Route handled = false, want true", tt.name)
 		}
 		want := routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/packages", Query: map[string]string{
+			"cursor":     "",
 			"ecosystem":  "",
 			"limit":      "50",
 			"name":       "",

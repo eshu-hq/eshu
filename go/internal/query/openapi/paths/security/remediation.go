@@ -13,6 +13,7 @@ const securityRemediationRoutes = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50}, "description": "Maximum ranked actions returned (1-50, default 10)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 1000}, "description": "Zero-based pagination offset across ranked candidate actions (0-1000, default 0)."},
           {"name": "account_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional cloud account ID filter."},
           {"name": "environment", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional deployment environment filter."}
         ],
@@ -62,7 +63,10 @@ const securityRemediationRoutes = `
                     "count": {"type": "integer", "description": "Number of ranked actions returned."},
                     "total_candidates": {"type": "integer", "description": "Total distinct remediation candidates evaluated before limit truncation."},
                     "limit": {"type": "integer", "description": "Applied action limit."},
-                    "truncated": {"type": "boolean", "description": "True when total_candidates exceeded limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based action offset."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based action offset when truncated is true."},
+                    "truncated": {"type": "boolean", "description": "True when total_candidates exceeded offset + limit."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata over total_candidates."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

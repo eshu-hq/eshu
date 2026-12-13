@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -201,6 +202,11 @@ func (h *Handler) containerImageIdentityInventory(w http.ResponseWriter, r *http
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := NextContainerImageIdentityAggregateOffset(offset, limit, truncated)
+	meta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_container_image_identities")
+	if nextOffset == nil {
+		meta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -208,7 +214,8 @@ func (h *Handler) containerImageIdentityInventory(w http.ResponseWriter, r *http
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": NextContainerImageIdentityAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
+		"pagination":  meta,
 		"scope":       containerImageIdentityAggregateScope(filter),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(

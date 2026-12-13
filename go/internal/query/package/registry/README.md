@@ -133,6 +133,10 @@ The Go standard library, `database/sql`, `go/internal/storage/postgres/array`,
   `RepositoryAccessFilterFromContext` (via `querycontract`), the scoped-token
   authorization bounds every scoped-access test drives.
 - `tracing` -- the per-route HTTP span (see Gotchas below).
+- `pagination` -- canonical `pagination.Metadata` emission across keyset-cursor
+  (`cursors.go` for `packages` and `versions`, plus `dependencies`,
+  `correlations`, and `dependency-chains`) and offset (`packages/inventory`)
+  responses.
 
 It does **not** import root package `query`: that import would cycle, since
 root imports this package for the compatibility aliases above.

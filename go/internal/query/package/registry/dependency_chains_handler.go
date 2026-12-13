@@ -6,6 +6,7 @@ package registry
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -132,11 +133,17 @@ func (h *Handler) listDependencyChains(w http.ResponseWriter, r *http.Request) {
 		"truncated":            page.Truncated,
 		"publishers_truncated": page.PublishersTruncated,
 	}
+	hasCursor := afterCorrelationID != ""
+	var nextArgs map[string]any
 	if page.Truncated && page.NextCursorCorrelationID != "" {
 		body["next_cursor"] = map[string]string{
 			"after_correlation_id": page.NextCursorCorrelationID,
 		}
+		nextArgs = map[string]any{
+			"after_correlation_id": page.NextCursorCorrelationID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, page.Truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		packageRegistryDependencyChainsCapability,
@@ -150,12 +157,14 @@ func (h *Handler) writeEmptyPackageDependencyChainPage(
 	r *http.Request,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_correlation_id") != ""
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"chains":               []PackageDependencyChainResult{},
 		"count":                0,
 		"limit":                limit,
 		"truncated":            false,
 		"publishers_truncated": false,
+		"pagination":           pagination.CursorLowerBound(0, limit, hasCursor, false, nil, ""),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		packageRegistryDependencyChainsCapability,

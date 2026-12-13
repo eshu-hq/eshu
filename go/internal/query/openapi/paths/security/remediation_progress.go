@@ -21,7 +21,8 @@ const securityRemediationProgressRoutes = `
           {"name": "baseline_window_days", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 365}, "description": "Lookback window in days when baseline_date is omitted (1-365, default 30)."},
           {"name": "current_date", "in": "query", "required": false, "schema": {"type": "string", "format": "date"}, "description": "Optional comparison snapshot date (YYYY-MM-DD); defaults to live current state."},
           {"name": "max_deltas", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum finding delta items returned (1-500, default 100)."},
-          {"name": "max_tickets", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ticket verdicts and unticketed exposures returned (1-500, default 100)."}
+          {"name": "max_tickets", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ticket verdicts and unticketed exposures returned (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based pagination offset applied across bounded delta and ticket slices (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -55,7 +56,10 @@ const securityRemediationProgressRoutes = `
                     "verdict_summary": {"type": "object", "description": "Automated Jira ticket verification verdict counts.", "additionalProperties": true},
                     "ticket_verdicts": {"type": "array", "description": "Bounded automated Jira ticket verification verdicts.", "items": {"type": "object", "description": "One correlated Jira ticket verification verdict.", "additionalProperties": true}},
                     "unticketed_exposures": {"type": "array", "description": "Bounded high/critical cloud resources lacking an assigned Jira work item.", "items": {"type": "object", "description": "One unticketed high/critical cloud resource exposure.", "additionalProperties": true}},
+                    "offset": {"type": "integer", "description": "Applied zero-based pagination offset."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based pagination offset when bounded slices were truncated."},
                     "truncated": {"type": "boolean", "description": "True when any store read, result cap, or response byte budget truncated output."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata across bounded remediation progress slices."},
                     "report_truth": {"type": "object", "description": "Source evaluation and completeness metadata from ProgressService.", "additionalProperties": true},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}

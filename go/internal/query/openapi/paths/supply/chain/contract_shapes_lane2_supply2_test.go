@@ -254,7 +254,7 @@ func TestContractShapesLane2Supply2(t *testing.T) {
 		invProps := lane2PropsOf(t, invSchema, "alert inventory")
 		lane2RequireExactKeys(t, invProps, "alert inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
-			"next_offset", "scope", "coverage", "collector_readiness")
+			"next_offset", "pagination", "scope", "coverage", "collector_readiness")
 		lane2RequireDescribed(t, invProps, "alert inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
 			"next_offset", "scope", "coverage")

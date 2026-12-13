@@ -128,6 +128,7 @@ func (h *Handler) writeEmptyImpactInventory(
 		"detection_profile": profile,
 		"truncated":         false,
 		"next_offset":       nil,
+		"pagination":        pagination.OffsetExact(0, limit, offset, 0, false, "count_supply_chain_impact_findings"),
 		"scope":             map[string]string{},
 		"freshness":         map[string]any{"state": packet.FreshnessLabelFresh},
 	}, querycontract.BuildTruthEnvelope(
@@ -159,6 +160,7 @@ func (h *Handler) writeEmptyImpactGroupedInventory(
 		"detection_profile": profile,
 		"truncated":         false,
 		"next_offset":       nil,
+		"pagination":        pagination.OffsetExact(0, limit, offset, 0, false, "count_supply_chain_impact_findings"),
 		"distinct_findings": 0,
 		"freshness":         impact.GroupedInventoryFreshness{State: packet.FreshnessLabelUnknown},
 		"scope":             map[string]string{},
@@ -215,4 +217,12 @@ func (h *Handler) buildImpactFindingsPagination(
 		}
 	}
 	return pagination.CursorLowerBound(returned, limit, hasCursor, truncated, nextArgs, suggestedRollupTool)
+}
+
+func impactInventoryPagination(returned, limit, offset int, truncated bool) pagination.Metadata {
+	meta := pagination.OffsetLowerBound(returned, limit, offset, truncated, "count_supply_chain_impact_findings")
+	if NextImpactAggregateOffset(offset, limit, truncated) == nil {
+		meta.NextArgs = nil
+	}
+	return meta
 }

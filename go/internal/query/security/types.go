@@ -224,10 +224,26 @@ type SecurityFindingsSummaryResponse struct {
 	GroupBy       string                         `json:"group_by"`
 	TotalFindings int                            `json:"total_findings"`
 	Groups        []SecurityFindingsSummaryGroup `json:"groups"`
+	Count         int                            `json:"count"`
+	Limit         int                            `json:"limit"`
+	Offset        int                            `json:"offset"`
+	NextOffset    *int                           `json:"next_offset"`
 	Totals        SecurityFindingsSummaryTotals  `json:"totals"`
-	Truncated     bool                           `json:"truncated,omitempty"`
+	Truncated     bool                           `json:"truncated"`
+	Pagination    pagination.Metadata            `json:"pagination"`
 	Filters       SecurityFindingsFilters        `json:"filters"`
 	Scoped        bool                           `json:"scoped,omitempty"`
+}
+
+func nextSecurityOffset(offset, returned int, hasMore bool, maxOff int) *int {
+	if !hasMore || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	if maxOff > 0 && next > maxOff {
+		return nil
+	}
+	return &next
 }
 
 // VulnerabilitySummary summarizes advisory metadata (NVD/OSV/GHSA/KEV/EPSS) for a CVE.

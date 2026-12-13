@@ -24,7 +24,7 @@ func TestContractShapesLane2SBOM(t *testing.T) {
 		props := lane2PropsOf(t, schema, "attachments")
 		lane2RequireExactKeys(t, props, "attachments",
 			"attachments", "count", "missing_evidence", "limit", "truncated",
-			"next_cursor", "collector_readiness")
+			"next_cursor", "pagination", "collector_readiness")
 		lane2RequireScalarTypes(t, props, "attachments", map[string]string{
 			"attachments": "array", "count": "integer",
 			"missing_evidence": "array", "limit": "integer",
@@ -171,7 +171,7 @@ func TestContractShapesLane2SBOM(t *testing.T) {
 		invProps := lane2PropsOf(t, invSchema, "sbom inventory")
 		lane2RequireExactKeys(t, invProps, "sbom inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
-			"next_offset", "scope")
+			"next_offset", "pagination", "scope")
 		lane2RequireDescribed(t, invProps, "sbom inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
 			"next_offset", "scope")

@@ -19,7 +19,8 @@ const securityTrustedAdvisorRoutes = `
           {"name": "aws_service", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional AWS service filter."},
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional Trusted Advisor category filter."},
           {"name": "group_by", "in": "query", "required": false, "schema": {"type": "string", "enum": ["status", "source", "account_id", "aws_service", "category"]}, "description": "Optional grouping dimension."},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum grouped buckets returned (1-200, default 50)."}
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum grouped buckets returned (1-200, default 50)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based grouped bucket pagination offset (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -34,7 +35,10 @@ const securityTrustedAdvisorRoutes = `
                     "group_by": {"type": "string", "description": "Applied grouping dimension when supplied."},
                     "groups": {"type": "array", "description": "Deterministic grouped check rollup buckets.", "items": {"type": "object", "description": "One grouped Trusted Advisor check summary bucket.", "additionalProperties": true}},
                     "limit": {"type": "integer", "description": "Applied group limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based group offset."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based group offset when truncated is true."},
                     "truncated": {"type": "boolean", "description": "True when additional groups exist beyond limit."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for grouped Trusted Advisor check summary buckets."},
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

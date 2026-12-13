@@ -73,6 +73,9 @@ func TestWriteEmptyScopePages(t *testing.T) {
 		if body["count"] != float64(0) || body["group_by"] != "severity" || body["next_offset"] != nil || body["detection_profile"] != "comprehensive" {
 			t.Fatalf("body = %v, want the empty inventory shape", body)
 		}
+		if pg, ok := body["pagination"].(map[string]any); !ok || pg["mode"] != "offset" || pg["has_more"] != false {
+			t.Fatalf("expected offset pagination metadata on empty impact inventory: %+v", body["pagination"])
+		}
 		freshness, ok := body["freshness"].(map[string]any)
 		if !ok || freshness["state"] != "fresh" {
 			t.Fatalf("body = %v, want a fresh freshness object with no watermark", body)
@@ -88,6 +91,9 @@ func TestWriteEmptyScopePages(t *testing.T) {
 		body := decodeDataBody(t, recorder)
 		if body["count"] != float64(0) || body["limit"] != float64(10) {
 			t.Fatalf("body = %v, want the zero-identities page shape", body)
+		}
+		if pg, ok := body["pagination"].(map[string]any); !ok || pg["mode"] != "cursor" || pg["suggested_rollup_tool"] != "count_container_image_identities" {
+			t.Fatalf("expected cursor pagination metadata on empty container image page: %+v", body["pagination"])
 		}
 	})
 	t.Run("ContainerImageIdentityCount", func(t *testing.T) {
@@ -114,6 +120,9 @@ func TestWriteEmptyScopePages(t *testing.T) {
 		body := decodeDataBody(t, recorder)
 		if body["count"] != float64(0) || body["limit"] != float64(10) {
 			t.Fatalf("body = %v, want the zero-attachments page shape", body)
+		}
+		if pg, ok := body["pagination"].(map[string]any); !ok || pg["mode"] != "cursor" || pg["suggested_rollup_tool"] != "count_sbom_attestation_attachments" {
+			t.Fatalf("expected cursor pagination metadata on empty SBOM attachment page: %+v", body["pagination"])
 		}
 	})
 	t.Run("SBOMAttachmentCount", func(t *testing.T) {

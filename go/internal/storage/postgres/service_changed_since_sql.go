@@ -206,7 +206,7 @@ ORDER BY evidence_family ASC, classification ASC
 //	$3 evidence_family
 //	$4 classification
 //	$5 limit (sample cap; caller passes limit + 1)
-const serviceChangedSinceSamplesQuery = `
+const serviceChangedSinceSamplesBase = `
 WITH prior_keys AS (
     SELECT evidence_family, service_evidence_key, payload_hash
     FROM service_evidence_snapshots
@@ -250,5 +250,9 @@ FROM classified
 WHERE evidence_family = $3
   AND classification = $4
 ORDER BY service_evidence_key ASC
-LIMIT $5
-`
+LIMIT $5`
+
+const serviceChangedSinceSamplesQuery = serviceChangedSinceSamplesBase + "\n"
+
+// serviceChangedSinceSamplesOffsetQuery binds zero-based sample offset ($6).
+const serviceChangedSinceSamplesOffsetQuery = serviceChangedSinceSamplesBase + " OFFSET $6\n"

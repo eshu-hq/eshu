@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -146,6 +147,17 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, "package_id or ecosystem is required")
 		return
 	}
+	rawCursor := querycontract.QueryParam(r, "cursor")
+	hasCursor := rawCursor != ""
+	var after *packageListCursor
+	if hasCursor {
+		decoded, err := decodePackageListCursor(rawCursor, packageID, ecosystem, name)
+		if err != nil {
+			querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		after = decoded
+	}
 	gate, handled := packageRegistryPackagesGate(w, r, h, span, packageID, ecosystem, name, limit)
 	if handled {
 		return
@@ -162,9 +174,9 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 	var cypher string
 	var params map[string]any
 	if gate.useScopedEcosystemCypher {
-		cypher, params = packageRegistryPackagesScopedEcosystemCypher(ecosystem, limit+1)
+		cypher, params = packageRegistryPackagesScopedEcosystemCypher(ecosystem, after, limit+1)
 	} else {
-		cypher, params = packageRegistryPackagesCypher(packageID, ecosystem, name, limit+1)
+		cypher, params = packageRegistryPackagesCypher(packageID, ecosystem, name, after, limit+1)
 	}
 	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
 	if err != nil {
@@ -178,6 +190,8 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 	// itself was capped (packageRegistryNameAnchorCandidateLimit), so this
 	// response cannot be presented as a complete candidate set.
 	truncated := len(rows) > limit || gate.nameAnchorCandidatesTruncated
+	observedMore := false
+	var cursorRow map[string]any
 	for _, row := range rows {
 		result, issue := packageRegistryPackageResultFromRow(row)
 		if issue != nil {
@@ -208,18 +222,23 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 				// -- same treatment as an ungranted package anywhere else in
 				// this handler; the caller only ever sees rows it is allowed
 				// to see.
+				if len(results) < limit {
+					cursorRow = row
+				}
 				continue
 			}
 			rowRedact = redact
 		}
 		if len(results) == limit {
 			truncated = true
+			observedMore = true
 			continue
 		}
 		if rowRedact {
 			result.SourcePath = ""
 		}
 		results = append(results, result)
+		cursorRow = row
 	}
 	if err := h.attachPackageVersionCounts(r.Context(), results); err != nil {
 		writeRegistryReadFailure(w, r, err, packageRegistryPackagesCapability, packageRegistryPackageVersionCountsFailedMessage)
@@ -232,6 +251,17 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 		"limit":           limit,
 		"truncated":       truncated,
 	}
+	var nextArgs map[string]any
+	if truncated && cursorRow != nil {
+		cursorPkgID := strings.TrimSpace(querycontract.StringVal(cursorRow, "package_id"))
+		cursorName := querycontract.StringVal(cursorRow, "normalized_name")
+		cursorNameNull := rawRowPropertyNull(cursorRow, "normalized_name")
+		if token, err := encodePackageListCursor(packageID, ecosystem, name, cursorName, cursorNameNull, cursorPkgID); err == nil {
+			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
+		}
+	}
+	body["pagination"] = pagination.CursorLowerBoundScan(len(results), limit, hasCursor, truncated, observedMore, nextArgs, "count_package_registry_packages")
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -262,14 +292,23 @@ func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, "package_id is required")
 		return
 	}
+	rawCursor := querycontract.QueryParam(r, "cursor")
+	hasCursor := rawCursor != ""
+	var after *versionListCursor
+	if hasCursor {
+		decoded, err := decodeVersionListCursor(rawCursor, packageID)
+		if err != nil {
+			querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		after = decoded
+	}
 	if packageRegistryVersionsGate(w, r, h, span, packageID, limit) {
 		return
 	}
 
-	rows, err := h.Neo4j.Run(r.Context(), packageRegistryVersionsCypher(), map[string]any{
-		"package_id": packageID,
-		"limit":      limit + 1,
-	})
+	cypher, params := packageRegistryVersionsCypher(packageID, after, limit+1)
+	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
 	if err != nil {
 		writeRegistryReadFailure(w, r, err, packageRegistryVersionsCapability, packageRegistryVersionsQueryFailedMessage)
 		return
@@ -300,6 +339,16 @@ func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 		"limit":     limit,
 		"truncated": truncated,
 	}
+	var nextArgs map[string]any
+	if truncated && len(rows) > 0 {
+		lastRaw := rows[len(rows)-1]
+		lastRes := results[len(results)-1]
+		if token, err := encodeVersionListCursor(packageID, lastRes.Version, rawRowPropertyNull(lastRaw, "version"), lastRes.VersionID); err == nil {
+			body["next_cursor"] = token
+			nextArgs = map[string]any{"cursor": token}
+		}
+	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, truncated, nextArgs, "")
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, len(results), truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),

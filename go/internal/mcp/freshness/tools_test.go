@@ -34,7 +34,7 @@ func TestToolsPreserveFreshnessRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal freshness tools: %v", err)
 	}
-	const wantDefinitionsHash = "ed1d60dab045c798304aef55b2cc7cac7da0477805015bcbe268dbdf47d7b642"
+	const wantDefinitionsHash = "5c56459b7841ec5158d31880f4cd421812f7eb33583dcebb877a37134c83a4cf"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("freshness tool definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

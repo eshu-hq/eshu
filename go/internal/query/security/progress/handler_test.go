@@ -280,4 +280,46 @@ func TestRemediationProgressHandler(t *testing.T) {
 			t.Fatalf("expected unticketed_exposures trimmed: truncated=%v truth=%+v len=%d", got.Truncated, gotTruth, len(got.UnticketedExposures))
 		}
 	})
+
+	t.Run("forwards offset and emits next_offset and pagination when slices truncate", func(t *testing.T) {
+		t.Parallel()
+		eval := &stubEvaluator{
+			report: remediation.ProgressReport{
+				Deltas: []remediation.FindingDelta{
+					{Classification: remediation.DeltaPatchedOnActive, Severity: "HIGH"},
+					{Classification: remediation.DeltaNewlyIntroduced, Severity: "MEDIUM"},
+				},
+				TotalDeltas: 5,
+				Truncated:   true,
+				Truth: remediation.TruthMetadata{
+					BaselineAvailable:  true,
+					PartialOrTruncated: true,
+					TruncationReasons:  []string{"deltas_limit_reached"},
+				},
+			},
+		}
+		h := &Handler{Service: eval, Profile: querycontract.ProfileProduction}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/remediation/progress?max_deltas=2&offset=2", nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if eval.lastReq.Offset != 2 {
+			t.Fatalf("ProgressRequest.Offset = %d, want 2", eval.lastReq.Offset)
+		}
+		var env struct {
+			Data Response `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if env.Data.Offset != 2 || env.Data.NextOffset == nil || *env.Data.NextOffset != 4 || !env.Data.Pagination.HasMore || env.Data.Pagination.TotalCount != 5 {
+			t.Fatalf("progress pagination = %+v", env.Data)
+		}
+	})
 }

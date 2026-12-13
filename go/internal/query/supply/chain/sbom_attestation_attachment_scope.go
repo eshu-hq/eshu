@@ -6,6 +6,7 @@ package chain
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -36,11 +37,13 @@ func (h *Handler) writeEmptySBOMAttachmentPage(
 	r *http.Request,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_attachment_id") != ""
 	body := map[string]any{
 		"attachments": []SBOMAttestationAttachmentResult{},
 		"count":       0,
 		"limit":       limit,
 		"truncated":   false,
+		"pagination":  pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_sbom_attestation_attachments"),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorSBOMAttestation, 0, false)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -84,6 +87,7 @@ func (h *Handler) writeEmptySBOMAttachmentInventory(
 		"group_by":    string(dimension),
 		"truncated":   false,
 		"next_offset": nil,
+		"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, "count_sbom_attestation_attachments"),
 		"scope":       map[string]string{},
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),

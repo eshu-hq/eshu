@@ -76,14 +76,12 @@ func parseCheckQuery(r *http.Request, isSummary bool) (cloudposture.TrustedAdvis
 		limit = parsed
 	}
 	offset := 0
-	if !isSummary {
-		if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
-			parsed, perr := strconv.Atoi(raw)
-			if perr != nil || parsed < 0 || parsed > MaxOffset {
-				return cloudposture.TrustedAdvisorCheckFilter{}, CheckFilterSummary{}, "", 0, 0, fmt.Errorf("offset must be an integer between 0 and %d", MaxOffset)
-			}
-			offset = parsed
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		parsed, perr := strconv.Atoi(raw)
+		if perr != nil || parsed < 0 || parsed > MaxOffset {
+			return cloudposture.TrustedAdvisorCheckFilter{}, CheckFilterSummary{}, "", 0, 0, fmt.Errorf("offset must be an integer between 0 and %d", MaxOffset)
 		}
+		offset = parsed
 	}
 
 	f := cloudposture.TrustedAdvisorCheckFilter{
@@ -93,6 +91,7 @@ func parseCheckQuery(r *http.Request, isSummary bool) (cloudposture.TrustedAdvis
 		Source:     source,
 		AWSService: awsService,
 		Category:   category,
+		Offset:     offset,
 	}
 	s := CheckFilterSummary{
 		AccountID:  accountID,
@@ -315,22 +314,28 @@ func fitCheckSummaryBudget(resp CheckSummaryResponse, truth *querycontract.Truth
 		})
 		trimmedTruth = &cp
 	}
+	buildSummaryCandidate := func(n int) CheckSummaryResponse {
+		c := resp
+		c.Groups = origGroups[:n]
+		c.Truncated = true
+		c.NextOffset = nextAdvisorOffset(c.Offset, n, true)
+		c.Pagination = pagination.OffsetLowerBound(n, c.Limit, c.Offset, true, "").WithMinTotalCount(c.Offset + orig)
+		if c.NextOffset == nil {
+			c.Pagination.NextArgs = nil
+		}
+		return c
+	}
 	lo, hi, best := 0, orig, 0
 	for lo <= hi {
 		mid := lo + (hi-lo)/2
-		c := resp
-		c.Groups = origGroups[:mid]
-		c.Truncated = true
-		if estimatedBytes(c, trimmedTruth) < MaxSummaryResponseBytes {
+		if estimatedBytes(buildSummaryCandidate(mid), trimmedTruth) < MaxSummaryResponseBytes {
 			best = mid
 			lo = mid + 1
 		} else {
 			hi = mid - 1
 		}
 	}
-	resp.Groups = origGroups[:best]
-	resp.Truncated = true
-	return resp, trimmedTruth
+	return buildSummaryCandidate(best), trimmedTruth
 }
 
 func estimatedBytes(data any, truth *querycontract.TruthEnvelope) int {
