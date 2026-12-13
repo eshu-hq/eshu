@@ -53,6 +53,16 @@ describe("App demo mode", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("prefills the demo state snapshot on the Terraform drift tab without a live fetch", async () => {
+    renderDemoRoute("/cloud-drift?tab=terraform");
+
+    expect(await screen.findByLabelText("State snapshot scope ID")).toHaveValue(
+      "state_snapshot:s3:demo-prod",
+    );
+    expect(await screen.findByText("aws_instance.api")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("renders demo SBOM and dependency inventory without a live fetch", async () => {
     renderDemoRoute("/sbom");
 

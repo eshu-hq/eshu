@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 94,
+      "useEffect": 93,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -38,9 +38,6 @@
       "apps/console/src/pages/ChangedSincePage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/CloudDriftPage.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/CodeGraphPage.tsx": {
         "useEffect": 2
