@@ -60,3 +60,14 @@ func TestIsValidAcceptsCrossplane(t *testing.T) {
 		t.Error(`IsValid("Crossplane") = true; tokens are lowercase-only`)
 	}
 }
+
+func TestIsValidAcceptsComposer(t *testing.T) {
+	t.Parallel()
+
+	if !IsValid("composer") {
+		t.Error(`Canonical must include "composer"`)
+	}
+	if IsValid("Composer") {
+		t.Error(`IsValid("Composer") = true; tokens are lowercase-only`)
+	}
+}

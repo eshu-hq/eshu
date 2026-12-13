@@ -758,4 +758,76 @@ var goldenSet = []goldenCase{
 		ID: "gcp-cloud-ambiguous-1", Kind: EvidenceKindGCPCloudRelationship, Label: goldenAmbiguous, GoldenConfidence: 0.656,
 		Rationale: "GCP binding source is unique but target resolves to two catalog repos — ambiguous",
 	},
+
+	// NPM_MANIFEST_DEPENDENCY (prior 0.88; neg 0.7744; ambiguous 0.704)
+	{
+		ID: "npm-manifest-dep-pos-1", Kind: EvidenceKindNpmManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "package.json depends on @acme/shared-sdk uniquely declared in shared-sdk repo",
+	},
+	{
+		ID: "npm-manifest-dep-pos-2", Kind: EvidenceKindNpmManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "package.json devDependencies names @acme/test-helpers uniquely owned by test-helpers repo",
+	},
+	{
+		ID: "npm-manifest-dep-neg-1", Kind: EvidenceKindNpmManifestDependency, Label: goldenNegative, GoldenConfidence: 0.7744,
+		Rationale: "package.json depends on external react package with no in-tree owner",
+	},
+	{
+		ID: "npm-manifest-dep-ambiguous-1", Kind: EvidenceKindNpmManifestDependency, Label: goldenAmbiguous, GoldenConfidence: 0.704,
+		Rationale: "package.json names @acme/dup-lib declared by two indexed repositories",
+	},
+
+	// MAVEN_MANIFEST_DEPENDENCY (prior 0.88; neg 0.7744; ambiguous 0.704)
+	{
+		ID: "maven-manifest-dep-pos-1", Kind: EvidenceKindMavenManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "pom.xml depends on com.acme:core-lib uniquely declared in core-lib repo",
+	},
+	{
+		ID: "maven-manifest-dep-pos-2", Kind: EvidenceKindMavenManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "pom.xml depends on com.acme:shared-sdk whose groupId inherits from parent POM",
+	},
+	{
+		ID: "maven-manifest-dep-neg-1", Kind: EvidenceKindMavenManifestDependency, Label: goldenNegative, GoldenConfidence: 0.7744,
+		Rationale: "pom.xml depends on external org.slf4j:slf4j-api with no in-tree owner",
+	},
+	{
+		ID: "maven-manifest-dep-ambiguous-1", Kind: EvidenceKindMavenManifestDependency, Label: goldenAmbiguous, GoldenConfidence: 0.704,
+		Rationale: "pom.xml names com.acme:dup-lib declared by two indexed repositories",
+	},
+
+	// COMPOSER_MANIFEST_DEPENDENCY (prior 0.88; neg 0.7744; ambiguous 0.704)
+	{
+		ID: "composer-manifest-dep-pos-1", Kind: EvidenceKindComposerManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "composer.json requires acme/php-sdk uniquely declared in php-sdk repo",
+	},
+	{
+		ID: "composer-manifest-dep-pos-2", Kind: EvidenceKindComposerManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "composer.json require-dev names acme/php-test-kit uniquely declared in php-test-kit repo",
+	},
+	{
+		ID: "composer-manifest-dep-neg-1", Kind: EvidenceKindComposerManifestDependency, Label: goldenNegative, GoldenConfidence: 0.7744,
+		Rationale: "composer.json requires external symfony/console with no in-tree owner",
+	},
+	{
+		ID: "composer-manifest-dep-ambiguous-1", Kind: EvidenceKindComposerManifestDependency, Label: goldenAmbiguous, GoldenConfidence: 0.704,
+		Rationale: "composer.json names acme/dup-sdk declared by two indexed repositories",
+	},
+
+	// PYPI_MANIFEST_DEPENDENCY (prior 0.88; neg 0.7744; ambiguous 0.704)
+	{
+		ID: "pypi-manifest-dep-pos-1", Kind: EvidenceKindPyPIManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "pyproject.toml depends on acme-core-utils uniquely matching Acme_Core.Utils owner repo",
+	},
+	{
+		ID: "pypi-manifest-dep-pos-2", Kind: EvidenceKindPyPIManifestDependency, Label: goldenPositive, GoldenConfidence: 0.88,
+		Rationale: "pyproject.toml poetry dependency matches unique in-tree owner repo",
+	},
+	{
+		ID: "pypi-manifest-dep-neg-1", Kind: EvidenceKindPyPIManifestDependency, Label: goldenNegative, GoldenConfidence: 0.7744,
+		Rationale: "pyproject.toml depends on external requests package with no in-tree owner",
+	},
+	{
+		ID: "pypi-manifest-dep-ambiguous-1", Kind: EvidenceKindPyPIManifestDependency, Label: goldenAmbiguous, GoldenConfidence: 0.704,
+		Rationale: "pyproject.toml names acme-dup-pkg declared by two indexed repositories",
+	},
 }

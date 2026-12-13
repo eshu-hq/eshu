@@ -5,10 +5,80 @@ package pythondep
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
+
+var pep503SeparatorPattern = regexp.MustCompile(`[-_.]+`)
+
+// NormalizePEP503Name normalizes a Python distribution name per PEP 503:
+// trims whitespace, lowercases ASCII, and collapses runs of '-', '_', or '.'
+// to a single '-'.
+func NormalizePEP503Name(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ""
+	}
+	return pep503SeparatorPattern.ReplaceAllString(strings.ToLower(trimmed), "-")
+}
+
+// ExtractPyProjectPackageName decodes one pyproject.toml body and returns its
+// PEP 503 normalized project name from [project].name (or [tool.poetry].name
+// fallback), or "" when absent or unparseable.
+func ExtractPyProjectPackageName(source []byte) string {
+	if len(source) == 0 {
+		return ""
+	}
+	document, err := parsePythonTOML("pyproject.toml", source)
+	if err != nil {
+		return ""
+	}
+	_, normalized, ok := extractPyProjectName(document.sections)
+	if !ok {
+		return ""
+	}
+	return normalized
+}
+
+func extractPyProjectName(sections []*tomlSection) (string, string, bool) {
+	var poetryRaw string
+	for _, section := range sections {
+		switch section.Header {
+		case "project":
+			if raw := tomlStringField(section, "name"); raw != "" {
+				if normalized := NormalizePEP503Name(raw); normalized != "" {
+					return raw, normalized, true
+				}
+			}
+		case "tool.poetry":
+			if poetryRaw == "" {
+				poetryRaw = tomlStringField(section, "name")
+			}
+		}
+	}
+	if poetryRaw != "" {
+		if normalized := NormalizePEP503Name(poetryRaw); normalized != "" {
+			return poetryRaw, normalized, true
+		}
+	}
+	return "", "", false
+}
+
+func tomlStringField(section *tomlSection, key string) string {
+	value, ok := section.Values[key]
+	if !ok {
+		return ""
+	}
+	if value.IsString {
+		return strings.TrimSpace(value.StringValue)
+	}
+	if value.Scalar != "" && !value.IsArray && !value.IsInline {
+		return strings.TrimSpace(unquoteString(value.Scalar))
+	}
+	return ""
+}
 
 // ParsePyProject parses one pyproject.toml file and emits PEP 621 +
 // Poetry + Hatch dependency tables as content_entity dependency rows.
@@ -29,6 +99,13 @@ func ParsePyProject(path string) (map[string]any, error) {
 	sections := document.sections
 	document.evidence.Digest = PythonRuntimeDigest(original)
 	payload["python_runtime_evidence"] = document.evidence
+	if rawName, normalizedName, ok := extractPyProjectName(sections); ok {
+		payload["package_manifest"] = map[string]any{
+			"ecosystem": "pypi",
+			"name":      normalizedName,
+			"raw_name":  rawName,
+		}
+	}
 
 	rows := make([]map[string]any, 0)
 	for _, section := range sections {

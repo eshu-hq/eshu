@@ -64,12 +64,16 @@ func TestRoutesSourceToolEnumMatchesTheCanonicalVocabulary(t *testing.T) {
 			t.Errorf("source_tool enum = %v, want sourcetool.Canonical %v", got, want)
 		}
 	}
-	var hasCrossplane bool
+	var hasCrossplane, hasComposer bool
 	for _, token := range enums[0] {
 		hasCrossplane = hasCrossplane || token == "crossplane"
+		hasComposer = hasComposer || token == "composer"
 	}
 	if !hasCrossplane {
 		t.Errorf("source_tool enum %v omits crossplane", enums[0])
+	}
+	if !hasComposer {
+		t.Errorf("source_tool enum %v omits composer", enums[0])
 	}
 }
 

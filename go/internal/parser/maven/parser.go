@@ -48,6 +48,13 @@ func Parse(path string, isDependency bool, options shared.Options) (map[string]a
 	rows := make([]map[string]any, 0)
 	payload["jvm_runtime_evidence"] = runtimeEvidence(source, project)
 	properties := project.Properties.values()
+	if rawCoord, normalizedCoord, ok := extractProjectCoordinate(project, properties); ok {
+		payload["package_manifest"] = map[string]any{
+			"ecosystem": "maven",
+			"name":      normalizedCoord,
+			"raw_name":  rawCoord,
+		}
+	}
 	lineNumber := 1
 	for _, dependency := range project.Dependencies.Dependency {
 		row, ok := buildDependencyRow(dependency, "dependencies", properties, lineNumber)
@@ -90,7 +97,12 @@ func Parse(path string, isDependency bool, options shared.Options) (map[string]a
 }
 
 type pomProject struct {
-	XMLName              xml.Name          `xml:"project"`
+	XMLName    xml.Name `xml:"project"`
+	GroupID    string   `xml:"groupId"`
+	ArtifactID string   `xml:"artifactId"`
+	Parent     struct {
+		GroupID string `xml:"groupId"`
+	} `xml:"parent"`
 	Properties           pomProperties     `xml:"properties"`
 	Dependencies         pomDependencyList `xml:"dependencies"`
 	DependencyManagement struct {
@@ -102,6 +114,48 @@ type pomProject struct {
 			Dependencies pomDependencyList `xml:"dependencies"`
 		} `xml:"profile"`
 	} `xml:"profiles"`
+}
+
+// ExtractPackageCoordinate decodes one Maven POM and returns its normalized
+// lowercase "groupId:artifactId" project coordinate, falling back to
+// <parent><groupId> when top-level <groupId> is omitted. Returns "" on invalid
+// XML, missing coordinates, or unresolved property references.
+func ExtractPackageCoordinate(source []byte) string {
+	if len(source) == 0 {
+		return ""
+	}
+	var project pomProject
+	if err := xml.Unmarshal(source, &project); err != nil {
+		return ""
+	}
+	_, normalized, ok := extractProjectCoordinate(project, project.Properties.values())
+	if !ok {
+		return ""
+	}
+	return normalized
+}
+
+func extractProjectCoordinate(project pomProject, properties map[string]string) (string, string, bool) {
+	groupID := strings.TrimSpace(project.GroupID)
+	if groupID == "" {
+		groupID = strings.TrimSpace(project.Parent.GroupID)
+	}
+	artifactID := strings.TrimSpace(project.ArtifactID)
+	if groupID == "" || artifactID == "" {
+		return "", "", false
+	}
+	resolvedGroup, unresolvedGroup := resolvePropertyReferences(groupID, properties)
+	resolvedArtifact, unresolvedArtifact := resolvePropertyReferences(artifactID, properties)
+	if len(unresolvedGroup) > 0 || len(unresolvedArtifact) > 0 {
+		return "", "", false
+	}
+	resolvedGroup = strings.TrimSpace(resolvedGroup)
+	resolvedArtifact = strings.TrimSpace(resolvedArtifact)
+	if resolvedGroup == "" || resolvedArtifact == "" {
+		return "", "", false
+	}
+	raw := resolvedGroup + ":" + resolvedArtifact
+	return raw, strings.ToLower(raw), true
 }
 
 type pomDependencyList struct {

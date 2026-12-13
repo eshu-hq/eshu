@@ -229,3 +229,15 @@ func TestNoBackendReadBasisIsFallbackAndSurvivesNormalization(t *testing.T) {
 			"(docs/public/reference/truth-label-protocol.md)", got, want)
 	}
 }
+
+func TestEdgeMaterializationCoverageDependsOnIncludesManifestDep(t *testing.T) {
+	t.Parallel()
+
+	cov := EdgeMaterializationCoverage("DEPENDS_ON")
+	if !cov.Materialized {
+		t.Fatal("DEPENDS_ON coverage Materialized = false, want true")
+	}
+	if !strings.Contains(cov.Reason, "reducer/manifestdep/repo_edge.go") {
+		t.Fatalf("DEPENDS_ON coverage Reason = %q, want mention of reducer/manifestdep/repo_edge.go", cov.Reason)
+	}
+}

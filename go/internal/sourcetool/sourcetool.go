@@ -30,6 +30,7 @@ var Canonical = []string{
 	"npm",
 	"pip",
 	"maven",
+	"composer",
 	"cargo",
 	"aws",
 	"azure",

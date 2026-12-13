@@ -96,3 +96,74 @@ func assertNPMDependencyScope(
 		t.Fatalf("development_dependency = %#v, want %v", got, wantDev)
 	}
 }
+
+func TestParsePackageJSONEmitsNormalizedManifestOwner(t *testing.T) {
+	t.Parallel()
+
+	path := writeJSONTestFile(t, "package.json", `{
+  "name": "  @Acme/Shared-SDK  ",
+  "dependencies": {"react": "^18.2.0"}
+}`)
+	payload, err := Parse(path, false, shared.Options{}, Config{})
+	if err != nil {
+		t.Fatalf("Parse(package.json) error = %v", err)
+	}
+	manifest, ok := payload["package_manifest"].(map[string]any)
+	if !ok {
+		t.Fatalf("package_manifest = %#v, want map[string]any", payload["package_manifest"])
+	}
+	if got, want := manifest["ecosystem"], "npm"; got != want {
+		t.Fatalf("ecosystem = %#v, want %q", got, want)
+	}
+	if got, want := manifest["name"], "@acme/shared-sdk"; got != want {
+		t.Fatalf("name = %#v, want %q", got, want)
+	}
+	if got, want := manifest["raw_name"], "@Acme/Shared-SDK"; got != want {
+		t.Fatalf("raw_name = %#v, want %q", got, want)
+	}
+
+	unnamedPath := writeJSONTestFile(t, "package.json", `{"name": 42, "dependencies": {"react": "^18.2.0"}}`)
+	unnamedPayload, err := Parse(unnamedPath, false, shared.Options{}, Config{})
+	if err != nil {
+		t.Fatalf("Parse(unnamed package.json) error = %v", err)
+	}
+	if _, exists := unnamedPayload["package_manifest"]; exists {
+		t.Fatalf("unexpected package_manifest for non-string name: %#v", unnamedPayload["package_manifest"])
+	}
+}
+
+func TestParseComposerJSONEmitsNormalizedManifestOwner(t *testing.T) {
+	t.Parallel()
+
+	path := writeJSONTestFile(t, "composer.json", `{
+  "name": "Acme/PHP-SDK",
+  "require": {"acme/core-utils": "^1.0"},
+  "require-dev": {"phpunit/phpunit": "^11.0"}
+}`)
+	payload, err := Parse(path, false, shared.Options{}, Config{})
+	if err != nil {
+		t.Fatalf("Parse(composer.json) error = %v", err)
+	}
+	manifest, ok := payload["package_manifest"].(map[string]any)
+	if !ok {
+		t.Fatalf("package_manifest = %#v, want map[string]any", payload["package_manifest"])
+	}
+	if got, want := manifest["ecosystem"], "composer"; got != want {
+		t.Fatalf("ecosystem = %#v, want %q", got, want)
+	}
+	if got, want := manifest["name"], "acme/php-sdk"; got != want {
+		t.Fatalf("name = %#v, want %q", got, want)
+	}
+	if got, want := manifest["raw_name"], "Acme/PHP-SDK"; got != want {
+		t.Fatalf("raw_name = %#v, want %q", got, want)
+	}
+
+	invalidPath := writeJSONTestFile(t, "composer.json", `{"name": "not-a-vendor-name", "require": {}}`)
+	invalidPayload, err := Parse(invalidPath, false, shared.Options{}, Config{})
+	if err != nil {
+		t.Fatalf("Parse(invalid composer.json) error = %v", err)
+	}
+	if _, exists := invalidPayload["package_manifest"]; exists {
+		t.Fatalf("unexpected package_manifest for invalid composer name: %#v", invalidPayload["package_manifest"])
+	}
+}

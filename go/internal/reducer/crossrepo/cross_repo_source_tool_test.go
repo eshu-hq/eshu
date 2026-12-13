@@ -61,6 +61,10 @@ func TestSourceToolForEvidenceKind(t *testing.T) {
 		{relationships.EvidenceKindFluxGitRepositorySource, "flux"},
 		{relationships.EvidenceKindCrossplanePackageInstall, "crossplane"},
 		{relationships.EvidenceKindCrossplanePackageDependency, "crossplane"},
+		{relationships.EvidenceKindNpmManifestDependency, "npm"},
+		{relationships.EvidenceKindMavenManifestDependency, "maven"},
+		{relationships.EvidenceKindComposerManifestDependency, "composer"},
+		{relationships.EvidenceKindPyPIManifestDependency, "pip"},
 		{relationships.EvidenceKind("CROSSPLANE_FUTURE_KIND"), "crossplane"}, // prefix fallback
 		{relationships.EvidenceKindGitHubActionsReusableWorkflow, "github_actions"},
 		{relationships.EvidenceKindJenkinsGitHubRepository, "jenkins"},

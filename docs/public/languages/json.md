@@ -55,6 +55,28 @@ Not claimed today:
   `references` entry, and `compilerOptions.paths` alias -- reported line 1, and
   the content identity derived from those positions was wrong with it (#6268).
 
+## Package Manifest Ownership And Dependencies
+
+For first-party in-tree package manifests (`package.json` and `composer.json`),
+`go/internal/parser/json` attaches normalized `package_manifest` metadata
+(`ecosystem`, `name`, `raw_name`) alongside scoped dependency rows so
+`go/internal/reducer/manifestdep` can resolve cross-repository `DEPENDS_ON`
+edges without an external registry collector (#12707):
+
+- `package.json`: emits `package_manifest` with `ecosystem: "npm"` and a
+  trimmed lowercase `name` when top-level `name` is a non-empty string, plus
+  dependency rows for `dependencies` (`runtime`), `devDependencies` (`dev`,
+  `development_dependency: true`), `optionalDependencies` (`optional`), and
+  `peerDependencies` (`peer`).
+- `composer.json`: emits `package_manifest` with `ecosystem: "composer"` and a
+  trimmed lowercase `vendor/name` validated against `composer.ValidPackageName`,
+  plus dependency rows for `require` (`runtime`) and `require-dev` (`dev`,
+  `development_dependency: true`).
+- Proof: `go/internal/parser/json/npm_scope_parity_test.go`
+  (`TestParsePackageJSONEmitsNormalizedManifestOwner`,
+  `TestParseComposerJSONEmitsNormalizedManifestOwner`,
+  `TestParsePackageJSONEmitsRuntimeDevOptionalAndPeerScopes`).
+
 ## Runtime Version Declarations
 
 The git collector also emits `runtime_declaration.version` facts from a

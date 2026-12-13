@@ -88,6 +88,7 @@ Current extraction families:
 | Argo CD | Application sources, ApplicationSet discovery, deploy sources and template sources (a template source that is the generator's own config repository), destination platform hints | `DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `RUNS_ON` |
 | Flux (cross-repo) | a `FluxGitRepository`'s `spec.url`, resolved by STRICT `repositoryidentity.NormalizeRemoteURL` equality against the target repository's catalog `RemoteURL` -- never the fuzzy alias/token matcher (issue #5483 C2) | `DEPLOYS_FROM` |
 | Crossplane packages | a `pkg.crossplane.io` Configuration/Provider/Function `spec.package` (`CROSSPLANE_PACKAGE_INSTALL`) and a `meta.pkg.crossplane.io` `spec.dependsOn` entry (`CROSSPLANE_PACKAGE_DEPENDENCY`), resolved by exact owner/name `repo_slug` (or remote URL) equality, or exact repository name for a single-segment or ECR path; zero, ambiguous, or same-repo matches emit nothing (issue #12641) | `DEPLOYS_FROM`, `DEPENDS_ON` |
+| In-tree package manifests | first-party manifest dependencies in `package.json` (`NPM_MANIFEST_DEPENDENCY`), `pom.xml` (`MAVEN_MANIFEST_DEPENDENCY`, excluding `<dependencyManagement>`), `composer.json` (`COMPOSER_MANIFEST_DEPENDENCY`), and `pyproject.toml` (`PYPI_MANIFEST_DEPENDENCY`) resolved against an active in-tree package owner index via `projection/manifest-dependencies`; ambiguous, self, and external matches emit nothing (issue #12707) | `DEPENDS_ON` |
 | GitHub Actions | reusable workflows, checkout repositories, repo-bearing workflow inputs, action repositories, local reusable workflows | `DEPLOYS_FROM`, `DEPENDS_ON` |
 | Jenkins / Groovy | shared-library refs and explicit GitHub repository URLs in controller automation | `DEPENDS_ON` and read-side controller context |
 | Ansible | playbook role references, role `include_role`/`import_role` and `meta/main.yml` dependencies, explicit git-sourced role refs in vars/inventories, and automation entrypoints | `DEPENDS_ON` and read-side controller context |
@@ -343,6 +344,48 @@ Do not downcast a mixed repository to a single family if the indexed content
 proves multiple families are present. The resolver can emit multiple typed
 relationships for the same repository, and the read side can summarize multiple
 families without changing canonical truth.
+
+## In-Tree Package Manifest Dependencies
+
+First-party manifest dependencies resolve directly to repository-to-repository
+`DEPENDS_ON` edges without requiring an external package-registry collector
+(issue #12707). Four `EvidenceKind` constants are registered in
+`go/internal/relationships/models.go` and calibrated in
+`go/internal/relationships/confidence.go` at `TierReference` (`0.88`) with
+positive, negative, and ambiguous fixtures in
+`confidence_calibration_corpus_test.go`:
+
+| `EvidenceKind` | Manifest file | Canonical `source_tool` | Coordinate normalization and exclusions |
+| --- | --- | --- | --- |
+| `NPM_MANIFEST_DEPENDENCY` | `package.json` | `npm` | Trimmed lowercase package name; supports `npm:<target>@<range>` alias specs across `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. |
+| `MAVEN_MANIFEST_DEPENDENCY` | `pom.xml` | `maven` | Trimmed lowercase `groupId:artifactId` with `<parent><groupId>` fallback and local `<properties>` resolution (unresolved `${...}` fails closed). `<dependencyManagement>` rows (`section` equal to `dependencyManagement` or prefixed with `dependencyManagement:`, i.e., version pins and BOM imports) are excluded and never emit `DEPENDS_ON` edges. |
+| `COMPOSER_MANIFEST_DEPENDENCY` | `composer.json` | `composer` | Lowercase `vendor/name` validated by `composer.ValidPackageName` across `require` and `require-dev`; platform constraints (`php`, `ext-*`) match no owner. |
+| `PYPI_MANIFEST_DEPENDENCY` | `pyproject.toml` | `pip` | PEP 503 normalized name (`[project].name` with `[tool.poetry].name` fallback; lowercase ASCII with `[-_.]+` collapsed to `-`). |
+
+Projection and truth rules (`go/internal/reducer/manifestdep`, invoked by
+`CodeImportRepoEdgeHandler` in the `code_import_repo_edge` reducer pass):
+
+- **Owner index**: active in-tree manifests are loaded from `content_files`
+  joined to active `scope_generations`
+  (`go/internal/storage/postgres/code/producers/in_tree_manifests.go`).
+  Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`,
+  `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership
+  and consumption.
+- **Projection lane and provenance**: unique in-tree matches emit deduplicated
+  `DEPENDS_ON` upsert intents onto the shared `repo_dependency` lane with
+  `evidence_source = "projection/manifest-dependencies"`, `confidence = 0.88`,
+  `evidence_kinds`, `evidence_type`, and canonical `source_tool`.
+- **Fail-closed filtering**: lockfile rows (`lockfile: true`), central version
+  declarations (`central_version_declaration: true`), `source_ambiguous: true`
+  rows, multi-repository ownership collisions for the same
+  `(ecosystem, normalized_package_name)`, self-dependencies
+  (`consumer == owner`), and unknown/external packages emit zero edges.
+- **Retraction**: `BuildRepoEdgeRefreshIntents` emits a retract-only intent
+  under `evidence_source = "projection/manifest-dependencies"` for any consumer
+  repository that produces zero manifest-dependency upserts in the current
+  generation, retracting stale manifest edges without disturbing edges owned by
+  `resolver/cross-repo`, `projection/code-imports`, or
+  `projection/package-consumption`.
 
 ## Retraction And Empty Generations
 

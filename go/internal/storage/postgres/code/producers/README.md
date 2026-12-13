@@ -51,6 +51,11 @@ and `internal/parser/golang/module_import_path.go`.
 - `WithInstruments` counts every row each read sees into
   `eshu_dp_producer_manifest_tag_outcomes_total` by `kind`
   (`package|composer|gomod`) and `outcome`.
+- `InTreePackageManifestsQuery` and `Store.ListActiveManifestOwnerDeclarations`
+  load active, generation-tagged in-tree `package.json`, `pom.xml`,
+  `composer.json`, and `pyproject.toml` manifests (excluding `node_modules*`,
+  `vendor/`, and `shared.FixtureDirPattern`) to feed the in-tree manifest owner
+  index (issue #12707).
 
 ## Why the Go rule is exact
 

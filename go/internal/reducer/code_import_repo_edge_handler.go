@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -33,6 +36,22 @@ import (
 // same cost profile as the #3598 package-consumption join.
 type activePackageOwnershipFactLoader interface {
 	ListActivePackageOwnershipFacts(ctx context.Context) ([]facts.Envelope, error)
+}
+
+// activeInTreeManifestOwnerLoader exposes active in-tree package manifest
+// owner declarations (package.json, pom.xml, composer.json, pyproject.toml)
+// across indexed repositories so manifest dependencies and code imports resolve
+// without requiring an external package-registry collector (issue #12707).
+type activeInTreeManifestOwnerLoader interface {
+	ListActiveInTreeManifestOwners(ctx context.Context) ([]manifestdep.OwnerDeclaration, error)
+}
+
+func inTreeManifestOwnerLoader(loader factload.FactLoader) activeInTreeManifestOwnerLoader {
+	if loader == nil {
+		return nil
+	}
+	manifestLoader, _ := loader.(activeInTreeManifestOwnerLoader)
+	return manifestLoader
 }
 
 // codeImportOwnershipLoader reports whether the wired factload.FactLoader can serve the
@@ -64,6 +83,7 @@ func codeImportOwnershipLoader(loader factload.FactLoader) (activePackageOwnersh
 type CodeImportRepoEdgeHandler struct {
 	FactLoader                 factload.FactLoader
 	OwnershipLoader            activePackageOwnershipFactLoader
+	ManifestOwnerLoader        activeInTreeManifestOwnerLoader
 	RepoDependencyIntentWriter crossrepo.RepoDependencyIntentWriter
 	Instruments                *telemetry.Instruments
 	Tracer                     trace.Tracer
@@ -89,7 +109,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		defer span.End()
 	}
 
-	if h.RepoDependencyIntentWriter == nil || h.OwnershipLoader == nil {
+	if h.RepoDependencyIntentWriter == nil || (h.OwnershipLoader == nil && h.ManifestOwnerLoader == nil) {
 		return h.skippedResult(intent, "code import repo edge writer or ownership loader not wired"), nil
 	}
 
@@ -117,27 +137,46 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		)
 	}
 
-	ownershipLoadStart := time.Now()
-	ownershipEnvelopes, err := h.OwnershipLoader.ListActivePackageOwnershipFacts(ctx)
-	ownershipLoad := time.Since(ownershipLoadStart)
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("load active package ownership facts: %w", err)
-	}
-	if span != nil {
-		span.SetAttributes(
-			attribute.Int64("eshu.reducer.code_import_repo_edge.ownership_load_ms", ownershipLoad.Milliseconds()),
-			attribute.Int("eshu.reducer.code_import_repo_edge.ownership_rows", len(ownershipEnvelopes)),
+	var (
+		ownershipEnvelopes []facts.Envelope
+		ownershipLoad      time.Duration
+		quarantined        []factdecode.QuarantinedFact
+		owners             codeImportOwnerIndex
+	)
+	if h.OwnershipLoader != nil {
+		ownershipLoadStart := time.Now()
+		ownershipEnvelopes, err = h.OwnershipLoader.ListActivePackageOwnershipFacts(ctx)
+		ownershipLoad = time.Since(ownershipLoadStart)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("load active package ownership facts: %w", err)
+		}
+		if span != nil {
+			span.SetAttributes(
+				attribute.Int64("eshu.reducer.code_import_repo_edge.ownership_load_ms", ownershipLoad.Milliseconds()),
+				attribute.Int("eshu.reducer.code_import_repo_edge.ownership_rows", len(ownershipEnvelopes)),
+			)
+		}
+		var (
+			ownershipDecisions     []correlation.PackageSourceDecision
+			publicationDecisions   []correlation.PackagePublicationDecision
+			ownershipQuarantined   []factdecode.QuarantinedFact
+			publicationQuarantined []factdecode.QuarantinedFact
+		)
+		ownershipDecisions, ownershipQuarantined, err = decodePackageOwnershipCorrelationDecisions(ownershipEnvelopes)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("decode package ownership correlations: %w", err)
+		}
+		publicationDecisions, publicationQuarantined, err = decodePackagePublicationCorrelationDecisions(ownershipEnvelopes)
+		if err != nil {
+			return reducercontract.Result{}, fmt.Errorf("decode package publication correlations: %w", err)
+		}
+		quarantined = append(ownershipQuarantined, publicationQuarantined...)
+		owners = buildCodeImportOwnerIndex(
+			ownershipEnvelopes,
+			ownershipDecisions,
+			publicationDecisions,
 		)
 	}
-	ownershipDecisions, ownershipQuarantined, err := decodePackageOwnershipCorrelationDecisions(ownershipEnvelopes)
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("decode package ownership correlations: %w", err)
-	}
-	publicationDecisions, publicationQuarantined, err := decodePackagePublicationCorrelationDecisions(ownershipEnvelopes)
-	if err != nil {
-		return reducercontract.Result{}, fmt.Errorf("decode package publication correlations: %w", err)
-	}
-	quarantined := append(ownershipQuarantined, publicationQuarantined...)
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(
 		ctx,
 		h.Instruments,
@@ -146,11 +185,31 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		intent.GenerationID,
 		quarantined,
 	)
-	owners := buildCodeImportOwnerIndex(
-		ownershipEnvelopes,
-		ownershipDecisions,
-		publicationDecisions,
+
+	var (
+		manifestOwners        manifestdep.OwnerIndex
+		manifestUpsertIntents []sharedintent.Row
+		manifestRefresh       []sharedintent.Row
+		manifestCounts        manifestdep.Counts
 	)
+	if h.ManifestOwnerLoader != nil {
+		manifestOwnerDecls, manifestErr := h.ManifestOwnerLoader.ListActiveInTreeManifestOwners(ctx)
+		if manifestErr != nil {
+			return reducercontract.Result{}, fmt.Errorf("load active in-tree manifest owners: %w", manifestErr)
+		}
+		manifestOwners = manifestdep.BuildOwnerIndex(manifestOwnerDecls)
+		owners = mergeManifestOwnersIntoCodeImportIndex(owners, manifestOwners)
+		manifestInput := manifestdep.RepoDependencyInput{
+			ScopeID:       intent.ScopeID,
+			GenerationID:  intent.GenerationID,
+			SourceRunID:   manifestdep.SourceRunID(intent.ScopeID),
+			CreatedAt:     h.now(),
+			FileEnvelopes: fileEnvelopes,
+			Owners:        manifestOwners,
+		}
+		manifestUpsertIntents, manifestCounts = manifestdep.BuildRepoDependencyIntents(manifestInput)
+		manifestRefresh = manifestdep.BuildRepoEdgeRefreshIntents(manifestInput)
+	}
 
 	edgeInput := CodeImportRepoDependencyInput{
 		ScopeID:       intent.ScopeID,
@@ -174,18 +233,16 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	if len(refreshIntents) > 0 {
 		h.emitRefreshCounter(ctx, len(refreshIntents))
 	}
-	h.logCompleted(ctx, intent, counts, len(upsertIntents), fileLoad, ownershipLoad, len(ownershipEnvelopes))
+	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, fileLoad, ownershipLoad, len(ownershipEnvelopes))
 
-	intents := make([]sharedintent.Row, 0, len(upsertIntents)+len(refreshIntents))
-	intents = append(intents, upsertIntents...)
-	intents = append(intents, refreshIntents...)
+	intents := slices.Concat(upsertIntents, refreshIntents, manifestUpsertIntents, manifestRefresh)
 	if len(intents) == 0 {
-		return h.succeededResult(intent, counts, 0, inputInvalidCount), nil
+		return h.succeededResult(intent, counts, 0, manifestCounts, inputInvalidCount), nil
 	}
 	if err := h.RepoDependencyIntentWriter.UpsertIntents(ctx, intents); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("upsert code import repo dependency intents: %w", err)
 	}
-	return h.succeededResult(intent, counts, len(upsertIntents), inputInvalidCount), nil
+	return h.succeededResult(intent, counts, len(upsertIntents), manifestCounts, inputInvalidCount), nil
 }
 
 func (h CodeImportRepoEdgeHandler) tracerStartSkippable() bool {
@@ -212,6 +269,7 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 	intent reducercontract.Intent,
 	counts codeImportEdgeCounts,
 	written int,
+	manifestCounts manifestdep.Counts,
 	inputInvalidCount int,
 ) reducercontract.Result {
 	return reducercontract.Result{
@@ -219,7 +277,7 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 		Domain:   DomainCodeImportRepoEdge,
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"code import edges considered=%d written=%d skipped_relative=%d skipped_unresolved=%d skipped_ambiguous=%d skipped_no_owner=%d skipped_self=%d skipped_malformed_file=%d",
+			"code import edges considered=%d written=%d skipped_relative=%d skipped_unresolved=%d skipped_ambiguous=%d skipped_no_owner=%d skipped_self=%d skipped_malformed_file=%d manifest_considered=%d manifest_written=%d manifest_skipped_ambiguous=%d manifest_skipped_no_owner=%d manifest_skipped_self=%d",
 			counts.considered,
 			written,
 			counts.skippedRelative,
@@ -228,6 +286,11 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 			counts.skippedNoOwner,
 			counts.skippedSelf,
 			counts.skippedMalformedFile,
+			manifestCounts.Considered,
+			manifestCounts.Written,
+			manifestCounts.SkippedAmbiguous,
+			manifestCounts.SkippedNoOwner,
+			manifestCounts.SkippedSelf,
 		),
 		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}
@@ -286,6 +349,7 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 	intent reducercontract.Intent,
 	counts codeImportEdgeCounts,
 	written int,
+	manifestCounts manifestdep.Counts,
 	fileLoad time.Duration,
 	ownershipLoad time.Duration,
 	ownershipRows int,
@@ -302,6 +366,11 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 		slog.Int("skipped_ambiguous", counts.skippedAmbiguous),
 		slog.Int("skipped_no_owner", counts.skippedNoOwner),
 		slog.Int("skipped_self", counts.skippedSelf),
+		slog.Int("manifest_considered", manifestCounts.Considered),
+		slog.Int("manifest_written", manifestCounts.Written),
+		slog.Int("manifest_skipped_ambiguous", manifestCounts.SkippedAmbiguous),
+		slog.Int("manifest_skipped_no_owner", manifestCounts.SkippedNoOwner),
+		slog.Int("manifest_skipped_self", manifestCounts.SkippedSelf),
 		slog.Duration("file_load", fileLoad),
 		slog.Duration("ownership_load", ownershipLoad),
 		slog.Int("ownership_rows", ownershipRows),

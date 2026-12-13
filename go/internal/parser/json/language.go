@@ -188,9 +188,11 @@ func Parse(
 	case !shouldSkipJSONEntities(filename):
 		switch {
 		case filename == "package.json":
+			attachPackageManifestMetadata(payload, filename, object)
 			payload["variables"] = packageJSONDependencyVariables(object, languageName, topLevelEntries, sourceIndex)
 			payload["functions"] = jsonScriptFunctions(object, languageName, topLevelEntries, sourceIndex)
 		case filename == "composer.json":
+			attachPackageManifestMetadata(payload, filename, object)
 			evidence, _ := payload["composer_runtime_evidence"].(ComposerRuntimeEvidence)
 			payload["variables"] = composerManifestDependencyVariables(object, languageName, topLevelEntries, sourceIndex, evidence)
 		case isTypeScriptConfigFilename(filename):
@@ -202,39 +204,6 @@ func Parse(
 		payload["source"] = string(source)
 	}
 	return payload, nil
-}
-
-func packageJSONDependencyVariables(
-	document map[string]any,
-	lang string,
-	topLevelEntries []orderedJSONEntry,
-	idx *newlineIndex,
-) []map[string]any {
-	sections := []struct {
-		name  string
-		scope string
-		dev   bool
-	}{
-		{name: "dependencies", scope: "runtime"},
-		{name: "devDependencies", scope: "dev", dev: true},
-		{name: "optionalDependencies", scope: "optional"},
-		{name: "peerDependencies", scope: "peer"},
-	}
-	rows := make([]map[string]any, 0)
-	for _, section := range sections {
-		sectionRows := dependencyVariablesWithScope(
-			document,
-			lang,
-			section.name,
-			"npm",
-			topLevelEntries,
-			idx,
-			section.scope,
-			section.dev,
-		)
-		rows = append(rows, sectionRows...)
-	}
-	return rows
 }
 
 func jsonBasePayload(path string, isDependency bool) map[string]any {

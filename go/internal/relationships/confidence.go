@@ -302,6 +302,26 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 		Confidence: 0.88, Tier: TierReference,
 		Rationale: "a Crossplane package dependsOn path exactly names one depended-on package repository",
 	}
+	// First-party in-tree package manifest dependencies (issue #12707) match
+	// a normalized package coordinate declared in one repository's manifest to
+	// a unique indexed repository declaring ownership of that same coordinate,
+	// failing closed on multi-repo ambiguity.
+	entries[EvidenceKindNpmManifestDependency] = ConfidenceEntry{
+		Confidence: 0.88, Tier: TierReference,
+		Rationale: "a package.json dependency matches a unique in-tree npm package owner repository",
+	}
+	entries[EvidenceKindMavenManifestDependency] = ConfidenceEntry{
+		Confidence: 0.88, Tier: TierReference,
+		Rationale: "a pom.xml dependency coordinate matches a unique in-tree Maven owner repository",
+	}
+	entries[EvidenceKindComposerManifestDependency] = ConfidenceEntry{
+		Confidence: 0.88, Tier: TierReference,
+		Rationale: "a composer.json requirement matches a unique in-tree Composer package owner repository",
+	}
+	entries[EvidenceKindPyPIManifestDependency] = ConfidenceEntry{
+		Confidence: 0.88, Tier: TierReference,
+		Rationale: "a pyproject.toml dependency matches a unique in-tree PEP 503 Python package owner repository",
+	}
 }
 
 // Lookup returns the registered entry for a kind and whether it exists.
