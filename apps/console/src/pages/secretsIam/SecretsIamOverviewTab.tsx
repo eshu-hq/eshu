@@ -140,17 +140,24 @@ function BucketCard({
       {buckets.length === 0 ? (
         <span className="t-mut">No bucket counts returned.</span>
       ) : (
-        buckets.map((bucket) => (
-          <button
-            className="secrets-iam-bucket-btn"
-            key={`${title}:${bucket.bucket}`}
-            onClick={() => onSelect(bucket.bucket)}
-            type="button"
-          >
-            <span>{formatSecretsLabel(bucket.bucket)}</span>
-            <Badge tone={stateBadgeTone(bucket.bucket)}>{fmt(bucket.count)}</Badge>
-          </button>
-        ))
+        buckets.map((bucket) =>
+          bucket.bucket.trim().toLowerCase() === "unknown" ? (
+            <div className="secrets-iam-bucket-row" key={`${title}:${bucket.bucket}`}>
+              <span>{formatSecretsLabel(bucket.bucket)}</span>
+              <Badge tone={stateBadgeTone(bucket.bucket)}>{fmt(bucket.count)}</Badge>
+            </div>
+          ) : (
+            <button
+              className="secrets-iam-bucket-btn"
+              key={`${title}:${bucket.bucket}`}
+              onClick={() => onSelect(bucket.bucket)}
+              type="button"
+            >
+              <span>{formatSecretsLabel(bucket.bucket)}</span>
+              <Badge tone={stateBadgeTone(bucket.bucket)}>{fmt(bucket.count)}</Badge>
+            </button>
+          ),
+        )
       )}
     </div>
   );

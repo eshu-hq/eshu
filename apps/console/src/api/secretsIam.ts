@@ -8,7 +8,7 @@
 // All loaders forward AbortSignal and surface Go backend errors explicitly.
 
 import type { EshuApiClient, EshuApiRequestOptions } from "./client";
-import { EshuEnvelopeError, type EshuTruth } from "./envelope";
+import { EshuEnvelopeError } from "./envelope";
 import {
   clampInt,
   extractSecretsIamError,
@@ -29,18 +29,14 @@ import type {
   SecretAccessPathsWire,
   SecretsIamBucketCount,
   SecretsIamGrantPosture,
-  SecretsIamInput,
   SecretsIamPostureGap,
   SecretsIamPostureGaps,
   SecretsIamPostureSummary,
   SecretsIamPrivilegeObservation,
   SecretsIamPrivilegeObservations,
-  SecretsIamReview,
   SecretsIamSecretAccessPath,
   SecretsIamSecretAccessPaths,
-  SecretsIamSection,
   SecretsIamSectionPage,
-  SecretsIamSkippedSection,
   SecretsIamState,
   SecretsIamTrustChain,
   SecretsIamTrustChains,
@@ -55,18 +51,14 @@ export type {
   SecretAccessPathsQuery,
   SecretsIamBucketCount,
   SecretsIamGrantPosture,
-  SecretsIamInput,
   SecretsIamPostureGap,
   SecretsIamPostureGaps,
   SecretsIamPostureSummary,
   SecretsIamPrivilegeObservation,
   SecretsIamPrivilegeObservations,
-  SecretsIamReview,
   SecretsIamSecretAccessPath,
   SecretsIamSecretAccessPaths,
-  SecretsIamSection,
   SecretsIamSectionPage,
-  SecretsIamSkippedSection,
   SecretsIamState,
   SecretsIamTrustChain,
   SecretsIamTrustChains,
@@ -210,78 +202,4 @@ export async function loadSecretsIamPostureGapsPage(
     "failed to load posture gaps",
     options,
   );
-}
-
-export async function loadSecretsIamPosture(
-  client: EshuApiClient,
-  rawInput: SecretsIamInput,
-  options?: EshuApiRequestOptions,
-): Promise<SecretsIamReview> {
-  const input: Required<SecretsIamInput> = {
-    limit: clampInt(rawInput.limit, 25, 1, 200),
-    scopeId: nonEmpty(rawInput.scopeId),
-    state: nonEmpty(rawInput.state),
-  };
-  if (input.scopeId.length === 0) {
-    const reason = "Add scope_id to load reducer-owned secrets/IAM posture.";
-    return {
-      input,
-      postureGaps: skipped(secretsIamPaths.postureGaps, reason),
-      privilegeObservations: skipped(secretsIamPaths.privilegeObservations, reason),
-      secretAccessPaths: skipped(secretsIamPaths.secretAccessPaths, reason),
-      summary: skipped(secretsIamPaths.summary, reason),
-      trustChains: skipped(secretsIamPaths.trustChains, reason),
-    };
-  }
-  const [summary, trustChains, privilegeObservations, secretAccessPaths, postureGaps] =
-    await Promise.all([
-      loadSection(
-        secretsIamPaths.summary,
-        () => loadSecretsIamPostureSummary(client, input.scopeId, options),
-        options?.signal,
-      ),
-      loadSection(
-        secretsIamPaths.trustChains,
-        () => loadSecretsIamTrustChainsPage(client, input, options),
-        options?.signal,
-      ),
-      loadSection(
-        secretsIamPaths.privilegeObservations,
-        () => loadSecretsIamPrivilegeObservationsPage(client, input, options),
-        options?.signal,
-      ),
-      loadSection(
-        secretsIamPaths.secretAccessPaths,
-        () => loadSecretsIamSecretAccessPathsPage(client, input, options),
-        options?.signal,
-      ),
-      loadSection(
-        secretsIamPaths.postureGaps,
-        () => loadSecretsIamPostureGapsPage(client, input, options),
-        options?.signal,
-      ),
-    ]);
-  return { input, postureGaps, privilegeObservations, secretAccessPaths, summary, trustChains };
-}
-
-async function loadSection<TData>(
-  source: string,
-  load: () => Promise<{ readonly data: TData; readonly truth: EshuTruth | null }>,
-  signal?: AbortSignal,
-): Promise<SecretsIamSection<TData>> {
-  try {
-    const page = await load();
-    return { data: page.data, source, status: "ready", truth: page.truth };
-  } catch (error) {
-    if (isCallerAbort(error, signal)) throw error;
-    return {
-      error: extractSecretsIamError(error, "request failed"),
-      source,
-      status: "unavailable",
-    };
-  }
-}
-
-function skipped(source: string, reason: string): SecretsIamSkippedSection {
-  return { reason, source, status: "skipped" };
 }

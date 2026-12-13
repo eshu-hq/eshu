@@ -12,43 +12,9 @@ export type SecretsIamState =
   | "permission_hidden"
   | "unsupported";
 
-export interface SecretsIamInput {
-  readonly limit?: number;
-  readonly scopeId?: string;
-  readonly state?: string;
-}
-
 export interface SecretsIamSectionPage<TData> {
   readonly data: TData;
   readonly truth: EshuTruth | null;
-}
-
-export interface SecretsIamReview {
-  readonly input: Required<SecretsIamInput>;
-  readonly postureGaps: SecretsIamSection<SecretsIamPostureGaps> | SecretsIamSkippedSection;
-  readonly privilegeObservations:
-    | SecretsIamSection<SecretsIamPrivilegeObservations>
-    | SecretsIamSkippedSection;
-  readonly secretAccessPaths:
-    | SecretsIamSection<SecretsIamSecretAccessPaths>
-    | SecretsIamSkippedSection;
-  readonly summary: SecretsIamSection<SecretsIamPostureSummary> | SecretsIamSkippedSection;
-  readonly trustChains: SecretsIamSection<SecretsIamTrustChains> | SecretsIamSkippedSection;
-}
-
-export type SecretsIamSection<TData> =
-  | {
-      readonly data: TData;
-      readonly source: string;
-      readonly status: "ready";
-      readonly truth: EshuTruth | null;
-    }
-  | { readonly error: string; readonly source: string; readonly status: "unavailable" };
-
-export interface SecretsIamSkippedSection {
-  readonly reason: string;
-  readonly source: string;
-  readonly status: "skipped";
 }
 
 export interface SecretsIamBucketCount {

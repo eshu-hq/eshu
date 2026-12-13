@@ -24,8 +24,10 @@ export function SecretsIamTruthBar({
 }
 
 export function SecretsIamTokenList({
+  raw = false,
   values,
 }: {
+  readonly raw?: boolean;
   readonly values: readonly string[];
 }): React.JSX.Element {
   if (values.length === 0) return <span className="t-mut">none</span>;
@@ -33,7 +35,7 @@ export function SecretsIamTokenList({
     <span className="secrets-iam-token-list">
       {values.slice(0, 4).map((value) => (
         <span className="mono" key={value}>
-          {formatSecretsLabel(value)}
+          {raw ? value : formatSecretsLabel(value)}
         </span>
       ))}
       {values.length > 4 ? <span className="mono">+{fmt(values.length - 4)}</span> : null}

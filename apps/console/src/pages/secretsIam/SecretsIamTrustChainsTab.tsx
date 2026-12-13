@@ -257,6 +257,7 @@ export default function SecretsIamTrustChainsTab({
                             </span>
                           ) : null}
                           <SecretsIamTokenList
+                            raw={chain.missingEvidence.length === 0}
                             values={
                               chain.missingEvidence.length > 0
                                 ? chain.missingEvidence
@@ -355,7 +356,7 @@ export default function SecretsIamTrustChainsTab({
             <div>
               <dt>Vault policies</dt>
               <dd>
-                <SecretsIamTokenList values={selectedRow.vaultPolicyJoinKeys} />
+                <SecretsIamTokenList raw values={selectedRow.vaultPolicyJoinKeys} />
               </dd>
             </div>
             <div>

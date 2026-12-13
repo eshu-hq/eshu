@@ -79,10 +79,26 @@ export function SecretsIamPage({
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const scopeChanged = draft.scopeId.trim() !== query.scopeId;
     const next = buildSearchParams(searchParams, {
       scope_id: draft.scopeId,
       state: draft.state,
       limit: draft.limit,
+      ...(scopeChanged
+        ? {
+            chain_id: null,
+            workload_object_id: null,
+            service_account_join_key: null,
+            iam_role_fingerprint: null,
+            path_id: null,
+            vault_mount_join_key: null,
+            observation_id: null,
+            risk_type: null,
+            severity: null,
+            gap_id: null,
+            gap_type: null,
+          }
+        : {}),
     });
     setSearchParams(next);
     setReloadNonce((n) => n + 1);

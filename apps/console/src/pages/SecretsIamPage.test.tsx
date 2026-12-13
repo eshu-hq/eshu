@@ -215,6 +215,60 @@ describe("SecretsIamPage", () => {
       await screen.findByRole("tab", { name: "Overview", selected: true }),
     ).toBeInTheDocument();
   });
+
+  it("renders unknown summary buckets as non-clickable rows and clears drill-down filters on scope change", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/posture-summary")) {
+          return {
+            data: {
+              ...summaryPayload(false),
+              summary: {
+                ...(summaryPayload(false).summary as Record<string, unknown>),
+                privilege_observations_by_risk_type: [
+                  { bucket: "broad_role", count: 2 },
+                  { bucket: "unknown", count: 1 },
+                ],
+              },
+            },
+            error: null,
+            truth: truthEnvelope("secrets_iam.posture_summary.read"),
+          };
+        }
+        return {
+          data: { count: 0, limit: 25, truncated: false, identity_trust_chains: [] },
+          error: null,
+          truth: truthEnvelope("secrets_iam.identity_trust_chains.list"),
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/secrets-iam?scope_id=scope-prod&chain_id=chain:001"]}>
+        <Routes>
+          <Route
+            element={
+              <>
+                <SecretsIamPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
+                <LocationProbe />
+              </>
+            }
+            path="/secrets-iam"
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("unknown")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /unknown/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Scope id"), { target: { value: "scope-staging" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load posture" }));
+
+    expect(await screen.findByTestId("secrets-iam-location")).toHaveTextContent(
+      "/secrets-iam?scope_id=scope-staging",
+    );
+  });
 });
 
 function LocationProbe(): React.JSX.Element {

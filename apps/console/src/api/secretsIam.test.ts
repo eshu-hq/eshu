@@ -1,6 +1,5 @@
 import { EshuApiClient, type EshuFetcher } from "./client";
 import {
-  loadSecretsIamPosture,
   loadSecretsIamPostureGapsPage,
   loadSecretsIamPostureSummary,
   loadSecretsIamPrivilegeObservationsPage,
@@ -61,46 +60,35 @@ function routeResponse(
 }
 
 describe("secrets IAM adapter", () => {
-  it("loads bounded posture sections for one reducer scope including S3 grants and vault role key", async () => {
+  it("normalizes summary S3 grants, trust chain vault_role_join_key, and clamps limit to 200", async () => {
     const get = vi.fn(async (path: string) => routeResponse(path, { withGrants: true }));
     const client = { get } as unknown as EshuApiClient;
 
-    const review = await loadSecretsIamPosture(client, {
+    const summary = await loadSecretsIamPostureSummary(client, "scope-prod");
+    expect(summary.truth?.basis).toBe("hybrid");
+    expect(summary.data.s3ExternalPrincipalGrantPosture).toEqual({
+      totalGrants: 4,
+      publicGrants: 1,
+      crossAccountGrants: 2,
+      servicePrincipalGrants: 1,
+      grantsByOutcome: [{ bucket: "allow_public", count: 1 }],
+      grantsByResolutionMode: [{ bucket: "exact_bucket_policy", count: 4 }],
+    });
+
+    const chains = await loadSecretsIamTrustChainsPage(client, {
       limit: 500,
       scopeId: "scope-prod",
       state: "partial",
     });
-
     expect(get.mock.calls.map(([path]) => path)).toEqual([
       "/api/v0/secrets-iam/posture-summary?scope_id=scope-prod",
       "/api/v0/secrets-iam/identity-trust-chains?scope_id=scope-prod&limit=200&state=partial",
-      "/api/v0/secrets-iam/privilege-posture-observations?scope_id=scope-prod&limit=200&state=partial",
-      "/api/v0/secrets-iam/secret-access-paths?scope_id=scope-prod&limit=200&state=partial",
-      "/api/v0/secrets-iam/posture-gaps?scope_id=scope-prod&limit=200&state=partial",
     ]);
-    expect(review.input.limit).toBe(200);
-    expect(review.summary.status).toBe("ready");
-    if (review.summary.status === "ready") {
-      expect(review.summary.truth?.basis).toBe("hybrid");
-      expect(review.summary.data.s3ExternalPrincipalGrantPosture).toEqual({
-        totalGrants: 4,
-        publicGrants: 1,
-        crossAccountGrants: 2,
-        servicePrincipalGrants: 1,
-        grantsByOutcome: [{ bucket: "allow_public", count: 1 }],
-        grantsByResolutionMode: [{ bucket: "exact_bucket_policy", count: 4 }],
-      });
-    }
-    expect(review.trustChains.status).toBe("ready");
-    if (review.trustChains.status === "ready") {
-      expect(review.trustChains.data.nextCursor?.afterChainId).toBe("chain-2");
-      expect(review.trustChains.data.chains[0]?.vaultRoleJoinKey).toBe("vault:role/payments-prod");
-    }
-    expect(
-      review.secretAccessPaths.status === "ready"
-        ? review.secretAccessPaths.data.paths[0]?.capabilities
-        : [],
-    ).toEqual(["read", "list"]);
+    expect(chains.data.nextCursor?.afterChainId).toBe("chain-2");
+    expect(chains.data.chains[0]?.vaultRoleJoinKey).toBe("vault:role/payments-prod");
+
+    const paths = await loadSecretsIamSecretAccessPathsPage(client, { scopeId: "scope-prod" });
+    expect(paths.data.paths[0]?.capabilities).toEqual(["read", "list"]);
   });
 
   it("omits s3ExternalPrincipalGrantPosture when backend leaves it unset", async () => {
@@ -211,32 +199,6 @@ describe("secrets IAM adapter", () => {
     ).rejects.toThrow("signal timed out");
   });
 
-  it("skips requests until a scope anchor is supplied", async () => {
-    const client = { get: vi.fn() } as unknown as EshuApiClient;
-
-    const review = await loadSecretsIamPosture(client, {});
-
-    expect(client.get).not.toHaveBeenCalled();
-    expect(review.summary.status).toBe("skipped");
-    expect(review.trustChains.status).toBe("skipped");
-    expect(review.summary.status === "skipped" ? review.summary.reason : "").toContain("scope_id");
-  });
-
-  it("keeps successful sections visible when one read model is unavailable", async () => {
-    const client = {
-      get: vi.fn(async (path: string) => routeResponse(path, { failChains: true })),
-    } as unknown as EshuApiClient;
-
-    const review = await loadSecretsIamPosture(client, { scopeId: "scope-prod" });
-
-    expect(review.summary.status).toBe("ready");
-    expect(review.trustChains.status).toBe("unavailable");
-    expect(review.trustChains.status === "unavailable" ? review.trustChains.error : "").toContain(
-      "unsupported_capability",
-    );
-    expect(review.postureGaps.status).toBe("ready");
-  });
-
   it("preserves structured non-2xx contract errors from the real API client", async () => {
     const fetcher: EshuFetcher = async (input: RequestInfo | URL): Promise<Response> => {
       const path = new URL(new Request(input).url).pathname;
@@ -245,15 +207,8 @@ describe("secrets IAM adapter", () => {
     };
     const client = new EshuApiClient({ baseUrl: "/eshu-api/", fetcher });
 
-    const review = await loadSecretsIamPosture(client, { scopeId: "scope-prod" });
-
-    expect(review.summary.status).toBe("ready");
-    expect(review.trustChains.status).toBe("unavailable");
-    expect(review.trustChains.status === "unavailable" ? review.trustChains.error : "").toContain(
-      "unsupported_capability",
-    );
-    expect(review.trustChains.status === "unavailable" ? review.trustChains.error : "").toContain(
-      "local-authoritative",
+    await expect(loadSecretsIamTrustChainsPage(client, { scopeId: "scope-prod" })).rejects.toThrow(
+      "unsupported_capability: identity trust chains require local-authoritative profile",
     );
   });
 });
