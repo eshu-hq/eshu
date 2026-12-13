@@ -13,7 +13,8 @@
       "TestCICDRunsAndDeploymentsLive",
       "TestSBOMComponentsReplayPruneAndFencingLive",
       "TestSBOMTombstonedDocumentRetractsComponentsLive",
-      "TestScanningAlertsStateChangeAndMetadataOnlyLive"
+      "TestScanningAlertsStateChangeAndMetadataOnlyLive",
+      "TestStoreConcurrentWritersSameScopeContentionLive"
     ]
   }
 }

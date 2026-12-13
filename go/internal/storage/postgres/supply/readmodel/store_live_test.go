@@ -4,6 +4,7 @@
 package readmodel_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 func sbomComponent(doc, key, purl string, f readmodel.Fence) readmodel.SBOMComponent {
@@ -316,5 +318,157 @@ func TestSBOMTombstonedDocumentRetractsComponentsLive(t *testing.T) {
 	}
 	if n := countRows(ctx, t, db, docB, scope); n != 1 {
 		t.Fatalf("doc-b rows = %d, want 1 (another document is never pruned)", n)
+	}
+}
+
+// TestStoreConcurrentWritersSameScopeContentionLive proves concurrent SBOM
+// writers of one scope serialize on the (table, scope_id) advisory lock
+// without deadlock or SQL error, and converge to the newest generation and
+// highest fencing token in either commit order.
+func TestStoreConcurrentWritersSameScopeContentionLive(t *testing.T) {
+	ctx, db, store := openReadModelProofDB(t)
+	postgresproof.RaisePoolForConcurrentClaimers(db, 4)
+	t0 := time.Date(2026, 12, 13, 4, 0, 0, 0, time.UTC)
+	const rounds = 20
+
+	t.Run("start barrier races", func(t *testing.T) {
+		orderings := map[bool]int{}
+		for round := range rounds {
+			at := t0.Add(time.Duration(round) * time.Minute)
+
+			// Same generation, identical write twice: a concurrent replay.
+			replay, g1, _ := seedContendedScope(ctx, t, db, fmt.Sprintf("replay-%d", round), at)
+			write := contendedWrite(replay, g1, 1, at, "c1", "c2")
+			start := make(chan struct{})
+			first := startWrite(ctx, store, start, nil, write)
+			second := startWrite(ctx, store, start, nil, write)
+			close(start)
+			for _, ch := range []<-chan writeOutcome{first, second} {
+				if got := awaitWrite(t, ch); got != (writeCounts{upserted: 2}) {
+					t.Fatalf("round %d replay writer = %+v, want 2 upserted", round, got)
+				}
+			}
+			assertStored(ctx, t, db, replay, storedRow("c1", g1, 1), storedRow("c2", g1, 1))
+
+			// gen-1 races the write of gen-2. In even rounds gen-2 activates
+			// inside the race; in odd rounds it is already active, so the gen-1
+			// writer is a late retry.
+			next, g1, g2 := seedContendedScope(ctx, t, db, fmt.Sprintf("generations-%d", round), at)
+			if round%2 == 1 {
+				mustActivate(ctx, t, db, next, g2)
+			}
+			start = make(chan struct{})
+			older := startWrite(ctx, store, start, nil, contendedWrite(next, g1, 1, at, "c1", "c2"))
+			newer := startWrite(ctx, store, start, activateGeneration(db, next, g2),
+				contendedWrite(next, g2, 2, at.Add(time.Second), "c1"))
+			close(start)
+			oldGot, newGot := awaitWrite(t, older), awaitWrite(t, newer)
+			// gen-1 is either superseded whole, or commits first and gen-2
+			// then prunes its absent component.
+			wantOld, wantNew := writeCounts{upserted: 2}, writeCounts{upserted: 1, pruned: 1}
+			if oldGot.superseded {
+				wantOld, wantNew = writeCounts{superseded: true, staleSkipped: 2}, writeCounts{upserted: 1}
+			}
+			orderings[oldGot.superseded]++
+			if oldGot != wantOld || newGot != wantNew {
+				t.Fatalf("round %d gen-1 = %+v gen-2 = %+v, want %+v and %+v", round, oldGot, newGot, wantOld, wantNew)
+			}
+			assertStored(ctx, t, db, next, storedRow("c1", g2, 2))
+
+			// Same generation, fencing token 1 against token 2.
+			fenced, g1, _ := seedContendedScope(ctx, t, db, fmt.Sprintf("fencing-%d", round), at)
+			start = make(chan struct{})
+			low := startWrite(ctx, store, start, nil, contendedWrite(fenced, g1, 1, at, "c1"))
+			high := startWrite(ctx, store, start, nil, contendedWrite(fenced, g1, 2, at, "c1", "c2"))
+			close(start)
+			lowGot, highGot := awaitWrite(t, low), awaitWrite(t, high)
+			if lowGot != (writeCounts{upserted: 1}) && lowGot != (writeCounts{staleSkipped: 1}) {
+				t.Fatalf("round %d token-1 writer = %+v, want 1 upserted or 1 stale skipped", round, lowGot)
+			}
+			if highGot != (writeCounts{upserted: 2}) {
+				t.Fatalf("round %d token-2 writer = %+v, want 2 upserted", round, highGot)
+			}
+			assertStored(ctx, t, db, fenced, storedRow("c1", g1, 2), storedRow("c2", g1, 2))
+		}
+		t.Logf("gen-1 superseded in %d rounds, committed first in %d rounds", orderings[true], orderings[false])
+	})
+
+	// The barrier leaves the order to the scheduler, so each order is also
+	// forced: a row lock parks the first writer inside its transaction, after
+	// its active-generation read, while the second writer queues on the scope
+	// advisory lock.
+	forced := []struct {
+		name                  string
+		firstGen, secondGen   int
+		firstToken, nextToken int64
+		firstKeys, nextKeys   []string
+		wantFirst, wantSecond writeCounts
+		wantRows              []string
+		wantRowGen            int
+	}{
+		{
+			name:     "gen-1 commits first and gen-2 supersedes it",
+			firstGen: 1, firstToken: 1, firstKeys: []string{"c1", "c2"},
+			secondGen: 2, nextToken: 2, nextKeys: []string{"c1"},
+			wantFirst:  writeCounts{upserted: 2},
+			wantSecond: writeCounts{upserted: 1, pruned: 1},
+			wantRows:   []string{"c1"}, wantRowGen: 2,
+		},
+		{
+			name:     "gen-2 wins first and gen-1 is superseded",
+			firstGen: 2, firstToken: 2, firstKeys: []string{"c1"},
+			secondGen: 1, nextToken: 1, nextKeys: []string{"c1", "c2"},
+			wantFirst:  writeCounts{upserted: 1, pruned: 1},
+			wantSecond: writeCounts{superseded: true, staleSkipped: 2},
+			wantRows:   []string{"c1"}, wantRowGen: 2,
+		},
+		{
+			name:     "lower fencing token queued behind higher loses",
+			firstGen: 1, firstToken: 2, firstKeys: []string{"c1", "c2"},
+			secondGen: 1, nextToken: 1, nextKeys: []string{"c1"},
+			wantFirst:  writeCounts{upserted: 2},
+			wantSecond: writeCounts{staleSkipped: 1},
+			wantRows:   []string{"c1", "c2"}, wantRowGen: 1,
+		},
+	}
+	for i, tc := range forced {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, g1, g2 := seedContendedScope(ctx, t, db, fmt.Sprintf("forced-%d", i), t0)
+			gens := map[int]string{1: g1, 2: g2}
+			if _, err := store.ReplaceSBOMComponents(ctx, contendedWrite(scope, g1, 1, t0, "c1", "c2")); err != nil {
+				t.Fatalf("seed rows: %v", err)
+			}
+			gate := lockComponentRow(ctx, t, db, scope, "c1")
+			defer func() { _ = gate.Rollback() }()
+			if tc.firstGen == 2 {
+				mustActivate(ctx, t, db, scope, g2)
+			}
+			start := make(chan struct{})
+			close(start)
+			first := startWrite(ctx, store, start, nil,
+				contendedWrite(scope, gens[tc.firstGen], tc.firstToken, t0, tc.firstKeys...))
+			waitBlockedOn(ctx, t, db, "transactionid")
+			// gen-2 activates while gen-1 is still inside its transaction.
+			if tc.secondGen > tc.firstGen {
+				mustActivate(ctx, t, db, scope, g2)
+			}
+			second := startWrite(ctx, store, start, nil,
+				contendedWrite(scope, gens[tc.secondGen], tc.nextToken, t0, tc.nextKeys...))
+			waitBlockedOn(ctx, t, db, "advisory")
+			if err := gate.Rollback(); err != nil {
+				t.Fatalf("release row gate: %v", err)
+			}
+			if got := awaitWrite(t, first); got != tc.wantFirst {
+				t.Fatalf("first writer = %+v, want %+v", got, tc.wantFirst)
+			}
+			if got := awaitWrite(t, second); got != tc.wantSecond {
+				t.Fatalf("second writer = %+v, want %+v", got, tc.wantSecond)
+			}
+			want := make([]string, len(tc.wantRows))
+			for j, key := range tc.wantRows {
+				want[j] = storedRow(key, gens[tc.wantRowGen], max(tc.firstToken, tc.nextToken))
+			}
+			assertStored(ctx, t, db, scope, want...)
+		})
 	}
 }

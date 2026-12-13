@@ -217,7 +217,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "observability_assets": (1, 3),
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
-    "supply_readmodel": (2, 4),
+    "supply_readmodel": (2, 5),
     "reducer_lock_session": (1, 1),
     "coordinator": (1, 2),
 }

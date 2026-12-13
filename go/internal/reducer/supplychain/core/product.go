@@ -451,8 +451,8 @@ func formatCPE23(part, vendor, product, version string, tail [7]string) string {
 	return b.String()
 }
 
-// sbomComponentWildcardProductCriteria derives version-wildcarded CPE 2.3
-// probe strings from an SBOM component carrying a concrete version (#11098).
+// sbomComponentWildcardProductCriteria derives version-wildcarded CPE 2.3 probes
+// (#11098); sbomComponentEffectiveVersion's ok is false when the version is "".
 func sbomComponentWildcardProductCriteria(envelope facts.Envelope) []string {
 	if comp, err := supplyChainSBOMComponentFromEnvelope(envelope); err == nil {
 		if _, ok := sbomComponentEffectiveVersion(comp); ok {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestBuildSupplyChainImpactIndexQuarantinesMalformedSBOMComponent proves the
@@ -148,6 +149,59 @@ func TestSBOMComponentWildcardProductCriteria(t *testing.T) {
 			}
 			if len(got) != 1 || got[0] != wantWildcard {
 				t.Fatalf("sbomComponentWildcardProductCriteria() = %v, want [%q]", got, wantWildcard)
+			}
+		})
+	}
+}
+
+// TestSBOMComponentEffectiveVersionOKMatchesNonEmptyVersion pins the invariant
+// sbomComponentWildcardProductCriteria relies on: ok is true exactly when the
+// returned version is non-empty.
+func TestSBOMComponentEffectiveVersionOKMatchesNonEmptyVersion(t *testing.T) {
+	t.Parallel()
+
+	const wildcardCPE = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
+	const concreteCPE = "cpe:2.3:a:openssl:openssl:3.0.12:*:*:*:*:*:*:*"
+
+	cases := []struct {
+		name      string
+		component supplychainmodel.SBOMComponent
+		want      string
+	}{
+		{name: "empty component"},
+		{
+			name:      "whitespace-only version",
+			component: supplychainmodel.SBOMComponent{CPE: wildcardCPE, Version: " \t "},
+		},
+		{
+			name: "conflicting payload and purl versions",
+			component: supplychainmodel.SBOMComponent{
+				CPE: wildcardCPE, Version: "3.0.12", PayloadVersion: "3.0.12", PURLVersion: "3.0.13",
+			},
+		},
+		{
+			name:      "concrete version",
+			component: supplychainmodel.SBOMComponent{Version: " 3.0.12 "},
+			want:      "3.0.12",
+		},
+		{
+			name: "CPE version wins over conflicting versions",
+			component: supplychainmodel.SBOMComponent{
+				CPE: concreteCPE, Version: "1.0.0", PayloadVersion: "1.0.0", PURLVersion: "2.0.0",
+			},
+			want: "3.0.12",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := sbomComponentEffectiveVersion(tc.component)
+			if got != tc.want {
+				t.Fatalf("sbomComponentEffectiveVersion() version = %q, want %q", got, tc.want)
+			}
+			if ok != (got != "") {
+				t.Fatalf("sbomComponentEffectiveVersion() ok = %t for version %q", ok, got)
 			}
 		})
 	}
