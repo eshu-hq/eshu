@@ -68,9 +68,15 @@ func SeedCoreAdminBootstrap(
 	}
 	store := pgstatus.NewIdentitySubjectStore(identityDB)
 	now := time.Now().UTC()
-	if err := store.ReconcileBuiltInAuthorizationCatalog(ctx); err != nil {
+	tenantCount, err := store.ReconcileBuiltInAuthorizationCatalog(ctx)
+	if err != nil {
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, "error",
 			fmt.Errorf("reconcile authorization catalog: %w", err))
+	}
+	if logger != nil {
+		logger.InfoContext(ctx, "authorization catalog reconciliation complete",
+			"tenant_count", tenantCount,
+		)
 	}
 
 	if username, password, ok := adminCredentialFromCoreEnv(getenv); ok {

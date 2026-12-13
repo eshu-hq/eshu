@@ -133,17 +133,17 @@ High-signal invariants for this package:
   supersedes them out of band. Supply-chain holder fan-out rules live in
   [`HOLDER_FANOUT.md`](../../reducer/supplychain/core/HOLDER_FANOUT.md) and
   [`HOLDER_FANOUT_INFLIGHT.md`](../../reducer/supplychain/core/HOLDER_FANOUT_INFLIGHT.md).
- - Workflow, AWS pagination, AWS scan-status, webhook, incident freshness, and
-   hosted tenant/workspace grant stores use fencing, coalescing, or idempotent
-   conflict keys so stale workers or replayed deliveries cannot overwrite newer durable truth.
-- Authorization catalog reconciliation is insert-only during bootstrap/startup;
-  custom/inactive rows stay unchanged. Only active `owner` mappings are
-  `AllScopes`; other OIDC/GitHub roles retain catalog enforcement.
- - `GovernanceAuditStore`, tenant/workspace grants, scoped API tokens, hash-only browser sessions (with OIDC staleness and policy-revision rechecks), local
+- Workflow, AWS pagination, AWS scan-status, webhook, incident freshness, and
+  hosted tenant/workspace grant stores use fencing, coalescing, or idempotent
+  conflict keys so stale workers or replayed deliveries cannot overwrite newer
+   durable truth; authorization catalog reconciliation is insert-only during bootstrap/startup, preserves custom/inactive rows, and only active `owner` mappings are `AllScopes`.
+- `GovernanceAuditStore`, tenant/workspace grants, scoped API tokens, hash-only
+  browser sessions (with OIDC staleness and policy-revision rechecks), local
   identity bootstrap/invites/MFA/break-glass, and hash-only SAML SSO never store
   raw secrets, cookies, tokens, or IdP XML; active reads enforce status,
   tombstone, expiry, and policy revision in SQL.
- - Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)` and replace only fresh ref sets. Documentation finding reads retain three
+- Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)`
+  and replace only fresh ref sets. Documentation finding reads retain three
   partial indexes (migrations 065, 066, and 003 for ACL-filtered aggregates).
   Secrets/IAM trust-chain expansion invariants (#12614): see [`exported-surface-guide.md`](exported-surface-guide.md).
 - Curated search-document projection persists BM25 documents, terms, and stats

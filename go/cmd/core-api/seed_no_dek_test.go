@@ -185,4 +185,16 @@ func TestStartupCompositionEnvSeededNoDEK(t *testing.T) {
 	if stub.begins == 0 {
 		t.Fatal("env-seeded without DEK ran no transaction, want the bootstrap insert")
 	}
+	if !seedStubQueriesContain(stub.queries, "FROM tenants") {
+		t.Fatalf("startup seed did not reconcile authorization catalog: %#v", stub.queries)
+	}
+}
+
+func seedStubQueriesContain(queries []string, want string) bool {
+	for _, query := range queries {
+		if strings.Contains(query, want) {
+			return true
+		}
+	}
+	return false
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -17,20 +18,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
+const defaultAuthorizationCatalogPolicyRevisionHash = "sha256:265db573b8e128c231453ecca9b0ce50211b2fc08d57eca80e06de5d0fc4bb5f"
+
 // ReconcileBuiltInAuthorizationCatalog backfills the catalog roles and grants
 // for every active tenant. It only inserts missing built-in rows; custom rows,
 // existing grants, and deliberately inactive built-in rows are left unchanged.
-func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.Context) error {
+func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.Context) (int, error) {
 	if s.database == nil {
-		return errors.New("identity subject store database is required")
+		return 0, errors.New("identity subject store database is required")
 	}
 	rows, err := s.database.QueryContext(ctx, listActiveTenantPolicyRevisionsQuery)
 	if err != nil {
-		return fmt.Errorf("list tenants for authorization catalog reconciliation: %w", err)
+		return 0, fmt.Errorf("list tenants for authorization catalog reconciliation: %w", err)
 	}
-	tenants, err := scanAuthorizationCatalogTenants(rows)
+	tenants, err := scanAuthorizationCatalogTenants(ctx, rows)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, tenant := range tenants {
 		if err := seedBuiltInAuthorizationCatalog(
@@ -40,10 +43,10 @@ func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.
 			tenant.policyRevisionHash,
 			time.Now().UTC(),
 		); err != nil {
-			return fmt.Errorf("reconcile authorization catalog for tenant %q: %w", tenant.tenantID, err)
+			return 0, fmt.Errorf("reconcile authorization catalog for tenant %q: %w", tenant.tenantID, err)
 		}
 	}
-	return nil
+	return len(tenants), nil
 }
 
 // SeedBuiltInAuthorizationCatalog inserts the generated catalog's built-in
@@ -66,7 +69,7 @@ type authorizationCatalogTenant struct {
 	policyRevisionHash string
 }
 
-func scanAuthorizationCatalogTenants(rows db.Rows) ([]authorizationCatalogTenant, error) {
+func scanAuthorizationCatalogTenants(ctx context.Context, rows db.Rows) ([]authorizationCatalogTenant, error) {
 	defer func() { _ = rows.Close() }()
 	tenants := make([]authorizationCatalogTenant, 0)
 	for rows.Next() {
@@ -76,8 +79,16 @@ func scanAuthorizationCatalogTenants(rows db.Rows) ([]authorizationCatalogTenant
 		}
 		tenant.tenantID = strings.TrimSpace(tenant.tenantID)
 		tenant.policyRevisionHash = strings.TrimSpace(tenant.policyRevisionHash)
-		if tenant.tenantID == "" || tenant.policyRevisionHash == "" {
-			return nil, errors.New("active tenant authorization catalog row requires tenant_id and policy_revision_hash")
+		if tenant.tenantID == "" {
+			return nil, errors.New("active tenant authorization catalog row requires tenant_id")
+		}
+		if tenant.policyRevisionHash == "" {
+			tenant.policyRevisionHash = defaultAuthorizationCatalogPolicyRevisionHash
+			slog.WarnContext(ctx,
+				"legacy tenant has no policy revision; using bootstrap authorization catalog policy",
+				"tenant_id", tenant.tenantID,
+				"policy_revision_hash", tenant.policyRevisionHash,
+			)
 		}
 		tenants = append(tenants, tenant)
 	}
