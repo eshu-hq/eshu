@@ -168,6 +168,32 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if anchorLabel := resourceInvestigationAnchorLabel(selected); reverse.IsSupplyChainAnchorLabel(anchorLabel) {
+		anchorKey := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+		if anchorLabel == "SBOMDocument" || anchorLabel == "AdvisoryGroup" {
+			anchorKey = selected.ID
+		}
+		sc, err := reverse.LoadSupplyChainTraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.Limit)
+		if err != nil {
+			if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+				return
+			}
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
+			return
+		}
+		resp := resourceInvestigationResponse(req, resolution, selected, sc.Workloads, nil, sc.Paths, sc.Truncated)
+		if len(sc.SupplyChainContext) > 0 {
+			resp["supply_chain_context"] = sc.SupplyChainContext
+		}
+		prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, sc.Workloads, nil, sc.Paths, access)
+		attachInvestigationReverseExtras(resp, nil, nil, prov)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
+			h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
+			"resolved from bounded supply-chain resource resolution, workload usage, and repository provenance paths",
+		))
+		return
+	}
+
 	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(
 		r.Context(), req, selected, access,
 	)

@@ -116,9 +116,11 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/auth/sign-in-policy` | SignInPolicyReads | paths/auth/sign_in_policy.go | read | reader (ReadStore/graph/content, no durable writes) | wireAPI |
 | `GET /api/v0/capabilities` | Capabilities | paths/catalog/capabilities.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/catalog` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/ci-cd/deployments` | CICD | paths/cicd/runs_deployments.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/ci-cd/run-correlations` | CICD | paths/cicd/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/ci-cd/run-correlations/count` | CICD | paths/cicd/run_correlation_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/ci-cd/run-correlations/inventory` | CICD | paths/cicd/run_correlation_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/ci-cd/runs` | CICD | paths/cicd/runs_deployments.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/cloud/inventory` | CloudInventory | paths/cloud/inventory.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/cloud/dns-records` | CloudDNS | paths/cloud/dns_records.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/cloud/ssm-host-inventory` | SSMHostInventory | paths/cloud/ssm_host_inventory.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -245,6 +247,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/status/semantic-extraction` | Status | paths/status/semantic.go | read | reader (StatusReader/ReadStore; writer handle held for governance audit reads) | newRouter |
 | `GET /api/v0/supply-chain/advisories` | SupplyChain | paths/supply/chain/advisory_catalog.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/advisories/evidence` | SupplyChain | paths/supply/chain/advisory_evidence.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
+| `GET /api/v0/supply-chain/code-scanning/alerts` | SupplyChainReadModel | paths/supply/chain/readmodel_routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/supply-chain/container-images/identities` | SupplyChain | paths/supply/chain/container_images.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/container-images/identities/count` | SupplyChain | paths/supply/chain/container_image_identity_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/container-images/identities/inventory` | SupplyChain | paths/supply/chain/container_image_identity_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
@@ -255,6 +258,8 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/supply-chain/sbom-attestations/attachments` | SupplyChain | paths/supply/chain/sbom_attestations.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/sbom-attestations/attachments/count` | SupplyChain | paths/supply/chain/sbom_attestation_attachment_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/sbom-attestations/attachments/inventory` | SupplyChain | paths/supply/chain/sbom_attestation_attachment_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
+| `GET /api/v0/supply-chain/sbom-components` | SupplyChainReadModel | paths/supply/chain/readmodel_routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/supply-chain/secret-scanning/alerts` | SupplyChainReadModel | paths/supply/chain/readmodel_routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/supply-chain/security-alerts/reconciliations` | SupplyChain | paths/supply/chain/security_alerts.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/security-alerts/reconciliations/count` | SupplyChain | paths/supply/chain/security_alert_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |
 | `GET /api/v0/supply-chain/security-alerts/reconciliations/inventory` | SupplyChain | paths/supply/chain/security_alert_aggregate.go | read | writer: VulnerabilitySuppressionMutationStore (suppressions only) | newRouter |

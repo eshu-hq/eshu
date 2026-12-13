@@ -21,6 +21,9 @@ type Handler struct {
 	Content      querycontract.ContentStore
 	Correlations querycontract.CICDRunCorrelationStore
 	Aggregates   RunCorrelationAggregateStore
+	// ReadModel serves GET /api/v0/ci-cd/runs and GET /api/v0/ci-cd/deployments
+	// over the migration 497 current-state tables. Nil fails closed with 503.
+	ReadModel ReadModelStore
 	// CollectorReadiness answers the configured-collector probe for the gated
 	// CI/CD run-correlation list tool so an empty page reports not_configured
 	// when the ci_cd_run collector is disabled. It is optional: a nil store
@@ -33,6 +36,7 @@ type Handler struct {
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/ci-cd/run-correlations", h.listRunCorrelations)
 	h.cicdRunCorrelationAggregateRoutes(mux)
+	h.mountReadModelRoutes(mux)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

@@ -21,7 +21,7 @@ import (
 // trace_resource_to_code / entity-map anchor resolution while leaving
 // ImpactAnchorLabelDisjunction unchanged so NornicDB infra/relationships
 // statements stay byte-identical (#12222, #12461).
-var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "ContainerImage", "DNSRecord")
+var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "ContainerImage", "DNSRecord", "Package", "SBOMDocument", "AdvisoryGroup")
 
 // uidAnchoredImpactLabels lists anchor labels whose canonical graph identity is
 // a <label>_uid_unique constraint rather than an indexed id property. Anchoring
@@ -33,6 +33,7 @@ var uidAnchoredImpactLabels = map[string]struct{}{
 	"DataAsset":              {},
 	"DNSRecord":              {},
 	"KubernetesWorkload":     {},
+	"Package":                {},
 	"TerraformModule":        {},
 	"TerraformOutput":        {},
 	"TerraformResource":      {},
@@ -200,6 +201,21 @@ func impactAnchorBranchSpecForLabel(label string) impactAnchorBranchSpec {
 		return impactAnchorBranchSpec{
 			props:        []string{"uid", "digest"},
 			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.digest, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "Package":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "normalized_name"},
+			returnClause: "coalesce(n.id, n.uid, '') AS id, coalesce(n.name, n.normalized_name, n.uid, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "SBOMDocument":
+		return impactAnchorBranchSpec{
+			props:        []string{"id"},
+			returnClause: "n.id AS id, coalesce(n.name, n.document_digest, n.id, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "AdvisoryGroup":
+		return impactAnchorBranchSpec{
+			props:        []string{"id"},
+			returnClause: "n.id AS id, coalesce(n.cve_id, n.id, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
 		}
 	case "TerraformStateResource":
 		return impactAnchorBranchSpec{

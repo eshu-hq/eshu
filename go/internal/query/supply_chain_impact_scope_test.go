@@ -131,11 +131,11 @@ func TestAuthMiddlewareWithScopedTokensRejectsAdjacentSupplyChainImpactRoutes(t 
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
-	// Adjacent supply-chain reads stay fail-closed for scoped tokens until
-	// each is separately proven tenant-filtered (issue #2124 scope).
+	// Adjacent unallowlisted supply-chain routes stay fail-closed for scoped
+	// tokens (issue #2124, #12259).
 	for _, target := range []string{
-		"/api/v0/supply-chain/advisories?limit=10",
-		"/api/v0/supply-chain/vulnerabilities/CVE-2026-0001",
+		"/api/v0/supply-chain/impact/suppressions",
+		"/api/v0/supply-chain/unallowlisted-probe",
 	} {
 		target := target
 		t.Run(target, func(t *testing.T) {

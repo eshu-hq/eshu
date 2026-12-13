@@ -78,7 +78,7 @@ const SecurityAlerts = `
                               "collection_coverage_state": {"type": "string", "enum": ["complete", "incomplete"], "description": "Whether the provider read behind this row was complete, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionCoverageState)."},
                               "collection_truncated": {"type": "boolean", "description": "Whether the provider read behind this row was truncated, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionTruncated)."},
                               "collection_pages_fetched": {"type": "integer", "description": "Provider pages fetched behind this row, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionPagesFetched)."},
-                              "collection_state_filter": {"type": "string", "enum": ["open"], "description": "Provider state filter applied during collection, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionStateFilter)."},
+                              "collection_state_filter": {"type": "string", "enum": ["open", "fixed", "dismissed", "auto_dismissed"], "description": "Provider state filter applied during collection, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionStateFilter)."},
                               "collection_incomplete_reasons": {"type": "array", "items": {"type": "string"}, "description": "Reasons the provider read was incomplete, emitted by alerts.decodeRow (ProviderSecurityAlertRow.CollectionIncompleteReasons)."}
                             }
                           },

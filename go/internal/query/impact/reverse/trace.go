@@ -113,18 +113,18 @@ func filterTraceAnchorCandidatesForAccess(
 
 	var checkNodes []ownership.Node
 	var checkIndices []int
-	var imageUIDs []string
+	supplyChainKeys := map[string][]string{}
 	admittedByIdx := make([]bool, len(candidates))
 
 	for i := range candidates {
 		cand := &candidates[i]
-		if cand.Label == "ContainerImage" {
+		if IsSupplyChainAnchorLabel(cand.Label) {
 			if cand.RepoID != "" {
 				admittedByIdx[i] = access.AllowsRepositoryID(cand.RepoID)
 				continue
 			}
-			if key := querycontract.FirstNonEmptyString(cand.UID, cand.ID); key != "" {
-				imageUIDs = append(imageUIDs, key)
+			if key := cand.AnchorValue(); key != "" {
+				supplyChainKeys[cand.Label] = append(supplyChainKeys[cand.Label], key)
 			}
 			continue
 		}
@@ -144,17 +144,16 @@ func filterTraceAnchorCandidatesForAccess(
 		}
 	}
 
-	if len(imageUIDs) > 0 {
-		admittedImages, err := admittedContainerImageUIDs(ctx, graph, access, imageUIDs)
+	for label, keys := range supplyChainKeys {
+		admittedSet, err := AdmittedSupplyChainAnchorKeys(ctx, graph, access, label, keys)
 		if err != nil {
 			return nil, err
 		}
 		for i := range candidates {
-			if candidates[i].Label != "ContainerImage" || candidates[i].RepoID != "" {
+			if candidates[i].Label != label || candidates[i].RepoID != "" {
 				continue
 			}
-			key := querycontract.FirstNonEmptyString(candidates[i].UID, candidates[i].ID)
-			if _, ok := admittedImages[key]; ok {
+			if _, ok := admittedSet[candidates[i].AnchorValue()]; ok {
 				admittedByIdx[i] = true
 			}
 		}
@@ -196,10 +195,10 @@ func admittedContainerImageUIDs(
 	if len(dedup) > deployment.ImpactAnchorCandidateLimit {
 		dedup = dedup[:deployment.ImpactAnchorCandidateLimit]
 	}
-	rows, err := graph.Run(ctx, ContainerImageOwnerCypher, map[string]any{
+	rows, err := graph.Run(ctx, buildContainerImageOwnerCypher(access), access.GraphParams(map[string]any{
 		"uids":      dedup,
 		"row_limit": ownership.RowLimit,
-	})
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("impact ownership check ContainerImage: %w", err)
 	}
@@ -344,6 +343,44 @@ func AttachReverseTraceProvenance(
 		cloudUIDs = []string{querycontract.FirstNonEmptyString(start.UID, start.ID)}
 	case "TerraformStateResource":
 		stateUIDs = []string{querycontract.FirstNonEmptyString(start.UID, start.ID)}
+	case "ContainerImage", "Package", "SBOMDocument", "AdvisoryGroup":
+		sc, err := LoadSupplyChainTraceProvenance(ctx, graph, access, start.Label, start.AnchorValue(), limit)
+		if err != nil {
+			return err
+		}
+		if len(sc.SupplyChainContext) > 0 {
+			resp["supply_chain_context"] = sc.SupplyChainContext
+		}
+		if len(sc.Workloads) > 0 {
+			resp["consuming_workloads"] = sc.Workloads
+		}
+		seenRepo := make(map[string]struct{}, len(*paths))
+		for _, p := range *paths {
+			if id := querycontract.StringVal(p, "repo_id"); id != "" {
+				seenRepo[id] = struct{}{}
+			}
+		}
+		pathTruncated := false
+		for _, dp := range sc.Paths {
+			id := querycontract.StringVal(dp, "repo_id")
+			if id == "" {
+				continue
+			}
+			if _, exists := seenRepo[id]; exists {
+				continue
+			}
+			if limit > 0 && len(*paths) >= limit {
+				pathTruncated = true
+				break
+			}
+			seenRepo[id] = struct{}{}
+			*paths = append(*paths, dp)
+		}
+		resp["paths"] = *paths
+		resp["count"] = len(*paths)
+		existingTruncated, _ := resp["truncated"].(bool)
+		resp["truncated"] = existingTruncated || sc.Truncated || pathTruncated
+		return nil
 	default:
 		return nil
 	}

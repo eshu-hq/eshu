@@ -58,6 +58,14 @@ var censusOwners = map[string]struct {
 			"supply_chain.security_alert_reconciliations.aggregate",
 		},
 	},
+	"supply/readmodel": {
+		capabilities: []string{
+			"supply_chain.sbom_components.list",
+			"supply_chain.code_scanning_alerts.list",
+			"supply_chain.secret_scanning_alerts.list",
+			"platform_impact.context_overview",
+		},
+	},
 	"observability/coverage": {
 		capabilities: []string{
 			"observability.coverage.correlations.list",
@@ -89,7 +97,12 @@ var censusOwners = map[string]struct {
 		capabilities: []string{"platform_impact.context_overview"},
 	},
 	"cicd": {
-		capabilities: []string{"ci_cd.run_correlations.list", "ci_cd.run_correlations.aggregate"},
+		capabilities: []string{
+			"ci_cd.run_correlations.list",
+			"ci_cd.run_correlations.aggregate",
+			"ci_cd.runs.list",
+			"ci_cd.deployments.list",
+		},
 	},
 	"workitem": {
 		capabilities: []string{"work_item.evidence.list"},

@@ -95,7 +95,7 @@ func ResourceInvestigationAnchorParams(selected *ResourceInvestigationCandidate,
 // empty label before any graph read rather than issuing an unlabeled scan.
 func resourceInvestigationAnchorLabel(selected *ResourceInvestigationCandidate) string {
 	for _, label := range selected.Labels {
-		if querycontract.InfraLabelAllowed(label) || label == "DNSRecord" {
+		if querycontract.InfraLabelAllowed(label) || label == "DNSRecord" || reverse.IsSupplyChainAnchorLabel(label) {
 			return label
 		}
 	}

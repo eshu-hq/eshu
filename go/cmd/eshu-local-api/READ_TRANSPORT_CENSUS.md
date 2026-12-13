@@ -66,7 +66,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | Ask | 1 | read | Native now | Reader ports only; already `wireAPI`-isolated |
 | AuthProviders | 1 | read | Native now | Reader ports only; already `wireAPI`-isolated |
 | BrowserSessions | 4 | read+mutation | Never satellite | Browser-session store; lifecycle via admission contract |
-| CICD | 3 | read | Native next in order | Count/inventory parity follows base list route |
+| CICD | 5 | read | Native next in order | Count/inventory and current-state runs/deployments parity follows base list route |
 | CLISupport | 5 | read | Native now | Pure function of request body; no store reads or writes |
 | Capabilities | 1 | read | Native now | Capability-matrix probe surface |
 | CloudDNS | 1 | read | Native anytime | Reader ports only |
@@ -124,6 +124,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | SSMHostInventory | 1 | read | Native anytime | Reader ports only |
 | Status | 18 | read | Dispatch until Leaf B-D | Writer handle held for governance audit reads; needs audit-read contract |
 | SupplyChain | 19 | read+mutation | Dispatch until Leaf B-D | 18 reads share the suppression handler; suppressions row is the Never-satellite survivor via SuppressionAdmission |
+| SupplyChainReadModel | 3 | read | Native anytime | Reader ports only (`sbom_components_current`, `security_scanning_alerts_current`) |
 | SurfaceInventory | 1 | read | Native anytime | Reader ports only |
 | TagHistory | 1 | read | Native anytime | Reader ports only |
 | TerraformCatalog | 2 | read | Native anytime | Reader ports only |

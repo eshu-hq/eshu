@@ -24,7 +24,7 @@ const (
 	// additions to allInfraLabels and the resource-investigation selector
 	// labels, and the CrossplaneClaim/#5478 removal from both, once this file
 	// lands on main.
-	handlerQueryplanSafeVariantFamilySHA256       = "dac649048797d3a35b660605bd23e71b79ea38263e43c207d30e1857652b063e"
+	handlerQueryplanSafeVariantFamilySHA256       = "cbacbc31ee19ab880ee653c18954213113d854c78a6344d9a755c59c03e5d7e6"
 	cloudResourcePageQueryplanFamilySHA256        = "b889ab41aab08cd5aea478ae22f6b5c5b558043ff8f49e98fad21c51a97c8236"
 	entityNameSearchQueryplanVariantFamilySHA256  = "4d4f47c1555b8a42caa91d20a5971902fc19b6ef65d3c77440f9be5df4333ef5"
 	entityNameSearchQueryplanBuilderSourceSHA256  = "2f4738bd6dd5067e7a97d8ac0968941c99412da5f75d4060f59ca9ca9af0fc03"
@@ -38,7 +38,11 @@ const (
 	// adding DNSRecord to resourceInvestigationDefaultLabels adds 24 variants
 	// across default/queue/database (3 x 8 combinations) plus 8 variants for the
 	// dedicated dns_record resource_type selector shape (total = 344).
-	resourceSelectorQueryplanExpectedVariantCount = 344
+	// resourceSelectorQueryplanExpectedVariantCount increased by 96 (#12259):
+	// adding ContainerImage, Package, SBOMDocument, and AdvisoryGroup to
+	// resourceInvestigationDefaultLabels adds 4 x 3 x 8 = 96 variants
+	// (total = 440).
+	resourceSelectorQueryplanExpectedVariantCount = 440
 )
 
 func TestHandlerQueryplanProductionVariantFamiliesStayExplicit(t *testing.T) {

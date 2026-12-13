@@ -19,6 +19,7 @@ import (
 	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
 	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
 	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	tfcatalog "github.com/eshu-hq/eshu/go/internal/query/terraform/catalog"
 )
 
@@ -130,6 +131,7 @@ type APIRouter struct {
 	Images                         *ImageHandler
 	TagHistory                     *TagHistoryHandler
 	SupplyChain                    *SupplyChainHandler
+	SupplyChainReadModel           *supplyreadmodel.Handler
 	Incident                       *IncidentHandler
 	WorkItems                      *WorkItemHandler
 	Visualization                  *VisualizationHandler
@@ -374,6 +376,9 @@ func (a *APIRouter) Mount(mux *http.ServeMux) {
 	// Supply chain
 	if a.SupplyChain != nil {
 		a.SupplyChain.Mount(mux)
+	}
+	if a.SupplyChainReadModel != nil {
+		a.SupplyChainReadModel.Mount(mux)
 	}
 
 	// Incident context

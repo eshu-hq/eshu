@@ -13,6 +13,7 @@ const AdvisoryCatalog = `
         "summary": "Browse the vulnerability-intelligence catalog",
         "description": "Lists canonical vulnerability advisories from active vulnerability source facts without requiring an advisory, package, repository, service, or workload anchor. Rows are summary-only source intelligence (id, severity, CVSS, KEV, ecosystem, package) ordered by descending CVSS then ascending advisory key, with keyset pagination. These rows are known CVE intelligence and do not imply repository, image, workload, or deployment impact; service reachability remains the separate supply-chain impact findings surface. Use GET /api/v0/supply-chain/vulnerabilities/{advisory_id} for full source evidence on one advisory.",
         "operationId": "listAdvisoryCatalog",
+        "x-scoped-token-support": true,
         "parameters": [
           {"name": "severity", "in": "query", "schema": {"type": "string"}, "description": "Canonical severity label (case-insensitive), e.g. CRITICAL, HIGH, MEDIUM, LOW."},
           {"name": "ecosystem", "in": "query", "schema": {"type": "string"}, "description": "Affected-package ecosystem (case-insensitive), e.g. npm, pypi, maven."},

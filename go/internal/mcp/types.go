@@ -8,6 +8,7 @@ import (
 	admissiondecisionstools "github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions"
 	alerttools "github.com/eshu-hq/eshu/go/internal/mcp/alerts"
 	asktools "github.com/eshu-hq/eshu/go/internal/mcp/ask"
+	cicdtools "github.com/eshu-hq/eshu/go/internal/mcp/cicd"
 	cloudtools "github.com/eshu-hq/eshu/go/internal/mcp/cloud"
 	deadcodetools "github.com/eshu-hq/eshu/go/internal/mcp/code/dead"
 	codedivergencetools "github.com/eshu-hq/eshu/go/internal/mcp/code/divergence"
@@ -27,6 +28,7 @@ import (
 	observabilityassettools "github.com/eshu-hq/eshu/go/internal/mcp/observability/assets"
 	observabilitycoveragetools "github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage"
 	ownershiptools "github.com/eshu-hq/eshu/go/internal/mcp/ownership"
+	packageregistrytools "github.com/eshu-hq/eshu/go/internal/mcp/package/registry"
 	playbooktools "github.com/eshu-hq/eshu/go/internal/mcp/playbooks"
 	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
 	repodeployedinfratools "github.com/eshu-hq/eshu/go/internal/mcp/repository/deployed/infra"
@@ -34,6 +36,7 @@ import (
 	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 	semantictools "github.com/eshu-hq/eshu/go/internal/mcp/semantic"
 	servicetools "github.com/eshu-hq/eshu/go/internal/mcp/service"
+	supplychainreadmodeltools "github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/readmodel"
 	terraformtools "github.com/eshu-hq/eshu/go/internal/mcp/terraform"
 	visualizationtools "github.com/eshu-hq/eshu/go/internal/mcp/visualization"
 )
@@ -107,6 +110,10 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, observabilityassettools.Tools()...)
 	tools = append(tools, incidentFleetTools()...)
 	tools = append(tools, ownershipTools()...)
+	tools = append(tools, containerimagetools.BrowseTools()...)
+	tools = append(tools, packageregistrytools.ParityTools()...)
+	tools = append(tools, supplychainreadmodeltools.Tools()...)
+	tools = append(tools, cicdtools.ReadModelTools()...)
 	return tools
 }
 

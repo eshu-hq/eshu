@@ -4,10 +4,12 @@
 package contract
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/query/cicd"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	"github.com/eshu-hq/eshu/go/internal/query/manifest"
 	queryownership "github.com/eshu-hq/eshu/go/internal/query/ownership"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 )
 
 // This file holds capability support entries that no longer fit in
@@ -106,4 +108,10 @@ func init() {
 	register(incident.CapabilityListPagerDutyServices, incident.FleetCapabilitySupport())
 	register(incident.CapabilityListEscalationPolicies, incident.FleetCapabilitySupport())
 	register(incident.CapabilityGetOnCallSchedule, incident.FleetCapabilitySupport())
+	// Supply-chain and CI/CD migration 497 current-state read-model endpoints (#12259).
+	register(supplyreadmodel.CapabilitySBOMComponents, supplyreadmodel.CapabilitySupport())
+	register(supplyreadmodel.CapabilityCodeScanningAlerts, supplyreadmodel.CapabilitySupport())
+	register(supplyreadmodel.CapabilitySecretScanningAlerts, supplyreadmodel.CapabilitySupport())
+	register(cicd.CapabilityRuns, cicd.ReadModelSupport())
+	register(cicd.CapabilityDeployments, cicd.ReadModelSupport())
 }

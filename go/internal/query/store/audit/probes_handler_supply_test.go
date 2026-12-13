@@ -119,11 +119,19 @@ func getHandlerProbe(capability, variant, target string, build func(*audit.Recor
 // production-wired handler (#11807).
 func cicdHandlerProbes() []handlerProbe {
 	mount := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter { return wiredCICDHandler(sql) }
+	mountRM := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+		return wiredSupplyChainReadModelHandler(sql)
+	}
 	const repo = "repository_id=" + canonicalProbeRepo
 	return []handlerProbe{
 		getHandlerProbe("ci_cd.run_correlations.list", "repository", cicdRoot+"?limit=10&"+repo, mount),
 		getHandlerProbe("ci_cd.run_correlations.aggregate", "count", cicdRoot+"/count?"+repo, mount),
 		getHandlerProbe("ci_cd.run_correlations.aggregate", "inventory", cicdRoot+"/inventory?group_by=outcome&limit=10&"+repo, mount),
+		getHandlerProbe("ci_cd.runs.list", "repository", "/api/v0/ci-cd/runs?limit=10&"+repo, mount),
+		getHandlerProbe("ci_cd.deployments.list", "repository", "/api/v0/ci-cd/deployments?limit=10&"+repo, mount),
+		getHandlerProbe("supply_chain.sbom_components.list", "repository", "/api/v0/supply-chain/sbom-components?limit=10&"+repo, mountRM),
+		getHandlerProbe("supply_chain.code_scanning_alerts.list", "repository", "/api/v0/supply-chain/code-scanning/alerts?limit=10&"+repo, mountRM),
+		getHandlerProbe("supply_chain.secret_scanning_alerts.list", "repository", "/api/v0/supply-chain/secret-scanning/alerts?limit=10&"+repo, mountRM),
 	}
 }
 

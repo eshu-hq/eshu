@@ -201,6 +201,17 @@
     "list_incidents/default": "allowlisted",
     "list_pagerduty_services/default": "allowlisted",
     "list_escalation_policies/default": "allowlisted",
-    "get_oncall_schedule/default": "allowlisted"
+    "get_oncall_schedule/default": "allowlisted",
+    "list_container_images/default": "allowlisted",
+    "list_package_dependency_chains/default": "allowlisted",
+    "list_dependencies/default": "allowlisted",
+    "list_repository_manifest_dependencies/default": "allowlisted",
+    "list_advisories/default": "allowlisted",
+    "get_vulnerability_detail/default": "allowlisted",
+    "list_sbom_components/default": "allowlisted",
+    "list_code_scanning_alerts/default": "allowlisted",
+    "list_secret_scanning_alerts/default": "allowlisted",
+    "list_ci_cd_runs/default": "allowlisted",
+    "list_ci_cd_deployments/default": "allowlisted"
   }
 }

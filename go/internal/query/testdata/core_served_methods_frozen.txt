@@ -47,9 +47,11 @@ GET /api/v0/auth/setup-state
 GET /api/v0/auth/sign-in-policy
 GET /api/v0/capabilities
 GET /api/v0/catalog
+GET /api/v0/ci-cd/deployments
 GET /api/v0/ci-cd/run-correlations
 GET /api/v0/ci-cd/run-correlations/count
 GET /api/v0/ci-cd/run-correlations/inventory
+GET /api/v0/ci-cd/runs
 GET /api/v0/cloud/dns-records
 GET /api/v0/cloud/inventory
 GET /api/v0/cloud/resources
@@ -176,6 +178,7 @@ GET /api/v0/status/pipeline
 GET /api/v0/status/semantic-extraction
 GET /api/v0/supply-chain/advisories
 GET /api/v0/supply-chain/advisories/evidence
+GET /api/v0/supply-chain/code-scanning/alerts
 GET /api/v0/supply-chain/container-images/identities
 GET /api/v0/supply-chain/container-images/identities/count
 GET /api/v0/supply-chain/container-images/identities/inventory
@@ -186,6 +189,8 @@ GET /api/v0/supply-chain/impact/inventory
 GET /api/v0/supply-chain/sbom-attestations/attachments
 GET /api/v0/supply-chain/sbom-attestations/attachments/count
 GET /api/v0/supply-chain/sbom-attestations/attachments/inventory
+GET /api/v0/supply-chain/sbom-components
+GET /api/v0/supply-chain/secret-scanning/alerts
 GET /api/v0/supply-chain/security-alerts/reconciliations
 GET /api/v0/supply-chain/security-alerts/reconciliations/count
 GET /api/v0/supply-chain/security-alerts/reconciliations/inventory

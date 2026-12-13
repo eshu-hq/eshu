@@ -585,9 +585,11 @@ import (
 // index (521 = 520 + 1).
 // 497 (#12257) adds the SBOM component, scanning alert, and CI/CD
 // run/deployment read models (522 = 521 + 1).
+// 498 (#12259) adds browse keyset indexes on security_scanning_alerts_current,
+// cicd_runs_current, and cicd_deployments_current (523 = 522 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "30b39862e2d0a165e6741f0bf3c9dfb99726d3336416341381d83b441c7f0b31"
-	goldenBootstrapDefinitionsCount  = 522
+	goldenBootstrapDefinitionsDigest = "443c65273ffefb12ab2ad6cdf879f5f8c877b8fb16247d59b2146aa7e22b69a2"
+	goldenBootstrapDefinitionsCount  = 523
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

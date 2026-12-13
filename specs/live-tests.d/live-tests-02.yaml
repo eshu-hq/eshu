@@ -242,6 +242,11 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
+  - file: go/internal/query/impact/reverse/supply_chain_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12259: live Neo4j two-tenant supply-chain reverse trace isolation (pre-LIMIT grants, fail-closed empty owners, zero cross-tenant SBOM/image/workload leak on shared Package) and real PUBLISHES + PackageDependency traversal proof"
+    backends: neo4j
   - file: go/internal/query/import_dependencies_grant_nornicdb_live_test.go
     tag: live_nornicdb_language_imports_grant
     class: scheduled

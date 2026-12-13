@@ -339,6 +339,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// security_scanning_alerts_current, cicd_runs_current, and
 	// cicd_deployments_current read models.
 	"supply_chain_read_models",
+	// Migration 498 (#12259) adds browse keyset indexes on the migration 497
+	// scanning-alert and CI/CD run/deployment read models.
+	"supply_chain_read_models_browse_indexes",
 }
 
 var orderedBootstrapDefinitionNames = append(

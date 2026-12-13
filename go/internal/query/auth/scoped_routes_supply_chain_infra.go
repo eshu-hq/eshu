@@ -3,7 +3,10 @@
 
 package auth
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
+)
 
 // This file holds the scoped-token route predicates for the supply-chain and
 // infrastructure read surfaces. They are split out of auth_scoped_routes.go to
@@ -188,6 +191,40 @@ func scopedSupplyChainAdvisoryEvidenceRoute(r *http.Request) bool {
 		r.URL.Path == "/api/v0/supply-chain/advisories/evidence"
 }
 
+// scopedSupplyChainAdvisoryCatalogRoute reports whether the request targets one
+// of the global, source-only vulnerability advisory catalog/detail routes
+// (GET /api/v0/supply-chain/advisories or
+// GET /api/v0/supply-chain/vulnerabilities/{advisory_id}). Neither route joins
+// repository, workload, or tenant state.
+func scopedSupplyChainAdvisoryCatalogRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	if r.URL.Path == "/api/v0/supply-chain/advisories" {
+		return true
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v0/supply-chain/vulnerabilities/") {
+		id := strings.TrimPrefix(r.URL.Path, "/api/v0/supply-chain/vulnerabilities/")
+		return id != "" && !strings.Contains(id, "/")
+	}
+	return false
+}
+
+// scopedContainerImageListRoute reports whether the request targets
+// GET /api/v0/images, which intersects ContainerImage rows with the caller's
+// granted repositories via BUILT_FROM / RUNS_PIPELINE->PRODUCES_IMAGE /
+// RUNS_IMAGE for scoped callers and returns an empty page on empty grants.
+func scopedContainerImageListRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/images"
+}
+
+// scopedDependenciesRoute reports whether the request targets
+// GET /api/v0/dependencies, which restricts scoped callers to public package
+// metadata and short-circuits empty grants without querying the graph.
+func scopedDependenciesRoute(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/dependencies"
+}
+
 func scopedServiceCatalogCorrelationRoute(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/service-catalog/correlations"
 }
@@ -320,7 +357,28 @@ func scopedCICDRunCorrelationRoute(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/api/v0/ci-cd/run-correlations",
 		"/api/v0/ci-cd/run-correlations/count",
-		"/api/v0/ci-cd/run-correlations/inventory":
+		"/api/v0/ci-cd/run-correlations/inventory",
+		"/api/v0/ci-cd/runs",
+		"/api/v0/ci-cd/deployments":
+		return true
+	default:
+		return false
+	}
+}
+
+// scopedSupplyChainReadModelRoute reports whether the request targets one of
+// the migration 497 supply-chain current-state list routes (#12259). Each
+// handler binds AllowedRepositoryIDs / AllowedScopeIDs directly into its SQL
+// predicate before LIMIT and returns a bounded empty page without a store read
+// when the caller's scoped grant is empty.
+func scopedSupplyChainReadModelRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/v0/supply-chain/sbom-components",
+		"/api/v0/supply-chain/code-scanning/alerts",
+		"/api/v0/supply-chain/secret-scanning/alerts":
 		return true
 	default:
 		return false

@@ -13,6 +13,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
+	"github.com/eshu-hq/eshu/go/internal/query/service"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 )
 
 func TestResolveRouteMapsQualifiedServiceIDToServicePath(t *testing.T) {
@@ -366,6 +370,104 @@ func (g mcpServiceStorySpecCountGraphReader) RunSingle(
 func mcpMapValue(row map[string]any, key string) map[string]any {
 	value, _ := row[key].(map[string]any)
 	return value
+}
+
+func TestDispatchToolServiceStoryPreservesSupplyChainPostureAndMetadataOnly(t *testing.T) {
+	t.Parallel()
+
+	posture := supplyreadmodel.PostureSection{
+		Status: "present",
+		Dependabot: supplyreadmodel.DependabotPostureSummary{
+			Total: 3, Open: 2, BySeverity: map[string]int{"high": 2, "medium": 1},
+		},
+		CodeScanning: supplyreadmodel.CodeScanningPostureSummary{
+			Total: 2, Open: 1, BySeverity: map[string]int{"high": 1}, TopRules: []string{"go/sqli"},
+		},
+		SecretScanning: supplyreadmodel.SecretScanningPostureSummary{
+			MetadataOnly: true, Total: 1, Open: 1,
+			ByValidity: map[string]int{"active": 1}, BySecretType: map[string]int{"aws_access_key_id": 1},
+		},
+		CVEImpact: supplyreadmodel.CVEImpactPostureSummary{
+			TotalFindings: 4, AffectedFindings: 3, KEVFindings: 1, ReachableFindings: 2,
+			BySeverity: map[string]int{"critical": 1, "high": 3},
+		},
+		PackageSummary: supplyreadmodel.PackagePostureSummary{
+			TotalComponents: 12, ByEcosystem: map[string]int{"npm": 12}, Truncated: true,
+		},
+	}
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data := service.BuildServiceStoryResponse("payments", map[string]any{
+			"id":                   "workload:payments",
+			"name":                 "payments",
+			"kind":                 "service",
+			"repo_id":              "repository:r_1",
+			"repo_name":            "payments",
+			"supply_chain_posture": posture.Map(),
+		})
+		truth := querycontract.BuildTruthEnvelope(
+			querycontract.ProfileProduction,
+			"platform_impact.context_overview",
+			querycontract.TruthBasisHybrid,
+			"resolved from service dossier and platform evidence",
+		)
+		truth.Omissions = querycontract.ApplyStoryEvidenceDetail(data, querycontract.QueryParam(r, "evidence_detail"))
+		querycontract.WriteSuccess(w, r, http.StatusOK, answer.ServiceStoryAnswerData("payments", data, truth), truth)
+	})
+
+	result, err := dispatchTool(
+		context.Background(),
+		handler,
+		"get_service_story",
+		map[string]any{"service_name": "payments"},
+		"",
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
+	if err != nil {
+		t.Fatalf("dispatchTool(get_service_story) error = %v", err)
+	}
+	data, _ := result.Envelope.Data.(map[string]any)
+	gotPosture := mcpMapValue(data, "supply_chain_posture")
+	if len(gotPosture) == 0 {
+		t.Fatalf("get_service_story MCP envelope dropped supply_chain_posture: %#v", data)
+	}
+	cve := mcpMapValue(gotPosture, "cve_impact")
+	if query.IntVal(cve, "kev_findings") != 1 || query.IntVal(cve, "reachable_findings") != 2 {
+		t.Fatalf("supply_chain_posture.cve_impact = %#v, want kev=1 reachable=2", cve)
+	}
+	sec := mcpMapValue(gotPosture, "secret_scanning_alerts")
+	if sec["metadata_only"] != true {
+		t.Fatalf("secret_scanning_alerts.metadata_only = %#v, want true", sec["metadata_only"])
+	}
+	for _, forbidden := range []string{"raw_secret", "snippet", "sarif_message", "dismissed_comment"} {
+		if _, leaked := sec[forbidden]; leaked {
+			t.Fatalf("secret_scanning_alerts leaked forbidden field %q", forbidden)
+		}
+	}
+}
+
+func TestListAdvisoriesRejectsNonBooleanKEVThroughMCPDispatch(t *testing.T) {
+	t.Parallel()
+
+	called := false
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	})
+	_, err := dispatchTool(
+		context.Background(),
+		handler,
+		"list_advisories",
+		map[string]any{"kev": "true"},
+		"",
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+	)
+	if err == nil {
+		t.Fatal("dispatchTool(list_advisories, kev=\"true\") error = nil, want validation error")
+	}
+	if called {
+		t.Fatal("non-boolean kev must be rejected before calling HTTP backend")
+	}
 }
 
 // mcpNoopContentStore lives in dispatch_service_story_noop_content_store_test.go,

@@ -23,6 +23,13 @@ var routeServesDataRegistryPart2 = map[string]routeServesDataSource{
 				{File: "go/internal/query/images.go", Marker: "MATCH (img:ContainerImage)"},
 			},
 		}},
+		Disclosed: []routeDisclosure{{
+			Domain: "code_graph_projection",
+			Reason: "scoped-token grant filter only: imageListScopedCypher checks EXISTS against :Repository.id solely to intersect caller repository grants via BUILT_FROM/PRODUCES_IMAGE; no repository rows are returned",
+			Evidence: []routeReadEvidence{
+				{File: "go/internal/query/images.go", Marker: ":Repository"},
+			},
+		}},
 	},
 
 	// registry.Handler.listPackages is a graph read anchored on the

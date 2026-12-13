@@ -9,8 +9,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
 
-// Route selects the internal HTTP request for a package-registry tool without
-// executing it. It reports handled only for tools owned by this package.
+// Route selects the internal HTTP request for a package-registry or
+// package-dependency tool without executing it. It reports handled only for
+// tools owned by this package.
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
 	switch toolName {
 	case "list_package_registry_packages":
@@ -25,6 +26,12 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		return dependenciesRequest(args), true
 	case "list_package_registry_correlations":
 		return correlationsRequest(args), true
+	case "list_package_dependency_chains":
+		return dependencyChainsRequest(args), true
+	case "list_dependencies":
+		return graphDependenciesRequest(args), true
+	case "list_repository_manifest_dependencies":
+		return manifestDependenciesRequest(args), true
 	default:
 		return routecontract.Request{}, false
 	}
@@ -91,4 +98,39 @@ func aggregateInventoryRequest(args routecontract.Arguments) routecontract.Reque
 		"limit":           strconv.Itoa(args.IntOr("limit", 100)),
 		"offset":          strconv.Itoa(args.IntOr("offset", 0)),
 	}}
+}
+
+func dependencyChainsRequest(args routecontract.Arguments) routecontract.Request {
+	return routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/dependency-chains", Query: map[string]string{
+		"after_correlation_id": args.String("after_correlation_id"),
+		"limit":                strconv.Itoa(args.IntOr("limit", 50)),
+		"repository_id":        args.String("repository_id"),
+	}}
+}
+
+func graphDependenciesRequest(args routecontract.Arguments) routecontract.Request {
+	query := map[string]string{
+		"after_edge": args.String("after_edge"),
+		"after_name": args.String("after_name"),
+		"direction":  args.String("direction"),
+		"ecosystem":  args.String("ecosystem"),
+		"limit":      strconv.Itoa(args.IntOr("limit", 50)),
+		"package":    args.String("package"),
+	}
+	return routecontract.Request{Method: "GET", Path: "/api/v0/dependencies", Query: query}
+}
+
+func manifestDependenciesRequest(args routecontract.Arguments) routecontract.Request {
+	query := map[string]string{
+		"after_fact_id":     args.String("after_fact_id"),
+		"after_observed_at": args.String("after_observed_at"),
+		"limit":             strconv.Itoa(args.IntOr("limit", 50)),
+		"repository_id":     args.String("repository_id"),
+	}
+	if raw, ok := args["include_dev_dependencies"]; ok && raw != nil {
+		if v, ok := raw.(bool); ok {
+			query["include_dev_dependencies"] = strconv.FormatBool(v)
+		}
+	}
+	return routecontract.Request{Method: "GET", Path: "/api/v0/repository/manifest-dependencies", Query: query}
 }

@@ -163,6 +163,10 @@ var readOnlyMapBindings = map[string]string{
 	// candidate_host.* only anchors WHERE and projects back as scalars,
 	// no graph write stores its fields.
 	"candidate_host": "storage/cypher/cloud/aws/ssm/host_retract.go",
+	// supplyTraceOuterTail: MATCH + RETURN read; trace_item.* only projects
+	// per-kind bounded reverse supply-chain trace rows back as scalars, no
+	// graph write stores its fields.
+	"trace_item": "query/impact/reverse/supply_chain_cypher.go",
 }
 
 // mapDereferencedBindings returns the UNWIND bindings other than row that lit

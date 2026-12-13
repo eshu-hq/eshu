@@ -13,6 +13,8 @@ import (
 // without executing it. It reports handled only for tools owned by this package.
 func Route(toolName string, args routecontract.Arguments) (routecontract.Request, bool) {
 	switch toolName {
+	case "list_container_images":
+		return imagesRequest(args), true
 	case "list_container_image_identities":
 		return identitiesRequest(args), true
 	case "list_container_image_tag_history":
@@ -24,6 +26,20 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 	default:
 		return routecontract.Request{}, false
 	}
+}
+
+// imagesRequest maps list_container_images to the bounded graph-backed
+// container-image inventory route GET /api/v0/images, served by
+// query.ImageHandler.listImages. limit defaults to 50 (1-200) and offset
+// defaults to 0.
+func imagesRequest(args routecontract.Arguments) routecontract.Request {
+	return routecontract.Request{Method: "GET", Path: "/api/v0/images", Query: map[string]string{
+		"digest":        args.String("digest"),
+		"limit":         strconv.Itoa(args.IntOr("limit", 50)),
+		"offset":        strconv.Itoa(args.IntOr("offset", 0)),
+		"repository_id": args.String("repository_id"),
+		"tag":           args.String("tag"),
+	}}
 }
 
 // identitiesRequest maps list_container_image_identities to the bounded

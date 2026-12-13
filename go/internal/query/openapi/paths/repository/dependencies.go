@@ -14,6 +14,7 @@ const Dependencies = `
         "summary": "List package dependencies (forward and reverse)",
         "description": "Bounded package-native dependency inventory. The forward view (direction=forward) lists what a package depends on; the reverse view (direction=reverse) lists which packages depend on the anchor package. Repository and service ownership are not asserted here; they remain reducer correlation concerns.",
         "operationId": "listDependencies",
+        "x-scoped-token-support": true,
         "parameters": [
           {"name": "direction", "in": "query", "schema": {"type": "string", "enum": ["forward", "reverse"], "default": "forward"}, "description": "forward lists dependencies of the anchor package; reverse lists dependents of the anchor package. Defaults to forward."},
           {"name": "package", "in": "query", "schema": {"type": "string"}, "description": "Normalized package name to anchor on. Required when direction=reverse. Optional for forward (omit to browse all forward dependency edges)."},
@@ -23,6 +24,7 @@ const Dependencies = `
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}, "description": "Maximum rows to return. Defaults to 50, capped at 200."}
         ],
         "responses": {
+          "403": {"$ref": "#/components/responses/Forbidden"},
           "504": {"$ref": "#/components/responses/GatewayTimeout"},
           "200": {
             "description": "Bounded dependency inventory page",

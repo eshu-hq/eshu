@@ -73,5 +73,17 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_escalation_policies": intents("list pagerduty escalation policies", "escalation policy for service", "who does this service escalate to", "pagerduty escalation chains"),
 		"get_oncall_schedule":      intents("get on call schedule", "who is currently on call", "active on call responders for service", "pagerduty schedule rotation roster"),
 		"list_work_item_evidence":  intents("jira work item evidence", "tickets for service", "work items by project", "issue evidence by key"),
+		// supply-chain read models & parity tools (#12259)
+		"list_container_images":                 intents("list container images", "oci container images in graph", "images by digest or tag"),
+		"list_advisories":                       intents("list vulnerability advisories", "browse cve catalog", "kev advisories by severity or ecosystem"),
+		"get_vulnerability_detail":              intents("get vulnerability detail", "cve or ghsa advisory evidence detail", "cvss epss kev details for cve"),
+		"list_package_dependency_chains":        intents("package dependency chains for repository", "consumer to publisher dependency chain", "which repository publishes this package"),
+		"list_dependencies":                     intents("list package dependencies", "forward and reverse package dependencies", "what depends on package"),
+		"list_repository_manifest_dependencies": intents("declared manifest dependencies for repository", "package.json go.mod requirements dependencies", "manifest dependency ranges in repo"),
+		"list_sbom_components":                  intents("list sbom components", "packages inside sbom by purl or license", "sbom inventory for image or repository"),
+		"list_code_scanning_alerts":             intents("list code scanning alerts", "codeql static analysis alerts", "open code scanning findings for repository"),
+		"list_secret_scanning_alerts":           intents("list secret scanning alerts", "metadata only secret scanning alerts", "leaked credential alerts for repository"),
+		"list_ci_cd_runs":                       intents("list ci cd workflow runs", "github actions runs by branch or commit", "failed workflow runs for repository"),
+		"list_ci_cd_deployments":                intents("list ci cd deployments", "recent deployments by environment", "production deployments for repository"),
 	}
 }

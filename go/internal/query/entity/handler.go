@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -71,6 +72,10 @@ type Handler struct {
 	// current on-call schedules, and recent incidents to get_service_story as
 	// incidents. The zero value attaches nothing.
 	IncidentFleet incident.FleetEnricher
+	// SupplyChainPosture attaches bounded Dependabot, code scanning,
+	// metadata-only secret scanning, KEV/reachable CVE impact, and SBOM
+	// package summaries to get_service_story. The zero value attaches nothing.
+	SupplyChainPosture supplyreadmodel.PostureEnricher
 }
 
 // errContentRelationshipBuilderNotConfigured is returned when the entity

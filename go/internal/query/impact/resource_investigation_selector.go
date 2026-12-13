@@ -62,6 +62,10 @@ var resourceInvestigationDefaultLabels = []string{
 	"CrossplaneXRD",
 	"FluxHelmRelease",
 	"DNSRecord",
+	"ContainerImage",
+	"Package",
+	"SBOMDocument",
+	"AdvisoryGroup",
 }
 
 func (h *Handler) resolveResourceInvestigationTarget(
@@ -226,6 +230,9 @@ func ResourceInvestigationSelectorLabelCypher(
 				"n.record_name CONTAINS $selector",
 			)
 		}
+	} else if reverse.IsSupplyChainAnchorLabel(label) {
+		accessClause = reverse.SupplyChainSelectorAccessClause(label, access)
+		predList = reverse.SupplyChainSelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
 	}
 	return fmt.Sprintf(`MATCH (n:%s)
 WHERE true%s
@@ -270,6 +277,14 @@ func ResourceInvestigationSelectorLabels(resourceType string) []string {
 		return []string{"TerraformResource", "TerraformStateResource", "TerraformDataSource"}
 	case "module", "terraform_module":
 		return []string{"TerraformModule"}
+	case "container_image", "image":
+		return []string{"ContainerImage"}
+	case "package":
+		return []string{"Package"}
+	case "sbom", "sbom_document":
+		return []string{"SBOMDocument"}
+	case "advisory", "advisory_group":
+		return []string{"AdvisoryGroup"}
 	default:
 		return resourceInvestigationDefaultLabels
 	}
@@ -283,30 +298,49 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 	if !access.Scoped() {
 		return candidates, nil
 	}
-	var nonDNS, dnsCands []ResourceInvestigationCandidate
+	var nonDNS, dnsCands, supplyCands []ResourceInvestigationCandidate
 	var dnsInputs []reverse.DNSCandidate
 	for _, cand := range candidates {
-		isDNS := false
-		for _, lbl := range cand.Labels {
-			if lbl == "DNSRecord" {
-				isDNS = true
-				break
-			}
-		}
-		if !isDNS {
-			nonDNS = append(nonDNS, cand)
+		anchorLbl := resourceInvestigationAnchorLabel(&cand)
+		if anchorLbl == "DNSRecord" {
+			dnsCands = append(dnsCands, cand)
+			dnsInputs = append(dnsInputs, reverse.DNSCandidate{
+				ID:           cand.ID,
+				UID:          cand.ID,
+				Name:         cand.Name,
+				RecordType:   cand.ResourceType,
+				OwningRepoID: cand.RepoID,
+			})
 			continue
 		}
-		dnsCands = append(dnsCands, cand)
-		dnsInputs = append(dnsInputs, reverse.DNSCandidate{
-			ID:           cand.ID,
-			UID:          cand.ID,
-			Name:         cand.Name,
-			RecordType:   cand.ResourceType,
-			OwningRepoID: cand.RepoID,
-		})
+		if reverse.IsSupplyChainAnchorLabel(anchorLbl) {
+			supplyCands = append(supplyCands, cand)
+			continue
+		}
+		nonDNS = append(nonDNS, cand)
 	}
 	out := filterResourceInvestigationCandidatesForAccess(nonDNS, access)
+	if len(supplyCands) > 0 {
+		keysByLabel := map[string][]string{}
+		for _, cand := range supplyCands {
+			lbl := resourceInvestigationAnchorLabel(&cand)
+			keysByLabel[lbl] = append(keysByLabel[lbl], reverse.SupplyChainAnchorKey(lbl, cand.UID, cand.ID))
+		}
+		admitted := map[string]map[string]struct{}{}
+		for lbl, keys := range keysByLabel {
+			set, err := reverse.AdmittedSupplyChainAnchorKeys(ctx, h.Neo4j, access, lbl, keys)
+			if err != nil {
+				return nil, err
+			}
+			admitted[lbl] = set
+		}
+		for _, cand := range supplyCands {
+			lbl := resourceInvestigationAnchorLabel(&cand)
+			if _, ok := admitted[lbl][reverse.SupplyChainAnchorKey(lbl, cand.UID, cand.ID)]; ok {
+				out = append(out, cand)
+			}
+		}
+	}
 	if len(dnsCands) > 0 {
 		grantedDNS, err := reverse.FilterDNSCandidatesForAccess(ctx, h.ownershipChecker(ownership.RouteTraceResourceToCode), access, dnsInputs)
 		if err != nil {

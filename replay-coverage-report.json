@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 526,
-    "covered": 512,
+    "total": 531,
+    "covered": 517,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 192,
-      "covered": 192,
+      "total": 197,
+      "covered": 197,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 273,
-      "covered": 270,
+      "total": 278,
+      "covered": 275,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -587,6 +587,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:ci_cd.deployments.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "ci_cd.deployments.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"ci_cd.deployments.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:ci_cd.run_correlations.aggregate",
       "scenario_type": "baseline",
       "status": "covered",
@@ -604,6 +614,16 @@
       "ref": "ci_cd.run_correlations.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"ci_cd.run_correlations.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:ci_cd.runs.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "ci_cd.runs.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"ci_cd.runs.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -2107,6 +2127,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:supply_chain.code_scanning_alerts.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "supply_chain.code_scanning_alerts.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"supply_chain.code_scanning_alerts.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:supply_chain.container_image_identities.aggregate",
       "scenario_type": "baseline",
       "status": "covered",
@@ -2174,6 +2204,26 @@
       "ref": "supply_chain.sbom_attestation_attachments.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"supply_chain.sbom_attestation_attachments.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:supply_chain.sbom_components.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "supply_chain.sbom_components.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"supply_chain.sbom_components.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:supply_chain.secret_scanning_alerts.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "supply_chain.secret_scanning_alerts.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"supply_chain.secret_scanning_alerts.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

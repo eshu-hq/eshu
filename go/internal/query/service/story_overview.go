@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
+	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence"
@@ -27,7 +28,7 @@ func BuildServiceStoryResponse(serviceName string, workloadContext map[string]an
 	response["story_sections"] = buildServiceStorySectionsWithContext(buildCtx)
 	response["deployment_overview"] = dropStoryOverviewEndpoints(buildServiceDeploymentOverviewWithContext(buildCtx))
 	response["code_to_runtime_trace"] = buildServiceCodeToRuntimeTrace(workloadContext)
-	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents"} {
+	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents", "supply_chain_posture"} {
 		if value, ok := workloadContext[key]; ok && value != nil {
 			response[key] = value
 		}
@@ -134,21 +135,12 @@ func buildServiceDeploymentOverviewWithContext(buildCtx serviceStoryBuildContext
 	materializedEnvironments := distinctSortedInstanceField(instances, "environment")
 	configEnvironments := querycontract.StringSliceVal(workloadContext, "observed_config_environments")
 
-	// Known disclosure gap (#5582, follow-up to #5471 review round 2 P2):
-	// hasLiveEvidence and hasDeploymentSources are hardcoded false here, so
-	// a workload that trace_deployment_chain reports as runtime_confirmed
-	// (via fetchWorkloadLiveEvidence) can report only config_only or no
-	// tier at all from the service story surface for the SAME workload.
-	// deployment-truth-tiers.md documents all three surfaces as applying
-	// the vocabulary "consistently" through this one classifier; that is
-	// true for the classifier call itself but not yet for the inputs each
-	// surface feeds it. #5582 tracks wiring the story build context's
-	// live-evidence and deployment-source signals so this asymmetry closes.
-	// Mirrors the supply-chain-impact disclosure pattern (#5472/#5474).
+	hasLiveEvidence := storyHasLiveEvidence(workloadContext)
+	hasDeploymentSources := storyHasDeploymentSources(workloadContext)
 	tier := truth.ClassifyDeploymentTruthTier(
-		false, // hasLiveEvidence: story context has no live probe today (#5582)
+		hasLiveEvidence,
 		len(instances) > 0,
-		false, // deployment sources not surfaced in story overview (#5582)
+		hasDeploymentSources,
 		len(configEnvironments) > 0,
 	)
 	overview := map[string]any{
@@ -320,7 +312,70 @@ func buildServiceStorySectionsWithContext(buildCtx serviceStoryBuildContext) []m
 	if section := deployedinfra.StorySection(querycontract.MapValue(workloadContext, "deployed_infrastructure")); section != nil {
 		sections = append(sections, section)
 	}
+	if posture := querycontract.MapValue(workloadContext, "supply_chain_posture"); len(posture) > 0 {
+		sections = append(sections, map[string]any{
+			"title":   "supply_chain_posture",
+			"summary": storySupplyChainPostureSummary(posture),
+		})
+	}
 	return sections
+}
+
+func storyHasLiveEvidence(workloadContext map[string]any) bool {
+	if querycontract.BoolVal(workloadContext, "_has_live_evidence") {
+		return true
+	}
+	liveK8s := querycontract.MapValue(workloadContext, "live_kubernetes")
+	if len(liveK8s) == 0 || querycontract.StringVal(liveK8s, "status") == "read_failed" {
+		return false
+	}
+	targetWorkloadID := querycontract.SafeStr(workloadContext, "id")
+	targetServiceName := querycontract.SafeStr(workloadContext, "name")
+	if targetWorkloadID == "" && targetServiceName == "" {
+		return false
+	}
+	matchesTarget := func(objWorkloadID, objName string) bool {
+		if objWorkloadID != "" {
+			return targetWorkloadID != "" && objWorkloadID == targetWorkloadID
+		}
+		return targetServiceName != "" && objName == targetServiceName
+	}
+	if rows, ok := liveK8s["objects"].([]kubernetes.ResourceRow); ok {
+		for _, row := range rows {
+			if matchesTarget(row.WorkloadID, row.Name) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, obj := range querycontract.MapSliceValue(liveK8s, "objects") {
+		if matchesTarget(querycontract.StringVal(obj, "workload_id"), querycontract.StringVal(obj, "name")) {
+			return true
+		}
+	}
+	return false
+}
+
+func storyHasDeploymentSources(workloadContext map[string]any) bool {
+	if len(querycontract.MapSliceValue(workloadContext, "deployment_sources")) > 0 ||
+		len(querycontract.MapSliceValue(workloadContext, "provisioning_source_chains")) > 0 {
+		return true
+	}
+	if depEv := querycontract.MapValue(workloadContext, "deployment_evidence"); len(depEv) > 0 {
+		if querycontract.IntVal(depEv, "artifact_count") > 0 ||
+			len(querycontract.MapSliceValue(depEv, "artifacts")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "delivery_paths")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "delivery_workflows")) > 0 ||
+			len(querycontract.MapSliceValue(depEv, "shared_config_paths")) > 0 {
+			return true
+		}
+	}
+	if cicdEv := querycontract.MapValue(workloadContext, "ci_cd_evidence"); len(cicdEv) > 0 {
+		if len(querycontract.MapSliceValue(cicdEv, "deployments")) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func serviceDeploymentToolFamilies(deploymentEvidence map[string]any) []string {

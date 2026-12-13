@@ -55,6 +55,32 @@ const imageListCypher = `
 	LIMIT $limit
 `
 
+const imageListScopedCypher = `
+	MATCH (img:ContainerImage)
+	WHERE ($digest = '' OR img.digest = $digest)
+	  AND ($repository_id = '' OR img.repository_id = $repository_id)
+	  AND ($tag = '' OR img.source_tag = $tag)
+	  AND (
+	    EXISTS { MATCH (img)-[:BUILT_FROM]->(r:Repository) WHERE r.id IN $allowed_repository_ids }
+	    OR EXISTS { MATCH (r:Repository)-[:RUNS_PIPELINE]->(:CIRun)-[:PRODUCES_IMAGE]->(img) WHERE r.id IN $allowed_repository_ids }
+	    OR EXISTS { MATCH (img)<-[:RUNS_IMAGE]-(wi:WorkloadInstance) WHERE wi.repo_id IN $allowed_repository_ids }
+	  )
+	RETURN img.id AS id,
+	       img.uid AS uid,
+	       img.digest AS digest,
+	       img.repository_id AS repository_id,
+	       img.name AS name,
+	       img.source_tag AS source_tag,
+	       img.media_type AS media_type,
+	       img.artifact_type AS artifact_type,
+	       img.config_digest AS config_digest,
+	       img.size_bytes AS size_bytes,
+	       img.source_system AS source_system
+	ORDER BY img.digest, img.uid
+	SKIP $offset
+	LIMIT $limit
+`
+
 // ImageHandler exposes the bounded container-image (OCI) list read that backs
 // the console Images browse surface. It reads the authoritative graph through
 // the GraphQuery port; it owns no backend driver.
@@ -126,6 +152,24 @@ func (h *ImageHandler) listImages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
+	if access.Scoped() && access.Empty() {
+		recordImageListDuration(r.Context(), start, "ok")
+		WriteSuccess(w, r, http.StatusOK, map[string]any{
+			"images":    []ImageRow{},
+			"count":     0,
+			"limit":     limit,
+			"offset":    offset,
+			"truncated": false,
+		}, BuildTruthEnvelope(
+			h.profile(),
+			imageListCapability,
+			TruthBasisAuthoritativeGraph,
+			"scoped token has no repository grant; returned empty container image page without querying the graph",
+		))
+		return
+	}
+
 	if h.Neo4j == nil {
 		recordImageListError(r.Context(), "backend_unavailable")
 		recordImageListDuration(r.Context(), start, "backend_unavailable")
@@ -149,8 +193,13 @@ func (h *ImageHandler) listImages(w http.ResponseWriter, r *http.Request) {
 		"offset":        offset,
 		"limit":         limit + 1,
 	}
+	cypher := imageListCypher
+	if access.Scoped() {
+		cypher = imageListScopedCypher
+		params["allowed_repository_ids"] = access.AllowedRepositoryIDs
+	}
 
-	rows, err := h.Neo4j.Run(r.Context(), imageListCypher, params)
+	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
 	if err != nil {
 		// "query_error" would be the wrong outcome label for a bounded
 		// backend-unavailable/backend-timeout sentinel, so the guard runs

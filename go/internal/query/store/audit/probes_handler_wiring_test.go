@@ -43,6 +43,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	supplyimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu/go/internal/status"
@@ -200,6 +201,7 @@ func wiredEntityHandler(store db.ReadStore, graph *audit.GraphRecorder) *query.E
 		LiveKubernetes:           kubernetes.NewLiveEnricher(store, graph),
 		Observability:            obsassets.NewObservabilityEnricher(store, graph),
 		IncidentFleet:            incident.NewFleetEnricherWithReadStore(store, graph),
+		SupplyChainPosture:       supplyreadmodel.NewPostureEnricher(store),
 	}
 }
 

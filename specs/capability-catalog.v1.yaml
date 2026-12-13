@@ -278,12 +278,6 @@ non_mcp_surfaces:
   - tool: get_metrics_time_series
     kind: api
     reason: served by the getMetricsTimeSeries HTTP operation (GET /api/v0/metrics/timeseries)
-  - tool: list_container_images
-    kind: api
-    reason: served by the listContainerImages HTTP operation (GET /api/v0/supply-chain/container-images)
-  - tool: list_package_registry_dependency_chains
-    kind: api
-    reason: served by the listPackageRegistryDependencyChains HTTP operation (GET /api/v0/package-registry/dependency-chains)
   - tool: get_relationships_catalog
     kind: api
     reason: served by the getRelationshipsCatalog HTTP operation (POST /api/v0/relationships/catalog)

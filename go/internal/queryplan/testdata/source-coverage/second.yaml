@@ -21,9 +21,13 @@ source_coverage:
   - file: impact/reverse/provenance.go
     calls:
       - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: 9856f3c86c4ddbe368a4bf74fb36ea19f162abeca1be7b6f9f6464f3866b43d3, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
+  - file: impact/reverse/supply_chain.go
+    calls:
+      - {symbol: "AdmittedSupplyChainAnchorKeys", count: 1, non_hot: {class: keyed_support, source_sha256: c09cbac004d7f5e5b2647d6f63ee3cf3a34e8b25f7e9ba24e6bcded042b56c87, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
+      - {symbol: "LoadSupplyChainTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: 7082e30bd47f55b000f31d76edf55c6704915fdc3408aa1b4a6c43db3bb2b74a, key_bound: single_key, max_results: 1005}}
   - file: impact/reverse/trace.go
     calls:
-      - {symbol: "admittedContainerImageUIDs", count: 1, non_hot: {class: keyed_support, source_sha256: 51fd833548204c4ac5fb245a0876a833b4b8ec905da368748ea9930041e97040, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
+      - {symbol: "admittedContainerImageUIDs", count: 1, non_hot: {class: keyed_support, source_sha256: c365b03fddb681234db280e6d4ffeaf1293b9ce0bf59b5d7c58783b3772ef252, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
   - file: impact/trace_deployment_controllers.go
     calls:
       - symbol: "countWorkloadsDefinedByRepo"

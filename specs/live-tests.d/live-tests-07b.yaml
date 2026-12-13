@@ -280,6 +280,11 @@ tests:
     class: verified_scheduled
     reason: "#12257: postgres-scheduled supply_readmodel group; proves every migration 497 read-model filter shape plans on its named index with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows per table across 40 scopes, and that every non-primary-key index pg_indexes reports on the four tables (24) has a passing plan case, on live PostgreSQL 18"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/readmodel/posture_tenant_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12259: postgres-scheduled supply_readmodel group; proves service-story posture SQL (Dependabot reconciliation top-level keys, active-generation deduplicated CVE/KEV/reachability via severity_bucket and backfill readiness, metadata-only secret scanning, exact counts + truncated flags, OR grants) and SBOM cross-tenant repository_ids/workload_ids array intersection on live PostgreSQL 18"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~
     class: verified_scheduled

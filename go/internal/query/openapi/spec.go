@@ -149,6 +149,7 @@ func Spec() string {
 			code.OwnershipResolve+
 			cicd.Routes+
 			cicd.RunCorrelationAggregate+
+			cicd.RunsAndDeployments+
 			service.Catalog+
 			infrastructure.Kubernetes+
 			infrastructure.KubernetesLive+
@@ -168,6 +169,7 @@ func Spec() string {
 			chain.AdvisoryEvidence+
 			chain.SBOMAttestations+
 			chain.SBOMAttestationAttachmentAggregate+
+			chain.ReadModelRoutes+
 			evidence.IncidentContext+
 			evidence.IncidentFleet+
 			evidence.WorkItem+

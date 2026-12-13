@@ -275,8 +275,10 @@ coverage:
   - {surface: capability:aws_runtime_drift.findings.list, scenario: capability_claim, scenario_type: baseline, ref: aws_runtime_drift.findings.list, proof_gate: capability-inventory}
   - {surface: capability:terraform_config_state_drift.findings.list, scenario: capability_claim, scenario_type: baseline, ref: terraform_config_state_drift.findings.list, proof_gate: capability-inventory}
   - {surface: capability:capability_catalog.list, scenario: capability_claim, scenario_type: baseline, ref: capability_catalog.list, proof_gate: capability-inventory}
+  - {surface: capability:ci_cd.deployments.list, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.deployments.list, proof_gate: capability-inventory}
   - {surface: capability:ci_cd.run_correlations.aggregate, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.run_correlations.aggregate, proof_gate: capability-inventory}
   - {surface: capability:ci_cd.run_correlations.list, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.run_correlations.list, proof_gate: capability-inventory}
+  - {surface: capability:ci_cd.runs.list, scenario: capability_claim, scenario_type: baseline, ref: ci_cd.runs.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_dns.records.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_dns.records.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_inventory.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_inventory.readback.list, proof_gate: capability-inventory}
   - {surface: capability:cloud_runtime_drift.readback.list, scenario: capability_claim, scenario_type: baseline, ref: cloud_runtime_drift.readback.list, proof_gate: capability-inventory}
@@ -388,6 +390,7 @@ coverage:
   - {surface: capability:semantic_search.curated_retrieval, scenario: capability_claim, scenario_type: baseline, ref: semantic_search.curated_retrieval, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.advisory_catalog.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.advisory_catalog.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.advisory_evidence.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.advisory_evidence.list, proof_gate: capability-inventory}
+  - {surface: capability:supply_chain.code_scanning_alerts.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.code_scanning_alerts.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.container_image_identities.aggregate, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.container_image_identities.aggregate, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.container_image_identities.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.container_image_identities.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.impact_explanation.read, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.impact_explanation.read, proof_gate: capability-inventory}
@@ -395,6 +398,8 @@ coverage:
   - {surface: capability:supply_chain.impact_findings.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.impact_findings.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.sbom_attestation_attachments.aggregate, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.sbom_attestation_attachments.aggregate, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.sbom_attestation_attachments.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.sbom_attestation_attachments.list, proof_gate: capability-inventory}
+  - {surface: capability:supply_chain.sbom_components.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.sbom_components.list, proof_gate: capability-inventory}
+  - {surface: capability:supply_chain.secret_scanning_alerts.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.secret_scanning_alerts.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.security_alert_reconciliations.aggregate, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.security_alert_reconciliations.aggregate, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.security_alert_reconciliations.list, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.security_alert_reconciliations.list, proof_gate: capability-inventory}
   - {surface: capability:supply_chain.vulnerability_scanner.contract.read, scenario: capability_claim, scenario_type: baseline, ref: supply_chain.vulnerability_scanner.contract.read, proof_gate: capability-inventory}

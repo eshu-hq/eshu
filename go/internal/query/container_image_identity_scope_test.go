@@ -104,7 +104,7 @@ func TestAuthMiddlewareWithScopedTokensRejectsAdjacentContainerImageRoutes(t *te
 	}))
 
 	for _, target := range []string{
-		"/api/v0/supply-chain/advisories?limit=10",
+		"/api/v0/supply-chain/impact/suppressions",
 	} {
 		target := target
 		t.Run(target, func(t *testing.T) {
