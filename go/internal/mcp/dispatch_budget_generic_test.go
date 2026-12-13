@@ -280,7 +280,7 @@ func TestRouteThatDropsOffsetIsNeverPaged(t *testing.T) {
 
 	handler := offsetRowsHandler("findings", 100, 2048)
 	result := toolsCall(t, handler, "analyze_code_relationships",
-		map[string]any{"query_type": "who_modifies", "target": "f", "limit": 100})
+		map[string]any{"query_type": "dead_code", "repo_id": "r", "limit": 100})
 	if !result.IsError {
 		t.Fatal("route drops offset, want the over-budget error instead of a page")
 	}
