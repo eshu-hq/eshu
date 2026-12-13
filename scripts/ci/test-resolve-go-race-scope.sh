@@ -268,6 +268,82 @@ else
 	bad "run-go-race-shard.sh full mode unexpected LPT split: shard1=[${shard1_line}] shard2=[${shard2_line}]"
 fi
 
+# 14b. run-go-race-shard.sh exports ESHU_PAGINATION_LEDGER_BASE on pull_request
+# and fails closed when no base commit can be resolved.
+env_bin="${tmp}/env-bin"
+mkdir -p "${env_bin}"
+env_log="${tmp}/ledger-base.log"
+cat >"${env_bin}/go" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "list" ]]; then
+	printf './pkg1\n'
+	exit 0
+fi
+printf '%s\n' "${ESHU_PAGINATION_LEDGER_BASE:-}" >"${LEDGER_BASE_LOG}"
+EOF
+chmod +x "${env_bin}/go"
+
+merge_repo="${tmp}/merge-repo"
+mkdir -p "${merge_repo}/go"
+git -C "${merge_repo}" init -b main >/dev/null 2>&1
+git -C "${merge_repo}" config user.email test@example.com
+git -C "${merge_repo}" config user.name test
+printf 'base\n' >"${merge_repo}/a.txt"
+git -C "${merge_repo}" add a.txt && git -C "${merge_repo}" commit -m base >/dev/null 2>&1
+base_sha="$(git -C "${merge_repo}" rev-parse HEAD)"
+git -C "${merge_repo}" checkout -b feat >/dev/null 2>&1
+printf 'feat\n' >"${merge_repo}/b.txt"
+git -C "${merge_repo}" add b.txt && git -C "${merge_repo}" commit -m feat >/dev/null 2>&1
+git -C "${merge_repo}" checkout main >/dev/null 2>&1
+git -C "${merge_repo}" merge --no-ff -m merge feat >/dev/null 2>&1
+
+: >"${env_log}"
+(
+	cd "${merge_repo}/go"
+	env -u ESHU_PAGINATION_LEDGER_BASE PATH="${env_bin}:${PATH}" LEDGER_BASE_LOG="${env_log}" \
+		GO_RACE_REPO_ROOT="${merge_repo}" GITHUB_EVENT_NAME=pull_request \
+		GO_RACE_SCOPE=changed-tests GO_RACE_PACKAGES='./pkg1' \
+		bash "${runner}" >/dev/null
+)
+if [[ "$(cat "${env_log}")" == "${base_sha}" ]]; then
+	ok "run-go-race-shard.sh exports ESHU_PAGINATION_LEDGER_BASE=HEAD^1 on pull_request"
+else
+	bad "run-go-race-shard.sh exported ESHU_PAGINATION_LEDGER_BASE=[$(cat "${env_log}")], want [${base_sha}]"
+fi
+
+: >"${env_log}"
+(
+	cd "${merge_repo}/go"
+	env -u ESHU_PAGINATION_LEDGER_BASE PATH="${env_bin}:${PATH}" LEDGER_BASE_LOG="${env_log}" \
+		GO_RACE_REPO_ROOT="${merge_repo}" GO_RACE_WEIGHTS_FILE="${weights_stub}" \
+		GITHUB_EVENT_NAME=push GO_RACE_SCOPE=full SHARD_INDEX=1 SHARD_TOTAL=1 \
+		bash "${runner}" >/dev/null
+)
+if [[ -z "$(cat "${env_log}")" ]]; then
+	ok "run-go-race-shard.sh leaves ESHU_PAGINATION_LEDGER_BASE unset on push"
+else
+	bad "run-go-race-shard.sh unexpectedly exported ESHU_PAGINATION_LEDGER_BASE=[$(cat "${env_log}")] on push"
+fi
+
+unresolvable_repo="${tmp}/unresolvable-repo"
+mkdir -p "${unresolvable_repo}/go"
+git -C "${unresolvable_repo}" init -b main >/dev/null 2>&1
+git -C "${unresolvable_repo}" config user.email test@example.com
+git -C "${unresolvable_repo}" config user.name test
+printf 'solo\n' >"${unresolvable_repo}/solo.txt"
+git -C "${unresolvable_repo}" add solo.txt && git -C "${unresolvable_repo}" commit -m solo >/dev/null 2>&1
+if (
+	cd "${unresolvable_repo}/go"
+	env -u ESHU_PAGINATION_LEDGER_BASE -u GITHUB_BASE_REF PATH="${env_bin}:${PATH}" LEDGER_BASE_LOG="${env_log}" \
+		GO_RACE_REPO_ROOT="${unresolvable_repo}" GITHUB_EVENT_NAME=pull_request \
+		GO_RACE_SCOPE=changed-tests GO_RACE_PACKAGES='./pkg1' \
+		bash "${runner}" >/dev/null 2>&1
+); then
+	bad "run-go-race-shard.sh must fail closed on pull_request when ledger base cannot be resolved"
+else
+	ok "run-go-race-shard.sh fails closed on pull_request when ledger base cannot be resolved"
+fi
+
 # 15. Exact partition invariant over all weighted packages + 200 synthetic packages
 # (hermetic: never invokes the host `go` binary because test.yml's `changes` job
 # runs before setup-go).
