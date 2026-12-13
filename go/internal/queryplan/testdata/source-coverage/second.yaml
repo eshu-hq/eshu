@@ -109,21 +109,21 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: fd38d15b5146bf229f2b8cd56f3653b5658cb027ab54043d6149502aa13767ef
+          source_sha256: 930c455a8f11209a527bebef08af5ea2d8961fc144db0011f6e17579b77e7712
           label: "Repository"
           max_results: 5001
       - symbol: "(*InfraHandler).fetchEcosystemRepositoryCount"
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 97f6e44bf48de55626e9ef633a5db89e9e289295b20d5e5141556859963e4326
+          source_sha256: fe15bbc585401f54d6ac677f051958ac54810650c463037b80a135eb1b6d1653
           label: "Repository"
           max_results: 1
       - symbol: "(*InfraHandler).fetchEcosystemEdges"
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 61a9e0cbbaca2de2a84de2d739dc0b6f1fbabb0a7354ff3908c11fe84eb216b7
+          source_sha256: 15d556c1deba5c794dce0056cb98044d4ac77161470bcb5e52ab3865bdfa36cd
           label: "Repository"
           max_results: 10001
   - file: infra_graph_summary_packet.go

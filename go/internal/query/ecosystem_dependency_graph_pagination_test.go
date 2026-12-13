@@ -361,7 +361,7 @@ func TestGetEcosystemDependencyGraphIncludeEdgesFalseOmitsEdges(t *testing.T) {
 // stay.
 func TestEcosystemPlatformCypherExcludesConsumerAppSignals(t *testing.T) {
 	t.Parallel()
-	cypher := ecosystemRepositoriesCypher(ecosystemScopePlatform, querycontract.RepositoryAccessFilter{}, false)
+	cypher := ecosystemRepositoriesCypher(ecosystemScopePlatform, querycontract.RepositoryAccessFilter{}, ecosystemRepoFilter{}, false)
 	for _, forbidden := range []string{"K8sResource", "KustomizeOverlay", "HelmValues", "ecosystemDependencyGraphPlatformVerbs"} {
 		if strings.Contains(cypher, forbidden) {
 			t.Fatalf("platform Cypher still carries consumer signal %q: %s", forbidden, cypher)
