@@ -251,7 +251,9 @@ function handleAttachmentsList(params: URLSearchParams): DemoSbomResult {
   const afterId = q(params, "after_attachment_id");
   const matched = filterAttachments(demoSbomAttachmentRows, filter)
     .slice()
-    .sort((a, b) => a.attachment_id.localeCompare(b.attachment_id))
+    .sort((a, b) =>
+      a.attachment_id < b.attachment_id ? -1 : a.attachment_id > b.attachment_id ? 1 : 0,
+    )
     .filter((row) => afterId === "" || row.attachment_id > afterId);
   const truncated = matched.length > limit;
   const rows = truncated ? matched.slice(0, limit) : matched;

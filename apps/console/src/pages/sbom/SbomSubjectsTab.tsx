@@ -208,11 +208,11 @@ export function SbomSubjectsTab({
   }
 
   function onBucketClick(dimension: string, value: string): void {
+    if (isUnknownBucket(value)) return;
     if (dimension === "subject_digest") {
       setSelectedSubject(value);
       return;
     }
-    if (isUnknownBucket(value)) return;
     if (dimension === "attachment_status") {
       onPatchQuery({ group_by: "subject_digest", attachment_status: value });
     } else if (dimension === "artifact_kind") {
@@ -223,12 +223,14 @@ export function SbomSubjectsTab({
   function onLoadMoreDetail(): void {
     const nextAfter = detailResource.data?.data.nextAfterAttachmentId ?? null;
     if (!nextAfter) return;
-    setAccum({
-      subject: detailScopeKey,
-      extraPages: mergedAttachments,
-      lastAfterId: nextAfter,
-    });
-    setDetailPager({ scope: detailScopeKey, afterId: nextAfter, nonce: detailPager.nonce });
+    if (nextAfter !== activeAfterId) {
+      setAccum({
+        subject: detailScopeKey,
+        extraPages: mergedAttachments,
+        lastAfterId: nextAfter,
+      });
+    }
+    setDetailPager({ scope: detailScopeKey, afterId: nextAfter, nonce: detailPager.nonce + 1 });
   }
 
   return (
@@ -280,16 +282,39 @@ export function SbomSubjectsTab({
               <tbody>
                 {buckets.map((bucket) => {
                   const rowDim = bucket.dimension || groupBy;
-                  const unknown = rowDim !== "subject_digest" && isUnknownBucket(bucket.value);
-                  const isSel = rowDim === "subject_digest" && activeSubject === bucket.value;
+                  const unknown = isUnknownBucket(bucket.value);
+                  const isSel =
+                    !unknown && rowDim === "subject_digest" && activeSubject === bucket.value;
+                  const displayVal =
+                    rowDim === "subject_digest" ? shortDigest(bucket.value) : bucket.value;
                   return (
                     <tr
                       className={isSel ? "is-sel" : undefined}
                       key={`${rowDim}:${bucket.value}`}
                       onClick={unknown ? undefined : () => onBucketClick(rowDim, bucket.value)}
                     >
-                      <td className="t-name mono sbom-digest-cell" title={bucket.value}>
-                        {rowDim === "subject_digest" ? shortDigest(bucket.value) : bucket.value}
+                      <td
+                        className="t-name mono sbom-digest-cell"
+                        title={
+                          unknown
+                            ? "Unresolved subject buckets cannot be drilled down directly; filter in Attachments Explorer instead."
+                            : bucket.value
+                        }
+                      >
+                        {unknown ? (
+                          <span className="t-mut">{displayVal}</span>
+                        ) : (
+                          <button
+                            className="sbom-bucket-btn mono"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onBucketClick(rowDim, bucket.value);
+                            }}
+                            type="button"
+                          >
+                            {displayVal}
+                          </button>
+                        )}
                       </td>
                       <td>
                         <Badge tone="teal">{bucket.count}</Badge>
@@ -314,7 +339,7 @@ export function SbomSubjectsTab({
             <div className="pager-row">
               <span className="t-mut sbom-subcell">
                 {truncated
-                  ? "More subjects available — narrow scope or page on the API."
+                  ? "More subjects available — use Next or narrow scope."
                   : `Showing offset ${offset} (${buckets.length} rows)`}
               </span>
               <button

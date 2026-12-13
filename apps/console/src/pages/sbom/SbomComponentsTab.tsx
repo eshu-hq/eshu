@@ -283,8 +283,8 @@ export default function SbomComponentsTab({
                 onClick={() =>
                   setCursorState({
                     scope: scopeKey,
-                    cursor: null,
-                    pageNum: 1,
+                    cursor: activeCursor,
+                    pageNum,
                     nonce: cursorState.nonce + 1,
                   })
                 }

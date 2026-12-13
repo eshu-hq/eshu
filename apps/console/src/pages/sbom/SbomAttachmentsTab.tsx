@@ -178,8 +178,8 @@ export default function SbomAttachmentsTab({
   function onLoadMore(): void {
     const nextAfter = resource.data?.data.nextAfterAttachmentId ?? null;
     if (!nextAfter) return;
-    setAccum({ scope: scopeKey, rows });
-    setPager({ scope: scopeKey, afterId: nextAfter, nonce: pager.nonce });
+    if (nextAfter !== activeAfterId) setAccum({ scope: scopeKey, rows });
+    setPager({ scope: scopeKey, afterId: nextAfter, nonce: pager.nonce + 1 });
   }
 
   return (
@@ -309,7 +309,7 @@ export default function SbomAttachmentsTab({
                   <button
                     className="btn-ghost"
                     onClick={() =>
-                      setPager({ scope: scopeKey, afterId: null, nonce: pager.nonce + 1 })
+                      setPager({ scope: scopeKey, afterId: activeAfterId, nonce: pager.nonce + 1 })
                     }
                     type="button"
                   >
