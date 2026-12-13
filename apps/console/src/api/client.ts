@@ -341,30 +341,34 @@ function absoluteBaseUrl(baseUrl: string): string {
 
 const HTTP_STATUS_ERROR_CODES: Readonly<Record<number, string>> = {
   400: "invalid_argument",
-  401: "unauthorized",
-  403: "forbidden",
+  401: "unauthenticated",
+  403: "permission_denied",
   404: "not_found",
-  409: "conflict",
-  429: "rate_limited",
+  429: "overloaded",
+  500: "internal_error",
   501: "unsupported_capability",
   503: "backend_unavailable",
+  504: "backend_timeout",
 };
 
 // plainStructuredError reads non-envelope Go JSON error bodies: both
 // structured responses carrying a stable `code` (#10655, #12492) and plain
 // `querycontract.WriteError` bodies `{"error": "<status>", "detail": "<msg>"}`
-// (#12764), synthesizing a status-derived code when `code` is absent. Returns
-// null for envelopes and for bodies lacking a non-empty string `detail`.
+// (#12764), synthesizing a Go-canonical status code when `code` is absent.
+// Returns null for envelopes and for code-less bodies without non-empty detail.
 function plainStructuredError(value: unknown, status: number): EshuError | null {
   if (typeof value !== "object" || value === null || "data" in value || "truth" in value) {
     return null;
   }
   const { error, detail, code, ...details } = value as Record<string, unknown>;
-  if (typeof error !== "string" || typeof detail !== "string" || detail.trim() === "") {
+  if (typeof error !== "string" || typeof detail !== "string") {
     return null;
   }
   if (typeof code === "string" && code.trim() !== "") {
     return { code: code.trim(), message: detail, details };
+  }
+  if (detail.trim() === "") {
+    return null;
   }
   const synthesizedCode = HTTP_STATUS_ERROR_CODES[status] ?? `http_${status}`;
   return Object.keys(details).length > 0

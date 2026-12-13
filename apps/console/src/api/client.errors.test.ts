@@ -125,4 +125,68 @@ describe("EshuApiClient structured errors", () => {
     expect((error as EshuApiHttpError).error).toBeNull();
     expect((error as EshuApiHttpError).message).toBe("Eshu API request failed with HTTP 404");
   });
+
+  it("maps Go canonical status codes, http_N fallback, extra details, and trims explicit codes", async () => {
+    const cases: ReadonlyArray<{
+      readonly status: number;
+      readonly body: Record<string, unknown>;
+      readonly expected: { code: string; message: string; details?: Record<string, unknown> };
+    }> = [
+      {
+        status: 401,
+        body: { error: "Unauthorized", detail: "session expired" },
+        expected: { code: "unauthenticated", message: "session expired" },
+      },
+      {
+        status: 403,
+        body: { error: "Forbidden", detail: "scope denied" },
+        expected: { code: "permission_denied", message: "scope denied" },
+      },
+      {
+        status: 429,
+        body: { error: "Too Many Requests", detail: "rate limit exceeded", retry_after: 5 },
+        expected: {
+          code: "overloaded",
+          message: "rate limit exceeded",
+          details: { retry_after: 5 },
+        },
+      },
+      {
+        status: 422,
+        body: { error: "Unprocessable Entity", detail: "bad filter", code: 422 },
+        expected: { code: "http_422", message: "bad filter" },
+      },
+      {
+        status: 409,
+        body: { error: "Conflict", detail: "", code: "  ref_not_indexed  " },
+        expected: { code: "ref_not_indexed", message: "", details: {} },
+      },
+    ];
+
+    for (const c of cases) {
+      const client = new EshuApiClient({
+        baseUrl: "/eshu-api/",
+        fetcher: async (): Promise<Response> => Response.json(c.body, { status: c.status }),
+      });
+      const err = await client
+        .get("/api/v0/test")
+        .then(() => null)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(EshuApiHttpError);
+      expect((err as EshuApiHttpError).error).toEqual(c.expected);
+    }
+
+    // Hybrid body carrying `data` is treated as an envelope, not a plain WriteError.
+    const hybridClient = new EshuApiClient({
+      baseUrl: "/eshu-api/",
+      fetcher: async (): Promise<Response> =>
+        Response.json({ data: null, error: "Bad Request", detail: "ignored" }, { status: 400 }),
+    });
+    const hybridErr = await hybridClient
+      .get("/api/v0/test")
+      .then(() => null)
+      .catch((e: unknown) => e);
+    expect(hybridErr).toBeInstanceOf(EshuApiHttpError);
+    expect((hybridErr as EshuApiHttpError).error).toBeNull();
+  });
 });
