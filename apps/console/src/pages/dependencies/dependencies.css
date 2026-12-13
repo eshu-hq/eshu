@@ -1,0 +1,43 @@
+/* Dependencies workbench (issue #12691): Repository Graph tab layout. */
+.dep-graph-table th:first-child {
+  width: 46%;
+}
+
+.dep-graph-table th:nth-child(2),
+.dep-graph-table th:nth-child(3) {
+  width: 14%;
+}
+
+.dep-row-select {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dep-banner {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ember);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+
+.dep-detail-heading {
+  margin-top: 14px;
+}
+
+.dep-detail-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dep-tabs {
+  margin-bottom: 14px;
+}

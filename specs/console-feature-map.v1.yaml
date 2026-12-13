@@ -287,10 +287,12 @@
     { "id": "dependencies", "name": "Dependencies",
       "route": "/dependencies", "entry": "/dependencies", "catalog_workflow": "dependencies-live-workbench",
       "interactions": [
+        {"action": "click", "target": "role=button[name=\"Platform / IaC\"]", "purpose": "Switch the repository graph scope"},
+        {"action": "click", "target": "role=tab[name=\"Package Dependencies\"]", "purpose": "Open the package dependencies tab"},
         {"action": "fill", "target": "input[aria-label=\"Package name\"]", "value": "checkout", "purpose": "Name a package"},
         {"action": "click", "target": "role=button[name=\"Dependents of\"]", "purpose": "Reverse the direction"},
         {"action": "click", "target": "role=button[name=\"Look up\"]", "purpose": "Run the lookup"}],
-      "invariants": {"visible": [".page-shell >> role=heading[name=\"Forward dependencies\"]", "input[aria-label=\"Package name\"]"], "requests": ["GET /api/v0/dependencies"]},
+      "invariants": {"visible": [".page-shell >> role=heading[name=\"Cross-repo dependency graph\"]", "role=tab[name=\"Repository Graph\"]"], "requests": ["GET /api/v0/ecosystem/dependency-graph"]},
       "capture": {"target": ".page", "artifact": "dependencies"} },
     { "id": "observability", "name": "Observability",
       "route": "/observability", "entry": "/observability", "catalog_workflow": "observability-live-coverage",

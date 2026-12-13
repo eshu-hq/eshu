@@ -144,16 +144,6 @@ export async function handlePageRouteExt(
     return true;
   }
 
-  // ── Page-level: dependency chains ──
-  if (path.includes("/package-registry/dependency-chains")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope([], "dependencies.chains")),
-    });
-    return true;
-  }
-
   // ── Page-level: replatforming plans ──
   if (method === "POST" && path.includes("/replatforming/plans")) {
     await route.fulfill({

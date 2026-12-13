@@ -7,6 +7,7 @@
 
 import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
+import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
 export const truth = {
@@ -316,22 +317,9 @@ export async function installMockApi(page: Page): Promise<void> {
       });
     }
 
-    // ── Boot: dependencies ──
-    if (method === "GET" && path === "/api/v0/dependencies") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            [
-              { name: "express", version: "4.18.2", ecosystem: "npm", direct: true, repo_count: 3 },
-              { name: "lodash", version: "4.17.21", ecosystem: "npm", direct: true, repo_count: 2 },
-              { name: "axios", version: "1.6.0", ecosystem: "npm", direct: false, repo_count: 1 },
-            ],
-            "dependencies.list",
-          ),
-        ),
-      });
+    // ── Boot + page: dependencies, ecosystem graph, dependency chains ──
+    if (await handleDependencyRoute(route, path, method, params)) {
+      return;
     }
 
     // ── Boot: images ──
