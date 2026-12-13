@@ -237,6 +237,7 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		return route, err
 	}
 	if route, ok := ecosystemRoute(toolName, args); ok {
+		applyGraphSummaryOffset(toolName, args, route)
 		return route, nil
 	}
 	if route, ok := compareRoute(toolName, args); ok {
@@ -361,14 +362,7 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		if incidentID == "" {
 			incidentID = str(args, "incident_id")
 		}
-		return &routecontract.Request{Method: "GET", Path: "/api/v0/incidents/" + url.PathEscape(incidentID) + "/context", Query: map[string]string{
-			"provider":   str(args, "provider"),
-			"scope_id":   str(args, "scope_id"),
-			"service_id": str(args, "service_id"),
-			"since":      str(args, "since"),
-			"until":      str(args, "until"),
-			"limit":      intString(args, "limit", 25),
-		}}, nil
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/incidents/" + url.PathEscape(incidentID) + "/context", Query: incidentContextQuery(args)}, nil
 	case "list_work_item_evidence":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/work-items/evidence", Query: map[string]string{
 			"scope_id":              str(args, "scope_id"),

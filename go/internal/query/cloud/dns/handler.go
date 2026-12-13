@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	pgclouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
@@ -47,6 +48,7 @@ type ListResponse struct {
 	Limit      int                 `json:"limit"`
 	Truncated  bool                `json:"truncated"`
 	NextCursor string              `json:"next_cursor,omitempty"`
+	Pagination pagination.Metadata `json:"pagination"`
 }
 
 // Handler serves bounded, filterable multi-cloud DNS record reads from dns_records_current.
@@ -98,10 +100,11 @@ func (h *Handler) listDNSRecords(w http.ResponseWriter, r *http.Request) {
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		querycontract.WriteSuccess(w, r, http.StatusOK, ListResponse{
-			Records:   []pgclouddns.Record{},
-			Count:     0,
-			Limit:     filter.Limit,
-			Truncated: false,
+			Records:    []pgclouddns.Record{},
+			Count:      0,
+			Limit:      filter.Limit,
+			Truncated:  false,
+			Pagination: pagination.CursorExact(0, filter.Limit, 0, filter.Cursor != "", false, nil, ""),
 		}, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			Capability,
@@ -155,12 +158,17 @@ func (h *Handler) listDNSRecords(w http.ResponseWriter, r *http.Request) {
 		span.SetAttributes(attribute.String("eshu.cloud_dns.provider", filter.Provider))
 	}
 
+	var nextArgs map[string]any
+	if page.NextCursor != "" {
+		nextArgs = map[string]any{"cursor": page.NextCursor}
+	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, ListResponse{
 		Records:    records,
 		Count:      len(records),
 		Limit:      filter.Limit,
 		Truncated:  page.Truncated,
 		NextCursor: page.NextCursor,
+		Pagination: pagination.CursorLowerBound(len(records), filter.Limit, filter.Cursor != "", page.Truncated, nextArgs, ""),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		Capability,

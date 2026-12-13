@@ -22,7 +22,8 @@ const IncidentContext = `
           {"name": "service_id", "in": "query", "schema": {"type": "string"}, "description": "Optional provider service id used to bound fallback change candidates."},
           {"name": "since", "in": "query", "schema": {"type": "string", "format": "date-time"}},
           {"name": "until", "in": "query", "schema": {"type": "string", "format": "date-time"}},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}}
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based offset applied to timeline and related_changes slices (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
@@ -42,7 +43,8 @@ const IncidentContext = `
                         "service_id": {"type": "string", "description": "Optional provider service id bound, present only when supplied. Owner: query/incident/model IncidentContextQuery."},
                         "since": {"type": "string", "description": "Optional RFC3339 lower bound for fallback change candidates, present only when supplied. Owner: query/incident/model IncidentContextQuery."},
                         "until": {"type": "string", "description": "Optional RFC3339 upper bound for fallback change candidates, present only when supplied. Owner: query/incident/model IncidentContextQuery."},
-                        "limit": {"type": "integer", "description": "Effective change-candidate bound. Owner: query/incident/model IncidentContextQuery."}
+                        "limit": {"type": "integer", "description": "Effective timeline and change-candidate bound. Owner: query/incident/model IncidentContextQuery."},
+                        "offset": {"type": "integer", "description": "Effective zero-based offset for timeline and related_changes. Owner: query/incident/model IncidentContextQuery."}
                       }
                     },
                     "incident": {
@@ -220,7 +222,10 @@ const IncidentContext = `
                         }
                       }
                     },
+                    "offset": {"type": "integer", "description": "Applied zero-based offset across timeline and related_changes. Owner: query/incident/model BuildIncidentContextResponse."},
                     "truncated": {"type": "boolean", "description": "Echo of the snapshot truncation flag. Owner: query/incident/model BuildIncidentContextResponse."},
+                    "next_offset": {"type": "integer", "description": "Zero-based offset for the next timeline/related_changes page when truncated, present only when truncated. Owner: query/incident/model BuildIncidentContextResponse."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata for timeline and related_changes. Owner: query/incident/model BuildIncidentContextResponse."},
                     "answer_metadata": {
                       "type": "object",
                       "description": "Normalized additive answer metadata with schema_version, evidence_handles, missing_evidence, limitations, truncated, coverage, partial_reasons, and recommended_next_calls. Owner: query/incident/model incidentContextAnswerMetadata.",
@@ -289,7 +294,7 @@ const IncidentContext = `
                       "required": ["status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"]
                     }
                   },
-                  "required": ["query", "incident", "timeline", "related_changes", "evidence_path", "missing_evidence", "ambiguous_evidence", "truncated", "answer_metadata"]
+                  "required": ["query", "incident", "timeline", "related_changes", "evidence_path", "missing_evidence", "ambiguous_evidence", "offset", "truncated", "pagination", "answer_metadata"]
                 }
               }
             }

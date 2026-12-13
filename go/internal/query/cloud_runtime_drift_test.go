@@ -176,6 +176,10 @@ func TestHandleCloudRuntimeDriftFindingsReturnsProviderNeutralFindings(t *testin
 	if len(refused) == 0 {
 		t.Fatalf("ambiguous finding must carry refused_actions, got %#v", secondGate)
 	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "offset" || pm["total_count"] != float64(5) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
 }
 
 // TestHandleCloudRuntimeDriftFindingsScopedOutOfGrantNeverCallsStore proves

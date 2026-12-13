@@ -136,6 +136,9 @@ func TestListDNSRecordsForwardsFiltersAndReturnsPagedEnvelope(t *testing.T) {
 	if len(envelope.Data.Records) != 1 || envelope.Data.Count != 1 || envelope.Data.Limit != 25 || !envelope.Data.Truncated || envelope.Data.NextCursor != cursor {
 		t.Fatalf("data = %+v", envelope.Data)
 	}
+	if envelope.Data.Pagination.Mode != "cursor" || !envelope.Data.Pagination.HasMore || envelope.Data.Pagination.TotalCountAccuracy != "lower_bound" || envelope.Data.Pagination.NextArgs["cursor"] != cursor {
+		t.Fatalf("pagination = %+v", envelope.Data.Pagination)
+	}
 }
 
 func TestHandlerScopedGrantEnforcement(t *testing.T) {
@@ -171,6 +174,9 @@ func TestHandlerScopedGrantEnforcement(t *testing.T) {
 		}
 		if len(envelope.Data.Records) != 0 || envelope.Data.Count != 0 || envelope.Data.Truncated {
 			t.Fatalf("data = %+v, want empty page", envelope.Data)
+		}
+		if envelope.Data.Pagination.Mode != "cursor" || envelope.Data.Pagination.TotalCount != 0 || envelope.Data.Pagination.TotalCountAccuracy != "exact" {
+			t.Fatalf("empty grant pagination = %+v", envelope.Data.Pagination)
 		}
 		if envelope.Truth == nil || envelope.Truth.Basis != querycontract.TruthBasisNoBackendRead || envelope.Truth.Level != querycontract.TruthLevelFallback {
 			t.Fatalf("truth = %+v, want TruthBasisNoBackendRead/fallback", envelope.Truth)

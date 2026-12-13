@@ -69,7 +69,8 @@ const DNSRecords = `
                     "count": {"type": "integer", "description": "Number of records returned on this page emitted by clouddns.ListResponse.Count."},
                     "limit": {"type": "integer", "description": "Applied page size limit emitted by clouddns.ListResponse.Limit."},
                     "truncated": {"type": "boolean", "description": "True when additional rows match after this page emitted by clouddns.ListResponse.Truncated."},
-                    "next_cursor": {"type": "string", "description": "Opaque keyset continuation cursor present when truncated is true, emitted by clouddns.ListResponse.NextCursor."}
+                    "next_cursor": {"type": "string", "description": "Opaque keyset continuation cursor present when truncated is true, emitted by clouddns.ListResponse.NextCursor."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by clouddns.ListResponse.Pagination."}
                   }
                 }
               }

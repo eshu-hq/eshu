@@ -162,11 +162,11 @@ func TestContractShapesLaneB9IaC(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/iac/dead", "post"), where)
 		requireExactKeys(t, top, where,
 			"repo_ids", "findings_count", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "truth_basis", "analysis_status",
+			"truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations", "findings")
 		requireDescribed(t, top, where,
 			"repo_ids", "findings_count", "total_findings_count", "limit", "offset",
-			"truncated", "next_offset", "truth_basis", "analysis_status",
+			"truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations", "findings")
 		items := itemsOf(t, top["findings"].(map[string]any), where+" findings")
 		fprops := propsOf(t, items, where+" findings[]")
@@ -270,12 +270,12 @@ func TestContractShapesLaneB9IaC(t *testing.T) {
 		requireExactKeys(t, top, where,
 			"story", "scope_id", "account_id", "region", "arn", "finding_kinds",
 			"candidates_count", "ready_count", "refused_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations", "terraform_import_plan", "candidates")
 		requireDescribed(t, top, where,
 			"story", "scope_id", "account_id", "region", "arn", "finding_kinds",
 			"candidates_count", "ready_count", "refused_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations", "terraform_import_plan", "candidates")
 		plan := propsOf(t, top["terraform_import_plan"].(map[string]any), where+" terraform_import_plan")
 		// Owner: iac.terraformImportPlanArtifact via buildTerraformImportPlanCandidates.

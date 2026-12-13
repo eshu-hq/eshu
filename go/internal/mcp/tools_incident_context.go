@@ -53,6 +53,13 @@ func incidentContextTools() []ToolDefinition {
 						"minimum":     1,
 						"maximum":     100,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based offset applied to timeline and change-candidate windows (0..10000, default 0).",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+					},
 				},
 				"required": []string{"provider_incident_id"},
 			},
@@ -210,5 +217,20 @@ func incidentFleetQuery(args map[string]any, keys ...string) map[string]string {
 		}
 	}
 	q["limit"] = intString(args, "limit", incidentFleetDefaultLimit)
+	return q
+}
+
+func incidentContextQuery(args map[string]any) map[string]string {
+	q := map[string]string{
+		"provider":   str(args, "provider"),
+		"scope_id":   str(args, "scope_id"),
+		"service_id": str(args, "service_id"),
+		"since":      str(args, "since"),
+		"until":      str(args, "until"),
+		"limit":      intString(args, "limit", 25),
+	}
+	if raw, ok := args["offset"]; ok && raw != nil {
+		q["offset"] = formatRawQueryParam(raw)
+	}
 	return q
 }

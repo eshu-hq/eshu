@@ -103,12 +103,12 @@ func TestContractShapesLaneB9IaCStatus(t *testing.T) {
 		requireExactKeys(t, top, where,
 			"scope_id", "address", "outcome", "drift_kinds", "story", "outcome_groups",
 			"findings_count", "total_findings_count", "limit", "offset", "truncated",
-			"next_offset", "truth_basis", "analysis_status", "graph_projection_note",
+			"next_offset", "pagination", "truth_basis", "analysis_status", "graph_projection_note",
 			"limitations", "drift_findings")
 		requireDescribed(t, top, where,
 			"scope_id", "address", "outcome", "drift_kinds", "story", "outcome_groups",
 			"findings_count", "total_findings_count", "limit", "offset", "truncated",
-			"next_offset", "truth_basis", "analysis_status", "graph_projection_note",
+			"next_offset", "pagination", "truth_basis", "analysis_status", "graph_projection_note",
 			"limitations", "drift_findings")
 		groups := itemsOf(t, top["outcome_groups"].(map[string]any), where+" outcome_groups")
 		gprops := propsOf(t, groups, where+" outcome_groups[]")
@@ -149,9 +149,9 @@ func TestContractShapesLaneB9IaCStatus(t *testing.T) {
 		where := "GET /api/v0/iac/resources"
 		top := propsOf(t, schema200(t, "/api/v0/iac/resources", "get"), where)
 		requireExactKeys(t, top, where,
-			"kind", "count", "limit", "truncated", "summary", "next_cursor", "resources")
+			"kind", "count", "limit", "truncated", "summary", "next_cursor", "pagination", "resources")
 		requireDescribed(t, top, where,
-			"kind", "count", "limit", "truncated", "summary", "next_cursor", "resources")
+			"kind", "count", "limit", "truncated", "summary", "next_cursor", "pagination", "resources")
 		summary := propsOf(t, top["summary"].(map[string]any), where+" summary")
 		// Owner: iac.InventorySummary via PostgresIaCInventoryStore.Summary.
 		requireExactKeys(t, summary, where+" summary",

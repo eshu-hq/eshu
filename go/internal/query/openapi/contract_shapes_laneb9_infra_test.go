@@ -178,9 +178,11 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		top := propsOf(t, schema200(t, "/api/v0/ecosystem/graph-summary", "post"), where)
 		requireExactKeys(t, top, where,
 			"scope", "repo_id", "hot_entities", "hot_entities_truncated",
+			"count", "limit", "offset", "truncated", "next_offset", "pagination",
 			"key_relationships", "ecosystem_map", "note")
 		requireDescribed(t, top, where,
 			"scope", "repo_id", "hot_entities", "hot_entities_truncated",
+			"count", "limit", "offset", "truncated", "next_offset", "pagination",
 			"key_relationships", "ecosystem_map", "note")
 		hot := itemsOf(t, top["hot_entities"].(map[string]any), where+" hot_entities")
 		hprops := propsOf(t, hot, where+" hot_entities[]")
@@ -209,8 +211,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "POST /api/v0/relationships/catalog"
 		top := propsOf(t, schema200(t, "/api/v0/relationships/catalog", "post"), where)
-		requireExactKeys(t, top, where, "verbs", "verb_count", "total_edges", "layer_count")
-		requireDescribed(t, top, where, "verbs", "verb_count", "total_edges", "layer_count")
+		requireExactKeys(t, top, where, "verbs", "count", "verb_count", "total_edges", "layer_count", "limit", "offset", "truncated", "next_offset", "pagination")
+		requireDescribed(t, top, where, "verbs", "count", "verb_count", "total_edges", "layer_count", "limit", "offset", "truncated", "next_offset", "pagination")
 		items := itemsOf(t, top["verbs"].(map[string]any), where+" verbs")
 		vprops := propsOf(t, items, where+" verbs[]")
 		// Owner: query.relationshipVerbTile.
@@ -231,9 +233,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		where := "POST /api/v0/relationships/edges"
 		top := propsOf(t, schema200(t, "/api/v0/relationships/edges", "post"), where)
 		requireExactKeys(t, top, where,
-			"verb", "layer", "evidence", "detail", "edges", "truncated", "has_more", "next_cursor", "limit", "source_tool")
+			"verb", "layer", "evidence", "detail", "edges", "count", "truncated", "has_more", "next_cursor", "limit", "pagination", "source_tool")
 		requireDescribed(t, top, where,
-			"verb", "layer", "evidence", "detail", "edges", "truncated", "has_more", "next_cursor", "limit", "source_tool")
+			"verb", "layer", "evidence", "detail", "edges", "count", "truncated", "has_more", "next_cursor", "limit", "pagination", "source_tool")
 		items := itemsOf(t, top["edges"].(map[string]any), where+" edges")
 		eprops := propsOf(t, items, where+" edges[]")
 		// Owner: query.relationshipEdge.
@@ -265,9 +267,9 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		inv := propsOf(t, schema200(t, "/api/v0/infra/resources/inventory", "get"), "GET /api/v0/infra/resources/inventory")
 		// Owner: query infra aggregates handler inventory body.
 		requireExactKeys(t, inv, "GET /api/v0/infra/resources/inventory",
-			"buckets", "count", "limit", "offset", "group_by", "truncated", "next_offset", "scope")
+			"buckets", "count", "limit", "offset", "group_by", "truncated", "next_offset", "pagination", "scope")
 		requireDescribed(t, inv, "GET /api/v0/infra/resources/inventory",
-			"buckets", "count", "limit", "offset", "group_by", "truncated", "next_offset", "scope")
+			"buckets", "count", "limit", "offset", "group_by", "truncated", "next_offset", "pagination", "scope")
 		bitems := itemsOf(t, inv["buckets"].(map[string]any), "GET /api/v0/infra/resources/inventory buckets")
 		bprops := propsOf(t, bitems, "GET /api/v0/infra/resources/inventory buckets[]")
 		// Owner: query.InfraResourceInventoryRow.
@@ -285,8 +287,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/kubernetes/correlations"
 		top := propsOf(t, schema200(t, "/api/v0/kubernetes/correlations", "get"), where)
-		requireExactKeys(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor")
-		requireDescribed(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor")
+		requireExactKeys(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor", "pagination")
+		requireDescribed(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["correlations"].(map[string]any), where+" correlations")
 		cprops := propsOf(t, items, where+" correlations[]")
 		// Owner: kubernetes.CorrelationResult.
@@ -311,8 +313,8 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/observability/coverage/correlations"
 		top := propsOf(t, schema200(t, "/api/v0/observability/coverage/correlations", "get"), where)
-		requireExactKeys(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor")
-		requireDescribed(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor")
+		requireExactKeys(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor", "pagination")
+		requireDescribed(t, top, where, "correlations", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["correlations"].(map[string]any), where+" correlations")
 		cprops := propsOf(t, items, where+" correlations[]")
 		// Owner: coverage.CorrelationResult.

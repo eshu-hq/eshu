@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -131,6 +132,7 @@ func writeAWSRuntimeDriftFindings(
 	driftFindings []AWSRuntimeDriftFindingRow,
 	totalFindings int,
 ) {
+	truncated := ManagementTruncated(filter.Offset, len(driftFindings), totalFindings)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":             filter.ScopeID,
 		"account_id":           filter.AccountID,
@@ -144,8 +146,9 @@ func writeAWSRuntimeDriftFindings(
 		"total_findings_count": totalFindings,
 		"limit":                filter.Limit,
 		"offset":               filter.Offset,
-		"truncated":            ManagementTruncated(filter.Offset, len(driftFindings), totalFindings),
+		"truncated":            truncated,
 		"next_offset":          ManagementNextOffset(filter.Offset, len(driftFindings), totalFindings),
+		"pagination":           pagination.OffsetExact(len(driftFindings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
 		"truth_basis":          "materialized_reducer_rows",
 		"analysis_status":      "materialized_aws_runtime_drift",
 		"graph_projection_note": "read-model-backed drift surface; graph projection remains gated " +

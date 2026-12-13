@@ -53,8 +53,8 @@ transport and dispatch signals, while the HTTP handlers retain
   package-registry definitions, while the other specialized sibling files own
   their single-definition helpers. `change_surface_tools.go` owns the
   `find_change_surface` and `investigate_change_surface` pair.
-- The serialized definitions are 20,585 bytes with SHA-256
-  `8dcb60e87971b24d53f1be68ccbc7657faa03a1378f34d92990833db0ab0284f`.
+- The serialized definitions are 24,496 bytes with SHA-256
+  `7178c781656a19b23c60ee5a8ab80961308036d97b07d0a164cb90fdde793b3e`.
 - The root keeps tools 41–63, between `get_repository_language_inventory` and
   `count_infra_resources`. The complete registry remains 162 tools in the same
   order.

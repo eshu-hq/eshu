@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -377,8 +378,15 @@ func (h *Handler) writeProvidersPage(
 		"excluded_from_comparison": excluded,
 		"partial_reasons":          reasons,
 	}
+	var nextArgs map[string]any
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	if basis == querycontract.TruthBasisNoBackendRead {
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "")
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body,
 		querycontract.BuildTruthEnvelope(h.profile(), ProvidersCapability, basis, reason))
@@ -423,8 +431,15 @@ func (h *Handler) writeModulesPage(
 		"excluded_from_comparison": excluded,
 		"partial_reasons":          reasons,
 	}
+	var nextArgs map[string]any
 	if nextCursor != "" {
 		body["next_cursor"] = nextCursor
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	if basis == querycontract.TruthBasisNoBackendRead {
+		body["pagination"] = pagination.CursorExact(0, req.limit, 0, req.cursor != nil, false, nil, "")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(count, req.limit, req.cursor != nil, page.Truncated, nextArgs, "")
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body,
 		querycontract.BuildTruthEnvelope(h.profile(), ModulesCapability, basis, reason))

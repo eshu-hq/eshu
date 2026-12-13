@@ -28,11 +28,13 @@
 // repo_id is a two-phase read: RepoLiveObjectBinder resolves the repository
 // to exact (cluster_id, object_id) pairs through the graph, then the store
 // reads those pairs. GET /api/v0/kubernetes/resources/summary counts the same
-// rows grouped by an allowlisted column and reports freshness from
-// MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id} anchors on the
-// graph node whose uid equals the live object_id and reads six bounded
-// neighbor sections through a TopologyReader; each section is capped and
-// reports truncation as an omission. The grant runs inside each hop statement
+// rows grouped by an allowlisted column with bounded limit/offset continuation
+// and reports freshness from MAX(observed_at). GET /api/v0/kubernetes/topology/{object_id}
+// anchors on the graph node whose uid equals the live object_id and reads six bounded
+// neighbor sections through a TopologyReader with configurable section limit
+// (1-100, default 25) and offset (0-1000, default 0); each section is capped and
+// reports truncation as an omission. Every list, summary, and topology response
+// emits canonical pagination.Metadata under pagination. The grant runs inside each hop statement
 // before its LIMIT, one ownership rule per neighbor label, and grant_filtered
 // is the exact count of distinct neighbors it withheld. The repo and target
 // bindings bind the grant the same way, and a grant without the repository

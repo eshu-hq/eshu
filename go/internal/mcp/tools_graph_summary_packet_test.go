@@ -11,6 +11,7 @@ func TestResolveRouteMapsGraphSummaryPacketToolToBoundedEndpoint(t *testing.T) {
 	route, err := resolveRoute("get_graph_summary_packet", map[string]any{
 		"repo_id": "repo-1",
 		"limit":   float64(10),
+		"offset":  float64(5),
 	})
 	if err != nil {
 		t.Fatalf("resolveRoute() error = %v, want nil", err)
@@ -30,6 +31,9 @@ func TestResolveRouteMapsGraphSummaryPacketToolToBoundedEndpoint(t *testing.T) {
 	}
 	if got, want := body["limit"], 10; got != want {
 		t.Fatalf("body[limit] = %#v, want %#v", got, want)
+	}
+	if got, want := body["offset"], 5; got != want {
+		t.Fatalf("body[offset] = %#v, want %#v", got, want)
 	}
 }
 

@@ -65,17 +65,33 @@ func TestRouteLiveResourcesDefaultsLimit(t *testing.T) {
 
 func TestRouteGetKubernetesTopologyEscapesObjectID(t *testing.T) {
 	t.Parallel()
-	got, ok := Route("get_kubernetes_topology", routecontract.Arguments{"object_id": "apps/v1/Deployment/ns/web", "cluster_id": "c1"})
+	got, ok := Route("get_kubernetes_topology", routecontract.Arguments{
+		"object_id": "apps/v1/Deployment/ns/web", "cluster_id": "c1",
+		"limit": float64(15), "offset": float64(30),
+	})
 	if !ok {
 		t.Fatal("get_kubernetes_topology not handled")
 	}
 	want := routecontract.Request{
 		Method: "GET",
 		Path:   "/api/v0/kubernetes/topology/apps%2Fv1%2FDeployment%2Fns%2Fweb",
-		Query:  map[string]string{"cluster_id": "c1"},
+		Query:  map[string]string{"cluster_id": "c1", "limit": "15", "offset": "30"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Route() = %#v, want %#v", got, want)
+	}
+}
+
+func TestRouteCountKubernetesResourcesForwardsOffset(t *testing.T) {
+	t.Parallel()
+	args := liveArguments()
+	args["offset"] = float64(25)
+	got, ok := Route("count_kubernetes_resources", args)
+	if !ok {
+		t.Fatal("count_kubernetes_resources not handled")
+	}
+	if got.Query["offset"] != "25" {
+		t.Fatalf("offset = %q, want 25", got.Query["offset"])
 	}
 }
 

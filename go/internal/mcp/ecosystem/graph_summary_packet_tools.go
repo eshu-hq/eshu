@@ -29,6 +29,13 @@ func graphSummaryPacketTool() toolcontract.ToolDefinition {
 					"minimum":     1,
 					"maximum":     100,
 				},
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based hot-entity offset for continuation (repo-scoped only, 0..1000, default 0).",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     1000,
+				},
 			},
 			"required": []string{},
 		},

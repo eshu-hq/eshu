@@ -335,13 +335,21 @@ func buildCloudResourceSummaryQuery(filter CloudResourceSummaryFilter, matches c
 	groupExpr := cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr)
 	ctes = append(ctes, cloudResourceSummaryGroupedCTE(groupExpr, fromClause, joins, conditions))
 	limit := bind(filter.Limit)
-	return cloudResourceSummarySelect(ctes, limit), args
+	offset := ""
+	if filter.Offset > 0 {
+		offset = bind(filter.Offset)
+	}
+	return cloudResourceSummarySelect(ctes, limit, offset), args
 }
 
 // cloudResourceSummarySelect ranks the grouped CTE and totals every group
-// before the page limit.
-func cloudResourceSummarySelect(ctes []string, limit string) string {
-	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit
+// before the page limit/offset.
+func cloudResourceSummarySelect(ctes []string, limit, offset string) string {
+	q := "WITH " + strings.Join(ctes, ",\n") + "\nSELECT group_key, group_count, SUM(group_count) OVER ()::bigint AS total_count FROM grouped ORDER BY group_count DESC, group_key ASC LIMIT " + limit
+	if offset != "" {
+		q += " OFFSET " + offset
+	}
+	return q
 }
 
 // buildStampedGroupSummaryCTEs counts the stamped origin groups with one pass

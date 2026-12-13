@@ -439,3 +439,103 @@ func (g *recordingSSMGraph) RunSingle(ctx context.Context, cypher string, params
 	g.queries = append(g.queries, cypher)
 	return g.inner.RunSingle(ctx, cypher, params)
 }
+
+func TestSSMHostInventoryPaginationAndSummaryOffset(t *testing.T) {
+	t.Parallel()
+
+	plat1 := ssmReadPlatformNode("uid-plat-1", "ssm_inventory", "2026-10-29T22:33:02Z")
+	plat1["instance_id"] = "i-1"
+	plat1["platform_name"] = "Ubuntu"
+	plat1["platform_version"] = "20.04"
+
+	plat2 := ssmReadPlatformNode("uid-plat-2", "ssm_inventory", "2026-10-29T22:33:02Z")
+	plat2["instance_id"] = "i-2"
+	plat2["platform_name"] = "Amazon Linux"
+	plat2["platform_version"] = "2023"
+
+	plat3 := ssmReadPlatformNode("uid-plat-3", "ssm_inventory", "2026-10-29T22:33:02Z")
+	plat3["instance_id"] = "i-3"
+	plat3["platform_name"] = "Debian"
+	plat3["platform_version"] = "12"
+
+	mkHandler := func() *SSMHostInventoryHandler {
+		db := openContentReaderTestDB(t, []contentReaderQueryResult{{
+			columns: []string{"envelope"},
+			rows:    [][]driver.Value{},
+		}})
+		return &SSMHostInventoryHandler{
+			Content: NewContentReader(db),
+			Graph:   ssmCommittedGraph(nil, []map[string]any{plat1, plat2, plat3}),
+			Profile: ProfileProduction,
+			Bounds:  ssmReadBounds,
+			Now:     func() time.Time { return ssmReadNow },
+		}
+	}
+
+	t.Run("list emits count limit truncated and cursor pagination metadata", func(t *testing.T) {
+		t.Parallel()
+		mux := http.NewServeMux()
+		mkHandler().Mount(mux)
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory?limit=2", nil)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		var env ResponseEnvelope
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		data := env.Data.(map[string]any)
+		if data["count"] != float64(2) || data["limit"] != float64(2) || data["truncated"] != true || data["next_cursor"] != "2" {
+			t.Fatalf("unexpected list data: %#v", data)
+		}
+		pm, ok := data["pagination"].(map[string]any)
+		if !ok || pm["mode"] != "cursor" || pm["has_more"] != true || pm["suggested_rollup_tool"] != "count_ssm_host_inventory" {
+			t.Fatalf("pagination = %#v", data["pagination"])
+		}
+		nextArgs, _ := pm["next_args"].(map[string]any)
+		if nextArgs["cursor"] != "2" {
+			t.Fatalf("pagination.next_args = %#v, want cursor=2", nextArgs)
+		}
+	})
+
+	t.Run("summary supports offset pagination and rejects invalid offset", func(t *testing.T) {
+		t.Parallel()
+		mux := http.NewServeMux()
+		mkHandler().Mount(mux)
+
+		for _, bad := range []string{"-1", "10001", "abc"} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory/summary?offset="+bad, nil))
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("offset=%s status=%d, want 400", bad, w.Code)
+			}
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/cloud/ssm-host-inventory/summary?group_by=platform_name&limit=1&offset=1", nil)
+		req.Header.Set("Accept", EnvelopeMIMEType)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+		var env ResponseEnvelope
+		if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		data := env.Data.(map[string]any)
+		if data["count"] != float64(1) || data["total_groups"] != float64(3) || data["offset"] != float64(1) || data["next_offset"] != float64(2) {
+			t.Fatalf("unexpected summary data: %#v", data)
+		}
+		pm := data["pagination"].(map[string]any)
+		if pm["mode"] != "offset" || pm["total_count"] != float64(3) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+			t.Fatalf("pagination = %#v", pm)
+		}
+		nextArgs := pm["next_args"].(map[string]any)
+		if nextArgs["offset"] != float64(2) {
+			t.Fatalf("pagination.next_args = %#v, want offset=2", nextArgs)
+		}
+	})
+}

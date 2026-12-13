@@ -97,8 +97,12 @@ const SSMHostInventory = `
                         "required": ["partition", "account_id", "region", "instance_id", "status"]
                       }
                     },
+                    "count": {"type": "integer", "description": "Number of hosts returned on this page, emitted by query.ssmHostInventoryResponse."},
+                    "limit": {"type": "integer", "description": "Applied host page size limit, emitted by query.ssmHostInventoryResponse."},
+                    "truncated": {"type": "boolean", "description": "True when additional hosts exist beyond this page, emitted by query.ssmHostInventoryResponse."},
                     "malformed_facts": {"type": "integer", "description": "Count of admitted facts skipped as undecodable for this page, emitted by query.ssmHostInventoryResponse from ssmHostInventoryReadModel.MalformedFacts."},
-                    "next_cursor": {"type": "string", "description": "Continuation cursor: merged-universe host offset for the next page (empty when the universe is exhausted), emitted by query.ssmHostInventoryResponse from ssmHostInventoryReadModel.NextCursor."}
+                    "next_cursor": {"type": "string", "description": "Continuation cursor: merged-universe host offset for the next page (empty when the universe is exhausted), emitted by query.ssmHostInventoryResponse from ssmHostInventoryReadModel.NextCursor."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.ssmHostInventoryResponse."}
                   }
                 }
               }
@@ -127,7 +131,8 @@ const SSMHostInventory = `
           {"name": "platform_version", "in": "query", "description": "Exact or prefix OS platform version filter.", "schema": {"type": "string"}},
           {"name": "eol_only", "in": "query", "description": "When true, restrict counts to end-of-life OS hosts.", "schema": {"type": "boolean"}},
           {"name": "group_by", "in": "query", "description": "Optional grouping dimension.", "schema": {"type": "string", "enum": ["platform_name", "platform_version", "account_id", "region", "status", "eol_status"]}},
-          {"name": "limit", "in": "query", "description": "Maximum grouped buckets returned (1-200, default 50).", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}
+          {"name": "limit", "in": "query", "description": "Maximum grouped buckets returned (1-200, default 50).", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
+          {"name": "offset", "in": "query", "description": "Zero-based grouped bucket offset (0-10000, default 0).", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}}
         ],
         "responses": {
           "200": {
@@ -136,7 +141,7 @@ const SSMHostInventory = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["total_hosts", "eol_hosts", "support_ending_hosts", "supported_hosts", "unknown_eol_hosts", "by_status", "groups", "limit", "truncated"],
+                  "required": ["total_hosts", "eol_hosts", "support_ending_hosts", "supported_hosts", "unknown_eol_hosts", "by_status", "groups", "count", "total_groups", "limit", "offset", "truncated", "pagination"],
                   "properties": {
                     "total_hosts": {"type": "integer", "description": "Total matching SSM managed hosts within the bounded summary scan."},
                     "eol_hosts": {"type": "integer", "description": "Matching hosts classified end-of-life."},
@@ -159,8 +164,13 @@ const SSMHostInventory = `
                         }
                       }
                     },
+                    "count": {"type": "integer", "description": "Number of grouped buckets returned in groups on this page."},
+                    "total_groups": {"type": "integer", "description": "Total distinct grouped buckets before pagination."},
                     "limit": {"type": "integer", "description": "Applied group limit."},
+                    "offset": {"type": "integer", "description": "Applied zero-based grouped bucket offset."},
                     "truncated": {"type": "boolean", "description": "True when host scan cap or group limit truncated results."},
+                    "next_offset": {"type": "integer", "description": "Zero-based grouped bucket offset for the next page when truncated across groups."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata for grouped summary buckets."},
                     "malformed_facts": {"type": "integer", "description": "Count of undecodable admitted facts skipped during evaluation."}
                   }
                 }

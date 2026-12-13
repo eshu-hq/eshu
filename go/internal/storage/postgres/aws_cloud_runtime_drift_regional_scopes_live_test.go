@@ -385,19 +385,19 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 		t.Fatalf("CountActiveFindings(scoped cross-region) = (%d, %v), want (0, nil)", got, err)
 	}
 
-	// 4. ListActiveReplatformingScopes (unscoped): includes 3-part (Service == "")
+	// 4. ListActiveReplatformingScopesPage (unscoped): includes 3-part (Service == "")
 	//    and 4-part (including zero-finding s3), and EXCLUDES malformed trailing-colon
 	//    canary aws:123456789012:us-east-1: via PG ARE regex.
-	unscopedSelectors, err := store.ListActiveReplatformingScopes(ctx, 200, nil)
+	unscopedSelectors, err := store.ListActiveReplatformingScopesPage(ctx, 200, 0, nil)
 	if err != nil {
-		t.Fatalf("ListActiveReplatformingScopes(unscoped): %v", err)
+		t.Fatalf("ListActiveReplatformingScopesPage(unscoped): %v", err)
 	}
 	byScope := make(map[string]AWSReplatformingScopeSelectorRow, len(unscopedSelectors.Scopes))
 	for _, s := range unscopedSelectors.Scopes {
 		byScope[s.ScopeID] = s
 	}
 	if _, leaked := byScope["aws:123456789012:us-east-1:"]; leaked {
-		t.Fatalf("ListActiveReplatformingScopes(unscoped) admitted malformed trailing-colon canary")
+		t.Fatalf("ListActiveReplatformingScopesPage(unscoped) admitted malformed trailing-colon canary")
 	}
 	wantTargetSelectors := []AWSReplatformingScopeSelectorRow{
 		{ScopeID: "aws:123456789012:us-east-1", AccountID: "123456789012", Region: "us-east-1", Service: "", FindingCount: 4},
@@ -412,23 +412,23 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	for _, want := range wantTargetSelectors {
 		got, ok := byScope[want.ScopeID]
 		if !ok {
-			t.Fatalf("ListActiveReplatformingScopes(unscoped) missing %q", want.ScopeID)
+			t.Fatalf("ListActiveReplatformingScopesPage(unscoped) missing %q", want.ScopeID)
 		}
 		if got != want {
-			t.Fatalf("ListActiveReplatformingScopes(unscoped) [%s] = %+v, want %+v", want.ScopeID, got, want)
+			t.Fatalf("ListActiveReplatformingScopesPage(unscoped) [%s] = %+v, want %+v", want.ScopeID, got, want)
 		}
 	}
 
-	// Scoped ListActiveReplatformingScopes: returns exact granted valid scopes
+	// Scoped ListActiveReplatformingScopesPage: returns exact granted valid scopes
 	// and still rejects malformed trailing-colon canary even when explicitly allowed.
-	scopedSelectors, err := store.ListActiveReplatformingScopes(ctx, 100, []string{
+	scopedSelectors, err := store.ListActiveReplatformingScopesPage(ctx, 100, 0, []string{
 		"aws:123456789012:us-east-1",
 		"aws:123456789012:us-east-1:ec2",
 		"aws:123456789012:us-east-1:s3",
 		"aws:123456789012:us-east-1:",
 	})
 	if err != nil {
-		t.Fatalf("ListActiveReplatformingScopes(scoped): %v", err)
+		t.Fatalf("ListActiveReplatformingScopesPage(scoped): %v", err)
 	}
 	wantScopedSelectors := []AWSReplatformingScopeSelectorRow{
 		{ScopeID: "aws:123456789012:us-east-1", AccountID: "123456789012", Region: "us-east-1", Service: "", FindingCount: 4},
@@ -436,13 +436,13 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 		{ScopeID: "aws:123456789012:us-east-1:s3", AccountID: "123456789012", Region: "us-east-1", Service: "s3", FindingCount: 0},
 	}
 	if !reflect.DeepEqual(scopedSelectors.Scopes, wantScopedSelectors) || scopedSelectors.Truncated {
-		t.Fatalf("ListActiveReplatformingScopes(scoped) = (%+v, truncated=%v), want (%+v, false)",
+		t.Fatalf("ListActiveReplatformingScopesPage(scoped) = (%+v, truncated=%v), want (%+v, false)",
 			scopedSelectors.Scopes, scopedSelectors.Truncated, wantScopedSelectors)
 	}
 
 	// 5. EXPLAIN (ANALYZE, BUFFERS) under BOTH force_custom_plan and
 	//    force_generic_plan verifying index-backed plans on scoped
-	//    ListActiveFindings/CountActiveFindings and ListActiveReplatformingScopes.
+	//    ListActiveFindings/CountActiveFindings and ListActiveReplatformingScopesPage.
 	conn, err := database.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open dedicated conn: %v", err)

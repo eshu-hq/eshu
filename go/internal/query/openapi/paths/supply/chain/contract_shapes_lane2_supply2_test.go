@@ -22,13 +22,13 @@ func TestContractShapesLane2Supply2(t *testing.T) {
 		schema := lane2SchemaAt(t, doc, "/api/v0/images", "get")
 		props := lane2PropsOf(t, schema, "images")
 		lane2RequireExactKeys(t, props, "images",
-			"images", "count", "limit", "offset", "truncated", "next_cursor")
+			"images", "count", "limit", "offset", "truncated", "next_cursor", "pagination")
 		lane2RequireScalarTypes(t, props, "images", map[string]string{
 			"images": "array", "count": "integer", "limit": "integer",
 			"offset": "integer", "truncated": "boolean", "next_cursor": "object",
 		})
 		lane2RequireDescribed(t, props, "images",
-			"images", "count", "limit", "offset", "truncated", "next_cursor")
+			"images", "count", "limit", "offset", "truncated", "next_cursor", "pagination")
 
 		row := lane2ItemsOf(t, lane2Child(t, props, "images", "images"), "images[]")
 		rowProps := lane2PropsOf(t, row, "images[]")

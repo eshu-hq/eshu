@@ -156,6 +156,12 @@ func TestGetRelationshipEdgesReturnsBoundedSlice(t *testing.T) {
 	if data["truncated"] != true {
 		t.Fatalf("truncated = %v, want true", data["truncated"])
 	}
+	if data["count"] != float64(limit) {
+		t.Fatalf("count = %v, want %d", data["count"], limit)
+	}
+	if pm, ok := data["pagination"].(map[string]any); !ok || pm["mode"] != "cursor" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
 	// Assert source_tool is decoded for the first edge.
 	first, _ := gotEdges[0].(map[string]any)
 	if first["source_tool"] != "terraform" {
@@ -458,5 +464,56 @@ func TestRelationshipSourceToolBreakdownsCypherGroupsSourceLabels(t *testing.T) 
 		if !strings.Contains(breakdown, want) {
 			t.Fatalf("aggregate breakdown cypher missing %q: %s", want, breakdown)
 		}
+	}
+}
+
+func TestGetRelationshipsCatalogPaginationAndEmptyBody(t *testing.T) {
+	t.Parallel()
+
+	reader := &fakeRelationshipsGraphReader{countByVerb: map[string]int{"CALLS": 10, "IMPORTS": 20}}
+	handler := &InfraHandler{Neo4j: reader, Profile: ProfileProduction}
+
+	// Nil/empty body succeeds with default pagination.
+	reqEmpty := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", nil)
+	reqEmpty.Header.Set("Accept", EnvelopeMIMEType)
+	recEmpty := httptest.NewRecorder()
+	handler.getRelationshipsCatalog(recEmpty, reqEmpty)
+	if recEmpty.Code != http.StatusOK {
+		t.Fatalf("empty body status=%d, want 200; body=%s", recEmpty.Code, recEmpty.Body.String())
+	}
+
+	// Reject unknown fields and out-of-range limit/offset.
+	for _, bad := range []string{`{"unknown":1}`, `{"limit":0}`, `{"limit":201}`, `{"offset":-1}`, `{"offset":10001}`} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", strings.NewReader(bad))
+		rec := httptest.NewRecorder()
+		handler.getRelationshipsCatalog(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("body=%s status=%d, want 400", bad, rec.Code)
+		}
+	}
+
+	// Paged request slices verbs while preserving whole-catalog verb_count/total_edges.
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/relationships/catalog", strings.NewReader(`{"limit":5,"offset":2}`))
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	handler.getRelationshipsCatalog(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env ResponseEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	data := env.Data.(map[string]any)
+	verbs := data["verbs"].([]any)
+	if len(verbs) != 5 || data["count"] != float64(5) || int(data["verb_count"].(float64)) != len(relationshipVerbCatalog) {
+		t.Fatalf("unexpected catalog page: %#v", data)
+	}
+	if data["limit"] != float64(5) || data["offset"] != float64(2) || data["truncated"] != true || data["next_offset"] != float64(7) {
+		t.Fatalf("unexpected catalog pagination fields: %#v", data)
+	}
+	pm := data["pagination"].(map[string]any)
+	if pm["mode"] != "offset" || int(pm["total_count"].(float64)) != len(relationshipVerbCatalog) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", pm)
 	}
 }

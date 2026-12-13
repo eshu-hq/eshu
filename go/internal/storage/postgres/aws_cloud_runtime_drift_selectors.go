@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
@@ -35,15 +36,16 @@ type AWSReplatformingScopeSelectorPage struct {
 	Truncated bool
 }
 
-// ListActiveReplatformingScopes lists active AWS collector scopes and the
-// current active-generation drift-finding count for each scope. It reads the
-// small ingestion-scope inventory first and uses the existing
-// (scope_id, generation_id, fact_kind) fact index for each count, avoiding an
-// all-finding DISTINCT scan. The limit is capped and fetched with one lookahead
-// row so truncation is explicit.
-func (s AWSCloudRuntimeDriftFindingStore) ListActiveReplatformingScopes(
+// ListActiveReplatformingScopesPage lists one bounded offset/limit page of
+// active AWS collector scopes and the current active-generation drift-finding
+// count for each scope. It reads the small ingestion-scope inventory first and
+// uses the existing (scope_id, generation_id, fact_kind) fact index for each
+// count, avoiding an all-finding DISTINCT scan. The limit is capped and fetched
+// with one lookahead row so truncation is explicit.
+func (s AWSCloudRuntimeDriftFindingStore) ListActiveReplatformingScopesPage(
 	ctx context.Context,
 	limit int,
+	offset int,
 	allowedScopeIDs []string,
 ) (AWSReplatformingScopeSelectorPage, error) {
 	if s.database == nil {
@@ -55,11 +57,21 @@ func (s AWSCloudRuntimeDriftFindingStore) ListActiveReplatformingScopes(
 	if limit > awsReplatformingSelectorMaxLimit {
 		limit = awsReplatformingSelectorMaxLimit
 	}
+	if offset < 0 {
+		offset = 0
+	}
 	query := listActiveReplatformingScopesSQL
 	args := []any{AWSCloudRuntimeDriftFindingFactKind, limit + 1}
-	if len(allowedScopeIDs) > 0 {
+	switch {
+	case len(allowedScopeIDs) > 0 && offset > 0:
+		query = strings.TrimSpace(listScopedActiveReplatformingScopesSQL) + "\nOFFSET $4\n"
+		args = []any{AWSCloudRuntimeDriftFindingFactKind, array.StringArray(allowedScopeIDs), limit + 1, offset}
+	case len(allowedScopeIDs) > 0:
 		query = listScopedActiveReplatformingScopesSQL
 		args = []any{AWSCloudRuntimeDriftFindingFactKind, array.StringArray(allowedScopeIDs), limit + 1}
+	case offset > 0:
+		query = strings.TrimSpace(listActiveReplatformingScopesSQL) + "\nOFFSET $3\n"
+		args = []any{AWSCloudRuntimeDriftFindingFactKind, limit + 1, offset}
 	}
 	rows, err := s.database.QueryContext(ctx, query, args...)
 	if err != nil {

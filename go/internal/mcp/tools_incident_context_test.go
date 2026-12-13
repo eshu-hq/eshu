@@ -17,7 +17,7 @@ func TestIncidentContextToolIsRegistered(t *testing.T) {
 	if !ok {
 		t.Fatalf("properties type = %T, want map[string]any", schema["properties"])
 	}
-	for _, field := range []string{"provider_incident_id", "incident_id", "provider", "scope_id", "service_id", "since", "until", "limit"} {
+	for _, field := range []string{"provider_incident_id", "incident_id", "provider", "scope_id", "service_id", "since", "until", "limit", "offset"} {
 		if _, ok := properties[field]; !ok {
 			t.Fatalf("tool properties missing %q", field)
 		}
@@ -31,6 +31,7 @@ func TestResolveRouteMapsGetIncidentContext(t *testing.T) {
 		"provider_incident_id": "inc-123",
 		"provider":             "pagerduty",
 		"limit":                float64(25),
+		"offset":               float64(10),
 	})
 	if err != nil {
 		t.Fatalf("resolveRoute() error = %v, want nil", err)
@@ -43,6 +44,9 @@ func TestResolveRouteMapsGetIncidentContext(t *testing.T) {
 	}
 	if got, want := route.Query["provider"], "pagerduty"; got != want {
 		t.Fatalf("route.Query[provider] = %#v, want %#v", got, want)
+	}
+	if got, want := route.Query["offset"], "10"; got != want {
+		t.Fatalf("route.Query[offset] = %#v, want %#v", got, want)
 	}
 }
 

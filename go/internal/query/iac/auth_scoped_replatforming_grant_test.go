@@ -209,6 +209,12 @@ func TestIaCManagementFamilyRoutesFilterByScopeGrant(t *testing.T) {
 			if strings.Contains(body, iacGrantTestOtherARN) {
 				t.Fatalf("response leaked out-of-grant ARN %q: %s", iacGrantTestOtherARN, body)
 			}
+			var env querycontract.ResponseEnvelope
+			_ = json.Unmarshal(rec.Body.Bytes(), &env)
+			pm, ok := env.Data.(map[string]any)["pagination"].(map[string]any)
+			if !ok || pm["mode"] != "offset" || pm["total_count"].(float64) != 1 || pm["total_count_accuracy"] != "exact" {
+				t.Fatalf("%s missing exact pagination metadata: %+v", route.name, pm)
+			}
 		})
 	}
 }

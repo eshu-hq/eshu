@@ -41,7 +41,8 @@
 // The list and count tools send every shared filter key (cluster_id,
 // environment, image_ref, kind, label, namespace, node_name, q, repo_id,
 // service_account, workload_id) and limit, defaulting limit to 50; the list
-// adds the opaque cursor and the count adds group_by. The topology tool
-// path-escapes object_id, because live object ids can contain '/', and
-// sends cluster_id.
+// adds the opaque cursor and the count adds group_by plus optional offset. The
+// topology tool path-escapes object_id, because live object ids can contain
+// '/', and sends cluster_id plus optional limit (1-100, default 25) and offset
+// (0-1000, default 0).
 package kubernetestools

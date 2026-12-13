@@ -13,6 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -174,6 +175,11 @@ func (h *InfraHandler) infraResourceInventory(w http.ResponseWriter, r *http.Req
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := nextInfraResourceAggregateOffset(offset, limit, truncated)
+	pageMeta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_infra_resources")
+	if nextOffset == nil {
+		pageMeta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -181,8 +187,9 @@ func (h *InfraHandler) infraResourceInventory(w http.ResponseWriter, r *http.Req
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": nextInfraResourceAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
 		"scope":       infraResourceAggregateScope(filter),
+		"pagination":  pageMeta,
 	}
 	WriteSuccess(w, r, http.StatusOK, body, infraResourceAggregateTruth(h.profile(), source,
 		"one grouped bucket per row, ordered by count desc"))

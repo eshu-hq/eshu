@@ -6,6 +6,7 @@ package query
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -51,6 +52,7 @@ func (h *InfraHandler) writeEmptyInfraResourceInventory(
 		"truncated":   false,
 		"next_offset": nil,
 		"scope":       map[string]string{},
+		"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, "count_infra_resources"),
 	}, BuildTruthEnvelope(
 		h.profile(),
 		infraResourceAggregateCapability,
