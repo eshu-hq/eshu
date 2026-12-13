@@ -3,6 +3,8 @@
 
 package postgres
 
+import "strings"
+
 // listGenerationLifecycleQuery returns one bounded, ordered page of scope
 // generation lifecycle rows joined with their owning scope identity, the
 // per-generation fact_work_items queue rollup, the latest per-generation
@@ -178,8 +180,15 @@ LEFT JOIN LATERAL (
 ORDER BY generation.observed_at DESC, generation.generation_id ASC
 `
 
-const listGenerationLifecycleQuery = listGenerationLifecycleCTEHead + listGenerationLifecycleOuterSelect
+var listGenerationLifecycleQuery = strings.Join([]string{
+	listGenerationLifecycleCTEHead,
+	listGenerationLifecycleOuterSelect,
+}, "")
 
 // listGenerationLifecycleOffsetQuery binds zero-based offset pagination ($11)
 // inside paged_generations so LATERAL rollups execute only for the paged slice.
-const listGenerationLifecycleOffsetQuery = listGenerationLifecycleCTEHead + "\n    OFFSET $11" + listGenerationLifecycleOuterSelect
+var listGenerationLifecycleOffsetQuery = strings.Join([]string{
+	listGenerationLifecycleCTEHead,
+	"\n    OFFSET $11",
+	listGenerationLifecycleOuterSelect,
+}, "")

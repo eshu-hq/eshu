@@ -83,3 +83,50 @@ func TestChangedSinceResolveQueriesReadIsDeltaFromTheResolvedRow(t *testing.T) {
 		t.Fatalf("prior resolve must read is_delta from the resolved generation row:\n%s", resolveChangedSinceGenerationQuery)
 	}
 }
+
+func TestChangedSinceCategoriesPagePaginationArgs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("offset zero uses base delta query with limit plus one", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-current", 10, 0,
+		); err != nil {
+			t.Fatalf("changedSinceCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 4 {
+			t.Fatalf("args = %v, want 4 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][3].(int); !ok || got != 11 {
+			t.Fatalf("args[3] = %#v, want 11", queryer.args[0][3])
+		}
+	})
+
+	t.Run("positive offset uses offset delta query with limit plus one and offset", func(t *testing.T) {
+		t.Parallel()
+
+		queryer := &fakeQueryer{responses: []fakeRows{{}}}
+		if _, err := NewStatusStore(queryer).changedSinceCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-current", 10, 5,
+		); err != nil {
+			t.Fatalf("changedSinceCategoriesPage() error = %v", err)
+		}
+		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaOffsetQuery {
+			t.Fatalf("queries = %d, want changedSinceDeltaOffsetQuery", len(queryer.queries))
+		}
+		if len(queryer.args) != 1 || len(queryer.args[0]) != 5 {
+			t.Fatalf("args = %v, want 5 args", queryer.args)
+		}
+		if got, ok := queryer.args[0][3].(int); !ok || got != 11 {
+			t.Fatalf("args[3] = %#v, want 11", queryer.args[0][3])
+		}
+		if got, ok := queryer.args[0][4].(int); !ok || got != 5 {
+			t.Fatalf("args[4] = %#v, want 5", queryer.args[0][4])
+		}
+	})
+}
