@@ -36,7 +36,6 @@ import { RelationshipsPage } from "./pages/RelationshipsPage";
 import { ReplatformingPage } from "./pages/ReplatformingPage";
 import { RepositoriesPage } from "./pages/RepositoriesPage";
 import { RepoSourcePage } from "./pages/RepoSourcePage";
-import { SbomPage } from "./pages/SbomPage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
 import { ServiceEvidenceGraphPage } from "./pages/ServiceEvidenceGraphPage";
 import { ServiceReportPage } from "./pages/ServiceReportPage";
@@ -62,6 +61,10 @@ const SemanticSearchPage = lazy(() =>
   import("./pages/SemanticSearchPage").then((module) => ({
     default: module.SemanticSearchPage,
   })),
+);
+
+const SbomPage = lazy(() =>
+  import("./pages/SbomPage").then((module) => ({ default: module.SbomPage })),
 );
 
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
@@ -402,7 +405,11 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.sbom}
-        element={<SbomPage client={client} sourceLabel={sourceLabel} />}
+        element={
+          <Suspense fallback={<PageLoading title="Loading SBOM workbench" />}>
+            <SbomPage client={client} sourceLabel={sourceLabel} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.dependencies}

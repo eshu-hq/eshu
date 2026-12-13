@@ -69,7 +69,7 @@ describe("App demo mode", () => {
     expect(
       await screen.findByRole("heading", { level: 2, name: "SBOM & Attestations" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("1 subjects")).toBeInTheDocument();
+    expect(await screen.findByText("3 subjects")).toBeInTheDocument();
     expect(screen.getByText("demo fixtures")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });

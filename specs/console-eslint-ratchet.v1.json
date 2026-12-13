@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 88,
+      "useEffect": 86,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -92,9 +92,6 @@
         "useEffect": 5
       },
       "apps/console/src/pages/RepositoriesPage.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/SbomPage.tsx": {
         "useEffect": 2
       },
       "apps/console/src/pages/SemanticRepositorySelector.tsx": {

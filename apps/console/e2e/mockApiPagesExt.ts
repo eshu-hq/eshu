@@ -297,15 +297,5 @@ export async function handlePageRouteExt(
     return true;
   }
 
-  // ── Page-level: SBOM inventory/attachments ──
-  if (path.includes("/supply-chain/sbom-attestations/attachments")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ inventory: [], attachments: [] }, "sbom.attachments")),
-    });
-    return true;
-  }
-
   return false;
 }
