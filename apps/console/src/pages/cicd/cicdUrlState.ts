@@ -153,6 +153,13 @@ export function sharedFiltersKey(filters: SharedCicdFilters): string {
   ]);
 }
 
+export function parseLimitInput(raw: string, fallback = 25): number {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return fallback;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 export function safeExternalHref(raw: string): string | null {
   const trimmed = raw.trim();
   if (!/^https?:\/\//i.test(trimmed)) return null;

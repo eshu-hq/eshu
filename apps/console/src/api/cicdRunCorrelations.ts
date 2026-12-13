@@ -314,7 +314,7 @@ async function loadSection<TWire, TData>(
       throw error;
     }
     return {
-      error: error instanceof Error ? error.message : "request failed",
+      error: errorMessage(error, "request failed"),
       source,
       status: "unavailable",
     };
@@ -322,7 +322,26 @@ async function loadSection<TWire, TData>(
 }
 
 function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { readonly name?: unknown }).name === "AbortError"
+  );
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.length > 0) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof (error as { readonly message?: unknown }).message === "string" &&
+    (error as { readonly message: string }).message.length > 0
+  ) {
+    return (error as { readonly message: string }).message;
+  }
+  return fallback;
 }
 
 function normalizeInput(input: CICDRunCorrelationInput): Required<CICDRunCorrelationInput> {

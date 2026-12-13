@@ -6,29 +6,37 @@ import {
   loadCICDRunCorrelationReview,
   loadCICDRunCorrelationsList,
 } from "../src/api/cicdRunCorrelations";
-import type { EshuApiClient } from "../src/api/client";
+import { EshuApiClient } from "../src/api/client";
+import { inspectionRequest } from "../src/test/inspectionRequest";
 import {
-  cicdMockBody,
+  cicdMockResponse,
   MOCK_CICD_CORRELATIONS,
   MOCK_CICD_DEPLOYMENTS,
   MOCK_CICD_RUNS,
 } from "./mockApiCicd.ts";
 
 function mockClient(): EshuApiClient {
-  return {
-    get: async (path: string) => {
-      const url = new URL(path, "http://mock.test");
-      const body = cicdMockBody(url.pathname, "GET", url.searchParams);
-      if (body === null) throw new Error(`unmocked ${path}`);
-      return body;
+  return new EshuApiClient({
+    baseUrl: "http://mock.test",
+    fetcher: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const req = inspectionRequest(input, init);
+      const url = new URL(req.url);
+      const result = cicdMockResponse(url.pathname, req.method, url.searchParams);
+      if (result === null) {
+        return Response.json(
+          { detail: `unmocked ${url.pathname}`, error: "Not Found" },
+          { status: 404 },
+        );
+      }
+      return Response.json(result.body, { status: result.status });
     },
-  } as unknown as EshuApiClient;
+  });
 }
 
-describe("cicdMockBody", () => {
+describe("cicdMockResponse", () => {
   it("ignores unrelated paths and non-GET methods", () => {
-    expect(cicdMockBody("/api/v0/repositories", "GET", new URLSearchParams())).toBeNull();
-    expect(cicdMockBody("/api/v0/ci-cd/runs", "POST", new URLSearchParams())).toBeNull();
+    expect(cicdMockResponse("/api/v0/repositories", "GET", new URLSearchParams())).toBeNull();
+    expect(cicdMockResponse("/api/v0/ci-cd/runs", "POST", new URLSearchParams())).toBeNull();
   });
 
   it("serves count, grouped inventory with offset paging, and anchored correlation list", async () => {
@@ -101,53 +109,98 @@ describe("cicdMockBody", () => {
     expect(deps2.truncated).toBe(false);
   });
 
-  it("enforces Go handler 400 validation errors", () => {
+  it("returns Go plain WriteError 400 shapes and matches list vs aggregate outcome behavior", () => {
+    const countBadOutcome = cicdMockResponse(
+      "/api/v0/ci-cd/run-correlations/count",
+      "GET",
+      new URLSearchParams("outcome=bad"),
+    );
+    expect(countBadOutcome).toEqual({
+      body: {
+        detail: "outcome must be one of exact, derived, ambiguous, unresolved, rejected",
+        error: "Bad Request",
+      },
+      status: 400,
+    });
+
+    // Inventory checks limit/offset before outcome, matching Go handler order.
     expect(
-      cicdMockBody(
-        "/api/v0/ci-cd/run-correlations/count",
+      cicdMockResponse(
+        "/api/v0/ci-cd/run-correlations/inventory",
         "GET",
-        new URLSearchParams("outcome=bad"),
-      )?.error,
-    ).toMatchObject({
-      message: "outcome must be one of exact, derived, ambiguous, unresolved, rejected",
+        new URLSearchParams("limit=abc&outcome=bad"),
+      ),
+    ).toEqual({
+      body: { detail: "limit must be a positive integer", error: "Bad Request" },
+      status: 400,
     });
     expect(
-      cicdMockBody(
+      cicdMockResponse(
+        "/api/v0/ci-cd/run-correlations/inventory",
+        "GET",
+        new URLSearchParams("limit=501"),
+      ),
+    ).toEqual({
+      body: { detail: "limit exceeds maximum", error: "Bad Request" },
+      status: 400,
+    });
+    expect(
+      cicdMockResponse(
         "/api/v0/ci-cd/run-correlations/inventory",
         "GET",
         new URLSearchParams("group_by=bad"),
-      )?.error,
+      ),
+    ).toEqual({
+      body: {
+        detail: "group_by must be one of outcome, environment, repository_id, provider",
+        error: "Bad Request",
+      },
+      status: 400,
+    });
+
+    // List does NOT reject unknown outcome values; Go returns 200 with 0 rows.
+    const listUnknownOutcome = cicdMockResponse(
+      "/api/v0/ci-cd/run-correlations",
+      "GET",
+      new URLSearchParams("repository_id=repository:checkout-service&outcome=bad&limit=25"),
+    );
+    expect(listUnknownOutcome?.status).toBe(200);
+    expect((listUnknownOutcome?.body.data as { readonly count: number }).count).toBe(0);
+
+    expect(
+      cicdMockResponse("/api/v0/ci-cd/run-correlations", "GET", new URLSearchParams("limit=25")),
     ).toMatchObject({
-      message: "group_by must be one of outcome, environment, repository_id, provider",
+      body: { detail: expect.stringContaining("is required"), error: "Bad Request" },
+      status: 400,
     });
     expect(
-      cicdMockBody("/api/v0/ci-cd/run-correlations", "GET", new URLSearchParams("limit=25"))?.error,
-    ).toMatchObject({
-      message: expect.stringContaining("is required"),
-    });
-    expect(
-      cicdMockBody(
+      cicdMockResponse(
         "/api/v0/ci-cd/run-correlations",
         "GET",
         new URLSearchParams("provider_run_id=1234&limit=25"),
-      )?.error,
-    ).toMatchObject({
-      message: "provider is required when provider_run_id is the only anchor",
+      ),
+    ).toEqual({
+      body: {
+        detail: "provider is required when provider_run_id is the only anchor",
+        error: "Bad Request",
+      },
+      status: 400,
     });
     expect(
-      cicdMockBody(
+      cicdMockResponse(
         "/api/v0/ci-cd/run-correlations",
         "GET",
-        new URLSearchParams("repository_id=repository:checkout-service&limit=500"),
-      )?.error,
-    ).toMatchObject({
-      message: "limit must be between 1 and 200",
+        new URLSearchParams("repository_id=repository:checkout-service&limit=abc"),
+      ),
+    ).toEqual({
+      body: { detail: "limit must be between 1 and 200", error: "Bad Request" },
+      status: 400,
     });
     expect(
-      cicdMockBody("/api/v0/ci-cd/runs", "GET", new URLSearchParams("cursor=not-valid-base64"))
-        ?.error,
+      cicdMockResponse("/api/v0/ci-cd/runs", "GET", new URLSearchParams("cursor=not-valid-base64")),
     ).toMatchObject({
-      message: expect.stringContaining("cursor is invalid"),
+      body: { detail: expect.stringContaining("cursor is invalid"), error: "Bad Request" },
+      status: 400,
     });
     expect(MOCK_CICD_CORRELATIONS.length).toBeGreaterThanOrEqual(3);
   });

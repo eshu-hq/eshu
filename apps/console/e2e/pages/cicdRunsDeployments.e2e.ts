@@ -24,8 +24,17 @@ export const pageTest: PageTest = {
     await page.locator(".cicd-deployments-table tbody .cicd-row-open").first().click();
     await page.waitForSelector('[data-testid="cicd-deployment-inspector"]', { timeout: 10000 });
 
-    // Pivot back to Correlations tab from the deployment inspector.
+    // Pivot back to Correlations tab from the deployment inspector and assert URL params.
     await page.click('[data-testid="cicd-deployment-inspector"] button:has-text("Correlate")');
     await page.waitForSelector(".cicd-table tbody .cicd-row-open", { timeout: 10000 });
+    const pivoted = new URL(page.url());
+    if (
+      pivoted.searchParams.get("repository_id") !== "repository:checkout-service" ||
+      pivoted.searchParams.get("commit_sha") !== "abc123def456" ||
+      pivoted.searchParams.get("environment") !== "prod" ||
+      pivoted.searchParams.get("tab") !== null
+    ) {
+      throw new Error(`unexpected deployment pivot URL: ${pivoted.pathname}${pivoted.search}`);
+    }
   },
 };

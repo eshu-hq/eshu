@@ -6,243 +6,34 @@
 //   - GET /api/v0/ci-cd/deployments
 //
 // Mirrors go/internal/query/cicd/{handler,run_correlation_aggregates_handler,runs_handler}.go
-// so E2E and unit tests exercise the exact Go wire contracts and validation rules.
+// including Go's plain WriteError 400 shape ({"error":"Bad Request","detail":...}),
+// check ordering, and route-specific validation rules.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
+import {
+  MOCK_CICD_CORRELATIONS,
+  MOCK_CICD_DEPLOYMENTS,
+  MOCK_CICD_RUNS,
+  type MockCorrelationRow,
+} from "./mockApiCicdFixtures.ts";
+
+export { MOCK_CICD_CORRELATIONS, MOCK_CICD_DEPLOYMENTS, MOCK_CICD_RUNS };
+export type { MockCorrelationRow };
 
 const VALID_OUTCOMES = new Set(["exact", "derived", "ambiguous", "unresolved", "rejected"]);
 const VALID_GROUP_BY = new Set(["outcome", "environment", "repository_id", "provider"]);
 
-export interface MockCorrelationRow {
-  readonly artifact_digest: string;
-  readonly canonical_target: string;
-  readonly canonical_writes: number;
-  readonly commit_sha: string;
-  readonly correlation_id: string;
-  readonly correlation_kind: string;
-  readonly environment: string;
-  readonly environment_evidence: "deploy_event" | "declared" | "";
-  readonly evidence_fact_ids: readonly string[];
-  readonly image_ref: string;
-  readonly outcome: string;
-  readonly provider: string;
-  readonly provenance_only: boolean;
-  readonly reason: string;
-  readonly repository_id: string;
-  readonly run_attempt: string;
-  readonly run_id: string;
-  readonly scope_id: string;
+export interface CicdMockResult {
+  readonly body: Record<string, unknown>;
+  readonly status: number;
 }
 
-export const MOCK_CICD_CORRELATIONS: readonly MockCorrelationRow[] = [
-  {
-    artifact_digest: "sha256:abc1234567890def0001",
-    canonical_target: "checkout-service",
-    canonical_writes: 4,
-    commit_sha: "abc123def456",
-    correlation_id: "corr:001",
-    correlation_kind: "workflow_to_image_to_workload",
-    environment: "prod",
-    environment_evidence: "deploy_event",
-    evidence_fact_ids: ["fact:run:1234", "fact:deploy:9001"],
-    image_ref: "registry.example/sample/checkout@sha256:abc1234567890def0001",
-    outcome: "exact",
-    provider: "github_actions",
-    provenance_only: false,
-    reason: "workflow artifact digest matched deployed checkout image",
-    repository_id: "repository:checkout-service",
-    run_attempt: "1",
-    run_id: "1234",
-    scope_id: "scope:github:sample",
-  },
-  {
-    artifact_digest: "sha256:def4567890abc1230002",
-    canonical_target: "payments-api",
-    canonical_writes: 2,
-    commit_sha: "def789abc012",
-    correlation_id: "corr:002",
-    correlation_kind: "workflow_to_image",
-    environment: "staging",
-    environment_evidence: "declared",
-    evidence_fact_ids: ["fact:run:2201"],
-    image_ref: "registry.example/sample/payments@sha256:def4567890abc1230002",
-    outcome: "derived",
-    provider: "github_actions",
-    provenance_only: false,
-    reason: "workflow job declared staging environment without deployment event",
-    repository_id: "repository:payments-api",
-    run_attempt: "1",
-    run_id: "2201",
-    scope_id: "scope:github:sample",
-  },
-  {
-    artifact_digest: "",
-    canonical_target: "checkout-service",
-    canonical_writes: 0,
-    commit_sha: "9911aa22bb33",
-    correlation_id: "corr:003",
-    correlation_kind: "workflow_run",
-    environment: "staging",
-    environment_evidence: "declared",
-    evidence_fact_ids: ["fact:run:1233"],
-    image_ref: "registry.example/sample/checkout:pr-417",
-    outcome: "ambiguous",
-    provider: "gitlab_ci",
-    provenance_only: true,
-    reason: "multiple candidate image tags matched workflow job output",
-    repository_id: "repository:checkout-service",
-    run_attempt: "2",
-    run_id: "1233",
-    scope_id: "scope:gitlab:sample",
-  },
-];
-
-export const MOCK_CICD_RUNS = [
-  {
-    actor: "release-bot",
-    branch: "main",
-    commit_sha: "abc123def456",
-    environment: "prod",
-    event: "push",
-    fact_id: "fact:run:checkout:1234",
-    observed_at: "2026-04-02T14:21:00Z",
-    provider: "github_actions",
-    provider_repository_id: "sample/checkout-service",
-    provider_updated_at: "2026-04-02T14:20:45Z",
-    repository_id: "repository:checkout-service",
-    result: "success",
-    run_attempt: "1",
-    run_id: "1234",
-    run_number: "418",
-    scope_id: "scope:github:sample",
-    started_at: "2026-04-02T14:15:00Z",
-    status: "completed",
-    triggering_actor: "ada",
-    url: "https://github.example.test/sample/checkout-service/actions/runs/1234",
-    workflow_id: "wf-deploy",
-    workflow_name: "Build and Deploy",
-    workflow_path: ".github/workflows/deploy.yml",
-  },
-  {
-    actor: "ci-runner",
-    branch: "main",
-    commit_sha: "def789abc012",
-    environment: "staging",
-    event: "push",
-    fact_id: "fact:run:payments:2201",
-    observed_at: "2026-04-02T13:10:00Z",
-    provider: "github_actions",
-    provider_repository_id: "sample/payments-api",
-    provider_updated_at: "2026-04-02T13:09:30Z",
-    repository_id: "repository:payments-api",
-    result: "success",
-    run_attempt: "1",
-    run_id: "2201",
-    run_number: "194",
-    scope_id: "scope:github:sample",
-    started_at: "2026-04-02T13:02:00Z",
-    status: "completed",
-    triggering_actor: "grace",
-    url: "https://github.example.test/sample/payments-api/actions/runs/2201",
-    workflow_id: "wf-release",
-    workflow_name: "Release Payments API",
-    workflow_path: ".github/workflows/release.yml",
-  },
-  {
-    actor: "ci-runner",
-    branch: "feat/retry-policy",
-    commit_sha: "9911aa22bb33",
-    environment: "staging",
-    event: "pull_request",
-    fact_id: "fact:run:checkout:1233",
-    observed_at: "2026-04-02T11:46:00Z",
-    provider: "gitlab_ci",
-    provider_repository_id: "sample/checkout-service",
-    provider_updated_at: "2026-04-02T11:45:10Z",
-    repository_id: "repository:checkout-service",
-    result: "failure",
-    run_attempt: "2",
-    run_id: "1233",
-    run_number: "417",
-    scope_id: "scope:gitlab:sample",
-    started_at: "2026-04-02T11:40:00Z",
-    status: "completed",
-    triggering_actor: "linus",
-    url: "https://gitlab.example.test/sample/checkout-service/-/pipelines/1233",
-    workflow_id: "wf-ci",
-    workflow_name: "CI Verify",
-    workflow_path: ".gitlab-ci.yml",
-  },
-] as const;
-
-export const MOCK_CICD_DEPLOYMENTS = [
-  {
-    branch: "main",
-    commit_sha: "abc123def456",
-    deployment_id: "dep-9001",
-    environment: "prod",
-    environment_url: "https://checkout.example.test",
-    fact_id: "fact:deploy:checkout:9001",
-    log_url: "https://github.example.test/sample/checkout-service/deployments/9001",
-    observed_at: "2026-04-02T14:22:00Z",
-    original_environment: "production",
-    production_environment: true,
-    provider: "github_actions",
-    provider_created_at: "2026-04-02T14:21:10Z",
-    provider_updated_at: "2026-04-02T14:21:55Z",
-    repository_id: "repository:checkout-service",
-    scope_id: "scope:github:sample",
-    status: "success",
-    status_id: "dep-status-9001-2",
-    task: "deploy",
-    transient_environment: false,
-  },
-  {
-    branch: "main",
-    commit_sha: "def789abc012",
-    deployment_id: "dep-9002",
-    environment: "staging",
-    environment_url: "https://payments-staging.example.test",
-    fact_id: "fact:deploy:payments:9002",
-    log_url: "https://github.example.test/sample/payments-api/deployments/9002",
-    observed_at: "2026-04-02T13:12:00Z",
-    original_environment: "staging",
-    production_environment: false,
-    provider: "github_actions",
-    provider_created_at: "2026-04-02T13:10:30Z",
-    provider_updated_at: "2026-04-02T13:11:45Z",
-    repository_id: "repository:payments-api",
-    scope_id: "scope:github:sample",
-    status: "success",
-    status_id: "dep-status-9002-1",
-    task: "deploy",
-    transient_environment: false,
-  },
-  {
-    branch: "feat/retry-policy",
-    commit_sha: "9911aa22bb33",
-    deployment_id: "dep-9003",
-    environment: "preview",
-    environment_url: "https://preview-417.checkout.example.test",
-    fact_id: "fact:deploy:checkout:9003",
-    log_url: "https://gitlab.example.test/sample/checkout-service/deployments/9003",
-    observed_at: "2026-04-02T11:50:00Z",
-    original_environment: "pr-417",
-    production_environment: false,
-    provider: "gitlab_ci",
-    provider_created_at: "2026-04-02T11:47:00Z",
-    provider_updated_at: "2026-04-02T11:49:20Z",
-    repository_id: "repository:checkout-service",
-    scope_id: "scope:gitlab:sample",
-    status: "failure",
-    status_id: "dep-status-9003-1",
-    task: "deploy:preview",
-    transient_environment: true,
-  },
-] as const;
-
-export function cicdMockBody(path: string, method: string, params: URLSearchParams) {
+export function cicdMockResponse(
+  path: string,
+  method: string,
+  params: URLSearchParams,
+): CicdMockResult | null {
   if (method !== "GET") return null;
   if (path === "/api/v0/ci-cd/run-correlations/count") return countResponse(params);
   if (path === "/api/v0/ci-cd/run-correlations/inventory") return inventoryResponse(params);
@@ -258,15 +49,23 @@ export async function handleCicdRoute(
   method: string,
   params: URLSearchParams,
 ): Promise<boolean> {
-  const body = cicdMockBody(path, method, params);
-  if (body === null) return false;
-  const status = body.error === null ? 200 : 400;
-  await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const result = cicdMockResponse(path, method, params);
+  if (result === null) return false;
+  await route.fulfill({
+    status: result.status,
+    contentType: "application/json",
+    body: JSON.stringify(result.body),
+  });
   return true;
 }
 
-function badRequest(capability: string, message: string) {
-  return envelope(null, capability, { code: "bad_request", message });
+function ok(data: unknown, capability: string): CicdMockResult {
+  return { status: 200, body: envelope(data, capability) as unknown as Record<string, unknown> };
+}
+
+// Mirrors go/internal/query/querycontract/http.go WriteError.
+function badRequest(detail: string): CicdMockResult {
+  return { status: 400, body: { detail, error: "Bad Request" } };
 }
 
 function validateOutcome(params: URLSearchParams): string | null {
@@ -277,12 +76,30 @@ function validateOutcome(params: URLSearchParams): string | null {
   return null;
 }
 
-function parseIntStrict(raw: string, min: number, max: number, label: string): number | string {
-  if (!/^-?\d+$/.test(raw)) return `${label} must be an integer`;
+function parseRangeLimit(raw: string, max: number): number | string {
+  if (!/^-?\d+$/.test(raw)) return `limit must be between 1 and ${max}`;
   const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    return `${label} must be between ${min} and ${max}`;
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > max) {
+    return `limit must be between 1 and ${max}`;
   }
+  return parsed;
+}
+
+function parseInventoryLimit(raw: string): number | string {
+  if (raw === "") return 100;
+  if (!/^-?\d+$/.test(raw)) return "limit must be a positive integer";
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) return "limit must be a positive integer";
+  if (parsed > 500) return "limit exceeds maximum";
+  return parsed;
+}
+
+function parseInventoryOffset(raw: string): number | string {
+  if (raw === "") return 0;
+  if (!/^-?\d+$/.test(raw)) return "offset must be a non-negative integer";
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) return "offset must be a non-negative integer";
+  if (parsed > 10000) return "offset exceeds maximum";
   return parsed;
 }
 
@@ -320,10 +137,9 @@ function aggregateScope(params: URLSearchParams): Record<string, string> {
   return scope;
 }
 
-function countResponse(params: URLSearchParams) {
-  const cap = "ci_cd.run_correlations.aggregate";
+function countResponse(params: URLSearchParams): CicdMockResult {
   const err = validateOutcome(params);
-  if (err !== null) return badRequest(cap, err);
+  if (err !== null) return badRequest(err);
   const rows = filterCorrelations(params);
   const byOutcome: Record<string, number> = {};
   const byEnvironment: Record<string, number> = {};
@@ -336,7 +152,7 @@ function countResponse(params: URLSearchParams) {
     byEnvironment[e] = (byEnvironment[e] ?? 0) + 1;
     byProvider[p] = (byProvider[p] ?? 0) + 1;
   }
-  return envelope(
+  return ok(
     {
       by_environment: byEnvironment,
       by_outcome: byOutcome,
@@ -344,24 +160,23 @@ function countResponse(params: URLSearchParams) {
       scope: aggregateScope(params),
       total_correlations: rows.length,
     },
-    cap,
+    "ci_cd.run_correlations.aggregate",
   );
 }
 
-function inventoryResponse(params: URLSearchParams) {
-  const cap = "ci_cd.run_correlations.aggregate";
+function inventoryResponse(params: URLSearchParams): CicdMockResult {
+  // Match Go check order in run_correlation_aggregates_handler.go:
+  // group_by -> limit -> offset -> outcome.
   const groupBy = param(params, "group_by") || "outcome";
   if (!VALID_GROUP_BY.has(groupBy)) {
-    return badRequest(cap, "group_by must be one of outcome, environment, repository_id, provider");
+    return badRequest("group_by must be one of outcome, environment, repository_id, provider");
   }
+  const limit = parseInventoryLimit(param(params, "limit"));
+  if (typeof limit === "string") return badRequest(limit);
+  const offset = parseInventoryOffset(param(params, "offset"));
+  if (typeof offset === "string") return badRequest(offset);
   const outcomeErr = validateOutcome(params);
-  if (outcomeErr !== null) return badRequest(cap, outcomeErr);
-  const rawLimit = param(params, "limit");
-  const limit = rawLimit === "" ? 100 : parseIntStrict(rawLimit, 1, 500, "limit");
-  if (typeof limit === "string") return badRequest(cap, limit);
-  const rawOffset = param(params, "offset");
-  const offset = rawOffset === "" ? 0 : parseIntStrict(rawOffset, 0, 10000, "offset");
-  if (typeof offset === "string") return badRequest(cap, offset);
+  if (outcomeErr !== null) return badRequest(outcomeErr);
 
   const rows = filterCorrelations(params);
   const counts = new Map<string, number>();
@@ -382,7 +197,7 @@ function inventoryResponse(params: URLSearchParams) {
   const buckets = sorted.slice(offset, offset + limit);
   const truncated = offset + limit < sorted.length;
   const nextOffset = truncated && offset + limit <= 10000 ? offset + limit : null;
-  return envelope(
+  return ok(
     {
       buckets,
       count: buckets.length,
@@ -393,20 +208,18 @@ function inventoryResponse(params: URLSearchParams) {
       scope: aggregateScope(params),
       truncated,
     },
-    cap,
+    "ci_cd.run_correlations.aggregate",
   );
 }
 
-function listCorrelationsResponse(params: URLSearchParams) {
-  const cap = "ci_cd.run_correlations.list";
+function listCorrelationsResponse(params: URLSearchParams): CicdMockResult {
   const rawLimit = param(params, "limit");
-  if (rawLimit === "") return badRequest(cap, "limit is required");
-  const limit = parseIntStrict(rawLimit, 1, 200, "limit");
-  if (typeof limit === "string") return badRequest(cap, limit);
+  if (rawLimit === "") return badRequest("limit is required");
+  const limit = parseRangeLimit(rawLimit, 200);
+  if (typeof limit === "string") return badRequest(limit);
 
-  const outcomeErr = validateOutcome(params);
-  if (outcomeErr !== null) return badRequest(cap, outcomeErr);
-
+  // Note: Go's listRunCorrelations does NOT reject unknown outcome values;
+  // they simply match 0 rows and return 200.
   const runId = param(params, "provider_run_id") || param(params, "run_id");
   const hasDisambiguator =
     param(params, "scope_id") !== "" ||
@@ -417,12 +230,11 @@ function listCorrelationsResponse(params: URLSearchParams) {
     param(params, "environment") !== "";
   if (!hasDisambiguator && runId === "") {
     return badRequest(
-      cap,
       "scope_id, repository_id, commit_sha, provider_run_id, artifact_digest, image_ref, or environment is required",
     );
   }
   if (runId !== "" && param(params, "provider") === "" && !hasDisambiguator) {
-    return badRequest(cap, "provider is required when provider_run_id is the only anchor");
+    return badRequest("provider is required when provider_run_id is the only anchor");
   }
 
   const afterId = param(params, "after_correlation_id");
@@ -436,7 +248,7 @@ function listCorrelationsResponse(params: URLSearchParams) {
   const imageCount = page.filter((r) => r.image_ref !== "").length;
   const ambiguousCount = page.filter((r) => r.outcome === "ambiguous").length;
 
-  return envelope(
+  return ok(
     {
       collector_readiness: {
         collector_kind: "ci_cd_run",
@@ -479,19 +291,17 @@ function listCorrelationsResponse(params: URLSearchParams) {
       ...(truncated && last ? { next_cursor: { after_correlation_id: last.correlation_id } } : {}),
       truncated,
     },
-    cap,
+    "ci_cd.run_correlations.list",
   );
 }
 
-function listRunsResponse(params: URLSearchParams) {
-  const cap = "ci_cd.runs.list";
+function listRunsResponse(params: URLSearchParams): CicdMockResult {
   const rawLimit = param(params, "limit");
-  const limit = rawLimit === "" ? 50 : parseIntStrict(rawLimit, 1, 200, "limit");
-  if (typeof limit === "string") return badRequest(cap, limit);
+  const limit = rawLimit === "" ? 50 : parseRangeLimit(rawLimit, 200);
+  if (typeof limit === "string") return badRequest(limit);
   const offset = decodeOpaqueCursor(param(params, "cursor"));
   if (offset === null) {
     return badRequest(
-      cap,
       "cursor is invalid or does not match query filters; restart paging without it",
     );
   }
@@ -508,7 +318,7 @@ function listRunsResponse(params: URLSearchParams) {
   );
   const page = filtered.slice(offset, offset + limit);
   const truncated = offset + limit < filtered.length;
-  return envelope(
+  return ok(
     {
       count: page.length,
       limit,
@@ -516,19 +326,17 @@ function listRunsResponse(params: URLSearchParams) {
       runs: page,
       truncated,
     },
-    cap,
+    "ci_cd.runs.list",
   );
 }
 
-function listDeploymentsResponse(params: URLSearchParams) {
-  const cap = "ci_cd.deployments.list";
+function listDeploymentsResponse(params: URLSearchParams): CicdMockResult {
   const rawLimit = param(params, "limit");
-  const limit = rawLimit === "" ? 50 : parseIntStrict(rawLimit, 1, 200, "limit");
-  if (typeof limit === "string") return badRequest(cap, limit);
+  const limit = rawLimit === "" ? 50 : parseRangeLimit(rawLimit, 200);
+  if (typeof limit === "string") return badRequest(limit);
   const offset = decodeOpaqueCursor(param(params, "cursor"));
   if (offset === null) {
     return badRequest(
-      cap,
       "cursor is invalid or does not match query filters; restart paging without it",
     );
   }
@@ -544,7 +352,7 @@ function listDeploymentsResponse(params: URLSearchParams) {
   );
   const page = filtered.slice(offset, offset + limit);
   const truncated = offset + limit < filtered.length;
-  return envelope(
+  return ok(
     {
       count: page.length,
       deployments: page,
@@ -552,7 +360,7 @@ function listDeploymentsResponse(params: URLSearchParams) {
       ...(truncated ? { next_cursor: encodeOpaqueCursor(offset + limit) } : {}),
       truncated,
     },
-    cap,
+    "ci_cd.deployments.list",
   );
 }
 

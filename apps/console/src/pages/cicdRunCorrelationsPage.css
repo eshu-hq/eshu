@@ -44,24 +44,32 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-start;
 }
 
 .cicd-query-actions .btn-ghost {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 37px;
+  min-width: 112px;
   white-space: nowrap;
   width: auto;
 }
 
-.cicd-summary-grid,
-.cicd-detail-grid {
+.cicd-summary-grid {
   display: grid;
   gap: var(--gap);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.cicd-detail-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
 .cicd-detail-grid.has-inspector {
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 360px;
 }
 
 .cicd-workbench {
@@ -217,7 +225,7 @@
 }
 
 .cicd-table {
-  min-width: 720px;
+  min-width: 620px;
 }
 
 .cicd-cell-stack {

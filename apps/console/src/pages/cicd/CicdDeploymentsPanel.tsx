@@ -10,6 +10,7 @@ import {
 } from "./cicdFormat";
 import { CicdDeploymentInspector } from "./CicdReadModelInspectors";
 import {
+  parseLimitInput,
   sharedFiltersKey,
   type CicdCorrelationFormState,
   type SharedCicdFilters,
@@ -105,8 +106,12 @@ export default function CicdDeploymentsPanel({
         };
 
   const [nonce, setNonce] = useState(0);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{
+    readonly key: string;
+    readonly scope: string;
+  } | null>(null);
 
+  const pagerScopeKey = `${deploymentsFormKey(current.applied)}|${nonce}`;
   const pager = useKeysetPager<string, CICDDeploymentsPage>({
     cursorKey: (cursor) => cursor ?? "",
     enabled: canLoad && client !== undefined,
@@ -119,7 +124,7 @@ export default function CicdDeploymentsPanel({
           commitSha: current.applied.commitSha,
           cursor: cursor ?? undefined,
           environment: current.applied.environment,
-          limit: Number(current.applied.limit),
+          limit: parseLimitInput(current.applied.limit, 25),
           provider: current.applied.provider,
           repositoryId: current.applied.repositoryId,
           scopeId: current.applied.scopeId,
@@ -128,14 +133,22 @@ export default function CicdDeploymentsPanel({
         { signal },
       ),
     nextCursor: (page) => page.nextCursor,
-    scopeKey: `${deploymentsFormKey(current.applied)}|${nonce}`,
+    scopeKey: pagerScopeKey,
   });
+
+  const selectionScope = `${pagerScopeKey}|${pager.pageNumber}`;
+  if (selected !== null && selected.scope !== selectionScope) {
+    setSelected(null);
+  }
+  const activeSelectedKey =
+    selected !== null && selected.scope === selectionScope ? selected.key : null;
 
   const page = pager.page;
   const selectedRow =
-    page !== null && selectedKey !== null
-      ? (page.deployments.find((row) => deploymentRowKey(row) === selectedKey) ?? null)
+    page !== null && activeSelectedKey !== null
+      ? (page.deployments.find((row) => deploymentRowKey(row) === activeSelectedKey) ?? null)
       : null;
+  const showPager = page !== null || pager.error !== null || pager.pageNumber > 1;
 
   function setDraft(updater: (draft: DeploymentsFormState) => DeploymentsFormState): void {
     setState((prev) => {
@@ -157,12 +170,12 @@ export default function CicdDeploymentsPanel({
       setNonce((value) => value + 1);
       return;
     }
-    setSelectedKey(null);
+    setSelected(null);
     setState((prev) => ({ ...prev, applied: current.draft }));
   }
 
   function reset(): void {
-    setSelectedKey(null);
+    setSelected(null);
     setState({ applied: EMPTY_DEPLOYMENTS_FORM, draft: EMPTY_DEPLOYMENTS_FORM, sharedKey });
     setNonce((value) => value + 1);
   }
@@ -255,7 +268,9 @@ export default function CicdDeploymentsPanel({
                     <tbody>
                       {page.deployments.map((row) => {
                         const rowKey = deploymentRowKey(row);
-                        const isSelected = selectedKey === rowKey;
+                        const isSelected = activeSelectedKey === rowKey;
+                        const toggleSelect = () =>
+                          setSelected(isSelected ? null : { key: rowKey, scope: selectionScope });
                         return (
                           <tr
                             className={isSelected ? "cicd-row selected" : "cicd-row"}
@@ -266,7 +281,7 @@ export default function CicdDeploymentsPanel({
                                 <button
                                   aria-pressed={isSelected}
                                   className="cicd-row-open"
-                                  onClick={() => setSelectedKey(isSelected ? null : rowKey)}
+                                  onClick={toggleSelect}
                                   type="button"
                                 >
                                   {row.deploymentId || "deployment"}
@@ -322,11 +337,7 @@ export default function CicdDeploymentsPanel({
                             </td>
                             <td>
                               <div className="cicd-links">
-                                <button
-                                  className="btn-ghost"
-                                  onClick={() => setSelectedKey(isSelected ? null : rowKey)}
-                                  type="button"
-                                >
+                                <button className="btn-ghost" onClick={toggleSelect} type="button">
                                   {isSelected ? "Hide" : "Inspect"}
                                 </button>
                                 <button
@@ -351,41 +362,54 @@ export default function CicdDeploymentsPanel({
                   </table>
                 </div>
               )}
-              <nav aria-label="Deployments pages" className="cicd-pager">
-                <span className="t-mut">
-                  Page {pager.pageNumber} · {page.count} rows
-                  {page.truncated ? " · more available" : ""}
-                </span>
-                <div className="cicd-pager-buttons">
-                  <button
-                    className="btn-ghost"
-                    disabled={!pager.canPrev}
-                    onClick={pager.prev}
-                    type="button"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    className="btn-ghost active"
-                    disabled={!pager.canNext}
-                    onClick={pager.next}
-                    type="button"
-                  >
-                    Next
-                  </button>
-                </div>
-              </nav>
             </>
           ) : !pager.error ? (
             <p className="empty">
               {pager.loading ? "Loading deployments..." : "No deployments loaded."}
             </p>
           ) : null}
+          {showPager ? (
+            <nav aria-label="Deployments pages" className="cicd-pager">
+              <span className="t-mut">
+                {page
+                  ? `Page ${pager.pageNumber} · ${page.count} rows${page.truncated ? " · more available" : ""}`
+                  : `Page ${pager.pageNumber}`}
+              </span>
+              <div className="cicd-pager-buttons">
+                <button
+                  className="btn-ghost"
+                  disabled={!pager.canPrev}
+                  onClick={pager.prev}
+                  type="button"
+                >
+                  Previous
+                </button>
+                {pager.error ? (
+                  <button
+                    className="btn-ghost"
+                    disabled={pager.loading}
+                    onClick={pager.retry}
+                    type="button"
+                  >
+                    Retry page
+                  </button>
+                ) : null}
+                <button
+                  className={pager.canNext ? "btn-ghost active" : "btn-ghost"}
+                  disabled={!pager.canNext}
+                  onClick={pager.next}
+                  type="button"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          ) : null}
         </Panel>
 
         {selectedRow ? (
           <CicdDeploymentInspector
-            onClose={() => setSelectedKey(null)}
+            onClose={() => setSelected(null)}
             onPivotCorrelate={onPivotCorrelate}
             row={selectedRow}
           />

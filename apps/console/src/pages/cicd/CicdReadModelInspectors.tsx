@@ -70,6 +70,7 @@ export function CicdRunInspector({
           className="btn-ghost active"
           onClick={() =>
             onPivotCorrelate({
+              ...(row.environment ? { environment: row.environment } : {}),
               provider: row.provider,
               providerRunId: row.runId,
               repositoryId: row.repositoryId,

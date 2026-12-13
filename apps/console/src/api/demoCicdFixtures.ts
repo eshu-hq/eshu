@@ -353,7 +353,7 @@ export function demoCicdRunsResponse(
 ):
   | { readonly ok: true; readonly data: Record<string, unknown> }
   | { readonly ok: false; readonly detail: string } {
-  const limit = parseBoundedInt(params.get("limit"), 25, 1, 200);
+  const limit = parseBoundedInt(params.get("limit"), 50, 1, 200);
   const offset = parseCursorOffset(params.get("cursor"));
   if (offset === null) {
     return {
@@ -391,7 +391,7 @@ export function demoCicdDeploymentsResponse(
 ):
   | { readonly ok: true; readonly data: Record<string, unknown> }
   | { readonly ok: false; readonly detail: string } {
-  const limit = parseBoundedInt(params.get("limit"), 25, 1, 200);
+  const limit = parseBoundedInt(params.get("limit"), 50, 1, 200);
   const offset = parseCursorOffset(params.get("cursor"));
   if (offset === null) {
     return {

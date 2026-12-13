@@ -3,6 +3,7 @@ import {
   correlationFiltersFromSearch,
   correlationSearchParams,
   EMPTY_CORRELATION_FORM,
+  parseLimitInput,
   safeExternalHref,
 } from "./cicdUrlState";
 
@@ -47,7 +48,15 @@ describe("cicdUrlState", () => {
     expect(safeExternalHref("http://localhost:8080/logs")).toBe("http://localhost:8080/logs");
     expect(safeExternalHref("javascript:alert(1)")).toBeNull();
     expect(safeExternalHref("data:text/html,hi")).toBeNull();
+    expect(safeExternalHref("//evil.example.test/path")).toBeNull();
     expect(safeExternalHref("/relative/path")).toBeNull();
     expect(safeExternalHref("")).toBeNull();
+  });
+
+  it("parses limit inputs without collapsing empty strings to 0", () => {
+    expect(parseLimitInput("", 25)).toBe(25);
+    expect(parseLimitInput("   ", 25)).toBe(25);
+    expect(parseLimitInput("abc", 25)).toBe(25);
+    expect(parseLimitInput("50", 25)).toBe(50);
   });
 });

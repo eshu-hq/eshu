@@ -11,7 +11,11 @@ import {
 } from "./CicdCorrelationsParts";
 import { CicdEvidenceSummaryPanel } from "./CicdEvidenceSummaryPanel";
 import { CicdTruthSummary, formatLabel } from "./cicdFormat";
-import { correlationScopeKey, type CicdCorrelationFormState } from "./cicdUrlState";
+import {
+  correlationScopeKey,
+  parseLimitInput,
+  type CicdCorrelationFormState,
+} from "./cicdUrlState";
 import {
   CICD_INVENTORY_GROUPS,
   loadCICDRunCorrelationCount,
@@ -64,7 +68,10 @@ export default function CicdCorrelationsPanel({
   };
 
   const [nonce, setNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{
+    readonly id: string;
+    readonly scope: string;
+  } | null>(null);
 
   const baseInput = useMemo<CICDRunCorrelationInput>(
     () => ({
@@ -73,7 +80,7 @@ export default function CicdCorrelationsPanel({
       environment: applied.environment,
       imageRef: applied.imageRef,
       inventoryGroup: applied.inventoryGroup,
-      limit: Number(applied.limit),
+      limit: parseLimitInput(applied.limit, 25),
       outcome: applied.outcome,
       provider: applied.provider,
       providerRunId: applied.providerRunId,
@@ -122,6 +129,7 @@ export default function CicdCorrelationsPanel({
     scopeKey: `${filterKeyNoGroup}|${applied.inventoryGroup}|${nonce}`,
   });
 
+  const listScopeKey = `${filterKeyNoGroup}|${applied.providerRunId.trim()}|${applied.limit.trim() || "25"}|${nonce}`;
   const listPager = useKeysetPager<
     string,
     CICDReviewSection<CICDRunCorrelationPage> | CICDSkippedSection
@@ -137,8 +145,15 @@ export default function CicdCorrelationsPanel({
       ),
     nextCursor: (section) =>
       section.status === "ready" ? (section.data.nextCursor?.afterCorrelationId ?? null) : null,
-    scopeKey: `${filterKeyNoGroup}|${applied.providerRunId.trim()}|${applied.limit.trim() || "25"}|${nonce}`,
+    scopeKey: listScopeKey,
   });
+
+  const selectionScope = `${listScopeKey}|${listPager.pageNumber}`;
+  if (selected !== null && selected.scope !== selectionScope) {
+    setSelected(null);
+  }
+  const activeSelectedId =
+    selected !== null && selected.scope === selectionScope ? selected.id : null;
 
   const countSection = countResource.data;
   const inventorySection = inventoryPager.page;
@@ -148,9 +163,13 @@ export default function CicdCorrelationsPanel({
   const list = listSection?.status === "ready" ? listSection.data : null;
   const busy = countResource.loading || inventoryPager.loading || listPager.loading;
   const selectedRow =
-    list !== null && selectedId !== null
-      ? (list.correlations.find((row) => row.correlationId === selectedId) ?? null)
+    list !== null && activeSelectedId !== null
+      ? (list.correlations.find((row) => row.correlationId === activeSelectedId) ?? null)
       : null;
+  const inventoryFailed =
+    inventoryPager.error !== null || inventorySection?.status === "unavailable";
+  const listFailed = listPager.error !== null || listSection?.status === "unavailable";
+  const showListPager = list !== null || listFailed || listPager.pageNumber > 1;
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -187,7 +206,7 @@ export default function CicdCorrelationsPanel({
         form={form}
         onChange={setForm}
         onReset={() => {
-          setSelectedId(null);
+          setSelected(null);
           onReset();
         }}
         onSubmit={submit}
@@ -263,8 +282,18 @@ export default function CicdCorrelationsPanel({
               >
                 Previous
               </button>
+              {inventoryFailed ? (
+                <button
+                  className="btn-ghost"
+                  disabled={inventoryPager.loading}
+                  onClick={inventoryPager.retry}
+                  type="button"
+                >
+                  Retry page
+                </button>
+              ) : null}
               <button
-                className="btn-ghost"
+                className={inventoryPager.canNext ? "btn-ghost active" : "btn-ghost"}
                 disabled={!inventoryPager.canNext}
                 onClick={inventoryPager.next}
                 type="button"
@@ -273,6 +302,11 @@ export default function CicdCorrelationsPanel({
               </button>
             </nav>
           </div>
+          {inventoryPager.error ? (
+            <p className="src-err" role="alert">
+              {inventoryPager.error}
+            </p>
+          ) : null}
           <SectionStatus section={inventorySection} />
           {inventory ? (
             <CicdBucketList
@@ -280,9 +314,9 @@ export default function CicdCorrelationsPanel({
               inventory={inventory}
               onSelectBucket={handleBucketFilter}
             />
-          ) : (
+          ) : !inventoryFailed ? (
             <p className="empty">No inventory loaded.</p>
-          )}
+          ) : null}
         </Panel>
       </div>
 
@@ -296,7 +330,7 @@ export default function CicdCorrelationsPanel({
           }
         >
           <div className="cicd-list-head">
-            <ListStatus section={listSection} />
+            <ListStatus pagerError={listPager.error} section={listSection} />
             {list?.collectorReadiness ? (
               <CollectorReadinessBadge readiness={list.collectorReadiness} />
             ) : null}
@@ -305,46 +339,61 @@ export default function CicdCorrelationsPanel({
             <CollectorReadinessBanner readiness={list.collectorReadiness} />
           ) : null}
           {list ? (
-            <>
-              <CicdCorrelationsTable
-                onSelect={(row) =>
-                  setSelectedId((current) =>
-                    current === row.correlationId ? null : row.correlationId,
-                  )
-                }
-                rows={list.correlations}
-                selectedId={selectedRow?.correlationId ?? null}
-              />
-              <nav aria-label="Run correlations pages" className="cicd-pager">
-                <span className="t-mut">
-                  Page {listPager.pageNumber} · {list.count} rows
-                  {list.truncated ? " · more available" : ""}
-                </span>
-                <div className="cicd-pager-buttons">
+            <CicdCorrelationsTable
+              onSelect={(row) =>
+                setSelected((current) =>
+                  current !== null &&
+                  current.scope === selectionScope &&
+                  current.id === row.correlationId
+                    ? null
+                    : { id: row.correlationId, scope: selectionScope },
+                )
+              }
+              rows={list.correlations}
+              selectedId={selectedRow?.correlationId ?? null}
+            />
+          ) : null}
+          {showListPager ? (
+            <nav aria-label="Run correlations pages" className="cicd-pager">
+              <span className="t-mut">
+                {list
+                  ? `Page ${listPager.pageNumber} · ${list.count} rows${list.truncated ? " · more available" : ""}`
+                  : `Page ${listPager.pageNumber}`}
+              </span>
+              <div className="cicd-pager-buttons">
+                <button
+                  className="btn-ghost"
+                  disabled={!listPager.canPrev}
+                  onClick={listPager.prev}
+                  type="button"
+                >
+                  Previous
+                </button>
+                {listFailed ? (
                   <button
                     className="btn-ghost"
-                    disabled={!listPager.canPrev}
-                    onClick={listPager.prev}
+                    disabled={listPager.loading}
+                    onClick={listPager.retry}
                     type="button"
                   >
-                    Previous
+                    Retry page
                   </button>
-                  <button
-                    className="btn-ghost active"
-                    disabled={!listPager.canNext}
-                    onClick={listPager.next}
-                    type="button"
-                  >
-                    Next
-                  </button>
-                </div>
-              </nav>
-            </>
+                ) : null}
+                <button
+                  className={listPager.canNext ? "btn-ghost active" : "btn-ghost"}
+                  disabled={!listPager.canNext}
+                  onClick={listPager.next}
+                  type="button"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
           ) : null}
         </Panel>
         <div className="cicd-side-stack">
           {selectedRow ? (
-            <CicdCorrelationInspector onClose={() => setSelectedId(null)} row={selectedRow} />
+            <CicdCorrelationInspector onClose={() => setSelected(null)} row={selectedRow} />
           ) : null}
           <Panel title="Evidence summary" sub="Workflow, live run, and artifact bridge evidence">
             {list ? (
@@ -376,10 +425,19 @@ function SectionStatus<TData>({
 }
 
 function ListStatus({
+  pagerError,
   section,
 }: {
+  readonly pagerError: string | null;
   readonly section: CICDReviewSection<CICDRunCorrelationPage> | CICDSkippedSection | null;
 }): React.JSX.Element {
+  if (pagerError !== null) {
+    return (
+      <p className="src-err" role="alert">
+        {pagerError}
+      </p>
+    );
+  }
   if (section === null) return <p className="empty">No CI/CD run correlation review loaded.</p>;
   if (section.status === "skipped") return <p className="inline-state">{section.reason}</p>;
   if (section.status === "unavailable") {
