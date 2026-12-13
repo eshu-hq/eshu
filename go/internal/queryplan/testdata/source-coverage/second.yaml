@@ -109,9 +109,16 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: b2cb22ee767e6fe8884bef1a4a41eb9d232be69efe8c72aec777967d22ae7831
+          source_sha256: fd38d15b5146bf229f2b8cd56f3653b5658cb027ab54043d6149502aa13767ef
           label: "Repository"
           max_results: 5001
+      - symbol: "(*InfraHandler).fetchEcosystemRepositoryCount"
+        count: 1
+        non_hot:
+          class: label_inventory
+          source_sha256: 97f6e44bf48de55626e9ef633a5db89e9e289295b20d5e5141556859963e4326
+          label: "Repository"
+          max_results: 1
       - symbol: "(*InfraHandler).fetchEcosystemEdges"
         count: 1
         non_hot:

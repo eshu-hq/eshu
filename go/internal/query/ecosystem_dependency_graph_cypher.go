@@ -20,30 +20,34 @@ import (
 // literal so the statements below stay statically reviewable.
 const ecosystemDependencyGraphVerbs = "DEPENDS_ON|USES_MODULE|DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|READS_CONFIG_FROM"
 
-// ecosystemDependencyGraphPlatformVerbs is the platform/GitOps/IaC subset of
-// the verbs above: holding either end of one of these edges is platform
-// evidence for the platform scope. It never names a repository.
-const ecosystemDependencyGraphPlatformVerbs = "DEPLOYS_FROM|DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR|USES_MODULE"
-
-// ecosystemDependencyGraphPlatformLabels lists the graph entity labels that
-// mark a repository as platform, GitOps, IaC, or Crossplane content when the
-// repository contains one through the REPO_CONTAINS/File/CONTAINS chain. The
-// list is fixed code, not caller input, so interpolating one label per UNION
-// branch cannot widen the read.
+// ecosystemDependencyGraphPlatformLabels lists the platform-definition
+// entity labels that mark a repository as platform, GitOps, IaC, or
+// Crossplane content when the repository contains one through the
+// REPO_CONTAINS/File/CONTAINS chain. App-level overlay labels a consumer
+// repository carries merely by being deployed (K8sResource,
+// KustomizeOverlay, HelmValues) are deliberately absent: holding an overlay
+// is consumption evidence, not platform provision. The list is fixed code,
+// not caller input, so interpolating one label per EXISTS branch cannot
+// widen the read.
 var ecosystemDependencyGraphPlatformLabels = []string{
 	"CrossplaneXRD",
 	"CrossplaneComposition",
-	"K8sResource",
-	"KustomizeOverlay",
 	"TerraformResource",
 	"TerraformModule",
 	"TerraformDataSource",
 	"TerragruntConfig",
 	"HelmChart",
-	"HelmValues",
 	"ArgoCDApplication",
 	"ArgoCDApplicationSet",
 }
+
+// ecosystemDependencyGraphPlatformProviderTools is the fixed source-tool set
+// whose incoming DEPLOYS_FROM edge marks the target as a shared workflow,
+// chart, or IaC source. ArgoCD and kustomize are excluded on purpose: their
+// hub repositories hold DEPLOYS_FROM edges toward every consumer application
+// repository they deploy, so counting those directions would classify every
+// deployed application as platform.
+const ecosystemDependencyGraphPlatformProviderTools = "'github_actions', 'helm', 'terraform', 'terragrunt', 'crossplane'"
 
 // ecosystemRepoRow is one repository identity row from the graph read.
 type ecosystemRepoRow struct {
@@ -78,41 +82,59 @@ func ecosystemGrantCondition(access querycontract.RepositoryAccessFilter, alias 
 	return access.GraphCondition(alias)
 }
 
-// ecosystemRepositoriesCypher selects the bounded repository set for scope.
-// Every variant anchors on the indexed Repository label, binds the caller
-// grant on r before any EXISTS subquery and before ORDER BY/LIMIT, and
-// streams at most one row per repository: membership signals live inside
-// EXISTS subqueries, so a repository holding thousands of entities still
-// costs one row instead of one row per entity fed into DISTINCT.
-func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAccessFilter) string {
-	projection := "r.id AS id, coalesce(r.name, '') AS name, coalesce(r.repo_slug, '') AS repo_slug"
+// ecosystemRepositoriesCypher selects one keyset page of the repository set
+// for scope. Every variant anchors on the indexed Repository label, binds
+// the caller grant on r before any EXISTS subquery and before
+// ORDER BY/LIMIT, and streams at most one row per repository: membership
+// signals live inside EXISTS subqueries, so a repository holding thousands
+// of entities still costs one row instead of one row per entity fed into
+// DISTINCT. When hasCursor is true the statement also binds the keyset
+// predicate on (name, id), so a page past any fixed ceiling is reachable by
+// following cursors instead of widening a single LIMIT.
+func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAccessFilter, hasCursor bool) string {
+	return fmt.Sprintf(
+		"MATCH (r:Repository)\n"+
+			"WHERE %s\n"+
+			"RETURN r.id AS id, coalesce(r.name, '') AS name, coalesce(r.repo_slug, '') AS repo_slug\n"+
+			"ORDER BY name, id\n"+
+			"LIMIT $limit",
+		ecosystemRepositoriesWhere(scope, access, hasCursor),
+	)
+}
+
+// ecosystemRepositoriesCountCypher counts the whole scope and grant set
+// behind total_count. It shares the page statement's WHERE without the
+// cursor predicate, so the count covers every page while never counting a
+// repository outside the caller's grant.
+func ecosystemRepositoriesCountCypher(scope string, access querycontract.RepositoryAccessFilter) string {
+	return fmt.Sprintf(
+		"MATCH (r:Repository)\n"+
+			"WHERE %s\n"+
+			"RETURN count(r) AS total_count",
+		ecosystemRepositoriesWhere(scope, access, false),
+	)
+}
+
+// ecosystemRepositoriesWhere builds the shared repository-set predicate: the
+// caller grant on r first, then the scope membership disjunction, then the
+// optional keyset cursor predicate in ORDER BY name, id order.
+func ecosystemRepositoriesWhere(scope string, access querycontract.RepositoryAccessFilter, hasCursor bool) string {
+	conditions := []string{ecosystemGrantCondition(access, "r")}
 	switch scope {
 	case ecosystemScopeConnected:
-		return fmt.Sprintf(
-			"MATCH (r:Repository)\n"+
-				"WHERE %s AND (%s OR %s OR %s)\n"+
-				"RETURN %s\n"+
-				"ORDER BY name, id\n"+
-				"LIMIT $limit",
-			ecosystemGrantCondition(access, "r"),
+		conditions = append(conditions, "("+strings.Join([]string{
 			ecosystemConnectedDirectExists(access),
 			ecosystemSatisfiedBySourceExists(access),
 			ecosystemSatisfiedByTargetExists(access),
-			projection,
-		)
+		}, " OR ")+")")
 	case ecosystemScopePlatform:
-		return ecosystemPlatformRepositoriesCypher(access, projection)
-	default:
-		return fmt.Sprintf(
-			"MATCH (r:Repository)\n"+
-				"WHERE %s\n"+
-				"RETURN %s\n"+
-				"ORDER BY name, id\n"+
-				"LIMIT $limit",
-			ecosystemGrantCondition(access, "r"),
-			projection,
-		)
+		conditions = append(conditions, "("+ecosystemPlatformSignals(access)+")")
 	}
+	if hasCursor {
+		conditions = append(conditions,
+			"(coalesce(r.name, '') > $cursor_name OR (coalesce(r.name, '') = $cursor_name AND r.id > $cursor_id))")
+	}
+	return strings.Join(conditions, " AND ")
 }
 
 // ecosystemConnectedDirectExists is the direct-edge connected signal: r
@@ -146,36 +168,40 @@ func ecosystemSatisfiedByTargetExists(access querycontract.RepositoryAccessFilte
 	)
 }
 
-// ecosystemPlatformRepositoriesCypher builds the data-driven platform set
-// anchored on r:Repository. The caller grant binds on r first; platform
-// evidence is then a disjunction of EXISTS subqueries — one for holding
-// either end of a platform verb, one per platform entity label reached
-// through the containment chain. EXISTS keeps the read at one row per
-// repository, so ORDER BY and LIMIT apply without streaming one row per
-// contained entity into DISTINCT.
-func ecosystemPlatformRepositoriesCypher(access querycontract.RepositoryAccessFilter, projection string) string {
-	signals := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+1)
-	signals = append(signals, fmt.Sprintf(
-		"EXISTS { MATCH (r)-[:%s]-(other:Repository) WHERE other.id <> r.id AND %s }",
-		ecosystemDependencyGraphPlatformVerbs,
-		ecosystemGrantCondition(access, "other"),
-	))
+// ecosystemPlatformSignals builds the data-driven platform membership
+// disjunction anchored on r. Every repository-edge signal is directional
+// and provider-sided: r provisions or discovers configuration for another
+// repository, another repository consumes r as a shared module or config
+// source, or another repository deploys from r through a shared-source
+// tool. A consumer application repository — deployed by an ArgoCD hub and
+// calling shared workflows outbound — matches none of these directions.
+// Each contained platform-definition label adds one EXISTS branch, so the
+// read stays at one row per repository.
+func ecosystemPlatformSignals(access querycontract.RepositoryAccessFilter) string {
+	grant := ecosystemGrantCondition(access, "other")
+	signals := make([]string, 0, len(ecosystemDependencyGraphPlatformLabels)+3)
+	signals = append(signals,
+		fmt.Sprintf(
+			"EXISTS { MATCH (r)-[:DISCOVERS_CONFIG_IN|PROVISIONS_DEPENDENCY_FOR]->(other:Repository) WHERE other.id <> r.id AND %s }",
+			grant,
+		),
+		fmt.Sprintf(
+			"EXISTS { MATCH (other:Repository)-[:USES_MODULE|READS_CONFIG_FROM]->(r) WHERE other.id <> r.id AND %s }",
+			grant,
+		),
+		fmt.Sprintf(
+			"EXISTS { MATCH (other:Repository)-[rel:DEPLOYS_FROM]->(r) WHERE other.id <> r.id AND %s AND rel.source_tool IN [%s] }",
+			grant,
+			ecosystemDependencyGraphPlatformProviderTools,
+		),
+	)
 	for _, label := range ecosystemDependencyGraphPlatformLabels {
 		signals = append(signals, fmt.Sprintf(
 			"EXISTS { (r)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(:%s) }",
 			label,
 		))
 	}
-	return fmt.Sprintf(
-		"MATCH (r:Repository)\n"+
-			"WHERE %s AND (%s)\n"+
-			"RETURN %s\n"+
-			"ORDER BY name, id\n"+
-			"LIMIT $limit",
-		ecosystemGrantCondition(access, "r"),
-		strings.Join(signals, " OR "),
-		projection,
-	)
+	return strings.Join(signals, " OR ")
 }
 
 // ecosystemEdgesCypher reads outgoing direct cross-repo edges. The read
@@ -218,13 +244,21 @@ func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter
 	)
 }
 
-// fetchEcosystemRepositories runs the scope's repository statement with a
-// limit+1 over-fetch so the caller can report truncation honestly.
+// fetchEcosystemRepositories runs the scope's repository statement. The
+// caller over-fetches by one row (limit+1) so it can derive has_more
+// honestly, and passes the decoded keyset cursor when the request carries
+// one.
 func (h *InfraHandler) fetchEcosystemRepositories(
 	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter, limit int,
+	cursor ecosystemDependencyGraphCursor, hasCursor bool,
 ) ([]ecosystemRepoRow, error) {
-	params := access.GraphParams(map[string]any{"limit": limit})
-	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCypher(scope, access), params)
+	graphParams := map[string]any{"limit": limit}
+	if hasCursor {
+		graphParams["cursor_name"] = cursor.Name
+		graphParams["cursor_id"] = cursor.ID
+	}
+	params := access.GraphParams(graphParams)
+	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCypher(scope, access, hasCursor), params)
 	if err != nil {
 		return nil, fmt.Errorf("ecosystem dependency graph repositories: %w", err)
 	}
@@ -241,6 +275,23 @@ func (h *InfraHandler) fetchEcosystemRepositories(
 		})
 	}
 	return repos, nil
+}
+
+// fetchEcosystemRepositoryCount runs the grant-bound count(r) statement
+// behind total_count for the no-match read path. The aggregate returns a
+// single row, so the read stays bounded without a LIMIT.
+func (h *InfraHandler) fetchEcosystemRepositoryCount(
+	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter,
+) (int, error) {
+	params := access.GraphParams(map[string]any{})
+	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCountCypher(scope, access), params)
+	if err != nil {
+		return 0, fmt.Errorf("ecosystem dependency graph repository count: %w", err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return IntVal(rows[0], "total_count"), nil
 }
 
 // fetchEcosystemEdges runs one bounded edge statement anchored on the

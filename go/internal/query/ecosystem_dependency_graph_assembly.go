@@ -4,10 +4,88 @@
 package query
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
 )
+
+// ecosystemDependencyGraphCursor is the decoded keyset cursor: the (name,
+// id) of the last repository of the previous page, in ORDER BY name, id
+// order. It travels as base64url-encoded JSON so callers treat it as opaque.
+type ecosystemDependencyGraphCursor struct {
+	Name string `json:"name"`
+	ID   string `json:"id"`
+}
+
+// encodeEcosystemDependencyGraphCursor renders the opaque next_cursor for
+// the page ending at repo.
+func encodeEcosystemDependencyGraphCursor(repo ecosystemRepoRow) string {
+	raw, err := json.Marshal(ecosystemDependencyGraphCursor{Name: repo.Name, ID: repo.ID})
+	if err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// decodeEcosystemDependencyGraphCursor parses a caller-supplied cursor
+// fail-closed: bad base64url, non-JSON, unknown fields, or a missing id are
+// all malformed input, never a silent restart from the first page.
+func decodeEcosystemDependencyGraphCursor(raw string) (ecosystemDependencyGraphCursor, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		decoded, err = base64.URLEncoding.DecodeString(raw)
+		if err != nil {
+			return ecosystemDependencyGraphCursor{}, fmt.Errorf("invalid cursor")
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(decoded))
+	decoder.DisallowUnknownFields()
+	var cursor ecosystemDependencyGraphCursor
+	if err := decoder.Decode(&cursor); err != nil || decoder.More() {
+		return ecosystemDependencyGraphCursor{}, fmt.Errorf("invalid cursor")
+	}
+	if cursor.ID == "" {
+		return ecosystemDependencyGraphCursor{}, fmt.Errorf("invalid cursor")
+	}
+	return cursor, nil
+}
+
+// ecosystemRepositoryAfterCursor reports whether repo sorts strictly after
+// the cursor in (name, id) order, matching the Cypher keyset predicate.
+func ecosystemRepositoryAfterCursor(repo ecosystemRepoRow, cursor ecosystemDependencyGraphCursor) bool {
+	return repo.Name > cursor.Name || (repo.Name == cursor.Name && repo.ID > cursor.ID)
+}
+
+// filterEcosystemRepositoriesAfterCursor keeps the sorted repositories
+// strictly after the cursor. It serves the match path, where filtering
+// happens in Go after the bounded scan.
+func filterEcosystemRepositoriesAfterCursor(
+	repos []ecosystemRepoRow, cursor ecosystemDependencyGraphCursor,
+) []ecosystemRepoRow {
+	filtered := make([]ecosystemRepoRow, 0, len(repos))
+	for _, repo := range repos {
+		if ecosystemRepositoryAfterCursor(repo, cursor) {
+			filtered = append(filtered, repo)
+		}
+	}
+	return filtered
+}
+
+// pageEcosystemRepositories slices one sorted, cursor-filtered repository
+// list to a page. Callers over-fetch by one row where the backend allows
+// it, so a list longer than limit proves has_more and yields the
+// next_cursor from the page's last repository.
+func pageEcosystemRepositories(repos []ecosystemRepoRow, limit int) ([]ecosystemRepoRow, bool, string) {
+	if len(repos) <= limit {
+		return repos, false, ""
+	}
+	page := repos[:limit]
+	return page, true, encodeEcosystemDependencyGraphCursor(page[len(page)-1])
+}
 
 // assembleEcosystemDependencyGraph is the pure assembly step: it attaches
 // each repository's deduplicated, deterministically sorted outgoing edges
@@ -18,6 +96,7 @@ func assembleEcosystemDependencyGraph(
 	edges []ecosystemEdgeRow,
 	summaries map[string]RepositoryContentCoverage,
 	includeSummaries bool,
+	includeEdges bool,
 	scope string,
 	truncated bool,
 	now time.Time,
@@ -50,7 +129,11 @@ func assembleEcosystemDependencyGraph(
 			Name:         repo.Name,
 			RepoSlug:     repo.RepoSlug,
 			Dependencies: make([]string, 0),
-			Edges:        make([]ecosystemDependencyGraphEdge, 0),
+		}
+		var entryEdges []ecosystemDependencyGraphEdge
+		if includeEdges {
+			entryEdges = make([]ecosystemDependencyGraphEdge, 0)
+			entry.Edges = &entryEdges
 		}
 		sourceEdges := edgesBySource[repo.ID]
 		sort.Slice(sourceEdges, func(i, j int) bool {
@@ -69,12 +152,15 @@ func assembleEcosystemDependencyGraph(
 		seenDependencies := make(map[string]struct{})
 		for _, edge := range sourceEdges {
 			target := ecosystemEdgeTargetName(edge)
-			entry.Edges = append(entry.Edges, ecosystemDependencyGraphEdge{
-				Target:     target,
-				TargetID:   edge.TargetID,
-				Verb:       edge.Verb,
-				SourceTool: edge.SourceTool,
-			})
+			if includeEdges {
+				entryEdges = append(entryEdges, ecosystemDependencyGraphEdge{
+					Target:     target,
+					TargetID:   edge.TargetID,
+					Verb:       edge.Verb,
+					SourceTool: edge.SourceTool,
+				})
+				entry.Edges = &entryEdges
+			}
 			if _, dup := seenDependencies[target]; !dup {
 				seenDependencies[target] = struct{}{}
 				entry.Dependencies = append(entry.Dependencies, target)

@@ -11,8 +11,8 @@ import (
 
 // TestRoutesFragmentDeclaresEcosystemDependencyGraph pins the published
 // contract of GET /api/v0/ecosystem/dependency-graph inside the Routes
-// fragment: the operation id, scoped-token support, and the three query
-// parameters the handler validates.
+// fragment: the operation id, scoped-token support, the query parameters
+// the handler validates, and the pagination response properties.
 func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 	t.Parallel()
 
@@ -39,7 +39,7 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 			names[name] = true
 		}
 	}
-	for _, want := range []string{"scope", "match", "include_summaries"} {
+	for _, want := range []string{"scope", "match", "include_summaries", "include_edges", "limit", "cursor"} {
 		if !names[want] {
 			t.Errorf("parameters missing %q (have %v)", want, names)
 		}
@@ -56,6 +56,11 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 	appJSON, _ := content["application/json"].(map[string]any)
 	schema, _ := appJSON["schema"].(map[string]any)
 	props, _ := schema["properties"].(map[string]any)
+	for _, want := range []string{"total_repos", "total_count", "has_more", "next_cursor", "truncated"} {
+		if _, ok := props[want]; !ok {
+			t.Errorf("response schema missing %q property (have %v)", want, props)
+		}
+	}
 	reposSchema, _ := props["repositories"].(map[string]any)
 	repoItem, _ := reposSchema["items"].(map[string]any)
 	repoProps, _ := repoItem["properties"].(map[string]any)
@@ -64,6 +69,9 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 	}
 	if !containsString(repoItem["required"], "id") {
 		t.Errorf("repository item required missing \"id\" (have %v)", repoItem["required"])
+	}
+	if containsString(repoItem["required"], "edges") {
+		t.Errorf("repository item required must not list \"edges\"; include_edges=false omits it (have %v)", repoItem["required"])
 	}
 	edgesSchema, _ := repoProps["edges"].(map[string]any)
 	edgeItem, _ := edgesSchema["items"].(map[string]any)

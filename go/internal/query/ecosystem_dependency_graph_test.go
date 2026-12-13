@@ -44,6 +44,8 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 	f.calls = append(f.calls, ecosystemDependencyGraphCall{cypher: cypher, params: params})
 	allowed := ecosystemDependencyGraphAllowedIDs(cypher, params)
 	switch {
+	case strings.Contains(cypher, "count(r) AS total_count"):
+		return ecosystemFakeCountRows(f.repos, cypher, allowed), nil
 	case strings.Contains(cypher, "source_id"):
 		// An edge read projects source_id; the repository reads never do,
 		// even when their EXISTS subqueries mention SATISFIED_BY.
@@ -53,21 +55,7 @@ func (f *ecosystemDependencyGraphFakeReader) Run(
 		}
 		return filterEcosystemDependencyGraphEdges(f.edges, verb, allowed, ecosystemDependencyGraphSourceIDs(cypher, params)), nil
 	default:
-		repoAllowed := allowed
-		if !strings.Contains(cypher, "r.id IN $allowed_repository_ids") {
-			repoAllowed = nil
-		}
-		rows := make([]map[string]any, 0, len(f.repos))
-		for _, repo := range f.repos {
-			if repoAllowed != nil && !repoAllowed[querycontract.StringVal(repo, "id")] {
-				continue
-			}
-			rows = append(rows, repo)
-		}
-		if limit, ok := params["limit"].(int); ok && limit > 0 && len(rows) > limit {
-			rows = rows[:limit]
-		}
-		return rows, nil
+		return ecosystemFakeRepoRows(f.repos, cypher, params, allowed), nil
 	}
 }
 
@@ -307,19 +295,25 @@ func TestGetEcosystemDependencyGraphScopedGrantBindsBothEndpoints(t *testing.T) 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
 	}
-	if len(reader.calls) != 3 {
-		t.Fatalf("graph calls = %d, want 3 (repositories, direct edges, SATISFIED_BY)", len(reader.calls))
+	if len(reader.calls) != 4 {
+		t.Fatalf("graph calls = %d, want 4 (repositories, count, direct edges, SATISFIED_BY)", len(reader.calls))
 	}
 	for _, call := range reader.calls {
 		if !strings.Contains(call.cypher, "$allowed_repository_ids") {
 			t.Fatalf("scoped Cypher missing $allowed_repository_ids before filtering: %s", call.cypher)
+		}
+		if strings.Contains(call.cypher, "count(r) AS total_count") {
+			continue // The single-row aggregate is bounded without LIMIT.
 		}
 		if !strings.Contains(call.cypher, "LIMIT") {
 			t.Fatalf("scoped Cypher missing bounded LIMIT: %s", call.cypher)
 		}
 	}
 	// The two edge statements must bind the grant on both endpoints.
-	for _, call := range reader.calls[1:] {
+	for _, call := range reader.calls {
+		if !strings.Contains(call.cypher, "source_id") {
+			continue
+		}
 		if got := strings.Count(call.cypher, "$allowed_repository_ids"); got < 2 {
 			t.Fatalf("edge Cypher binds $allowed_repository_ids %d times, want both endpoints: %s", got, call.cypher)
 		}

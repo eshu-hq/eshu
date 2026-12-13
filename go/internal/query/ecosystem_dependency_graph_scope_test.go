@@ -120,7 +120,7 @@ func TestAssembleEcosystemDependencyGraphEmitsCanonicalIDs(t *testing.T) {
 		{SourceID: "repository:acme/app", TargetID: "repository:other/shared", TargetName: "shared", TargetSlug: "other/shared", Verb: "USES_MODULE", SourceTool: "terraform"},
 		{SourceID: "repository:acme/app", TargetID: "repository:acme/slug-only", TargetName: "", TargetSlug: "acme/slug-only", Verb: "DEPENDS_ON", SourceTool: "gomod"},
 	}
-	resp := assembleEcosystemDependencyGraph(repos, edges, nil, false, ecosystemScopeConnected, false, time.Unix(0, 0).UTC())
+	resp := assembleEcosystemDependencyGraph(repos, edges, nil, false, true, ecosystemScopeConnected, false, time.Unix(0, 0).UTC())
 	raw, err := json.Marshal(resp)
 	if err != nil {
 		t.Fatalf("marshal response: %v", err)
@@ -257,6 +257,9 @@ func TestGetEcosystemDependencyGraphScopedGrantBindsAcrossScopes(t *testing.T) {
 			}
 		}
 		for _, call := range reader.calls[1:] {
+			if strings.Contains(call.cypher, "count(r) AS total_count") {
+				continue
+			}
 			if !strings.Contains(call.cypher, "src.id IN $repo_ids") {
 				t.Fatalf("scope=%s: edge Cypher not anchored on selected repositories: %s", scope, call.cypher)
 			}
@@ -301,9 +304,14 @@ func TestGetEcosystemDependencyGraphPlatformCypherAnchorsOnRepository(t *testing
 	if !strings.Contains(cypher, "ORDER BY") || !strings.Contains(cypher, "LIMIT $limit") {
 		t.Fatalf("platform Cypher must order and limit the anchored read: %s", cypher)
 	}
-	for _, label := range []string{"CrossplaneXRD", "K8sResource", "TerraformResource", "HelmChart", "ArgoCDApplication"} {
+	for _, label := range []string{"CrossplaneXRD", "TerraformResource", "HelmChart", "ArgoCDApplication"} {
 		if !strings.Contains(cypher, label) {
 			t.Fatalf("platform Cypher lost %s signal: %s", label, cypher)
+		}
+	}
+	for _, label := range []string{"K8sResource", "KustomizeOverlay", "HelmValues"} {
+		if strings.Contains(cypher, label) {
+			t.Fatalf("platform Cypher must not classify consumer overlay label %s: %s", label, cypher)
 		}
 	}
 }
@@ -332,7 +340,7 @@ func TestGetEcosystemDependencyGraphTruthDescribesDependencyGraph(t *testing.T) 
 	}
 
 	many := &ecosystemDependencyGraphFakeReader{}
-	for i := 0; i < ecosystemDependencyGraphMaxRepositories+5; i++ {
+	for i := 0; i < ecosystemDependencyGraphDefaultLimit+5; i++ {
 		name := fmt.Sprintf("repo-%04d", i)
 		many.repos = append(many.repos, map[string]any{
 			"id": "repository:acme/" + name, "name": name, "repo_slug": "acme/" + name,
@@ -398,7 +406,7 @@ func BenchmarkEcosystemDependencyGraphAssembly350(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
-		response := assembleEcosystemDependencyGraph(repos, edges, summaries, true, ecosystemScopeConnected, false, now)
+		response := assembleEcosystemDependencyGraph(repos, edges, summaries, true, true, ecosystemScopeConnected, false, now)
 		if response.TotalRepos != 350 {
 			b.Fatalf("TotalRepos = %d, want 350", response.TotalRepos)
 		}
