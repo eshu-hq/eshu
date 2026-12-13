@@ -163,7 +163,10 @@ jobs:
           path: dist/${{ matrix.artifact_name }}
 
   release:
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'release')) && (startsWith(github.ref, 'refs/tags/v')) }}
+    # Explicit !cancelled() + needs.build.result == 'success' avoids GitHub
+    # Actions' implicit success() wrapper skipping `release` when upstream
+    # `changes` skips on v* tag pushes (eshu#12704).
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'release')) && startsWith(github.ref, 'refs/tags/v') }}
     name: Create Release
     needs: build
     timeout-minutes: 10

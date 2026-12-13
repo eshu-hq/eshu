@@ -98,6 +98,7 @@ jobs:
           scripts/test-dirgate-main-alarm.sh
           scripts/dev/test-pre-enqueue-check.sh
           scripts/test-pre-push-review-attest.sh
+          python3 scripts/test-build-release-transitive-skip.py
           (cd go && go test ./internal/cigates -count=1)
           python3 scripts/ci/test_pr_scheduling.py
 
