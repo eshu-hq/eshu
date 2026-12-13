@@ -297,18 +297,11 @@ func (s StatusStore) changedSinceRetentionExpired(
 	return expired, filter.SinceObservedAt, nil
 }
 
-// changedSinceCategories evaluates the diff between two generations of one scope
-// in a single statement and assembles the per-category counts, bounded ordered
-// samples, and truncation flags. Counts are exact; only the samples are capped
-// at sampleLimit (the statement fetches sampleLimit+1 to detect truncation).
-func (s StatusStore) changedSinceCategories(
-	ctx context.Context,
-	scopeID, priorGenerationID, currentGenerationID string,
-	sampleLimit int,
-) ([]changedsince.CategoryDelta, error) {
-	return s.changedSinceCategoriesPage(ctx, scopeID, priorGenerationID, currentGenerationID, sampleLimit, 0)
-}
-
+// changedSinceCategoriesPage evaluates the diff between two generations of one
+// scope in a single statement and assembles the per-category counts, bounded
+// ordered samples, and truncation flags. Counts are exact; only the samples are
+// capped at sampleLimit starting at sampleOffset (the statement fetches
+// sampleLimit+1 to detect truncation).
 func (s StatusStore) changedSinceCategoriesPage(
 	ctx context.Context,
 	scopeID, priorGenerationID, currentGenerationID string,

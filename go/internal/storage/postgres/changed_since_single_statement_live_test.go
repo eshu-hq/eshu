@@ -326,9 +326,9 @@ func TestChangedSinceSingleStatementMatchesLegacyFlowLive(t *testing.T) {
 			want := legacyChangedSinceCategories(ctx, t, legacyQueryer, "s1", "prior", "current", limit)
 
 			newQueryer := &countingTxQueryer{tx: tx}
-			got, err := StatusStore{queryer: newQueryer}.changedSinceCategories(ctx, "s1", "prior", "current", limit)
+			got, err := StatusStore{queryer: newQueryer}.changedSinceCategoriesPage(ctx, "s1", "prior", "current", limit, 0)
 			if err != nil {
-				t.Fatalf("changedSinceCategories: %v", err)
+				t.Fatalf("changedSinceCategoriesPage: %v", err)
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("single statement diverges from legacy flow at limit %d\n got: %+v\nwant: %+v", limit, got, want)
@@ -352,9 +352,9 @@ func TestChangedSinceSingleStatementMatchesLegacyFlowLive(t *testing.T) {
 
 	// Pin the fixture's intent so a fixture edit cannot make the differential
 	// vacuous: every classification must be non-empty somewhere.
-	got, err := StatusStore{queryer: &countingTxQueryer{tx: tx}}.changedSinceCategories(ctx, "s1", "prior", "current", 25)
+	got, err := StatusStore{queryer: &countingTxQueryer{tx: tx}}.changedSinceCategoriesPage(ctx, "s1", "prior", "current", 25, 0)
 	if err != nil {
-		t.Fatalf("changedSinceCategories: %v", err)
+		t.Fatalf("changedSinceCategoriesPage: %v", err)
 	}
 	var total changedsince.Counts
 	for _, category := range got {
