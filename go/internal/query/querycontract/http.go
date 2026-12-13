@@ -147,6 +147,43 @@ func ReadJSON(r *http.Request, value any) error {
 	return nil
 }
 
+// ErrLimitBelowMinimum is returned by ReadJSONPositiveLimit when a request
+// body names a limit below 1. Routes that use it declare `minimum: 1` on limit.
+var ErrLimitBelowMinimum = errors.New("limit must be >= 1")
+
+// ReadJSONPositiveLimit strictly decodes the request body like ReadJSON and
+// then refuses an explicit top-level "limit" below 1 with
+// ErrLimitBelowMinimum. An omitted or null limit is accepted, so the route
+// still applies its default; only a caller that sent "limit": 0 (or a
+// negative value) gets the 400 its OpenAPI minimum promises. Request structs
+// keep a plain int Limit, so Go callers that leave it zero are unaffected.
+func ReadJSONPositiveLimit(r *http.Request, value any) error {
+	if r.Body == nil {
+		return fmt.Errorf("request body is required")
+	}
+	body, err := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	if err != nil {
+		return fmt.Errorf("invalid JSON: %w", err)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if err := ReadJSON(r, value); err != nil {
+		return err
+	}
+	// The strict decode above accepted the body, so this lenient probe for
+	// the limit key alone cannot fail on shape.
+	var probe struct {
+		Limit *int `json:"limit"`
+	}
+	if err := json.Unmarshal(body, &probe); err != nil {
+		return fmt.Errorf("invalid JSON: %w", err)
+	}
+	if probe.Limit != nil && *probe.Limit < 1 {
+		return ErrLimitBelowMinimum
+	}
+	return nil
+}
+
 // UnknownFieldSuffix returns ": json: unknown field \"...\"" when err wraps
 // a strict-decode unknown-field error, and "" otherwise. Handlers whose 400
 // keeps a fixed operator message (identity and provider-config mutations,

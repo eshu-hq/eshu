@@ -283,9 +283,12 @@ incomplete auxiliary evidence.
 
 `GET /api/v0/repositories/by-language?language=typescript&limit=100&offset=0`
 returns `repository_count`, `file_count`, normalized language aliases, and a
-bounded repository page from the Postgres content index. Use `limit=0` when a
-caller only needs the count and does not need repository rows. Language aliases
-currently include:
+bounded repository page from the Postgres content index. `limit` must be at
+least 1; `limit=0` returns HTTP 400. A caller that only needs the counts reads
+`GET /api/v0/repositories/by-language/count?language=typescript`, which returns
+`repository_count`, `file_count`, and `last_indexed_at` (omitted when no
+timestamp is known) without repository rows. Language aliases currently
+include:
 
 - `typescript` / `ts` -> `typescript`, `tsx`
 - `javascript` / `js` -> `javascript`, `jsx`

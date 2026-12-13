@@ -124,7 +124,7 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 	defer span.End()
 
 	var req DivergenceFindingsRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -183,7 +183,10 @@ func (h *CodeHandler) handleDivergenceFindings(w http.ResponseWriter, r *http.Re
 	}
 	normLimit := req.normalizedLimit()
 	nextOffset := nextDivergenceOffset(req.Offset, data.consumed, data.truncated)
-	pageMeta := pagination.OffsetLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
+	// offset counts consumed fingerprint groups, some fully suppressed, while
+	// findings are flattened post-suppression rows, so the offset must not be
+	// added to the finding count.
+	pageMeta := pagination.OffsetPageLowerBound(len(data.findings), normLimit, req.Offset, data.truncated, "")
 	if nextOffset == nil {
 		pageMeta.NextArgs = nil
 	} else if nextInt, ok := nextOffset.(int); ok {

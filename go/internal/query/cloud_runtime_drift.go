@@ -228,7 +228,7 @@ func (h *CloudRuntimeDriftHandler) listFindings(w http.ResponseWriter, r *http.R
 	}
 
 	var req cloudRuntimeDriftRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		h.writeContractError(w, r, http.StatusBadRequest, err.Error(), ErrorCodeInvalidArgument)
 		return
 	}

@@ -104,7 +104,7 @@ func (h *CodeHandler) handleHardcodedSecretInvestigation(w http.ResponseWriter, 
 	defer span.End()
 
 	var req HardcodedSecretInvestigationRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

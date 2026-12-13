@@ -131,7 +131,6 @@ func (h *Handler) countRepositoriesByLanguage(w http.ResponseWriter, r *http.Req
 			"normalized_languages": languages,
 			"repository_count":     0,
 			"file_count":           0,
-			"last_indexed_at":      "",
 		}, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			"platform_impact.catalog",
@@ -148,13 +147,18 @@ func (h *Handler) countRepositoriesByLanguage(w http.ResponseWriter, r *http.Req
 		writeReadFailure(w, r, err, "platform_impact.catalog", repositoriesByLanguageCountFailedMessage)
 		return
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"language":             language,
 		"normalized_languages": languages,
 		"repository_count":     aggregate.RepositoryCount,
 		"file_count":           aggregate.FileCount,
-		"last_indexed_at":      formatCoverageTimestamp(aggregate.LastIndexedAt),
-	}, querycontract.BuildTruthEnvelope(
+	}
+	// last_indexed_at is a date-time, so an unknown timestamp is omitted
+	// rather than served as an empty string.
+	if lastIndexed := formatCoverageTimestamp(aggregate.LastIndexedAt); lastIndexed != "" {
+		body["last_indexed_at"] = lastIndexed
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.catalog",
 		querycontract.TruthBasisContentIndex,

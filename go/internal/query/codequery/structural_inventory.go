@@ -76,7 +76,7 @@ func (h *CodeHandler) handleStructuralInventory(w http.ResponseWriter, r *http.R
 	defer span.End()
 
 	var req StructuralInventoryRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

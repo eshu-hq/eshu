@@ -406,3 +406,34 @@ func TestMetadataJSONOmitsEmptyOptionalFields(t *testing.T) {
 		}
 	}
 }
+
+// TestOffsetPageLowerBoundNeverAddsForeignOffset proves the mixed-unit
+// constructor bounds total_count by the returned items alone, so an offset
+// counted in groups or raw rows never inflates the item total.
+func TestOffsetPageLowerBoundNeverAddsForeignOffset(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name                    string
+		returned, limit, offset int
+		hasMore                 bool
+		wantTotal, wantPages    int
+		wantAccuracy            TotalCountAccuracy
+	}{
+		{name: "first complete page", returned: 3, limit: 10, offset: 0, wantTotal: 3, wantPages: 1, wantAccuracy: AccuracyExact},
+		{name: "first page with more", returned: 10, limit: 10, offset: 0, hasMore: true, wantTotal: 10, wantPages: 1, wantAccuracy: AccuracyLowerBound},
+		{name: "later final page", returned: 2, limit: 10, offset: 40, wantTotal: 2, wantPages: 1, wantAccuracy: AccuracyLowerBound},
+		{name: "later page with more", returned: 4, limit: 10, offset: 40, hasMore: true, wantTotal: 4, wantPages: 1, wantAccuracy: AccuracyLowerBound},
+		{name: "past end", returned: 0, limit: 10, offset: 40, wantTotal: 0, wantPages: 0, wantAccuracy: AccuracyLowerBound},
+	}
+	for _, tc := range cases {
+		got := OffsetPageLowerBound(tc.returned, tc.limit, tc.offset, tc.hasMore, "")
+		if got.TotalCount != tc.wantTotal || got.TotalPages != tc.wantPages || got.TotalCountAccuracy != tc.wantAccuracy {
+			t.Errorf("%s: total=%d pages=%d accuracy=%s, want %d %d %s", tc.name,
+				got.TotalCount, got.TotalPages, got.TotalCountAccuracy, tc.wantTotal, tc.wantPages, tc.wantAccuracy)
+		}
+		if got.NextArgs != nil || got.HasMore != tc.hasMore || got.Returned != tc.returned {
+			t.Errorf("%s: metadata = %#v, want caller-owned next_args and echoed has_more/returned", tc.name, got)
+		}
+	}
+}

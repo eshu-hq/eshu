@@ -305,6 +305,12 @@ type PacketBounds struct {
 	Truncated bool `json:"truncated"`
 	// TruncatedLayers names the layers that were capped, in apply order.
 	TruncatedLayers []string `json:"truncated_layers,omitempty"`
+	// SourceFactsOffset is a request-only input: the number of leading source
+	// facts to skip before MaxSourceFacts applies, so a paged packet derives
+	// its answer, truncation signal, validation, and packet_id from the page
+	// it returns. Skipping any fact marks the source_facts layer truncated. It
+	// is never serialized and is not echoed in the resolved bounds.
+	SourceFactsOffset int `json:"-"`
 }
 
 // PacketRedaction records the share-safe redaction posture, mirroring the

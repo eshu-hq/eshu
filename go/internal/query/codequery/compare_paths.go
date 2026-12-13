@@ -166,7 +166,7 @@ func (h *CodeHandler) handleCompareCodePaths(w http.ResponseWriter, r *http.Requ
 	// new telemetry signal ships with this read; the traversal budget
 	// rides the response visited count instead.
 	var req comparePathsRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

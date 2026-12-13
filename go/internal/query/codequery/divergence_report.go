@@ -118,7 +118,7 @@ func (h *CodeHandler) handleDivergenceReport(w http.ResponseWriter, r *http.Requ
 	defer span.End()
 
 	var req DivergenceReportRequest
-	if err := ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

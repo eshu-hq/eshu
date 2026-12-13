@@ -218,7 +218,7 @@
     "arrays": [
       "normalized_languages"
     ],
-    "bound": "go/internal/query/repository/language_inventory.go:316",
+    "bound": "go/internal/query/repository/language_inventory.go:320",
     "category": "count",
     "reason": "Returns repository and file counts for one normalized language family (at most 3 normalized language aliases); the paged repository rows are GET /api/v0/repositories/by-language."
   },

@@ -214,7 +214,13 @@ func ImportDependencyParams(req codemodel.ImportDependencyRequest) map[string]an
 }
 
 func attachImportDependencyPagination(resp map[string]any) map[string]any {
-	pageMeta := pagination.OffsetLowerBound(
+	build := pagination.OffsetLowerBound
+	if StringVal(resp, "query_type") == "package_imports" {
+		// offset counts raw import-edge rows while count is deduplicated
+		// unique modules, so the offset must not be added to the count.
+		build = pagination.OffsetPageLowerBound
+	}
+	pageMeta := build(
 		IntVal(resp, "count"),
 		IntVal(resp, "limit"),
 		IntVal(resp, "offset"),

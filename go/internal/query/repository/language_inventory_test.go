@@ -183,6 +183,11 @@ func TestListRepositoriesByLanguageCountOnlyKeepsCountRead(t *testing.T) {
 	if _, hasRepos := resp["repositories"]; hasRepos {
 		t.Fatalf("count response unexpectedly included repositories: %#v", resp)
 	}
+	// last_indexed_at is a date-time; with no indexed files it is omitted
+	// rather than served as an empty, schema-invalid string.
+	if v, ok := resp["last_indexed_at"]; ok {
+		t.Fatalf("last_indexed_at = %#v, want omitted when no timestamp is known", v)
+	}
 }
 
 func TestRepositoryLanguageRoutesValidateOffsetUpperBoundAndEmitPagination(t *testing.T) {

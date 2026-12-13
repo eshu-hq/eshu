@@ -88,7 +88,7 @@ func (h *Handler) handleTerraformImportPlanCandidates(w http.ResponseWriter, r *
 		return
 	}
 	var req managementRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

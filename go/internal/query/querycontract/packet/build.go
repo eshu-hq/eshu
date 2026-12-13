@@ -5,6 +5,7 @@ package packet
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -73,6 +74,10 @@ type InvestigationPacketInput struct {
 	Refusal PacketRefusalState
 	// Bounds optionally overrides the default per-layer caps.
 	Bounds *PacketBounds
+	// SourceFactsIncomplete reports that the caller's upstream read already
+	// capped the evidence SourceFacts came from, so the source_facts layer is
+	// marked truncated and the answer partial even when every fact fits.
+	SourceFactsIncomplete bool
 }
 
 // NewInvestigationEvidencePacket composes and validates an
@@ -114,7 +119,7 @@ func NewInvestigationEvidencePacket(in InvestigationPacketInput) (InvestigationE
 		Schema:               InvestigationEvidencePacketSchema,
 		Identity:             buildPacketIdentity(in, basis),
 		Truth:                answer.CloneTruthEnvelope(in.Truth),
-		SourceFacts:          nonNilSlice(in.SourceFacts),
+		SourceFacts:          nonNilSlice(windowSourceFacts(in.SourceFacts, in.Bounds)),
 		ReducerDecisions:     nonNilSlice(in.ReducerDecisions),
 		GraphAnswers:         nonNilSlice(in.GraphAnswers),
 		Citations:            nonNilSlice(in.Citations),
@@ -125,6 +130,9 @@ func NewInvestigationEvidencePacket(in InvestigationPacketInput) (InvestigationE
 		Limitations:          dedupeStrings(in.Limitations),
 	}
 	packet.Bounds = applyPacketBounds(&packet, in.Bounds)
+	if in.SourceFactsIncomplete || (in.Bounds != nil && in.Bounds.SourceFactsOffset > 0 && len(in.SourceFacts) > 0) {
+		markSourceFactsTruncated(&packet.Bounds)
+	}
 	packet.Freshness = packetFreshness(in.Truth)
 	packet.Answer = buildPacketAnswer(in, &packet)
 
@@ -311,6 +319,23 @@ func applyPacketBounds(packet *InvestigationEvidencePacket, override *PacketBoun
 		bounds.TruncatedLayers = append(bounds.TruncatedLayers, "missing_evidence")
 	}
 	return bounds
+}
+
+// windowSourceFacts drops the leading bounds.SourceFactsOffset facts. An
+// offset at or past the end yields an empty layer.
+func windowSourceFacts(facts []PacketSourceFact, bounds *PacketBounds) []PacketSourceFact {
+	if bounds == nil || bounds.SourceFactsOffset <= 0 {
+		return facts
+	}
+	return facts[min(bounds.SourceFactsOffset, len(facts)):]
+}
+
+// markSourceFactsTruncated records the source_facts layer as truncated once.
+func markSourceFactsTruncated(bounds *PacketBounds) {
+	bounds.Truncated = true
+	if !slices.Contains(bounds.TruncatedLayers, "source_facts") {
+		bounds.TruncatedLayers = append(bounds.TruncatedLayers, "source_facts")
+	}
 }
 
 func packetFreshness(truth *querycontract.TruthEnvelope) querycontract.TruthFreshness {

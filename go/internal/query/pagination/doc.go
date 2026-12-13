@@ -22,6 +22,8 @@
 //   - next_args is emitted if and only if has_more is true and non-empty,
 //     advancing continuation arguments are available (offset constructors omit
 //     next_args when returned == 0).
+//   - OffsetPageLowerBound serves routes whose offset counts a different
+//     unit than the returned items; its total_count never adds the offset.
 //   - Metadata.WithMinTotalCount raises total_count to a caller-known floor
 //     while recomputing total_pages so page counts never go stale after budget
 //     trimming or capped in-memory merges.

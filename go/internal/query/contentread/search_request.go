@@ -46,7 +46,7 @@ const (
 
 func readContentSearchRequest(r *http.Request) (contentSearchRequest, error) {
 	var req contentSearchRequest
-	if err := querycontract.ReadJSON(r, &req); err != nil {
+	if err := querycontract.ReadJSONPositiveLimit(r, &req); err != nil {
 		return contentSearchRequest{}, err
 	}
 	return req, nil

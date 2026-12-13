@@ -179,7 +179,7 @@ const Routes = `
                     "normalized_languages": {"type": "array", "items": {"type": "string"}, "description": "Language aliases the selector expanded to (bounded to at most 3 tags in repository.LanguageFamily)."},
                     "repository_count": {"type": "integer", "description": "Repositories containing files of this language family."},
                     "file_count": {"type": "integer", "description": "Files of this language family."},
-                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family."}
+                    "last_indexed_at": {"type": "string", "format": "date-time", "description": "Newest index timestamp across the family; omitted when no indexed file carries a timestamp."}
                   }
                 }
               }

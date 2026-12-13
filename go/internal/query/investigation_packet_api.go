@@ -5,7 +5,6 @@ package query
 
 import (
 	"net/http"
-	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
@@ -117,38 +116,24 @@ func (supplyChainImpactPacketResponder) RespondSupplyChainImpactPacket(
 	truth *querycontract.TruthEnvelope,
 ) {
 	limit, offset := supplyChainImpactPacketPaging(r)
-	pkt, err := packet.BuildSupplyChainImpactPacket(body, truth, nil)
+	pkt, err := packet.BuildSupplyChainImpactPacket(body, truth,
+		&packet.PacketBounds{MaxSourceFacts: limit, SourceFactsOffset: offset})
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, supplyChainImpactPacketBuildFailedMessage)
 		return
 	}
-	allFacts := pkt.SourceFacts
-	totalFacts := len(allFacts)
-	capTruncated := slices.Contains(pkt.Bounds.TruncatedLayers, "source_facts")
-
-	pageFacts := []packet.PacketSourceFact{}
-	if offset < totalFacts {
-		end := offset + limit
-		if end > totalFacts {
-			end = totalFacts
-		}
-		pageFacts = allFacts[offset:end]
-	}
-	pkt.SourceFacts = pageFacts
-	pkt.Bounds.MaxSourceFacts = limit
-	if offset+len(pageFacts) < totalFacts {
-		pkt.Bounds.Truncated = true
-		if !slices.Contains(pkt.Bounds.TruncatedLayers, "source_facts") {
-			pkt.Bounds.TruncatedLayers = append(pkt.Bounds.TruncatedLayers, "source_facts")
-		}
-	}
-
-	hasMore := offset+len(pageFacts) < totalFacts || capTruncated
-	var pg pagination.Metadata
-	if capTruncated {
-		pg = pagination.OffsetLowerBound(len(pageFacts), limit, offset, hasMore, "").WithMinTotalCount(totalFacts)
-	} else {
-		pg = pagination.OffsetExact(len(pageFacts), limit, offset, totalFacts, hasMore, "")
+	// Source facts map one to one from the explanation's evidence, so its
+	// length is the full source layer the window was cut from.
+	totalFacts := len(body.Evidence)
+	returned := len(pkt.SourceFacts)
+	hasMore := offset+returned < totalFacts
+	pg := pagination.OffsetExact(returned, limit, offset, totalFacts, hasMore, "")
+	if body.Truncated {
+		// The explain read capped an evidence-derived list, so totalFacts is
+		// only what survived that cap. Facts past it are not reachable by a
+		// larger offset, so has_more stays tied to the served layer and the
+		// total is reported as a lower bound.
+		pg.TotalCountAccuracy = pagination.AccuracyLowerBound
 	}
 	pkt.Pagination = packetPaginationFromMetadata(pg)
 	writeInvestigationPacket(w, r, pkt)

@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/deadcode"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/search"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // This file owns the boundary between CodeHandler and the deadcode
@@ -48,7 +49,7 @@ func (h *CodeHandler) deadAnalyzer() *deadcode.Analyzer {
 		WriteError:          WriteError,
 		WriteContractError:  WriteContractError,
 		WriteGraphReadError: WriteGraphReadError,
-		ReadJSON:            ReadJSON,
+		ReadJSON:            querycontract.ReadJSONPositiveLimit,
 	})
 }
 
