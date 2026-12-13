@@ -1,41 +1,42 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+// pages/SecretsIamPage.tsx
+// Zero-useEffect 5-tab Secrets & IAM Posture Workbench (#12766):
+//   - Always-visible scope/state/limit query bar + whole-scope summary KPI tiles
+//   - Lazy-loaded tabs: Overview (buckets + S3 external-principal grants),
+//     Trust chains, Secret access paths, Privilege posture, Posture gaps.
+
+import { lazy, Suspense, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
-import type { EshuTruth } from "../api/envelope";
 import {
-  loadSecretsIamPosture,
+  loadSecretsIamPostureSummary,
   type SecretsIamBucketCount,
-  type SecretsIamInput,
-  type SecretsIamPostureGaps,
   type SecretsIamPostureSummary,
-  type SecretsIamPrivilegeObservations,
-  type SecretsIamReview,
-  type SecretsIamSecretAccessPaths,
-  type SecretsIamSection,
-  type SecretsIamSkippedSection,
-  type SecretsIamTrustChains,
+  type SecretsIamSectionPage,
 } from "../api/secretsIam";
-import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../components/atoms";
+import { Badge, StatTile } from "../components/atoms";
 import type { ConsoleModel } from "../console/types";
-import { fmt, uiFresh, uiTruth } from "../console/types";
+import { fmt } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import {
+  buildSearchParams,
+  formatSecretsLabel,
+  queryStateFromSearch,
+  SECRETS_IAM_STATES,
+  SECRETS_IAM_TABS,
+  type SecretsIamTab,
+} from "./secretsIam/secretsIamTabState";
 import "./secretsIamPage.css";
 
-interface FormState {
-  readonly limit: string;
-  readonly scopeId: string;
-  readonly state: string;
-}
+const SecretsIamOverviewTab = lazy(() => import("./secretsIam/SecretsIamOverviewTab"));
+const SecretsIamTrustChainsTab = lazy(() => import("./secretsIam/SecretsIamTrustChainsTab"));
+const SecretsIamAccessPathsTab = lazy(() => import("./secretsIam/SecretsIamAccessPathsTab"));
+const SecretsIamPrivilegeTab = lazy(() => import("./secretsIam/SecretsIamPrivilegeTab"));
+const SecretsIamGapsTab = lazy(() => import("./secretsIam/SecretsIamGapsTab"));
 
-const states = [
-  "",
-  "exact",
-  "partial",
-  "unresolved",
-  "stale",
-  "permission_hidden",
-  "unsupported",
-] as const;
+function sumBuckets(buckets: readonly SecretsIamBucketCount[]): number {
+  return buckets.reduce((acc, item) => acc + item.count, 0);
+}
 
 export function SecretsIamPage({
   client,
@@ -45,99 +46,173 @@ export function SecretsIamPage({
   readonly model: ConsoleModel;
 }): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [form, setForm] = useState<FormState>(() => formFromSearch(searchParams));
-  const [review, setReview] = useState<SecretsIamReview | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const canLoad = model.source === "live" && client !== undefined;
+  const query = useMemo(() => queryStateFromSearch(searchParams), [searchParams]);
 
-  const runReview = useCallback(
-    async (next: FormState) => {
-      if (!client) return;
-      setBusy(true);
-      setError("");
-      try {
-        setReview(await loadSecretsIamPosture(client, inputFromForm(next)));
-      } catch (loadError) {
-        setReview(null);
-        setError(
-          loadError instanceof Error ? loadError.message : "failed to load secrets/IAM posture",
-        );
-      } finally {
-        setBusy(false);
-      }
+  const formKey = `${query.scopeId}|${query.state}|${query.limit}`;
+  const [draft, setDraft] = useState({
+    key: formKey,
+    limit: query.limit,
+    scopeId: query.scopeId,
+    state: query.state,
+  });
+  if (draft.key !== formKey) {
+    setDraft({ key: formKey, limit: query.limit, scopeId: query.scopeId, state: query.state });
+  }
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const canLoad = client !== undefined;
+  const hasScope = query.scopeId !== "";
+
+  const summaryResource = useAsyncResource<SecretsIamSectionPage<SecretsIamPostureSummary>>(
+    (signal) => loadSecretsIamPostureSummary(client!, query.scopeId, { signal }),
+    [client, query.scopeId, reloadNonce],
+    {
+      enabled: canLoad && hasScope,
+      initialLoading: false,
+      resetDataOnReload: true,
+      fallbackError: "failed to load secrets/IAM posture summary",
     },
-    [client],
   );
 
-  useEffect(() => {
-    const next = formFromSearch(searchParams);
-    setForm(next);
-    if (canLoad) void runReview(next);
-  }, [canLoad, runReview, searchParams]);
+  const summary = summaryResource.data?.data ?? null;
+  const summaryTruth = summaryResource.data?.truth ?? null;
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const params = new URLSearchParams();
-    addParam(params, "scope_id", form.scopeId);
-    addParam(params, "state", form.state);
-    if (form.limit.trim().length > 0 && form.limit.trim() !== "25")
-      params.set("limit", form.limit.trim());
-    setSearchParams(params);
+    const next = buildSearchParams(searchParams, {
+      scope_id: draft.scopeId,
+      state: draft.state,
+      limit: draft.limit,
+    });
+    setSearchParams(next);
+    setReloadNonce((n) => n + 1);
   }
 
-  const summary = readyData(review?.summary);
-  const trustChains = readyData(review?.trustChains);
-  const privilegeObservations = readyData(review?.privilegeObservations);
-  const secretAccessPaths = readyData(review?.secretAccessPaths);
-  const postureGaps = readyData(review?.postureGaps);
-  const stats = useMemo(
-    () => statRows(trustChains, privilegeObservations, secretAccessPaths, postureGaps),
-    [postureGaps, privilegeObservations, secretAccessPaths, trustChains],
-  );
-  const skippedReason = allSkipped(review) ? review.summary.reason : "";
+  function patchQuery(patch: Readonly<Record<string, string | null>>): void {
+    setSearchParams(buildSearchParams(searchParams, patch));
+  }
+
+  function selectTab(nextTab: SecretsIamTab): void {
+    if (nextTab !== query.tab) patchQuery({ tab: nextTab });
+  }
+
+  function pivotTab(nextTab: SecretsIamTab, patch: Readonly<Record<string, string | null>>): void {
+    setSearchParams(buildSearchParams(searchParams, { ...patch, tab: nextTab }));
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, idx: number): void {
+    const count = SECRETS_IAM_TABS.length;
+    let nextIdx = -1;
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % count;
+    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + count) % count;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = count - 1;
+    if (nextIdx >= 0) {
+      event.preventDefault();
+      const target = SECRETS_IAM_TABS[nextIdx];
+      if (!target) return;
+      selectTab(target.id);
+      document.getElementById(`secrets-iam-tab-${target.id}`)?.focus();
+    }
+  }
+
+  const totalChains = summary ? sumBuckets(summary.identityTrustChainsByState) : null;
+  const totalPaths = summary ? sumBuckets(summary.secretAccessPathsByState) : null;
+  const totalPrivs = summary ? sumBuckets(summary.privilegeObservationsBySeverity) : null;
+  const totalGaps = summary ? sumBuckets(summary.postureGapsByGapType) : null;
+  const s3Grants = summary?.s3ExternalPrincipalGrantPosture ?? null;
 
   return (
     <div className="page secrets-iam-page" style={{ maxWidth: "none" }}>
       <div className="page-intro secrets-iam-intro">
-        <h2>Secrets/IAM posture</h2>
-        <Badge tone="teal">read model</Badge>
+        <div>
+          <h2>Secrets/IAM posture</h2>
+          <p className="t-mut secrets-iam-subtitle">
+            Reducer-owned identity trust chains, Vault metadata paths, privilege risks, posture
+            gaps, and materialized S3 external-principal grants.
+          </p>
+        </div>
+        <div className="secrets-iam-badges">
+          <Badge tone="teal">read model</Badge>
+          {s3Grants ? (
+            <Badge tone={s3Grants.publicGrants > 0 ? "crit" : "teal"}>
+              {fmt(s3Grants.totalGrants)} S3 grants
+              {s3Grants.publicGrants > 0 ? ` (${fmt(s3Grants.publicGrants)} public)` : ""}
+            </Badge>
+          ) : null}
+        </div>
       </div>
 
       <form className="secrets-iam-query" onSubmit={submit}>
-        <FilterInput
-          label="Scope id"
-          value={form.scopeId}
-          onChange={(value) => setForm((current) => ({ ...current, scopeId: value }))}
-        />
+        <label>
+          <span>Scope id</span>
+          <input
+            aria-label="Scope id"
+            className="popover-input mono"
+            onChange={(e) => setDraft((d) => ({ ...d, scopeId: e.target.value }))}
+            placeholder="required (e.g. scope-prod)"
+            value={draft.scopeId}
+          />
+        </label>
         <label>
           <span>State</span>
           <select
             aria-label="State"
             className="popover-input"
-            value={form.state}
-            onChange={(event) => setForm((current) => ({ ...current, state: event.target.value }))}
+            onChange={(e) => setDraft((d) => ({ ...d, state: e.target.value }))}
+            value={draft.state}
           >
-            {states.map((state) => (
+            {SECRETS_IAM_STATES.map((state) => (
               <option key={state || "all"} value={state}>
-                {state ? formatLabel(state) : "All states"}
+                {state ? formatSecretsLabel(state) : "All states"}
               </option>
             ))}
           </select>
         </label>
-        <FilterInput
-          label="Limit"
-          value={form.limit}
-          onChange={(value) => setForm((current) => ({ ...current, limit: value }))}
-        />
-        <button className="btn-ghost active" disabled={!canLoad || busy} type="submit">
-          {busy ? "Loading..." : "Load posture"}
+        <label>
+          <span>Limit</span>
+          <input
+            aria-label="Limit"
+            className="popover-input mono"
+            onChange={(e) => setDraft((d) => ({ ...d, limit: e.target.value }))}
+            placeholder="25"
+            value={draft.limit}
+          />
+        </label>
+        <button
+          className="btn-ghost active"
+          disabled={!canLoad || summaryResource.loading}
+          type="submit"
+        >
+          {summaryResource.loading ? "Loading..." : "Load posture"}
         </button>
       </form>
 
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
-      {skippedReason ? <p className="inline-state">{skippedReason}</p> : null}
-      {error ? <p className="src-err">{error}</p> : null}
+
+      {canLoad && !hasScope ? (
+        <div className="secrets-iam-scope-prompt mt">
+          <span>Add scope_id to load reducer-owned secrets/IAM posture.</span>
+          {model.source === "demo" ? (
+            <button
+              className="btn-ghost active"
+              onClick={() => patchQuery({ scope_id: "scope-prod" })}
+              type="button"
+            >
+              Load demo scope (scope-prod)
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {summaryResource.error ? (
+        <div className="secrets-iam-error-bar mt" role="alert">
+          <span className="src-err">{summaryResource.error}</span>
+          <button className="btn-ghost" onClick={() => setReloadNonce((n) => n + 1)} type="button">
+            Retry summary
+          </button>
+        </div>
+      ) : null}
 
       <div className="secrets-iam-boundary mt">
         <strong>Graph projection gated</strong>
@@ -148,443 +223,119 @@ export function SecretsIamPage({
       </div>
 
       <div className="grid g-4 mt">
-        {stats.map((stat) => (
-          <StatTile
-            color={stat.color}
-            key={stat.label}
-            label={stat.label}
-            sub={stat.sub}
-            value={stat.value}
-          />
-        ))}
+        <StatTile
+          color="var(--teal)"
+          label="Trust chains"
+          sub="whole scope"
+          value={totalChains !== null ? fmt(totalChains) : "—"}
+        />
+        <StatTile
+          color="var(--blue)"
+          label="Access paths"
+          sub="fingerprints only"
+          value={totalPaths !== null ? fmt(totalPaths) : "—"}
+        />
+        <StatTile
+          color="var(--med)"
+          label="Privilege observations"
+          sub="risk posture"
+          value={totalPrivs !== null ? fmt(totalPrivs) : "—"}
+        />
+        <StatTile
+          color="var(--crit)"
+          label="Posture gaps"
+          sub="evidence blockers"
+          value={totalGaps !== null ? fmt(totalGaps) : "—"}
+        />
       </div>
 
-      <div className="mt">
-        <Panel title="Posture summary" sub="Grouped counts for one reducer scope">
-          <SectionStatus section={review?.summary ?? null} />
-          {summary ? (
-            <SummarySection summary={summary} />
-          ) : (
-            <EmptyState review={review} section="summary" />
-          )}
-        </Panel>
-      </div>
+      {canLoad && hasScope ? (
+        <div className="mt">
+          <div
+            aria-label="Secrets and IAM posture views"
+            className="seg secrets-iam-tabs"
+            role="tablist"
+          >
+            {SECRETS_IAM_TABS.map((item, idx) => {
+              const active = query.tab === item.id;
+              return (
+                <button
+                  aria-controls={`secrets-iam-panel-${item.id}`}
+                  aria-selected={active}
+                  className={active ? "active" : undefined}
+                  id={`secrets-iam-tab-${item.id}`}
+                  key={item.id}
+                  onClick={() => selectTab(item.id)}
+                  onKeyDown={(e) => onTabKeyDown(e, idx)}
+                  role="tab"
+                  tabIndex={active ? 0 : -1}
+                  type="button"
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
-      <div className="secrets-iam-grid mt">
-        <Panel title="Identity trust chains" sub="Trust state, join keys, and missing evidence">
-          <SectionStatus section={review?.trustChains ?? null} />
-          {trustChains ? (
-            <TrustChainsSection chains={trustChains} />
-          ) : (
-            <EmptyState review={review} section="trustChains" />
-          )}
-        </Panel>
-        <Panel title="Secret access paths" sub="Vault policy-to-KV metadata fingerprints">
-          <SectionStatus section={review?.secretAccessPaths ?? null} />
-          {secretAccessPaths ? (
-            <SecretAccessPathsSection paths={secretAccessPaths} />
-          ) : (
-            <EmptyState review={review} section="secretAccessPaths" />
-          )}
-        </Panel>
-      </div>
-
-      <div className="secrets-iam-grid mt">
-        <Panel title="Privilege posture" sub="Broad or partial posture observations">
-          <SectionStatus section={review?.privilegeObservations ?? null} />
-          {privilegeObservations ? (
-            <PrivilegeObservationsSection observations={privilegeObservations} />
-          ) : (
-            <EmptyState review={review} section="privilegeObservations" />
-          )}
-        </Panel>
-        <Panel title="Posture gaps" sub="Missing, stale, hidden, and unsupported evidence">
-          <SectionStatus section={review?.postureGaps ?? null} />
-          {postureGaps ? (
-            <PostureGapsSection gaps={postureGaps} />
-          ) : (
-            <EmptyState review={review} section="postureGaps" />
-          )}
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-function FilterInput({
-  label,
-  onChange,
-  value,
-}: {
-  readonly label: string;
-  readonly onChange: (value: string) => void;
-  readonly value: string;
-}): React.JSX.Element {
-  return (
-    <label>
-      <span>{label}</span>
-      <input
-        aria-label={label}
-        className="popover-input mono"
-        onChange={(event) => onChange(event.target.value)}
-        placeholder="required"
-        value={value}
-      />
-    </label>
-  );
-}
-
-function SectionStatus<TData>({
-  section,
-}: {
-  readonly section: SecretsIamSection<TData> | SecretsIamSkippedSection | null;
-}): React.JSX.Element | null {
-  if (section === null || section.status === "skipped") return null;
-  if (section.status === "unavailable") return <p className="src-err">{section.error}</p>;
-  return <TruthSummary truth={section.truth} />;
-}
-
-function TruthSummary({ truth }: { readonly truth: EshuTruth | null }): React.JSX.Element {
-  if (truth === null) return <span className="t-mut">truth envelope unavailable</span>;
-  return (
-    <span className="secrets-iam-truth">
-      <span className="mono">{truth.capability}</span>
-      <TruthChip level={uiTruth(truth.level)} />
-      <FreshDot state={uiFresh(truth.freshness.state)} />
-    </span>
-  );
-}
-
-function SummarySection({
-  summary,
-}: {
-  readonly summary: SecretsIamPostureSummary;
-}): React.JSX.Element {
-  return (
-    <div className="secrets-iam-summary">
-      <BucketGroup buckets={summary.identityTrustChainsByState} title="Trust chains by state" />
-      <BucketGroup buckets={summary.secretAccessPathsByState} title="Access paths by state" />
-      <BucketGroup buckets={summary.privilegeObservationsByRiskType} title="Privilege risk types" />
-      <BucketGroup buckets={summary.privilegeObservationsBySeverity} title="Privilege severity" />
-      <BucketGroup buckets={summary.postureGapsByGapType} title="Posture gap types" />
-    </div>
-  );
-}
-
-function BucketGroup({
-  buckets,
-  title,
-}: {
-  readonly buckets: readonly SecretsIamBucketCount[];
-  readonly title: string;
-}): React.JSX.Element {
-  return (
-    <div className="secrets-iam-buckets">
-      <strong>{title}</strong>
-      {buckets.map((bucket) => (
-        <span key={`${title}:${bucket.bucket}`}>
-          {formatLabel(bucket.bucket)} <b>{fmt(bucket.count)}</b>
-        </span>
-      ))}
-      {buckets.length === 0 ? <span>No bucket counts returned.</span> : null}
-    </div>
-  );
-}
-
-function TrustChainsSection({
-  chains,
-}: {
-  readonly chains: SecretsIamTrustChains;
-}): React.JSX.Element {
-  return (
-    <div className="secrets-iam-section">
-      <PagingNote
-        cursor={chains.nextCursor?.afterChainId}
-        kind="chain"
-        limit={chains.limit}
-        truncated={chains.truncated}
-      />
-      <div className="secrets-iam-cards">
-        {chains.chains.map((chain) => (
-          <div className="secrets-iam-row-card secrets-iam-chain-card" key={chain.chainId}>
-            <CellStack title={chain.chainId} sub={chain.workloadObjectId || chain.workloadKind} />
-            <StatusPill value={chain.state} sub={chain.confidence} />
-            <CellStack
-              title={chain.serviceAccountJoinKey || chain.iamRoleFingerprint}
-              sub={chain.vaultMountJoinKey}
-            />
-            <TokenList
-              values={
-                chain.missingEvidence.length ? chain.missingEvidence : chain.vaultPolicyJoinKeys
+          <div
+            aria-labelledby={`secrets-iam-tab-${query.tab}`}
+            id={`secrets-iam-panel-${query.tab}`}
+            role="tabpanel"
+          >
+            <Suspense
+              fallback={
+                <div className="conn-state compact" role="status">
+                  <div aria-hidden className="conn-spinner" />
+                  <p>Loading secrets/IAM view…</p>
+                </div>
               }
-            />
+            >
+              {query.tab === "overview" ? (
+                summary ? (
+                  <SecretsIamOverviewTab
+                    onPivot={({ patch, tab }) => pivotTab(tab, patch)}
+                    summary={summary}
+                    truth={summaryTruth}
+                  />
+                ) : summaryResource.loading ? (
+                  <p className="empty">Loading posture summary…</p>
+                ) : null
+              ) : query.tab === "chains" ? (
+                <SecretsIamTrustChainsTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  query={query}
+                  reloadNonce={reloadNonce}
+                />
+              ) : query.tab === "paths" ? (
+                <SecretsIamAccessPathsTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  query={query}
+                  reloadNonce={reloadNonce}
+                />
+              ) : query.tab === "privileges" ? (
+                <SecretsIamPrivilegeTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  query={query}
+                  reloadNonce={reloadNonce}
+                />
+              ) : (
+                <SecretsIamGapsTab
+                  client={client}
+                  onPatchQuery={patchQuery}
+                  onPivot={pivotTab}
+                  query={query}
+                  reloadNonce={reloadNonce}
+                />
+              )}
+            </Suspense>
           </div>
-        ))}
-        {chains.chains.length === 0 ? (
-          <p className="empty">No identity trust chains returned.</p>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
-}
-
-function SecretAccessPathsSection({
-  paths,
-}: {
-  readonly paths: SecretsIamSecretAccessPaths;
-}): React.JSX.Element {
-  return (
-    <div className="secrets-iam-section">
-      <PagingNote
-        cursor={paths.nextCursor?.afterPathId}
-        kind="path"
-        limit={paths.limit}
-        truncated={paths.truncated}
-      />
-      <div className="secrets-iam-cards">
-        {paths.paths.map((path) => (
-          <div className="secrets-iam-row-card" key={path.pathId}>
-            <CellStack title={path.pathId} sub={path.kvPathFingerprint} />
-            <StatusPill value={path.state} sub={path.confidence} />
-            <TokenList values={path.capabilities} />
-            <small className="mono">{path.chainId || path.vaultPolicyJoinKey}</small>
-          </div>
-        ))}
-        {paths.paths.length === 0 ? (
-          <p className="empty">No secret access paths returned.</p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function PrivilegeObservationsSection({
-  observations,
-}: {
-  readonly observations: SecretsIamPrivilegeObservations;
-}): React.JSX.Element {
-  return (
-    <div className="secrets-iam-section">
-      <PagingNote
-        cursor={observations.nextCursor?.afterObservationId}
-        kind="observation"
-        limit={observations.limit}
-        truncated={observations.truncated}
-      />
-      <div className="secrets-iam-cards">
-        {observations.observations.map((row) => (
-          <div className="secrets-iam-row-card" key={row.observationId}>
-            <CellStack title={row.riskType || row.observationId} sub={row.subjectFingerprint} />
-            <StatusPill value={row.severity || row.state} sub={row.state} />
-            <p>{row.reason || "No reason returned."}</p>
-          </div>
-        ))}
-        {observations.observations.length === 0 ? (
-          <p className="empty">No privilege posture observations returned.</p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function PostureGapsSection({ gaps }: { readonly gaps: SecretsIamPostureGaps }): React.JSX.Element {
-  return (
-    <div className="secrets-iam-section">
-      <PagingNote
-        cursor={gaps.nextCursor?.afterGapId}
-        kind="gap"
-        limit={gaps.limit}
-        truncated={gaps.truncated}
-      />
-      <div className="secrets-iam-cards">
-        {gaps.gaps.map((gap) => (
-          <div className="secrets-iam-row-card" key={gap.gapId}>
-            <CellStack title={gap.gapType || gap.gapId} sub={gap.serviceAccountJoinKey} />
-            <StatusPill value={gap.state} sub={gap.gapId} />
-            <p>{gap.reason || "No reason returned."}</p>
-            <TokenList
-              values={gap.missingEvidence.length ? gap.missingEvidence : gap.unsupportedLayers}
-            />
-          </div>
-        ))}
-        {gaps.gaps.length === 0 ? <p className="empty">No posture gaps returned.</p> : null}
-      </div>
-    </div>
-  );
-}
-
-function PagingNote({
-  cursor,
-  kind,
-  limit,
-  truncated,
-}: {
-  readonly cursor?: string;
-  readonly kind: string;
-  readonly limit: number;
-  readonly truncated: boolean;
-}): React.JSX.Element {
-  const next =
-    truncated && cursor
-      ? ` Next ${kind} cursor ${cursor}.`
-      : truncated
-        ? " More rows are available."
-        : "";
-  return (
-    <p className="secrets-iam-page-note">
-      Showing up to {fmt(limit)} rows.{next}
-    </p>
-  );
-}
-
-function EmptyState({
-  review,
-  section,
-}: {
-  readonly review: SecretsIamReview | null;
-  readonly section: keyof Omit<SecretsIamReview, "input">;
-}): React.JSX.Element | null {
-  const current = review?.[section];
-  if (current?.status === "unavailable") return null;
-  if (current?.status === "skipped")
-    return <p className="empty">No secrets/IAM posture data loaded.</p>;
-  return <p className="empty">No secrets/IAM posture data loaded.</p>;
-}
-
-function CellStack({
-  sub,
-  title,
-}: {
-  readonly sub: string;
-  readonly title: string;
-}): React.JSX.Element {
-  return (
-    <span className="cell-stack">
-      <span className="t-name">{title || "-"}</span>
-      {sub ? <small className="mono">{shortValue(sub)}</small> : null}
-    </span>
-  );
-}
-
-function StatusPill({
-  sub,
-  value,
-}: {
-  readonly sub?: string;
-  readonly value: string;
-}): React.JSX.Element {
-  return (
-    <span className={`secrets-iam-state secrets-iam-state-${classToken(value || "unknown")}`}>
-      {formatLabel(value || "unknown")}
-      {sub ? <small>{formatLabel(sub)}</small> : null}
-    </span>
-  );
-}
-
-function TokenList({ values }: { readonly values: readonly string[] }): React.JSX.Element {
-  if (values.length === 0) return <span className="t-mut">none</span>;
-  return (
-    <span className="secrets-iam-token-list">
-      {values.slice(0, 4).map((value) => (
-        <span key={value}>{formatLabel(value)}</span>
-      ))}
-      {values.length > 4 ? <span>+{fmt(values.length - 4)}</span> : null}
-    </span>
-  );
-}
-
-function allSkipped(review: SecretsIamReview | null): review is SecretsIamReview & {
-  readonly postureGaps: SecretsIamSkippedSection;
-  readonly privilegeObservations: SecretsIamSkippedSection;
-  readonly secretAccessPaths: SecretsIamSkippedSection;
-  readonly summary: SecretsIamSkippedSection;
-  readonly trustChains: SecretsIamSkippedSection;
-} {
-  return review?.summary.status === "skipped" && review.trustChains.status === "skipped";
-}
-
-function readyData<TData>(
-  section: SecretsIamSection<TData> | SecretsIamSkippedSection | undefined,
-): TData | null {
-  return section?.status === "ready" ? section.data : null;
-}
-
-function statRows(
-  trustChains: SecretsIamTrustChains | null,
-  privilegeObservations: SecretsIamPrivilegeObservations | null,
-  secretAccessPaths: SecretsIamSecretAccessPaths | null,
-  postureGaps: SecretsIamPostureGaps | null,
-): readonly {
-  readonly color: string;
-  readonly label: string;
-  readonly sub: string;
-  readonly value: number | string;
-}[] {
-  return [
-    {
-      color: "var(--teal)",
-      label: "Trust chains",
-      sub: "bounded scope",
-      value: trustChains?.count ?? "-",
-    },
-    {
-      color: "var(--blue)",
-      label: "Access paths",
-      sub: "fingerprints only",
-      value: secretAccessPaths?.count ?? "-",
-    },
-    {
-      color: "var(--warn)",
-      label: "Privilege observations",
-      sub: "risk posture",
-      value: privilegeObservations?.count ?? "-",
-    },
-    {
-      color: "var(--crit)",
-      label: "Posture gaps",
-      sub: "evidence blockers",
-      value: postureGaps?.count ?? "-",
-    },
-  ];
-}
-
-function formFromSearch(params: URLSearchParams): FormState {
-  return {
-    limit: params.get("limit") ?? "25",
-    scopeId: params.get("scope_id") ?? "",
-    state: params.get("state") ?? "",
-  };
-}
-
-function inputFromForm(form: FormState): SecretsIamInput {
-  return {
-    limit: optionalNumber(form.limit),
-    scopeId: form.scopeId,
-    state: form.state,
-  };
-}
-
-function optionalNumber(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return undefined;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function addParam(params: URLSearchParams, key: string, value: string): void {
-  const trimmed = value.trim();
-  if (trimmed.length > 0) params.set(key, trimmed);
-}
-
-function formatLabel(value: string): string {
-  return value.replace(/_/g, " ");
-}
-
-function classToken(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
-}
-
-function shortValue(value: string): string {
-  if (value.length <= 58) return value;
-  return `${value.slice(0, 55)}...`;
 }

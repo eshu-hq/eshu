@@ -380,6 +380,12 @@ export async function demoResponse(
     const { demoCveCorrelationForId } = await import("./demoVulnCorrelationFixtures");
     return invalidOr("security.cve.correlation", demoCveCorrelationForId(cveId));
   }
+  if (method === "GET" && path.startsWith("/api/v0/secrets-iam/")) {
+    const { demoSecretsIamResponse } = await import("./demoSecretsIamFixtures");
+    const result = demoSecretsIamResponse(path, params);
+    if (result === null) return null;
+    return invalidOr(result.capability, result);
+  }
   return null;
 }
 

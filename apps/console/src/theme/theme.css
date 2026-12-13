@@ -63,9 +63,6 @@
    tokens cannot read; light gives them the standard field surface. */
 :root[data-theme="light"] .srp-field input,
 :root[data-theme="light"] .seg-field input { background: var(--bg-field); }
-/* The gated-projection banner stays dark in both themes, so its note needs
-   a light tone in the light theme instead of the dark --muted token. */
-:root[data-theme="light"] .secrets-iam-boundary span { color: #c8d0dc; }
 /* Inline --tc beats a stylesheet custom property, so remap color directly. */
 :root[data-theme="light"] .truth-chip[data-truth="exact"],
 :root[data-theme="light"] .truth-chip[data-truth="exact"] i { color: #0f766e; }
