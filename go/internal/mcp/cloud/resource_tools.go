@@ -130,6 +130,13 @@ func ResourceTools() []toolcontract.ToolDefinition {
 						"minimum":     1,
 						"maximum":     500,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based group offset for deterministic continuation (0..10000, default 0).",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     10000,
+					},
 				},
 				"required": []string{},
 			},

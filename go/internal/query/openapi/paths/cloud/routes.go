@@ -106,7 +106,8 @@ const Routes = `
           {"name": "management_origin", "in": "query", "description": "Filter by IaC management origin (declared, applied, or observed).", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
           {"name": "owning_repo_id", "in": "query", "description": "Filter by canonical owning repository id.", "schema": {"type": "string"}},
           {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across name, id, arn, resource_type, service_name, service_kind, region, account_id, and state.", "schema": {"type": "string", "minLength": 3}},
-          {"name": "limit", "in": "query", "description": "Maximum grouped buckets to return.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}
+          {"name": "limit", "in": "query", "description": "Maximum grouped buckets to return.", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+          {"name": "offset", "in": "query", "description": "Zero-based bucket offset for pagination (0-10000, default 0).", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}}
         ],
         "responses": {
           "403": {"$ref": "#/components/responses/Forbidden"},
@@ -134,15 +135,18 @@ const Routes = `
                     },
                     "count": {"type": "integer", "description": "Number of buckets returned in groups, emitted by query.writeCloudResourceSummaryResponse."},
                     "limit": {"type": "integer", "description": "Echo of the caller's bucket limit, emitted by query.writeCloudResourceSummaryResponse."},
+                    "offset": {"type": "integer", "description": "Echo of the caller's bucket offset, emitted by query.writeCloudResourceSummaryResponse."},
                     "truncated": {"type": "boolean", "description": "True when more buckets exist past limit, emitted by query.writeCloudResourceSummaryResponse."},
+                    "next_offset": {"type": "integer", "description": "Present when truncated is true; zero-based bucket offset for the next page, emitted by query.writeCloudResourceSummaryResponse."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.writeCloudResourceSummaryResponse."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the summary, emitted by query.cloudResourceListScope."}
                   },
-                  "required": ["group_by", "total", "groups", "count", "limit", "truncated", "scope"]
+                  "required": ["group_by", "total", "groups", "count", "limit", "offset", "truncated", "pagination", "scope"]
                 }
               }
             }
           },
-          "400": {"description": "Invalid group_by, management_origin, q, or limit"},
+          "400": {"description": "Invalid group_by, management_origin, q, limit, or offset"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"description": "Capability unsupported by the active query profile"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}

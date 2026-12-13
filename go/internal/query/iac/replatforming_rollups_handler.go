@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -78,6 +79,7 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 	findings = normalizeIaCManagementFindingsSafety(findings)
 	rollups := buildReplatformingRollups(findings, filter)
 
+	truncated := ManagementTruncated(filter.Offset, len(findings), totalFindings)
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":      filter.ScopeID,
 		"account_id":    filter.AccountID,
@@ -95,8 +97,9 @@ func (h *Handler) handleReplatformingRollups(w http.ResponseWriter, r *http.Requ
 		"total_findings_count":  totalFindings,
 		"limit":                 filter.Limit,
 		"offset":                filter.Offset,
-		"truncated":             ManagementTruncated(filter.Offset, len(findings), totalFindings),
+		"truncated":             truncated,
 		"next_offset":           ManagementNextOffset(filter.Offset, len(findings), totalFindings),
+		"pagination":            pagination.OffsetExact(len(findings), filter.Limit, filter.Offset, totalFindings, truncated, ""),
 		"truth_basis":           "materialized_reducer_rows",
 		"analysis_status":       "replatforming_rollups",
 		"recommended_next_checks": []string{

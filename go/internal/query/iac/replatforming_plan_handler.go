@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -142,6 +143,7 @@ func (h *Handler) handleReplatformingPlan(w http.ResponseWriter, r *http.Request
 		"offset":                 filter.Offset,
 		"truncated":              truncated,
 		"next_offset":            nextOffset,
+		"pagination":             pagination.OffsetExact(len(plan.Items), filter.Limit, filter.Offset, totalFindings, truncated, ""),
 		"recommended_next_calls": plan.RecommendedNextCalls,
 		"truth_basis":            "materialized_reducer_rows",
 		"analysis_status":        "replatforming_plan_composition",

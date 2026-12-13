@@ -1683,7 +1683,7 @@ internal/query/iac/capabilities.go:90:6: unreachable func: ManagementSupport
 internal/query/iac/capabilities.go:96:6: unreachable func: ManagementStatusSupport
 internal/query/iac/inventory_postgres.go:27:6: unreachable func: NewPostgresIaCInventoryStore
 internal/query/iac/inventory_postgres.go:66:29: unreachable func: inventoryDBAdapter.QueryContext
-internal/query/iac/management.go:166:6: unreachable func: NewPostgresIaCManagementStore
+internal/query/iac/management.go:175:6: unreachable func: NewPostgresIaCManagementStore
 internal/query/iac/reachability_store.go:23:6: unreachable func: NewPostgresIaCReachabilityStore
 internal/query/iac/replatforming_source_state.go:118:6: unreachable func: ReplatformingSourceStateForMultiCloudQueryState
 internal/query/iac/replatforming_source_state.go:72:6: unreachable func: AllReplatformingSourceStates
@@ -1895,7 +1895,7 @@ internal/query/supply/chain/impact/runtime_context_store.go:337:6: unreachable f
 internal/query/supply/chain/impact/runtime_context_store.go:410:6: unreachable func: repositoryIDFromRuntimeContextScope
 internal/query/supply/chain/kubernetes_runtime_probe_fair.go:51:6: unreachable func: planKubernetesRuntimeProbeQueries
 internal/query/supply/chain/security_alert_collection_state.go:89:6: unreachable func: securityAlertCoverageReasons
-internal/query/terraform/drift/handler.go:109:6: unreachable func: NewPostgresFindingStore
+internal/query/terraform/drift/handler.go:110:6: unreachable func: NewPostgresFindingStore
 internal/query/terraform_drift_alias.go:23:6: unreachable func: NewPostgresTerraformConfigStateDriftFindingStore
 internal/query/testutil/admin_request_harness.go:23:6: unreachable func: MountAdminHandler
 internal/query/testutil/admin_request_harness.go:31:6: unreachable func: PostJSON

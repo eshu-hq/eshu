@@ -213,6 +213,7 @@ const Replatforming = `
                     "offset": {"type": "integer", "description": "Echo of the caller's result offset, emitted by the iac replatforming-plan handler from ManagementFilter.Offset."},
                     "truncated": {"type": "boolean", "description": "True when more findings exist past this page, emitted by iac.ManagementTruncated."},
                     "next_offset": {"type": ["integer", "null"], "description": "Offset to fetch the next page (0 when not truncated), emitted by iac.ManagementNextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac replatforming-plan handler."},
                     "recommended_next_calls": {
                       "type": "array",
                       "description": "Follow-up route hints for this response, emitted by the iac replatforming-plan handler from plan.RecommendedNextCalls via replatformingPlanNextCalls.",

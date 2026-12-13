@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -161,11 +162,15 @@ func (h *Handler) listCorrelations(w http.ResponseWriter, r *http.Request) {
 		"limit":        limit,
 		"truncated":    truncated,
 	}
+	var nextArgs map[string]any
 	if truncated && len(results) > 0 {
+		nextID := results[len(results)-1].CorrelationID
 		body["next_cursor"] = map[string]string{
-			"after_correlation_id": results[len(results)-1].CorrelationID,
+			"after_correlation_id": nextID,
 		}
+		nextArgs = map[string]any{"after_correlation_id": nextID}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, filter.AfterCorrelationID != "", truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		Capability,
@@ -179,11 +184,13 @@ func (h *Handler) listCorrelations(w http.ResponseWriter, r *http.Request) {
 // ingestion scope, without querying Postgres (#5167 Group B, #5137
 // LiveActivityStore precedent).
 func (h *Handler) writeEmptyObservabilityCoverageCorrelations(w http.ResponseWriter, r *http.Request, limit int) {
+	hasCursor := querycontract.QueryParam(r, "after_correlation_id") != ""
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"correlations": []CorrelationResult{},
 		"count":        0,
 		"limit":        limit,
 		"truncated":    false,
+		"pagination":   pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		Capability,

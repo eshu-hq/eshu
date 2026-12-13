@@ -51,6 +51,13 @@ func liveTools() []toolcontract.ToolDefinition {
 		"enum":        []string{"cluster", "namespace", "kind", "environment", "node_instance_type"},
 	}
 	countProps["limit"] = liveLimitProperty("Maximum buckets to return.")
+	countProps["offset"] = map[string]any{
+		"type":        "integer",
+		"description": "Zero-based bucket offset for pagination.",
+		"default":     0,
+		"minimum":     0,
+		"maximum":     10000,
+	}
 
 	return []toolcontract.ToolDefinition{
 		{
@@ -71,6 +78,20 @@ func liveTools() []toolcontract.ToolDefinition {
 				"properties": map[string]any{
 					"object_id":  map[string]any{"type": "string", "description": "Live object ID emitted by the Kubernetes live collector."},
 					"cluster_id": map[string]any{"type": "string", "description": "Cluster ID; required when the object ID exists in more than one cluster."},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Maximum neighbors to return per topology section.",
+						"default":     25,
+						"minimum":     1,
+						"maximum":     100,
+					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based neighbor offset applied across topology sections.",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     1000,
+					},
 				},
 				"required": []string{"object_id"},
 			},

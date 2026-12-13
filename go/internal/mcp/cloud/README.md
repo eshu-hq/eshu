@@ -19,8 +19,10 @@ storage dependencies.
 - `InventoryTools` returns the cloud resource inventory definition.
 - `RuntimeDriftTools` returns the multi-cloud runtime-drift definition.
 - `ResourceTools` returns the `list_cloud_resources` and `count_cloud_resources`
-  definitions backed by `/api/v0/cloud/resources` and `/api/v0/cloud/resources/summary`.
-- `SSMHostInventoryTools` returns the SSM host inventory definition.
+  definitions backed by `/api/v0/cloud/resources` (keyset-paged) and
+  `/api/v0/cloud/resources/summary` (`limit`/`offset` bucket pagination).
+- `SSMHostInventoryTools` returns the `list_ssm_host_inventory` and
+  `count_ssm_host_inventory` (`limit`/`offset` group pagination) definitions.
 - `DNSRecordTools` returns the multi-cloud DNS record readback definition (`list_dns_records`).
 
 See `doc.go` for the godoc contract.

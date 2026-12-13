@@ -239,15 +239,19 @@ func TestInfraResourceAggregateInventoryReportsTruncated(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
 	}
 	var body struct {
-		Count      int  `json:"count"`
-		Truncated  bool `json:"truncated"`
-		NextOffset int  `json:"next_offset"`
+		Count      int            `json:"count"`
+		Truncated  bool           `json:"truncated"`
+		NextOffset int            `json:"next_offset"`
+		Pagination map[string]any `json:"pagination"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v; body = %s", err, w.Body.String())
 	}
 	if body.Count != 5 {
 		t.Fatalf("count = %d, want 5 (page trim)", body.Count)
+	}
+	if body.Pagination["mode"] != "offset" || body.Pagination["has_more"] != true || body.Pagination["suggested_rollup_tool"] != "count_infra_resources" {
+		t.Fatalf("pagination = %#v", body.Pagination)
 	}
 	if !body.Truncated {
 		t.Fatalf("truncated = false, want true")

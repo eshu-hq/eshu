@@ -56,6 +56,15 @@ type ReplatformingSelectorStore interface {
 	ListReplatformingSelectors(context.Context, int, []string) (ReplatformingSelectorPage, error)
 }
 
+// ReplatformingSelectorOffsetStore is an optional extension of
+// ReplatformingSelectorStore supporting bounded zero-based offset pagination
+// without changing the frozen ReplatformingSelectorStore / IaCReadAdmission v0
+// method set.
+type ReplatformingSelectorOffsetStore interface {
+	ReplatformingSelectorStore
+	ListReplatformingSelectorsPage(ctx context.Context, limit int, offset int, allowedScopeIDs []string) (ReplatformingSelectorPage, error)
+}
+
 // ReplatformingSelectorScope is one active, selectable AWS collector scope.
 type ReplatformingSelectorScope struct {
 	ScopeID      string
@@ -188,10 +197,21 @@ func (s *PostgresIaCManagementStore) ListReplatformingSelectors(
 	limit int,
 	allowedScopeIDs []string,
 ) (ReplatformingSelectorPage, error) {
+	return s.ListReplatformingSelectorsPage(ctx, limit, 0, allowedScopeIDs)
+}
+
+// ListReplatformingSelectorsPage maps one bounded offset/limit page of the
+// Postgres active AWS scope inventory onto the query-layer selector contract.
+func (s *PostgresIaCManagementStore) ListReplatformingSelectorsPage(
+	ctx context.Context,
+	limit int,
+	offset int,
+	allowedScopeIDs []string,
+) (ReplatformingSelectorPage, error) {
 	if s == nil {
 		return ReplatformingSelectorPage{}, nil
 	}
-	page, err := s.store.ListActiveReplatformingScopes(ctx, limit, allowedScopeIDs)
+	page, err := s.store.ListActiveReplatformingScopesPage(ctx, limit, offset, allowedScopeIDs)
 	if err != nil {
 		return ReplatformingSelectorPage{}, err
 	}

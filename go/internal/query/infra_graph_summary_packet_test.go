@@ -504,3 +504,64 @@ func callGraphMetricEdgeRow(
 		"target_end_line":   targetLine + 1,
 	}
 }
+
+func TestGraphSummaryPacketOffsetPaginationAndLanguagesLimit(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(graphSummaryRepoLanguagesCypher, "LIMIT 100") {
+		t.Fatalf("graphSummaryRepoLanguagesCypher missing LIMIT 100:\n%s", graphSummaryRepoLanguagesCypher)
+	}
+
+	reader := &graphSummaryRecordingReader{
+		single: func(_ string, _ map[string]any) (map[string]any, error) {
+			return map[string]any{"count": int64(0)}, nil
+		},
+		multi: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "[call:CALLS]") {
+				return []map[string]any{
+					callGraphMetricEdgeRow("fn-1", "one.go", "go", "One", 1, "fn-2", "two.go", "go", "Two", 1),
+					callGraphMetricEdgeRow("fn-1", "one.go", "go", "One", 1, "fn-3", "three.go", "go", "Three", 1),
+					callGraphMetricEdgeRow("fn-2", "two.go", "go", "Two", 1, "fn-3", "three.go", "go", "Three", 1),
+				}, nil
+			}
+			return nil, nil
+		},
+	}
+	handler := &InfraHandler{Profile: ProfileProduction, Neo4j: reader}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	for _, bad := range []string{`{"repo_id":"repo-1","offset":-1}`, `{"repo_id":"repo-1","offset":1001}`} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/ecosystem/graph-summary", strings.NewReader(bad))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("body=%s status=%d, want 400", bad, w.Code)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/ecosystem/graph-summary", strings.NewReader(`{"repo_id":"repo-1","limit":1,"offset":1}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	data := decodeGraphSummaryData(t, w.Body.Bytes())
+	hot := data["hot_entities"].([]any)
+	if len(hot) != 1 {
+		t.Fatalf("hot_entities len=%d, want 1", len(hot))
+	}
+	if data["count"] != float64(1) || data["limit"] != float64(1) || data["offset"] != float64(1) || data["truncated"] != true || data["next_offset"] != float64(2) {
+		t.Fatalf("unexpected pagination fields: %#v", data)
+	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "offset" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
+	nextArgs := pm["next_args"].(map[string]any)
+	if nextArgs["offset"] != float64(2) {
+		t.Fatalf("pagination.next_args = %#v, want offset=2", nextArgs)
+	}
+}

@@ -96,6 +96,10 @@ func TestFleetHandlerIncidentsPaginationAndCursorRoundTrip(t *testing.T) {
 	if !ok || cursor == "" {
 		t.Fatalf("missing next_cursor in %#v", data)
 	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "cursor" || pm["has_more"] != true || pm["next_args"].(map[string]any)["cursor"] != cursor {
+		t.Fatalf("incidents pagination = %+v", pm)
+	}
 	truth := body["truth"].(map[string]any)
 	if got := truth["capability"]; got != CapabilityListIncidents {
 		t.Fatalf("truth.capability = %v, want %q", got, CapabilityListIncidents)
@@ -144,6 +148,9 @@ func TestFleetHandlerPagerDutyServicesPoliciesAndRedactedOnCall(t *testing.T) {
 		services := data["services"].([]any)
 		if len(services) != 1 {
 			t.Fatalf("services = %#v, want 1", services)
+		}
+		if pm, ok := data["pagination"].(map[string]any); !ok || pm["mode"] != "cursor" || pm["total_count"].(float64) != 1 || pm["total_count_accuracy"] != "exact" {
+			t.Fatalf("services pagination = %+v", data["pagination"])
 		}
 	})
 

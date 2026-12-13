@@ -274,7 +274,12 @@ func buildStampedOriginSummaryBranch(
 		}
 		ctes = append(ctes, buildStampedGroupOriginCTEs(filter.AllScopes, repoArg, scopeArg)...)
 		ctes = append(ctes, buildStampedGroupSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, originExpr), callerFilters, ownerConds, liveGrant)...)
-		return cloudResourceSummarySelect(ctes, bind(filter.Limit))
+		limit := bind(filter.Limit)
+		offset := ""
+		if filter.Offset > 0 {
+			offset = bind(filter.Offset)
+		}
+		return cloudResourceSummarySelect(ctes, limit, offset)
 	}
 	originArg := bind(filter.ManagementOrigin)
 	ctes = append(ctes, buildStampedManagedOriginCandidateCTEs(filter.ManagementOrigin, filter.AllScopes, originArg, repoArg, scopeArg)...)
@@ -285,7 +290,12 @@ func buildStampedOriginSummaryBranch(
 	}
 	effectiveOriginExpr := cloudResourceEffectiveOriginSQL("id_uid.management_origin", "id_raw.management_origin", stateMatch, "'unknown'")
 	ctes = append(ctes, buildStampedManagedSummaryCTEs(cloudResourceSummaryGroupExpr(filter.GroupBy, effectiveOriginExpr), effectiveOriginExpr, originArg, conditions, liveGrant, filter.AllScopes, repoArg, withState)...)
-	return cloudResourceSummarySelect(ctes, bind(filter.Limit))
+	limit := bind(filter.Limit)
+	offset := ""
+	if filter.Offset > 0 {
+		offset = bind(filter.Offset)
+	}
+	return cloudResourceSummarySelect(ctes, limit, offset)
 }
 
 // stampedStateProbeFrom emits the FROM/WHERE of one tfstate existence probe

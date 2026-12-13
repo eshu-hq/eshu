@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -44,12 +45,14 @@ func writeIaCResourceEmptyPage(
 	kind resourceKind,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_name") != "" || querycontract.QueryParam(r, "after_id") != ""
 	body := map[string]any{
-		"kind":      string(kind),
-		"resources": []resourceRow{},
-		"count":     0,
-		"limit":     limit,
-		"truncated": false,
+		"kind":       string(kind),
+		"resources":  []resourceRow{},
+		"count":      0,
+		"limit":      limit,
+		"truncated":  false,
+		"pagination": pagination.CursorExact(0, limit, 0, hasCursor, false, nil, ""),
 	}
 	if querycontract.QueryParam(r, "include_facets") == "true" {
 		if isExtendedSummaryKind(kind) {

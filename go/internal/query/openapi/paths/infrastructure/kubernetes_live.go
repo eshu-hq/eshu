@@ -34,7 +34,8 @@ const KubernetesLive = `
             "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
           },
           {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "next_cursor from a truncated page."},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true}
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based bucket offset; a value outside 0-10000 is a 400, not a clamp."}
         ],
         "responses": {
           "200": {
@@ -77,9 +78,10 @@ const KubernetesLive = `
                     "count": {"type": "integer", "description": "Rows in this page."},
                     "limit": {"type": "integer", "description": "Echo of the page size."},
                     "truncated": {"type": "boolean", "description": "True when more rows exist past this page."},
-                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."}
+                    "next_cursor": {"type": "string", "description": "Opaque cursor for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by kubernetes.ListResourcesResult.Pagination."}
                   },
-                  "required": ["resources", "count", "limit", "truncated"]
+                  "required": ["resources", "count", "limit", "truncated", "pagination"]
                 }
               }
             }
@@ -123,7 +125,8 @@ const KubernetesLive = `
             "schema": {"type": "string"},
             "description": "Repository whose GitOps applications deploy the objects. Resolved through the graph (DEPLOYS_FROM applications and their SYNCS_RESOURCE workloads) to at most 500 exact (cluster_id, object_id) pairs within the caller's grant; a capped binding adds a repo_binding omission. A scoped caller with no grant on repo_id reads no binding: only rows whose own owning_repo_id matches are returned, and a repo_binding.not_granted omission is added."
           },
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true}
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}, "description": "Page size; a value outside 1-200 is a 400, not a clamp.", "required": true},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based bucket offset; a value outside 0-10000 is a 400, not a clamp."}
         ],
         "responses": {
           "200": {
@@ -153,9 +156,12 @@ const KubernetesLive = `
                     "total_buckets": {"type": "integer", "description": "Buckets the filter matched."},
                     "total_objects": {"type": "integer", "description": "Live objects the filter matched."},
                     "limit": {"type": "integer", "description": "Echo of the bucket page size."},
-                    "truncated": {"type": "boolean", "description": "True when more buckets exist past this page."}
+                    "offset": {"type": "integer", "description": "Echo of the zero-based bucket offset."},
+                    "truncated": {"type": "boolean", "description": "True when more buckets exist past this page."},
+                    "next_offset": {"type": "integer", "description": "Zero-based bucket offset for the next page; present only when truncated."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by kubernetes.ResourceSummaryResult.Pagination."}
                   },
-                  "required": ["group_by", "buckets", "count", "total_buckets", "total_objects", "limit", "truncated"]
+                  "required": ["group_by", "buckets", "count", "total_buckets", "total_objects", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
@@ -177,7 +183,9 @@ const KubernetesLive = `
         "x-scoped-token-support": true,
         "parameters": [
           {"name": "object_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Live object ID, path-escaped."},
-          {"name": "cluster_id", "in": "query", "schema": {"type": "string"}, "description": "Cluster ID; required when the object ID exists in more than one cluster."}
+          {"name": "cluster_id", "in": "query", "schema": {"type": "string"}, "description": "Cluster ID; required when the object ID exists in more than one cluster."},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25}, "description": "Neighbor cap per section (1-100, default 25); a value outside 1-100 is a 400."},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0}, "description": "Zero-based neighbor offset per section (0-1000, default 0); a value outside 0-1000 is a 400."}
         ],
         "responses": {
           "200": {
@@ -248,9 +256,13 @@ const KubernetesLive = `
                       },
                       "description": "Sections keyed by name."
                     },
-                    "section_limit": {"type": "integer", "description": "Neighbor cap per section."}
+                    "section_limit": {"type": "integer", "description": "Neighbor cap per section."},
+                    "offset": {"type": "integer", "description": "Zero-based neighbor offset applied across sections."},
+                    "truncated": {"type": "boolean", "description": "True when any section has neighbors past offset + section_limit."},
+                    "next_offset": {"type": "integer", "description": "Zero-based neighbor offset for the next page when truncated and within the 1000 offset cap."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by kubernetes.TopologyResult.Pagination."}
                   },
-                  "required": ["anchor", "graph_label", "sections", "section_limit"]
+                  "required": ["anchor", "graph_label", "sections", "section_limit", "offset", "truncated", "pagination"]
                 }
               }
             }

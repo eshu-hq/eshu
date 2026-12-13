@@ -139,6 +139,14 @@ func TestListProvidersNormalizesSourceAndReturnsExcluded(t *testing.T) {
 			NextCursor string                                    `json:"next_cursor"`
 			Excluded   terraformcatalog.ExcludedSummary          `json:"excluded_from_comparison"`
 			Reasons    []string                                  `json:"partial_reasons"`
+			Pagination struct {
+				Mode               string         `json:"mode"`
+				Returned           int            `json:"returned"`
+				Limit              int            `json:"limit"`
+				TotalCountAccuracy string         `json:"total_count_accuracy"`
+				HasMore            bool           `json:"has_more"`
+				NextArgs           map[string]any `json:"next_args"`
+			} `json:"pagination"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
@@ -146,6 +154,12 @@ func TestListProvidersNormalizesSourceAndReturnsExcluded(t *testing.T) {
 	}
 	if envelope.Data.Count != 1 || !envelope.Data.Truncated || envelope.Data.NextCursor == "" {
 		t.Fatalf("unexpected page metadata: %+v", envelope.Data)
+	}
+	if envelope.Data.Pagination.Mode != "cursor" || !envelope.Data.Pagination.HasMore || envelope.Data.Pagination.TotalCountAccuracy != "lower_bound" {
+		t.Fatalf("unexpected canonical pagination: %+v", envelope.Data.Pagination)
+	}
+	if got, _ := envelope.Data.Pagination.NextArgs["cursor"].(string); got != envelope.Data.NextCursor {
+		t.Fatalf("pagination.next_args = %+v, want cursor=%q", envelope.Data.Pagination.NextArgs, envelope.Data.NextCursor)
 	}
 	if envelope.Data.Excluded.Total != 2 || len(envelope.Data.Reasons) != 2 {
 		t.Fatalf("excluded = %+v reasons = %v", envelope.Data.Excluded, envelope.Data.Reasons)
@@ -173,6 +187,10 @@ func TestListProvidersEmptyGrantSkipsBackendWithNoBackendRead(t *testing.T) {
 	truth := env["truth"].(map[string]any)
 	if truth["basis"] != string(querycontract.TruthBasisNoBackendRead) {
 		t.Fatalf("truth.basis = %v, want %q", truth["basis"], querycontract.TruthBasisNoBackendRead)
+	}
+	pm := env["data"].(map[string]any)["pagination"].(map[string]any)
+	if pm["mode"] != "cursor" || pm["total_count"].(float64) != 0 || pm["total_count_accuracy"] != "exact" || pm["has_more"] != false {
+		t.Fatalf("empty grant pagination = %+v", pm)
 	}
 }
 
