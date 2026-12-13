@@ -6,11 +6,17 @@ package query
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+)
+
+const (
+	documentationEvidencePacketMaxArrayItems = 50
+	documentationEvidencePacketMaxWalkDepth  = 16
 )
 
 // DocumentationEvidencePacketWithFilter reads the latest evidence packet for
@@ -79,7 +85,76 @@ func (cr *ContentReader) DocumentationEvidencePacketWithFilter(
 		}, nil
 	}
 	applySourceACLDisclosure(packet, readable)
+	boundDocumentationEvidencePacket(packet)
 	return documentationEvidencePacketReadModel{Available: true, Packet: packet}, nil
+}
+
+// boundDocumentationEvidencePacket caps oversized nested arrays in a returned
+// documentation evidence packet and stamps explicit truncation metadata when
+// any array exceeded documentationEvidencePacketMaxArrayItems. It runs after
+// source-ACL withholding so withheld protected fields are never inspected or
+// named in truncated_fields.
+func boundDocumentationEvidencePacket(packet map[string]any) {
+	if len(packet) == 0 {
+		return
+	}
+	truncatedSet := map[string]struct{}{}
+	boundDocumentationPacketMap(packet, "", 0, truncatedSet)
+	if len(truncatedSet) == 0 {
+		return
+	}
+	fields := make([]string, 0, len(truncatedSet))
+	for field := range truncatedSet {
+		fields = append(fields, field)
+	}
+	sort.Strings(fields)
+	packet["truncated"] = true
+	packet["truncated_fields"] = fields
+	packet["truncation_limit"] = documentationEvidencePacketMaxArrayItems
+}
+
+func boundDocumentationPacketMap(m map[string]any, prefix string, depth int, truncated map[string]struct{}) {
+	if depth >= documentationEvidencePacketMaxWalkDepth {
+		return
+	}
+	for key, val := range m {
+		if key == "truncated_fields" {
+			continue
+		}
+		path := key
+		if prefix != "" {
+			path = prefix + "." + key
+		}
+		switch typed := val.(type) {
+		case map[string]any:
+			boundDocumentationPacketMap(typed, path, depth+1, truncated)
+		case []any:
+			if len(typed) > documentationEvidencePacketMaxArrayItems {
+				typed = typed[:documentationEvidencePacketMaxArrayItems]
+				m[key] = typed
+				truncated[path] = struct{}{}
+			}
+			for _, item := range typed {
+				if nested, ok := item.(map[string]any); ok {
+					boundDocumentationPacketMap(nested, path, depth+1, truncated)
+				}
+			}
+		case []map[string]any:
+			if len(typed) > documentationEvidencePacketMaxArrayItems {
+				typed = typed[:documentationEvidencePacketMaxArrayItems]
+				m[key] = typed
+				truncated[path] = struct{}{}
+			}
+			for _, nested := range typed {
+				boundDocumentationPacketMap(nested, path, depth+1, truncated)
+			}
+		case []string:
+			if len(typed) > documentationEvidencePacketMaxArrayItems {
+				m[key] = typed[:documentationEvidencePacketMaxArrayItems]
+				truncated[path] = struct{}{}
+			}
+		}
+	}
 }
 
 // DocumentationEvidencePacketFreshnessWithFilter reads the freshness state

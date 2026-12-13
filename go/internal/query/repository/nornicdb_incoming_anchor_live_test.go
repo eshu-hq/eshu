@@ -131,9 +131,9 @@ func TestLiveNornicDBRepositoryIncomingAnchor(t *testing.T) {
 // healthyRows unwraps a helper's (rows, degraded) pair and fails the parity
 // proof if the live read degraded: a failed read must never pass as an empty
 // row set here (#6810).
-func healthyRows(t *testing.T, name string) func([]map[string]any, bool) []map[string]any {
+func healthyRows(t *testing.T, name string) func([]map[string]any, bool, bool) []map[string]any {
 	t.Helper()
-	return func(rows []map[string]any, degraded bool) []map[string]any {
+	return func(rows []map[string]any, degraded, _ bool) []map[string]any {
 		t.Helper()
 		if degraded {
 			t.Fatalf("%s read degraded; the parity proof needs a healthy read", name)

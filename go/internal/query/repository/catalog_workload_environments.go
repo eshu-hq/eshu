@@ -37,6 +37,7 @@ const catalogWorkloadBaseCypher = `
 	       w.name AS name,
 	       coalesce(w.kind, 'workload') AS kind
 	ORDER BY name, id
+	SKIP $offset
 	LIMIT $limit
 `
 
@@ -136,8 +137,9 @@ const CatalogWorkloadSiblingCypher = `
 func (h *Handler) assembleCatalogWorkloadsFromGraph(
 	ctx context.Context,
 	limit int,
+	offset int,
 ) ([]catalogWorkload, bool, error) {
-	baseRows, err := h.Neo4j.Run(ctx, catalogWorkloadBaseCypher, map[string]any{"limit": limit + 1})
+	baseRows, err := h.Neo4j.Run(ctx, catalogWorkloadBaseCypher, map[string]any{"offset": offset, "limit": limit + 1})
 	if err != nil {
 		return nil, false, err
 	}
@@ -168,9 +170,11 @@ func (h *Handler) assembleCatalogWorkloadsFromGraph(
 			workload.RepoName = enrichment.repoName
 			workload.SameNameSiblings = enrichment.sameNameSiblings
 			workload.InstanceCount = enrichment.instanceCount
-			workload.Environments = mergeCatalogEnvironments(
-				enrichment.instanceEnvs,
-				enrichment.evidenceEnvs,
+			workload.Environments, workload.EnvironmentsTruncated = capCatalogEnvironments(
+				mergeCatalogEnvironments(
+					enrichment.instanceEnvs,
+					enrichment.evidenceEnvs,
+				),
 			)
 		} else {
 			workload.Environments = mergeCatalogEnvironments(nil)

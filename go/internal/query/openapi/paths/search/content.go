@@ -11,7 +11,7 @@ const Content = `
       "post": {
         "tags": ["content"],
         "summary": "Read file content",
-        "description": "Reads full file content from the content store.",
+        "description": "Reads bounded file content from the content store. Large files are windowed at max_bytes (default 65,536 bytes, max 1,048,576 bytes) on UTF-8 rune boundaries; pass next_byte_offset as byte_offset while truncated is true.",
         "operationId": "readFile",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -24,7 +24,9 @@ const Content = `
                 "required": ["repo_id", "relative_path"],
                 "properties": {
                   "repo_id": {"type": "string"},
-                  "relative_path": {"type": "string"}
+                  "relative_path": {"type": "string"},
+                  "byte_offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Zero-based byte offset for resuming a truncated file read."},
+                  "max_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576, "default": 65536, "description": "Maximum bytes to return per request (default 65536, max 1048576)."}
                 }
               }
             }
@@ -35,7 +37,22 @@ const Content = `
             "description": "File content",
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/FileContent"}
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/FileContent"},
+                    {
+                      "type": "object",
+                      "properties": {
+                        "total_bytes": {"type": "integer", "description": "Total file content byte length when windowed or truncated."},
+                        "byte_offset": {"type": "integer", "description": "Byte offset of this window when windowed or truncated."},
+                        "max_bytes": {"type": "integer", "description": "Applied max_bytes window ceiling when windowed or truncated."},
+                        "truncated": {"type": "boolean", "description": "True when more bytes remain past this window."},
+                        "next_byte_offset": {"type": "integer", "description": "Next byte_offset to request when truncated is true."},
+                        "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Byte-window pagination metadata present when windowed or truncated."}
+                      }
+                    }
+                  ]
+                }
               }
             }
           },
@@ -51,7 +68,7 @@ const Content = `
       "post": {
         "tags": ["content"],
         "summary": "Read file lines",
-        "description": "Reads a line range from a file.",
+        "description": "Reads a bounded line range from a file (at most 500 lines per request). Requests spanning more than 500 lines or open-ended ranges are clamped with truncated=true and next_start_line when additional lines exist.",
         "operationId": "readFileLines",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -77,7 +94,18 @@ const Content = `
             "description": "File lines",
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/FileContent"}
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/FileContent"},
+                    {
+                      "type": "object",
+                      "properties": {
+                        "truncated": {"type": "boolean", "description": "True when the requested line span exceeded 500 lines and more lines remain."},
+                        "next_start_line": {"type": "integer", "description": "1-based start_line to pass on the follow-up request when truncated is true."}
+                      }
+                    }
+                  ]
+                }
               }
             }
           },
@@ -93,7 +121,7 @@ const Content = `
       "post": {
         "tags": ["content"],
         "summary": "Read entity content",
-        "description": "Reads entity source code from the content store.",
+        "description": "Reads entity source code from the content store. Oversized source_cache values are capped at 65,536 bytes on a UTF-8 boundary with source_truncated=true.",
         "operationId": "readEntity",
         "x-scoped-token-support": true,
         "requestBody": {
@@ -116,7 +144,19 @@ const Content = `
             "description": "Entity content",
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/EntityContent"}
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/EntityContent"},
+                    {
+                      "type": "object",
+                      "properties": {
+                        "source_truncated": {"type": "boolean", "description": "Present and true when source_cache exceeded 65,536 bytes and was clipped."},
+                        "source_total_bytes": {"type": "integer", "description": "Original source_cache length in bytes before clipping."},
+                        "source_max_bytes": {"type": "integer", "description": "Applied source_cache ceiling in bytes (65536)."}
+                      }
+                    }
+                  ]
+                }
               }
             }
           },

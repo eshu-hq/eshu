@@ -25,16 +25,23 @@ const (
 
 const (
 	consumersReadDegradedReason                   = "consumers_read_degraded"
+	consumersTruncatedReason                      = "consumers_truncated"
 	relationshipOverviewReadDegradedReason        = "relationship_overview_read_degraded"
+	relationshipOverviewTruncatedReason           = "relationship_overview_truncated"
 	relationshipsReadDegradedReason               = RelationshipsReadDegradedReason
+	relationshipsTruncatedReason                  = "relationships_truncated"
 	languagesReadDegradedReason                   = "languages_read_degraded"
+	languagesTruncatedReason                      = "languages_truncated"
 	sourceToolBreakdownReadDegradedReason         = "source_tool_breakdown_read_degraded"
+	sourceToolBreakdownTruncatedReason            = "source_tool_breakdown_truncated"
 	entryPointsReadDegradedReason                 = "entry_points_read_degraded"
+	entryPointsTruncatedReason                    = "entry_points_truncated"
 	contextFileReadTruncatedReason                = "repository_context_file_read_truncated_at_5000"
 	contextFileReadDegradedReason                 = "repository_context_file_read_degraded"
 	contextCoverageDegradedReason                 = "repository_context_content_coverage_degraded"
 	apiSurfaceReadDegradedReason                  = APISurfaceReadDegradedReason
 	deployableUnitRelationshipsReadDegradedReason = "deployable_unit_relationships_read_degraded"
+	deployableUnitRelationshipsTruncatedReason    = "deployable_unit_relationships_truncated"
 	// runtimeDeclarationsReadDegradedReason marks a failed runtime declaration
 	// section read (#8817); the section is then an empty placeholder, not an
 	// authoritative "declares nothing".

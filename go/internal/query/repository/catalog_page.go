@@ -6,10 +6,78 @@ package repository
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
+	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
+
+const (
+	// maxCatalogOffset bounds GET /api/v0/catalog offset to match the repository list cap.
+	maxCatalogOffset = readmodel.ListMaxOffset
+	// catalogWorkloadMaxEnvironments caps per-workload environments returned in one catalog row.
+	catalogWorkloadMaxEnvironments = 50
+)
+
+func catalogLimitFromRequest(r *http.Request) int {
+	limit := querycontract.QueryParamInt(r, "limit", defaultCatalogLimit)
+	if limit <= 0 {
+		return defaultCatalogLimit
+	}
+	if limit > maxCatalogLimit {
+		return maxCatalogLimit
+	}
+	return limit
+}
+
+func trimCatalogRows(rows []map[string]any, limit int) ([]map[string]any, bool) {
+	if len(rows) <= limit {
+		return rows, false
+	}
+	return rows[:limit], true
+}
+
+func normalizedCatalogWorkloadKind(kind string) string {
+	normalized := strings.TrimSpace(strings.ToLower(kind))
+	if normalized == "" {
+		return "workload"
+	}
+	return normalized
+}
+
+func catalogOffsetFromRequest(w http.ResponseWriter, r *http.Request) (int, bool) {
+	offset := querycontract.QueryParamInt(r, "offset", 0)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > maxCatalogOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset exceeds maximum of %d", maxCatalogOffset))
+		return 0, false
+	}
+	return offset, true
+}
+
+func capCatalogEnvironments(environments []string) ([]string, bool) {
+	if len(environments) <= catalogWorkloadMaxEnvironments {
+		return environments, false
+	}
+	return environments[:catalogWorkloadMaxEnvironments], true
+}
+
+func catalogPagination(returned, limit, offset int, truncated bool) (pagination.Metadata, *int) {
+	pg := pagination.OffsetLowerBound(returned, limit, offset, truncated, "")
+	if truncated && returned > 0 {
+		next := offset + returned
+		if next <= maxCatalogOffset {
+			return pg, &next
+		}
+		pg.NextArgs = nil
+	}
+	return pg, nil
+}
 
 // listCatalogRepositoriesFromGraph returns the catalog's bounded repository
 // page. The fourth return value reports whether the dependency-edge
@@ -41,14 +109,16 @@ import (
 func (h *Handler) listCatalogRepositoriesFromGraph(
 	ctx context.Context,
 	limit int,
+	offset int,
 ) (repositories []catalogRepository, truncated bool, dependencyDegraded bool, err error) {
 	cypher := fmt.Sprintf(`
 		MATCH (r:Repository)
 		RETURN %s
 		ORDER BY r.name, r.id
+		SKIP $offset
 		LIMIT $limit
 	`, repository.RepoProjection("r"))
-	rows, err := h.Neo4j.Run(ctx, cypher, map[string]any{"limit": limit + 1})
+	rows, err := h.Neo4j.Run(ctx, cypher, map[string]any{"offset": offset, "limit": limit + 1})
 	if err != nil {
 		return nil, false, false, err
 	}

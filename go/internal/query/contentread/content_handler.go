@@ -6,6 +6,7 @@ package contentread
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -68,6 +69,8 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RepoID       string `json:"repo_id"`
 		RelativePath string `json:"relative_path"`
+		ByteOffset   int    `json:"byte_offset"`
+		MaxBytes     int    `json:"max_bytes"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -80,6 +83,22 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.RelativePath == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "relative_path is required")
+		return
+	}
+	if req.ByteOffset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "byte_offset must be non-negative")
+		return
+	}
+	if req.MaxBytes < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "max_bytes must be positive")
+		return
+	}
+	maxBytes := req.MaxBytes
+	if maxBytes == 0 {
+		maxBytes = ContentFileReadDefaultMaxBytes
+	}
+	if maxBytes > ContentFileReadMaxBytes {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("max_bytes exceeds maximum of %d", ContentFileReadMaxBytes))
 		return
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
@@ -103,7 +122,8 @@ func (h *ContentHandler) readFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, fc, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup"))
+	resp := boundFileContentRead(*fc, req.ByteOffset, maxBytes)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file content lookup"))
 }
 
 // readFileLines reads a line range from a file.
@@ -137,7 +157,8 @@ func (h *ContentHandler) readFileLines(w http.ResponseWriter, r *http.Request) {
 	}
 	req.RepoID = resolvedRepoID
 
-	fc, err := h.Content.GetFileLines(r.Context(), req.RepoID, req.RelativePath, req.StartLine, req.EndLine)
+	reqStart, reqEnd, effectiveStart, clamped := resolveFileLinesWindow(req.StartLine, req.EndLine)
+	fc, err := h.Content.GetFileLines(r.Context(), req.RepoID, req.RelativePath, reqStart, reqEnd)
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, "code_search.content_search") {
 			return
@@ -150,7 +171,8 @@ func (h *ContentHandler) readFileLines(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, fc, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup"))
+	resp := boundFileLinesRead(*fc, effectiveStart, clamped)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact file line lookup"))
 }
 
 // readEntity reads entity content by entity_id.
@@ -188,7 +210,8 @@ func (h *ContentHandler) readEntity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, ec, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact entity content lookup"))
+	resp := boundEntityContentRead(*ec)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex, "resolved from exact entity content lookup"))
 }
 
 // searchFiles searches file content by pattern.

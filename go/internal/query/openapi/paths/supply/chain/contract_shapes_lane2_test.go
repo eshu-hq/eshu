@@ -297,13 +297,23 @@ func TestContractShapesLane2Supply(t *testing.T) {
 			"source_ids", "sources", "affected_packages", "affected_products",
 			"epss", "kev", "references", "source_disagreements",
 			"evidence_fact_ids",
-			"latest_observed_at", "source_freshness", "source_confidence")
+			"latest_observed_at", "source_freshness", "source_confidence",
+			"affected_package_count", "affected_packages_truncated",
+			"affected_product_count", "affected_products_truncated",
+			"reference_count", "references_truncated",
+			"evidence_fact_count", "evidence_fact_ids_truncated",
+			"truncated")
 		lane2RequireDescribed(t, props, "vuln detail",
 			"advisory_key", "canonical_id", "cve_ids", "ghsa_ids", "osv_ids",
 			"source_ids", "sources", "affected_packages", "affected_products",
 			"epss", "kev", "references", "source_disagreements",
 			"evidence_fact_ids",
-			"latest_observed_at", "source_freshness", "source_confidence")
+			"latest_observed_at", "source_freshness", "source_confidence",
+			"affected_package_count", "affected_packages_truncated",
+			"affected_product_count", "affected_products_truncated",
+			"reference_count", "references_truncated",
+			"evidence_fact_count", "evidence_fact_ids_truncated",
+			"truncated")
 		lane2RequireNoBareObjects(t, schema, "vuln detail")
 	})
 

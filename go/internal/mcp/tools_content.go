@@ -7,7 +7,7 @@ func contentTools() []ToolDefinition {
 	return []ToolDefinition{
 		{
 			Name:        "get_file_content",
-			Description: "Return source for a repo-relative file using a repository selector plus relative path." + indexedFilesRule,
+			Description: "Return bounded source for a repo-relative file using a repository selector plus relative path. Large files are windowed at max_bytes (default 65,536 bytes, max 1,048,576 bytes); pass next_byte_offset as byte_offset while truncated is true." + indexedFilesRule,
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -18,6 +18,19 @@ func contentTools() []ToolDefinition {
 					"relative_path": map[string]any{
 						"type":        "string",
 						"description": "Repository-relative path to the file",
+					},
+					"byte_offset": map[string]any{
+						"type":        "integer",
+						"description": "Optional zero-based byte offset to resume reading a truncated file",
+						"default":     0,
+						"minimum":     0,
+					},
+					"max_bytes": map[string]any{
+						"type":        "integer",
+						"description": "Optional maximum bytes to return in one read (default 65536, max 1048576)",
+						"default":     65536,
+						"minimum":     1,
+						"maximum":     1048576,
 					},
 				},
 				"required": []string{"repo_id", "relative_path"},

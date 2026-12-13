@@ -4,9 +4,11 @@
 package repository
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository/readmodel"
 )
@@ -46,7 +48,10 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	languages := repositoryLanguageFamily(language)
-	page := repositoryLanguagePageFromRequest(r, true)
+	page, ok := repositoryLanguagePageFromRequest(w, r, true)
+	if !ok {
+		return
+	}
 
 	if access.Empty() {
 		h.writeEmptyRepositoryLanguagePage(w, r, language, languages, page)
@@ -81,7 +86,8 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	pg := pagination.OffsetExact(len(rows), page.Limit, page.Offset, aggregate.RepositoryCount, truncated, "count_repositories_by_language")
+	body := map[string]any{
 		"language":             language,
 		"normalized_languages": languages,
 		"repository_count":     aggregate.RepositoryCount,
@@ -91,7 +97,18 @@ func (h *Handler) listRepositoriesByLanguage(w http.ResponseWriter, r *http.Requ
 		"limit":                page.Limit,
 		"offset":               page.Offset,
 		"truncated":            truncated,
-	}, querycontract.BuildTruthEnvelope(
+	}
+	if truncated && len(rows) > 0 {
+		next := page.Offset + len(rows)
+		if next <= readmodel.ListMaxOffset {
+			body["next_offset"] = next
+		} else {
+			pg.NextArgs = nil
+		}
+	}
+	body["pagination"] = pg
+
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.catalog",
 		querycontract.TruthBasisContentIndex,
@@ -118,7 +135,10 @@ func (h *Handler) getRepositoryLanguageInventory(w http.ResponseWriter, r *http.
 	}
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
-	page := repositoryLanguagePageFromRequest(r, false)
+	page, ok := repositoryLanguagePageFromRequest(w, r, false)
+	if !ok {
+		return
+	}
 
 	if access.Empty() {
 		h.writeEmptyRepositoryLanguageInventoryPage(w, r, page)
@@ -137,12 +157,24 @@ func (h *Handler) getRepositoryLanguageInventory(w http.ResponseWriter, r *http.
 		rows = rows[:page.Limit]
 	}
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	pg := pagination.OffsetLowerBound(len(rows), page.Limit, page.Offset, truncated, "")
+	body := map[string]any{
 		"languages": repositoryLanguageInventoryMaps(rows),
 		"limit":     page.Limit,
 		"offset":    page.Offset,
 		"truncated": truncated,
-	}, querycontract.BuildTruthEnvelope(
+	}
+	if truncated && len(rows) > 0 {
+		next := page.Offset + len(rows)
+		if next <= readmodel.ListMaxOffset {
+			body["next_offset"] = next
+		} else {
+			pg.NextArgs = nil
+		}
+	}
+	body["pagination"] = pg
+
+	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.catalog",
 		querycontract.TruthBasisContentIndex,
@@ -173,6 +205,7 @@ func (h *Handler) writeEmptyRepositoryLanguagePage(
 		"limit":                page.Limit,
 		"offset":               page.Offset,
 		"truncated":            false,
+		"pagination":           pagination.OffsetExact(0, page.Limit, page.Offset, 0, false, "count_repositories_by_language"),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.catalog",
@@ -189,10 +222,11 @@ func (h *Handler) writeEmptyRepositoryLanguageInventoryPage(
 	page readmodel.ListPage,
 ) {
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"languages": []map[string]any{},
-		"limit":     page.Limit,
-		"offset":    page.Offset,
-		"truncated": false,
+		"languages":  []map[string]any{},
+		"limit":      page.Limit,
+		"offset":     page.Offset,
+		"truncated":  false,
+		"pagination": pagination.OffsetExact(0, page.Limit, page.Offset, 0, false, ""),
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		"platform_impact.catalog",
@@ -201,7 +235,7 @@ func (h *Handler) writeEmptyRepositoryLanguageInventoryPage(
 	))
 }
 
-func repositoryLanguagePageFromRequest(r *http.Request, allowZeroLimit bool) readmodel.ListPage {
+func repositoryLanguagePageFromRequest(w http.ResponseWriter, r *http.Request, allowZeroLimit bool) (readmodel.ListPage, bool) {
 	limit := querycontract.QueryParamInt(r, "limit", repositoryLanguageDefaultLimit)
 	if limit < 0 {
 		limit = repositoryLanguageDefaultLimit
@@ -216,7 +250,11 @@ func repositoryLanguagePageFromRequest(r *http.Request, allowZeroLimit bool) rea
 	if offset < 0 {
 		offset = 0
 	}
-	return readmodel.ListPage{Limit: limit, Offset: offset}
+	if offset > readmodel.ListMaxOffset {
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset exceeds maximum of %d", readmodel.ListMaxOffset))
+		return readmodel.ListPage{}, false
+	}
+	return readmodel.ListPage{Limit: limit, Offset: offset}, true
 }
 
 // LanguageFamily expands a user-facing `?language=` selector into the set

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -60,7 +61,8 @@ func ListPageFromRequest(r *http.Request) ListPage {
 // (e.g. early-return paths) may pass total=len(repos) and rely on the caller
 // to patch it once the count query resolves.
 func ListResponse(repos []map[string]any, page ListPage, truncated bool, total int) map[string]any {
-	return map[string]any{
+	pg := pagination.OffsetExact(len(repos), page.Limit, page.Offset, total, truncated, "")
+	response := map[string]any{
 		"repositories": repos,
 		"count":        len(repos),
 		"total":        total,
@@ -68,6 +70,16 @@ func ListResponse(repos []map[string]any, page ListPage, truncated bool, total i
 		"offset":       page.Offset,
 		"truncated":    truncated,
 	}
+	if truncated && len(repos) > 0 {
+		next := page.Offset + len(repos)
+		if next <= ListMaxOffset {
+			response["next_offset"] = next
+		} else {
+			pg.NextArgs = nil
+		}
+	}
+	response["pagination"] = pg
+	return response
 }
 
 // PageRepositoryMaps sorts repos by (name, id) for stable pagination, then

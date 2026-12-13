@@ -133,7 +133,6 @@ func (cr *ContentReader) GetFileContent(ctx context.Context, repoID, relativePat
 	defer span.End()
 
 	row := cr.db.QueryRowContext(ctx, contentartifacts.GetFileStatement, repoID, relativePath)
-
 	var file contentartifacts.File
 	err := row.Scan(contentartifacts.FileScanTargets(&file)...)
 	if err == sql.ErrNoRows {
@@ -166,7 +165,6 @@ func (cr *ContentReader) GetFileLines(ctx context.Context, repoID, relativePath 
 		}
 		return fc, err
 	}
-
 	lines := strings.Split(fc.Content, "\n")
 	if startLine < 1 {
 		startLine = 1
@@ -175,11 +173,13 @@ func (cr *ContentReader) GetFileLines(ctx context.Context, repoID, relativePath 
 		endLine = len(lines)
 	}
 	if startLine > len(lines) || endLine < startLine {
-		fc.Content = ""
-		fc.LineCount = 0
+		fc.Content, fc.LineCount = "", 0
 		return fc, nil
 	}
-
+	const maxReaderLineSpan = 501 // ContentFileLinesMaxSpan (500) + 1 lookahead line
+	if endLine-startLine+1 > maxReaderLineSpan {
+		endLine = startLine + maxReaderLineSpan - 1
+	}
 	selected := lines[startLine-1 : endLine]
 	fc.Content = strings.Join(selected, "\n")
 	fc.LineCount = len(selected)

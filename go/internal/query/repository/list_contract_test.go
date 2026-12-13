@@ -102,6 +102,22 @@ func TestListRepositoriesTotalIsIndependentOfPageSize(t *testing.T) {
 	if got, want := body["total"], float64(3); got != want {
 		t.Fatalf("total = %#v, want %#v (true repository count independent of page)", got, want)
 	}
+	if got, want := body["next_offset"], float64(1); got != want {
+		t.Fatalf("next_offset = %#v, want %#v", got, want)
+	}
+	pg, ok := body["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("pagination = %#v, want object", body["pagination"])
+	}
+	if got, want := pg["mode"], "offset"; got != want {
+		t.Fatalf("pagination.mode = %#v, want offset", got)
+	}
+	if got, want := pg["total_count"], float64(3); got != want {
+		t.Fatalf("pagination.total_count = %#v, want 3", got)
+	}
+	if got, want := pg["has_more"], true; got != want {
+		t.Fatalf("pagination.has_more = %#v, want true", got)
+	}
 }
 
 // isRepositoryCountCypher reports whether a Cypher string is the bounded count

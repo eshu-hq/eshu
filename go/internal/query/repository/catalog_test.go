@@ -714,3 +714,101 @@ func TestListCatalogWithoutGraphBackendServesContentRepositories(t *testing.T) {
 		t.Fatalf("truncated = %#v, want %#v", got, want)
 	}
 }
+
+func TestListCatalogOffsetPaginationAndEnvironmentCap(t *testing.T) {
+	t.Parallel()
+
+	manyEnvs := make([]any, 0, catalogWorkloadMaxEnvironments+10)
+	for i := 0; i < catalogWorkloadMaxEnvironments+10; i++ {
+		manyEnvs = append(manyEnvs, "env-"+string(rune('a'+(i/26)))+string(rune('a'+(i%26))))
+	}
+
+	var seenRepoOffset, seenWorkloadOffset any
+	reader := graph.FakeRepoGraphReader{
+		RunFn: func(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+			switch {
+			case strings.Contains(cypher, "MATCH (r:Repository)"):
+				seenRepoOffset = params["offset"]
+				return []map[string]any{
+					{"id": "repository:r1", "name": "r1"},
+					{"id": "repository:r2", "name": "r2"},
+					{"id": "repository:r3", "name": "r3"},
+				}, nil
+			case strings.Contains(cypher, "MATCH (inst:WorkloadInstance)"):
+				return []map[string]any{
+					{"id": "workload:repository:r1:svc", "instance_count": int64(2), "environments": manyEnvs},
+				}, nil
+			case strings.Contains(cypher, "(w:Workload)<-[:DEFINES]-(repo:Repository)"):
+				return []map[string]any{
+					{"id": "workload:repository:r1:svc", "repo_id": "repository:r1", "repo_name": "r1"},
+				}, nil
+			case strings.Contains(cypher, "EVIDENCES_REPOSITORY_RELATIONSHIP"),
+				strings.Contains(cypher, "SAME_NAME"):
+				return nil, nil
+			case strings.Contains(cypher, "MATCH (w:Workload)"):
+				seenWorkloadOffset = params["offset"]
+				return []map[string]any{
+					{"id": "workload:repository:r1:svc", "name": "svc", "kind": "service"},
+				}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+
+	handler := &Handler{Neo4j: reader, Profile: querycontract.ProfileLocalAuthoritative}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/catalog?limit=2&offset=4", nil)
+	rec := httptest.NewRecorder()
+	handler.listCatalog(rec, req)
+
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+	if seenRepoOffset != 4 || seenWorkloadOffset != 4 {
+		t.Fatalf("offsets = (repo=%#v, workload=%#v), want (4, 4)", seenRepoOffset, seenWorkloadOffset)
+	}
+
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	if got, want := body["offset"], float64(4); got != want {
+		t.Fatalf("offset = %#v, want %#v", got, want)
+	}
+	if got, want := body["next_offset"], float64(6); got != want {
+		t.Fatalf("next_offset = %#v, want %#v", got, want)
+	}
+	pg, ok := body["pagination"].(map[string]any)
+	if !ok {
+		t.Fatalf("pagination = %#v, want object", body["pagination"])
+	}
+	if got, want := pg["mode"], "offset"; got != want {
+		t.Fatalf("pagination.mode = %#v, want %#v", got, want)
+	}
+	if got, want := pg["has_more"], true; got != want {
+		t.Fatalf("pagination.has_more = %#v, want %#v", got, want)
+	}
+
+	workloads := body["workloads"].([]any)
+	w0 := workloads[0].(map[string]any)
+	envs := w0["environments"].([]any)
+	if got, want := len(envs), catalogWorkloadMaxEnvironments; got != want {
+		t.Fatalf("len(environments) = %d, want %d", got, want)
+	}
+	if got, want := w0["environments_truncated"], true; got != want {
+		t.Fatalf("environments_truncated = %#v, want %#v", got, want)
+	}
+}
+
+func TestListCatalogRejectsOffsetAboveMax(t *testing.T) {
+	t.Parallel()
+
+	handler := &Handler{Profile: querycontract.ProfileLocalAuthoritative}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/catalog?offset=10001", nil)
+	rec := httptest.NewRecorder()
+	handler.listCatalog(rec, req)
+
+	if got, want := rec.Code, http.StatusBadRequest; got != want {
+		t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
+	}
+}

@@ -211,3 +211,63 @@ func assertStringSet(t *testing.T, got []string, want []string) {
 		t.Fatalf("missing evidence = %#v, want %#v", got, want)
 	}
 }
+
+func TestDocumentationEvidencePacketBoundsOversizedNestedArrays(t *testing.T) {
+	t.Parallel()
+
+	linked := make([]any, 65)
+	refs := make([]any, 60)
+	nestedClaims := make([]any, 55)
+	for i := range linked {
+		linked[i] = map[string]any{"entity_id": "e"}
+	}
+	for i := range refs {
+		refs[i] = map[string]any{"ref": "r"}
+	}
+	for i := range nestedClaims {
+		nestedClaims[i] = "claim"
+	}
+
+	packet := map[string]any{
+		"packet_id":       "pkt-1",
+		"packet_version":  "v1",
+		"linked_entities": linked,
+		"evidence_refs":   refs,
+		"current_truth": map[string]any{
+			"claims": nestedClaims,
+		},
+	}
+
+	boundDocumentationEvidencePacket(packet)
+
+	if got, want := len(packet["linked_entities"].([]any)), documentationEvidencePacketMaxArrayItems; got != want {
+		t.Fatalf("linked_entities len = %d, want %d", got, want)
+	}
+	if got, want := len(packet["evidence_refs"].([]any)), documentationEvidencePacketMaxArrayItems; got != want {
+		t.Fatalf("evidence_refs len = %d, want %d", got, want)
+	}
+	if got, want := len(packet["current_truth"].(map[string]any)["claims"].([]any)), documentationEvidencePacketMaxArrayItems; got != want {
+		t.Fatalf("current_truth.claims len = %d, want %d", got, want)
+	}
+	if got, want := packet["truncated"], true; got != want {
+		t.Fatalf("truncated = %#v, want true", got)
+	}
+	if got, want := packet["truncation_limit"], documentationEvidencePacketMaxArrayItems; got != want {
+		t.Fatalf("truncation_limit = %#v, want %d", got, want)
+	}
+	wantFields := []string{"current_truth.claims", "evidence_refs", "linked_entities"}
+	if got := packet["truncated_fields"].([]string); !slices.Equal(got, wantFields) {
+		t.Fatalf("truncated_fields = %#v, want %#v", got, wantFields)
+	}
+
+	// Small packet remains untouched (no truncation keys added).
+	small := map[string]any{
+		"packet_id":       "pkt-small",
+		"packet_version":  "v1",
+		"linked_entities": []any{map[string]any{"entity_id": "e1"}},
+	}
+	boundDocumentationEvidencePacket(small)
+	if _, exists := small["truncated"]; exists {
+		t.Fatalf("small packet unexpectedly stamped truncated: %#v", small)
+	}
+}
