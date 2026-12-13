@@ -27,7 +27,8 @@ const deploymentConfigInfluence = `
                   "service_name": {"type": "string", "description": "Service name to investigate"},
                   "workload_id": {"type": "string", "description": "Canonical workload id to investigate"},
                   "environment": {"type": "string", "description": "Optional environment scope"},
-                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Rows to skip in every evidence section at once; pass pagination.next_args.offset from the previous page."}
                 }
               }
             }
@@ -58,6 +59,9 @@ const deploymentConfigInfluence = `
                     "read_first_files": {"type": "array", "description": "Read-first file handles from deploymentConfigReadFirstFiles: one row per repo and relative path with the next call and evidence kinds.", "items": {"type": "object", "description": "Read-first file rows from deploymentConfigReadFirstFiles.", "required": ["repo_id", "repo_name", "relative_path", "next_call", "reason"], "properties": {"repo_id": {"type": "string", "description": "Repository holding the file."}, "repo_name": {"type": "string", "description": "Display name of the holding repository."}, "relative_path": {"type": "string", "description": "Repo-relative path to read first."}, "next_call": {"type": "string", "description": "Next call for the file; always get_file_lines."}, "reason": {"type": "string", "description": "Why the file is read-first; always configuration influence evidence."}, "start_line": {"type": "integer", "description": "Start line, present when positive."}, "end_line": {"type": "integer", "description": "End line, present when positive."}, "evidence_kinds": {"type": "array", "description": "Evidence kinds behind the file.", "items": {"type": "string"}}}}},
                     "recommended_next_calls": {"type": "array", "description": "Recommended next calls from deploymentConfigNextCalls: trace_deployment_chain, an environment-scoped investigate call, and a get_file_lines call for the first file.", "items": {"type": "string"}},
                     "limitations": {"type": "array", "description": "Limitations from deploymentConfigLimitations for the environment and evidence state.", "items": {"type": "string"}},
+                    "offset": {"type": "integer", "description": "Applied result offset echoed by buildDeploymentConfigInfluenceResponse."},
+                    "next_offset": {"type": "integer", "nullable": true, "description": "Offset of the next page (offset plus the rows this page consumed) when pagination.has_more is true; null when the page is complete or the next offset would exceed the documented maximum (10000)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset-mode pagination metadata emitted by pagination.OffsetLowerBound: total_count is a lower bound and next_args.offset continues the page; returned is the longest section page."},
                     "deployment_source_limits": {
                       "type": "object",
                       "description": "Bound metadata for deployment_sources carried on the influence response.",

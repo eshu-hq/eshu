@@ -38,6 +38,7 @@ type entityMapRequest struct {
 	Relationship string `json:"relationship"`
 	Depth        int    `json:"depth"`
 	Limit        int    `json:"limit"`
+	Offset       int    `json:"offset"`
 	OriginalFrom string `json:"-"`
 }
 
@@ -118,6 +119,7 @@ func (h *Handler) entityMap(w http.ResponseWriter, r *http.Request) {
 	span.SetAttributes(
 		attribute.Int("eshu.entity_map.depth", req.Depth),
 		attribute.Int("eshu.entity_map.limit", req.Limit),
+		attribute.Int("eshu.entity_map.offset", req.Offset),
 		attribute.Bool("eshu.entity_map.relationship_filter", req.Relationship != ""),
 	)
 	traversalStart := time.Now()
@@ -174,6 +176,9 @@ func (r *entityMapRequest) normalize() error {
 	}
 	if r.From == "" {
 		return fmt.Errorf("from is required")
+	}
+	if err := validateImpactOffset(r.Offset); err != nil {
+		return err
 	}
 	if r.Relationship != "" && !validEntityMapRelationshipType(r.Relationship) {
 		return fmt.Errorf("relationship must be an uppercase graph relationship type")

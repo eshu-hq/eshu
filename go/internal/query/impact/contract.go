@@ -45,6 +45,7 @@ type contractImpactRequest struct {
 	ServiceName    string `json:"service_name"`
 	Method         string `json:"method"`
 	Limit          int    `json:"limit"`
+	Offset         int    `json:"offset"`
 }
 
 func (h *Handler) contractImpact(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +120,9 @@ func normalizeContractImpactRequest(req contractImpactRequest) (contractImpactRe
 	if req.Limit > contractImpactMaxLimit {
 		req.Limit = contractImpactMaxLimit
 	}
+	if err := validateImpactOffset(req.Offset); err != nil {
+		return contractImpactRequest{}, err
+	}
 	switch req.Family {
 	case contractImpactFamilyHTTP, contractImpactFamilyTopic, contractImpactFamilyGRPC:
 	default:
@@ -151,6 +155,7 @@ func (h *Handler) contractImpactResponse(
 			"string_similarity_edges": false,
 		},
 	}
+	attachImpactPagination(resp, 0, req.Limit, req.Offset, false)
 	if req.Family != contractImpactFamilyHTTP {
 		resp["coverage"].(map[string]any)["query_shape"] = "contract_registry_deferred_family"
 		return resp, nil
@@ -173,6 +178,7 @@ func (h *Handler) contractImpactResponse(
 		"route":            req.Route,
 		"method":           req.Method,
 		"method_upper":     strings.ToUpper(req.Method),
+		"offset":           req.Offset,
 		"limit":            req.Limit + 1,
 	})
 	if err != nil {
@@ -184,6 +190,9 @@ func (h *Handler) contractImpactResponse(
 	}
 	resp["providers"] = contractImpactHTTPProviders(rows, req)
 	resp["truncated"] = truncated
+	// offset and limit count endpoints; one endpoint expands to one provider
+	// entry per HTTP method, so the continuation advances by endpoint rows.
+	attachImpactPagination(resp, len(rows), req.Limit, req.Offset, truncated)
 	resp["coverage"].(map[string]any)["query_shape"] = "endpoint_contract_registry_by_provider_repo"
 	return resp, nil
 }
@@ -204,6 +213,7 @@ RETURN endpoint.id AS endpoint_id,
        endpoint.workload_id AS workload_id,
        endpoint.workload_name AS workload_name
 ORDER BY endpoint.path, endpoint.id
+SKIP $offset
 LIMIT $limit`
 }
 

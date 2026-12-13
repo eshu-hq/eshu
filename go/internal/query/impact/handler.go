@@ -256,6 +256,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		Environment string `json:"environment"`
 		MaxDepth    int    `json:"max_depth"`
 		Limit       int    `json:"limit"`
+		Offset      int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -267,15 +268,12 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Default and clamp max_depth. The <= 0 default to 8 makes a < 1
-	// floor unreachable, so none is checked.
-	if req.MaxDepth <= 0 {
-		req.MaxDepth = 8
+	maxDepth, limit, err := normalizeResourceToCodeBounds(req.MaxDepth, req.Limit, req.Offset)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	if req.MaxDepth > 20 {
-		req.MaxDepth = 20
-	}
-	limit := normalizeImpactListLimit(req.Limit)
+	req.MaxDepth = maxDepth
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	checker := h.ownershipChecker(ownership.RouteTraceResourceToCode)
 
@@ -304,11 +302,12 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	}
 	startInfo := map[string]any{"id": req.Start}
 	paths := make([]map[string]any, 0)
-	truncated := false
+	rawSaturated, truncated := false, false
+	consumed := 0
 	if start != nil {
 		startInfo = map[string]any{"id": start.ID, "name": start.Name, "labels": start.Labels}
 		var handled bool
-		paths, truncated, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, limit, anchorMS)
+		paths, rawSaturated, truncated, consumed, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, req.Offset, limit, anchorMS)
 		if handled {
 			return
 		}
@@ -322,7 +321,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 			liveUID = start.ID
 		}
 		h.attachLiveKubernetes(r.Context(), resp, append([]string{start.Label}, start.Labels...), liveUID)
-		if revErr := reverse.AttachReverseTraceProvenance(r.Context(), h.Neo4j, checker, access, start, limit, resp, &paths); revErr != nil {
+		if revErr := attachFirstPageReverseProvenance(r.Context(), h.Neo4j, checker, access, start, req.Offset, limit, resp, &paths); revErr != nil {
 			if tracing.WriteGraphReadError(w, r, revErr, "platform_impact.resource_to_code") {
 				return
 			}
@@ -330,6 +329,9 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// After reverse provenance, so returned counts its derived paths; the
+	// continuation advances by raw rows consumed, only on a saturated traversal.
+	attachImpactPaginationAdvance(resp, len(paths), consumed, limit, req.Offset, rawSaturated)
 	if req.Environment != "" {
 		resp["environment"] = req.Environment
 	}

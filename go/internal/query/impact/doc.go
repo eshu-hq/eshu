@@ -44,4 +44,10 @@
 // resource investigation and trace-resource-to-code when the resolved anchor
 // is a CloudResource or DNSRecord, through kubernetes.LiveEnricher's
 // ForGraphTarget. A failed live read never fails either route.
+//
+// Bounded list routes accept an offset (0..10000) beside limit and answer
+// with offset, next_offset, and the canonical pagination block (#12741).
+// Each reads a window of offset+limit rows, orders it deterministically, and
+// cuts one page; multi-section routes cut the same window from every section.
+// A continuation that would pass the offset ceiling is withheld.
 package impact

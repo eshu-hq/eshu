@@ -120,7 +120,7 @@ func preChangeImpactInputSchema(includeIntent bool) map[string]any {
 		},
 		"offset": map[string]any{
 			"type":        "integer",
-			"description": "Result offset for content-backed code investigation.",
+			"description": "Number of graph impact rows to skip in (depth, name, id) order. Pass pagination.next_args.offset from the previous page.",
 			"default":     0,
 			"minimum":     0,
 			"maximum":     10000,
