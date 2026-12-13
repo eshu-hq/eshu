@@ -281,6 +281,7 @@ func TestPostureSQLBuildersCanonicalShapesAndORGrants(t *testing.T) {
 		"generation.status = 'active'",
 		"DISTINCT ON (canonical_key)",
 		"operator:vulnerability_suppressions",
+		"pg_input_is_valid",
 		"fact.owner_scope_id",
 		" OR ",
 		"COUNT(*) AS total_findings",
@@ -353,5 +354,23 @@ func TestFilterSBOMTenantIDsStripsCrossTenantReposAndWorkloads(t *testing.T) {
 	gotRepos, gotWorkloads = filterSBOMTenantIDs("scope-shared", repos, workloads, Grant{AllScopes: true})
 	if len(gotRepos) != 2 || len(gotWorkloads) != 2 {
 		t.Fatalf("unscoped row = (%v, %v), want full arrays", gotRepos, gotWorkloads)
+	}
+
+	// Scope-grant + non-matching repo-grant MUST NOT fall through and leak
+	// ungranted repositories or workloads from a shared scope.
+	gotRepos, gotWorkloads = filterSBOMTenantIDs(
+		"scope-shared",
+		[]string{"repository:r_b"},
+		[]string{"workload:w_b"},
+		Grant{
+			AllowedScopeIDs:      []string{"scope-shared"},
+			AllowedRepositoryIDs: []string{"repository:r_a"},
+		},
+	)
+	if len(gotRepos) != 0 {
+		t.Fatalf("scope-grant + non-matching repo-grant leaked repos = %v, want empty", gotRepos)
+	}
+	if len(gotWorkloads) != 0 {
+		t.Fatalf("scope-grant + non-matching repo-grant leaked workloads = %v, want empty", gotWorkloads)
 	}
 }

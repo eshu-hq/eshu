@@ -123,6 +123,12 @@ INSERT INTO supply_chain_impact_finding_supports (
 		"affected_exact", "high", "active", `{"known_exploited":true,"reachability":{"state":"reachable"}}`, 90)
 	seedSupport("f-sup-op", "ck-suppressed", "operator:vulnerability_suppressions", "", "gen-op-active", "repository:r_a",
 		"affected_exact", "high", "false_positive", `{"suppression":{"state":"false_positive"}}`, 100)
+	// Malformed expires_at on an operator suppression must be treated as expired
+	// via pg_input_is_valid rather than crashing the CVE posture query.
+	seedSupport("f-bad-exp-src", "ck-bad-exp", "scope-a", "scope-a", "gen-a-active", "repository:r_a",
+		"affected_exact", "medium", "active", `{"known_exploited":false,"reachability":{"state":"unknown"}}`, 75)
+	seedSupport("f-bad-exp-op", "ck-bad-exp", "operator:vulnerability_suppressions", "", "gen-op-active", "repository:r_a",
+		"affected_exact", "medium", "accepted_risk", `{"suppression":{"state":"accepted_risk","expires_at":"not-a-timestamp"}}`, 100)
 	seedSupport("f-old", "ck-old", "scope-a", "scope-a", "gen-a-old", "repository:r_a",
 		"affected_exact", "critical", "active", `{"known_exploited":true,"reachability":{"state":"reachable"}}`, 99)
 	seedSupport("f-tenant-b", "ck-b", "scope-b", "scope-b", "gen-b-active", "repository:r_b",
@@ -219,8 +225,8 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	if got.Dependabot.Total != 3 || got.Dependabot.Open != 2 || got.Dependabot.BySeverity["high"] != 1 || got.Dependabot.BySeverity["medium"] != 1 || got.Dependabot.BySeverity["low"] != 1 || got.Dependabot.BySeverity["critical"] != 0 {
 		t.Fatalf("Dependabot posture = %+v, want total=3 open=2 high=1 medium=1 low=1 critical=0", got.Dependabot)
 	}
-	if got.CVEImpact.TotalFindings != 2 || got.CVEImpact.AffectedFindings != 2 || got.CVEImpact.KEVFindings != 1 || got.CVEImpact.ReachableFindings != 1 || got.CVEImpact.BySeverity["critical"] != 1 || got.CVEImpact.BySeverity["high"] != 1 {
-		t.Fatalf("CVEImpact posture = %+v, want total=2 affected=2 kev=1 reachable=1 critical=1 high=1", got.CVEImpact)
+	if got.CVEImpact.TotalFindings != 3 || got.CVEImpact.AffectedFindings != 3 || got.CVEImpact.KEVFindings != 1 || got.CVEImpact.ReachableFindings != 1 || got.CVEImpact.BySeverity["critical"] != 1 || got.CVEImpact.BySeverity["high"] != 1 || got.CVEImpact.BySeverity["medium"] != 1 {
+		t.Fatalf("CVEImpact posture = %+v, want total=3 affected=3 kev=1 reachable=1 critical=1 high=1 medium=1 (malformed expires_at treated as expired)", got.CVEImpact)
 	}
 	if got.CodeScanning.Total != 12 || got.CodeScanning.Open != 8 || len(got.CodeScanning.TopRules) != 10 || !got.CodeScanning.Truncated {
 		t.Fatalf("CodeScanning posture = %+v, want total=12 open=8 top_rules=10 truncated=true", got.CodeScanning)

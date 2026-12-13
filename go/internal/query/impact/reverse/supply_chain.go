@@ -282,7 +282,7 @@ func LoadSupplyChainTraceProvenance(
 		"anchor_key":   anchorValue,
 	}
 	for k, list := range related {
-		ctxMap[k+"s"] = list
+		ctxMap[supplyChainRelatedContextKey(k)] = list
 	}
 	return SupplyChainTraceResult{
 		Paths:              paths,
@@ -290,4 +290,13 @@ func LoadSupplyChainTraceProvenance(
 		SupplyChainContext: ctxMap,
 		Truncated:          truncated,
 	}, nil
+}
+
+func supplyChainRelatedContextKey(kind string) string {
+	switch kind {
+	case "advisory":
+		return "advisories"
+	default:
+		return kind + "s"
+	}
 }

@@ -195,6 +195,19 @@ ORDER BY anchor_key, repo_id
 LIMIT $row_limit`
 }
 
+const (
+	supplyTraceBranchTail = `
+  ORDER BY depth, id
+  LIMIT $limit
+  RETURN kind, id, name, repo_id, rel_type, depth, extra`
+
+	supplyTraceOuterTail = `
+WITH DISTINCT kind, id, name, repo_id, rel_type, depth, extra
+ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END, kind, depth, id
+LIMIT $limit
+RETURN kind, id, name, repo_id, rel_type, depth, extra`
+)
+
 func buildContainerImageSupplyTraceCypher(access querycontract.RepositoryAccessFilter) string {
 	repoWhere := repoGrantWhere("r", access)
 	wRepoExpr := "coalesce(w.repo_id, wi.repo_id, '')"
@@ -209,31 +222,28 @@ func buildContainerImageSupplyTraceCypher(access querycontract.RepositoryAccessF
 CALL {
   WITH img
   MATCH (img)-[:BUILT_FROM]->(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'BUILT_FROM' AS rel_type, 1 AS depth, '' AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'BUILT_FROM' AS rel_type, 1 AS depth, '' AS extra` + supplyTraceBranchTail + `
   UNION
   WITH img
   MATCH (img)<-[:PRODUCES_IMAGE]-(run:CIRun)<-[:RUNS_PIPELINE]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 2 AS depth, coalesce(run.id, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 2 AS depth, coalesce(run.id, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH img
   MATCH (img)<-[:RUNS_IMAGE]-(wi:WorkloadInstance)-[:INSTANCE_OF]->(w:Workload)` + workloadOwnerWithWhere("wi, w", "w", "wi", access) + `
-  RETURN 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'RUNS_IMAGE' AS rel_type, 1 AS depth, coalesce(wi.environment, '') AS extra
+  WITH DISTINCT 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'RUNS_IMAGE' AS rel_type, 1 AS depth, coalesce(wi.environment, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH img
   MATCH (img)-[:HAS_SBOM]->(d:SBOMDocument)` + imageOwnerWithWhere("img, d", "img", "coalesce(d.repo_id, '')", access) + `
-  RETURN 'sbom' AS kind, d.id AS id, coalesce(d.document_digest, d.id, '') AS name, ` + sbomRepoExpr + ` AS repo_id, 'HAS_SBOM' AS rel_type, 1 AS depth, coalesce(d.attachment_status, '') AS extra
+  WITH DISTINCT 'sbom' AS kind, d.id AS id, coalesce(d.document_digest, d.id, '') AS name, ` + sbomRepoExpr + ` AS repo_id, 'HAS_SBOM' AS rel_type, 1 AS depth, coalesce(d.attachment_status, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH img
   MATCH (img)-[:HAS_ATTESTATION]->(a:Attestation)` + imageOwnerWithWhere("img, a", "img", "coalesce(a.repo_id, '')", access) + `
-  RETURN 'attestation' AS kind, a.id AS id, coalesce(a.predicate_type, a.id, '') AS name, ` + attRepoExpr + ` AS repo_id, 'HAS_ATTESTATION' AS rel_type, 1 AS depth, coalesce(a.verification_status, '') AS extra
+  WITH DISTINCT 'attestation' AS kind, a.id AS id, coalesce(a.predicate_type, a.id, '') AS name, ` + attRepoExpr + ` AS repo_id, 'HAS_ATTESTATION' AS rel_type, 1 AS depth, coalesce(a.verification_status, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH img
   MATCH (img)-[:AFFECTED_BY_IMAGE]->(g:AdvisoryGroup)` + imageOwnerWithWhere("img, g", "img", "''", access) + `
-  RETURN 'advisory' AS kind, g.id AS id, coalesce(g.cve_id, g.id, '') AS name, ` + advRepoExpr + ` AS repo_id, 'AFFECTED_BY_IMAGE' AS rel_type, 1 AS depth, '' AS extra
-}
-RETURN DISTINCT kind, id, name, repo_id, rel_type, depth, extra
-ORDER BY kind, depth, id
-LIMIT $limit`
+  WITH DISTINCT 'advisory' AS kind, g.id AS id, coalesce(g.cve_id, g.id, '') AS name, ` + advRepoExpr + ` AS repo_id, 'AFFECTED_BY_IMAGE' AS rel_type, 1 AS depth, '' AS extra` + supplyTraceBranchTail + `
+}` + supplyTraceOuterTail
 }
 
 func buildSBOMDocumentSupplyTraceCypher(access querycontract.RepositoryAccessFilter) string {
@@ -248,23 +258,20 @@ func buildSBOMDocumentSupplyTraceCypher(access querycontract.RepositoryAccessFil
 CALL {
   WITH d
   MATCH (d)<-[:HAS_SBOM]-(img:ContainerImage)-[:BUILT_FROM]->(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_SBOM<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_SBOM<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH d
   MATCH (d)<-[:HAS_SBOM]-(img:ContainerImage)<-[:PRODUCES_IMAGE]-(:CIRun)<-[:RUNS_PIPELINE]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_SBOM<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_SBOM<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH d
   MATCH (d)<-[:HAS_SBOM]-(img:ContainerImage)<-[:RUNS_IMAGE]-(wi:WorkloadInstance)-[:INSTANCE_OF]->(w:Workload)` + workloadOwnerWithWhere("wi, w", "w", "wi", access) + `
-  RETURN 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'HAS_SBOM<-RUNS_IMAGE' AS rel_type, 2 AS depth, coalesce(wi.environment, '') AS extra
+  WITH DISTINCT 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'HAS_SBOM<-RUNS_IMAGE' AS rel_type, 2 AS depth, coalesce(wi.environment, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH d
   MATCH (d)<-[:HAS_SBOM]-(img:ContainerImage)-[:CONTAINS_COMPONENT {document_id: d.id}]->(p:Package)` + imageOwnerWithWhere("d, img, p", "img", "coalesce(d.repo_id, '')", access) + `
-  RETURN 'package' AS kind, coalesce(p.uid, p.id, '') AS id, coalesce(p.name, p.uid, '') AS name, ` + pkgRepoExpr + ` AS repo_id, 'CONTAINS_COMPONENT' AS rel_type, 2 AS depth, coalesce(p.ecosystem, '') AS extra
-}
-RETURN DISTINCT kind, id, name, repo_id, rel_type, depth, extra
-ORDER BY kind, depth, id
-LIMIT $limit`
+  WITH DISTINCT 'package' AS kind, coalesce(p.uid, p.id, '') AS id, coalesce(p.name, p.uid, '') AS name, ` + pkgRepoExpr + ` AS repo_id, 'CONTAINS_COMPONENT' AS rel_type, 2 AS depth, coalesce(p.ecosystem, '') AS extra` + supplyTraceBranchTail + `
+}` + supplyTraceOuterTail
 }
 
 func buildPackageSupplyTraceCypher(access querycontract.RepositoryAccessFilter) string {
@@ -279,39 +286,36 @@ func buildPackageSupplyTraceCypher(access querycontract.RepositoryAccessFilter) 
 CALL {
   WITH p
   MATCH (p)<-[:CONTAINS_COMPONENT]-(img:ContainerImage)-[:BUILT_FROM]->(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'CONTAINS_COMPONENT<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'CONTAINS_COMPONENT<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:CONTAINS_COMPONENT]-(img:ContainerImage)<-[:PRODUCES_IMAGE]-(:CIRun)<-[:RUNS_PIPELINE]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'CONTAINS_COMPONENT<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'CONTAINS_COMPONENT<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:PUBLISHES]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'PUBLISHES' AS rel_type, 1 AS depth, '' AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'PUBLISHES' AS rel_type, 1 AS depth, '' AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)-[:HAS_VERSION]->(v:PackageVersion)<-[:PUBLISHES]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_VERSION<-PUBLISHES' AS rel_type, 2 AS depth, coalesce(v.version, v.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'HAS_VERSION<-PUBLISHES' AS rel_type, 2 AS depth, coalesce(v.version, v.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:DEPENDS_ON_PACKAGE]-(d:PackageDependency)<-[:DECLARES_DEPENDENCY]-(v:PackageVersion)<-[:HAS_VERSION]-(src:Package)<-[:PUBLISHES]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'DEPENDS_ON_PACKAGE<-DECLARES_DEPENDENCY<-PUBLISHES' AS rel_type, 3 AS depth, coalesce(src.uid, src.name, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'DEPENDS_ON_PACKAGE<-DECLARES_DEPENDENCY<-PUBLISHES' AS rel_type, 3 AS depth, coalesce(src.uid, src.name, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:DEPENDS_ON_PACKAGE]-(d:PackageDependency)<-[:DECLARES_DEPENDENCY]-(v:PackageVersion)<-[:PUBLISHES]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'DEPENDS_ON_PACKAGE<-DECLARES_DEPENDENCY<-PUBLISHES' AS rel_type, 2 AS depth, coalesce(v.version, v.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'DEPENDS_ON_PACKAGE<-DECLARES_DEPENDENCY<-PUBLISHES' AS rel_type, 2 AS depth, coalesce(v.version, v.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:CONTAINS_COMPONENT]-(img:ContainerImage)<-[:RUNS_IMAGE]-(wi:WorkloadInstance)-[:INSTANCE_OF]->(w:Workload)` + workloadOwnerWithWhere("wi, w", "w", "wi", access) + `
-  RETURN 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'CONTAINS_COMPONENT<-RUNS_IMAGE' AS rel_type, 2 AS depth, coalesce(wi.environment, '') AS extra
+  WITH DISTINCT 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'CONTAINS_COMPONENT<-RUNS_IMAGE' AS rel_type, 2 AS depth, coalesce(wi.environment, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH p
   MATCH (p)<-[:CONTAINS_COMPONENT]-(img:ContainerImage)-[:HAS_SBOM]->(d:SBOMDocument)` + imageOwnerWithWhere("img, d", "img", "coalesce(d.repo_id, '')", access) + `
-  RETURN 'sbom' AS kind, d.id AS id, coalesce(d.document_digest, d.id, '') AS name, ` + sbomRepoExpr + ` AS repo_id, 'HAS_SBOM' AS rel_type, 2 AS depth, coalesce(img.digest, '') AS extra
-}
-RETURN DISTINCT kind, id, name, repo_id, rel_type, depth, extra
-ORDER BY kind, depth, id
-LIMIT $limit`
+  WITH DISTINCT 'sbom' AS kind, d.id AS id, coalesce(d.document_digest, d.id, '') AS name, ` + sbomRepoExpr + ` AS repo_id, 'HAS_SBOM' AS rel_type, 2 AS depth, coalesce(img.digest, '') AS extra` + supplyTraceBranchTail + `
+}` + supplyTraceOuterTail
 }
 
 func buildAdvisoryGroupSupplyTraceCypher(access querycontract.RepositoryAccessFilter) string {
@@ -326,29 +330,26 @@ func buildAdvisoryGroupSupplyTraceCypher(access querycontract.RepositoryAccessFi
 CALL {
   WITH g
   MATCH (g)<-[:AFFECTED_BY]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY' AS rel_type, 1 AS depth, '' AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY' AS rel_type, 1 AS depth, '' AS extra` + supplyTraceBranchTail + `
   UNION
   WITH g
   MATCH (g)<-[:REFERENCES_ADVISORY]-(a:SecurityAlert)-[:FLAGS_REPOSITORY]->(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'REFERENCES_ADVISORY<-FLAGS_REPOSITORY' AS rel_type, 2 AS depth, coalesce(a.alert_kind, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'REFERENCES_ADVISORY<-FLAGS_REPOSITORY' AS rel_type, 2 AS depth, coalesce(a.alert_kind, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH g
   MATCH (g)<-[:AFFECTED_BY_IMAGE]-(img:ContainerImage)-[:BUILT_FROM]->(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY_IMAGE<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY_IMAGE<-BUILT_FROM' AS rel_type, 2 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH g
   MATCH (g)<-[:AFFECTED_BY_IMAGE]-(img:ContainerImage)<-[:PRODUCES_IMAGE]-(:CIRun)<-[:RUNS_PIPELINE]-(r:Repository)` + repoWhere + `
-  RETURN 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY_IMAGE<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra
+  WITH DISTINCT 'repo' AS kind, r.id AS id, coalesce(r.name, r.id, '') AS name, r.id AS repo_id, 'AFFECTED_BY_IMAGE<-PRODUCES_IMAGE<-RUNS_PIPELINE' AS rel_type, 3 AS depth, coalesce(img.digest, img.uid, '') AS extra` + supplyTraceBranchTail + `
   UNION
   WITH g
   MATCH (g)<-[:AFFECTED_BY_WORKLOAD]-(w:Workload)` + workloadOwnerWithWhere("w", "w", "", access) + `
-  RETURN 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'AFFECTED_BY_WORKLOAD' AS rel_type, 1 AS depth, '' AS extra
+  WITH DISTINCT 'workload' AS kind, w.id AS id, coalesce(w.name, w.id, '') AS name, ` + wRepoExpr + ` AS repo_id, 'AFFECTED_BY_WORKLOAD' AS rel_type, 1 AS depth, '' AS extra` + supplyTraceBranchTail + `
   UNION
   WITH g
   MATCH (g)<-[:REFERENCES_ADVISORY]-(a:SecurityAlert)` + alertOwnerWithWhere("a", "a", access) + `
-  RETURN 'security_alert' AS kind, a.id AS id, coalesce(a.rule_id, a.secret_type, a.provider_alert_id, a.id, '') AS name, ` + alertRepoExpr + ` AS repo_id, 'REFERENCES_ADVISORY' AS rel_type, 1 AS depth, coalesce(a.alert_kind, '') AS extra
-}
-RETURN DISTINCT kind, id, name, repo_id, rel_type, depth, extra
-ORDER BY kind, depth, id
-LIMIT $limit`
+  WITH DISTINCT 'security_alert' AS kind, a.id AS id, coalesce(a.rule_id, a.secret_type, a.provider_alert_id, a.id, '') AS name, ` + alertRepoExpr + ` AS repo_id, 'REFERENCES_ADVISORY' AS rel_type, 1 AS depth, coalesce(a.alert_kind, '') AS extra` + supplyTraceBranchTail + `
+}` + supplyTraceOuterTail
 }

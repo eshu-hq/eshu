@@ -112,29 +112,6 @@ func (s PostureSection) HasData() bool {
 		s.Status == postureStatusReadFailed
 }
 
-// Map converts PostureSection into a deterministic JSON-serializable map for
-// service-story dossiers.
-func (s PostureSection) Map() map[string]any {
-	out := map[string]any{
-		"status":               s.Status,
-		"dependabot_alerts":    s.Dependabot,
-		"code_scanning_alerts": s.CodeScanning,
-		"secret_scanning_alerts": SecretScanningPostureSummary{
-			MetadataOnly: true,
-			Total:        s.SecretScanning.Total,
-			Open:         s.SecretScanning.Open,
-			ByValidity:   s.SecretScanning.ByValidity,
-			BySecretType: s.SecretScanning.BySecretType,
-		},
-		"cve_impact":           s.CVEImpact,
-		"package_dependencies": s.PackageSummary,
-	}
-	if len(s.ReadErrors) > 0 {
-		out["read_errors"] = s.ReadErrors
-	}
-	return out
-}
-
 // ForService gathers bounded supply-chain & security posture summaries for one
 // service (identified by repoID and optional workloadID) under grant.
 func (e PostureEnricher) ForService(ctx context.Context, repoID, workloadID string, grant Grant) (PostureSection, error) {

@@ -287,3 +287,127 @@ CREATE (dep)-[:DEPENDS_ON_PACKAGE]->(lib)
 		}
 	}
 }
+
+// TestLiveSupplyChainNonStarvationWithHighAdvisoryAndPackageFanout proves P1-3
+// and the advisories key fix on live Neo4j:
+//   - A ContainerImage with 31 advisories + 1 repo + 1 workload queried at
+//     limit=25 MUST NOT have its repo or workload starved by earlier-sorting
+//     advisory rows, and exposes related advisories under "advisories".
+//   - An SBOMDocument with 30 packages + 1 repo + 1 workload queried at
+//     limit=25 MUST NOT have its repo or workload starved by package rows.
+func TestLiveSupplyChainNonStarvationWithHighAdvisoryAndPackageFanout(t *testing.T) {
+	ctx, reader := openSupplyChainLiveNeo4j(t)
+	const prefix = "sc-live-starve-12259:"
+	cleanup := func() {
+		reader.exec(context.Background(), t, `MATCH (n) WHERE coalesce(n.test_prefix, '') = $p DETACH DELETE n`, map[string]any{"p": prefix})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	repoID := prefix + "repository:payments"
+	imgUID := prefix + "img:payments@sha256:starve"
+	sbomID := prefix + "sbom:payments"
+	wlID := prefix + "workload:payments"
+	wiID := prefix + "wi:payments"
+
+	reader.exec(ctx, t, `
+CREATE (r:Repository {id: $repo_id, name: 'payments', test_prefix: $p})
+CREATE (img:ContainerImage {uid: $img_uid, digest: 'sha256:starve', name: 'payments/api', test_prefix: $p})
+CREATE (sbom:SBOMDocument {id: $sbom_id, document_digest: 'sha256:sbom-starve', attachment_status: 'attached', test_prefix: $p})
+CREATE (w:Workload {id: $wl_id, name: 'payments-api', repo_id: $repo_id, test_prefix: $p})
+CREATE (wi:WorkloadInstance {id: $wi_id, repo_id: $repo_id, environment: 'prod', test_prefix: $p})
+CREATE (img)-[:BUILT_FROM]->(r)
+CREATE (img)-[:HAS_SBOM]->(sbom)
+CREATE (wi)-[:RUNS_IMAGE]->(img)
+CREATE (wi)-[:INSTANCE_OF]->(w)
+`, map[string]any{
+		"p":       prefix,
+		"repo_id": repoID,
+		"img_uid": imgUID,
+		"sbom_id": sbomID,
+		"wl_id":   wlID,
+		"wi_id":   wiID,
+	})
+
+	for i := 1; i <= 31; i++ {
+		advID := fmt.Sprintf("%sadv:CVE-2026-%04d", prefix, i)
+		cveID := fmt.Sprintf("CVE-2026-%04d", i)
+		reader.exec(ctx, t, `
+MATCH (img:ContainerImage {uid: $img_uid})
+CREATE (g:AdvisoryGroup {id: $adv_id, cve_id: $cve_id, test_prefix: $p})
+CREATE (img)-[:AFFECTED_BY_IMAGE]->(g)
+`, map[string]any{
+			"p":       prefix,
+			"img_uid": imgUID,
+			"adv_id":  advID,
+			"cve_id":  cveID,
+		})
+	}
+
+	for i := 1; i <= 30; i++ {
+		pkgUID := fmt.Sprintf("%spkg:npm/dep-%02d", prefix, i)
+		pkgName := fmt.Sprintf("dep-%02d", i)
+		reader.exec(ctx, t, `
+MATCH (img:ContainerImage {uid: $img_uid})
+CREATE (pkg:Package {uid: $pkg_uid, name: $pkg_name, normalized_name: $pkg_name, ecosystem: 'npm', test_prefix: $p})
+CREATE (img)-[:CONTAINS_COMPONENT {document_id: $sbom_id}]->(pkg)
+`, map[string]any{
+			"p":        prefix,
+			"img_uid":  imgUID,
+			"sbom_id":  sbomID,
+			"pkg_uid":  pkgUID,
+			"pkg_name": pkgName,
+		})
+	}
+
+	grants := []struct {
+		name   string
+		access querycontract.RepositoryAccessFilter
+	}{
+		{name: "unscoped", access: querycontract.RepositoryAccessFilter{AllScopes: true}},
+		{name: "scoped", access: querycontract.RepositoryAccessFilter{AllowedRepositoryIDs: []string{repoID}}},
+	}
+
+	for _, tc := range grants {
+		t.Run(tc.name, func(t *testing.T) {
+			imgRes, err := LoadSupplyChainTraceProvenance(ctx, reader, tc.access, "ContainerImage", imgUID, 25)
+			if err != nil {
+				t.Fatalf("LoadSupplyChainTraceProvenance(ContainerImage): %v", err)
+			}
+			if len(imgRes.Paths) == 0 || imgRes.Paths[0]["repo_id"] != repoID {
+				t.Fatalf("ContainerImage paths = %#v, want repo %q (starved by 31 advisories)", imgRes.Paths, repoID)
+			}
+			if len(imgRes.Workloads) == 0 || imgRes.Workloads[0]["workload_id"] != wlID {
+				t.Fatalf("ContainerImage workloads = %#v, want workload %q (starved by 31 advisories)", imgRes.Workloads, wlID)
+			}
+			if !imgRes.Truncated {
+				t.Fatalf("ContainerImage trace with 31 advisories at limit=25 expected Truncated=true")
+			}
+			if _, wrongKey := imgRes.SupplyChainContext["advisorys"]; wrongKey {
+				t.Fatalf("ContainerImage context used misspelled key 'advisorys': %#v", imgRes.SupplyChainContext)
+			}
+			advisories, _ := imgRes.SupplyChainContext["advisories"].([]map[string]any)
+			if len(advisories) == 0 {
+				t.Fatalf("ContainerImage context missing 'advisories': %#v", imgRes.SupplyChainContext)
+			}
+
+			sbomRes, err := LoadSupplyChainTraceProvenance(ctx, reader, tc.access, "SBOMDocument", sbomID, 25)
+			if err != nil {
+				t.Fatalf("LoadSupplyChainTraceProvenance(SBOMDocument): %v", err)
+			}
+			if len(sbomRes.Paths) == 0 || sbomRes.Paths[0]["repo_id"] != repoID {
+				t.Fatalf("SBOMDocument paths = %#v, want repo %q (starved by 30 packages)", sbomRes.Paths, repoID)
+			}
+			if len(sbomRes.Workloads) == 0 || sbomRes.Workloads[0]["workload_id"] != wlID {
+				t.Fatalf("SBOMDocument workloads = %#v, want workload %q (starved by 30 packages)", sbomRes.Workloads, wlID)
+			}
+			if !sbomRes.Truncated {
+				t.Fatalf("SBOMDocument trace with 30 packages at limit=25 expected Truncated=true")
+			}
+			pkgs, _ := sbomRes.SupplyChainContext["packages"].([]map[string]any)
+			if len(pkgs) == 0 {
+				t.Fatalf("SBOMDocument context missing 'packages': %#v", sbomRes.SupplyChainContext)
+			}
+		})
+	}
+}

@@ -214,13 +214,8 @@ func filterSBOMTenantIDs(scopeID string, repoIDs, workloadIDs []string, grant Gr
 			allowedRepos = append(allowedRepos, repoID)
 		}
 	}
-	if scopeGranted && len(allowedRepos) == 0 {
-		// Row was authorized solely through a separate scope grant whose
-		// repositories are not enumerated in AllowedRepositoryIDs.
-		return repoIDs, workloadIDs
-	}
 	if len(allowedRepos) == 0 {
-		return nil, nil
+		return []string{}, nil
 	}
 	if len(allowedRepos) < len(repoIDs) {
 		// Shared cross-tenant row: strip unverified workload_ids fail-closed.

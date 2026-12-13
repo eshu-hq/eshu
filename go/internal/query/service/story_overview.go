@@ -378,22 +378,6 @@ func storyHasDeploymentSources(workloadContext map[string]any) bool {
 	return false
 }
 
-func storySupplyChainPostureSummary(posture map[string]any) string {
-	dep := querycontract.MapValue(posture, "dependabot_alerts")
-	code := querycontract.MapValue(posture, "code_scanning_alerts")
-	secret := querycontract.MapValue(posture, "secret_scanning_alerts")
-	cve := querycontract.MapValue(posture, "cve_impact")
-	pkgs := querycontract.MapValue(posture, "package_dependencies")
-	return fmt.Sprintf(
-		"%d dependabot alert(s) (%d open), %d code scanning alert(s) (%d open), %d secret scanning alert(s) (%d open, metadata-only), %d CVE finding(s) (%d KEV, %d reachable), %d SBOM component(s)",
-		querycontract.IntVal(dep, "total"), querycontract.IntVal(dep, "open"),
-		querycontract.IntVal(code, "total"), querycontract.IntVal(code, "open"),
-		querycontract.IntVal(secret, "total"), querycontract.IntVal(secret, "open"),
-		querycontract.IntVal(cve, "total_findings"), querycontract.IntVal(cve, "kev_findings"), querycontract.IntVal(cve, "reachable_findings"),
-		querycontract.IntVal(pkgs, "total_components"),
-	)
-}
-
 func serviceDeploymentToolFamilies(deploymentEvidence map[string]any) []string {
 	return querycontract.ServiceDeploymentToolFamilies(deploymentEvidence)
 }

@@ -235,8 +235,9 @@ joined_winners AS (
          source.reachability_state,
          CASE
            WHEN override.fact_id IS NULL THEN source.suppression_state
-           WHEN override.suppression_state NOT IN (` + postureHiddenSuppressionStatesSQL + `) THEN override.suppression_state
-           WHEN NULLIF(override.expires_at, '') IS NOT NULL AND (override.expires_at)::timestamptz <= NOW() THEN 'active'
+           WHEN override.suppression_state NOT IN (` + postureHiddenSuppressionStatesSQL + `) OR NULLIF(override.expires_at, '') IS NULL THEN override.suppression_state
+           WHEN NOT pg_input_is_valid(override.expires_at, 'timestamp with time zone') THEN 'expired'
+           WHEN (override.expires_at)::timestamptz <= NOW() THEN 'expired'
            ELSE override.suppression_state
          END AS effective_suppression_state
   FROM source_winners AS source

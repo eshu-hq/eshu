@@ -4,6 +4,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/doctruth"
@@ -97,4 +98,44 @@ func serviceStoryRegistryImageRepository(raw string) string {
 		}
 	}
 	return repository
+}
+
+func storySupplyChainPostureSummary(posture map[string]any) string {
+	failed := map[string]bool{}
+	for _, name := range querycontract.StringSliceVal(posture, "read_errors") {
+		failed[name] = true
+	}
+	parts := make([]string, 0, 5)
+	if dep := querycontract.MapValue(posture, "dependabot_alerts"); len(dep) > 0 && !failed["dependabot_alerts"] {
+		parts = append(parts, fmt.Sprintf("%d dependabot alert(s) (%d open)", querycontract.IntVal(dep, "total"), querycontract.IntVal(dep, "open")))
+	} else if failed["dependabot_alerts"] {
+		parts = append(parts, "dependabot alerts unavailable")
+	}
+	if code := querycontract.MapValue(posture, "code_scanning_alerts"); len(code) > 0 && !failed["code_scanning_alerts"] {
+		parts = append(parts, fmt.Sprintf("%d code scanning alert(s) (%d open)", querycontract.IntVal(code, "total"), querycontract.IntVal(code, "open")))
+	} else if failed["code_scanning_alerts"] {
+		parts = append(parts, "code scanning alerts unavailable")
+	}
+	if secret := querycontract.MapValue(posture, "secret_scanning_alerts"); len(secret) > 0 && !failed["secret_scanning_alerts"] {
+		parts = append(parts, fmt.Sprintf("%d secret scanning alert(s) (%d open, metadata-only)", querycontract.IntVal(secret, "total"), querycontract.IntVal(secret, "open")))
+	} else if failed["secret_scanning_alerts"] {
+		parts = append(parts, "secret scanning alerts unavailable")
+	}
+	if cve := querycontract.MapValue(posture, "cve_impact"); len(cve) > 0 && !failed["cve_impact"] {
+		parts = append(parts, fmt.Sprintf("%d CVE finding(s) (%d KEV, %d reachable)", querycontract.IntVal(cve, "total_findings"), querycontract.IntVal(cve, "kev_findings"), querycontract.IntVal(cve, "reachable_findings")))
+	} else if failed["cve_impact"] {
+		parts = append(parts, "CVE impact unavailable")
+	}
+	if pkgs := querycontract.MapValue(posture, "package_dependencies"); len(pkgs) > 0 && !failed["package_dependencies"] {
+		parts = append(parts, fmt.Sprintf("%d SBOM component(s)", querycontract.IntVal(pkgs, "total_components")))
+	} else if failed["package_dependencies"] {
+		parts = append(parts, "SBOM components unavailable")
+	}
+	if len(parts) == 0 {
+		if querycontract.StringVal(posture, "status") == "read_failed" {
+			return "supply-chain posture unavailable"
+		}
+		return "no supply-chain posture signals available"
+	}
+	return strings.Join(parts, ", ")
 }

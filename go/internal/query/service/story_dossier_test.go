@@ -4,11 +4,14 @@
 package service
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
 )
 
@@ -356,5 +359,121 @@ func TestBuildServiceStoryResponseSurfacesSupplyChainPosture(t *testing.T) {
 	}
 	if !foundSection {
 		t.Fatalf("expected supply_chain_posture section in story_sections: %#v", sections)
+	}
+}
+
+func TestBuildServiceStoryResponseRendersRealPostureSectionSummary(t *testing.T) {
+	t.Parallel()
+
+	posture := supplyreadmodel.PostureSection{
+		Status: "present",
+		Dependabot: supplyreadmodel.DependabotPostureSummary{
+			Total: 3, Open: 2, BySeverity: map[string]int{"high": 2, "medium": 1},
+		},
+		CodeScanning: supplyreadmodel.CodeScanningPostureSummary{
+			Total: 4, Open: 1, BySeverity: map[string]int{"high": 1, "low": 3},
+			TopRules: []string{"go/sqli"}, Truncated: true,
+		},
+		SecretScanning: supplyreadmodel.SecretScanningPostureSummary{
+			MetadataOnly: true, Total: 1, Open: 1,
+			ByValidity: map[string]int{"active": 1}, BySecretType: map[string]int{"aws_access_key_id": 1},
+		},
+		CVEImpact: supplyreadmodel.CVEImpactPostureSummary{
+			TotalFindings: 7, AffectedFindings: 5, KEVFindings: 2, ReachableFindings: 3,
+			BySeverity: map[string]int{"critical": 2, "high": 5},
+		},
+		PackageSummary: supplyreadmodel.PackagePostureSummary{
+			TotalComponents: 9, ByEcosystem: map[string]int{"golang": 9},
+			SamplePackages: []supplyreadmodel.PackagePostureItem{
+				{PURL: "pkg:golang/example.com/foo@v1.0.0", PackageName: "foo", Ecosystem: "golang", Version: "v1.0.0", Licenses: []string{"MIT"}},
+			},
+			Truncated: false,
+		},
+	}
+
+	resp := BuildServiceStoryResponse("payments", map[string]any{
+		"id":                   "workload:payments",
+		"name":                 "payments",
+		"kind":                 "service",
+		"repo_id":              "repository:r_1",
+		"supply_chain_posture": posture.Map(),
+	})
+
+	var summary string
+	for _, section := range querycontract.MapSliceValue(resp, "story_sections") {
+		if querycontract.StringVal(section, "title") == "supply_chain_posture" {
+			summary = querycontract.StringVal(section, "summary")
+		}
+	}
+	wantSubstrings := []string{
+		"3 dependabot alert(s) (2 open)",
+		"4 code scanning alert(s) (1 open)",
+		"1 secret scanning alert(s) (1 open, metadata-only)",
+		"7 CVE finding(s) (2 KEV, 3 reachable)",
+		"9 SBOM component(s)",
+	}
+	for _, want := range wantSubstrings {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("supply_chain_posture summary = %q, missing %q", summary, want)
+		}
+	}
+
+	// Verify nested map structure and JSON serialization preserve all canonical keys.
+	raw, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("json.Marshal(resp) error = %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal(resp) error = %v", err)
+	}
+	gotPosture := querycontract.MapValue(decoded, "supply_chain_posture")
+	if got := querycontract.IntVal(querycontract.MapValue(gotPosture, "dependabot_alerts"), "total"); got != 3 {
+		t.Fatalf("JSON dependabot_alerts.total = %d, want 3", got)
+	}
+	code := querycontract.MapValue(gotPosture, "code_scanning_alerts")
+	if got := querycontract.IntVal(code, "total"); got != 4 || code["truncated"] != true {
+		t.Fatalf("JSON code_scanning_alerts = %#v, want total=4 truncated=true", code)
+	}
+	sec := querycontract.MapValue(gotPosture, "secret_scanning_alerts")
+	if got := querycontract.IntVal(sec, "total"); got != 1 || sec["metadata_only"] != true {
+		t.Fatalf("JSON secret_scanning_alerts = %#v, want total=1 metadata_only=true", sec)
+	}
+	cve := querycontract.MapValue(gotPosture, "cve_impact")
+	if querycontract.IntVal(cve, "total_findings") != 7 || querycontract.IntVal(cve, "kev_findings") != 2 || querycontract.IntVal(cve, "reachable_findings") != 3 {
+		t.Fatalf("JSON cve_impact = %#v, want total=7 kev=2 reachable=3", cve)
+	}
+	pkgs := querycontract.MapValue(gotPosture, "package_dependencies")
+	if got := querycontract.IntVal(pkgs, "total_components"); got != 9 || pkgs["truncated"] != false {
+		t.Fatalf("JSON package_dependencies = %#v, want total_components=9 truncated=false", pkgs)
+	}
+
+	// Partial read failure must mark unavailable and omit failed sub-section rather than printing 0.
+	partial := supplyreadmodel.PostureSection{
+		Status:     "present",
+		Dependabot: supplyreadmodel.DependabotPostureSummary{Total: 2, Open: 1},
+		ReadErrors: []string{"cve_impact"},
+	}
+	partialMap := partial.Map()
+	if _, exists := partialMap["cve_impact"]; exists {
+		t.Fatalf("failed cve_impact sub-section must be omitted from PostureSection.Map(), got %#v", partialMap["cve_impact"])
+	}
+	partialResp := BuildServiceStoryResponse("payments", map[string]any{
+		"id":                   "workload:payments",
+		"name":                 "payments",
+		"kind":                 "service",
+		"repo_id":              "repository:r_1",
+		"supply_chain_posture": partialMap,
+	})
+	var partialSummary string
+	for _, section := range querycontract.MapSliceValue(partialResp, "story_sections") {
+		if querycontract.StringVal(section, "title") == "supply_chain_posture" {
+			partialSummary = querycontract.StringVal(section, "summary")
+		}
+	}
+	if !strings.Contains(partialSummary, "2 dependabot alert(s) (1 open)") ||
+		!strings.Contains(partialSummary, "CVE impact unavailable") ||
+		strings.Contains(partialSummary, "0 CVE finding") {
+		t.Fatalf("partial failure summary = %q, want dependabot count and CVE impact unavailable (no 0 CVE finding)", partialSummary)
 	}
 }
