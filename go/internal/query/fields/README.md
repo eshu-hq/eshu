@@ -11,14 +11,17 @@ Sparse-fieldset projection shared by the HTTP API (`?fields=a,b.c`) and the MCP
 - `Set.Project` takes a decoded JSON value and returns a copy. Rows of each
   collection key, and of each list inside a `buckets` or `*_buckets` object,
   are projected; every other top-level key stays. A response with no such rows,
-  or whose requested roots appear only at the top level, is projected there,
-  keeping pagination, truncation, and cursor keys. When nothing matches in that
-  mode, the response is returned unchanged.
+  or whose requested roots all name present top-level keys and no row field, is
+  projected there, keeping pagination, truncation, cursor keys, and empty
+  collections. When nothing matches in that mode, the response is returned
+  unchanged.
 - Rows keep `page_position`, `source_cache_clipped`, and `docstring_clipped`,
   and `entity_id` on a `rank_walk` page, because the MCP response budget reads
   them.
-- A path that matches nothing is omitted silently from each row. Rows are never
-  removed, so row counts stay visible.
+- A path that matches nothing is omitted silently from each row, with no empty
+  `{}` or `[]` left in its place. An empty source list stays, and a partly
+  matched list keeps its length. Rows are never removed, so row counts stay
+  visible.
 
 ## HTTP
 

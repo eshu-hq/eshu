@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 
 	deadcodetools "github.com/eshu-hq/eshu/go/internal/mcp/code/dead"
 	codedivergencetools "github.com/eshu-hq/eshu/go/internal/mcp/code/divergence"
@@ -29,11 +30,12 @@ import (
 	securitytools "github.com/eshu-hq/eshu/go/internal/mcp/security"
 )
 
-// dispatchTool routes an MCP tool call to the appropriate internal HTTP endpoint.
+// dispatchTool routes an MCP tool call to the appropriate internal HTTP
+// endpoint under the response budget NewServer would use.
 func dispatchTool(ctx context.Context, handler http.Handler, toolName string, args map[string]any, authHeader string, logger *slog.Logger) (*dispatchResult, error) {
 	return dispatchToolWithOptions(ctx, handler, toolName, args, authHeader, logger, dispatchOptions{
 		timeout:            defaultToolDispatchTimeout,
-		responseByteBudget: defaultToolResponseByteBudget,
+		responseByteBudget: responseByteBudgetFromEnv(os.Getenv(responseByteBudgetEnv), logger),
 	})
 }
 

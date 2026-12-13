@@ -1300,7 +1300,7 @@ internal/mcp/router/keywords.go:45:6: unreachable func: UnsupportedSchemaFeature
 internal/mcp/router/keywords.go:52:6: unreachable func: walkSchema
 internal/mcp/router/metrics.go:87:6: unreachable func: resetRouterMetricsForTest
 internal/mcp/router/validate.go:100:6: unreachable func: ValidateArguments
-internal/mcp/run_readonly.go:68:6: unreachable func: InProcessMessageHandler
+internal/mcp/run_readonly.go:70:6: unreachable func: InProcessMessageHandler
 internal/mcp/server.go:158:18: unreachable func: Server.RunHTTP
 internal/mcp/server.go:222:18: unreachable func: Server.Run
 internal/mcp/server.go:383:6: unreachable func: WithQueryProfile

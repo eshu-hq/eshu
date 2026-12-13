@@ -298,10 +298,10 @@ func recordResponseOverBudget(toolName string, mode resultshape.Mode) {
 	}
 }
 
-// recordResponseResourceFallback counts a complete response emitted as one
-// embedded resource after its two-copy form exceeded the byte budget.
+// recordResponseResourceFallback counts a dual response emitted as one copy.
+// A structured prebuilt collapse has no embedded resource and is not counted.
 func recordResponseResourceFallback(toolName string, mode resultshape.Mode) {
-	if inst := dispatchBudgetMetrics(); inst.resourceFallback != nil {
+	if inst := dispatchBudgetMetrics(); inst.resourceFallback != nil && mode == resultshape.Dual {
 		inst.resourceFallback.Add(context.Background(), 1, metric.WithAttributes(toolAttr(toolName), shapeAttr(mode)))
 	}
 }

@@ -328,7 +328,8 @@ included. A call that leaves a required path id empty, for example
 The serialized MCP result object has a 64 KiB budget (about 16k tokens) in both
 shapes; the enclosing JSON-RPC wrapper and transport newline are outside that
 count, and the count is the result as sent in the connection's shape. Set
-`ESHU_MCP_RESPONSE_BYTE_BUDGET` to change it for a server. Every `tools/call`
+`ESHU_MCP_RESPONSE_BYTE_BUDGET` to change it for a server; in-process Ask Eshu
+tool calls read the same variable. Every `tools/call`
 reply is bounded by it, including `find_tool` and `call_tool` rejections. Under
 `structured` there is one copy, so any result within the budget passes
 untouched, including the results of more than half the budget that `dual` would

@@ -99,6 +99,7 @@ func (s Set) projectObject(data map[string]any) map[string]any {
 func (s Set) selectTopLevel(data map[string]any) map[string]any {
 	out := map[string]any{}
 	matched := false
+	buckets := bucketCollections(data)
 	for key, value := range data {
 		if controlKeys[key] {
 			out[key] = value
@@ -108,13 +109,32 @@ func (s Set) selectTopLevel(data map[string]any) map[string]any {
 			if projected, ok := project(value, child); ok {
 				out[key] = projected
 				matched = true
+				continue
 			}
+		}
+		// An empty collection says "no rows"; dropping it would hide that.
+		if emptyCollection(key, value, buckets) {
+			out[key] = value
 		}
 	}
 	if !matched {
 		return data
 	}
 	return out
+}
+
+// emptyCollection reports whether value is a collection holding no rows.
+func emptyCollection(key string, value any, buckets map[string][][]any) bool {
+	if list, ok := value.([]any); ok {
+		return collectionKeys[key] && len(list) == 0
+	}
+	lists, ok := buckets[key]
+	for _, list := range lists {
+		if len(list) > 0 {
+			return false
+		}
+	}
+	return ok
 }
 
 // bucketCollections returns, per top-level "buckets" or "*_buckets" object,
@@ -164,9 +184,10 @@ func objectRows(list []any) bool {
 	return true
 }
 
-// namesOnlyTopLevel reports whether no requested root appears in any row while
-// at least one appears at the top level, so the caller meant the response
-// object rather than its rows.
+// namesOnlyTopLevel reports whether every requested root that is not a control
+// key names a top-level key and none appears in a row, so the caller meant the
+// response object rather than its rows. A root found in neither place may be a
+// row field these rows omit, so it keeps the rows.
 func (s Set) namesOnlyTopLevel(data map[string]any, lists [][]any) bool {
 	top := false
 	for name := range s.root {
@@ -177,9 +198,13 @@ func (s Set) namesOnlyTopLevel(data map[string]any, lists [][]any) bool {
 				}
 			}
 		}
-		if _, ok := data[name]; ok && !controlKeys[name] {
-			top = true
+		if controlKeys[name] {
+			continue
 		}
+		if _, ok := data[name]; !ok {
+			return false
+		}
+		top = true
 	}
 	return top
 }
@@ -215,23 +240,29 @@ func projectMap(value map[string]any, node tree) map[string]any {
 	return out
 }
 
-// project applies node below one value. It reports false when a deeper path
-// was requested of a value that has no members.
+// project applies node below one value. It reports false when nothing below
+// value matches, so the caller omits the key instead of sending an empty one.
 func project(value any, node tree) (any, bool) {
 	if node == nil {
 		return value, true
 	}
 	switch typed := value.(type) {
 	case map[string]any:
-		return projectMap(typed, node), true
+		out := projectMap(typed, node)
+		return out, len(out) > 0
 	case []any:
+		// An empty source list stays. In a partly matched list an unmatched
+		// object keeps its place as {}, so the list length stays true.
 		out := make([]any, 0, len(typed))
+		matched := len(typed) == 0
 		for _, item := range typed {
 			if projected, ok := project(item, node); ok {
-				out = append(out, projected)
+				out, matched = append(out, projected), true
+			} else if _, object := item.(map[string]any); object {
+				out = append(out, map[string]any{})
 			}
 		}
-		return out, true
+		return out, matched
 	default:
 		return nil, false
 	}

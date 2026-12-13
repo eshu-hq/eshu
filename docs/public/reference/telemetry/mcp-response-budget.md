@@ -55,6 +55,8 @@ filter `shape="dual"`, and a sum across shapes mixes the two meanings.
   must read the embedded resource when `structuredContent` is absent. The
   `mcp tool response resource fallback` log includes `tool`, `shape`, `response_bytes`
   (attempted size in the connection's shape), `emitted_bytes`, and `budget_bytes`.
+  A `structured` router answer or dispatch error that drops its duplicate copy
+  logs the same message with `shape=structured` and adds no counter sample.
 - A non-zero `eshu_dp_mcp_response_budget_page_total` rate means clients ask
   a list tool for more rows than fit the budget. The
   `mcp tool response budget page` log includes `tool`, `shape`, `response_bytes`
