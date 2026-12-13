@@ -30,6 +30,7 @@ type deploymentConfigInfluenceRequest struct {
 	WorkloadID  string `json:"workload_id"`
 	Environment string `json:"environment"`
 	Limit       int    `json:"limit"`
+	Offset      int    `json:"offset"`
 }
 
 func (h *Handler) investigateDeploymentConfigInfluence(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +58,10 @@ func (h *Handler) investigateDeploymentConfigInfluence(w http.ResponseWriter, r 
 	req.Environment = strings.TrimSpace(req.Environment)
 	if req.ServiceName == "" && req.WorkloadID == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "service_name or workload_id is required")
+		return
+	}
+	if err := validateImpactOffset(req.Offset); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -187,22 +192,27 @@ func buildDeploymentConfigInfluenceResponse(req deploymentConfigInfluenceRequest
 
 	deploymentSourceLimits, k8sResourceLimits := querycontract.MapValue(workload, "deployment_source_limits"), querycontract.MapValue(workload, "k8s_resource_limits")
 	upstreamTruncated, upstreamLowerBound := deploymentConfigCoverageBounds(deploymentSourceLimits, k8sResourceLimits)
-	truncated := upstreamTruncated
-	valuesLayers, truncated = capRows(valuesLayers, limit, truncated)
-	imageTagSources, truncated = capRows(imageTagSources, limit, truncated)
-	resourceLimitSources, truncated = capRows(resourceLimitSources, limit, truncated)
-	runtimeSettingSources, truncated = capRows(runtimeSettingSources, limit, truncated)
-	renderedTargets, truncated = capRows(renderedTargets, limit, truncated)
-	influencingRepos, truncated = capRows(influencingRepos, limit, truncated)
-	readFirstFiles, truncated = capRows(readFirstFiles, limit, truncated)
-
+	// The story and limitations describe the first page on every page, so a
+	// later offset page never reports an empty section as missing evidence.
+	story := deploymentConfigStory(serviceName, environment, firstDeploymentConfigPage(valuesLayers, limit), firstDeploymentConfigPage(imageTagSources, limit),
+		firstDeploymentConfigPage(runtimeSettingSources, limit), firstDeploymentConfigPage(resourceLimitSources, limit), firstDeploymentConfigPage(renderedTargets, limit))
 	limitations := deploymentConfigLimitations(environment, artifacts, valuesLayers, renderedTargets, deploymentSourceLimits, k8sResourceLimits)
-	return map[string]any{
+	pager := impactSectionPager{offset: req.Offset, limit: limit}
+	valuesLayers = pager.page(valuesLayers, false)
+	imageTagSources = pager.page(imageTagSources, false)
+	resourceLimitSources = pager.page(resourceLimitSources, false)
+	runtimeSettingSources = pager.page(runtimeSettingSources, false)
+	renderedTargets = pager.page(renderedTargets, false)
+	influencingRepos = pager.page(influencingRepos, false)
+	readFirstFiles = pager.page(readFirstFiles, false)
+	truncated := upstreamTruncated || pager.hasMore
+
+	resp := map[string]any{
 		"service_name":             serviceName,
 		"workload_id":              querycontract.SafeStr(workload, "id"),
 		"environment":              environment,
 		"subject":                  deploymentConfigSubject(workload, serviceName, environment),
-		"story":                    deploymentConfigStory(serviceName, environment, valuesLayers, imageTagSources, runtimeSettingSources, resourceLimitSources, renderedTargets),
+		"story":                    story,
 		"influencing_repositories": influencingRepos,
 		"values_layers":            valuesLayers,
 		"image_tag_sources":        imageTagSources,
@@ -227,6 +237,8 @@ func buildDeploymentConfigInfluenceResponse(req deploymentConfigInfluenceRequest
 			"uses_file_content_payloads":    false,
 		},
 	}
+	attachImpactPagination(resp, pager.returned, limit, req.Offset, pager.hasMore)
+	return resp
 }
 
 func normalizeDeploymentConfigInfluenceLimit(limit int) int {
@@ -237,11 +249,6 @@ func normalizeDeploymentConfigInfluenceLimit(limit int) int {
 		return 100
 	}
 	return limit
-}
-
-func capRows(rows []map[string]any, limit int, alreadyTruncated bool) ([]map[string]any, bool) {
-	capped, truncated := querycontract.CapMapRows(rows, limit)
-	return capped, alreadyTruncated || truncated
 }
 
 func deploymentConfigArtifactsForEnvironment(artifacts []map[string]any, environment string) []map[string]any {

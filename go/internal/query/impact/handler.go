@@ -256,6 +256,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		Environment string `json:"environment"`
 		MaxDepth    int    `json:"max_depth"`
 		Limit       int    `json:"limit"`
+		Offset      int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -267,15 +268,12 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Default and clamp max_depth. The <= 0 default to 8 makes a < 1
-	// floor unreachable, so none is checked.
-	if req.MaxDepth <= 0 {
-		req.MaxDepth = 8
+	maxDepth, limit, err := normalizeResourceToCodeBounds(req.MaxDepth, req.Limit, req.Offset)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	if req.MaxDepth > 20 {
-		req.MaxDepth = 20
-	}
-	limit := normalizeImpactListLimit(req.Limit)
+	req.MaxDepth = maxDepth
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	checker := h.ownershipChecker(ownership.RouteTraceResourceToCode)
 
@@ -305,15 +303,17 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 	startInfo := map[string]any{"id": req.Start}
 	paths := make([]map[string]any, 0)
 	truncated := false
+	consumed := 0
 	if start != nil {
 		startInfo = map[string]any{"id": start.ID, "name": start.Name, "labels": start.Labels}
 		var handled bool
-		paths, truncated, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, limit, anchorMS)
+		paths, truncated, consumed, handled = h.runTraceToCodePathQuery(w, r, checker, access, start, req.MaxDepth, req.Offset, limit, anchorMS)
 		if handled {
 			return
 		}
 	}
 	resp := map[string]any{"start": startInfo, "paths": paths, "count": len(paths), "limit": limit, "truncated": truncated}
+	attachImpactPaginationAdvance(resp, len(paths), consumed, limit, req.Offset, truncated)
 	if start != nil {
 		// The bridge target bindings seek {uid: $uid}; prefer the start's uid
 		// and fall back to id, which the cloud writers set equal to uid.
@@ -322,7 +322,7 @@ func (h *Handler) traceResourceToCode(w http.ResponseWriter, r *http.Request) {
 			liveUID = start.ID
 		}
 		h.attachLiveKubernetes(r.Context(), resp, append([]string{start.Label}, start.Labels...), liveUID)
-		if revErr := reverse.AttachReverseTraceProvenance(r.Context(), h.Neo4j, checker, access, start, limit, resp, &paths); revErr != nil {
+		if revErr := attachFirstPageReverseProvenance(r.Context(), h.Neo4j, checker, access, start, req.Offset, limit, resp, &paths); revErr != nil {
 			if tracing.WriteGraphReadError(w, r, revErr, "platform_impact.resource_to_code") {
 				return
 			}

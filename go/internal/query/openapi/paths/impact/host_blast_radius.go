@@ -24,7 +24,8 @@ const HostBlastRadius = `
                   "arn": {"type": "string", "description": "AWS EC2 host ARN."},
                   "instance_id": {"type": "string", "description": "EC2 instance ID (CloudResource.resource_id)."},
                   "hostname": {"type": "string", "description": "Host display name (CloudResource.name)."},
-                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 50, "description": "Per-section bounded item limit (1-50, default 25)."}
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 50, "description": "Per-section bounded item limit (1-50, default 25)."},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 200, "description": "Rows to skip in every dossier section list at once (0-200, default 0); pass pagination.next_args.offset from the previous page."}
                 }
               }
             }
@@ -40,7 +41,9 @@ const HostBlastRadius = `
                   "required": ["found", "query", "ingress_edge", "host_posture_and_cves", "iam_blast_radius", "vpc_lateral_reachability", "code_and_iac_ownership", "forensic_log_locations", "active_security_findings"],
                   "properties": {
                     "found": {"type": "boolean", "description": "True when the target host resolved within the caller authorization grant."},
-                    "query": {"type": "object", "additionalProperties": true, "description": "Validated query selectors and effective limit."},
+                    "query": {"type": "object", "additionalProperties": true, "description": "Validated query selectors, effective limit, and applied offset."},
+                    "next_offset": {"type": "integer", "nullable": true, "description": "Offset of the next page (offset plus the rows this page consumed) when pagination.has_more is true; null when the page is complete or the next offset would exceed the documented maximum (200)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset-mode pagination metadata emitted by pagination.OffsetLowerBound: total_count is a lower bound and next_args.offset continues the page; returned is the longest section page."},
                     "host": {"type": "object", "additionalProperties": true, "description": "Resolved target CloudResource host identity when found."},
                     "scoped": {"type": "boolean", "description": "Present and true for scoped-token callers."},
                     "withheld_sections": {"type": "array", "items": {"type": "string"}, "description": "Static withheld section categories for scoped responses."},

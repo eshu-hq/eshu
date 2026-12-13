@@ -41,6 +41,13 @@ func HostTools() []toolcontract.ToolDefinition {
 						"maximum":     50,
 						"description": "Bounded item limit per triage section (1..50, default 25).",
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Section offset for continuation: every triage section skips this many rows (0..200). Pass pagination.next_args.offset from the previous page.",
+						"default":     0,
+						"minimum":     0,
+						"maximum":     200,
+					},
 				},
 				"required": []string{},
 			},

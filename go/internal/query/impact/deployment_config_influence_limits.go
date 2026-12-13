@@ -84,3 +84,10 @@ func deploymentConfigLimitations(
 	}
 	return limitations
 }
+
+// firstDeploymentConfigPage returns a section's first page, the view the
+// story and limitations describe on every page.
+func firstDeploymentConfigPage(rows []map[string]any, limit int) []map[string]any {
+	page, _ := querycontract.CapMapRows(rows, limit)
+	return page
+}

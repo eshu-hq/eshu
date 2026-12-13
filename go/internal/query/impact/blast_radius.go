@@ -326,6 +326,7 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 		Target     string `json:"target"`
 		TargetType string `json:"target_type"`
 		Limit      int    `json:"limit"`
+		Offset     int    `json:"offset"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
@@ -339,6 +340,10 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 		querycontract.WriteError(w, http.StatusBadRequest, "target_type is required")
 		return
 	}
+	if err := validateImpactOffset(req.Offset); err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	limit := normalizeImpactListLimit(req.Limit)
 
@@ -350,18 +355,20 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 	// matching the #5137 reference pattern.
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"target":         req.Target,
 			"target_type":    req.TargetType,
 			"affected":       []map[string]any{},
 			"affected_count": 0,
 			"limit":          limit,
 			"truncated":      false,
-		}, querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.blast_radius", querycontract.TruthBasisHybrid, "resolved from platform graph impact analysis"))
+		}
+		attachImpactPagination(resp, 0, limit, req.Offset, false)
+		querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.blast_radius", querycontract.TruthBasisHybrid, "resolved from platform graph impact analysis"))
 		return
 	}
 
-	affected, supported, complete, coverage, err := h.blastRadiusAffected(r.Context(), req.TargetType, req.Target, limit+1, access)
+	affected, supported, complete, coverage, err := h.blastRadiusAffected(r.Context(), req.TargetType, req.Target, req.Offset+limit+1, access)
 	if !supported {
 		querycontract.WriteError(w, http.StatusBadRequest, "unsupported target_type: "+req.TargetType)
 		return
@@ -375,31 +382,12 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 	}
 	affected = deployment.FilterRowsByRepoIDForAccess(affected, access)
 
-	affected, truncated := trimImpactRows(affected, limit)
+	affected, truncated := pageImpactRows(affected, req.Offset, limit, false)
 	h.enrichBlastRadiusTiers(r.Context(), affected)
 
-	entries := make([]map[string]any, 0, len(affected))
-	for _, row := range affected {
-		entry := map[string]any{"repo": querycontract.StringVal(row, "repo")}
-		if v := querycontract.StringVal(row, "tier"); v != "" {
-			entry["tier"] = v
-		}
-		if v := querycontract.StringVal(row, "risk"); v != "" {
-			entry["risk"] = v
-		}
-		if v := querycontract.IntVal(row, "hops"); v > 0 {
-			entry["hops"] = v
-		}
-		if v := querycontract.StringVal(row, "repo_id"); v != "" {
-			entry["repo_id"] = v
-		}
-		if v := querycontract.StringVal(row, "claim"); v != "" {
-			entry["claim"] = v
-		}
-		entries = append(entries, entry)
-	}
+	entries := blastRadiusEntries(affected)
 
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"target":         req.Target,
 		"target_type":    req.TargetType,
 		"affected":       entries,
@@ -408,7 +396,9 @@ func (h *Handler) findBlastRadius(w http.ResponseWriter, r *http.Request) {
 		"truncated":      truncated,
 		"complete":       complete,
 		"coverage":       coverage,
-	}, querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.blast_radius", querycontract.TruthBasisHybrid, "resolved from platform graph impact analysis"))
+	}
+	attachImpactPagination(resp, len(entries), limit, req.Offset, truncated)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(h.profile(), "platform_impact.blast_radius", querycontract.TruthBasisHybrid, "resolved from platform graph impact analysis"))
 }
 
 // blastRadiusAffected resolves the affected repositories (repo, repo_id, hops,

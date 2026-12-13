@@ -333,3 +333,29 @@ func blastRadiusRepoTiers(rows []map[string]any, logger *slog.Logger) map[string
 	}
 	return tiers
 }
+
+// blastRadiusEntries shapes one page of merged affected rows into the response
+// entries, emitting each optional field only when the row carries it.
+func blastRadiusEntries(affected []map[string]any) []map[string]any {
+	entries := make([]map[string]any, 0, len(affected))
+	for _, row := range affected {
+		entry := map[string]any{"repo": querycontract.StringVal(row, "repo")}
+		if v := querycontract.StringVal(row, "tier"); v != "" {
+			entry["tier"] = v
+		}
+		if v := querycontract.StringVal(row, "risk"); v != "" {
+			entry["risk"] = v
+		}
+		if v := querycontract.IntVal(row, "hops"); v > 0 {
+			entry["hops"] = v
+		}
+		if v := querycontract.StringVal(row, "repo_id"); v != "" {
+			entry["repo_id"] = v
+		}
+		if v := querycontract.StringVal(row, "claim"); v != "" {
+			entry["claim"] = v
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}

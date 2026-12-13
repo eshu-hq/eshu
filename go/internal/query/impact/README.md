@@ -52,7 +52,40 @@ relationship decoding), `relationships` (the typed `EvidenceKind` constants
 the `DEPLOYS_FROM` direction contract classifies), `testutil` in tests only,
 `deployment`, `ownership` (the #5167 scoped per-node ownership check for
 trace-resource-to-code, explain-dependency-path, and trace-exposure-path),
-`auth` (tests), and `tracing`/`internal/telemetry` for handler spans. It must not import the query root or graph drivers.
+`auth` (tests), `pagination` (the canonical offset-mode continuation block),
+`reverse` (first-page provenance enrichment for trace-resource-to-code), and
+`tracing`/`internal/telemetry` for handler spans. It must not import the query
+root or graph drivers.
+
+## Offset pagination (#12741)
+
+Every bounded list route accepts `offset` (`0..10000`, default `0`; out of
+range answers `400`) beside `limit` and answers with `offset`, `next_offset`,
+and `pagination` (`pagination.OffsetLowerBound`, totals are lower bounds) next
+to the legacy `limit`/`truncated` echo. The helpers live in `bounds.go`.
+
+- Each route reads a window of `offset+limit` rows (plus a probe row),
+  orders it deterministically, and cuts `[offset, offset+limit)` with
+  `pageImpactRows`. A saturated upstream read sets `has_more`.
+- Single-list routes page their primary list: blast radius (affected repos in
+  `hops, repo, repo_id` order), legacy change surface, contracts (endpoints,
+  via Cypher `SKIP`; one endpoint may expand into several method rows),
+  entity map (relationships), and trace-resource-to-code (raw traversal rows:
+  the page is cut before the scoped interior filter, so a filtered page can be
+  short or empty yet `next_offset` still advances by the raw rows it judged
+  and a scoped walk never dead-ends; reverse provenance enrichment runs only
+  on page one).
+- Change-surface investigation, pre-change, and the developer change plan page
+  graph impact rows only (`depth, name, id`). Code-surface truncation still
+  feeds `truncated` but not `pagination.has_more`.
+- Multi-section routes (deployment-config influence, resource investigation)
+  cut the same window from every section list through `impactSectionPager`;
+  `returned` is the longest section page.
+- A continuation that would pass `10000` is withheld: `has_more` stays true,
+  but `next_offset` is null and `next_args` is empty, so no response names an
+  offset the route would reject.
+- Multi-branch merges (blast radius, change surface) keep cross-page stability
+  only while no branch read saturates; saturation is reported as `has_more`.
 
 ## Repository impact traversal
 

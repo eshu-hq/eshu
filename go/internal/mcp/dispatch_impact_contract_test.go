@@ -132,19 +132,22 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		},
 		"investigate_deployment_config": {
 			"service_name": "billing", "workload_id": "workload:billing",
-			"environment": "prod", "limit": 7,
+			"environment": "prod", "limit": 7, "offset": 5,
 		},
 		"find_blast_radius": {
 			"target": "payments-db", "target_type": "resource", "limit": 7,
+			"offset": 5,
 		},
 		"find_change_surface": {
 			"target": "payments-db", "environment": "prod", "limit": 7,
+			"offset": 5,
 		},
 		"investigate_contract_impact": {
 			"family": "http", "provider_repo_id": "repo-provider",
 			"consumer_repo_id": "repo-consumer", "repo_id": "repo-any",
 			"route": "/v1/charge", "topic": "charges",
 			"service_name": "billing", "method": "POST", "limit": 7,
+			"offset": 5,
 		},
 		"investigate_change_surface": {
 			"target": "payments-db", "target_type": "resource",
@@ -156,7 +159,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		},
 		"trace_resource_to_code": {
 			"start": "arn:aws:s3:::checkout-bucket", "environment": "prod",
-			"max_depth": 3, "limit": 7,
+			"max_depth": 3, "limit": 7, "offset": 5,
 		},
 		"trace_exposure_path": {
 			"source": "ingress-gateway", "source_entity_id": "entity-9",
@@ -165,6 +168,7 @@ func TestImpactDispatchKeepsEveryBodyKey(t *testing.T) {
 		"investigate_host_blast_radius": {
 			"uid": "host-uid-1", "arn": "arn:aws:ec2:us-east-1:111:instance/i-1",
 			"instance_id": "i-1", "hostname": "edge-1", "limit": 7,
+			"offset": 5,
 		},
 	}
 	wantPaths := map[string]string{

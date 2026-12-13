@@ -31,7 +31,8 @@ const blastRadius = `
                     "enum": ["repository", "terraform_module", "crossplane_xrd", "sql_table"],
                     "description": "Type of target entity"
                   },
-                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}
+                  "limit": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Affected repositories to skip in (hops, repo, repo_id) order; pass pagination.next_args.offset from the previous page."}
                 }
               }
             }
@@ -53,6 +54,9 @@ const blastRadius = `
                     "affected": {"type": "array", "description": "Affected repository rows from findBlastRadius: repo is always present; tier and risk come from the tier enrichment, hops from the traversal distance, and repo_id and claim from the graph row when present.", "items": {"type": "object", "description": "Affected repository rows from findBlastRadius.", "required": ["repo"], "properties": {"repo": {"type": "string", "description": "Display name of the affected repository; always emitted by findBlastRadius."}, "tier": {"type": "string", "description": "Deployment tier of the affected repo, present when the tier enrichment resolved one."}, "risk": {"type": "string", "description": "Tier risk level, present when the tier enrichment resolved one."}, "hops": {"type": "integer", "description": "Shortest traversal distance to the target, present when positive."}, "repo_id": {"type": "string", "description": "Canonical id of the affected repository, present when the graph row carries one."}, "claim": {"type": "string", "description": "Representative claim name, present only for crossplane_xrd rows."}}}},
                     "affected_count": {"type": "integer", "description": "Number of affected repository rows emitted by findBlastRadius."},
                     "limit": {"type": "integer", "description": "Applied row bound echoed by findBlastRadius."},
+                    "offset": {"type": "integer", "description": "Applied result offset echoed by findBlastRadius."},
+                    "next_offset": {"type": "integer", "nullable": true, "description": "Offset of the next page (offset plus the rows this page consumed) when pagination.has_more is true; null when the page is complete or the next offset would exceed the documented maximum (10000)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset-mode pagination metadata emitted by pagination.OffsetLowerBound: total_count is a lower bound and next_args.offset continues the page."},
                     "truncated": {"type": "boolean", "description": "True when the affected set hit the limit and was trimmed by findBlastRadius."},
                     "complete": {
                       "type": "boolean",
