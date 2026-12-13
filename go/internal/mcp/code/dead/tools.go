@@ -40,11 +40,6 @@ func findDeadCodeTool() toolcontract.ToolDefinition {
 					"description": "Maximum dead-code candidates to return",
 					"default":     DefaultLimit,
 				},
-				"scope": map[string]any{
-					"type":        "string",
-					"description": "Search scope",
-					"default":     "auto",
-				},
 			},
 			"required": []string{},
 		},

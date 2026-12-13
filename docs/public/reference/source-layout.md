@@ -85,6 +85,8 @@ live in the repository today.
 | `go/internal/mcp/supply/chain/evidence/` | supply-chain-evidence MCP family membership and dependency-neutral route selection |
 | `go/internal/mcp/supply/chain/impact/` | supply-chain-impact findings, count, inventory, and explanation MCP family membership and dependency-neutral route selection |
 | `go/internal/mcp/contract/tool/` | dependency-neutral MCP tool registration shape |
+| `go/internal/mcp/annotation/` | read-only MCP tool annotations and titles |
+| `go/internal/mcp/paging/` | bounded `tools/list` pages and their cursors |
 | `go/internal/mcp/visualization/` | visualization-packet MCP registration plus pure family membership and dependency-neutral route selection |
 | `go/internal/parser/` | native parser registry, language adapters, and SCIP support |
 | `go/internal/projector/` | source-local projection stages and failure classification |

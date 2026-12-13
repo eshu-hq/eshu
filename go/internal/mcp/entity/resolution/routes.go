@@ -79,9 +79,8 @@ func resolveEntityBody(args routecontract.Arguments) map[string]any {
 // supplied a non-empty string — an always-non-nil, possibly empty query map,
 // pinned because the root arm built the same shape. The handler
 // (query/entity.go getEntityContext) reads only the entity_id path
-// parameter and decodes no query parameter at all, so environment is an
-// advertised-versus-decoded asymmetry inherited from the schema, not a
-// dropped field.
+// parameter and decodes no query parameter at all, so the schema does not
+// advertise environment; a caller that still sends it is forwarded as before.
 //
 // get_entity_content always sends entity_id, as an empty string when the
 // argument is absent or wrong-typed; the handler (query/contentread/content_handler.go

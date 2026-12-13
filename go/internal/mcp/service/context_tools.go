@@ -172,6 +172,7 @@ func listServiceAPIEndpointsTool() toolcontract.ToolDefinition {
 					"description": "Endpoints per page. Defaults to 50 when absent; clamps into (0, 100].",
 					"default":     50,
 					"minimum":     1,
+					"maximum":     100,
 				},
 				"offset": map[string]any{
 					"type":        "integer",
@@ -228,6 +229,7 @@ func listServiceDownstreamConsumersTool() toolcontract.ToolDefinition {
 					"description": "Consumers per page. Defaults to 50 when absent; clamps into (0, 100].",
 					"default":     50,
 					"minimum":     1,
+					"maximum":     100,
 				},
 				"after_repository": map[string]any{
 					"type":        "string",

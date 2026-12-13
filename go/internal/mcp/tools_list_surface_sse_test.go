@@ -128,10 +128,13 @@ func TestSSELinkedPostUsesSessionSurface(t *testing.T) {
 	}
 	sessionOnly := endpoint[:cut]
 
-	post := func(path string) {
+	post := func(path string, params ...string) {
 		t.Helper()
-		resp, err := http.Post(ts.URL+path, "application/json",
-			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"`
+		if len(params) > 0 {
+			body += `,"params":` + params[0]
+		}
+		resp, err := http.Post(ts.URL+path, "application/json", strings.NewReader(body+`}`))
 		if err != nil {
 			t.Fatalf("POST %s: %v", path, err)
 		}
@@ -153,9 +156,19 @@ func TestSSELinkedPostUsesSessionSurface(t *testing.T) {
 		}
 	}
 
-	post(sessionOnly + "&surface=full")
-	_, data := next()
-	if got, want := listedNames(t, data), toolNames(ReadOnlyTools()); !reflect.DeepEqual(got, want) {
+	full := sessionOnly + "&surface=full"
+	post(full)
+	var got []string
+	for {
+		_, data := next()
+		got = append(got, listedNames(t, data)...)
+		cursor := nextCursor(t, data)
+		if cursor == "" {
+			break
+		}
+		post(full, string(toolsListCursorParams(t, cursor)))
+	}
+	if want := toolNames(ReadOnlyTools()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("POST surface=full over session router listed %d tools, want %d", len(got), len(want))
 	}
 }

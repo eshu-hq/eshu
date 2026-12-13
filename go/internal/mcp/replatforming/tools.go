@@ -66,11 +66,14 @@ func rollupsSchema() map[string]any {
 				"type":        "integer",
 				"description": "Maximum findings to aggregate into the bounded rollup",
 				"default":     100,
+				"minimum":     1,
+				"maximum":     500,
 			},
 			"offset": map[string]any{
 				"type":        "integer",
 				"description": "Zero-based result offset for paging the bounded rollup",
 				"default":     0,
+				"minimum":     0,
 			},
 		},
 	}
@@ -130,11 +133,14 @@ func composePlanSchema() map[string]any {
 				"type":        "integer",
 				"description": "Maximum migration packet items to compose",
 				"default":     100,
+				"minimum":     1,
+				"maximum":     500,
 			},
 			"offset": map[string]any{
 				"type":        "integer",
 				"description": "Zero-based result offset for paging migration packet items",
 				"default":     0,
+				"minimum":     0,
 			},
 		},
 	}
