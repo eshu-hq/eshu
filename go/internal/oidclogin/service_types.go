@@ -81,20 +81,6 @@ func WithDBProviderResolver(resolver DBProviderResolver) Option {
 	}
 }
 
-// WithDefaultTenantID sets the tenant a DB-backed provider lookup uses when a
-// login request names no tenant_id (#12774, single-tenant discovery). The
-// value is trimmed. It applies only to the DB fallback: an env-file provider
-// is found by its id and carries its own tenant, so a request without
-// tenant_id keeps resolving it regardless of this default. An explicit
-// tenant_id always wins. When unset (or blank) an omitted tenant skips the DB
-// lookup and the request fails as an invalid OIDC login request, the
-// behavior before this option existed.
-func WithDefaultTenantID(tenantID string) Option {
-	return func(s *Service) {
-		s.defaultTenantID = strings.TrimSpace(tenantID)
-	}
-}
-
 // StateRecord is one hash-only OIDC login state.
 type StateRecord struct {
 	StateHash        string
@@ -286,4 +272,18 @@ func defaultString(value string, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// WithDefaultTenantID sets the tenant a DB-backed provider lookup uses when a
+// login request names no tenant_id (#12774, single-tenant discovery). The
+// value is trimmed. It applies only to the DB fallback: an env-file provider
+// is found by its id and carries its own tenant, so a request without
+// tenant_id keeps resolving it regardless of this default. An explicit
+// tenant_id always wins. When unset (or blank) an omitted tenant skips the DB
+// lookup and the request fails as an invalid OIDC login request, the
+// behavior before this option existed.
+func WithDefaultTenantID(tenantID string) Option {
+	return func(s *Service) {
+		s.defaultTenantID = strings.TrimSpace(tenantID)
+	}
 }

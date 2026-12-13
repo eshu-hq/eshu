@@ -115,6 +115,7 @@ func newCoreSAMLHandler(
 		pgstatus.NewIdentitySubjectStore(samlDB),
 		getenv,
 		dbProviders,
+		enabled,
 	)
 	if err != nil {
 		return nil, err
@@ -127,11 +128,17 @@ func newCoreSAMLHandler(
 	}, nil
 }
 
+// newCorePostgresSAMLStore builds the SAML store. An empty env provider set is
+// valid only when allowEmptyEnvProviders is true, which newCoreSAMLHandler
+// passes solely for ESHU_AUTH_SAML_ENABLED=true (the DB-only runtime, #12774).
+// An explicit but empty ESHU_SAML_PROVIDERS_JSON ("[]") without that switch
+// fails startup instead of mounting routes that can never resolve a provider.
 func newCorePostgresSAMLStore(
 	ledger *pgstatus.SAMLSSOStore,
 	identity *pgstatus.IdentitySubjectStore,
 	getenv func(string) string,
 	dbProviders coreSAMLProviderDBResolver,
+	allowEmptyEnvProviders bool,
 ) (*coreSAMLStore, error) {
 	if ledger == nil {
 		return nil, errors.New("saml ledger store is required")
@@ -143,9 +150,9 @@ func newCorePostgresSAMLStore(
 	if err != nil {
 		return nil, err
 	}
-	// An empty env provider set is valid: it is the DB-only SAML runtime that
-	// ESHU_AUTH_SAML_ENABLED=true selects (#12774). newCoreSAMLHandler never
-	// builds the store without one of the two activation paths.
+	if len(providers) == 0 && !allowEmptyEnvProviders {
+		return nil, errors.New("at least one SAML provider is required")
+	}
 	return &coreSAMLStore{
 		ledger:      ledger,
 		identity:    identity,

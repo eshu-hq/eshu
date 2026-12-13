@@ -98,9 +98,7 @@ SELECT
     c.provider_kind,
     r.revision_id,
     r.sealed_secret,
-    r.configuration,
-    c.display_label,
-    c.brand_preset
+    r.configuration
 FROM identity_provider_configs c
 JOIN identity_provider_config_revisions r
     ON r.provider_config_id = c.provider_config_id AND r.revision_id = c.active_revision_id

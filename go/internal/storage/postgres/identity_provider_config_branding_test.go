@@ -154,3 +154,69 @@ func TestBrandingColumnsAreSelectedOnlyForPublicSafeReads(t *testing.T) {
 		}
 	}
 }
+
+// selectColumnCount returns the number of top-level columns in a single
+// SELECT ... FROM statement, ignoring commas nested inside parentheses
+// (COALESCE(...), casts) so a column list can be compared to a rows.Scan
+// destination count without a live database.
+func selectColumnCount(t *testing.T, query string) int {
+	t.Helper()
+	upper := strings.ToUpper(query)
+	start := strings.Index(upper, "SELECT")
+	end := strings.Index(upper, "\nFROM")
+	if start < 0 || end < 0 || end < start {
+		t.Fatalf("query has no SELECT ... FROM shape: %q", query)
+	}
+	list := query[start+len("SELECT") : end]
+	depth, count := 0, 1
+	for _, r := range list {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+// TestProviderConfigSelectColumnCountsMatchScanDestinations pins the column
+// count of every provider-config SELECT to the number of rows.Scan
+// destinations in its reader. The fake database returns canned rows keyed by
+// query, so it cannot notice a SELECT that drifts from its Scan; real Postgres
+// fails the read with "expected N destination arguments" (#12774 review).
+func TestProviderConfigSelectColumnCountsMatchScanDestinations(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		query string
+		scan  int
+	}{
+		{"GetProviderConfigDetail", selectProviderConfigDetailQuery, 11},
+		{"ListProviderConfigsPage", selectProviderConfigsQuery, 11},
+		{"ListProviderConfigRevisions", selectProviderConfigRevisionsQuery, 6},
+		{"GetProviderConfigConnectionTestMaterial", selectProviderConfigConnectionTestMaterialQuery, 4},
+		{"ListActiveLoginProvidersPage", listActiveLoginProvidersQuery, 4},
+	}
+	for _, tc := range cases {
+		if got := selectColumnCount(t, tc.query); got != tc.scan {
+			t.Errorf("%s SELECT has %d columns, rows.Scan has %d destinations", tc.name, got, tc.scan)
+		}
+	}
+}
+
+// TestConnectionTestMaterialQueryOmitsBranding keeps the test-connection read
+// to the four columns it scans: branding is irrelevant to the connection
+// probe and must not widen the secret-bearing read.
+func TestConnectionTestMaterialQueryOmitsBranding(t *testing.T) {
+	t.Parallel()
+	for _, col := range []string{"display_label", "brand_preset"} {
+		if strings.Contains(selectProviderConfigConnectionTestMaterialQuery, col) {
+			t.Errorf("selectProviderConfigConnectionTestMaterialQuery selects %s", col)
+		}
+	}
+}

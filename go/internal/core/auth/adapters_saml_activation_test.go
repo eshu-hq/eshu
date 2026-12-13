@@ -82,6 +82,8 @@ func TestNewCoreSAMLHandlerActivation(t *testing.T) {
 			wantMounted: true, wantIDs: []string{"env_saml"},
 		},
 		{name: "unparsable enabled value is an error", env: map[string]string{coreEnvAuthSAMLEnabled: "maybe"}, wantErr: coreEnvAuthSAMLEnabled},
+		{name: "empty providers json without enabled fails closed", env: map[string]string{coreEnvSAMLProvidersJSON: "[]"}, wantErr: "at least one SAML provider is required"},
+		{name: "empty providers json with enabled mounts DB-only", env: map[string]string{coreEnvSAMLProvidersJSON: "[]", coreEnvAuthSAMLEnabled: "true"}, wantMounted: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,5 +126,22 @@ func TestNewCoreSAMLHandlerEnabledStillRequiresPostgres(t *testing.T) {
 		samlSessionsStub{}, query.CookieSecureAuto, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "postgres is required") {
 		t.Fatalf("newCoreSAMLHandler() error = %v, want the postgres requirement", err)
+	}
+}
+
+// TestNewCoreSAMLHandlerEnabledStillRequiresSessions proves enabling SAML
+// without a browser session store fails closed at startup rather than
+// mounting routes that could not mint a session after a valid assertion.
+func TestNewCoreSAMLHandlerEnabledStillRequiresSessions(t *testing.T) {
+	t.Parallel()
+	database := sql.OpenDB(stubConnector{})
+	t.Cleanup(func() { _ = database.Close() })
+	handler, err := newCoreSAMLHandler(database, nil, samlActivationEnv(map[string]string{coreEnvAuthSAMLEnabled: "true"}),
+		nil, query.CookieSecureAuto, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "browser sessions are required") {
+		t.Fatalf("newCoreSAMLHandler() = %v, %v, want the browser-session requirement", handler, err)
+	}
+	if handler != nil {
+		t.Fatalf("newCoreSAMLHandler() mounted a handler without sessions")
 	}
 }

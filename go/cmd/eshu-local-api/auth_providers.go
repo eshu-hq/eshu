@@ -117,14 +117,16 @@ func newAuthProviderListStore(
 //
 // A non-colliding DB-sourced external_saml row is surfaced only when
 // s.samlRuntimeEnabled is true (see that field's doc comment): the SAML
-// login runtime has a working DB resolver now (#4966, epic #4962; completes
-// #4978), but its routes are never mounted at all unless
-// ESHU_SAML_PROVIDERS_JSON is set — SAML has no DB-only activation toggle
-// (unlike OIDC's ESHU_AUTH_OIDC_ENABLED). Surfacing a DB-only external_saml
-// row while the runtime is disabled would produce a login button whose route
-// 404s every time. external_oidc rows are unaffected by this gate.
-// tenantID must be non-empty; callers must not invoke this method with an empty
-// tenantID — the handler returns an empty list in that case without calling here.
+// login runtime has a working DB resolver (#4966, epic #4962; completes
+// #4978), and its routes are mounted only when ESHU_SAML_PROVIDERS_JSON is
+// set or ESHU_AUTH_SAML_ENABLED=true (#12774), the DB-only activation toggle
+// that mirrors OIDC's ESHU_AUTH_OIDC_ENABLED. Surfacing a DB-only
+// external_saml row while the runtime is disabled would produce a login
+// button whose route 404s every time. external_oidc rows are unaffected by
+// this gate.
+// tenantID must be non-empty. The pre-auth handler resolves a request with no
+// tenant_id to its default tenant (ESHU_DEFAULT_TENANT_ID, default "default";
+// #12774) before calling here, so an empty tenantID is a caller bug.
 func (s *authProviderListStore) ListLoginProviders(ctx context.Context, tenantID string) ([]query.AuthProviderItem, error) {
 	items, _, err := s.ListLoginProvidersPage(ctx, tenantID, 500, 0)
 	return items, err

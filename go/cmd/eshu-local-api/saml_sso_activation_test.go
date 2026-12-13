@@ -56,6 +56,8 @@ func TestNewSAMLHandlerActivation(t *testing.T) {
 		{name: "providers json alone still mounts, unchanged", env: samlTestGetenv(), wantMounted: true, wantIDs: []string{"provider_a"}},
 		{name: "enabled with providers json keeps env providers", env: samlEnvWith(map[string]string{envAuthSAMLEnabledForTest: "true"}), wantMounted: true, wantIDs: []string{"provider_a"}},
 		{name: "unparsable enabled value is an error", env: samlEnvWith(map[string]string{envAuthSAMLEnabledForTest: "maybe"}), wantErr: envAuthSAMLEnabledForTest},
+		{name: "empty providers json without enabled fails closed", env: samlEnvWith(map[string]string{envSAMLProvidersJSON: "[]"}), wantErr: "at least one SAML provider is required"},
+		{name: "empty providers json with enabled mounts DB-only", env: samlEnvWith(map[string]string{envSAMLProvidersJSON: "[]", envAuthSAMLEnabledForTest: "true"}), wantMounted: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,5 +101,22 @@ func TestNewSAMLHandlerEnabledStillRequiresPostgres(t *testing.T) {
 	_, err := newSAMLHandler(nil, nil, env, fakeBrowserSessionStore{}, query.CookieSecureAuto, nil)
 	if err == nil || !strings.Contains(err.Error(), "postgres is required") {
 		t.Fatalf("newSAMLHandler() error = %v, want the postgres requirement", err)
+	}
+}
+
+// TestNewSAMLHandlerEnabledStillRequiresSessions proves enabling SAML without
+// a browser session store fails closed at startup rather than mounting routes
+// that could not mint a session after a successful assertion.
+func TestNewSAMLHandlerEnabledStillRequiresSessions(t *testing.T) {
+	t.Parallel()
+	env := samlEnvWith(map[string]string{envSAMLProvidersJSON: "", envAuthSAMLEnabledForTest: "true"})
+	database := sql.OpenDB(samlStubConnector{})
+	t.Cleanup(func() { _ = database.Close() })
+	handler, err := newSAMLHandler(database, nil, env, nil, query.CookieSecureAuto, nil)
+	if err == nil || !strings.Contains(err.Error(), "browser sessions are required") {
+		t.Fatalf("newSAMLHandler() = %v, %v, want the browser-session requirement", handler, err)
+	}
+	if handler != nil {
+		t.Fatalf("newSAMLHandler() mounted a handler without sessions")
 	}
 }

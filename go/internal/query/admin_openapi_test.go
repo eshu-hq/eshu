@@ -341,6 +341,30 @@ func TestProviderConfigKindOpenAPISpecMatchesAcceptedKinds(t *testing.T) {
 	assertSetEqual(t, "AdminProviderConfig.provider_kind enum", readEnum, storedKinds)
 }
 
+// TestProviderConfigBrandPresetOpenAPIEnums pins the brand_preset enums
+// (#12774). The write request must accept the empty string, because the
+// handler and docs say an empty brand_preset on update clears the stored
+// preset, and a generated client validating against the enum would otherwise
+// reject the clear. The read view never emits an empty preset (the field is
+// omitted when unset), so its enum stays the four icon keys.
+func TestProviderConfigBrandPresetOpenAPIEnums(t *testing.T) {
+	t.Parallel()
+
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(query.OpenAPISpec()), &spec); err != nil {
+		t.Fatalf("json.Unmarshal(OpenAPISpec()) error = %v, want nil", err)
+	}
+	schemas := testutil.MustMapField(t, testutil.MustMapField(t, spec, "components"), "schemas")
+	preset := func(schema string) []string {
+		props := testutil.MustMapField(t, testutil.MustMapField(t, schemas, schema), "properties")
+		return enumStrings(t, testutil.MustMapField(t, props, "brand_preset"), schema+".brand_preset")
+	}
+	assertSetEqual(t, "AdminProviderConfigWriteRequest.brand_preset enum",
+		preset("AdminProviderConfigWriteRequest"), []string{"", "github", "okta", "oidc", "saml"})
+	assertSetEqual(t, "AdminProviderConfig.brand_preset enum",
+		preset("AdminProviderConfig"), []string{"github", "okta", "oidc", "saml"})
+}
+
 // assertSetEqual reports a diff between an enum's sorted values and the
 // wanted set. Moved with the lockstep spec half from the query root.
 func assertSetEqual(t *testing.T, label string, got, want []string) {
