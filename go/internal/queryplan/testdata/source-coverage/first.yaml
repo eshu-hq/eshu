@@ -43,7 +43,7 @@ source_coverage:
           max_results: 1001
   - file: cloud_resources_metrics.go
     calls:
-      - {symbol: "(*InfraHandler).summarizeCloudResourcesFromNeo4j", count: 1, non_hot: {class: label_inventory, source_sha256: 32f5cc00591dc3201440f8194e8256728f7c8cb6cd718b72d801386445b658ce, label: CloudResource, max_results: 500}}
+      - {symbol: "(*InfraHandler).summarizeCloudResourcesFromNeo4j", count: 1, non_hot: {class: label_inventory, source_sha256: e36954f22be8fa7a3f5b96db0868eedc2dd007dbd3a8c67d24f569e93189f265, label: CloudResource, max_results: 500}}
   - file: cloud_runtime_drift_aggregate.go
     calls:
       - symbol: queryWorkloadInstanceCloudResourceRepos
@@ -337,7 +337,7 @@ source_coverage:
         count: 1
         non_hot:
           class: keyed_support
-          source_sha256: 55ef9ca0ddccf3055aabfe15c55db376d87a4189fe6f49b204c4643af884fd6f
+          source_sha256: 4d2c3aa8a904b18519bb060fdabfee6f0153147ec78f8e91031aa68ddaf6aa37
           key_bound: bounded_key_batch
           max_keys: 201
           max_results: 201
@@ -366,7 +366,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 3f4e760ea394927cb403adca1c3a97079e41b182c4064a3b8104b2d65c5a31c6
+          source_sha256: 9fcf16df092263c618a5bf59e3609589ffb3e398a9efc0e3762ba2a9d2b7089d
           label: ContainerImage
           max_results: 201
   - file: taghistory/page.go

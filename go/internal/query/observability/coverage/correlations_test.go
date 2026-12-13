@@ -119,6 +119,12 @@ func TestObservabilityCoverageListCorrelationsUsesBoundedStore(t *testing.T) {
 		Limit        int                 `json:"limit"`
 		Truncated    bool                `json:"truncated"`
 		NextCursor   map[string]string   `json:"next_cursor"`
+		Pagination   struct {
+			Mode               string         `json:"mode"`
+			TotalCountAccuracy string         `json:"total_count_accuracy"`
+			HasMore            bool           `json:"has_more"`
+			NextArgs           map[string]any `json:"next_args"`
+		} `json:"pagination"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("json.Unmarshal: %v", err)
@@ -146,6 +152,9 @@ func TestObservabilityCoverageListCorrelationsUsesBoundedStore(t *testing.T) {
 	}
 	if got, want := resp.NextCursor["after_correlation_id"], "observability-coverage-1"; got != want {
 		t.Fatalf("next_cursor.after_correlation_id = %q, want %q", got, want)
+	}
+	if resp.Pagination.Mode != "cursor" || !resp.Pagination.HasMore || resp.Pagination.TotalCountAccuracy != "lower_bound" || resp.Pagination.NextArgs["after_correlation_id"] != "observability-coverage-1" {
+		t.Fatalf("pagination = %+v", resp.Pagination)
 	}
 }
 

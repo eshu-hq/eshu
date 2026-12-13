@@ -78,10 +78,35 @@ const Investigations = `
           {"name": "subscription_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Alias for scope_id for Azure subscription scope."},
           {"name": "provider", "in": "query", "required": false, "schema": {"type": "string", "enum": ["aws", "gcp", "azure"]}, "description": "Cloud provider filter."},
           {"name": "cloud_resource_uid", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional exact canonical resource uid to inspect."},
-          {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."}
+          {"name": "max_source_facts", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}, "description": "Optional lower cap for the packet source_facts layer."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 500}, "description": "Optional drift findings page size (1-500, default 500)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Optional zero-based drift findings offset (0-10000, default 0)."}
         ],
         "responses": {
-          "200": {"description": "Investigation evidence packet", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvestigationEvidencePacket"}}}},
+          "200": {
+            "description": "Investigation evidence packet with drift findings pagination metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/InvestigationEvidencePacket"},
+                    {
+                      "type": "object",
+                      "required": ["count", "limit", "offset", "truncated", "pagination"],
+                      "properties": {
+                        "count": {"type": "integer", "description": "Drift findings included in this packet page, emitted by query.driftInvestigationPacketResponse.Count."},
+                        "limit": {"type": "integer", "description": "Applied drift findings page size limit, emitted by query.driftInvestigationPacketResponse.Limit."},
+                        "offset": {"type": "integer", "description": "Applied zero-based drift findings offset, emitted by query.driftInvestigationPacketResponse.Offset."},
+                        "truncated": {"type": "boolean", "description": "True when additional drift findings exist beyond offset + count, emitted by query.driftInvestigationPacketResponse.Truncated."},
+                        "next_offset": {"type": "integer", "description": "Zero-based drift findings offset for the next page when truncated, emitted by query.driftInvestigationPacketResponse.NextOffset."},
+                        "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.driftInvestigationPacketResponse.Pagination."}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "501": {"$ref": "#/components/responses/NotImplemented"},

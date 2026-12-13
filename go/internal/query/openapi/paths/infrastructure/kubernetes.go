@@ -75,9 +75,10 @@ const Kubernetes = `
                         "after_correlation_id": {"type": "string", "description": "Correlation id of the last row, emitted by the kubernetes handler from the last CorrelationResult.CorrelationID."}
                       },
                       "required": ["after_correlation_id"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the kubernetes handler."}
                   },
-                  "required": ["correlations", "count", "limit", "truncated"]
+                  "required": ["correlations", "count", "limit", "truncated", "pagination"]
                 }
               }
             }

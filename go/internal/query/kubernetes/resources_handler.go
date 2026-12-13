@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -82,6 +83,18 @@ func parseResourceLimit(r *http.Request) (int, error) {
 		return 0, fmt.Errorf("%w: limit must be between 1 and %d", errInvalidResourceFilter, resourceMaxLimit)
 	}
 	return limit, nil
+}
+
+func parseResourceOffset(r *http.Request, maxOffset int) (int, error) {
+	raw := querycontract.QueryParam(r, "offset")
+	if raw == "" {
+		return 0, nil
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > maxOffset {
+		return 0, fmt.Errorf("%w: offset must be between 0 and %d", errInvalidResourceFilter, maxOffset)
+	}
+	return offset, nil
 }
 
 // parseResourceMatch reads the shared list and summary filters.
@@ -205,6 +218,7 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:limit]
 	}
 	body := map[string]any{"resources": rows, "count": len(rows), "limit": limit, "truncated": truncated}
+	var nextArgs map[string]any
 	if truncated && len(rows) > 0 {
 		token, err := encodeResourceCursor(match, rows[len(rows)-1].keyset())
 		if err != nil {
@@ -212,6 +226,13 @@ func (h *Handler) listResources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		body["next_cursor"] = token
+		nextArgs = map[string]any{"cursor": token}
+	}
+	hasCursor := after != nil
+	if grant.empty() {
+		body["pagination"] = pagination.CursorExact(0, limit, 0, hasCursor, false, nil, "count_kubernetes_resources")
+	} else {
+		body["pagination"] = pagination.CursorLowerBound(len(rows), limit, hasCursor, truncated, nextArgs, "count_kubernetes_resources")
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, envelope)
 }
@@ -223,6 +244,11 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, err := parseResourceLimit(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	offset, err := parseResourceOffset(r, resourceSummaryMaxOffset)
 	if err != nil {
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -251,7 +277,9 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		envelope.Omissions = append(envelope.Omissions, bindingOmissions...)
-		summary, err = h.LiveObjects.SummarizeLiveObjects(r.Context(), ResourceSummaryFilter{Match: match, Grant: grant, GroupBy: groupBy, Limit: limit + 1})
+		summary, err = h.LiveObjects.SummarizeLiveObjects(r.Context(), ResourceSummaryFilter{
+			Match: match, Grant: grant, GroupBy: groupBy, Limit: limit + 1, Offset: offset,
+		})
 		if err != nil {
 			writeLiveReadFailure(w, r, err, ResourceSummaryCapability, summaryResourcesFailedMessage)
 			return
@@ -262,15 +290,28 @@ func (h *Handler) summarizeResources(w http.ResponseWriter, r *http.Request) {
 		summary.Buckets = summary.Buckets[:limit]
 	}
 	envelope.Freshness = summaryFreshness(summary)
-	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
+	var pageMeta pagination.Metadata
+	switch {
+	case grant.empty() || summary.TotalBuckets > 0 || (offset == 0 && !truncated):
+		pageMeta = pagination.OffsetExact(len(summary.Buckets), limit, offset, int(summary.TotalBuckets), truncated, "")
+	default:
+		pageMeta = pagination.OffsetLowerBound(len(summary.Buckets), limit, offset, truncated, "")
+	}
+	resp := map[string]any{
 		"group_by":      groupBy,
 		"buckets":       summary.Buckets,
 		"count":         len(summary.Buckets),
 		"total_buckets": summary.TotalBuckets,
 		"total_objects": summary.TotalObjects,
 		"limit":         limit,
+		"offset":        offset,
 		"truncated":     truncated,
-	}, envelope)
+		"pagination":    pageMeta,
+	}
+	if truncated && len(summary.Buckets) > 0 {
+		resp["next_offset"] = offset + len(summary.Buckets)
+	}
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, envelope)
 }
 
 // summaryFreshness reports the newest observation the counted rows carry.

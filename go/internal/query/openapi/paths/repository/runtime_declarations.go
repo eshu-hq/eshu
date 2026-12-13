@@ -98,6 +98,7 @@ const RuntimeDeclarations = `
                     "limit": {"type": "integer", "description": "Echo of the caller's page bound, emitted by the declaration handler from the normalized limit."},
                     "truncated": {"type": "boolean", "description": "True when more declarations exist past this page, emitted by the declaration handler from the lookahead row."},
                     "next_cursor": {"type": "string", "description": "Opaque cursor for the next page, emitted by the declaration handler from the last row. Present only when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the declaration handler."},
                     "filters": {
                       "type": "object",
                       "description": "The filters as applied, emitted by the declaration handler from request.echo (only non-empty filters appear); version_below echoes the bound that was read.",
@@ -119,7 +120,7 @@ const RuntimeDeclarations = `
                     },
                     "partial_reasons": {"type": "array", "items": {"type": "string"}, "description": "runtime_declaration_{range|alias|unresolved|partial|other}_specs_excluded when a comparison left declarations out, and runtime_declaration_repository_names_unavailable when repo_name could not be read. Emitted by the declaration handler from the exclusion summary."}
                   },
-                  "required": ["declarations", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"]
+                  "required": ["declarations", "count", "limit", "truncated", "pagination", "filters", "excluded_from_comparison", "partial_reasons"]
                 }
               }
             }

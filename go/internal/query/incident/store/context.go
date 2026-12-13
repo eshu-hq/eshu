@@ -102,6 +102,9 @@ func (s PostgresIncidentContextStore) ReadIncidentContext(
 	if filter.Limit <= 0 || filter.Limit > model.MaxLimit+1 {
 		return model.IncidentContextSnapshot{}, fmt.Errorf("limit must be between 1 and %d", model.MaxLimit)
 	}
+	if filter.Offset < 0 || filter.Offset > model.MaxOffset {
+		return model.IncidentContextSnapshot{}, fmt.Errorf("offset must be between 0 and %d", model.MaxOffset)
+	}
 	if _, err := parseIncidentContextBound(filter.Since); err != nil {
 		return model.IncidentContextSnapshot{}, fmt.Errorf("since must be RFC3339: %w", err)
 	}
@@ -203,6 +206,7 @@ func (s PostgresIncidentContextStore) ReadIncidentContext(
 			Since:              filter.Since,
 			Until:              filter.Until,
 			Limit:              filter.Limit,
+			Offset:             filter.Offset,
 		},
 		Incident:       incident,
 		Timeline:       timeline,
@@ -232,14 +236,13 @@ func (s PostgresIncidentContextStore) readIncidentTimeline(
 	if querycontract.RepositoryAccessFilterFromContext(ctx).Empty() {
 		return nil, false, nil
 	}
-	rows, err := s.queryIncidentContextRows(
-		ctx,
-		incidentsql.ListTimelineQuery,
-		filter.ProviderIncidentID,
-		incident.ScopeID,
-		incident.GenerationID,
-		filter.Limit,
-	)
+	timelineArgs := []any{filter.ProviderIncidentID, incident.ScopeID, incident.GenerationID, filter.Limit}
+	timelineQuery := incidentsql.ListTimelineQuery
+	if filter.Offset > 0 {
+		timelineQuery = incidentsql.ListTimelineOffsetQuery
+		timelineArgs = append(timelineArgs, filter.Offset)
+	}
+	rows, err := s.queryIncidentContextRows(ctx, timelineQuery, timelineArgs...)
 	if err != nil {
 		return nil, false, fmt.Errorf("list incident timeline: %w", err)
 	}
@@ -293,16 +296,13 @@ func (s PostgresIncidentContextStore) readIncidentChangeCandidates(
 		return nil, false, nil
 	}
 	since, until := incidentChangeWindow(filter, incident)
-	rows, err := s.queryIncidentContextRows(
-		ctx,
-		incidentsql.ListChangeCandidatesQuery,
-		serviceID,
-		incidentRow.ScopeID,
-		incidentRow.GenerationID,
-		incidentContextSQLTime(since),
-		incidentContextSQLTime(until),
-		filter.Limit,
-	)
+	changeArgs := []any{serviceID, incidentRow.ScopeID, incidentRow.GenerationID, incidentContextSQLTime(since), incidentContextSQLTime(until), filter.Limit}
+	changeQuery := incidentsql.ListChangeCandidatesQuery
+	if filter.Offset > 0 {
+		changeQuery = incidentsql.ListChangeCandidatesOffsetQuery
+		changeArgs = append(changeArgs, filter.Offset)
+	}
+	rows, err := s.queryIncidentContextRows(ctx, changeQuery, changeArgs...)
 	if err != nil {
 		return nil, false, fmt.Errorf("list incident change candidates: %w", err)
 	}

@@ -155,12 +155,12 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		requireExactKeys(t, top, where,
 			"scope_id", "account_id", "region", "arn", "story", "finding_kinds",
 			"outcome_groups", "drift_findings", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"graph_projection_note", "limitations")
 		requireDescribed(t, top, where,
 			"scope_id", "account_id", "region", "arn", "story", "finding_kinds",
 			"outcome_groups", "drift_findings", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"graph_projection_note", "limitations")
 		requireScalarTypes(t, top, where, map[string]string{
 			"scope_id": "string", "findings_count": "integer", "truncated": "boolean",
@@ -211,12 +211,12 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		requireExactKeys(t, top, where,
 			"scope_id", "provider", "cloud_resource_uid", "finding_kinds", "story",
 			"source_state_groups", "drift_findings", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations")
 		requireDescribed(t, top, where,
 			"scope_id", "provider", "cloud_resource_uid", "finding_kinds", "story",
 			"source_state_groups", "drift_findings", "findings_count", "total_findings_count",
-			"limit", "offset", "truncated", "next_offset", "truth_basis", "analysis_status",
+			"limit", "offset", "truncated", "next_offset", "pagination", "truth_basis", "analysis_status",
 			"limitations")
 		requireScalarTypes(t, top, where, map[string]string{
 			"scope_id": "string", "findings_count": "integer", "truncated": "boolean",
@@ -257,9 +257,9 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		where := "GET /api/v0/cloud/inventory"
 		top := propsOf(t, schema200(t, "/api/v0/cloud/inventory", "get"), where)
 		requireExactKeys(t, top, where,
-			"resources", "count", "limit", "truncated", "next_cursor", "scope", "warning_flags")
+			"resources", "count", "limit", "truncated", "next_cursor", "pagination", "scope", "warning_flags")
 		requireDescribed(t, top, where,
-			"resources", "count", "limit", "truncated", "next_cursor", "scope", "warning_flags")
+			"resources", "count", "limit", "truncated", "next_cursor", "pagination", "scope", "warning_flags")
 		items := itemsOf(t, top["resources"].(map[string]any), where+" resources")
 		rprops := propsOf(t, items, where+" resources[]")
 		// Owner: query.cloudInventoryResourceView projecting the canonical
@@ -349,8 +349,8 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/cloud/dns-records"
 		top := propsOf(t, schema200(t, "/api/v0/cloud/dns-records", "get"), where)
-		requireExactKeys(t, top, where, "records", "count", "limit", "truncated", "next_cursor")
-		requireDescribed(t, top, where, "records", "count", "limit", "truncated", "next_cursor")
+		requireExactKeys(t, top, where, "records", "count", "limit", "truncated", "next_cursor", "pagination")
+		requireDescribed(t, top, where, "records", "count", "limit", "truncated", "next_cursor", "pagination")
 		items := itemsOf(t, top["records"].(map[string]any), where+" records")
 		rprops := propsOf(t, items, where+" records[]")
 		requireExactKeys(t, rprops, where+" records[]",
@@ -371,8 +371,8 @@ func TestContractShapesLaneB9Cloud(t *testing.T) {
 		t.Parallel()
 		where := "GET /api/v0/cloud/ssm-host-inventory"
 		top := propsOf(t, schema200(t, "/api/v0/cloud/ssm-host-inventory", "get"), where)
-		requireExactKeys(t, top, where, "hosts", "malformed_facts", "next_cursor")
-		requireDescribed(t, top, where, "hosts", "malformed_facts", "next_cursor")
+		requireExactKeys(t, top, where, "hosts", "count", "limit", "truncated", "malformed_facts", "next_cursor", "pagination")
+		requireDescribed(t, top, where, "hosts", "count", "limit", "truncated", "malformed_facts", "next_cursor", "pagination")
 		items := itemsOf(t, top["hosts"].(map[string]any), where+" hosts")
 		hprops := propsOf(t, items, where+" hosts[]")
 		// Owner: query.ssmHostView via ssmHostInventoryResponse.

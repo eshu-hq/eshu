@@ -274,7 +274,8 @@ const Routes = `
                 "description": "Send an empty object {} for the ecosystem-wide packet, or set repo_id for the repo-scoped packet.",
                 "properties": {
                   "repo_id": {"type": "string"},
-                  "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 100}
+                  "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 100},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 1000, "description": "Zero-based offset for paging hot_entities (0-1000, default 0)."}
                 }
               }
             }
@@ -310,6 +311,12 @@ const Routes = `
                       }
                     },
                     "hot_entities_truncated": {"type": "boolean", "description": "True when the hot-entity list hit the degree rank limit, emitted by query.graphSummaryHotEntities."},
+                    "count": {"type": "integer", "description": "Number of hot_entities returned on this page (0 on ecosystem-wide packets), emitted by the query graph-summary handler."},
+                    "limit": {"type": "integer", "description": "Applied hot_entities page size limit, emitted by the query graph-summary handler."},
+                    "offset": {"type": "integer", "description": "Applied zero-based hot_entities offset, emitted by the query graph-summary handler."},
+                    "truncated": {"type": "boolean", "description": "True when additional hot_entities exist beyond offset + count, emitted by the query graph-summary handler."},
+                    "next_offset": {"type": "integer", "description": "Zero-based hot_entities offset for the next page when truncated and within the 1000 offset cap, emitted by the query graph-summary handler."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the query graph-summary handler."},
                     "key_relationships": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Bounded per-type edge counts emitted by query.graphSummaryRelationshipCounts. Keys are the fixed code relationship types (CALLS, IMPORTS, INHERITS, OVERRIDES, REFERENCES); values are the repo-scoped edge counts."},
                     "ecosystem_map": {"type": "object", "additionalProperties": true, "description": "Structural count map emitted by query.graphSummaryRepoEcosystemMap (repo-scoped: file_count, workload_count, platform_count, dependency_count plus the languages string list) or query.runEcosystemOverviewCounts (ecosystem-wide: repo_count, workload_count, platform_count, instance_count). Keys are the count field names; values are counts (or the languages list on the repo-scoped packet)."},
                     "note": {"type": "string", "description": "Needs-repo note emitted by the query graph-summary handler on the ecosystem-wide packet (absent on the repo-scoped packet)."}
@@ -337,11 +344,20 @@ const Routes = `
           "required": false,
           "content": {
             "application/json": {
-              "schema": {"type": "object", "description": "Send an empty object {}.", "additionalProperties": false}
+              "schema": {
+                "type": "object",
+                "description": "Send an empty object {} for the default bounded page, or set optional limit/offset.",
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {"type": "integer", "default": 100, "minimum": 1, "maximum": 200, "description": "Maximum verb tiles returned in verbs (1-200, default 100)."},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Zero-based verb tile offset (0-10000, default 0)."}
+                }
+              }
             }
           }
         },
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "504": {"$ref": "#/components/responses/GatewayTimeout"},
           "200": {
             "description": "Relationship verb catalog",
@@ -367,9 +383,15 @@ const Routes = `
                         "required": ["verb", "layer", "count", "evidence", "detail"]
                       }
                     },
-                    "verb_count": {"type": "integer", "description": "Catalog verbs returned, emitted by the query relationships-catalog handler as len(tiles)."},
+                    "count": {"type": "integer", "description": "Catalog verbs returned on this page, emitted by the query relationships-catalog handler as len(paged)."},
+                    "verb_count": {"type": "integer", "description": "Total catalog verbs across all pages, emitted by the query relationships-catalog handler as len(tiles)."},
                     "total_edges": {"type": "integer", "description": "Whole-graph edge population summed across verbs, emitted by the query relationships-catalog handler."},
-                    "layer_count": {"type": "integer", "description": "Distinct layers in the catalog, emitted by the query relationships-catalog handler as len(layers)."}
+                    "layer_count": {"type": "integer", "description": "Distinct layers in the catalog, emitted by the query relationships-catalog handler as len(layers)."},
+                    "limit": {"type": "integer", "description": "Applied verb page size limit, emitted by the query relationships-catalog handler."},
+                    "offset": {"type": "integer", "description": "Applied zero-based verb tile offset, emitted by the query relationships-catalog handler."},
+                    "truncated": {"type": "boolean", "description": "True when more catalog verbs exist past offset + count, emitted by the query relationships-catalog handler."},
+                    "next_offset": {"type": "integer", "description": "Zero-based verb offset for the next page when truncated, emitted by the query relationships-catalog handler."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the query relationships-catalog handler."}
                   }
                 }
               }
@@ -437,10 +459,12 @@ const Routes = `
                         "required": ["source_id", "source_name", "target_id", "target_name"]
                       }
                     },
+                    "count": {"type": "integer", "description": "Number of edges returned on this page, emitted by the query relationship-edges handler as len(edges)."},
                     "truncated": {"type": "boolean", "description": "True when more edges exist past this page, emitted by the query relationship-edges handler from the lookahead row."},
                     "has_more": {"type": "boolean", "description": "True when another page of edges follows this page, matching truncated, emitted by the query relationship-edges handler from the lookahead row."},
                     "next_cursor": {"type": "string", "description": "Opaque base64url JSON keyset cursor for the next page, emitted by the query relationship-edges handler when has_more is true and omitted on terminal or empty pages."},
                     "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the query relationship-edges handler from the clamped edges limit."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the query relationship-edges handler."},
                     "source_tool": {"type": "string", "description": "Echo of the caller's source_tool filter, emitted by the query relationship-edges handler (present only when the caller filtered to one source tool)."}
                   }
                 }

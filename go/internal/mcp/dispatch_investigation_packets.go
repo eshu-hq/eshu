@@ -26,16 +26,42 @@ func investigationPacketRoute(toolName string, args map[string]any) (*routecontr
 			Query:  investigationPacketQuery(args, "scope_id", "generation_id", "repository_id", "repo_id"),
 		}, true
 	case "export_cloud_runtime_drift_packet":
+		q := investigationPacketQuery(args,
+			"scope_id", "account_id", "project_id", "subscription_id",
+			"provider", "cloud_resource_uid")
+		if raw, ok := args["limit"]; ok && raw != nil {
+			q["limit"] = formatRawQueryParam(raw)
+		}
+		if raw, ok := args["offset"]; ok && raw != nil {
+			q["offset"] = formatRawQueryParam(raw)
+		}
 		return &routecontract.Request{
 			Method: "GET",
 			Path:   "/api/v0/investigations/drift/packet",
-			Query: investigationPacketQuery(args,
-				"scope_id", "account_id", "project_id", "subscription_id",
-				"provider", "cloud_resource_uid"),
+			Query:  q,
 		}, true
 	default:
 		return nil, false
 	}
+}
+
+func applyGraphSummaryOffset(toolName string, args map[string]any, route *routecontract.Request) {
+	if toolName != "get_graph_summary_packet" || route == nil {
+		return
+	}
+	raw, ok := args["offset"]
+	if !ok || raw == nil {
+		return
+	}
+	body, ok := route.Body.(map[string]any)
+	if !ok {
+		return
+	}
+	if v, isFloat := raw.(float64); isFloat && float64(int(v)) == v {
+		body["offset"] = int(v)
+		return
+	}
+	body["offset"] = raw
 }
 
 func investigationPacketQuery(args map[string]any, stringKeys ...string) map[string]string {

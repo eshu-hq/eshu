@@ -90,6 +90,9 @@ func cloudResourcesSummaryQuery(args map[string]any) map[string]string {
 	if limit := intOr(args, "limit", 100); limit > 0 {
 		query["limit"] = strconv.Itoa(limit)
 	}
+	if raw, ok := args["offset"]; ok && raw != nil {
+		query["offset"] = formatRawQueryParam(raw)
+	}
 	return query
 }
 

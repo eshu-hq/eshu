@@ -167,6 +167,43 @@ func TestAWSCloudRuntimeDriftFindingStoreSelectorSQLRegexAccepts3PartAnd4PartSco
 	}
 }
 
+func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopesPageWithOffset(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{
+			{"aws:123456789012:us-west-2:s3", "123456789012", "us-west-2", "s3", 0},
+		}},
+		{rows: [][]any{}},
+	}}
+	store := NewAWSCloudRuntimeDriftFindingStore(db)
+
+	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 2, 1, nil)
+	if err != nil {
+		t.Fatalf("ListActiveReplatformingScopesPage() error = %v, want nil", err)
+	}
+	if len(page.Scopes) != 1 || page.Truncated {
+		t.Fatalf("page = %+v, want 1 row and Truncated=false", page)
+	}
+	if !strings.Contains(db.queries[0].query, "LIMIT $2\nOFFSET $3") {
+		t.Fatalf("unscoped offset query missing LIMIT/OFFSET:\n%s", db.queries[0].query)
+	}
+	if got, want := db.queries[0].args, []any{AWSCloudRuntimeDriftFindingFactKind, 3, 1}; !equalAnySlice(got, want) {
+		t.Fatalf("unscoped offset args = %#v, want %#v", got, want)
+	}
+
+	allowed := []string{"aws:123456789012:us-west-2:s3"}
+	if _, err := store.ListActiveReplatformingScopesPage(context.Background(), 5, 4, allowed); err != nil {
+		t.Fatalf("scoped ListActiveReplatformingScopesPage() error = %v, want nil", err)
+	}
+	if !strings.Contains(db.queries[1].query, "LIMIT $3\nOFFSET $4") {
+		t.Fatalf("scoped offset query missing LIMIT/OFFSET:\n%s", db.queries[1].query)
+	}
+	if len(db.queries[1].args) != 4 || db.queries[1].args[2] != 6 || db.queries[1].args[3] != 4 {
+		t.Fatalf("scoped offset args = %#v", db.queries[1].args)
+	}
+}
+
 func equalStringSlice(got, want []string) bool {
 	if len(got) != len(want) {
 		return false

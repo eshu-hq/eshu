@@ -64,9 +64,10 @@ const Images = `
                         "offset": {"type": "integer", "description": "Next row offset, emitted by listImages as offset plus limit."}
                       },
                       "required": ["offset"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listImages."}
                   },
-                  "required": ["images", "count", "limit", "offset", "truncated"]
+                  "required": ["images", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }

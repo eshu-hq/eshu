@@ -125,6 +125,7 @@ const Resources = `
                       },
                       "required": ["after_name", "after_id"]
                     },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac resources handler."},
                     "resources": {
                       "type": "array",
                       "description": "Page of IaC resource rows hydrated from the authoritative graph, emitted by the iac resources handler from resourceRowFromGraph.",

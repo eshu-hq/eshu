@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 
@@ -19,6 +20,7 @@ import (
 const (
 	replatformingSelectorDefaultLimit = 100
 	replatformingSelectorMaxLimit     = 200
+	replatformingSelectorMaxOffset    = 10000
 
 	// replatformingSelectorsFailedMessage is the fixed body for a failed
 	// selector inventory read; the store error goes to the request span.
@@ -67,6 +69,10 @@ func (h *Handler) handleReplatformingSelectors(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
+	offset, ok := replatformingSelectorOffset(w, r)
+	if !ok {
+		return
+	}
 	store, ok := h.Management.(ReplatformingSelectorStore)
 	if !ok || store == nil {
 		querycontract.WriteContractError(
@@ -84,7 +90,7 @@ func (h *Handler) handleReplatformingSelectors(w http.ResponseWriter, r *http.Re
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	allowedScopeIDs := replatformingAWSSelectorScopeIDs(access.GrantedScopeIDs())
 	if access.Scoped() && len(allowedScopeIDs) == 0 {
-		querycontract.WriteSuccess(w, r, http.StatusOK, replatformingSelectorScopedEmptyResponse(limit), querycontract.BuildTruthEnvelope(
+		querycontract.WriteSuccess(w, r, http.StatusOK, replatformingSelectorScopedEmptyResponse(limit, offset), querycontract.BuildTruthEnvelope(
 			h.profile(),
 			ReplatformingSelectorInventoryCapability,
 			querycontract.TruthBasisSemanticFacts,
@@ -92,7 +98,24 @@ func (h *Handler) handleReplatformingSelectors(w http.ResponseWriter, r *http.Re
 		))
 		return
 	}
-	page, err := store.ListReplatformingSelectors(r.Context(), limit, allowedScopeIDs)
+	var (
+		page ReplatformingSelectorPage
+		err  error
+	)
+	if offsetStore, hasOffset := store.(ReplatformingSelectorOffsetStore); hasOffset {
+		page, err = offsetStore.ListReplatformingSelectorsPage(r.Context(), limit, offset, allowedScopeIDs)
+	} else if offset == 0 {
+		page, err = store.ListReplatformingSelectors(r.Context(), limit, allowedScopeIDs)
+	} else {
+		page, err = store.ListReplatformingSelectors(r.Context(), offset+limit, allowedScopeIDs)
+		if err == nil {
+			if offset >= len(page.Scopes) {
+				page = ReplatformingSelectorPage{}
+			} else {
+				page.Scopes = page.Scopes[offset:]
+			}
+		}
+	}
 	if err != nil {
 		if querycontract.WriteGraphReadError(w, r, err, ReplatformingSelectorInventoryCapability) {
 			return
@@ -107,7 +130,7 @@ func (h *Handler) handleReplatformingSelectors(w http.ResponseWriter, r *http.Re
 		querycontract.WriteErrorEnvelope(w, r, status, errEnv)
 		return
 	}
-	querycontract.WriteSuccess(w, r, http.StatusOK, replatformingSelectorResponse(page, limit), querycontract.BuildTruthEnvelope(
+	querycontract.WriteSuccess(w, r, http.StatusOK, replatformingSelectorResponse(page, limit, offset), querycontract.BuildTruthEnvelope(
 		h.profile(),
 		ReplatformingSelectorInventoryCapability,
 		querycontract.TruthBasisSemanticFacts,
@@ -115,8 +138,9 @@ func (h *Handler) handleReplatformingSelectors(w http.ResponseWriter, r *http.Re
 	))
 }
 
-func replatformingSelectorScopedEmptyResponse(limit int) map[string]any {
-	response := replatformingSelectorResponse(ReplatformingSelectorPage{}, limit)
+func replatformingSelectorScopedEmptyResponse(limit int, offset int) map[string]any {
+	response := replatformingSelectorResponse(ReplatformingSelectorPage{}, limit, offset)
+	response["pagination"] = pagination.OffsetExact(0, limit, offset, 0, false, "")
 	response["readiness"] = map[string]any{
 		"state":       "no_authorized_scopes",
 		"detail":      "No AWS collector scopes are authorized for this session.",
@@ -142,7 +166,24 @@ func replatformingSelectorLimit(w http.ResponseWriter, r *http.Request) (int, bo
 	return limit, true
 }
 
-func replatformingSelectorResponse(page ReplatformingSelectorPage, limit int) map[string]any {
+func replatformingSelectorOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := querycontract.QueryParam(r, "offset")
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > replatformingSelectorMaxOffset {
+		querycontract.WriteErrorEnvelope(w, r, http.StatusBadRequest, &querycontract.ErrorEnvelope{
+			Code:       querycontract.ErrorCodeInvalidArgument,
+			Message:    "offset must be an integer between 0 and 10000",
+			Capability: ReplatformingSelectorInventoryCapability,
+		})
+		return 0, false
+	}
+	return offset, true
+}
+
+func replatformingSelectorResponse(page ReplatformingSelectorPage, limit int, offset int) map[string]any {
 	scopes := make([]map[string]any, 0, len(page.Scopes))
 	emptyScopeCount := 0
 	for _, scope := range page.Scopes {
@@ -158,17 +199,23 @@ func replatformingSelectorResponse(page ReplatformingSelectorPage, limit int) ma
 			"finding_count": scope.FindingCount,
 		})
 	}
-	return map[string]any{
+	resp := map[string]any{
 		"scopes":                scopes,
 		"count":                 len(scopes),
 		"limit":                 limit,
+		"offset":                offset,
 		"truncated":             page.Truncated,
+		"pagination":            pagination.OffsetLowerBound(len(scopes), limit, offset, page.Truncated, ""),
 		"empty_scope_count":     emptyScopeCount,
 		"supported_scope_kinds": []string{"account", "region", "service"},
 		"finding_kinds":         append([]string(nil), replatformingFindingKinds...),
 		"page_sizes":            []int{25, 50, 100, 200},
 		"readiness":             replatformingSelectorReadiness(scopes),
 	}
+	if page.Truncated && len(scopes) > 0 {
+		resp["next_offset"] = offset + len(scopes)
+	}
+	return resp
 }
 
 // ReplatformingSelectorLabel renders a display label for an active AWS

@@ -65,6 +65,11 @@ func ssmHostInventoryQuery(args map[string]any, isSummary bool) map[string]strin
 		}
 		query["limit"] = strconv.Itoa(defaultLimit)
 	}
+	if isSummary {
+		if raw, ok := args["offset"]; ok && raw != nil {
+			query["offset"] = formatRawQueryParam(raw)
+		}
+	}
 	return query
 }
 

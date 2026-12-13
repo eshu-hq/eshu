@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/codequery/metrics"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -22,6 +23,7 @@ import (
 const (
 	graphSummaryDefaultHotLimit = 10
 	graphSummaryMaxHotLimit     = 100
+	graphSummaryMaxHotOffset    = 1000
 	// graphSummaryNeedsRepoNote explains why hot-entity ranking and relationship
 	// counts are omitted from the ecosystem-wide packet.
 	graphSummaryNeedsRepoNote = "hot-entity ranking and key-relationship counts require a repo_id scope; only bounded ecosystem-wide label counts are returned without one"
@@ -41,10 +43,21 @@ const (
 type graphSummaryPacketRequest struct {
 	RepoID string `json:"repo_id"`
 	Limit  *int   `json:"limit"`
+	Offset *int   `json:"offset"`
 }
 
 func (req graphSummaryPacketRequest) repoID() string {
 	return strings.TrimSpace(req.RepoID)
+}
+
+func (req graphSummaryPacketRequest) hotOffset() (int, error) {
+	if req.Offset == nil {
+		return 0, nil
+	}
+	if *req.Offset < 0 || *req.Offset > graphSummaryMaxHotOffset {
+		return 0, fmt.Errorf("offset must be between 0 and %d", graphSummaryMaxHotOffset)
+	}
+	return *req.Offset, nil
 }
 
 // hotLimit clamps the requested hot-entity limit into the bounded range. The
@@ -91,6 +104,11 @@ func (h *InfraHandler) getGraphSummaryPacket(w http.ResponseWriter, r *http.Requ
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	offset, err := req.hotOffset()
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if querycontract.CapabilityUnsupported(h.profile(), graphSummaryPacketCapability) {
 		WriteContractError(
 			w,
@@ -114,7 +132,7 @@ func (h *InfraHandler) getGraphSummaryPacket(w http.ResponseWriter, r *http.Requ
 	recordScopeGrantInlineCap(r.Context(), h.Instruments, access, "infra_graph_summary_packet")
 
 	if req.repoID() == "" {
-		data, err := h.graphSummaryEcosystemPacket(r.Context(), access)
+		data, err := h.graphSummaryEcosystemPacket(r.Context(), access, req.hotLimit(), offset)
 		if err != nil {
 			writeReadFailure(w, r, err, graphSummaryPacketCapability, graphSummaryEcosystemReadFailedMessage)
 			return
@@ -160,7 +178,11 @@ func (h *InfraHandler) graphSummaryEnvelope() *TruthEnvelope {
 // (the same single-label count shapes as getEcosystemOverview, restricted to
 // access's grant per runEcosystemOverviewCounts) plus a note that a repo_id
 // scope is required for hot entities and relationship counts.
-func (h *InfraHandler) graphSummaryEcosystemPacket(ctx context.Context, access querycontract.RepositoryAccessFilter) (map[string]any, error) {
+func (h *InfraHandler) graphSummaryEcosystemPacket(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	limit, offset int,
+) (map[string]any, error) {
 	ecosystem, err := runEcosystemOverviewCounts(ctx, h.Neo4j, access)
 	if err != nil {
 		return nil, err
@@ -169,17 +191,24 @@ func (h *InfraHandler) graphSummaryEcosystemPacket(ctx context.Context, access q
 		"scope":         "ecosystem",
 		"ecosystem_map": ecosystem,
 		"note":          graphSummaryNeedsRepoNote,
+		"count":         0,
+		"limit":         limit,
+		"offset":        offset,
+		"truncated":     false,
+		"pagination":    pagination.OffsetExact(0, limit, offset, 0, false, ""),
 	}, nil
 }
 
 // graphSummaryRepoPacket assembles the repo-scoped packet from bounded,
-// repo-anchored reads: hot entities (degree-bounded LIMIT), per-type
+// repo-anchored reads: hot entities (degree-bounded LIMIT/offset), per-type
 // relationship counts, and the repo ecosystem map.
 func (h *InfraHandler) graphSummaryRepoPacket(ctx context.Context, req graphSummaryPacketRequest) (map[string]any, error) {
 	repoID := req.repoID()
 	params := map[string]any{"repo_id": repoID}
+	limit := req.hotLimit()
+	offset, _ := req.hotOffset()
 
-	hot, truncated, err := h.graphSummaryHotEntities(ctx, repoID, req.hotLimit())
+	hot, truncated, err := h.graphSummaryHotEntitiesPage(ctx, repoID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -194,14 +223,27 @@ func (h *InfraHandler) graphSummaryRepoPacket(ctx context.Context, req graphSumm
 		return nil, err
 	}
 
-	return map[string]any{
+	pageMeta := pagination.OffsetLowerBound(len(hot), limit, offset, truncated, "")
+	resp := map[string]any{
 		"scope":                  "repository",
 		"repo_id":                repoID,
 		"hot_entities":           hot,
 		"hot_entities_truncated": truncated,
+		"count":                  len(hot),
+		"limit":                  limit,
+		"offset":                 offset,
+		"truncated":              truncated,
 		"key_relationships":      relationships,
 		"ecosystem_map":          ecosystem,
-	}, nil
+		"pagination":             pageMeta,
+	}
+	if truncated && len(hot) > 0 && offset+len(hot) <= graphSummaryMaxHotOffset {
+		resp["next_offset"] = offset + len(hot)
+	} else {
+		pageMeta.NextArgs = nil
+		resp["pagination"] = pageMeta
+	}
+	return resp, nil
 }
 
 // graphSummaryHotEntities selects the proven backend-specific degree read.
@@ -210,6 +252,17 @@ func (h *InfraHandler) graphSummaryHotEntities(ctx context.Context, repoID strin
 		return h.graphSummaryHotEntitiesNeo4j(ctx, repoID, limit)
 	}
 	return h.graphSummaryHotEntitiesRaw(ctx, repoID, limit)
+}
+
+func (h *InfraHandler) graphSummaryHotEntitiesPage(ctx context.Context, repoID string, limit, offset int) ([]map[string]any, bool, error) {
+	allHot, truncated, err := h.graphSummaryHotEntities(ctx, repoID, offset+limit)
+	if err != nil {
+		return nil, false, err
+	}
+	if offset >= len(allHot) {
+		return []map[string]any{}, false, nil
+	}
+	return allHot[offset:], truncated, nil
 }
 
 // graphSummaryHotEntitiesRaw ranks a bounded, repository-scoped CALLS edge pass

@@ -158,6 +158,77 @@ func TestGetTopologySectionsCapsGrantAndProvenance(t *testing.T) {
 	if !strings.Contains(omissions, "traffic") || !strings.Contains(omissions, "compute.grant_filtered") {
 		t.Fatalf("omissions = %s", omissions)
 	}
+	if data["truncated"] != true || data["offset"].(float64) != 0 || data["next_offset"].(float64) != TopologySectionLimit {
+		t.Fatalf("topology truncation metadata = %+v", data)
+	}
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["mode"] != "offset" || pageMeta["has_more"] != true || pageMeta["limit"].(float64) != TopologySectionLimit {
+		t.Fatalf("topology pagination = %+v", pageMeta)
+	}
+}
+
+func TestGetTopologyConfigurableLimitAndOffset(t *testing.T) {
+	t.Parallel()
+	var neighbors []any
+	for i := 0; i < 5; i++ {
+		neighbors = append(neighbors, map[string]any{
+			"neighbor_id": fmt.Sprintf("svc-%02d", i), "neighbor_label": "KubernetesService",
+			"evidence_source": "reducer/kubernetes-topology", "resolution_method": "selector_match",
+		})
+	}
+	graph := &fakeGraph{rowsFor: map[string][]map[string]any{
+		"MATCH (a)<-[rl:SELECTS_POD]-(m:KubernetesService)\n": {{"neighbors": neighbors, "withheld": int64(0)}},
+	}}
+	rows := []ResourceRow{liveRow("c1", "n", "Deployment", "api", "o1")}
+	h := topologyHandler(rows, graph)
+
+	for _, bad := range []string{
+		"/api/v0/kubernetes/topology/o1?limit=0",
+		"/api/v0/kubernetes/topology/o1?limit=101",
+		"/api/v0/kubernetes/topology/o1?limit=abc",
+		"/api/v0/kubernetes/topology/o1?offset=-1",
+		"/api/v0/kubernetes/topology/o1?offset=1001",
+		"/api/v0/kubernetes/topology/o1?offset=abc",
+	} {
+		w, _ := serve(t, h, bad, nil)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d, want 400", bad, w.Code)
+		}
+	}
+
+	w, body := serve(t, h, "/api/v0/kubernetes/topology/o1?limit=2&offset=2", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("page 2 status=%d body=%s", w.Code, w.Body.String())
+	}
+	data := body["data"].(map[string]any)
+	if data["section_limit"].(float64) != 2 || data["offset"].(float64) != 2 || data["truncated"] != true || data["next_offset"].(float64) != 4 {
+		t.Fatalf("page 2 data = %+v", data)
+	}
+	traffic := data["sections"].(map[string]any)["traffic"].(map[string]any)
+	got := traffic["neighbors"].([]any)
+	if len(got) != 2 || got[0].(map[string]any)["id"] != "svc-02" || got[1].(map[string]any)["id"] != "svc-03" {
+		t.Fatalf("page 2 neighbors = %+v", got)
+	}
+	pageMeta := data["pagination"].(map[string]any)
+	if pageMeta["current_page"].(float64) != 2 || pageMeta["has_more"] != true || pageMeta["next_args"].(map[string]any)["offset"].(float64) != 4 {
+		t.Fatalf("page 2 pagination = %+v", pageMeta)
+	}
+
+	w, body = serve(t, h, "/api/v0/kubernetes/topology/o1?limit=2&offset=4", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("page 3 status=%d body=%s", w.Code, w.Body.String())
+	}
+	data3 := body["data"].(map[string]any)
+	if data3["truncated"] != false {
+		t.Fatalf("page 3 expected truncated=false: %+v", data3)
+	}
+	if _, hasNext := data3["next_offset"]; hasNext {
+		t.Fatalf("page 3 expected no next_offset: %+v", data3)
+	}
+	page3Meta := data3["pagination"].(map[string]any)
+	if page3Meta["total_count"].(float64) != 5 || page3Meta["total_count_accuracy"] != "exact" || page3Meta["has_more"] != false {
+		t.Fatalf("page 3 pagination = %+v", page3Meta)
+	}
 }
 
 func TestGetTopologyUnmappedKindReturnsAnchorWithOmission(t *testing.T) {

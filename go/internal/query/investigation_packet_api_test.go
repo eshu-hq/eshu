@@ -274,3 +274,71 @@ func assertPacketJSONEqual(t *testing.T, got, want packet.InvestigationEvidenceP
 		t.Fatalf("packet JSON mismatch\ngot:  %s\nwant: %s", gotJSON, wantJSON)
 	}
 }
+
+type pagedDriftPacketTestStore struct {
+	rows []MultiCloudRuntimeDriftFindingRow
+}
+
+func (s pagedDriftPacketTestStore) ListActiveMultiCloudRuntimeDriftFindings(
+	_ context.Context,
+	filter MultiCloudRuntimeDriftFilter,
+) ([]MultiCloudRuntimeDriftFindingRow, error) {
+	if filter.Offset >= len(s.rows) {
+		return nil, nil
+	}
+	end := filter.Offset + filter.Limit
+	if end > len(s.rows) {
+		end = len(s.rows)
+	}
+	return s.rows[filter.Offset:end], nil
+}
+
+func (s pagedDriftPacketTestStore) CountActiveMultiCloudRuntimeDriftFindings(
+	_ context.Context,
+	_ MultiCloudRuntimeDriftFilter,
+) (int, error) {
+	return len(s.rows), nil
+}
+
+func TestInvestigationPacketAPIDriftPagination(t *testing.T) {
+	t.Parallel()
+
+	handler := &CloudRuntimeDriftHandler{
+		Store: pagedDriftPacketTestStore{rows: multiCloudRuntimeDriftFixtureRows()},
+	}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	for _, bad := range []string{
+		"/api/v0/investigations/drift/packet?scope_id=aws-account-1&limit=0",
+		"/api/v0/investigations/drift/packet?scope_id=aws-account-1&limit=501",
+		"/api/v0/investigations/drift/packet?scope_id=aws-account-1&offset=-1",
+		"/api/v0/investigations/drift/packet?scope_id=aws-account-1&offset=10001",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, bad, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status=%d, want 400; body=%s", bad, rec.Code, rec.Body.String())
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/investigations/drift/packet?scope_id=aws-account-1&limit=1&offset=0", nil)
+	req.Header.Set("Accept", EnvelopeMIMEType)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var env ResponseEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	data := env.Data.(map[string]any)
+	if data["count"] != float64(1) || data["limit"] != float64(1) || data["offset"] != float64(0) || data["truncated"] != true || data["next_offset"] != float64(1) {
+		t.Fatalf("unexpected drift packet pagination fields: %#v", data)
+	}
+	pm, ok := data["pagination"].(map[string]any)
+	if !ok || pm["mode"] != "offset" || pm["total_count"] != float64(2) || pm["total_count_accuracy"] != "exact" || pm["has_more"] != true {
+		t.Fatalf("pagination = %#v", data["pagination"])
+	}
+}

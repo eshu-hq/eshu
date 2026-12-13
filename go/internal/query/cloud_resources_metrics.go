@@ -5,8 +5,10 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,8 +17,24 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
+
+const cloudResourceSummaryMaxOffset = 10000
+
+func parseCloudResourceSummaryOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(QueryParam(r, "offset"))
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 || offset > cloudResourceSummaryMaxOffset {
+		WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be between 0 and %d", cloudResourceSummaryMaxOffset))
+		return 0, false
+	}
+	return offset, true
+}
 
 // cloudResourceListMeterName scopes the lazily registered cloud-resource list
 // instruments to this package. It mirrors the queryHandlerTracer name so traces
@@ -161,6 +179,7 @@ func (h *InfraHandler) summarizeCloudResourcesFromNeo4j(
 	groupBy string,
 	filter cloudResourceListFilter,
 	limit int,
+	offset int,
 ) {
 	cypher, params := buildCloudResourceNeo4jSummaryQuery(groupBy, filter)
 	rows, err := h.Neo4j.Run(r.Context(), cypher, params)
@@ -169,9 +188,9 @@ func (h *InfraHandler) summarizeCloudResourcesFromNeo4j(
 		writeReadFailure(w, r, err, cloudResourceListCapability, cloudResourceSummaryFailedMessage)
 		return
 	}
-	summary := decodeCloudResourceNeo4jSummary(rows, limit)
+	summary := decodeCloudResourceNeo4jSummary(rows, limit, offset)
 	recordCloudResourceList(r.Context(), start, len(rows), len(summary.Groups), summary.Truncated, "ok")
-	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, summary, cloudResourceSummaryNeo4jReason)
+	writeCloudResourceSummaryResponse(w, r, h.profile(), groupBy, filter, limit, offset, summary, cloudResourceSummaryNeo4jReason)
 }
 
 func buildCloudResourceNeo4jSummaryQuery(groupBy string, filter cloudResourceListFilter) (string, map[string]any) {
@@ -231,7 +250,7 @@ func cloudResourceNeo4jSummaryGroupExpr(groupBy string) string {
 	}
 }
 
-func decodeCloudResourceNeo4jSummary(rows []map[string]any, limit int) CloudResourceSummary {
+func decodeCloudResourceNeo4jSummary(rows []map[string]any, limit, offset int) CloudResourceSummary {
 	countsByKey := make(map[string]int64, len(rows))
 	var total int64
 	for _, row := range rows {
@@ -256,15 +275,21 @@ func decodeCloudResourceNeo4jSummary(rows []map[string]any, limit int) CloudReso
 		}
 		return allGroups[i].Key < allGroups[j].Key
 	})
-	truncated := limit > 0 && len(allGroups) > limit
-	groups := allGroups
+	totalGroups := len(allGroups)
+	var groups []CloudResourceSummaryGroup
+	if offset < totalGroups {
+		groups = allGroups[offset:]
+	}
+	truncated := limit > 0 && len(groups) > limit
 	if truncated {
-		groups = allGroups[:limit]
+		groups = groups[:limit]
 	}
 	return CloudResourceSummary{
-		Total:     total,
-		Groups:    groups,
-		Truncated: truncated,
+		Total:          total,
+		Groups:         groups,
+		TotalGroups:    totalGroups,
+		HasTotalGroups: true,
+		Truncated:      truncated,
 	}
 }
 
@@ -275,6 +300,7 @@ func writeCloudResourceSummaryResponse(
 	groupBy string,
 	filter cloudResourceListFilter,
 	limit int,
+	offset int,
 	summary CloudResourceSummary,
 	reason string,
 ) {
@@ -282,14 +308,28 @@ func writeCloudResourceSummaryResponse(
 	if groups == nil {
 		groups = []CloudResourceSummaryGroup{}
 	}
+	var pageMeta pagination.Metadata
+	if summary.HasTotalGroups {
+		pageMeta = pagination.OffsetExact(len(groups), limit, offset, summary.TotalGroups, summary.Truncated, "")
+	} else {
+		pageMeta = pagination.OffsetLowerBound(len(groups), limit, offset, summary.Truncated, "")
+	}
 	body := map[string]any{
-		"group_by":  groupBy,
-		"total":     summary.Total,
-		"groups":    groups,
-		"count":     len(groups),
-		"limit":     limit,
-		"truncated": summary.Truncated,
-		"scope":     cloudResourceListScope(filter),
+		"group_by":   groupBy,
+		"total":      summary.Total,
+		"groups":     groups,
+		"count":      len(groups),
+		"limit":      limit,
+		"offset":     offset,
+		"truncated":  summary.Truncated,
+		"scope":      cloudResourceListScope(filter),
+		"pagination": pageMeta,
+	}
+	if summary.Truncated && len(groups) > 0 && offset+len(groups) <= cloudResourceSummaryMaxOffset {
+		body["next_offset"] = offset + len(groups)
+	} else {
+		pageMeta.NextArgs = nil
+		body["pagination"] = pageMeta
 	}
 	WriteSuccess(w, r, http.StatusOK, body, BuildTruthEnvelope(
 		profile,

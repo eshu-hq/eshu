@@ -92,6 +92,7 @@ const TerraformCatalog = `
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "truncated": {"type": "boolean", "description": "True when additional rows exist beyond this page."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset cursor to request the next page when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/terraform/catalog.Handler.listProviders."},
                     "filters": {"type": "object", "additionalProperties": true, "description": "Echo of applied query filters after canonicalization."},
                     "excluded_from_comparison": {
                       "type": "object",
@@ -104,7 +105,7 @@ const TerraformCatalog = `
                     },
                     "partial_reasons": {"type": "array", "items": {"type": "string"}, "description": "Closed reason strings naming any comparison exclusions."}
                   },
-                  "required": ["providers", "groups", "group_by", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"]
+                  "required": ["providers", "groups", "group_by", "count", "limit", "truncated", "pagination", "filters", "excluded_from_comparison", "partial_reasons"]
                 }
               }
             }
@@ -196,6 +197,7 @@ const TerraformCatalog = `
                     "limit": {"type": "integer", "description": "Applied page size limit."},
                     "truncated": {"type": "boolean", "description": "True when additional rows exist beyond this page."},
                     "next_cursor": {"type": "string", "description": "Opaque keyset cursor to request the next page when truncated is true."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/terraform/catalog.Handler.listModules."},
                     "filters": {"type": "object", "additionalProperties": true, "description": "Echo of applied query filters after canonicalization."},
                     "excluded_from_comparison": {
                       "type": "object",
@@ -208,7 +210,7 @@ const TerraformCatalog = `
                     },
                     "partial_reasons": {"type": "array", "items": {"type": "string"}, "description": "Closed reason strings naming any comparison exclusions or degraded enrichments."}
                   },
-                  "required": ["modules", "groups", "group_by", "count", "limit", "truncated", "filters", "excluded_from_comparison", "partial_reasons"]
+                  "required": ["modules", "groups", "group_by", "count", "limit", "truncated", "pagination", "filters", "excluded_from_comparison", "partial_reasons"]
                 }
               }
             }

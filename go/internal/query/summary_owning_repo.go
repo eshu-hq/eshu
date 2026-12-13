@@ -30,7 +30,7 @@ func (s *PostgresCloudResourceListStore) summarizeCloudResourcesForOwningRepo(
 	fetchLimit int,
 ) (CloudResourceSummary, error) {
 	if !filter.AllScopes && !slices.Contains(filter.AllowedRepositoryIDs, filter.OwningRepoID) {
-		return CloudResourceSummary{}, nil
+		return CloudResourceSummary{HasTotalGroups: true}, nil
 	}
 	matches, err := s.loadCloudResourceRepoMatches(
 		ctx, filter.OwningRepoID, filter.Provider, filter.ResourceType, filter.AccountID,
@@ -131,11 +131,23 @@ func (s *PostgresCloudResourceListStore) summarizeCloudResourcesForOwningRepo(
 		}
 		return groups[i].Key < groups[j].Key
 	})
+	totalGroups := len(groups)
+	if filter.Offset >= totalGroups {
+		groups = nil
+	} else if filter.Offset > 0 {
+		groups = groups[filter.Offset:]
+	}
 	truncated := len(groups) > fetchLimit || !exhausted
 	if len(groups) > fetchLimit {
 		groups = groups[:fetchLimit]
 	}
-	return CloudResourceSummary{Total: total, Groups: groups, Truncated: truncated}, nil
+	return CloudResourceSummary{
+		Total:          total,
+		Groups:         groups,
+		TotalGroups:    totalGroups,
+		HasTotalGroups: exhausted,
+		Truncated:      truncated,
+	}, nil
 }
 
 // buildCloudResourceOwningRepoSummaryBatchQuery builds the legacy

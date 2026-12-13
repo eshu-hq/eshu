@@ -172,6 +172,9 @@ func BuildResourceSummaryQuery(f ResourceSummaryFilter) (string, []any, error) {
 	if !ok {
 		return "", nil, fmt.Errorf("%w: unsupported group_by %q", errInvalidResourceFilter, f.GroupBy)
 	}
+	if f.Offset < 0 || f.Offset > resourceSummaryMaxOffset {
+		return "", nil, fmt.Errorf("%w: offset must be between 0 and %d", errInvalidResourceFilter, resourceSummaryMaxOffset)
+	}
 	args := &sqlArgs{}
 	preds, err := matchPredicates(f.Match, args)
 	if err != nil {
@@ -192,6 +195,9 @@ FROM (
 ) AS grouped
 ORDER BY bucket
 LIMIT ` + args.add(f.Limit)
+	if f.Offset > 0 {
+		query += "\nOFFSET " + args.add(f.Offset)
+	}
 	return query, args.values, nil
 }
 

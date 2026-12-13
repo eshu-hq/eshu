@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -286,6 +287,7 @@ func (h *CloudRuntimeDriftHandler) writeCloudRuntimeDriftFindings(
 	total int,
 ) {
 	views := cloudRuntimeDriftFindingViews(rows)
+	truncated := cloudRuntimeDriftTruncated(filter.Offset, len(views), total)
 
 	WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"scope_id":             filter.ScopeID,
@@ -299,8 +301,9 @@ func (h *CloudRuntimeDriftHandler) writeCloudRuntimeDriftFindings(
 		"total_findings_count": total,
 		"limit":                filter.Limit,
 		"offset":               filter.Offset,
-		"truncated":            cloudRuntimeDriftTruncated(filter.Offset, len(views), total),
+		"truncated":            truncated,
 		"next_offset":          cloudRuntimeDriftNextOffset(filter.Offset, len(views), total),
+		"pagination":           pagination.OffsetExact(len(views), filter.Limit, filter.Offset, total, truncated, ""),
 		"truth_basis":          "materialized_reducer_rows",
 		"analysis_status":      "materialized_multi_cloud_runtime_drift",
 		"limitations": []string{

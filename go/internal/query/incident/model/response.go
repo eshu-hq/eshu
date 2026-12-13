@@ -6,6 +6,7 @@ package model
 import (
 	"sort"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 )
 
@@ -90,6 +91,10 @@ func BuildIncidentContextResponse(snapshot IncidentContextSnapshot) IncidentCont
 		ambiguous = []IncidentContextEvidenceEdge{}
 	}
 
+	returned := len(timeline)
+	if len(changes) > returned {
+		returned = len(changes)
+	}
 	response := IncidentContextResponse{
 		Query:             snapshot.Query,
 		Incident:          snapshot.Incident,
@@ -98,7 +103,21 @@ func BuildIncidentContextResponse(snapshot IncidentContextSnapshot) IncidentCont
 		EvidencePath:      path,
 		MissingEvidence:   missing,
 		AmbiguousEvidence: ambiguous,
+		Offset:            snapshot.Query.Offset,
 		Truncated:         snapshot.Truncated,
+	}
+	if snapshot.Truncated && snapshot.Query.Limit > 0 {
+		// #4733: SQL OFFSET skips raw rows before typed decode, so continuation
+		// advances by the raw window width (offset + limit) even when malformed
+		// rows inside the window were dropped on decode.
+		next := snapshot.Query.Offset + snapshot.Query.Limit
+		response.NextOffset = &next
+		meta := pagination.OffsetLowerBound(returned, snapshot.Query.Limit, snapshot.Query.Offset, true, "").WithMinTotalCount(next + 1)
+		meta.HasMore = true
+		meta.NextArgs = map[string]any{"offset": next}
+		response.Pagination = meta
+	} else {
+		response.Pagination = pagination.OffsetLowerBound(returned, snapshot.Query.Limit, snapshot.Query.Offset, false, "")
 	}
 	response.AnswerMetadata = incidentContextAnswerMetadata(response)
 	return response

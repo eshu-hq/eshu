@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -180,9 +181,10 @@ func (h *CloudInventoryHandler) listInventory(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	hasCursor := strings.TrimSpace(QueryParam(r, "cursor")) != ""
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		WriteSuccess(w, r, http.StatusOK, cloudInventoryResponse(cloudInventoryListReadModel{}, filter, nil), BuildTruthEnvelope(
+		WriteSuccess(w, r, http.StatusOK, cloudInventoryResponse(cloudInventoryListReadModel{}, filter, nil, hasCursor, true), BuildTruthEnvelope(
 			h.profile(),
 			cloudInventoryReadbackCapability,
 			TruthBasisSemanticFacts,
@@ -206,7 +208,7 @@ func (h *CloudInventoryHandler) listInventory(w http.ResponseWriter, r *http.Req
 
 	warningFlags := cloudInventoryRolloutGapWarningFlags(r.Context(), store, filter, readModel)
 
-	WriteSuccess(w, r, http.StatusOK, cloudInventoryResponse(readModel, filter, warningFlags), BuildTruthEnvelope(
+	WriteSuccess(w, r, http.StatusOK, cloudInventoryResponse(readModel, filter, warningFlags, hasCursor, false), BuildTruthEnvelope(
 		h.profile(),
 		cloudInventoryReadbackCapability,
 		TruthBasisSemanticFacts,
@@ -422,26 +424,33 @@ func (h *CloudInventoryHandler) pagination(w http.ResponseWriter, r *http.Reques
 	return limit, offset, true
 }
 
-// cloudInventoryResponse builds the bounded list envelope body. Each resource is
-// projected through cloudInventoryResourceView so raw provider locators never
-// reach the wire and every row carries its provider-neutral source state.
-// warningFlags is nil in the common case; see
-// cloudInventoryRolloutGapWarningFlags for when it carries the #5238
-// account-alias rollout-gap disambiguation signal.
-func cloudInventoryResponse(readModel cloudInventoryListReadModel, filter cloudInventoryFilter, warningFlags []string) map[string]any {
+// cloudInventoryResponse builds the bounded list envelope body without exposing raw provider locators.
+func cloudInventoryResponse(readModel cloudInventoryListReadModel, filter cloudInventoryFilter, warningFlags []string, hasCursor, emptyGrant bool) map[string]any {
 	resources := make([]map[string]any, 0, len(readModel.Resources))
 	for _, payload := range readModel.Resources {
 		resources = append(resources, cloudInventoryResourceView(payload))
 	}
 	nextCursor := strings.TrimSpace(readModel.NextCursor)
-	body := map[string]any{
-		"resources": resources,
-		"count":     len(resources),
-		"limit":     filter.Limit,
-		"truncated": nextCursor != "",
-		"scope":     cloudInventoryScope(filter),
+	truncated := nextCursor != ""
+	var pageMeta pagination.Metadata
+	if emptyGrant {
+		pageMeta = pagination.CursorExact(0, filter.Limit, 0, hasCursor, false, nil, "count_cloud_resources")
+	} else {
+		var nextArgs map[string]any
+		if truncated {
+			nextArgs = map[string]any{"cursor": nextCursor}
+		}
+		pageMeta = pagination.CursorLowerBound(len(resources), filter.Limit, hasCursor, truncated, nextArgs, "count_cloud_resources")
 	}
-	if nextCursor != "" {
+	body := map[string]any{
+		"resources":  resources,
+		"count":      len(resources),
+		"limit":      filter.Limit,
+		"truncated":  truncated,
+		"scope":      cloudInventoryScope(filter),
+		"pagination": pageMeta,
+	}
+	if truncated {
 		body["next_cursor"] = nextCursor
 	}
 	if len(warningFlags) > 0 {

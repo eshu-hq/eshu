@@ -102,6 +102,7 @@ const ResourceAggregate = `
                     "group_by": {"type": "string", "description": "Echo of the caller's group-by dimension, emitted by the query infra aggregates handler from the normalized dimension."},
                     "truncated": {"type": "boolean", "description": "True when more buckets exist past this page, emitted by the query infra aggregates handler from the lookahead row."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next offset to request when truncated is true (null when the page is complete or when the next offset would exceed the documented maximum (10000)), emitted by query.nextInfraResourceAggregateOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the query infra aggregates handler."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Bounded filter scope applied to the inventory, emitted by query.infraResourceAggregateScope. Keys are the caller-supplied filter names (category, kind, resource_type, provider, environment, resource_service, resource_category); values are the caller-supplied filter strings. Empty filters are omitted."}
                   }
                 }

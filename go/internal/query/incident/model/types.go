@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 )
 
@@ -24,6 +25,10 @@ const DefaultLimit = 25
 // MaxLimit is the largest incident-context limit a caller may request. Its
 // home is incident/model/; see Capability.
 const MaxLimit = 100
+
+// MaxOffset is the largest zero-based timeline/related_changes offset a caller
+// may request on an incident-context read.
+const MaxOffset = 10000
 
 // ProviderPagerDuty is the default incident provider. It lives in
 // incident/model/ (#6060, lane B S2) because both NormalizeFilter below and
@@ -67,6 +72,7 @@ type IncidentContextFilter struct {
 	Since              string
 	Until              string
 	Limit              int
+	Offset             int
 }
 
 // IncidentContextQuery is the normalized query echoed in the response.
@@ -78,6 +84,7 @@ type IncidentContextQuery struct {
 	Since              string `json:"since,omitempty"`
 	Until              string `json:"until,omitempty"`
 	Limit              int    `json:"limit"`
+	Offset             int    `json:"offset"`
 }
 
 // IncidentTruthLabel classifies one incident-context evidence edge.
@@ -134,7 +141,10 @@ type IncidentContextResponse struct {
 	EvidencePath      []IncidentContextEvidenceEdge    `json:"evidence_path"`
 	MissingEvidence   []IncidentMissingEvidence        `json:"missing_evidence"`
 	AmbiguousEvidence []IncidentContextEvidenceEdge    `json:"ambiguous_evidence"`
+	Offset            int                              `json:"offset"`
 	Truncated         bool                             `json:"truncated"`
+	NextOffset        *int                             `json:"next_offset,omitempty"`
+	Pagination        pagination.Metadata              `json:"pagination"`
 	AnswerMetadata    answer.AnswerMetadata            `json:"answer_metadata"`
 	Observability     map[string]any                   `json:"observability,omitempty"`
 	PagerDutyContext  map[string]any                   `json:"pagerduty_context,omitempty"`

@@ -123,6 +123,34 @@ func TestIncidentContextHandlerUsesBoundedStore(t *testing.T) {
 		t.Fatalf("answer_packet.primary_tool = %#v, want %#v", got, want)
 	}
 	testutil.AssertIncidentEdge(t, body.EvidencePath, model.IncidentSlotWorkItem, model.IncidentTruthMissing)
+	if body.Pagination.Mode != "offset" || body.Pagination.Limit != 5 || body.Pagination.HasMore {
+		t.Fatalf("pagination = %+v", body.Pagination)
+	}
+
+	store.snapshot.Truncated = true
+	store.snapshot.Timeline = []model.IncidentContextTimelineEvent{{EventID: "E1"}}
+	req2 := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v0/incidents/PABC123/context?limit=2&offset=4",
+		nil,
+	)
+	req2.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+	w2 := httptest.NewRecorder()
+	mux.ServeHTTP(w2, req2)
+	if w2.Code != http.StatusOK || store.lastFilter.Offset != 4 {
+		t.Fatalf("offset request status=%d lastFilter.Offset=%d", w2.Code, store.lastFilter.Offset)
+	}
+	var env2 querycontract.ResponseEnvelope
+	_ = json.Unmarshal(w2.Body.Bytes(), &env2)
+	d2 := env2.Data.(map[string]any)
+	// #4733: even when 1 of 2 timeline rows was dropped on decode, next_offset advances by raw window limit (4+2=6).
+	if d2["offset"].(float64) != 4 || d2["next_offset"].(float64) != 6 {
+		t.Fatalf("offset/next_offset = %v/%v, want 4/6", d2["offset"], d2["next_offset"])
+	}
+	pm2 := d2["pagination"].(map[string]any)
+	if pm2["has_more"] != true || pm2["next_args"].(map[string]any)["offset"].(float64) != 6 {
+		t.Fatalf("truncated pagination = %+v", pm2)
+	}
 }
 
 func TestIncidentContextHandlerRequiresIncidentIDAndLimit(t *testing.T) {
@@ -136,6 +164,9 @@ func TestIncidentContextHandlerRequiresIncidentIDAndLimit(t *testing.T) {
 		"/api/v0/incidents/%20/context?limit=5",
 		"/api/v0/incidents/PABC123/context?limit=0",
 		"/api/v0/incidents/PABC123/context?limit=1000",
+		"/api/v0/incidents/PABC123/context?limit=5&offset=-1",
+		"/api/v0/incidents/PABC123/context?limit=5&offset=10001",
+		"/api/v0/incidents/PABC123/context?limit=5&offset=abc",
 	} {
 		target := target
 		t.Run(target, func(t *testing.T) {
