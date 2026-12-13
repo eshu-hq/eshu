@@ -301,8 +301,23 @@ they earn. Eshu's calibration corpus scores the first as a strong reference and
 the second as a negative, and a short or generic path segment such as `../svc`
 is scored ambiguous — a degraded match needing corroboration.
 
-Filtering same-repo paths out before the matcher would remove the negatives and
-the strong references together, so the extractor does not try to.
+Filtering same-repo directory paths out before the matcher would remove the
+negatives and the strong references together, so the extractor does not try to.
+
+One narrow class is dropped before matching: an entry that is a manifest file
+inside the overlay's own repository, such as `s3.yaml`, `./install.yaml`, or
+`overlays/report.yaml`. It has a `.yaml`, `.yml`, or `.json` suffix, no `..`
+segment, no URL scheme, `:`, `@`, or `?`, and no dotted first segment. The catalog
+matcher strips a trailing `.yaml`, so without this rule `s3.yaml` would match a
+repository named `s3` (issue #12696). A `..` path such as
+`../payments-service/deployment.yaml`, a host-style remote such as
+`github.com/org/repo/deploy.yaml`, and a directory base such as `./base` are
+unaffected.
+
+Kustomize evidence comes only from `resources`, `components`, `bases`,
+`helmCharts`, and `images`. Inline patches, generators, and annotations are
+never offered to the matcher, so an IAM policy action like `s3:GetObject` in a
+patch cannot create a `DEPLOYS_FROM` edge (issue #12696).
 
 The local/remote split still matters for a different reason: it decides which
 entries can support an `EXTENDS_BASE` edge between overlays. A remote target in
@@ -317,7 +332,7 @@ A repository can contain several evidence families at once:
 
 - Argo CD Applications and ApplicationSets
 - Kustomize overlays
-- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references
+- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references (`Chart.yaml` `name`, `home`, `sources`, and dependency `name` and `repository` only; free-text fields such as `description` and `keywords` are never matched)
 - Terraform or Terragrunt modules
 - Dockerfiles or Docker Compose files
 - GitHub Actions workflows

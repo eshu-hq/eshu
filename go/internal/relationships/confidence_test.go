@@ -242,7 +242,7 @@ func TestHelmEvidenceReadsConfidenceFromRegistry(t *testing.T) {
 		withRegistryOverride(t, map[EvidenceKind]float64{EvidenceKindHelmChart: 0.61}, func() {
 			matcher := registryRoutingMatcher("payments-service", "repo-payments")
 			seen := make(map[evidenceKey]struct{})
-			content := "repository: payments-service\n"
+			content := "name: app\ndependencies:\n  - name: base\n    repository: payments-service\n"
 
 			evidence := discoverHelmEvidence("repo-infra", "Chart.yaml", content, "", matcher, seen)
 
