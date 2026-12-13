@@ -26,7 +26,7 @@ func TestContractShapesLane2Images(t *testing.T) {
 		props := lane2PropsOf(t, schema, "identities")
 		lane2RequireExactKeys(t, props, "identities",
 			"identities", "source_bridge", "count", "limit", "truncated",
-			"next_cursor", "collector_readiness")
+			"next_cursor", "pagination", "collector_readiness")
 		lane2RequireScalarTypes(t, props, "identities", map[string]string{
 			"identities": "array", "source_bridge": "object", "count": "integer",
 			"limit": "integer", "truncated": "boolean", "next_cursor": "object",
@@ -123,7 +123,7 @@ func TestContractShapesLane2Images(t *testing.T) {
 		invProps := lane2PropsOf(t, invSchema, "identity inventory")
 		lane2RequireExactKeys(t, invProps, "identity inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
-			"next_offset", "scope")
+			"next_offset", "pagination", "scope")
 		lane2RequireDescribed(t, invProps, "identity inventory",
 			"buckets", "count", "limit", "offset", "group_by", "truncated",
 			"next_offset", "scope")

@@ -14,7 +14,8 @@
 // scope or entity anchor before issuing any query, and enforces the caller's
 // scoped-token grant (querycontract.RepositoryAccessFilterFromContext) before
 // dispatching to a store. Every list route over-fetches its bounded limit by
-// one to report truncation and a next_cursor deterministically. Rows carry
+// one to report truncation, next_cursor, and canonical pagination.Metadata
+// deterministically. Rows carry
 // fingerprints, join keys, states, and evidence IDs only -- no secret value,
 // raw IAM role ARN, ServiceAccount name, Vault role name, or path crosses the
 // wire.

@@ -58,9 +58,10 @@ func TestToolsPreserveEcosystemRegistrationContract(t *testing.T) {
 	// resolved_id from a retention-removed generation answers not found
 	// (#10823), the offset continuation arguments on the impact tools
 	// (#12741), bounded infra/relationship pagination (#12742),
-	// get_graph_summary_packet offset pagination (#12747), and
+	// get_graph_summary_packet offset pagination (#12747),
+	// security/freshness pagination (#12748), and
 	// compare_environments offset pagination (#12749).
-	if got, want := len(encoded), 26557; got != want {
+	if got, want := len(encoded), 26789; got != want {
 		t.Fatalf("serialized ecosystem definitions length = %d, want %d", got, want)
 	}
 	// Hash of the serialized registry; changes whenever a tool is added or
@@ -69,9 +70,10 @@ func TestToolsPreserveEcosystemRegistrationContract(t *testing.T) {
 	// #11766 review round 2, PR #12278, the get_relationship_evidence
 	// description note, #10823, the impact-tool offset arguments, #12741,
 	// bounded infra/relationship pagination, #12742,
-	// get_graph_summary_packet offset pagination, #12747, and
+	// get_graph_summary_packet offset pagination, #12747,
+	// security/freshness pagination, #12748, and
 	// compare_environments offset pagination, #12749).
-	const wantDefinitionsHash = "0511aef474724547b0cceb1d9b8c7907f4e3b7176bb61ab33d01a3e9d160ebd1"
+	const wantDefinitionsHash = "e72c18ac6a93074eef24042785b28608e17d843054fa1a7581d0a8ec59e99869"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("ecosystem definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

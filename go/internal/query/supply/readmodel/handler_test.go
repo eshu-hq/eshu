@@ -119,6 +119,9 @@ func TestListSBOMComponentsFiltersPaginationAndErrors(t *testing.T) {
 	if cursor == "" {
 		t.Fatal("expected non-empty next_cursor on truncated page")
 	}
+	if pg, ok := payload["pagination"].(map[string]any); !ok || pg["mode"] != "cursor" || pg["has_more"] != true {
+		t.Fatalf("expected cursor pagination metadata on sbom components: %+v", payload["pagination"])
+	}
 
 	// Page 2 with matching cursor succeeds and passes After keyset.
 	rec2 := httptest.NewRecorder()

@@ -64,6 +64,7 @@ func (s StatusStore) ComputeServiceChangedSinceDelta(
 		return changedsince.ServiceSummary{
 			ServiceID:          filter.ServiceID,
 			SampleLimit:        filter.SampleLimit,
+			Offset:             filter.Offset,
 			AmbiguousScopeIDs:  ambiguous,
 			AmbiguousTruncated: truncated,
 		}, nil
@@ -88,6 +89,7 @@ func (s StatusStore) ComputeServiceChangedSinceDelta(
 		CurrentActiveGenerationID: scope.currentGenerationID,
 		CurrentObservedAt:         changedsince.Timestamp(scope.currentObservedAt),
 		SampleLimit:               filter.SampleLimit,
+		Offset:                    filter.Offset,
 		Building:                  scope.hasPending,
 	}
 
@@ -125,6 +127,7 @@ func (s StatusStore) ComputeServiceChangedSinceDelta(
 			category,
 			counts[category],
 			filter.SampleLimit,
+			filter.Offset,
 		)
 		if sampleErr != nil {
 			return changedsince.ServiceSummary{}, sampleErr
@@ -362,13 +365,14 @@ func (s StatusStore) serviceChangedSinceSamples(
 	priorGenerationID, currentGenerationID string,
 	category changedsince.Category,
 	counts changedsince.Counts,
-	sampleLimit int,
+	sampleLimit, sampleOffset int,
 ) (map[changedsince.Classification][]changedsince.Sample, map[changedsince.Classification]bool, error) {
 	samples := map[changedsince.Classification][]changedsince.Sample{}
 	truncated := map[changedsince.Classification]bool{}
 
 	for _, classification := range changedsince.Classifications {
-		if changedSinceClassificationCount(counts, classification) == 0 {
+		classCount := changedSinceClassificationCount(counts, classification)
+		if classCount == 0 || sampleOffset >= classCount {
 			continue
 		}
 		bucket, isTruncated, err := s.serviceChangedSinceSampleBucket(
@@ -378,6 +382,7 @@ func (s StatusStore) serviceChangedSinceSamples(
 			string(category),
 			string(classification),
 			sampleLimit,
+			sampleOffset,
 		)
 		if err != nil {
 			return nil, nil, err
@@ -395,18 +400,16 @@ func (s StatusStore) serviceChangedSinceSamples(
 func (s StatusStore) serviceChangedSinceSampleBucket(
 	ctx context.Context,
 	priorGenerationID, currentGenerationID, family, classification string,
-	sampleLimit int,
+	sampleLimit, sampleOffset int,
 ) ([]changedsince.Sample, bool, error) {
 	fetch := sampleLimit + 1
-	rows, err := s.queryer.QueryContext(
-		ctx,
-		serviceChangedSinceSamplesQuery,
-		priorGenerationID,
-		currentGenerationID,
-		family,
-		classification,
-		fetch,
-	)
+	query := serviceChangedSinceSamplesQuery
+	args := []any{priorGenerationID, currentGenerationID, family, classification, fetch}
+	if sampleOffset > 0 {
+		query = serviceChangedSinceSamplesOffsetQuery
+		args = append(args, sampleOffset)
+	}
+	rows, err := s.queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("service changed-since samples: %w", err)
 	}

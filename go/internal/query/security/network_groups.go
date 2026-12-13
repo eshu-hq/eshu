@@ -14,6 +14,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -66,6 +67,7 @@ func (h *Handler) listSecurityGroups(w http.ResponseWriter, r *http.Request) {
 			TotalMatched:   0,
 			Limit:          pq.Limit,
 			Offset:         pq.Offset,
+			Pagination:     pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
 			Filters:        pq.Filters,
 			Scoped:         true,
 		}
@@ -171,13 +173,27 @@ func (h *Handler) respondSecurityGroups(
 	truncated bool,
 	hitFetchCap bool,
 ) {
+	hasMorePages := pq.Offset+len(page) < totalMatched
+	nextOff := nextSecurityOffset(pq.Offset, len(page), hasMorePages, maxOffset)
+	var pg pagination.Metadata
+	if !hitFetchCap {
+		pg = pagination.OffsetExact(len(page), pq.Limit, pq.Offset, totalMatched, hasMorePages, "")
+	} else {
+		pg = pagination.OffsetLowerBound(len(page), pq.Limit, pq.Offset, hasMorePages, "").WithMinTotalCount(totalMatched)
+		pg.TotalCountAccuracy = pagination.AccuracyLowerBound
+	}
+	if nextOff == nil {
+		pg.NextArgs = nil
+	}
 	resp := SecurityGroupsResponse{
 		SecurityGroups: page,
 		Count:          len(page),
 		TotalMatched:   totalMatched,
 		Limit:          pq.Limit,
 		Offset:         pq.Offset,
+		NextOffset:     nextOff,
 		Truncated:      truncated,
+		Pagination:     pg,
 		Filters:        pq.Filters,
 		Scoped:         access.Scoped(),
 	}

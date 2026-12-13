@@ -295,6 +295,70 @@ func TestProgressServiceEvaluateEndToEndBoundsLogsAndRaceSafety(t *testing.T) {
 	}
 }
 
+func TestProgressServiceSectionAndByAccountBounds(t *testing.T) {
+	t.Parallel()
+
+	day1 := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	fresh := now.Add(-1 * time.Hour)
+
+	svc, err := NewProgressService(Config{
+		Snapshots: &stubSnapshotReader{
+			dates: []time.Time{day1},
+			byDate: map[string][]cloudposture.SnapshotRow{
+				"2026-06-01": {
+					baseSnap("111111111111", "us-east-1", "AWS_EC2_INSTANCE", "i-1", "CVE-2026-0001", "pkg", "fk-1", "CRITICAL", day1),
+					baseSnap("222222222222", "us-east-1", "AWS_EC2_INSTANCE", "i-2", "CVE-2026-0002", "pkg", "fk-2", "HIGH", day1),
+					baseSnap("333333333333", "us-east-1", "AWS_EC2_INSTANCE", "i-3", "CVE-2026-0003", "pkg", "fk-3", "MEDIUM", day1),
+				},
+			},
+		},
+		Posture: &stubPostureReader{
+			rows: []cloudposture.PostureRow{
+				activePosture("111111111111", "us-east-1", "AWS_EC2_INSTANCE", "i-1", "ACTIVE", false, fresh),
+				activePosture("222222222222", "us-east-1", "AWS_EC2_INSTANCE", "i-2", "ACTIVE", false, fresh),
+				activePosture("333333333333", "us-east-1", "AWS_EC2_INSTANCE", "i-3", "ACTIVE", false, fresh),
+			},
+		},
+		Findings: &stubFindingReader{},
+		WorkItems: &stubWorkItemReader{
+			items: []WorkItem{
+				{WorkItemKey: "SEC-1", Title: "Patch 111111111111", Status: "Done", Assignee: "a", UpdatedAt: timePtr(fresh)},
+				{WorkItemKey: "SEC-2", Title: "Patch 222222222222", Status: "Done", Assignee: "b", UpdatedAt: timePtr(fresh)},
+			},
+		},
+		Clock: clock.NewSimulated(now),
+	})
+	if err != nil {
+		t.Fatalf("NewProgressService: %v", err)
+	}
+
+	rep, err := svc.Evaluate(context.Background(), ProgressRequest{
+		MaxAccounts: 2,
+		MaxDeltas:   10,
+		MaxTickets:  10,
+	})
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if len(rep.ByAccount) != 2 || rep.TotalByAccount != 3 || !rep.Truncated {
+		t.Fatalf("by_account bounding failed: len=%d total=%d truncated=%v", len(rep.ByAccount), rep.TotalByAccount, rep.Truncated)
+	}
+
+	secRep, err := svc.Evaluate(context.Background(), ProgressRequest{
+		Section:    "deltas",
+		MaxDeltas:  2,
+		MaxTickets: 10,
+		Offset:     1,
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(section=deltas): %v", err)
+	}
+	if len(secRep.Deltas) != 2 || len(secRep.TicketVerdicts) != 0 || len(secRep.ByAccount) != 0 {
+		t.Fatalf("section=deltas should slice only deltas: deltas=%d tickets=%d accounts=%d", len(secRep.Deltas), len(secRep.TicketVerdicts), len(secRep.ByAccount))
+	}
+}
+
 func TestProgressServiceEvaluateErrorWrapping(t *testing.T) {
 	t.Parallel()
 

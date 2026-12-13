@@ -376,6 +376,11 @@ func TestPackageRegistryAggregateInventoryNullsNextOffsetAtCeiling(t *testing.T)
 	var body struct {
 		Truncated  bool `json:"truncated"`
 		NextOffset *int `json:"next_offset"`
+		Pagination struct {
+			Mode     string         `json:"mode"`
+			HasMore  bool           `json:"has_more"`
+			NextArgs map[string]any `json:"next_args"`
+		} `json:"pagination"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v; body = %s", err, w.Body.String())
@@ -385,6 +390,9 @@ func TestPackageRegistryAggregateInventoryNullsNextOffsetAtCeiling(t *testing.T)
 	}
 	if body.NextOffset != nil {
 		t.Fatalf("next_offset = %d, want null when offset+limit exceeds documented max", *body.NextOffset)
+	}
+	if body.Pagination.Mode != "offset" || !body.Pagination.HasMore || len(body.Pagination.NextArgs) != 0 {
+		t.Fatalf("pagination at ceiling = %+v, want offset mode, has_more=true, and empty next_args", body.Pagination)
 	}
 }
 

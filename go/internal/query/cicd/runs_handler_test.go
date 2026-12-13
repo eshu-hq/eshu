@@ -94,6 +94,9 @@ func TestListRunsAndDeploymentsFiltersPaginationAndScope(t *testing.T) {
 	if runCursor == "" || runBody["truncated"] != true {
 		t.Fatalf("expected truncated runs cursor: %+v", runBody)
 	}
+	if runPg, ok := runBody["pagination"].(map[string]any); !ok || runPg["mode"] != "cursor" || runPg["has_more"] != true {
+		t.Fatalf("expected cursor pagination metadata on runs: %+v", runBody["pagination"])
+	}
 	recRunP2 := httptest.NewRecorder()
 	mux.ServeHTTP(recRunP2, scopedCICDReq(runTarget+"&cursor="+url.QueryEscape(runCursor), []string{"repository:r_1"}, []string{"scope-1"}))
 	if recRunP2.Code != http.StatusOK || store.lastRun.After == nil || store.lastRun.After.RunID != "101" {

@@ -57,6 +57,7 @@ type ServiceFilter struct {
 	ScopeID           string
 	SinceGenerationID string
 	SampleLimit       int
+	Offset            int
 	// Scoped reports a scoped grant rather than the shared key. When false the
 	// grant arrays are ignored and every lineage, attributed or not, is visible.
 	Scoped               bool
@@ -64,9 +65,9 @@ type ServiceFilter struct {
 	AllowedScopeIDs      []string
 }
 
-// Normalize trims selectors and clamps SampleLimit into the supported range,
-// reusing the repository-scope default and cap so both surfaces bound samples
-// identically.
+// Normalize trims selectors and clamps SampleLimit and Offset into the
+// supported ranges, reusing the repository-scope default and cap so both
+// surfaces bound samples identically.
 func (f ServiceFilter) Normalize() ServiceFilter {
 	f.ServiceID = strings.TrimSpace(f.ServiceID)
 	f.ScopeID = strings.TrimSpace(f.ScopeID)
@@ -76,6 +77,12 @@ func (f ServiceFilter) Normalize() ServiceFilter {
 	}
 	if f.SampleLimit > MaxSampleLimit {
 		f.SampleLimit = MaxSampleLimit
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Offset > MaxSampleOffset {
+		f.Offset = MaxSampleOffset
 	}
 	return f
 }
@@ -117,6 +124,7 @@ type ServiceSummary struct {
 	CurrentActiveGenerationID string          `json:"current_active_generation_id"`
 	CurrentObservedAt         string          `json:"current_observed_at,omitempty"`
 	SampleLimit               int             `json:"sample_limit"`
+	Offset                    int             `json:"offset"`
 	Categories                []CategoryDelta `json:"categories"`
 	// Building is true when the service has a pending generation in flight.
 	Building bool `json:"building"`

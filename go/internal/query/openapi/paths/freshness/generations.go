@@ -22,7 +22,8 @@ const Generations = `
           {"name": "source_system", "in": "query", "schema": {"type": "string"}, "description": "Optional source system filter."},
           {"name": "generation_id", "in": "query", "schema": {"type": "string"}, "description": "Optional exact generation id to drill into a single row."},
           {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["pending", "active", "superseded", "completed", "failed"]}, "description": "Optional generation status filter."},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}, "description": "Maximum generation lifecycle rows to return."}
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50}, "description": "Maximum generation lifecycle rows to return."},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based pagination offset."}
         ],
         "responses": {
           "200": {
@@ -99,7 +100,10 @@ const Generations = `
                     },
                     "count": {"type": "integer", "description": "Rows on this page emitted by the generations handler."},
                     "limit": {"type": "integer", "description": "Page bound echoed by the generations handler."},
-                    "truncated": {"type": "boolean", "description": "True when more lifecycle rows exist past this page, per the generations handler."}
+                    "offset": {"type": "integer", "description": "Zero-based page offset echoed by the generations handler."},
+                    "next_offset": {"type": "integer", "description": "Next zero-based offset emitted when truncated is true and within maximum offset."},
+                    "truncated": {"type": "boolean", "description": "True when more lifecycle rows exist past this page, per the generations handler."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata."}
                   },
                   "required": ["generations", "count", "limit", "truncated"]
                 }

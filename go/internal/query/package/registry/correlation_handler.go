@@ -6,6 +6,7 @@ package registry
 import (
 	"net/http"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -117,11 +118,17 @@ func (h *Handler) listCorrelations(w http.ResponseWriter, r *http.Request) {
 		"limit":        limit,
 		"truncated":    page.Truncated,
 	}
+	hasCursor := filter.AfterCorrelationID != ""
+	var nextArgs map[string]any
 	if page.Truncated && page.NextCursorCorrelationID != "" {
 		body["next_cursor"] = map[string]string{
 			"after_correlation_id": page.NextCursorCorrelationID,
 		}
+		nextArgs = map[string]any{
+			"after_correlation_id": page.NextCursorCorrelationID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, hasCursor, page.Truncated, nextArgs, "")
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, len(results), page.Truncated)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -136,11 +143,13 @@ func (h *Handler) writeEmptyPackageRegistryCorrelationPage(
 	r *http.Request,
 	limit int,
 ) {
+	hasCursor := querycontract.QueryParam(r, "after_correlation_id") != ""
 	body := map[string]any{
 		"correlations": []CorrelationResult{},
 		"count":        0,
 		"limit":        limit,
 		"truncated":    false,
+		"pagination":   pagination.CursorLowerBound(0, limit, hasCursor, false, nil, ""),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, 0, false)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 
 import { VulnDetailPage } from "./VulnDetailPage";
-import type { EshuApiClient } from "../api/client";
+import { EshuApiHttpError, type EshuApiClient } from "../api/client";
 import type { ConsoleModel } from "../console/types";
 
 function modelWithVulnerability(): ConsoleModel {
@@ -280,5 +280,62 @@ describe("VulnDetailPage", () => {
     // Navigate to CVE-2025-2222 -> pkgFilter must reset so acme/repo-two is visible.
     fireEvent.click(screen.getByRole("link", { name: "Next advisory" }));
     expect(await screen.findByText(/acme\/repo-two/i)).toBeInTheDocument();
+  });
+
+  it("distinguishes backend 503 errors on advisory detail and allows retrying in place", async () => {
+    let attempts = 0;
+    const client = {
+      get: async (path: string) => {
+        if (path.startsWith("/api/v0/supply-chain/vulnerabilities/CVE-2025-9999")) {
+          attempts += 1;
+          if (attempts === 1) {
+            throw new EshuApiHttpError(503, {
+              code: "backend_unavailable",
+              message: "advisory reader restarting",
+            });
+          }
+          return {
+            data: {
+              canonical_id: "CVE-2025-9999",
+              cve_ids: ["CVE-2025-9999"],
+              sources: [{ source: "nvd", severity_label: "HIGH", cvss_score: 8.4 }],
+              affected_packages: [{ package_id: "pkg:npm/demo", fixed_versions: ["2.0.0"] }],
+            },
+            error: null,
+            truth: {
+              capability: "supply_chain.advisory_evidence.list",
+              freshness: { state: "fresh" as const },
+              level: "exact" as const,
+              profile: "production" as const,
+            },
+          };
+        }
+        return {
+          data: { findings: [], count: 0, limit: 25, truncated: false },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/vulnerabilities/CVE-2025-9999"]}>
+        <Routes>
+          <Route
+            element={<VulnDetailPage client={client} model={modelWithVulnerability()} />}
+            path="/vulnerabilities/:id"
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Advisory unavailable" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/HTTP 503: advisory reader restarting/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("8.4")).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "Vulnerability detail views" })).toBeInTheDocument();
   });
 });

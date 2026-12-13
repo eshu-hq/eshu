@@ -18,6 +18,8 @@ const (
 	DefaultRemediationLimit = 10
 	// MaxRemediationLimit is the maximum top-N remediation count.
 	MaxRemediationLimit = 50
+	// MaxRemediationOffset is the maximum pagination offset for top remediation actions.
+	MaxRemediationOffset = 1000
 
 	remediationMaxCodeFindings    = 250
 	remediationMaxCloudFindings   = 250
@@ -28,6 +30,7 @@ const (
 
 type parsedRemediationQuery struct {
 	Limit   int
+	Offset  int
 	Filters SecurityPostureFilters
 }
 
@@ -38,15 +41,25 @@ func parseRemediationQueryParams(r *http.Request) (parsedRemediationQuery, error
 	}
 	out := parsedRemediationQuery{
 		Limit:   DefaultRemediationLimit,
+		Offset:  0,
 		Filters: postureQ.Filters,
 	}
-	if q := r.URL.Query(); q.Has("limit") {
+	q := r.URL.Query()
+	if q.Has("limit") {
 		raw := strings.TrimSpace(q.Get("limit"))
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 1 || v > MaxRemediationLimit {
 			return parsedRemediationQuery{}, fmt.Errorf("limit must be an integer between 1 and %d", MaxRemediationLimit)
 		}
 		out.Limit = v
+	}
+	if q.Has("offset") {
+		raw := strings.TrimSpace(q.Get("offset"))
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 || v > MaxRemediationOffset {
+			return parsedRemediationQuery{}, fmt.Errorf("offset must be an integer between 0 and %d", MaxRemediationOffset)
+		}
+		out.Offset = v
 	}
 	return out, nil
 }

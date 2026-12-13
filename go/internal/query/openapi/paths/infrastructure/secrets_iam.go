@@ -113,7 +113,8 @@ const SecretsIAM = `
                         "after_chain_id": {"type": "string", "description": "Chain id of the last row, emitted by the secrets handler from the last IAMIdentityTrustChainResult.ChainID."}
                       },
                       "required": ["after_chain_id"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_secrets_iam_posture as suggested_rollup_tool."}
                   },
                   "required": ["identity_trust_chains", "count", "limit", "truncated"]
                 }
@@ -159,7 +160,8 @@ const SecretsIAM = `
                 "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Backing evidence fact ids emitted by secrets.IAMPrivilegePostureObservationResult.EvidenceFactIDs."}
               }, "required": ["observation_id", "state"]}},
               "count": {"type": "integer", "description": "Rows returned in this page, emitted by the secrets handler as len(results)."}, "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the secrets handler from the required limit param."}, "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the secrets handler from the lookahead row."},
-              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_observation_id": {"type": "string", "description": "Observation id of the last row, emitted by the secrets handler from the last IAMPrivilegePostureObservationResult.ObservationID."}}, "required": ["after_observation_id"]}
+              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_observation_id": {"type": "string", "description": "Observation id of the last row, emitted by the secrets handler from the last IAMPrivilegePostureObservationResult.ObservationID."}}, "required": ["after_observation_id"]},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_secrets_iam_posture as suggested_rollup_tool."}
             }, "required": ["privilege_posture_observations", "count", "limit", "truncated"]}}}
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -202,7 +204,8 @@ const SecretsIAM = `
                 "evidence_fact_ids": {"type": "array", "items": {"type": "string"}, "description": "Backing evidence fact ids emitted by secrets.IAMSecretAccessPathResult.EvidenceFactIDs."}
               }, "required": ["path_id", "state"]}},
               "count": {"type": "integer", "description": "Rows returned in this page, emitted by the secrets handler as len(results)."}, "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the secrets handler from the required limit param."}, "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the secrets handler from the lookahead row."},
-              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_path_id": {"type": "string", "description": "Path id of the last row, emitted by the secrets handler from the last IAMSecretAccessPathResult.PathID."}}, "required": ["after_path_id"]}
+              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_path_id": {"type": "string", "description": "Path id of the last row, emitted by the secrets handler from the last IAMSecretAccessPathResult.PathID."}}, "required": ["after_path_id"]},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_secrets_iam_posture as suggested_rollup_tool."}
             }, "required": ["secret_access_paths", "count", "limit", "truncated"]}}}
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -244,7 +247,8 @@ const SecretsIAM = `
                 "unsupported_layers": {"type": "array", "items": {"type": "string"}, "description": "Unsupported layers emitted by secrets.IAMPostureGapResult.UnsupportedLayers."}
               }, "required": ["gap_id", "state"]}},
               "count": {"type": "integer", "description": "Rows returned in this page, emitted by the secrets handler as len(results)."}, "limit": {"type": "integer", "description": "Echo of the caller's page size, emitted by the secrets handler from the required limit param."}, "truncated": {"type": "boolean", "description": "True when more rows exist past this page, emitted by the secrets handler from the lookahead row."},
-              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_gap_id": {"type": "string", "description": "Gap id of the last row, emitted by the secrets handler from the last IAMPostureGapResult.GapID."}}, "required": ["after_gap_id"]}
+              "next_cursor": {"type": "object", "description": "Continuation cursor for the next page (present only when truncated), emitted by the secrets handler from the last row.", "properties": {"after_gap_id": {"type": "string", "description": "Gap id of the last row, emitted by the secrets handler from the last IAMPostureGapResult.GapID."}}, "required": ["after_gap_id"]},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_secrets_iam_posture as suggested_rollup_tool."}
             }, "required": ["posture_gaps", "count", "limit", "truncated"]}}}
           },
           "400": {"$ref": "#/components/responses/BadRequest"},

@@ -19,6 +19,10 @@ const MaxSampleLimit = 200
 // a caller does not specify a limit.
 const DefaultSampleLimit = 25
 
+// MaxSampleOffset is the hard upper bound on zero-based sample offset
+// pagination across per-classification changed-since sample buckets.
+const MaxSampleOffset = 10000
+
 // Classification is the delta verdict for one stable fact key when
 // the prior generation's fact set is diffed against the current active
 // generation's fact set. The set is closed and never collapses retired into
@@ -139,6 +143,7 @@ type Filter struct {
 	SinceGenerationID string
 	SinceObservedAt   time.Time
 	SampleLimit       int
+	Offset            int
 
 	// Scoped reports a scoped grant rather than the shared key;
 	// AllowedRepositoryIDs and AllowedScopeIDs carry it. Bound on the scope
@@ -149,9 +154,9 @@ type Filter struct {
 	AllowedScopeIDs      []string
 }
 
-// Normalize trims selector whitespace and clamps SampleLimit into the supported
-// range. A zero or negative SampleLimit becomes DefaultSampleLimit
-// and a value above MaxSampleLimit is clamped to the cap.
+// Normalize trims selector whitespace and clamps SampleLimit and Offset into
+// the supported ranges. A zero or negative SampleLimit becomes
+// DefaultSampleLimit and a value above MaxSampleLimit is clamped to the cap.
 func (f Filter) Normalize() Filter {
 	f.ScopeID = strings.TrimSpace(f.ScopeID)
 	f.Repository = strings.TrimSpace(f.Repository)
@@ -161,6 +166,12 @@ func (f Filter) Normalize() Filter {
 	}
 	if f.SampleLimit > MaxSampleLimit {
 		f.SampleLimit = MaxSampleLimit
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+	if f.Offset > MaxSampleOffset {
+		f.Offset = MaxSampleOffset
 	}
 	return f
 }
@@ -257,6 +268,7 @@ type Summary struct {
 	CurrentActiveGenerationID string          `json:"current_active_generation_id"`
 	CurrentObservedAt         string          `json:"current_observed_at,omitempty"`
 	SampleLimit               int             `json:"sample_limit"`
+	Offset                    int             `json:"offset"`
 	Categories                []CategoryDelta `json:"categories"`
 	// Building is true when the scope has a pending generation in flight (the
 	// current active generation may be about to change). It maps to a building

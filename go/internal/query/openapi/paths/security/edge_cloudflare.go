@@ -17,8 +17,12 @@ const edgeCloudflareRoutes = `
           {"name": "origin_bypass_risk", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter on origin_bypass_risk boolean."},
           {"name": "origin_bypass_state", "in": "query", "required": false, "schema": {"type": "string", "enum": ["bypass_risk", "protected", "unknown"]}, "description": "Optional filter on origin_bypass_state."},
           {"name": "q", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional case-insensitive substring search on DNS record name, resource_id, or UID."},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}, "description": "Maximum DNS records returned per page (1-100, default 25)."},
-          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}, "description": "Maximum records returned per page for the active section (1-100, default 25)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Zero-based pagination offset for dns_records or the selected section."},
+          {"name": "section", "in": "query", "required": false, "schema": {"type": "string", "enum": ["all", "dns_records", "zones", "waf_rulesets", "access_apps"], "default": "all"}, "description": "Target Cloudflare inventory section to paginate with limit and offset (default all)."},
+          {"name": "zones_offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Optional independent zero-based offset for zones."},
+          {"name": "waf_rulesets_offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Optional independent zero-based offset for waf_rulesets."},
+          {"name": "access_apps_offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000}, "description": "Optional independent zero-based offset for access_apps."}
         ],
         "responses": {
           "200": {
@@ -115,8 +119,27 @@ const edgeCloudflareRoutes = `
                     },
                     "count": {"type": "integer", "description": "Number of DNS records returned on this page."},
                     "limit": {"type": "integer", "description": "Applied page limit."},
-                    "offset": {"type": "integer", "description": "Applied pagination offset."},
-                    "truncated": {"type": "boolean", "description": "True when additional DNS records exist beyond this page."},
+                    "offset": {"type": "integer", "description": "Applied pagination offset for the primary/selected section."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based pagination offset for the primary/selected section when truncated is true; null when complete or past the maximum offset."},
+                    "truncated": {"type": "boolean", "description": "True when additional records exist beyond this page for the primary/selected section."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for the primary/selected section."},
+                    "section_pagination": {
+                      "type": "object",
+                      "description": "Per-section pagination metadata for dns_records, zones, waf_rulesets, and access_apps.",
+                      "additionalProperties": {
+                        "type": "object",
+                        "description": "Pagination state for one Cloudflare inventory section.",
+                        "required": ["count", "limit", "offset", "truncated", "pagination"],
+                        "properties": {
+                          "count": {"type": "integer", "description": "Items returned in this section."},
+                          "limit": {"type": "integer", "description": "Applied section page limit."},
+                          "offset": {"type": "integer", "description": "Applied section offset."},
+                          "next_offset": {"type": ["integer", "null"], "description": "Next section offset when truncated is true; null when complete or past the maximum offset."},
+                          "truncated": {"type": "boolean", "description": "True when additional items exist in this section."},
+                          "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata for this section."}
+                        }
+                      }
+                    },
                     "filters": {"type": "object", "description": "Echoed query filters applied by the handler.", "additionalProperties": true},
                     "scoped": {"type": "boolean", "description": "True for scoped-token responses filtered by caller grants."}
                   }

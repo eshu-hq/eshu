@@ -39,6 +39,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 
 func packagesRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/packages", Query: map[string]string{
+		"cursor":     args.String("cursor"),
 		"ecosystem":  args.String("ecosystem"),
 		"limit":      strconv.Itoa(args.IntOr("limit", 50)),
 		"name":       args.String("name"),
@@ -48,6 +49,7 @@ func packagesRequest(args routecontract.Arguments) routecontract.Request {
 
 func versionsRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "GET", Path: "/api/v0/package-registry/versions", Query: map[string]string{
+		"cursor":     args.String("cursor"),
 		"limit":      strconv.Itoa(args.IntOr("limit", 50)),
 		"package_id": args.String("package_id"),
 	}}

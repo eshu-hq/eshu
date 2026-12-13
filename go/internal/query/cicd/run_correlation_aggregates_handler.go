@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -159,6 +160,11 @@ func (h *Handler) runCorrelationInventory(w http.ResponseWriter, r *http.Request
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := nextRunCorrelationAggregateOffset(offset, limit, truncated)
+	meta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_ci_cd_run_correlations")
+	if nextOffset == nil {
+		meta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -166,7 +172,8 @@ func (h *Handler) runCorrelationInventory(w http.ResponseWriter, r *http.Request
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": nextRunCorrelationAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
+		"pagination":  meta,
 		"scope":       cicdRunCorrelationAggregateScope(filter),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -257,6 +264,7 @@ func (h *Handler) writeEmptyRunCorrelationInventory(
 		"group_by":    string(dimension),
 		"truncated":   false,
 		"next_offset": nil,
+		"pagination":  pagination.OffsetExact(0, limit, offset, 0, false, "count_ci_cd_run_correlations"),
 		"scope":       map[string]string{},
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),

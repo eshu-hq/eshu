@@ -39,20 +39,42 @@ func (s StatusStore) ListGenerationLifecycle(
 	filter = filter.Normalize()
 	fetch := filter.Limit + 1
 
-	rows, err := s.queryer.QueryContext(
-		ctx,
-		listGenerationLifecycleQuery,
-		filter.ScopeID,
-		filter.Repository,
-		filter.CollectorKind,
-		filter.SourceSystem,
-		filter.GenerationID,
-		filter.Status,
-		fetch,
-		filter.Scoped,
-		array.Of(filter.AllowedRepositoryIDs),
-		array.Of(filter.AllowedScopeIDs),
+	var (
+		rows db.Rows
+		err  error
 	)
+	if filter.Offset > 0 {
+		rows, err = s.queryer.QueryContext(
+			ctx,
+			listGenerationLifecycleOffsetQuery,
+			filter.ScopeID,
+			filter.Repository,
+			filter.CollectorKind,
+			filter.SourceSystem,
+			filter.GenerationID,
+			filter.Status,
+			fetch,
+			filter.Scoped,
+			array.Of(filter.AllowedRepositoryIDs),
+			array.Of(filter.AllowedScopeIDs),
+			filter.Offset,
+		)
+	} else {
+		rows, err = s.queryer.QueryContext(
+			ctx,
+			listGenerationLifecycleQuery,
+			filter.ScopeID,
+			filter.Repository,
+			filter.CollectorKind,
+			filter.SourceSystem,
+			filter.GenerationID,
+			filter.Status,
+			fetch,
+			filter.Scoped,
+			array.Of(filter.AllowedRepositoryIDs),
+			array.Of(filter.AllowedScopeIDs),
+		)
+	}
 	if err != nil {
 		return generation.LifecyclePage{}, fmt.Errorf("list generation lifecycle: %w", err)
 	}
@@ -78,6 +100,7 @@ func (s StatusStore) ListGenerationLifecycle(
 	return generation.LifecyclePage{
 		Records:   records,
 		Limit:     filter.Limit,
+		Offset:    filter.Offset,
 		Truncated: truncated,
 	}, nil
 }

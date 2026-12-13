@@ -239,6 +239,7 @@ func (h *Handler) impactInventory(w http.ResponseWriter, r *http.Request) {
 		"detection_profile": profile,
 		"truncated":         truncated,
 		"next_offset":       NextImpactAggregateOffset(offset, limit, truncated),
+		"pagination":        impactInventoryPagination(len(rows), limit, offset, truncated),
 		"scope":             supplyChainImpactAggregateScope(filter),
 		"freshness":         impactAggregateFreshnessBody(page.Freshness),
 	}

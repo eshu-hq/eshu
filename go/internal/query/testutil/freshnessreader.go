@@ -238,7 +238,25 @@ func (g *GrantMirroringGenerations) ListGenerationLifecycle(
 			Status:       "active",
 		})
 	}
-	return generation.LifecyclePage{Records: out, Limit: filter.Limit}, nil
+	if filter.Offset >= len(out) {
+		return generation.LifecyclePage{
+			Records: []generation.LifecycleRecord{},
+			Limit:   filter.Limit,
+			Offset:  filter.Offset,
+		}, nil
+	}
+	out = out[filter.Offset:]
+	truncated := false
+	if filter.Limit > 0 && len(out) > filter.Limit {
+		out = out[:filter.Limit]
+		truncated = true
+	}
+	return generation.LifecyclePage{
+		Records:   out,
+		Limit:     filter.Limit,
+		Offset:    filter.Offset,
+		Truncated: truncated,
+	}, nil
 }
 
 func generationTwoTenantGrantAdmits(filter generation.LifecycleFilter, row TwoTenantGenerationRow) bool {

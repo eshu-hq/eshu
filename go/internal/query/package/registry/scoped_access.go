@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -348,12 +349,14 @@ func packageRegistryVersionAnchorPackageID(ctx context.Context, graph querycontr
 // correlation) gate outcome. No existence oracle: this is byte-identical to
 // what a caller sees for a package_id that simply does not exist.
 func writeEmptyPackageRegistryPackagesPage(w http.ResponseWriter, r *http.Request, h *Handler, limit int) {
+	hasCursor := querycontract.QueryParam(r, "cursor") != ""
 	body := map[string]any{
 		"packages":        []PackageResult{},
 		"identity_issues": []IdentityIssue{},
 		"count":           0,
 		"limit":           limit,
 		"truncated":       false,
+		"pagination":      pagination.CursorLowerBoundScan(0, limit, hasCursor, false, false, nil, "count_package_registry_packages"),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, 0, false)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -367,11 +370,13 @@ func writeEmptyPackageRegistryPackagesPage(w http.ResponseWriter, r *http.Reques
 // writeEmptyPackageRegistryVersionsPage is the listVersions counterpart of
 // writeEmptyPackageRegistryPackagesPage.
 func writeEmptyPackageRegistryVersionsPage(w http.ResponseWriter, r *http.Request, h *Handler, limit int) {
+	hasCursor := querycontract.QueryParam(r, "cursor") != ""
 	body := map[string]any{
-		"versions":  []VersionResult{},
-		"count":     0,
-		"limit":     limit,
-		"truncated": false,
+		"versions":   []VersionResult{},
+		"count":      0,
+		"limit":      limit,
+		"truncated":  false,
+		"pagination": pagination.CursorLowerBound(0, limit, hasCursor, false, nil, ""),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, 0, false)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -385,11 +390,13 @@ func writeEmptyPackageRegistryVersionsPage(w http.ResponseWriter, r *http.Reques
 // writeEmptyPackageRegistryDependenciesPage is the listDependencies
 // counterpart of writeEmptyPackageRegistryPackagesPage.
 func writeEmptyPackageRegistryDependenciesPage(w http.ResponseWriter, r *http.Request, h *Handler, limit int) {
+	hasCursor := querycontract.QueryParam(r, "after_version_id") != ""
 	body := map[string]any{
 		"dependencies": []DependencyResult{},
 		"count":        0,
 		"limit":        limit,
 		"truncated":    false,
+		"pagination":   pagination.CursorLowerBound(0, limit, hasCursor, false, nil, ""),
 	}
 	attachCollectorListReadiness(r.Context(), body, h.CollectorReadiness, scope.CollectorPackageRegistry, 0, false)
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(

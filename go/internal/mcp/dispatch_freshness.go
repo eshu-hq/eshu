@@ -22,6 +22,7 @@ func freshnessRoute(toolName string, args map[string]any) (*routecontract.Reques
 			"generation_id":  str(args, "generation_id"),
 			"status":         str(args, "status"),
 			"limit":          intString(args, "limit", 50),
+			"offset":         intString(args, "offset", 0),
 		}}, true
 	case "get_changed_since":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/freshness/changed-since", Query: map[string]string{
@@ -30,6 +31,7 @@ func freshnessRoute(toolName string, args map[string]any) (*routecontract.Reques
 			"since_generation_id": str(args, "since_generation_id"),
 			"since_observed_at":   str(args, "since_observed_at"),
 			"sample_limit":        intString(args, "sample_limit", 25),
+			"offset":              intString(args, "offset", 0),
 		}}, true
 	case "get_service_changed_since":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/freshness/services/changed-since", Query: map[string]string{
@@ -37,6 +39,7 @@ func freshnessRoute(toolName string, args map[string]any) (*routecontract.Reques
 			"scope_id":            str(args, "scope_id"),
 			"since_generation_id": str(args, "since_generation_id"),
 			"sample_limit":        intString(args, "sample_limit", 25),
+			"offset":              intString(args, "offset", 0),
 		}}, true
 	default:
 		return nil, false

@@ -13,6 +13,7 @@ import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
+import { handleVulnDetailRoute } from "./mockApiVulnDetail.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
 export const truth = {
@@ -301,6 +302,11 @@ export async function installMockApi(page: Page): Promise<void> {
           ),
         ),
       });
+    }
+
+    // ── Page: /vulnerabilities/:id workbench (advisory detail, scoped findings, packet, CVE correlation) ──
+    if (await handleVulnDetailRoute(route, path, method, params)) {
+      return;
     }
 
     // ── Boot: vulnerability findings ──

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -206,6 +207,11 @@ func (h *Handler) securityAlertReconciliationInventory(w http.ResponseWriter, r 
 	if truncated {
 		rows = rows[:limit]
 	}
+	nextOffset := NextSecurityAlertReconciliationAggregateOffset(offset, limit, truncated)
+	meta := pagination.OffsetLowerBound(len(rows), limit, offset, truncated, "count_security_alert_reconciliations")
+	if nextOffset == nil {
+		meta.NextArgs = nil
+	}
 	body := map[string]any{
 		"buckets":     rows,
 		"count":       len(rows),
@@ -213,7 +219,8 @@ func (h *Handler) securityAlertReconciliationInventory(w http.ResponseWriter, r 
 		"offset":      offset,
 		"group_by":    string(dimension),
 		"truncated":   truncated,
-		"next_offset": NextSecurityAlertReconciliationAggregateOffset(offset, limit, truncated),
+		"next_offset": nextOffset,
+		"pagination":  meta,
 		"scope":       securityAlertReconciliationAggregateScope(filter),
 	}
 	truth := querycontract.BuildTruthEnvelope(

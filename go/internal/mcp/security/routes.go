@@ -24,7 +24,7 @@ var (
 	computePostureSummaryKeys = []string{
 		"account_id", "env", "region", "resource_type", "platform",
 		"eol_only", "exposure_tier", "has_public_exploit", "fix_available",
-		"image_digest", "scan_status", "group_by", "limit",
+		"image_digest", "scan_status", "group_by", "limit", "offset",
 	}
 	computePostureListKeys = []string{
 		"account_id", "env", "region", "resource_type", "platform",
@@ -34,11 +34,11 @@ var (
 	remediationProgressKeys = []string{
 		"account_id", "region", "resource_type", "cve_id", "project_key",
 		"baseline_date", "baseline_window_days", "current_date",
-		"max_deltas", "max_tickets",
+		"max_deltas", "max_tickets", "section", "offset",
 	}
 	trustedAdvisorSummaryKeys = []string{
 		"account_id", "check_id", "status", "source", "aws_service",
-		"category", "group_by", "limit",
+		"category", "group_by", "limit", "offset",
 	}
 	trustedAdvisorChecksKeys = []string{
 		"account_id", "check_id", "status", "source", "aws_service",

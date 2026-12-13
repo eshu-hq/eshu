@@ -111,6 +111,7 @@ func (h *Handler) impactGroupedInventory(
 		"detection_profile": requestedSupplyChainImpactAggregateProfile(filter),
 		"truncated":         truncated,
 		"next_offset":       NextImpactAggregateOffset(offset, limit, truncated),
+		"pagination":        impactInventoryPagination(len(rows), limit, offset, truncated),
 		"distinct_findings": max(page.DistinctFindings, 0),
 		"freshness":         normalizeGroupedInventoryFreshness(page.Freshness),
 		"scope":             supplyChainImpactAggregateScope(filter),

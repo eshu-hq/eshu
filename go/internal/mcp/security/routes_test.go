@@ -74,10 +74,10 @@ func TestRouteCoversAllWave3SecurityTools(t *testing.T) {
 		wantKey  string
 		wantVal  string
 	}{
-		{ToolCountComputePosture, "/api/v0/security/compute-posture/summary", routecontract.Arguments{"group_by": "platform", "eol_only": true}, "eol_only", "true"},
+		{ToolCountComputePosture, "/api/v0/security/compute-posture/summary", routecontract.Arguments{"group_by": "platform", "eol_only": true, "offset": float64(50)}, "offset", "50"},
 		{ToolListComputePosture, "/api/v0/security/compute-posture", routecontract.Arguments{"env": "PROD", "fix_available": true}, "fix_available", "true"},
-		{ToolGetRemediationProgress, "/api/v0/security/remediation/progress", routecontract.Arguments{"baseline_date": "2026-11-10", "max_deltas": float64(50)}, "max_deltas", "50"},
-		{ToolCountTrustedAdvisorChecks, "/api/v0/security/trusted-advisor/checks/summary", routecontract.Arguments{"group_by": "status"}, "group_by", "status"},
+		{ToolGetRemediationProgress, "/api/v0/security/remediation/progress", routecontract.Arguments{"baseline_date": "2026-11-10", "max_deltas": float64(50), "offset": float64(100)}, "offset", "100"},
+		{ToolCountTrustedAdvisorChecks, "/api/v0/security/trusted-advisor/checks/summary", routecontract.Arguments{"group_by": "status", "offset": float64(25)}, "offset", "25"},
 		{ToolListTrustedAdvisorChecks, "/api/v0/security/trusted-advisor/checks", routecontract.Arguments{"status": "ERROR"}, "status", "ERROR"},
 		{ToolListTrustedAdvisorResources, "/api/v0/security/trusted-advisor/resources", routecontract.Arguments{"include_excluded": true}, "include_excluded", "true"},
 	}

@@ -10,6 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -62,7 +63,13 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 			GroupBy:       string(pq.GroupBy),
 			TotalFindings: 0,
 			Groups:        []SecurityFindingsSummaryGroup{},
+			Count:         0,
+			Limit:         pq.Limit,
+			Offset:        pq.Offset,
+			NextOffset:    nil,
 			Totals:        SecurityFindingsSummaryTotals{},
+			Truncated:     false,
+			Pagination:    pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
 			Filters:       pq.Filters,
 			Scoped:        true,
 		}
@@ -108,7 +115,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		}
 	}
 
-	agg := decodeSummaryRows(totals, groupRows)
+	agg := decodeSummaryRows(totals, groupRows, pq.Limit, pq.Offset)
 	if pq.GroupBy == summaryGroupByAccountID && len(agg.Groups) > 0 {
 		acctIDs := make([]string, 0, len(agg.Groups))
 		for _, g := range agg.Groups {
@@ -122,15 +129,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 			}
 		}
 	}
-	resp := SecurityFindingsSummaryResponse{
-		GroupBy:       string(pq.GroupBy),
-		TotalFindings: agg.TotalFindings,
-		Groups:        agg.Groups,
-		Totals:        agg.Totals,
-		Truncated:     agg.Truncated,
-		Filters:       pq.Filters,
-		Scoped:        access.Scoped(),
-	}
+	resp := buildFindingsSummaryResponse(pq, agg, access)
 
 	truth := querycontract.BuildTruthEnvelope(
 		h.profile(),
@@ -158,6 +157,32 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		)
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func buildFindingsSummaryResponse(
+	pq parsedFindingsSummaryQuery,
+	agg decodedSummaryAggregate,
+	access querycontract.RepositoryAccessFilter,
+) SecurityFindingsSummaryResponse {
+	nextOff := nextSecurityOffset(pq.Offset, len(agg.Groups), agg.Truncated, MaxFindingsSummaryOffset)
+	pg := pagination.OffsetExact(len(agg.Groups), pq.Limit, pq.Offset, agg.TotalGroups, agg.Truncated, "")
+	if nextOff == nil {
+		pg.NextArgs = nil
+	}
+	return SecurityFindingsSummaryResponse{
+		GroupBy:       string(pq.GroupBy),
+		TotalFindings: agg.TotalFindings,
+		Groups:        agg.Groups,
+		Count:         len(agg.Groups),
+		Limit:         pq.Limit,
+		Offset:        pq.Offset,
+		NextOffset:    nextOff,
+		Totals:        agg.Totals,
+		Truncated:     agg.Truncated,
+		Pagination:    pg,
+		Filters:       pq.Filters,
+		Scoped:        access.Scoped(),
+	}
 }
 
 func enforceSummaryByteBudget(
@@ -196,6 +221,12 @@ func enforceSummaryByteBudget(
 		mid := lo + (hi-lo)/2
 		candidate := *resp
 		candidate.Groups = agg.Groups[:mid]
+		candidate.Count = mid
+		candidate.NextOffset = nextSecurityOffset(resp.Offset, mid, true, MaxFindingsSummaryOffset)
+		candidate.Pagination = pagination.OffsetExact(mid, resp.Limit, resp.Offset, agg.TotalGroups, true, "")
+		if candidate.NextOffset == nil {
+			candidate.Pagination.NextArgs = nil
+		}
 		if fitsBudget(candidate, truth) {
 			best = mid
 			lo = mid + 1
@@ -205,6 +236,12 @@ func enforceSummaryByteBudget(
 	}
 	agg.Groups = agg.Groups[:best]
 	resp.Groups = agg.Groups
+	resp.Count = best
+	resp.NextOffset = nextSecurityOffset(resp.Offset, best, true, MaxFindingsSummaryOffset)
+	resp.Pagination = pagination.OffsetExact(best, resp.Limit, resp.Offset, agg.TotalGroups, true, "")
+	if resp.NextOffset == nil {
+		resp.Pagination.NextArgs = nil
+	}
 	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 }
 

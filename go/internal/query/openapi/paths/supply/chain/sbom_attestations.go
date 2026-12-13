@@ -196,6 +196,7 @@ const SBOMAttestations = `
                     "next_cursor": {"type": "object", "description": "Keyset cursor emitted by listSBOMAttachments only when truncated carries the last attachment id forward; absent otherwise.", "properties": {
                       "after_attachment_id": {"type": "string", "description": "Attachment id of the last row, emitted by listSBOMAttachments for the next page cursor."}
                     }},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical keyset cursor pagination metadata naming count_sbom_attestation_attachments as suggested_rollup_tool."},
                     "collector_readiness": {"$ref": "#/components/schemas/CollectorReadinessEnvelope"}
                   }
                 }

@@ -127,11 +127,25 @@ type ListResponse struct {
 // SummaryResponse is the grouped rollup payload returned by
 // GET /api/v0/security/compute-posture/summary.
 type SummaryResponse struct {
-	Totals    cloudposture.PostureTotals        `json:"totals"`
-	GroupBy   string                            `json:"group_by,omitempty"`
-	Groups    []cloudposture.PostureRollupGroup `json:"groups"`
-	Limit     int                               `json:"limit"`
-	Truncated bool                              `json:"truncated"`
-	Filters   FilterSummary                     `json:"filters"`
-	Scoped    bool                              `json:"scoped,omitempty"`
+	Totals     cloudposture.PostureTotals        `json:"totals"`
+	GroupBy    string                            `json:"group_by,omitempty"`
+	Groups     []cloudposture.PostureRollupGroup `json:"groups"`
+	Limit      int                               `json:"limit"`
+	Offset     int                               `json:"offset"`
+	NextOffset *int                              `json:"next_offset"`
+	Truncated  bool                              `json:"truncated"`
+	Pagination pagination.Metadata               `json:"pagination"`
+	Filters    FilterSummary                     `json:"filters"`
+	Scoped     bool                              `json:"scoped,omitempty"`
+}
+
+func nextPostureOffset(offset, returned int, hasMore bool) *int {
+	if !hasMore || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	if next > MaxOffset {
+		return nil
+	}
+	return &next
 }

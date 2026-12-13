@@ -316,3 +316,25 @@ LEFT JOIN LATERAL (
 ) AS sample ON TRUE
 ORDER BY bucket.fact_category ASC, bucket.classification ASC, sample.stable_fact_key ASC
 `
+
+// changedSinceDeltaOffsetQuery applies zero-based sample offset pagination ($5)
+// inside the lateral sample probe while keeping exact per-bucket key counts.
+const changedSinceDeltaOffsetQuery = changedSinceClassificationCTEs + `
+, buckets AS (
+    SELECT fact_category, classification, COUNT(*) AS key_count
+    FROM classified
+    GROUP BY fact_category, classification
+)
+SELECT bucket.fact_category, bucket.classification, bucket.key_count,
+       sample.stable_fact_key, sample.fact_kind
+FROM buckets AS bucket
+LEFT JOIN LATERAL (
+    SELECT candidate.stable_fact_key, candidate.fact_kind
+    FROM classified AS candidate
+    WHERE candidate.fact_category = bucket.fact_category
+      AND candidate.classification = bucket.classification
+    ORDER BY candidate.stable_fact_key ASC
+    LIMIT $4 OFFSET $5
+) AS sample ON TRUE
+ORDER BY bucket.fact_category ASC, bucket.classification ASC, sample.stable_fact_key ASC
+`

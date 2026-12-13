@@ -4,7 +4,8 @@
 // Package registry implements the package-registry query handler family:
 // graph-backed package/version identity reads, package-native dependency
 // edges, reducer-derived correlation reads, and graph aggregate/inventory
-// reads, all served under Handler.
+// reads, all served under Handler with bounded continuation cursors/offsets
+// and canonical pagination.Metadata envelopes.
 //
 // It moved out of root package query into the flat internal/query/packagereg
 // leaf (#6060), then nested under internal/query/package/registry with a

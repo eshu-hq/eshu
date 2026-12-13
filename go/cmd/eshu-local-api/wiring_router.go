@@ -314,7 +314,7 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		// RuntimeDeclarations backs list_runtime_version_declarations (#8817).
 		RuntimeDeclarations:   &runtimedeclaration.Handler{Neo4j: neo4jReader, Profile: queryProfile, Instruments: instruments},
 		DeployConfig:          newDeployConfigHandler(reader, neo4jReader, contentReader, queryProfile, instruments),
-		CICD:                  newCICDHandler(reader, contentReader, queryProfile),
+		CICD:                  newCICDHandler(reader, contentReader, queryProfile, logger),
 		ServiceCatalog:        newServiceCatalogHandler(reader, contentReader, queryProfile),
 		Kubernetes:            newKubernetesHandler(reader, neo4jReader, queryProfile),
 		SecretsIAM:            newSecretsIAMHandler(reader, neo4jReader, queryProfile),
