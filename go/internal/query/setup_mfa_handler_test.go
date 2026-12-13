@@ -297,11 +297,17 @@ func TestSetupMFAConcurrentDeferAndImmediateSealRace(t *testing.T) {
 	}
 }
 
-// TestSetupReopenNormalLoginDoesNotResealLifecycle proves P1-3 end-to-end:
-// complete setup -> reopen-setup (sealed_credential remains empty) -> normal
-// owner login does NOT silently re-seal -> setup-state still reports
-// needs_setup=true -> re-complete wizard -> needs_setup=false and 410 Gone.
-func TestSetupReopenNormalLoginDoesNotResealLifecycle(t *testing.T) {
+// TestSetupReopenHandlerStateLifecycle verifies SetupHandler's HTTP state
+// transitions across initial seal, simulated store reopen (clearing sealed and
+// consumed flags on the in-memory fake store), and re-completion via
+// setup_token back to needs_setup=false and 410 Gone. This handler test uses
+// atomicRaceSetupStore and does not invoke real login or Postgres
+// ConsumeBootstrapCredential; the live PostgreSQL proof that
+// ConsumeBootstrapCredential (WHERE sealed_credential <> ”) is a no-op after
+// ReopenSetup lives in
+// go/internal/storage/postgres/identity_setup_seal_live_test.go
+// (TestIdentitySetupSealLiveReopenThenConsumeBootstrapCredentialIsNoOp).
+func TestSetupReopenHandlerStateLifecycle(t *testing.T) {
 	t.Parallel()
 
 	const setupToken = "reopen-lifecycle-setup-token-0123456789ab"
@@ -344,20 +350,18 @@ func TestSetupReopenNormalLoginDoesNotResealLifecycle(t *testing.T) {
 		t.Fatalf("after initial complete needs_setup = true, want false")
 	}
 
-	// 2. Explicit reopen-setup clears setup_completed_at and consumed_at while
-	// sealed_credential stays empty ("").
+	// 2. Simulate store reopen (setup_completed_at and consumed_at cleared on
+	// the fake store) and verify setup-state exposes needs_setup=true again.
 	store.mu.Lock()
 	store.sealed = false
 	store.consumed = false
 	store.mu.Unlock()
 
-	// 3. Normal owner login calls ConsumeBootstrapCredential WHERE
-	// sealed_credential <> '' -> 0 rows affected (no-op; does NOT re-seal!).
 	if st := getState(); !st.NeedsSetup {
-		t.Fatalf("after reopen + normal login needs_setup = false, want true")
+		t.Fatalf("after simulated reopen needs_setup = false, want true")
 	}
 
-	// 4. Re-complete wizard via setup_token -> sealed permanently again.
+	// 3. Re-complete wizard via setup_token -> sealed permanently again.
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/mfa",
 		bytes.NewBufferString(`{"setup_token":"`+setupToken+`"}`)))

@@ -36,6 +36,16 @@
       "TestResolveSAMLExternalSubjectSingleConnectionLive"
     ]
   },
+  "go/internal/storage/postgres/identity_setup_seal_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestIdentitySetupSealLiveDeferredThenImmediateCompleteSetupMFA",
+      "TestIdentitySetupSealLiveMixedDeferAndImmediateConcurrentRace",
+      "TestIdentitySetupSealLiveReopenThenConsumeBootstrapCredentialIsNoOp",
+      "TestIdentitySetupSealLiveUpdateSetupAdminAfterConsumeFailsClosed"
+    ]
+  },
   "go/internal/storage/postgres/secrets_iam_trust_chain_expansion_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -14,7 +15,17 @@ import (
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-const adminSetupReopenEnv = "ESHU_AUTH_SETUP_REOPEN"
+const (
+	adminSetupReopenEnv            = "ESHU_AUTH_SETUP_REOPEN"
+	adminReopenSetupSuccessMessage = "first-run setup reopened (audited as setup_reopened)\n" +
+		"Next step: if ESHU_SETUP_TOKEN[_FILE] is not configured, run " +
+		"`eshu admin reset-initial-credential --username <current-username>` " +
+		"to issue a fresh bootstrap credential, then complete setup in the /setup " +
+		"wizard — do NOT sign in via /login with the reset credential, because /login " +
+		"consumes and re-seals the bootstrap credential."
+)
+
+type adminReopenSetupRunner func(ctx context.Context, allowReopen, confirm bool) error
 
 func init() {
 	adminCmd.AddCommand(newAdminReopenSetupCmd())
@@ -25,6 +36,10 @@ func init() {
 // policy enforcement lives in admin.ReopenSetup so refused attempts against a
 // configured Postgres DSN also record a durable setup_reopen_denied audit row.
 func newAdminReopenSetupCmd() *cobra.Command {
+	return newAdminReopenSetupCmdWithRunner(executeAdminReopenSetup)
+}
+
+func newAdminReopenSetupCmdWithRunner(runner adminReopenSetupRunner) *cobra.Command {
 	reopenCmd := &cobra.Command{
 		Use:   "reopen-setup",
 		Short: "Explicitly reopen the first-run setup wizard (requires ESHU_AUTH_SETUP_REOPEN=true and --confirm)",
@@ -34,18 +49,24 @@ func newAdminReopenSetupCmd() *cobra.Command {
 			"ESHU_AUTH_SETUP_REOPEN=true is set in the environment AND --confirm is passed. " +
 			"When ESHU_SETUP_TOKEN[_FILE] is not configured, run " +
 			"`eshu admin reset-initial-credential --username <current-username>` next " +
-			"to issue a fresh bootstrap credential for the reopened wizard.",
-		RunE: runAdminReopenSetup,
+			"to issue a fresh bootstrap credential, then complete setup in the /setup " +
+			"wizard — do NOT sign in via /login with the reset credential, because /login " +
+			"consumes and re-seals the bootstrap credential.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			allowReopen := strings.EqualFold(strings.TrimSpace(os.Getenv(adminSetupReopenEnv)), "true")
+			confirm, _ := cmd.Flags().GetBool("confirm")
+			if err := runner(cmd.Context(), allowReopen, confirm); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), adminReopenSetupSuccessMessage)
+			return nil
+		},
 	}
 	reopenCmd.Flags().Bool("confirm", false, "Required explicit confirmation to reopen first-run setup")
 	return reopenCmd
 }
 
-func runAdminReopenSetup(cmd *cobra.Command, _ []string) error {
-	ctx := cmd.Context()
-	allowReopen := strings.EqualFold(strings.TrimSpace(os.Getenv(adminSetupReopenEnv)), "true")
-	confirm, _ := cmd.Flags().GetBool("confirm")
-
+func executeAdminReopenSetup(ctx context.Context, allowReopen, confirm bool) error {
 	// When ESHU_POSTGRES_DSN is configured, always open DB and delegate to
 	// admin.ReopenSetup so refused attempts also write a durable
 	// setup_reopen_denied governance audit event. When DSN is unset and the
@@ -60,13 +81,5 @@ func runAdminReopenSetup(cmd *cobra.Command, _ []string) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	if err := admin.ReopenSetup(ctx, pgstorage.SQLDB{DB: db}, allowReopen, confirm); err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(),
-		"first-run setup reopened (audited as setup_reopened)\n"+
-			"Next step: if ESHU_SETUP_TOKEN[_FILE] is not configured, run "+
-			"`eshu admin reset-initial-credential --username <current-username>` "+
-			"to issue a fresh bootstrap credential for the reopened wizard.")
-	return nil
+	return admin.ReopenSetup(ctx, pgstorage.SQLDB{DB: db}, allowReopen, confirm)
 }

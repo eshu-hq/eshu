@@ -260,6 +260,7 @@ workflows:
   - go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
   - go/internal/storage/postgres/identity_epoch_snapshot_live_test.go
   - go/internal/storage/postgres/identity_saml_single_connection_live_test.go
+  - go/internal/storage/postgres/identity_setup_seal_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_live_test.go
   - go/internal/storage/postgres/infra/inventory/backfill_replicas_live_test.go
   - go/internal/storage/postgres/infra/inventory/background_live_test.go

@@ -10,9 +10,12 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+var bootstrapCredentialSchemaSeq atomic.Int64
 
 // Real-Postgres concurrency gate for epic #4962 / issue #4963.
 //
@@ -249,7 +252,7 @@ func bootstrapCredentialProofDSN() string {
 // ...), and this issue's identity_bootstrap_credential migration.
 func openBootstrapCredentialSchemaFixture(t *testing.T, ctx context.Context, dsn string) (*sql.DB, string) {
 	t.Helper()
-	schemaName := fmt.Sprintf("bootstrap_credential_%d", time.Now().UnixNano())
+	schemaName := fmt.Sprintf("bootstrap_credential_%d_%d", time.Now().UnixNano(), bootstrapCredentialSchemaSeq.Add(1))
 	db := openBootstrapCredentialSchemaConn(t, ctx, dsn, schemaName)
 
 	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
@@ -263,6 +266,9 @@ func openBootstrapCredentialSchemaFixture(t *testing.T, ctx context.Context, dsn
 		MigrationSQL("tenant_workspace_grants"),
 		MigrationSQL("identity_subjects"),
 		MigrationSQL("identity_bootstrap_credential"),
+		MigrationSQL("identity_local_credentials_must_change_password"),
+		MigrationSQL("identity_bootstrap_setup_completed_at"),
+		MigrationSQL("identity_bootstrap_setup_completed_at_backfill"),
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply bootstrap credential fixture schema: %v", err)

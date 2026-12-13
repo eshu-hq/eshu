@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 )
@@ -59,5 +60,44 @@ func TestAdminReopenSetupFailsClosedWithoutEnvAndConfirm(t *testing.T) {
 				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantSubstr)
 			}
 		})
+	}
+}
+
+func TestAdminReopenSetupEmitsSetupWizardGuidanceAndLoginWarning(t *testing.T) {
+	t.Setenv(adminSetupReopenEnv, "true")
+	var gotAllow, gotConfirm bool
+	cmd := newAdminReopenSetupCmdWithRunner(func(_ context.Context, allowReopen, confirm bool) error {
+		gotAllow = allowReopen
+		gotConfirm = confirm
+		return nil
+	})
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"--confirm"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !gotAllow || !gotConfirm {
+		t.Fatalf("runner args = (allow=%t, confirm=%t), want (true, true)", gotAllow, gotConfirm)
+	}
+
+	requiredSnippets := []string{
+		"eshu admin reset-initial-credential --username <current-username>",
+		"/setup",
+		"do NOT sign in via /login",
+		"consumes and re-seals",
+	}
+	for _, snippet := range requiredSnippets {
+		if !strings.Contains(stdout.String(), snippet) {
+			t.Errorf("stdout = %q, want guidance snippet %q", stdout.String(), snippet)
+		}
+		if !strings.Contains(cmd.Long, snippet) {
+			t.Errorf("cmd.Long = %q, want guidance snippet %q", cmd.Long, snippet)
+		}
+	}
+	if !strings.Contains(stdout.String(), "first-run setup reopened (audited as setup_reopened)") {
+		t.Errorf("stdout = %q, want reopen confirmation", stdout.String())
 	}
 }
