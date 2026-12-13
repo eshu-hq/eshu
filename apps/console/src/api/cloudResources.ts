@@ -1,19 +1,20 @@
 // api/cloudResources.ts
 // Cloud inventory loader. Browses cloud-provider resources from the bounded,
-// keyset-paged GET /api/v0/cloud/resources endpoint (see #1643). The graph holds
-// ~17k CloudResource nodes, so this never loads the whole set: each call returns
-// one bounded page plus a next_cursor the page component pages through. Field
-// names mirror the real API wire contract (see go/internal/query/cloud_resources.go
-// and GET /api/v0/openapi.json); nothing here fabricates values.
+// keyset-paged GET /api/v0/cloud/resources endpoint (see #1643, #12705). The
+// graph holds ~17k CloudResource nodes, so this never loads the whole set: each
+// call returns one bounded page plus a next_cursor the page component pages
+// through. Field names mirror the real API wire contract (see
+// go/internal/query/cloud_resources.go and cloud_resources_params.go); nothing
+// here fabricates values.
 
 import type { EshuApiClient } from "./client";
 import type { TruthLevel, FreshnessState } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
 
 // CloudResourceRow is one cloud-provider resource projected from a CloudResource
-// graph node. Optional fields are empty strings when the node does not populate
-// them; provider mirrors the collector kind because the AWS collector does not
-// set a separate provider property.
+// graph node, plus the bounded Postgres enrichment (IaC ownership and
+// allowlisted attributes). Optional fields are empty strings when the server
+// omits them; attributes is empty when the resource has no allowlisted keys.
 export interface CloudResourceRow {
   readonly id: string;
   readonly resourceType: string;
@@ -23,7 +24,12 @@ export interface CloudResourceRow {
   readonly accountId: string;
   readonly arn: string;
   readonly serviceName: string;
+  readonly serviceKind: string;
   readonly state: string;
+  readonly managementOrigin: string;
+  readonly owningRepoId: string;
+  readonly terraformStateAddress: string;
+  readonly attributes: Readonly<Record<string, string>>;
 }
 
 // CloudResourceCursor is the keyset continuation anchor returned by the API. Both
@@ -33,14 +39,37 @@ export interface CloudResourceCursor {
   readonly afterId: string;
 }
 
-// CloudResourceQuery holds the optional bounded filters and page controls. Empty
-// filters are omitted from the request so the server treats them as "no filter".
-export interface CloudResourceQuery {
-  readonly limit: number;
+// CloudManagementOrigin is the closed set the server accepts for
+// management_origin; any other value is rejected with HTTP 400.
+export type CloudManagementOrigin = "declared" | "applied" | "observed";
+
+export const CLOUD_MANAGEMENT_ORIGINS: readonly CloudManagementOrigin[] = [
+  "declared",
+  "applied",
+  "observed",
+];
+
+// CLOUD_RESOURCE_QUERY_MIN_LENGTH mirrors cloudResourceQueryMinLength: the
+// server rejects a non-empty q shorter than three characters (runes).
+export const CLOUD_RESOURCE_QUERY_MIN_LENGTH = 3;
+
+// CloudResourceFilter holds the server-side filters shared by the list and
+// summary endpoints. Empty values are omitted so the server applies no filter.
+export interface CloudResourceFilter {
   readonly provider?: string;
   readonly resourceType?: string;
   readonly region?: string;
   readonly accountId?: string;
+  readonly serviceKind?: string;
+  readonly state?: string;
+  readonly managementOrigin?: CloudManagementOrigin;
+  readonly owningRepoId?: string;
+  readonly q?: string;
+}
+
+// CloudResourceQuery adds page controls to the shared filters.
+export interface CloudResourceQuery extends CloudResourceFilter {
+  readonly limit: number;
   readonly cursor?: CloudResourceCursor;
 }
 
@@ -63,7 +92,7 @@ export interface CloudResourcePage {
   readonly truth: CloudResourcePageTruth;
 }
 
-// ---- wire shapes (partial; see GET /api/v0/openapi.json) ----
+// ---- wire shapes (see go/internal/query/cloud_resources.go) ----
 interface CloudResourceRecord {
   readonly id?: string;
   readonly resource_type?: string;
@@ -73,7 +102,12 @@ interface CloudResourceRecord {
   readonly account_id?: string;
   readonly arn?: string;
   readonly service_name?: string;
+  readonly service_kind?: string;
   readonly state?: string;
+  readonly management_origin?: string;
+  readonly owning_repo_id?: string;
+  readonly terraform_state_address?: string;
+  readonly attributes?: unknown;
 }
 interface CloudResourceListResponse {
   readonly resources?: readonly CloudResourceRecord[];
@@ -83,20 +117,93 @@ interface CloudResourceListResponse {
   readonly next_cursor?: { readonly after_resource_type?: string; readonly after_id?: string };
 }
 
+// Attribute bounds: the server already allowlists keys, but the console still
+// caps what it renders so one odd payload cannot flood the inspector.
+const MAX_ATTRIBUTES = 50;
+const MAX_ATTRIBUTE_VALUE_LENGTH = 240;
+
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+// runeLength counts code points the way the server's utf8.RuneCountInString
+// does, so a two-emoji query is not mistaken for a valid three-unit one.
+export function runeLength(value: string): number {
+  return Array.from(value).length;
+}
+
+// isSendableCloudQuery reports whether q may be sent to the server: empty
+// means "no search"; 1-2 characters would be rejected with HTTP 400.
+export function isSendableCloudQuery(q: string | undefined): q is string {
+  const trimmed = q?.trim() ?? "";
+  return runeLength(trimmed) >= CLOUD_RESOURCE_QUERY_MIN_LENGTH;
+}
+
+function attributeValue(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  let text: string;
+  if (typeof raw === "string") text = raw;
+  else if (typeof raw === "number" || typeof raw === "boolean") text = String(raw);
+  else {
+    try {
+      text = JSON.stringify(raw) ?? "";
+    } catch {
+      return null;
+    }
+  }
+  if (text === "") return null;
+  return text.length > MAX_ATTRIBUTE_VALUE_LENGTH
+    ? `${text.slice(0, MAX_ATTRIBUTE_VALUE_LENGTH - 1)}…`
+    : text;
+}
+
+// boundedAttributes renders the allowlisted attribute map as printable,
+// length-capped strings, sorted by key for a stable inspector table.
+export function boundedAttributes(value: unknown): Readonly<Record<string, string>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  const keys = Object.keys(value as Record<string, unknown>)
+    .filter((key) => key.trim() !== "")
+    .sort();
+  for (const key of keys) {
+    if (Object.keys(out).length >= MAX_ATTRIBUTES) break;
+    const text = attributeValue((value as Record<string, unknown>)[key]);
+    if (text !== null) out[key] = text;
+  }
+  return out;
+}
+
+// appendCloudResourceFilters writes the shared filter params. It is used by
+// both the list and summary loaders so they always describe the same scope.
+export function appendCloudResourceFilters(
+  params: URLSearchParams,
+  filter: CloudResourceFilter,
+): void {
+  const set = (key: string, value: string | undefined): void => {
+    const trimmed = value?.trim() ?? "";
+    if (trimmed !== "") params.set(key, trimmed);
+  };
+  set("provider", filter.provider);
+  set("resource_type", filter.resourceType);
+  set("region", filter.region);
+  set("account_id", filter.accountId);
+  set("service_kind", filter.serviceKind);
+  set("state", filter.state);
+  if (filter.managementOrigin && CLOUD_MANAGEMENT_ORIGINS.includes(filter.managementOrigin)) {
+    params.set("management_origin", filter.managementOrigin);
+  }
+  set("owning_repo_id", filter.owningRepoId);
+  if (isSendableCloudQuery(filter.q)) params.set("q", filter.q.trim());
 }
 
 function buildPath(query: CloudResourceQuery): string {
   const params = new URLSearchParams();
   params.set("limit", String(query.limit));
-  if (query.provider) params.set("provider", query.provider);
-  if (query.resourceType) params.set("resource_type", query.resourceType);
-  if (query.region) params.set("region", query.region);
-  if (query.accountId) params.set("account_id", query.accountId);
-  // Keyset pagination only: both cursor halves must be present to match the
-  // server's ORDER BY resource_type, id contract.
-  if (query.cursor && query.cursor.afterResourceType && query.cursor.afterId) {
+  appendCloudResourceFilters(params, query);
+  // Keyset pagination only: both cursor keys must be present together whenever
+  // a cursor has a non-empty after_id (after_resource_type may be empty when
+  // paging past resources without a resource_type).
+  if (query.cursor && query.cursor.afterId) {
     params.set("after_resource_type", query.cursor.afterResourceType);
     params.set("after_id", query.cursor.afterId);
   }
@@ -113,8 +220,19 @@ function rowFromRecord(record: CloudResourceRecord): CloudResourceRow {
     accountId: str(record.account_id),
     arn: str(record.arn),
     serviceName: str(record.service_name),
+    serviceKind: str(record.service_kind),
     state: str(record.state),
+    managementOrigin: str(record.management_origin),
+    owningRepoId: str(record.owning_repo_id),
+    terraformStateAddress: str(record.terraform_state_address),
+    attributes: boundedAttributes(record.attributes),
   };
+}
+
+// cloudResourceCursorKey is a stable string for a cursor (empty for page 1),
+// suitable as a hook dependency.
+export function cloudResourceCursorKey(cursor: CloudResourceCursor | null | undefined): string {
+  return cursor ? `${cursor.afterResourceType}\u0000${cursor.afterId}` : "";
 }
 
 // loadCloudResources fetches one bounded page of cloud resources. It forwards the

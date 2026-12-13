@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { EshuApiClient } from "./client";
-import { loadCloudResources } from "./cloudResources";
+import {
+  boundedAttributes,
+  cloudResourceCursorKey,
+  isSendableCloudQuery,
+  loadCloudResources,
+} from "./cloudResources";
 
 // The cloud-resource adapter must:
 // - map the real GET /api/v0/cloud/resources envelope into typed rows
@@ -104,11 +109,11 @@ describe("loadCloudResources", () => {
     expect(path).not.toContain("after_id=");
   });
 
-  it("omits an incomplete keyset cursor", async () => {
+  it("omits an incomplete keyset cursor when afterId is empty", async () => {
     const capture: { path?: string } = {};
     await loadCloudResources(fakeClient(capture), {
       limit: 50,
-      cursor: { afterResourceType: "", afterId: "aws:iam-role:r1" },
+      cursor: { afterResourceType: "aws_iam_role", afterId: "" },
     });
     const path = capture.path ?? "";
     expect(path).not.toContain("after_resource_type=");
@@ -139,6 +144,136 @@ describe("loadCloudResources", () => {
 
     await expect(loadCloudResources(client, { limit: 50 })).rejects.toThrow(
       "unsupported_runtime_profile",
+    );
+  });
+
+  it("parses the enriched IaC ownership fields and bounded attributes", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          resources: [
+            {
+              id: "aws:lambda:fn",
+              resource_type: "aws_lambda_function",
+              service_kind: "lambda",
+              management_origin: "declared",
+              owning_repo_id: "repository:checkout-service",
+              terraform_state_address: "module.checkout.aws_lambda_function.api",
+              attributes: {
+                runtime: "nodejs20.x",
+                memory_mb: 512,
+                tracing: true,
+                tags: { a: "b" },
+              },
+            },
+          ],
+          count: 1,
+          limit: 50,
+          truncated: false,
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+    const page = await loadCloudResources(client, { limit: 50 });
+    expect(page.rows[0]).toMatchObject({
+      serviceKind: "lambda",
+      managementOrigin: "declared",
+      owningRepoId: "repository:checkout-service",
+      terraformStateAddress: "module.checkout.aws_lambda_function.api",
+      attributes: { memory_mb: "512", runtime: "nodejs20.x", tags: '{"a":"b"}', tracing: "true" },
+    });
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it("defaults enriched fields to empty values on older servers", async () => {
+    const capture: { path?: string } = {};
+    const page = await loadCloudResources(fakeClient(capture), { limit: 50 });
+    expect(page.rows[0]).toMatchObject({
+      serviceKind: "",
+      managementOrigin: "",
+      owningRepoId: "",
+      terraformStateAddress: "",
+      attributes: {},
+    });
+  });
+
+  it("forwards every server-side filter, trimmed", async () => {
+    const capture: { path?: string } = {};
+    await loadCloudResources(fakeClient(capture), {
+      limit: 50,
+      serviceKind: " lambda ",
+      state: "active",
+      managementOrigin: "observed",
+      owningRepoId: "repository:checkout-service",
+      q: "  checkout ",
+    });
+    const params = new URL(capture.path ?? "", "http://x").searchParams;
+    expect(params.get("service_kind")).toBe("lambda");
+    expect(params.get("state")).toBe("active");
+    expect(params.get("management_origin")).toBe("observed");
+    expect(params.get("owning_repo_id")).toBe("repository:checkout-service");
+    expect(params.get("q")).toBe("checkout");
+  });
+
+  it("never sends a 1-2 character q the server would reject with 400", async () => {
+    for (const q of ["a", "ab", "  ab  ", "\u{1F600}\u{1F600}"]) {
+      const capture: { path?: string } = {};
+      await loadCloudResources(fakeClient(capture), { limit: 50, q });
+      expect(capture.path ?? "").not.toContain("q=");
+    }
+    expect(isSendableCloudQuery("abc")).toBe(true);
+    expect(isSendableCloudQuery("\u{1F600}\u{1F600}\u{1F600}")).toBe(true);
+    expect(isSendableCloudQuery("")).toBe(false);
+    expect(isSendableCloudQuery(undefined)).toBe(false);
+  });
+
+  it("drops an unknown management_origin instead of sending a 400", async () => {
+    const capture: { path?: string } = {};
+    await loadCloudResources(fakeClient(capture), {
+      limit: 50,
+      managementOrigin: "terraform" as never,
+    });
+    expect(capture.path ?? "").not.toContain("management_origin");
+  });
+
+  it("preserves cursor paging when afterResourceType is empty and afterId is non-empty", async () => {
+    const capture: { path?: string } = {};
+    await loadCloudResources(fakeClient(capture), {
+      limit: 50,
+      cursor: { afterResourceType: "", afterId: "cloud:untyped-9" },
+    });
+    const params = new URL(capture.path ?? "", "http://x").searchParams;
+    expect(params.has("after_resource_type")).toBe(true);
+    expect(params.get("after_resource_type")).toBe("");
+    expect(params.get("after_id")).toBe("cloud:untyped-9");
+  });
+});
+
+describe("boundedAttributes", () => {
+  it("drops nulls, empty keys and non-object input", () => {
+    expect(boundedAttributes(null)).toEqual({});
+    expect(boundedAttributes(["a"])).toEqual({});
+    expect(boundedAttributes({ "": "x", " ": "y", a: null, b: undefined, c: "" })).toEqual({});
+  });
+
+  it("caps value length and key count", () => {
+    const long = "x".repeat(500);
+    const value = boundedAttributes({ long });
+    expect(value.long.length).toBe(240);
+    expect(value.long.endsWith("…")).toBe(true);
+    const many = Object.fromEntries(
+      Array.from({ length: 80 }, (_, i) => [`k${String(i).padStart(2, "0")}`, i]),
+    );
+    expect(Object.keys(boundedAttributes(many))).toHaveLength(50);
+  });
+});
+
+describe("cloudResourceCursorKey", () => {
+  it("is empty for the first page and distinct per cursor", () => {
+    expect(cloudResourceCursorKey(null)).toBe("");
+    expect(cloudResourceCursorKey({ afterResourceType: "a", afterId: "b" })).not.toBe(
+      cloudResourceCursorKey({ afterResourceType: "a", afterId: "c" }),
     );
   });
 });

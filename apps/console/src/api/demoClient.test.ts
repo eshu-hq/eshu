@@ -1,3 +1,6 @@
+import { loadCloudInventory } from "./cloudInventory";
+import { loadCloudResources } from "./cloudResources";
+import { loadCloudResourceSummary } from "./cloudResourceSummary";
 import { createDemoApiClient } from "./demoClient";
 import { demoRepositories } from "./demoFixtures";
 
@@ -212,5 +215,100 @@ describe("demoClient", () => {
     );
     expect(platform.data?.scope).toBe("platform");
     expect(platform.data?.repositories).toEqual([]);
+  });
+
+  it("serves enriched cloud resources with IaC ownership for the Cloud workbench", async () => {
+    const page = await loadCloudResources(createDemoApiClient(), { limit: 50 });
+
+    expect(page.rows).toHaveLength(4);
+    expect(page.rows.find((row) => row.name === "aws_s3_bucket.assets")).toMatchObject({
+      managementOrigin: "declared",
+      owningRepoId: "repository:checkout-service",
+      terraformStateAddress: "module.checkout.aws_s3_bucket.assets",
+      attributes: { encryption: "aws:kms", versioning: "true" },
+    });
+    const ids = new Set(demoRepositories.map((repo) => repo.id));
+    expect(
+      page.rows.filter((row) => row.owningRepoId !== "").every((row) => ids.has(row.owningRepoId)),
+    ).toBe(true);
+  });
+
+  it("applies the extended cloud resource filters in demo mode", async () => {
+    const client = createDemoApiClient();
+
+    const observed = await loadCloudResources(client, { limit: 50, managementOrigin: "observed" });
+    expect(observed.rows.map((row) => row.resourceType)).toEqual(["aws_iam_role"]);
+    const owned = await loadCloudResources(client, {
+      limit: 50,
+      owningRepoId: "repository:checkout-service",
+    });
+    expect(owned.rows).toHaveLength(3);
+    const searched = await loadCloudResources(client, { limit: 50, q: "checkout-sg" });
+    expect(searched.rows.map((row) => row.resourceType)).toEqual(["aws_security_group"]);
+    const byServiceKindQuery = await loadCloudResources(client, {
+      limit: 50,
+      q: "elasticloadbalancing",
+    });
+    expect(byServiceKindQuery.rows.map((row) => row.resourceType)).toEqual(["aws_lb"]);
+    const byServiceKind = await loadCloudResources(client, { limit: 50, serviceKind: "s3" });
+    expect(byServiceKind.rows.map((row) => row.resourceType)).toEqual(["aws_s3_bucket"]);
+    const byState = await loadCloudResources(client, { limit: 50, state: "unmanaged" });
+    expect(byState.rows.map((row) => row.resourceType)).toEqual(["aws_iam_role"]);
+  });
+
+  it("serves grouped cloud resource summaries for the active filter scope", async () => {
+    const client = createDemoApiClient();
+
+    const byType = await loadCloudResourceSummary(client, { groupBy: "resource_type" });
+    expect(byType.total).toBe(4);
+    expect(byType.groups).toHaveLength(4);
+    expect(byType.truncated).toBe(false);
+    const byOrigin = await loadCloudResourceSummary(client, {
+      groupBy: "management_origin",
+      owningRepoId: "repository:checkout-service",
+    });
+    expect(byOrigin.total).toBe(3);
+    expect(byOrigin.groups).toEqual([
+      { key: "declared", count: 2 },
+      { key: "applied", count: 1 },
+    ]);
+    for (const groupBy of ["bogus", "constructor", "toString"]) {
+      await expect(
+        client.get(`/api/v0/cloud/resources/summary?group_by=${groupBy}`),
+      ).resolves.toMatchObject({ error: { code: "demo_fixture_scope_not_covered" } });
+    }
+  });
+
+  it("filters, validates aliases, and pages the demo canonical inventory", async () => {
+    const client = createDemoApiClient();
+    const observed = await loadCloudInventory(client, {
+      limit: 50,
+      managementOrigin: "observed",
+    });
+    expect(observed.rows.map((row) => row.sourceState)).toEqual(["observed_only"]);
+
+    const first = await loadCloudInventory(client, { limit: 2 });
+    expect(first.rows).toHaveLength(2);
+    expect(first.truncated).toBe(true);
+    expect(first.nextCursor).toBe("2");
+    const second = await loadCloudInventory(client, { limit: 2, cursor: first.nextCursor });
+    expect(second.rows).toHaveLength(2);
+    expect(second.truncated).toBe(false);
+
+    const gcpScoped = await loadCloudInventory(client, {
+      limit: 50,
+      provider: "gcp",
+      projectId: "demo-proj",
+    });
+    expect(gcpScoped.rows).toEqual([]);
+
+    const missingProvider = await client.get("/api/v0/cloud/inventory?account_id=demo-account");
+    expect(missingProvider.error?.message).toContain("account_id requires provider");
+    const mismatchProvider = await client.get(
+      "/api/v0/cloud/inventory?provider=gcp&account_id=demo-account",
+    );
+    expect(mismatchProvider.error?.message).toContain(
+      "account_id requires provider=aws or cloudflare",
+    );
   });
 });

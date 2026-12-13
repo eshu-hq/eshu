@@ -45,6 +45,18 @@ describe("consoleRoutes catalog", () => {
     );
   });
 
+  it("drives the Cloud default Resources tab table, not the topology canvas", () => {
+    const workflow = consoleRoutes.find((route) => route.path === "/cloud")?.workflow;
+    expect(workflow?.id).toBe("cloud-resource-inventory");
+    expect(workflow?.kind).toBe("state");
+    if (workflow?.kind !== "state") return;
+
+    expect(workflow.anySelectors).toEqual([".cloud-resources-table tbody .cloud-row-open"]);
+    expect(workflow.emptyStates?.[0]?.exactText).toBe("No cloud resources have been indexed yet.");
+    expect(JSON.stringify(workflow.requiredResponses)).toContain("/api/v0/cloud/resources");
+    expect(JSON.stringify(workflow.requiredResponses)).not.toContain("/summary");
+  });
+
   it("covers every route exposed by the sidebar navigation", () => {
     const catalogPaths = new Set(consoleRoutes.map((route) => route.path));
     const missingPaths = NAV_ITEMS.map((item) => item.to).filter((path) => !catalogPaths.has(path));

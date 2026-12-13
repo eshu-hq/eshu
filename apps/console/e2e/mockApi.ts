@@ -7,6 +7,7 @@
 
 import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
+import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
@@ -319,6 +320,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Boot + page: dependencies, ecosystem graph, dependency chains ──
     if (await handleDependencyRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: cloud resources, resource summary, canonical inventory ──
+    if (await handleCloudRoute(route, path, method, params)) {
       return;
     }
 

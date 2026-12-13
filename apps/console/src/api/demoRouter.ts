@@ -94,17 +94,24 @@ export async function demoResponse(
       },
     };
   }
+  if (method === "GET" && path === "/api/v0/cloud/resources/summary") {
+    const { cloudResourceSummaryResponse } = await import("./demoCloudFixtures");
+    const summary = cloudResourceSummaryResponse(params);
+    if (summary === null) {
+      return unsupported(
+        "cloud.resources.summary",
+        "group_by must be one of: resource_type, provider, account_id, region, management_origin",
+      );
+    }
+    return { capability: "cloud.resources.summary", data: summary };
+  }
   if (method === "GET" && path === "/api/v0/cloud/inventory") {
-    const { cloudInventory } = await import("./demoCloudFixtures");
-    return {
-      capability: "cloud.inventory.list",
-      data: {
-        count: cloudInventory.length,
-        limit: numberParam(params, "limit", 50),
-        resources: cloudInventory,
-        truncated: false,
-      },
-    };
+    const { cloudInventoryResponse } = await import("./demoCloudFixtures");
+    const result = cloudInventoryResponse(params);
+    if ("error" in result) {
+      return unsupported("cloud.inventory.list", result.error);
+    }
+    return { capability: "cloud.inventory.list", data: result.data };
   }
   if (method === "POST" && path === "/api/v0/cloud/runtime-drift/findings") {
     const { cloudDriftResponse, driftScopeMessage, isDemoCloudRuntimeRequest } =

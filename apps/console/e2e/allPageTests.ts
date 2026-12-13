@@ -22,6 +22,7 @@ import { pageTest as pt_cicdRunCorrelations } from "./pages/cicdRunCorrelations.
 import { pageTest as pt_cloud } from "./pages/cloud.e2e.ts";
 import { pageTest as pt_cloudDrift } from "./pages/cloudDrift.e2e.ts";
 import { pageTest as pt_cloudInventoryPanel } from "./pages/cloudInventoryPanel.e2e.ts";
+import { pageTest as pt_cloudTopology } from "./pages/cloudTopology.e2e.ts";
 import { pageTest as pt_codeGraph } from "./pages/codeGraph.e2e.ts";
 import { pageTest as pt_codeGraphBackForwardRace } from "./pages/codeGraphBackForwardRace.e2e.ts";
 import { pageTest as pt_collectorReadiness } from "./pages/collectorReadiness.e2e.ts";
@@ -110,6 +111,7 @@ export const allTests: readonly PageTest[] = [
   pt_cloud,
   pt_cloudDrift,
   pt_cloudInventoryPanel,
+  pt_cloudTopology,
   pt_codeGraph,
   pt_codeGraphBackForwardRace,
   pt_collectorReadiness,
