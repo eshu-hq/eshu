@@ -4,6 +4,7 @@
 package query
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -47,6 +48,29 @@ func TestRelationshipEdgeQueriesRequireIndexableSourceAnchor(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestRelationshipEdgesOpenAPIIncludesCursorAndHasMoreContract(t *testing.T) {
+	t.Parallel()
+
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(OpenAPISpec()), &spec); err != nil {
+		t.Fatalf("unmarshal OpenAPI spec: %v", err)
+	}
+	reqProps := digSpec(t, spec,
+		"paths", "/api/v0/relationships/edges", "post", "requestBody",
+		"content", "application/json", "schema", "properties").(map[string]any)
+	if _, ok := reqProps["cursor"]; !ok {
+		t.Fatal("OpenAPI POST /api/v0/relationships/edges requestBody missing cursor property")
+	}
+	respProps := digSpec(t, spec,
+		"paths", "/api/v0/relationships/edges", "post", "responses", "200",
+		"content", "application/json", "schema", "properties").(map[string]any)
+	for _, key := range []string{"has_more", "next_cursor", "truncated"} {
+		if _, ok := respProps[key]; !ok {
+			t.Fatalf("OpenAPI POST /api/v0/relationships/edges 200 response missing %q", key)
 		}
 	}
 }

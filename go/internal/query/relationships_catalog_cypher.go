@@ -267,7 +267,7 @@ func relationshipEdgesBranchCypher(
 	return "MATCH (s:" + anchor.label + ")-[r:" + entry.verb + "]->(t)\n" +
 		where +
 		"RETURN " + strings.Join(returnCols, ",\n       ") + "\n" +
-		"ORDER BY s." + anchor.property + ", " + targetOrderTiebreaker(entry) + ", " + targetKeyExpr + "\n" +
+		"ORDER BY s." + anchor.property + ", " + targetKeyExpr + "\n" +
 		"LIMIT $limit"
 }
 
@@ -322,23 +322,6 @@ func targetIdentityCoalesceProperties(entry relationshipVerbEntry) []string {
 	return out
 }
 
-// targetOrderTiebreakerProperties returns the coalesce() property order for
-// the ORDER BY tie-breaker.
-func targetOrderTiebreakerProperties(entry relationshipVerbEntry) []string {
-	order := []string{"id", "uid"}
-	if entry.targetIdentityProperty == "" {
-		return order
-	}
-	for _, property := range order {
-		if property == entry.targetIdentityProperty {
-			return order
-		}
-	}
-	out := make([]string, 0, len(order)+1)
-	out = append(out, order...)
-	return append(out, entry.targetIdentityProperty)
-}
-
 func coalesceExpr(variable string, properties []string) string {
 	parts := make([]string, 0, len(properties))
 	for _, property := range properties {
@@ -375,11 +358,6 @@ func targetCursorKeyExpr(entry relationshipVerbEntry) string {
 	}
 	parts = append(parts, "''")
 	return "coalesce(" + strings.Join(parts, ", ") + ")"
-}
-
-// targetOrderTiebreaker builds the ORDER BY tie-breaker expression.
-func targetOrderTiebreaker(entry relationshipVerbEntry) string {
-	return coalesceExpr("t", targetOrderTiebreakerProperties(entry))
 }
 
 // relationshipEdgesScopeExpr builds the #5167 access-scope WHERE-body for a

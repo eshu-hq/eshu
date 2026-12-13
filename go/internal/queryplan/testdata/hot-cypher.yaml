@@ -743,7 +743,7 @@ entries:
       forbidden_operators:
         - AllNodesScan
         - CartesianProduct
-    cypher_sha256: "aede573e748baf180dd64b611f4559e451639fe4fda38ec24142d8df9b6eb37e"
+    cypher_sha256: "14df45928c1fef1f4c07a254ea96b10e2c4af6035e2a172055eb87e74d1b1c20"
   - id: QP-RELATIONSHIPS-CATALOG-SOURCE-TOOL-REPOSITORY
     domain: relationships
     backend: nornicdb

@@ -791,11 +791,15 @@ reported as limitations when not materialized by the route.
 
 ## Relationships Catalog
 
-`POST /api/v0/relationships/catalog` returns the fixed code-to-cloud typed-edge verb catalog with whole-graph counts and optional `source_tools` breakdowns. `POST /api/v0/relationships/edges` returns a bounded, source-label-anchored edge slice for one verb (including `SATISFIED_BY`, `READS_REMOTE_STATE`, and multi-anchor `DEPENDS_ON` across both `Repository` and `Workload` sources) with optional `source_tool` filtering and opaque keyset `cursor` pagination. Both routes require `local_authoritative` or higher (`501 unsupported_capability` below; `503` when no graph backend is wired).
+`POST /api/v0/relationships/catalog` returns the fixed, code-to-cloud typed-edge verb catalog with a bounded whole-graph count per verb. Each verb tile also carries an optional `source_tools` breakdown.
+
+`POST /api/v0/relationships/edges` returns a bounded, source-label-anchored slice of concrete edges for one catalog verb (including `SATISFIED_BY`, `READS_REMOTE_STATE`, and multi-anchor `DEPENDS_ON` across both `Repository` and `Workload` sources). Edges surface an optional `source_tool` field, and the request accepts a `source_tool` filter and opaque keyset `cursor` pagination.
 
 ### target_id for IMPORTS is language-qualified
 
-`IMPORTS` targets a canonical `Module` keyed by `(name, language)` without `id`/`uid`, so `target_id` reads `name@language` while `target_name` keeps the bare module name:
+`IMPORTS` targets a `Module`, and a Module's canonical import identity is `(name, language)` — Go's `time` and Python's `time` are unrelated modules that share a name. Those are two nodes in the graph, and they used to project the same `target_id`, `time`, because canonical import Modules carry no `id` or `uid` and the field fell back to the bare name. A caller could not tell the two edges apart.
+
+`target_id` now reads `name@language` for those edges:
 
 | edge target | before | after |
 | --- | --- | --- |
@@ -804,13 +808,19 @@ reported as limitations when not materialized by the route.
 | `Module{name: "time"}` (language undetermined) | `time` | `time@` |
 | a Module carrying a `uid` | its `uid` | its `uid`, unchanged |
 
+`target_name` is unchanged and still carries the bare module name, so a caller that only displays a label needs no change. A caller that keys, joins, or deduplicates on `target_id` for `IMPORTS` will see the new form. No other verb's `target_id` moves.
+
+Both routes require the local-authoritative profile or higher; lower profiles receive `501 unsupported_capability`. When the graph backend is not wired the routes return `503`.
+
 ### source_tool field (per edge)
 
-Each edge carries an optional `source_tool` string stamped by the Tier-2 resolver (epic [#3999](https://github.com/eshu-hq/eshu/issues/3999)) and omitted for Tier-1/Tier-3 edges. Treat absent or empty values as unstamped. Canonical tokens are defined in [Edge Source-Tool Provenance](../edge-source-tool-provenance.md).
+Each edge in the `edges` array carries an optional `source_tool` string field. It is present when the edge was stamped by the Tier-2 resolver (epic [#3999](https://github.com/eshu-hq/eshu/issues/3999)) and absent or empty for Tier-3 code edges and structural edges whose tool is not tracked at the edge level. Forward-compatibility rule: consumers must treat an absent or empty `source_tool` as "not yet stamped", not as an error.
+
+The canonical vocabulary is defined in [Edge Source-Tool Provenance](../edge-source-tool-provenance.md). A `source_tool` value is always one of the canonical tokens enumerated there; that reference is the authoritative list (this page does not restate a count or subset of it, which would drift).
 
 ### source_tools breakdown (per verb tile)
 
-Catalog tiles carry an optional whole-graph `source_tools` map when stamped edges exist (omitted for unstamped Tier-1/Tier-3 verbs):
+The catalog tile for each verb carries an optional `source_tools` map:
 
 ```json
 {
@@ -819,19 +829,31 @@ Catalog tiles carry an optional whole-graph `source_tools` map when stamped edge
   "count": 1240,
   "evidence": "Runtime dependency",
   "detail": "Workload or repository depends on another workload or repository",
-  "source_tools": {"ansible": 312, "puppet": 88, "helm": 840}
+  "source_tools": {
+    "ansible": 312,
+    "puppet": 88,
+    "helm": 840
+  }
 }
 ```
 
+The map is only present when the verb has at least one edge whose `source_tool` property is set. Tier-3 code verbs (`CALLS`, `IMPORTS`, …) and Tier-1 self-labeling types that carry no per-edge property have no `source_tools` key.
+
+The breakdown is **whole-graph** (every edge of that type, all source labels), matching the tile `count`, while the `edges` slice is anchored on the catalog entry's configured `source_label` (or union of anchors for `DEPENDS_ON`). So a tile's `source_tools` count for a tool can exceed the number of edges the `edges` endpoint returns when filtered by that same tool when additional source labels also write that verb — the same whole-graph-vs-slice distinction that already applies to `count`.
+
 ### source_tool filter (edges request)
 
-`POST /api/v0/relationships/edges` accepts an optional `source_tool` token from [Edge Source-Tool Provenance](../edge-source-tool-provenance.md) (`400 Bad Request` if unrecognized):
+`POST /api/v0/relationships/edges` accepts an optional `source_tool` field in the request body:
 
 ```json
 {"verb": "DEPENDS_ON", "source_tool": "ansible", "limit": 50}
 ```
 
-Only Tier-2 shared verbs stamp `source_tool`; filtering Tier-1 self-labeling verbs (such as `atlantis`, `SATISFIED_BY`, `READS_REMOTE_STATE`) or Tier-3 code verbs returns an empty page immediately.
+When present, only edges whose `r.source_tool` property equals the requested token are returned. The token must be one of the canonical values; an unrecognized value returns `400 Bad Request`. When absent, all edges for the verb are returned regardless of their source tool.
+
+Passing a syntactically valid token does not guarantee matches. Only Tier-2 shared verbs (`DEPLOYS_FROM`, `USES_MODULE`, and similar) stamp `source_tool`, so only those relationships are filterable this way. Tier-1 self-labeling tools — for example `atlantis`, `SATISFIED_BY`, or `READS_REMOTE_STATE` — attribute by edge TYPE and never carry the `source_tool` stamp, so filtering a verb by such a token returns an empty page; query those relationships by verb instead. Consult the per-token tier table in [Edge Source-Tool Provenance](../edge-source-tool-provenance.md) to see which tokens are stamped (and which are Tier-1 only, or dual-tier like `gcp`).
+
+The canonical vocabulary is the closed enum enumerated in [Edge Source-Tool Provenance](../edge-source-tool-provenance.md), which lists every valid `source_tool` token and is kept in lockstep with the `sourcetool.Canonical` set the API validates against. (This page deliberately does not duplicate that list — a second copy drifts out of date.)
 
 ### Keyset pagination (`cursor`, `has_more`, `next_cursor`)
 

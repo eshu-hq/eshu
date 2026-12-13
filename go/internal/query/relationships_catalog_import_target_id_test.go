@@ -104,21 +104,20 @@ func TestNonImportVerbsKeepTheDefaultTargetIDProjection(t *testing.T) {
 	}
 }
 
-// TestImportsOrderByTiebreakerIsUnchanged records a deliberate non-change.
-//
-// Two IMPORTS edges out of one File to same-named modules in different
-// languages tie on the coalesce(t.id, t.uid) tie-breaker, because neither node
-// carries either property. Adding the language-qualified expression there looks
-// like the fix, and on the pinned backend it is decorative: ORDER BY over a
-// CASE expression is not honoured (verified through the Bolt driver -- four
-// seeded edges came back in insertion order, not sorted by the expression), the
-// same way ORDER BY over a RETURN alias is not. Changing it would move the
-// query-plan gate's pinned hash for a sort that does not happen.
-func TestImportsOrderByTiebreakerIsUnchanged(t *testing.T) {
+// TestImportsOrderByMatchesTargetCursorKey verifies that IMPORTS orders by its
+// source anchor and language-qualified cursor target key alone, matching the
+// keyset continuation predicate without a mismatched coalesce(t.id, t.uid) sort
+// key that sorts NULL targets after id-bearing targets.
+func TestImportsOrderByMatchesTargetCursorKey(t *testing.T) {
 	t.Parallel()
 
-	got := targetOrderTiebreaker(relationshipVerbByName["IMPORTS"])
-	if want := "coalesce(t.id, t.uid)"; got != want {
-		t.Fatalf("IMPORTS ORDER BY tie-breaker = %q, want the unchanged %q", got, want)
+	entry := relationshipVerbByName["IMPORTS"]
+	cypher := relationshipEdgesCypher(entry, querycontract.RepositoryAccessFilter{AllScopes: true})
+	wantOrder := "ORDER BY s.path, " + targetCursorKeyExpr(entry) + "\n"
+	if !strings.Contains(cypher, wantOrder) {
+		t.Fatalf("IMPORTS cypher ORDER BY mismatch:\n%s\nwant %q", cypher, wantOrder)
+	}
+	if strings.Contains(cypher, "ORDER BY s.path, coalesce(t.id, t.uid),") {
+		t.Fatalf("IMPORTS cypher still includes mismatched coalesce(t.id, t.uid) sort key:\n%s", cypher)
 	}
 }

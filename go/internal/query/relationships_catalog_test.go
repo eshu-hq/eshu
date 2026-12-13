@@ -343,11 +343,9 @@ func TestRelationshipCountCypherIsTypeIndexed(t *testing.T) {
 // ordered consistently across requests (prevents nondeterministic sampling when
 // the page boundary falls inside one source node's outgoing edges).
 //
-// The tie-breaker expression is per-entry: every verb that leaves
-// targetIdentityProperty unset keeps the default coalesce(t.id, t.uid), but
-// MANAGES (target label Directory, which has only path) appends t.path as a
-// third fallback so ties still resolve deterministically for a target that
-// has neither id nor uid (see targetOrderTiebreakerProperties).
+// The secondary sort expression matches targetCursorKeyExpr(entry) exactly so
+// keyset cursor predicates (`<targetKeyExpr> > $cursor_target`) align with the
+// branch ORDER BY even when targets mix nodes with id/uid and name-only nodes.
 func TestRelationshipEdgesCypherIsSourceAnchoredAndIndexOrdered(t *testing.T) {
 	t.Parallel()
 
@@ -360,16 +358,12 @@ func TestRelationshipEdgesCypherIsSourceAnchoredAndIndexOrdered(t *testing.T) {
 		if !strings.Contains(edges, "LIMIT $limit") {
 			t.Fatalf("edge cypher for %s missing bounded LIMIT: %s", entry.verb, edges)
 		}
-		orderBy := "ORDER BY s." + entry.sourceProperty
-		if !strings.Contains(edges, orderBy) {
-			t.Fatalf("edge cypher for %s must order by indexed source property %q: %s", entry.verb, orderBy, edges)
-		}
-		// Tie-breaker: rows with the same source key must have a deterministic
-		// secondary sort so page boundaries inside one node's outgoing edges
-		// do not produce nondeterministic or repeated rows across requests.
-		wantTiebreaker := coalesceExpr("t", targetOrderTiebreakerProperties(entry))
-		if !strings.Contains(edges, wantTiebreaker) {
-			t.Fatalf("edge cypher for %s missing deterministic tie-breaker %s: %s", entry.verb, wantTiebreaker, edges)
+		targetKey := targetCursorKeyExpr(entry)
+		for _, sourceAnchor := range entry.sourceAnchors() {
+			orderBy := "ORDER BY s." + sourceAnchor.property + ", " + targetKey + "\n"
+			if !strings.Contains(edges, orderBy) {
+				t.Fatalf("edge cypher for %s (%s) must order by %q: %s", entry.verb, sourceAnchor.label, strings.TrimSpace(orderBy), edges)
+			}
 		}
 		// source_tool must be projected from the relationship.
 		if !strings.Contains(edges, "r.source_tool AS source_tool") {

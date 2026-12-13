@@ -19,19 +19,11 @@ import (
 )
 
 type parityEdgeFixture struct {
-	verb          string
-	sourceLabel   string
-	sourceID      string
-	sourceName    string
-	sourceKey     string
-	sourceRepo    string // repo_id / Repository.id / MATCHES_STATE owning repo
-	sourceMatched bool   // for TerraformStateResource MATCHES_STATE provenance
-	targetID      string
-	targetName    string
-	targetKey     string
-	targetRepo    string
-	evidence      string
-	sourceTool    string
+	verb, sourceLabel, sourceID, sourceName, sourceKey, sourceRepo string
+	sourceMatched                                                  bool // TerraformStateResource MATCHES_STATE provenance
+	targetID, targetName, targetKey, targetRepo                    string
+	targetNameOnly                                                 bool // true when target lacks id/uid so coalesce(t.id, t.uid) is NULL
+	evidence, sourceTool                                           string
 }
 
 type parityEdgesGraphReader struct {
@@ -106,15 +98,20 @@ func (f *parityEdgesGraphReader) Run(_ context.Context, cypher string, params ma
 			}
 			matched = append(matched, e)
 		}
-		slices.SortFunc(matched, compareParityFixture)
+		orderBy := branchOrderByLine(branch)
+		slices.SortFunc(matched, func(a, b parityEdgeFixture) int {
+			return compareBranchOrder(orderBy, a, b)
+		})
 		if limit > 0 && len(matched) > limit {
 			matched = matched[:limit]
 		}
 		out = append(out, matched...)
 	}
-	slices.SortFunc(out, compareParityFixture)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	if len(branches) > 1 {
+		slices.SortFunc(out, compareParityFixture)
+		if limit > 0 && len(out) > limit {
+			out = out[:limit]
+		}
 	}
 	rows := make([]map[string]any, 0, len(out))
 	for _, e := range out {
@@ -147,6 +144,63 @@ func fixtureEndpointAllowed(label, repo string, matched bool, granted map[string
 	}
 	_, ok := granted[repo]
 	return ok
+}
+
+func branchOrderByLine(branch string) string {
+	idx := strings.Index(branch, "\nORDER BY ")
+	if idx < 0 {
+		return ""
+	}
+	rest := branch[idx+len("\nORDER BY "):]
+	if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+		return strings.TrimSpace(rest[:nl])
+	}
+	return strings.TrimSpace(rest)
+}
+
+func splitTopLevelCSV(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, strings.TrimSpace(s[start:]))
+}
+
+func compareBranchOrder(orderBy string, a, b parityEdgeFixture) int {
+	for _, expr := range splitTopLevelCSV(orderBy) {
+		var c int
+		switch {
+		case strings.HasPrefix(expr, "s."):
+			c = strings.Compare(a.sourceKey, b.sourceKey)
+		case expr == "coalesce(t.id, t.uid)" || expr == "coalesce(t.id, t.uid, t.path)":
+			// Cypher ascending ORDER BY sorts NULL last.
+			switch {
+			case !a.targetNameOnly && b.targetNameOnly:
+				return -1
+			case a.targetNameOnly && !b.targetNameOnly:
+				return 1
+			case !a.targetNameOnly && !b.targetNameOnly:
+				c = strings.Compare(a.targetID, b.targetID)
+			}
+		default:
+			c = strings.Compare(a.targetKey, b.targetKey)
+		}
+		if c != 0 {
+			return c
+		}
+	}
+	return 0
 }
 
 func compareParityFixture(a, b parityEdgeFixture) int {
@@ -186,38 +240,61 @@ func envelopeData(t *testing.T, body map[string]any) map[string]any {
 	return data
 }
 
+func postRelationshipEdgesOK(t *testing.T, handler *InfraHandler, payload map[string]any, auth *AuthContext) map[string]any {
+	t.Helper()
+	code, body := postRelationshipEdges(t, handler, payload, auth)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; payload=%#v body=%#v", code, payload, body)
+	}
+	return envelopeData(t, body)
+}
+
+func walkRelationshipEdgePages(t *testing.T, handler *InfraHandler, verb string, limit int, extract func(map[string]any) string) []string {
+	t.Helper()
+	var seen []string
+	var cursor string
+	for page := 0; page < 10; page++ {
+		reqBody := map[string]any{"verb": verb, "limit": limit}
+		if cursor != "" {
+			reqBody["cursor"] = cursor
+		}
+		data := postRelationshipEdgesOK(t, handler, reqBody, nil)
+		for _, rawEdge := range data["edges"].([]any) {
+			seen = append(seen, extract(rawEdge.(map[string]any)))
+		}
+		hasMore, _ := data["has_more"].(bool)
+		truncated, _ := data["truncated"].(bool)
+		if hasMore != truncated {
+			t.Fatalf("%s limit=%d page=%d has_more=%t != truncated=%t", verb, limit, page, hasMore, truncated)
+		}
+		next, hasNext := data["next_cursor"].(string)
+		if !hasMore {
+			if hasNext {
+				t.Fatalf("%s limit=%d terminal page %d unexpectedly emitted next_cursor=%q", verb, limit, page, next)
+			}
+			break
+		}
+		if !hasNext || next == "" {
+			t.Fatalf("%s limit=%d truncated page %d missing next_cursor", verb, limit, page)
+		}
+		cursor = next
+	}
+	return seen
+}
+
 func TestDependsOnReturnsRepositoryAndWorkloadEdgesWithGrantIsolation(t *testing.T) {
 	t.Parallel()
 
 	fixtures := []parityEdgeFixture{
-		{
-			verb: "DEPENDS_ON", sourceLabel: "Repository",
-			sourceID: "repo:tenant-a-app", sourceName: "tenant-a-app", sourceKey: "repo:tenant-a-app", sourceRepo: "repo:tenant-a-app",
-			targetID: "repo:tenant-a-lib", targetName: "tenant-a-lib", targetKey: "repo:tenant-a-lib", targetRepo: "repo:tenant-a-lib",
-			evidence: "crossplane package dependsOn", sourceTool: "crossplane",
-		},
-		{
-			verb: "DEPENDS_ON", sourceLabel: "Repository",
-			sourceID: "repo:tenant-a-app", sourceName: "tenant-a-app", sourceKey: "repo:tenant-a-app", sourceRepo: "repo:tenant-a-app",
-			targetID: "repo:tenant-b-secret", targetName: "tenant-b-secret", targetKey: "repo:tenant-b-secret", targetRepo: "repo:tenant-b-secret",
-			evidence: "cross-tenant leak candidate", sourceTool: "crossplane",
-		},
-		{
-			verb: "DEPENDS_ON", sourceLabel: "Workload",
-			sourceID: "workload:tenant-a-api", sourceName: "tenant-a-api", sourceKey: "workload:tenant-a-api", sourceRepo: "repo:tenant-a-app",
-			targetID: "workload:tenant-a-db", targetName: "tenant-a-db", targetKey: "workload:tenant-a-db", targetRepo: "repo:tenant-a-lib",
-			evidence: "runtime service call",
-		},
+		{verb: "DEPENDS_ON", sourceLabel: "Repository", sourceID: "repo:tenant-a-app", sourceName: "tenant-a-app", sourceKey: "repo:tenant-a-app", sourceRepo: "repo:tenant-a-app", targetID: "repo:tenant-a-lib", targetName: "tenant-a-lib", targetKey: "repo:tenant-a-lib", targetRepo: "repo:tenant-a-lib", evidence: "crossplane package dependsOn", sourceTool: "crossplane"},
+		{verb: "DEPENDS_ON", sourceLabel: "Repository", sourceID: "repo:tenant-a-app", sourceName: "tenant-a-app", sourceKey: "repo:tenant-a-app", sourceRepo: "repo:tenant-a-app", targetID: "repo:tenant-b-secret", targetName: "tenant-b-secret", targetKey: "repo:tenant-b-secret", targetRepo: "repo:tenant-b-secret", evidence: "cross-tenant leak candidate", sourceTool: "crossplane"},
+		{verb: "DEPENDS_ON", sourceLabel: "Workload", sourceID: "workload:tenant-a-api", sourceName: "tenant-a-api", sourceKey: "workload:tenant-a-api", sourceRepo: "repo:tenant-a-app", targetID: "workload:tenant-a-db", targetName: "tenant-a-db", targetKey: "workload:tenant-a-db", targetRepo: "repo:tenant-a-lib", evidence: "runtime service call"},
 	}
 	reader := &parityEdgesGraphReader{edges: fixtures}
 	handler := &InfraHandler{Neo4j: reader, Profile: ProfileProduction}
 
 	// Unscoped returns both Repository and Workload edges in sorted source_label order.
-	code, body := postRelationshipEdges(t, handler, map[string]any{"verb": "DEPENDS_ON"}, nil)
-	if code != http.StatusOK {
-		t.Fatalf("unscoped status = %d, want 200: %#v", code, body)
-	}
-	edges := envelopeData(t, body)["edges"].([]any)
+	edges := postRelationshipEdgesOK(t, handler, map[string]any{"verb": "DEPENDS_ON"}, nil)["edges"].([]any)
 	if len(edges) != 3 {
 		t.Fatalf("unscoped DEPENDS_ON edges = %d, want 3 (2 Repository + 1 Workload)", len(edges))
 	}
@@ -226,26 +303,14 @@ func TestDependsOnReturnsRepositoryAndWorkloadEdgesWithGrantIsolation(t *testing
 	}
 
 	// source_tool filter returns repository-level DEPENDS_ON edges stamped with crossplane.
-	code, body = postRelationshipEdges(t, handler, map[string]any{"verb": "DEPENDS_ON", "source_tool": "crossplane"}, nil)
-	if code != http.StatusOK {
-		t.Fatalf("filtered status = %d, want 200", code)
-	}
-	edges = envelopeData(t, body)["edges"].([]any)
+	edges = postRelationshipEdgesOK(t, handler, map[string]any{"verb": "DEPENDS_ON", "source_tool": "crossplane"}, nil)["edges"].([]any)
 	if len(edges) != 2 {
 		t.Fatalf("filtered DEPENDS_ON edges = %d, want 2 crossplane Repository edges", len(edges))
 	}
 
 	// Scoped tenant-a sees its own Repository + Workload edges and never tenant-b's target.
-	tenantA := &AuthContext{
-		Mode:                 AuthModeScoped,
-		TenantID:             "tenant-a",
-		AllowedRepositoryIDs: []string{"repo:tenant-a-app", "repo:tenant-a-lib"},
-	}
-	code, body = postRelationshipEdges(t, handler, map[string]any{"verb": "DEPENDS_ON"}, tenantA)
-	if code != http.StatusOK {
-		t.Fatalf("scoped status = %d, want 200", code)
-	}
-	edges = envelopeData(t, body)["edges"].([]any)
+	tenantA := &AuthContext{Mode: AuthModeScoped, TenantID: "tenant-a", AllowedRepositoryIDs: []string{"repo:tenant-a-app", "repo:tenant-a-lib"}}
+	edges = postRelationshipEdgesOK(t, handler, map[string]any{"verb": "DEPENDS_ON"}, tenantA)["edges"].([]any)
 	if len(edges) != 2 {
 		t.Fatalf("scoped tenant-a DEPENDS_ON edges = %d, want 2 (1 Repository + 1 Workload)", len(edges))
 	}
@@ -299,27 +364,15 @@ func TestSatisfiedByAndReadsRemoteStateCatalogParityAndGrantIsolation(t *testing
 		}
 	}
 
-	tenantA := &AuthContext{
-		Mode:                 AuthModeScoped,
-		TenantID:             "tenant-a",
-		AllowedRepositoryIDs: []string{"repo:tenant-a", "repo:tenant-a-platform"},
-	}
+	tenantA := &AuthContext{Mode: AuthModeScoped, TenantID: "tenant-a", AllowedRepositoryIDs: []string{"repo:tenant-a", "repo:tenant-a-platform"}}
 	// SATISFIED_BY scoped hides cross-tenant XRD target.
-	code, body := postRelationshipEdges(t, handler, map[string]any{"verb": "SATISFIED_BY"}, tenantA)
-	if code != http.StatusOK {
-		t.Fatalf("SATISFIED_BY scoped status = %d, want 200", code)
-	}
-	edges := envelopeData(t, body)["edges"].([]any)
+	edges := postRelationshipEdgesOK(t, handler, map[string]any{"verb": "SATISFIED_BY"}, tenantA)["edges"].([]any)
 	if len(edges) != 1 || edges[0].(map[string]any)["target_id"] != "xrd-a" {
 		t.Fatalf("SATISFIED_BY scoped edges = %#v, want only claim-a -> xrd-a", edges)
 	}
 
 	// READS_REMOTE_STATE scoped hides unmatched state resource and cross-tenant backend.
-	code, body = postRelationshipEdges(t, handler, map[string]any{"verb": "READS_REMOTE_STATE"}, tenantA)
-	if code != http.StatusOK {
-		t.Fatalf("READS_REMOTE_STATE scoped status = %d, want 200", code)
-	}
-	edges = envelopeData(t, body)["edges"].([]any)
+	edges = postRelationshipEdgesOK(t, handler, map[string]any{"verb": "READS_REMOTE_STATE"}, tenantA)["edges"].([]any)
 	if len(edges) != 1 || edges[0].(map[string]any)["source_id"] != "tfstate-a" {
 		t.Fatalf("READS_REMOTE_STATE scoped edges = %#v, want only matched tenant-a edge", edges)
 	}
@@ -346,40 +399,9 @@ func TestGetRelationshipEdgesMultiPageCursorWalkAcrossMultiAnchorBoundary(t *tes
 	handler := &InfraHandler{Neo4j: reader, Profile: ProfileProduction}
 
 	walk := func() []string {
-		var seen []string
-		var cursor string
-		for page := 0; page < 10; page++ {
-			reqBody := map[string]any{"verb": "DEPENDS_ON", "limit": 2}
-			if cursor != "" {
-				reqBody["cursor"] = cursor
-			}
-			code, body := postRelationshipEdges(t, handler, reqBody, nil)
-			if code != http.StatusOK {
-				t.Fatalf("page %d status = %d, want 200: %#v", page, code, body)
-			}
-			data := envelopeData(t, body)
-			for _, rawEdge := range data["edges"].([]any) {
-				e := rawEdge.(map[string]any)
-				seen = append(seen, e["source_id"].(string)+"->"+e["target_id"].(string))
-			}
-			hasMore, _ := data["has_more"].(bool)
-			truncated, _ := data["truncated"].(bool)
-			if hasMore != truncated {
-				t.Fatalf("page %d has_more=%t != truncated=%t", page, hasMore, truncated)
-			}
-			next, hasNext := data["next_cursor"].(string)
-			if !hasMore {
-				if hasNext {
-					t.Fatalf("terminal page %d unexpectedly emitted next_cursor=%q", page, next)
-				}
-				break
-			}
-			if !hasNext || next == "" {
-				t.Fatalf("truncated page %d missing next_cursor", page)
-			}
-			cursor = next
-		}
-		return seen
+		return walkRelationshipEdgePages(t, handler, "DEPENDS_ON", 2, func(e map[string]any) string {
+			return e["source_id"].(string) + "->" + e["target_id"].(string)
+		})
 	}
 
 	firstWalk := walk()
@@ -407,15 +429,11 @@ func TestGetRelationshipEdgesMultiPageCursorWalkAcrossMultiAnchorBoundary(t *tes
 	}
 	scopedHandler := &InfraHandler{Neo4j: &parityEdgesGraphReader{edges: scopedFixtures}, Profile: ProfileProduction}
 	tenantA := &AuthContext{Mode: AuthModeScoped, TenantID: "t-a", AllowedRepositoryIDs: []string{"repo:a"}}
-	code, p1 := postRelationshipEdges(t, scopedHandler, map[string]any{"verb": "SATISFIED_BY", "limit": 1}, tenantA)
-	if code != http.StatusOK || envelopeData(t, p1)["has_more"] != true {
-		t.Fatalf("scoped page 1 = %d %#v", code, p1)
+	p1Data := postRelationshipEdgesOK(t, scopedHandler, map[string]any{"verb": "SATISFIED_BY", "limit": 1}, tenantA)
+	if p1Data["has_more"] != true {
+		t.Fatalf("scoped page 1 = %#v, want has_more=true", p1Data)
 	}
-	code, p2 := postRelationshipEdges(t, scopedHandler, map[string]any{"verb": "SATISFIED_BY", "limit": 1, "cursor": envelopeData(t, p1)["next_cursor"]}, tenantA)
-	if code != http.StatusOK {
-		t.Fatalf("scoped page 2 status = %d", code)
-	}
-	p2Data := envelopeData(t, p2)
+	p2Data := postRelationshipEdgesOK(t, scopedHandler, map[string]any{"verb": "SATISFIED_BY", "limit": 1, "cursor": p1Data["next_cursor"]}, tenantA)
 	p2Edges := p2Data["edges"].([]any)
 	if len(p2Edges) != 1 || p2Edges[0].(map[string]any)["source_id"] != "c3" || p2Data["has_more"] != false {
 		t.Fatalf("scoped page 2 = %#v, want only c3 with has_more=false", p2Data)
@@ -453,25 +471,25 @@ func TestGetRelationshipEdgesRejectsMalformedAndMismatchedCursors(t *testing.T) 
 	}
 }
 
-func TestRelationshipEdgesOpenAPIIncludesCursorAndHasMoreContract(t *testing.T) {
+func TestGetRelationshipEdgesMixedTargetIdentityCursorOrderParity(t *testing.T) {
 	t.Parallel()
-
-	var spec map[string]any
-	if err := json.Unmarshal([]byte(OpenAPISpec()), &spec); err != nil {
-		t.Fatalf("unmarshal OpenAPI spec: %v", err)
+	// Mix targets with id and name-only targets (coalesce(t.id, t.uid) IS NULL)
+	// on one source so ORDER BY / keyset drift drops or repeats rows.
+	fixtures := []parityEdgeFixture{
+		{verb: "PROVISIONS_DEPENDENCY_FOR", sourceLabel: "Repository", sourceID: "repo:tf", sourceName: "tf", sourceKey: "repo:tf", targetID: "repo:b", targetName: "b", targetKey: "repo:b"},
+		{verb: "PROVISIONS_DEPENDENCY_FOR", sourceLabel: "Repository", sourceID: "repo:tf", sourceName: "tf", sourceKey: "repo:tf", targetID: "repo:e", targetName: "e", targetKey: "repo:e"},
+		{verb: "PROVISIONS_DEPENDENCY_FOR", sourceLabel: "Repository", sourceID: "repo:tf", sourceName: "tf", sourceKey: "repo:tf", targetID: "app-a", targetName: "app-a", targetKey: "app-a", targetNameOnly: true},
+		{verb: "PROVISIONS_DEPENDENCY_FOR", sourceLabel: "Repository", sourceID: "repo:tf", sourceName: "tf", sourceKey: "repo:tf", targetID: "app-c", targetName: "app-c", targetKey: "app-c", targetNameOnly: true},
+		{verb: "PROVISIONS_DEPENDENCY_FOR", sourceLabel: "Repository", sourceID: "repo:tf", sourceName: "tf", sourceKey: "repo:tf", targetID: "repo:z", targetName: "repo:z", targetKey: "repo:z", targetNameOnly: true},
 	}
-	reqProps := digSpec(t, spec,
-		"paths", "/api/v0/relationships/edges", "post", "requestBody",
-		"content", "application/json", "schema", "properties").(map[string]any)
-	if _, ok := reqProps["cursor"]; !ok {
-		t.Fatal("OpenAPI POST /api/v0/relationships/edges requestBody missing cursor property")
-	}
-	respProps := digSpec(t, spec,
-		"paths", "/api/v0/relationships/edges", "post", "responses", "200",
-		"content", "application/json", "schema", "properties").(map[string]any)
-	for _, key := range []string{"has_more", "next_cursor", "truncated"} {
-		if _, ok := respProps[key]; !ok {
-			t.Fatalf("OpenAPI POST /api/v0/relationships/edges 200 response missing %q", key)
+	want := []string{"app-a", "app-c", "repo:b", "repo:e", "repo:z"}
+	handler := &InfraHandler{Neo4j: &parityEdgesGraphReader{edges: fixtures}, Profile: ProfileProduction}
+	for _, limit := range []int{1, 2, 3, 4} {
+		seen := walkRelationshipEdgePages(t, handler, "PROVISIONS_DEPENDENCY_FOR", limit, func(e map[string]any) string {
+			return e["target_id"].(string)
+		})
+		if !slices.Equal(seen, want) {
+			t.Errorf("limit=%d walked targets %v, want %v (ORDER BY and keyset cursor drifted)", limit, seen, want)
 		}
 	}
 }
