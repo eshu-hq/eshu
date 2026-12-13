@@ -8,8 +8,9 @@ package.
 
 ## Ownership boundary
 
-This package owns only `ToolDefinition`: the tool name, description, and input
-schema sent by `tools/list`.
+This package owns only `ToolDefinition` and `ToolAnnotations`: the tool name,
+description, input schema, and the optional annotations and output schema sent
+by `tools/list`.
 
 `internal/mcp` continues to own ordered tool assembly, route resolution, HTTP
 dispatch, response envelopes, transports, authorization, and telemetry. Domain
@@ -19,6 +20,8 @@ access, and query logic do not belong here.
 ## Exported surface
 
 - `ToolDefinition` describes one MCP tool registration.
+- `ToolAnnotations` carries the MCP behavior hints. `sdk/go/apicontract`
+  mirrors both types; the drift tests compare them byte for byte.
 
 See `doc.go` for the godoc-rendered contract.
 

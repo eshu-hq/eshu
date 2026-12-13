@@ -32,7 +32,8 @@ The published surface includes:
 - `QueryProfile` and `GraphBackend` with their pure parse/normalize helpers.
 - `FreshnessCause`, `FreshnessNextCheck`, and `ValidFreshnessCause` for
   decoding freshness metadata.
-- `ToolDefinition` — the advertised MCP tool shape, decoded from `tools/list`.
+- `ToolDefinition` and `ToolAnnotations` — the advertised MCP tool shape,
+  decoded from `tools/list`. The list is paged: follow `nextCursor`.
 - `Entry`, `Finding`, `Registry`, and `Validate` — the client-scoped
   environment registry (`ClientEntries`) with the same pure validation the
   core runs, plus `New`, `Lookup`, `Covers`, and `Entries`.

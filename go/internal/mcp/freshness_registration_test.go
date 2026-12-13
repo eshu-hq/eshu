@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/annotation"
 	freshnesstools "github.com/eshu-hq/eshu/go/internal/mcp/freshness"
 )
 
@@ -31,7 +32,7 @@ func TestReadOnlyToolsKeepsFreshnessRegistrationPosition(t *testing.T) {
 		if got := tools[contextStart].Name; got != "resolve_entity" {
 			break
 		}
-		if got := tools[freshnessStart:contextStart]; !reflect.DeepEqual(got, wantFreshness) {
+		if got := tools[freshnessStart:contextStart]; !reflect.DeepEqual(got, annotation.ApplyReadOnly(wantFreshness)) {
 			t.Fatal("ReadOnlyTools freshness definitions drifted from freshness.Tools")
 		}
 		return

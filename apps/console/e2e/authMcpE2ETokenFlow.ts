@@ -17,7 +17,7 @@ import {
   fetchStaticDiscoveryDocWithRetry,
   mcpInitialize,
   mcpToolsCall,
-  mcpToolsList,
+  mcpToolsListAll,
 } from "./authMcpE2EJsonRpc.ts";
 import { countGovernanceAuditEvents } from "./authMcpE2EPsql.ts";
 import { assertEmptyGrantRepositoryList } from "./authMcpE2ERepositoryRows.ts";
@@ -147,14 +147,13 @@ async function assertMcpToolCallRowFiltered(ctx: ShapeAContext, token: string): 
       `initialize with personal token expected 200, got ${init.httpStatus}: ${init.bodyText}`,
     );
   }
-  const list = await mcpToolsList(ctx.mcpBase, token);
+  const list = await mcpToolsListAll(ctx.mcpBase, token);
   if (list.httpStatus !== 200) {
     throw new Error(
       `tools/list with personal token expected 200, got ${list.httpStatus}: ${list.bodyText}`,
     );
   }
-  const toolsArray =
-    (list.json?.result as { tools?: readonly { name?: string }[] } | undefined)?.tools ?? [];
+  const toolsArray = list.tools;
   if (toolsArray.length === 0) {
     throw new Error(
       `tools/list returned zero tools authenticated with a personal token: ${list.bodyText}`,

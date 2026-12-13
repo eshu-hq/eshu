@@ -20,7 +20,6 @@ const (
 	changeSurfaceInvestigationCapability   = "platform_impact.change_surface"
 	changeSurfaceInvestigationDefaultLimit = 25
 	changeSurfaceInvestigationMaxLimit     = 100
-	changeSurfaceInvestigationMaxOffset    = 10000
 	changeSurfaceInvestigationDefaultDepth = 4
 	changeSurfaceInvestigationMaxDepth     = 8
 )
@@ -175,11 +174,8 @@ func (r *ChangeSurfaceInvestigationRequest) normalize() error {
 	if r.Limit > changeSurfaceInvestigationMaxLimit {
 		r.Limit = changeSurfaceInvestigationMaxLimit
 	}
-	if r.Offset < 0 {
-		return fmt.Errorf("offset must be >= 0")
-	}
-	if r.Offset > changeSurfaceInvestigationMaxOffset {
-		return fmt.Errorf("offset must be <= %d", changeSurfaceInvestigationMaxOffset)
+	if err := validateImpactOffset(r.Offset); err != nil {
+		return err
 	}
 	if r.MaxDepth <= 0 {
 		r.MaxDepth = changeSurfaceInvestigationDefaultDepth

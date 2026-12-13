@@ -92,42 +92,45 @@ func namesSections(value any) bool {
 }
 
 // deploymentConfigInfluenceRequest maps investigate_deployment_config to
-// POST /api/v0/impact/deployment-config-influence with a dispatcher-side
-// limit default of 25.
+// POST /api/v0/impact/deployment-config-influence with dispatcher-side
+// defaults of limit 25 and offset 0.
 func deploymentConfigInfluenceRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/deployment-config-influence", Body: map[string]any{
 		"service_name": args.String("service_name"),
 		"workload_id":  args.String("workload_id"),
 		"environment":  args.String("environment"),
 		"limit":        args.IntOr("limit", 25),
+		"offset":       args.IntOr("offset", 0),
 	}}
 }
 
 // blastRadiusRequest maps find_blast_radius to
-// POST /api/v0/impact/blast-radius with a dispatcher-side limit default
-// of 50.
+// POST /api/v0/impact/blast-radius with dispatcher-side defaults of limit 50
+// and offset 0.
 func blastRadiusRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/blast-radius", Body: map[string]any{
 		"target":      args.String("target"),
 		"target_type": args.String("target_type"),
 		"limit":       args.IntOr("limit", 50),
+		"offset":      args.IntOr("offset", 0),
 	}}
 }
 
 // changeSurfaceRequest maps find_change_surface to
-// POST /api/v0/impact/change-surface with a dispatcher-side limit default
-// of 50.
+// POST /api/v0/impact/change-surface with dispatcher-side defaults of limit
+// 50 and offset 0.
 func changeSurfaceRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/change-surface", Body: map[string]any{
 		"target":      args.String("target"),
 		"environment": args.String("environment"),
 		"limit":       args.IntOr("limit", 50),
+		"offset":      args.IntOr("offset", 0),
 	}}
 }
 
 // contractImpactRequest maps investigate_contract_impact to
-// POST /api/v0/impact/contracts, carrying eight string selectors and a
-// dispatcher-side limit default of 25.
+// POST /api/v0/impact/contracts, carrying eight string selectors and
+// dispatcher-side defaults of limit 25 and offset 0.
 func contractImpactRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/contracts", Body: map[string]any{
 		"family":           args.String("family"),
@@ -139,6 +142,7 @@ func contractImpactRequest(args routecontract.Arguments) routecontract.Request {
 		"service_name":     args.String("service_name"),
 		"method":           args.String("method"),
 		"limit":            args.IntOr("limit", 25),
+		"offset":           args.IntOr("offset", 0),
 	}}
 }
 
@@ -168,13 +172,14 @@ func changeSurfaceInvestigationRequest(args routecontract.Arguments) routecontra
 
 // resourceToCodeRequest maps trace_resource_to_code to
 // POST /api/v0/impact/trace-resource-to-code with dispatcher-side defaults of
-// max_depth 8 and limit 50.
+// max_depth 8, limit 50, and offset 0.
 func resourceToCodeRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/trace-resource-to-code", Body: map[string]any{
 		"start":       args.String("start"),
 		"environment": args.String("environment"),
 		"max_depth":   args.IntOr("max_depth", 8),
 		"limit":       args.IntOr("limit", 50),
+		"offset":      args.IntOr("offset", 0),
 	}}
 }
 
@@ -202,29 +207,33 @@ func exposurePathRequest(args routecontract.Arguments) routecontract.Request {
 
 // hostBlastRadiusRequest maps investigate_host_blast_radius to
 // POST /api/v0/impact/host-blast-radius, copying only present non-nil
-// fields so invalid selector or limit types/bounds fail loudly at HTTP.
+// fields so invalid selector, limit, or offset types/bounds fail loudly at
+// HTTP.
 func hostBlastRadiusRequest(args routecontract.Arguments) routecontract.Request {
-	body := make(map[string]any, 5)
+	body := make(map[string]any, 6)
 	for _, key := range []string{"uid", "arn", "instance_id", "hostname"} {
 		if raw, ok := args[key]; ok && raw != nil {
 			body[key] = raw
 		}
 	}
-	if raw, ok := args["limit"]; ok && raw != nil {
-		switch v := raw.(type) {
-		case int:
-			body["limit"] = v
-		case int64:
-			body["limit"] = int(v)
-		case float64:
-			if v == float64(int(v)) {
-				body["limit"] = int(v)
-			} else {
-				body["limit"] = v
-			}
-		default:
-			body["limit"] = raw
+	for _, key := range []string{"limit", "offset"} {
+		if raw, ok := args[key]; ok && raw != nil {
+			body[key] = hostIntegerArgument(raw)
 		}
 	}
 	return routecontract.Request{Method: "POST", Path: "/api/v0/impact/host-blast-radius", Body: body}
+}
+
+// hostIntegerArgument normalizes a whole-number JSON argument to int and
+// passes any other value through, so the handler's strict decode rejects it.
+func hostIntegerArgument(raw any) any {
+	switch v := raw.(type) {
+	case int64:
+		return int(v)
+	case float64:
+		if v == float64(int(v)) {
+			return int(v)
+		}
+	}
+	return raw
 }

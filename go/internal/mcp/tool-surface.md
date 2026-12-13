@@ -14,7 +14,8 @@ still dispatches.
 2. `tools/list` calls `router.Advertise(s.tools, surface)` on the
    profile-filtered registry, so `WithQueryProfile` hides tools in every mode
    and option order does not matter. `full` returns `s.tools` itself, so its
-   bytes match a server with no surface option.
+   bytes match a server with no surface option. The chosen list is then paged
+   (`paging.List`); a cursor is valid only for the surface it came from.
 3. A `surface` query parameter overrides the process surface:
    - `POST /mcp/message?surface=<value>` applies to that request alone.
    - `GET /sse?surface=<value>` is validated before a session exists, stored

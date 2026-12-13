@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	codedivergencetools "github.com/eshu-hq/eshu/go/internal/mcp/code/divergence"
+	"github.com/eshu-hq/eshu/go/internal/mcp/paging"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
 	"github.com/eshu-hq/eshu/go/internal/mcp/router"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -66,7 +68,8 @@ type mcpServerInfo struct {
 }
 
 type mcpToolsListResult struct {
-	Tools []ToolDefinition `json:"tools"`
+	Tools      []ToolDefinition `json:"tools"`
+	NextCursor string           `json:"nextCursor,omitempty"`
 }
 
 type mcpToolCallParams struct {
@@ -284,11 +287,7 @@ func (s *Server) handleMessage(ctx context.Context, req *jsonrpcRequest, authHea
 		return nil // notification, no response
 
 	case "tools/list":
-		return &jsonrpcResponse{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result:  mcpToolsListResult{Tools: s.advertisedTools(ctx)},
-		}
+		return s.listTools(ctx, req)
 
 	case "tools/call":
 		var params mcpToolCallParams
@@ -302,6 +301,27 @@ func (s *Server) handleMessage(ctx context.Context, req *jsonrpcRequest, authHea
 
 	default:
 		return s.errorResponse(req.ID, -32601, fmt.Sprintf("method not found: %s", req.Method))
+	}
+}
+
+// listTools answers one tools/list page of the advertised surface. A cursor
+// that names no page is invalid params, never a silent first page.
+func (s *Server) listTools(ctx context.Context, req *jsonrpcRequest) *jsonrpcResponse {
+	page, err := paging.List(s.advertisedTools(ctx), req.Params)
+	if errors.Is(err, paging.ErrInvalidCursor) {
+		s.logger.Info("mcp tools/list rejected its params", "error", truncateForLog(err.Error()))
+		return s.errorResponse(req.ID, -32602, "invalid params: invalid cursor")
+	}
+	if err != nil {
+		s.logger.Error("mcp tools/list failed", "error", err)
+		return s.errorResponse(req.ID, -32603, "internal error")
+	}
+	s.logger.Debug("mcp tools/list page", "offset", page.Offset, "tools", len(page.Tools),
+		"bytes", page.Bytes, "has_next", page.NextCursor != "")
+	return &jsonrpcResponse{
+		JSONRPC: "2.0",
+		ID:      req.ID,
+		Result:  mcpToolsListResult{Tools: page.Tools, NextCursor: page.NextCursor},
 	}
 }
 
@@ -436,9 +456,10 @@ func (s *Server) advertisedTools(ctx context.Context) []ToolDefinition {
 }
 
 // ToolSurfaceSummary reports the process surface, how many tools its
-// tools/list advertises, and the size in bytes of the marshaled tools/list
-// result. Serving entrypoints log it once at startup so an operator can
-// confirm which surface a deployment serves and what it costs a client.
+// tools/list advertises, and the size in bytes of that whole list marshaled as
+// one result, across all its pages. Serving entrypoints log it once at startup
+// so an operator can confirm which surface a deployment serves and what it
+// costs a client.
 func (s *Server) ToolSurfaceSummary() (surface router.Surface, count int, bytes int) {
 	surface = s.processSurface()
 	tools := router.Advertise(s.tools, surface)

@@ -128,11 +128,8 @@ func normalizePreChangeImpactRequest(req preChangeImpactRequest) (preChangeImpac
 	if req.Limit > changeSurfaceInvestigationMaxLimit {
 		req.Limit = changeSurfaceInvestigationMaxLimit
 	}
-	if req.Offset < 0 {
-		return preChangeImpactRequest{}, fmt.Errorf("offset must be >= 0")
-	}
-	if req.Offset > changeSurfaceInvestigationMaxOffset {
-		return preChangeImpactRequest{}, fmt.Errorf("offset must be <= %d", changeSurfaceInvestigationMaxOffset)
+	if err := validateImpactOffset(req.Offset); err != nil {
+		return preChangeImpactRequest{}, err
 	}
 	if req.MaxDepth <= 0 {
 		req.MaxDepth = changeSurfaceInvestigationDefaultDepth

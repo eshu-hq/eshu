@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 93,
+      "useEffect": 92,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -27,9 +27,6 @@
         "setTimeout": 1
       },
       "apps/console/src/pages/AuthGate.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/CICDRunCorrelationsPage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/CapabilityMatrixPage.tsx": {

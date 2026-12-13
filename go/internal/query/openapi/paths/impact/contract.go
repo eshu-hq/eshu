@@ -39,7 +39,8 @@ const Contract = `
                   "topic": {"type": "string", "description": "Topic or queue name for deferred topic contract family lookup."},
                   "service_name": {"type": "string", "description": "gRPC/protobuf service name for deferred grpc contract family lookup."},
                   "method": {"type": "string", "description": "Optional HTTP method filter.", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]},
-                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100}
+                  "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "description": "Contract endpoints to skip before the provider read (Cypher SKIP); each endpoint may expand into several rows. Pass pagination.next_args.offset from the previous page."}
                 }
               }
             }
@@ -103,6 +104,9 @@ const Contract = `
                       }
                     },
                     "limit": {"type": "integer", "description": "Applied row bound echoed from the normalized request by contractImpactResponse."},
+                    "offset": {"type": "integer", "description": "Applied result offset echoed by contractImpactResponse."},
+                    "next_offset": {"type": "integer", "nullable": true, "description": "Offset of the next page (offset plus the rows this page consumed) when pagination.has_more is true; null when the page is complete or the next offset would exceed the documented maximum (10000)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset-mode pagination metadata emitted by pagination.OffsetLowerBound: total_count is a lower bound and next_args.offset continues the page; returned counts contract endpoints."},
                     "truncated": {"type": "boolean", "description": "True when the provider read hit the limit and rows were cut by contractImpactResponse."}
                   }
                 }

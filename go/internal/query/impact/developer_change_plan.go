@@ -89,6 +89,11 @@ func developerChangePlanData(req preChangeImpactRequest, impactData map[string]a
 		"pre_change_summary":    preChangeSummary(impactData),
 		"pre_change_impact_ref": "eshu://api-result/impact/pre-change",
 	}
+	// The plan carries the same paged graph impact rows and continuation
+	// fields as pre-change, so offset advances the plan's impact page (#12741).
+	for _, key := range []string{"direct_impact", "transitive_impact", "impact_summary", "limit", "offset", "next_offset", "pagination"} {
+		data[key] = impactData[key]
+	}
 	data["truncated"] = querycontract.BoolVal(impactData, "truncated")
 	data["blocked"] = querycontract.BoolVal(data, "truncated") ||
 		querycontract.StringVal(querycontract.MapValue(data, "coverage"), "state") == "partial" ||

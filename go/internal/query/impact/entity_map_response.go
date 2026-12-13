@@ -18,7 +18,7 @@ func entityMapResponse(
 		status = "mapped"
 	}
 	sections := entityMapSections(relationships)
-	return map[string]any{
+	resp := map[string]any{
 		"status":     status,
 		"command":    "map_from",
 		"from":       req.responseFrom(),
@@ -39,6 +39,10 @@ func entityMapResponse(
 		},
 		"warnings": entityMapWarnings(status),
 	}
+	// has_more reflects the neighborhood page only; resolver-candidate
+	// truncation stays on the legacy truncated flags.
+	attachImpactPagination(resp, len(relationships), req.Limit, req.Offset, truncated)
+	return resp
 }
 
 func entityMapQueryShape(req entityMapRequest) string {

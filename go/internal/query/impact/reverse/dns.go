@@ -278,8 +278,8 @@ func ResolveDNSMetadataAndTargets(
 	if graph == nil || strings.TrimSpace(dnsID) == "" {
 		return nil, nil, nil, false, nil
 	}
-	if limit <= 0 || limit > 200 {
-		limit = 200
+	if limit <= 0 || limit > ProvenanceFetchCeiling {
+		limit = ProvenanceFetchCeiling
 	}
 	rows, err := graph.Run(ctx, ResolveDNSMetadataAndTargetsCypher, map[string]any{
 		"dns_id": dnsID,

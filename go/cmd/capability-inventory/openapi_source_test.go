@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +136,47 @@ func TestFetchSatelliteMCPToolsListsTools(t *testing.T) {
 	properties, _ := schema["properties"].(map[string]any)
 	if _, ok := properties["limit"]; !ok {
 		t.Fatalf("inputSchema = %#v, want limit property", tools[0].InputSchema)
+	}
+}
+
+func TestFetchSatelliteMCPToolsFollowsNextCursor(t *testing.T) {
+	t.Parallel()
+	pages := map[string]string{
+		"":   `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"first"}],"nextCursor":"p2"}}`,
+		"p2": `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"second"}]}}`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		var body struct {
+			Params struct {
+				Cursor string `json:"cursor"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		_, _ = w.Write([]byte(pages[body.Params.Cursor]))
+	}))
+	defer server.Close()
+
+	tools, err := fetchSatelliteMCPTools(server.Client(), server.URL, "token")
+	if err != nil {
+		t.Fatalf("fetchSatelliteMCPTools() error = %v", err)
+	}
+	if len(tools) != 2 || tools[0].Name != "first" || tools[1].Name != "second" {
+		t.Fatalf("tools = %#v, want both pages in order", tools)
+	}
+}
+
+func TestFetchSatelliteMCPToolsRejectsRepeatedCursor(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"again"}],"nextCursor":"same"}}`))
+	}))
+	defer server.Close()
+
+	if _, err := fetchSatelliteMCPTools(server.Client(), server.URL, "token"); err == nil ||
+		!strings.Contains(err.Error(), "repeated its cursor") {
+		t.Fatalf("endless cursor error = %v, want repeated-cursor failure", err)
 	}
 }
 
