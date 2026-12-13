@@ -116,7 +116,8 @@ const Owners = `
                       "type": "array",
                       "items": {"type": "string"},
                       "description": "All sorted, deduplicated co-owners from the winning manifest or CODEOWNERS default rule in single-repository mode, per ListOwnership."
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by ListOwnership."}
                   },
                   "required": ["count", "limit", "truncated"]
                 }

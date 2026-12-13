@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -105,9 +106,10 @@ func (h *Handler) listChangedSincePoisonedLinks(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	hasCursor := strings.TrimSpace(req.Cursor) != ""
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		writeChangedSincePoisonedLinkList(w, req.Limit, false, nil)
+		writeChangedSincePoisonedLinkList(w, req.Limit, hasCursor, false, nil)
 		return
 	}
 
@@ -147,7 +149,7 @@ func (h *Handler) listChangedSincePoisonedLinks(w http.ResponseWriter, r *http.R
 		items = items[:req.Limit]
 	}
 	span.SetAttributes(attribute.Int("changed_since.poisoned_links.count", len(items)))
-	writeChangedSincePoisonedLinkList(w, req.Limit, truncated, items)
+	writeChangedSincePoisonedLinkList(w, req.Limit, hasCursor, truncated, items)
 }
 
 // recordChangedSincePoisonedLinksQuery records the query-duration histogram
@@ -171,7 +173,7 @@ func (h *Handler) recordChangedSincePoisonedLinksQuery(ctx context.Context, star
 	h.Instruments.QueryChangedSincePoisonedLinksErrors.Add(ctx, 1, metric.WithAttributes(telemetry.AttrReason(reason)))
 }
 
-func writeChangedSincePoisonedLinkList(w http.ResponseWriter, limit int, truncated bool, items []ChangedSincePoisonedLink) {
+func writeChangedSincePoisonedLinkList(w http.ResponseWriter, limit int, hasCursor, truncated bool, items []ChangedSincePoisonedLink) {
 	response := map[string]any{
 		"schema_version": changedSincePoisonedLinkSchemaVersion,
 		"limit":          limit,
@@ -179,9 +181,13 @@ func writeChangedSincePoisonedLinkList(w http.ResponseWriter, limit int, truncat
 		"truncated":      truncated,
 		"items":          nonNilChangedSincePoisonedLinks(items),
 	}
+	var nextArgs map[string]any
 	if truncated && len(items) > 0 {
-		response["next_cursor"] = items[len(items)-1].ScopeID
+		nextCursor := items[len(items)-1].ScopeID
+		response["next_cursor"] = nextCursor
+		nextArgs = map[string]any{"cursor": nextCursor}
 	}
+	response["pagination"] = pagination.CursorLowerBound(len(items), limit, hasCursor, truncated, nextArgs, "")
 	querycontract.WriteJSON(w, http.StatusOK, response)
 }
 

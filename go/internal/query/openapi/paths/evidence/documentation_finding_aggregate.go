@@ -101,6 +101,7 @@ const DocumentationFindingAggregate = `
                     "group_by": {"type": "string", "description": "Grouping dimension echoed from the request. Owner: query.DocumentationHandler.documentationFindingInventory."},
                     "truncated": {"type": "boolean", "description": "True when more buckets matched than this page carries. Owner: query.DocumentationHandler.documentationFindingInventory."},
                     "next_offset": {"type": ["integer", "null"], "description": "Next offset to request when truncated is true; null when the page is complete or when the next offset would exceed the documented maximum (10000)."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by query.DocumentationHandler.documentationFindingInventory."},
                     "scope": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Echo of the request filters as string pairs; only non-empty filters (scope_id, finding_type, source_id, document_id, status, truth_level, freshness_state) appear. Owner: query.documentationFindingAggregateScope."}
                   }
                 }

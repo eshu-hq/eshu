@@ -227,6 +227,7 @@ const Routes = `
                     "next_cursor": {"type": "string", "description": "Opaque keyset cursor for the next page, emitted by query.getEcosystemDependencyGraph only when has_more is true."},
                     "truncated": {"type": "boolean", "description": "True when more repositories remain after this page (has_more) or a bounded scan or edge cap cut the graph, emitted by query.getEcosystemDependencyGraph. Distinguish an ordinary page from a capped edge set with edges_truncated."},
                     "edges_truncated": {"type": "boolean", "description": "Present and true only when an edge statement crossed its bounded edge cap so this page's edge set is incomplete, emitted by query.getEcosystemDependencyGraph. Absent on an ordinary has_more page."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by query.getEcosystemDependencyGraph."},
                     "repositories": {
                       "type": "array",
                       "description": "Repositories in deterministic name and id order, emitted by query.assembleEcosystemDependencyGraph.",

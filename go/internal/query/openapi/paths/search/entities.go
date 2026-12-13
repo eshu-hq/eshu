@@ -281,7 +281,8 @@ const Entities = `
                     "next_offset": {"type": "integer", "description": "Absent when the page is complete; pass as offset for the next page.", "nullable": true},
                     "ordering": {"type": "string", "description": "Deterministic page order: path, endpoint_id."},
                     "frameworks": {"type": "array", "items": {"type": "string"}, "description": "Parser framework names derived from source kinds, present when any row carries one. Owner: repository.buildGraphAPISurface via frameworkNamesFromSourceKinds."},
-                    "framework_route_count": {"type": "integer", "description": "Endpoint rows carrying a framework source kind, present with frameworks. Owner: repository.buildGraphAPISurface via countFrameworkEndpointRows."}
+                    "framework_route_count": {"type": "integer", "description": "Endpoint rows carrying a framework source kind, present with frameworks. Owner: repository.buildGraphAPISurface via countFrameworkEndpointRows."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical offset pagination metadata emitted by repository.QueryRepoAPISurfacePaged."}
                   }
                 }
               }
@@ -353,7 +354,8 @@ const Entities = `
                     "lower_bound": {"type": "boolean", "description": "True only when a read bound fired (then the paged set is not a census); false when the read completed without hitting a bound."},
                     "ordering": {"type": "string", "description": "Deterministic page order: repository, repo_id."},
                     "page_size": {"type": "integer", "description": "Consumers per page from the request limit. Owner: entity.Handler.GetServiceDownstreamConsumers."},
-                    "ceiling_reached": {"type": "boolean", "description": "Present and true only when the merged set was trimmed at the internal read ceiling."}
+                    "ceiling_reached": {"type": "boolean", "description": "Present and true only when the merged set was trimmed at the internal read ceiling."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by entity.Handler.GetServiceDownstreamConsumers."}
                   }
                 }
               }

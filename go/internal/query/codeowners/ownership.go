@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -221,13 +222,16 @@ func (h *Handler) ListOwnership(w http.ResponseWriter, r *http.Request) {
 		"effective_owner": effectiveOwner,
 		"default_owners":  defaultOwners,
 	}
+	var nextArgs map[string]any
 	if truncated {
-		body["next_cursor"] = map[string]any{
+		nextArgs = map[string]any{
 			"after_order_index": lastOrderIndex,
 			"after_pattern":     lastPattern,
 			"after_ref":         lastRef,
 		}
+		body["next_cursor"] = nextArgs
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, afterOrderIndex != codeownersOwnershipNoCursor, truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		codeownersOwnershipCapability,
@@ -336,6 +340,7 @@ func (h *Handler) writeEmptyCodeownersOwnership(
 		"count":           0,
 		"limit":           limit,
 		"truncated":       false,
+		"pagination":      pagination.CursorLowerBound(0, limit, false, false, nil, ""),
 		"effective_owner": EffectiveRepositoryOwner{},
 		"default_owners":  []string{},
 	}

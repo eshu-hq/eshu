@@ -56,6 +56,9 @@ func (req contentSearchRequest) validate() error {
 	if req.pattern() == "" {
 		return errors.New("query is required")
 	}
+	if req.Limit < 0 {
+		return errors.New("limit must be >= 1")
+	}
 	if req.Offset > ContentSearchMaxOffset {
 		return fmt.Errorf("offset exceeds maximum of %d", ContentSearchMaxOffset)
 	}

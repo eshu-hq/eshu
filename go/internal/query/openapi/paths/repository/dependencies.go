@@ -68,7 +68,8 @@ const Dependencies = `
                         "after_edge": {"type": "string", "description": "Edge id of the last row, emitted by the dependency handler from the last Row.EdgeID."}
                       },
                       "required": ["after_name", "after_edge"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by the dependency handler."}
                   },
                   "required": ["dependencies", "direction", "count", "limit", "truncated"]
                 }

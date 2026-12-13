@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -122,6 +123,7 @@ func (h *Handler) listDependencies(w http.ResponseWriter, r *http.Request) {
 			"count":        0,
 			"limit":        limit,
 			"truncated":    false,
+			"pagination":   pagination.CursorLowerBound(0, limit, afterName != "", false, nil, ""),
 		}, querycontract.BuildTruthEnvelope(
 			h.profile(),
 			Capability,
@@ -193,12 +195,18 @@ func (h *Handler) listDependencies(w http.ResponseWriter, r *http.Request) {
 		"limit":        limit,
 		"truncated":    truncated,
 	}
+	var nextArgs map[string]any
 	if truncated && lastEdgeID != "" {
 		body["next_cursor"] = map[string]string{
 			"after_name": lastCursorName,
 			"after_edge": lastEdgeID,
 		}
+		nextArgs = map[string]any{
+			"after_name": lastCursorName,
+			"after_edge": lastEdgeID,
+		}
 	}
+	body["pagination"] = pagination.CursorLowerBound(len(results), limit, afterName != "", truncated, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		Capability,

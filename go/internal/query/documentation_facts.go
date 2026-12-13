@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -428,12 +429,19 @@ func documentationFactsResponse(
 		facts = []map[string]any{}
 	}
 	nextCursor := strings.TrimSpace(readModel.NextCursor)
+	hasMore := nextCursor != ""
+	var nextArgs map[string]any
+	if hasMore {
+		nextArgs = map[string]any{"cursor": nextCursor}
+	}
+	pageMeta := pagination.CursorLowerBound(len(facts), page.limit, strings.TrimSpace(page.cursor) != "", hasMore, nextArgs, "")
 	missingEvidence := len(facts) == 0
 	body := map[string]any{
 		"facts":            facts,
 		"count":            len(facts),
 		"limit":            page.limit,
-		"truncated":        nextCursor != "",
+		"truncated":        hasMore,
+		"pagination":       pageMeta,
 		"missing_evidence": missingEvidence,
 		"states":           documentationFactListStates(missingEvidence, readModel.EmptyReason),
 		"generation_binding": map[string]any{

@@ -7,12 +7,14 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/incident"
 	k8squery "github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/selector"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -199,8 +201,19 @@ func (h *Handler) assembleDeployedInfraPayload(
 		"limit":     filter.Limit,
 		"truncated": result.Truncated,
 	}
-	if result.NextCursor != "" {
+	var nextArgs map[string]any
+	hasMore := result.NextCursor != ""
+	if hasMore {
 		payload["next_cursor"] = result.NextCursor
+		nextArgs = map[string]any{"cursor": result.NextCursor}
+	}
+	totalItems := querycontract.IntVal(result.Summary, "total_items")
+	if slices.Contains(result.PartialReasons, "candidate_cap_reached") {
+		pageMeta := pagination.CursorLowerBound(len(result.Items), filter.Limit, filter.HasCursor, hasMore, nextArgs, "").WithMinTotalCount(totalItems)
+		pageMeta.TotalCountAccuracy = pagination.AccuracyLowerBound
+		payload["pagination"] = pageMeta
+	} else {
+		payload["pagination"] = pagination.CursorExact(len(result.Items), filter.Limit, totalItems, filter.HasCursor, hasMore, nextArgs, "")
 	}
 	partialReasons := result.PartialReasons
 	var omissions []querycontract.TruthOmission

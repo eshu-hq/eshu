@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -155,6 +156,7 @@ func (h *Handler) listBulkOwnership(
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, codeownersOwnershipReadFailedMessage)
 		return
 	}
+	repoTruncated := truncated
 	truncated = truncated || edgeTruncated
 
 	body := map[string]any{
@@ -164,11 +166,15 @@ func (h *Handler) listBulkOwnership(
 		"truncated":    truncated,
 		"filters":      buildBulkFilters(resolvedRepoIDs, hasRepoIDsFilter, ownerRef),
 	}
+	var nextArgs map[string]any
 	if truncated && len(summaries) > 0 {
-		body["next_cursor"] = map[string]any{
+		nextArgs = map[string]any{
 			"after_repository_id": summaries[len(summaries)-1].RepositoryID,
 		}
+		body["next_cursor"] = nextArgs
 	}
+	observedMore := repoTruncated || (edgeTruncated && len(summaries) < len(pageRepos))
+	body["pagination"] = pagination.CursorLowerBoundScan(len(summaries), limit, afterRepoID != "", truncated, observedMore, nextArgs, "")
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
 		h.profile(),
 		codeownersOwnershipCapability,
@@ -383,6 +389,7 @@ func (h *Handler) writeEmptyBulkCodeownersOwnership(
 		"count":        0,
 		"limit":        limit,
 		"truncated":    false,
+		"pagination":   pagination.CursorLowerBound(0, limit, false, false, nil, ""),
 		"filters":      buildBulkFilters(repoIDs, repoIDs != nil, ownerRef),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
