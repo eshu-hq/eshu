@@ -21,6 +21,10 @@ const AdminProviderConfigs = `
         "description": "All-scopes admin route. Merges DB-backed provider configs with env/file-registered providers (env-file authoritative): a DB row whose provider_config_id matches an env-registered provider is returned with shadowed_by_environment=true and its sealed secret is never consulted for login. Never returns a secret — only has_secret, secret_fingerprint, and key_id.",
         "operationId": "listAdminProviderConfigs",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum provider configs to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
           "200": {
             "description": "The tenant's provider configs.",
@@ -35,13 +39,19 @@ const AdminProviderConfigs = `
                       "description": "Provider config detail rows (providerConfigDetailJSON): never carry a secret, only has_secret, secret_fingerprint, and key_id.",
                       "items": {"$ref": "#/components/schemas/AdminProviderConfig"}
                     },
-                    "truncated": {"type": "boolean", "description": "True when the config page reached the list cap, per the provider config list handler."}
+                    "count": {"type": "integer", "description": "Provider configs returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more provider configs exist past offset+count, per the provider config list handler."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the provider config list handler."}
                   },
-                  "required": ["provider_configs", "truncated"]
+                  "required": ["provider_configs", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -141,7 +151,11 @@ const AdminProviderConfigs = `
         "description": "All-scopes admin route. Never returns a secret — only has_secret per revision.",
         "operationId": "listAdminProviderConfigRevisions",
         "x-scoped-token-support": true,
-        "parameters": [{"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "parameters": [
+          {"name": "provider_config_id", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum revisions to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}, "description": "Zero-based offset for paging."}
+        ],
         "responses": {
           "200": {
             "description": "The provider config's revision history, newest first.",
@@ -167,9 +181,15 @@ const AdminProviderConfigs = `
                         },
                         "required": ["revision_id", "status", "has_secret", "created_at"]
                       }
-                    }
+                    },
+                    "count": {"type": "integer", "description": "Revisions returned on this page."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more revisions exist past offset+count."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the revision list handler."}
                   },
-                  "required": ["revisions"]
+                  "required": ["revisions", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }

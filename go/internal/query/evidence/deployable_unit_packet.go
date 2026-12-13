@@ -5,12 +5,29 @@ package evidence
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// PagedDeployableUnitPacketResponder is an optional extension allowing the
+// packet responder to attach canonical PaginationMetadata to the exported
+// packet without changing the standing DeployableUnitPacketResponder contract.
+type PagedDeployableUnitPacketResponder interface {
+	RespondDeployableUnitPacketPage(
+		w http.ResponseWriter,
+		r *http.Request,
+		decisions []packet.AdmissionDecisionResult,
+		subject map[string]string,
+		truth *querycontract.TruthEnvelope,
+		pg pagination.Metadata,
+	)
+}
 
 // DeployableUnitPacketResponder composes and writes the portable
 // investigation packet for a deployable-unit admission explanation. Root
@@ -74,7 +91,7 @@ func (h *Handler) getDeployableUnitPacket(w http.ResponseWriter, r *http.Request
 		)
 		return
 	}
-	filter, subject, ok := deployableUnitPacketFilterFromRequest(w, r)
+	filter, limit, subject, ok := deployableUnitPacketFilterFromRequest(w, r)
 	if !ok {
 		return
 	}
@@ -115,6 +132,10 @@ func (h *Handler) getDeployableUnitPacket(w http.ResponseWriter, r *http.Request
 		writeReadFailure(w, r, err, AdmissionDecisionCapability, deployableUnitPacketReadFailedMessage)
 		return
 	}
+	truncated := len(rows) > limit
+	if truncated {
+		rows = rows[:limit]
+	}
 	decisions := make([]packet.AdmissionDecisionResult, 0, len(rows))
 	for _, row := range rows {
 		decisions = append(decisions, AdmissionDecisionResultFromRow(row))
@@ -125,18 +146,37 @@ func (h *Handler) getDeployableUnitPacket(w http.ResponseWriter, r *http.Request
 		querycontract.TruthBasisSemanticFacts,
 		"resolved from reducer-owned correlation admission decision read model",
 	)
+	pg := pagination.OffsetLowerBound(len(decisions), limit, filter.Offset, truncated, "")
+	if paged, ok := h.PacketResponder.(PagedDeployableUnitPacketResponder); ok {
+		paged.RespondDeployableUnitPacketPage(w, r, decisions, subject, truth, pg)
+		return
+	}
 	h.PacketResponder.RespondDeployableUnitPacket(w, r, decisions, subject, truth)
 }
 
 func deployableUnitPacketFilterFromRequest(
 	w http.ResponseWriter,
 	r *http.Request,
-) (AdmissionDecisionReadFilter, map[string]string, bool) {
+) (AdmissionDecisionReadFilter, int, map[string]string, bool) {
 	scopeID := querycontract.QueryParam(r, "scope_id")
 	generationID := querycontract.QueryParam(r, "generation_id")
 	if scopeID == "" || generationID == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "scope_id and generation_id are required")
-		return AdmissionDecisionReadFilter{}, nil, false
+		return AdmissionDecisionReadFilter{}, 0, nil, false
+	}
+	limit := admissionDecisionMaxLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > admissionDecisionMaxLimit {
+			querycontract.WriteError(w, http.StatusBadRequest, "limit must be an integer between 1 and 200")
+			return AdmissionDecisionReadFilter{}, 0, nil, false
+		}
+		limit = v
+	}
+	offset, err := parseEvidenceOffsetParam(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return AdmissionDecisionReadFilter{}, 0, nil, false
 	}
 	subject := map[string]string{
 		"scope_id":      scopeID,
@@ -146,7 +186,8 @@ func deployableUnitPacketFilterFromRequest(
 		Domain:       "deployable_unit_correlation",
 		ScopeID:      scopeID,
 		GenerationID: generationID,
-		Limit:        admissionDecisionMaxLimit,
+		Limit:        limit + 1,
+		Offset:       offset,
 	}
 	repositoryID := impact.FirstNonEmptyQueryParam(r, "repository_id", "repo_id")
 	if repositoryID != "" {
@@ -154,7 +195,7 @@ func deployableUnitPacketFilterFromRequest(
 		filter.AnchorID = repositoryID
 		subject["repository_id"] = repositoryID
 	}
-	return filter, subject, true
+	return filter, limit, subject, true
 }
 
 func (h *Handler) writeEmptyDeployableUnitPacket(w http.ResponseWriter, r *http.Request) {

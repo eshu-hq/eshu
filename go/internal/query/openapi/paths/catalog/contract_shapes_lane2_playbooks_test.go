@@ -26,16 +26,15 @@ func TestContractShapesLane2Playbooks(t *testing.T) {
 		props := lane2PropsOf(t, schema, "playbooks")
 		lane2RequireExactKeys(t, props, "playbooks",
 			"schema_version", "playbooks", "versions", "count", "total",
-			"limit", "offset", "truncated", "next_offset")
+			"limit", "offset", "truncated", "next_offset", "pagination")
 		lane2RequireScalarTypes(t, props, "playbooks", map[string]string{
 			"schema_version": "string", "playbooks": "array",
 			"versions": "array", "count": "integer", "total": "integer",
 			"limit": "integer", "offset": "integer", "truncated": "boolean",
-			"next_offset": "integer",
 		})
 		lane2RequireDescribed(t, props, "playbooks",
 			"schema_version", "playbooks", "versions", "count", "total",
-			"limit", "offset", "truncated", "next_offset")
+			"limit", "offset", "truncated", "next_offset", "pagination")
 
 		// Owner: playbook.Definition; compact view projects Summary.
 		pb := lane2ItemsOf(t, lane2Child(t, props, "playbooks", "playbooks"), "playbooks[]")

@@ -311,7 +311,7 @@ func TestAdminAuditEventsSetsOperatorAuthorizedAndFilters(t *testing.T) {
 		t.Fatal("audit query OperatorAuthorized = false, want true after shared-operator gate")
 	}
 	if reader.gotQuery.EventType != "token_lifecycle" || reader.gotQuery.Decision != "allowed" ||
-		reader.gotQuery.ReasonCode != "api_token_issued" || reader.gotQuery.Limit != 10 {
+		reader.gotQuery.ReasonCode != "api_token_issued" || reader.gotQuery.Limit != 11 {
 		t.Fatalf("audit filter not threaded: %#v", reader.gotQuery)
 	}
 	if reader.gotQuery.OccurredAfter.IsZero() {
@@ -434,6 +434,7 @@ func TestAdminAuditEventsTruncatedReflectsEffectiveLimit(t *testing.T) {
 	t.Parallel()
 
 	reader := &fakeAdminAuditReader{events: []governanceaudit.Event{
+		{Type: governanceaudit.EventTypeTokenLifecycle, Decision: governanceaudit.DecisionAllowed, OccurredAt: time.Date(2026, 6, 24, 2, 0, 0, 0, time.UTC)},
 		{Type: governanceaudit.EventTypeTokenLifecycle, Decision: governanceaudit.DecisionAllowed, OccurredAt: time.Date(2026, 6, 24, 1, 0, 0, 0, time.UTC)},
 		{Type: governanceaudit.EventTypeTokenLifecycle, Decision: governanceaudit.DecisionAllowed, OccurredAt: time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)},
 	}}
@@ -442,21 +443,23 @@ func TestAdminAuditEventsTruncatedReflectsEffectiveLimit(t *testing.T) {
 	handler.Mount(mux)
 
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, adminRequest(t, http.MethodGet, "/api/v0/auth/admin/audit/events?limit=2", auth.AuthContext{Mode: auth.AuthModeShared, AllScopes: true}))
+	mux.ServeHTTP(rec, adminRequest(t, http.MethodGet, "/api/v0/auth/admin/audit/events?limit=2&offset=4", auth.AuthContext{Mode: auth.AuthModeShared, AllScopes: true}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if reader.gotQuery.Limit != 2 {
-		t.Fatalf("store limit = %d, want 2 (effective limit threaded)", reader.gotQuery.Limit)
+	if reader.gotQuery.Limit != 3 || reader.gotQuery.Offset != 4 {
+		t.Fatalf("store query = %+v, want limit=3 offset=4", reader.gotQuery)
 	}
 	var decoded struct {
-		Truncated bool `json:"truncated"`
+		Truncated  bool           `json:"truncated"`
+		NextOffset *int           `json:"next_offset"`
+		Pagination map[string]any `json:"pagination"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
-	if !decoded.Truncated {
-		t.Fatal("truncated = false, want true: a full page at the effective limit must report truncated")
+	if !decoded.Truncated || decoded.NextOffset == nil || *decoded.NextOffset != 6 || decoded.Pagination == nil {
+		t.Fatalf("unexpected audit pagination: %+v", decoded)
 	}
 }
 

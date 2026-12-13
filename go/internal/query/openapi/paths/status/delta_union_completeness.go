@@ -13,7 +13,9 @@ const DeltaUnionCompleteness = `
         "summary": "Check delta-union graph completeness",
         "description": "Read-only prod completeness check (#7797): per repository, the graph's file set against the ACTIVE set (base-full overlaid with the active delta). Repeat the scope query parameter to name scopes; at least one scope is required (an empty filter fans out and is rejected). Past the scope, repository, or fact-rows cap the call fails loudly instead of paging silently. A mismatch names the diff and the generations to re-parse; it never repairs. A graph read that hits a graph outage answers 503 with Retry-After and the fixed detail of the shared graph-unavailable verdict (safe to retry), and one that exceeds its graph deadline answers 504 with the fixed detail of the shared deadline verdict; both keep the {status, detail} body, and a caller that sends Accept application/eshu.envelope+json gets the shared error envelope, which names capability operator.delta_union_completeness.check. A 503 without Retry-After means the check is not configured on the instance. Any other failed ACTIVE or graph read answers 500 with the fixed detail \"delta-union completeness check failed\" (499 when the client canceled); a filter past the scope, repository, or fact-rows cap answers 500 with the narrow-the-filter text. No 5xx body carries backend error text.",
         "parameters": [
-          {"name": "scope", "in": "query", "description": "Scope id filter, repeatable, at least one required.", "schema": {"type": "string"}}
+          {"name": "scope", "in": "query", "description": "Scope id filter, repeatable, at least one required.", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "required": false, "description": "Maximum repository rows to return (1-500, default 100).", "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+          {"name": "offset", "in": "query", "required": false, "description": "Zero-based repository offset for paging.", "schema": {"type": "integer", "minimum": 0, "default": 0}}
         ],
         "responses": {
           "200": {
@@ -65,7 +67,13 @@ const DeltaUnionCompleteness = `
                         }
                       }
                     },
-                    "mismatches": {"type": "integer", "description": "Repositories with a mismatch outcome. Owner: recovery.DeltaUnionCompletenessReport Mismatches."}
+                    "mismatches": {"type": "integer", "description": "Repositories with a mismatch outcome. Owner: recovery.DeltaUnionCompletenessReport Mismatches."},
+                    "count": {"type": "integer", "description": "Repository rows returned on this page. Owner: admin.deltaUnionCompleteness."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500). Owner: admin.deltaUnionCompleteness."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset. Owner: admin.deltaUnionCompleteness."},
+                    "truncated": {"type": "boolean", "description": "True when more repository rows exist past offset+count. Owner: admin.deltaUnionCompleteness."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: admin.deltaUnionCompleteness."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by admin.deltaUnionCompleteness via pagination.OffsetExact."}
                   }
                 }
               }

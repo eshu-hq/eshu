@@ -5,9 +5,9 @@ package query
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -181,8 +181,14 @@ func (h *GraphEntityInventoryHandler) listEntities(w http.ResponseWriter, r *htt
 		selected = &match
 	}
 
-	limit := graphEntityInventoryLimit(r)
-	offset := graphEntityInventoryOffset(r)
+	limit, ok := querycontract.ParseBoundedLimit(w, r, graphEntityInventoryDefaultLimit, graphEntityInventoryMaxLimit)
+	if !ok {
+		return
+	}
+	offset, ok := querycontract.ParseOffset(w, r)
+	if !ok {
+		return
+	}
 	search := strings.ToLower(QueryParam(r, "q"))
 
 	countRows, err := h.Neo4j.Run(r.Context(), graphEntityKindCountsCypher(graphEntityKinds), nil)
@@ -229,13 +235,15 @@ func (h *GraphEntityInventoryHandler) listEntities(w http.ResponseWriter, r *htt
 	resultCount = len(entities)
 
 	body := map[string]any{
-		"kinds":     kindCounts,
-		"total":     total,
-		"entities":  entities,
-		"count":     len(entities),
-		"limit":     limit,
-		"offset":    offset,
-		"truncated": truncated,
+		"kinds":       kindCounts,
+		"total":       total,
+		"entities":    entities,
+		"count":       len(entities),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": statusListNextOffset(offset, len(entities), truncated),
+		"pagination":  pagination.OffsetLowerBound(len(entities), limit, offset, truncated, ""),
 	}
 	if selected != nil {
 		body["kind"] = selected.key
@@ -247,33 +255,6 @@ func (h *GraphEntityInventoryHandler) listEntities(w http.ResponseWriter, r *htt
 		TruthBasisHybrid,
 		"resolved from one label-bounded facet-count read and an optional bounded list",
 	))
-}
-
-func graphEntityInventoryLimit(r *http.Request) int {
-	raw := QueryParam(r, "limit")
-	if raw == "" {
-		return graphEntityInventoryDefaultLimit
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n <= 0 {
-		return graphEntityInventoryDefaultLimit
-	}
-	if n > graphEntityInventoryMaxLimit {
-		return graphEntityInventoryMaxLimit
-	}
-	return n
-}
-
-func graphEntityInventoryOffset(r *http.Request) int {
-	raw := QueryParam(r, "offset")
-	if raw == "" {
-		return 0
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0
-	}
-	return n
 }
 
 // writeGraphEntityReadFailure answers a failed graph read on GET

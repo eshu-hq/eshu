@@ -98,7 +98,8 @@ const WorkItem = `
                         "after_fact_id": {"type": "string", "description": "Fact id to pass as after_fact_id for the next page."}
                       },
                       "required": ["after_fact_id"]
-                    }
+                    },
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by query/workitem/handler.go via pagination.CursorLowerBound."}
                   },
                   "required": ["evidence", "count", "limit", "truncated", "missing_evidence", "states"]
                 }

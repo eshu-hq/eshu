@@ -110,7 +110,8 @@ const Routes = `
           {"name": "anchor_kind", "in": "query", "schema": {"type": "string"}, "description": "Optional anchor kind such as service, repository, workload, cloud_resource, package, or incident. Provide with anchor_id."},
           {"name": "anchor_id", "in": "query", "schema": {"type": "string"}, "description": "Optional anchor id. Provide with anchor_kind."},
           {"name": "include_evidence", "in": "query", "schema": {"type": "boolean", "default": false}, "description": "When true, include up to 20 bounded evidence rows per returned decision with evidence_limit and evidence_truncated metadata."},
-          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}}
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based admission-decision offset for deterministic paging."}
         ],
         "responses": {
           "200": {
@@ -172,7 +173,10 @@ const Routes = `
                     }}, "description": "Reducer-owned admission decisions mapped by AdmissionDecisionResultFromRow in evidence/admission_decisions.go."},
                     "count": {"type": "integer", "description": "Number of decisions in this page, from listAdmissionDecisions in evidence/admission_decisions.go."},
                     "limit": {"type": "integer", "description": "Echo of the requested page bound (default 50, max 200)."},
-                    "truncated": {"type": "boolean", "description": "True when more decisions matched than this page carries; narrow by state, anchor_kind, and anchor_id."},
+                    "offset": {"type": "integer", "description": "Applied zero-based decision offset."},
+                    "truncated": {"type": "boolean", "description": "True when more decisions matched than this page carries; continue with next_offset or narrow by state, anchor_kind, and anchor_id."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listAdmissionDecisions via pagination.OffsetLowerBound."},
                     "recommended_next_calls": {"type": "array", "items": {"type": "object", "description": "One follow-up call. Owner: evidence/admission_decisions.go admissionDecisionRecommendedNextCalls.", "properties": {
                       "tool": {"type": "string", "description": "MCP tool to call next (list_admission_decisions), from RecommendedNextCall in evidence/admission_decision_types.go."},
                       "route": {"type": "string", "description": "HTTP route backing the follow-up call."},
@@ -180,7 +184,7 @@ const Routes = `
                       "args": {"type": "object", "description": "String echo of the admission filter from admissionDecisionBaseArgs: domain, scope_id, generation_id, plus include_evidence=true on the evidence follow-up.", "additionalProperties": {"type": "string"}}
                     }, "required": ["route", "reason"]}, "description": "Follow-up calls from admissionDecisionRecommendedNextCalls in evidence/admission_decisions.go."}
                   },
-                  "required": ["decisions", "count", "limit", "truncated", "recommended_next_calls"]
+                  "required": ["decisions", "count", "limit", "offset", "truncated", "pagination", "recommended_next_calls"]
                 }
               }
             }
@@ -211,6 +215,7 @@ const Routes = `
                   "subject": {"type": "object"},
                   "question": {"type": "string"},
                   "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50},
+                  "offset": {"type": "integer", "default": 0, "minimum": 0, "description": "Zero-based deduplicated handle offset for deterministic paging."},
                   "handles": {
                     "type": "array",
                     "maxItems": 500,
@@ -293,9 +298,12 @@ const Routes = `
                       "resolved_count": {"type": "integer", "description": "Handles that resolved to a citation."},
                       "missing_count": {"type": "integer", "description": "Handles reported in missing_handles."},
                       "limit": {"type": "integer", "description": "Applied citation limit after normalizeEvidenceCitationRequest."},
-                      "truncated": {"type": "boolean", "description": "True when handles beyond the limit were dropped."},
+                      "offset": {"type": "integer", "description": "Applied zero-based deduplicated handle offset."},
+                      "truncated": {"type": "boolean", "description": "True when handles beyond offset+limit were dropped."},
+                      "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
                       "source_backend": {"type": "string", "description": "Backend that served the read (postgres_content_store)."}
                     }, "required": ["query_shape", "input_handle_count", "resolved_count", "missing_count", "limit", "truncated", "source_backend"]},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by buildEvidenceCitations via pagination.OffsetLowerBound."},
                     "recommended_next_calls": {"type": "array", "items": {"type": "object", "description": "One follow-up call. Owner: evidence/citation.go evidenceCitationNextCalls.", "properties": {
                       "tool": {"type": "string", "description": "MCP tool to call next, from evidenceCitationNextCalls in evidence/citation.go (build_evidence_citation_packet after a truncation cut, search_file_content for missing handles)."},
                       "reason": {"type": "string", "description": "Why the follow-up call is recommended."}

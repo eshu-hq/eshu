@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -54,6 +55,7 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 		Domain       string `json:"domain"`
 		FactKind     string `json:"fact_kind"`
 		Limit        int    `json:"limit"`
+		Offset       int    `json:"offset"`
 		TimeoutMS    int    `json:"timeout_ms"`
 	}
 	if err := querycontract.ReadJSON(r, &req); err != nil {
@@ -72,6 +74,10 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 		querycontract.WriteError(w, http.StatusBadRequest, "limit must be <= 500")
 		return
 	}
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+		return
+	}
 	if req.TimeoutMS <= 0 {
 		querycontract.WriteError(w, http.StatusBadRequest, "timeout_ms is required and must be between 1 and 30000")
 		return
@@ -85,7 +91,7 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 	scopeID := strings.TrimSpace(req.ScopeID)
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		writeInputInvalidFactList(w, req.Limit, false, nil)
+		writeInputInvalidFactList(w, req.Limit, req.Offset, false, nil)
 		return
 	}
 
@@ -106,6 +112,7 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 		AllowedRepositoryIDs: access.GrantedRepositoryIDs(),
 		AllowedScopeIDs:      access.GrantedScopeIDs(),
 		Limit:                req.Limit + 1,
+		Offset:               req.Offset,
 		Timeout:              timeout,
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
@@ -121,7 +128,7 @@ func (h *Handler) listInputInvalidFacts(w http.ResponseWriter, r *http.Request) 
 	if truncated {
 		items = items[:req.Limit]
 	}
-	writeInputInvalidFactList(w, req.Limit, truncated, items)
+	writeInputInvalidFactList(w, req.Limit, req.Offset, truncated, items)
 }
 
 // recordInputInvalidFactsQuery records the query-duration histogram and, on
@@ -145,12 +152,15 @@ func (h *Handler) recordInputInvalidFactsQuery(ctx context.Context, start time.T
 	h.Instruments.QueryInputInvalidFactsErrors.Add(ctx, 1, metric.WithAttributes(telemetry.AttrReason(reason)))
 }
 
-func writeInputInvalidFactList(w http.ResponseWriter, limit int, truncated bool, items []InputInvalidFact) {
+func writeInputInvalidFactList(w http.ResponseWriter, limit, offset int, truncated bool, items []InputInvalidFact) {
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
 		"schema_version": inputInvalidFactListSchemaVersion,
 		"limit":          limit,
+		"offset":         offset,
 		"count":          len(items),
 		"truncated":      truncated,
+		"next_offset":    adminNextOffset(offset, len(items), truncated),
+		"pagination":     pagination.OffsetLowerBound(len(items), limit, offset, truncated, ""),
 		"items":          nonNilInputInvalidFacts(items),
 	})
 }

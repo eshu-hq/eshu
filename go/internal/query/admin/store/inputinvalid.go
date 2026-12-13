@@ -78,6 +78,10 @@ WHERE quarantine.scope_id = $1
 		" ORDER BY quarantine.decided_at DESC, quarantine.fact_id ASC, quarantine.missing_field ASC LIMIT $%d",
 		len(args),
 	)
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		_, _ = fmt.Fprintf(&builder, " OFFSET $%d", len(args))
+	}
 	return builder.String(), args
 }
 

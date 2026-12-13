@@ -20,10 +20,17 @@ func investigationPacketRoute(toolName string, args map[string]any) (*routecontr
 				"subject_digest", "image_ref", "workload_id", "service_id"),
 		}, true
 	case "export_deployable_unit_packet":
+		q := investigationPacketQuery(args, "scope_id", "generation_id", "repository_id", "repo_id")
+		if raw, ok := args["limit"]; ok && raw != nil {
+			q["limit"] = strconv.Itoa(intOr(args, "limit", 0))
+		}
+		if raw, ok := args["offset"]; ok && raw != nil {
+			q["offset"] = strconv.Itoa(intOr(args, "offset", 0))
+		}
 		return &routecontract.Request{
 			Method: "GET",
 			Path:   "/api/v0/investigations/deployable-unit/packet",
-			Query:  investigationPacketQuery(args, "scope_id", "generation_id", "repository_id", "repo_id"),
+			Query:  q,
 		}, true
 	case "export_cloud_runtime_drift_packet":
 		q := investigationPacketQuery(args,

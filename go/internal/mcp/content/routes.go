@@ -57,6 +57,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 			"question": args.String("question"),
 			"handles":  args["handles"],
 			"limit":    args.IntOr("limit", 10),
+			"offset":   args.IntOr("offset", 0),
 		}}, true
 	case "search_file_content":
 		body := contentSearchBody(args)

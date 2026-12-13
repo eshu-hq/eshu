@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -162,24 +163,25 @@ func TestAdminGroupHashGuardRejectsSameLineColumn(t *testing.T) {
 func TestAdminIdentityReadsNilDatabase(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
 	store := &IdentitySubjectStore{database: nil}
-	if _, err := store.ListAdminInvitations(nil, "tenant", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminInvitations: expected error for nil database")
+	if _, err := store.ListAdminInvitationsPage(ctx, "tenant", "workspace", 100, 0); err == nil {
+		t.Error("ListAdminInvitationsPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminRoleAssignments(nil, "tenant", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoleAssignments: expected error for nil database")
+	if _, err := store.ListAdminRoleAssignmentsPage(ctx, "tenant", "workspace", "", 100, 0); err == nil {
+		t.Error("ListAdminRoleAssignmentsPage: expected error for nil database")
 	}
-	if _, _, err := store.ListAdminRoles(nil, "tenant"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoles: expected error for nil database")
+	if _, _, err := store.ListAdminRolesPage(ctx, "tenant", 100, 0); err == nil {
+		t.Error("ListAdminRolesPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminIdPProviders(nil, "tenant"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPProviders: expected error for nil database")
+	if _, err := store.ListAdminIdPProvidersPage(ctx, "tenant", 100, 0); err == nil {
+		t.Error("ListAdminIdPProvidersPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminIdPGroupMappings(nil, "tenant", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPGroupMappings: expected error for nil database")
+	if _, err := store.ListAdminIdPGroupMappingsPage(ctx, "tenant", "workspace", "", 500); err == nil {
+		t.Error("ListAdminIdPGroupMappingsPage: expected error for nil database")
 	}
-	if _, err := store.ListAdminAPITokens(nil, "tenant", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminAPITokens: expected error for nil database")
+	if _, err := store.ListAdminAPITokensPage(ctx, "tenant", "workspace", 100, 0); err == nil {
+		t.Error("ListAdminAPITokensPage: expected error for nil database")
 	}
 }
 
@@ -238,23 +240,24 @@ func TestAdminIdentityReadQueriesExcludeTombstones(t *testing.T) {
 func TestAdminIdentityReadsRejectBlankTenant(t *testing.T) {
 	t.Parallel()
 
+	ctx := context.Background()
 	store := &IdentitySubjectStore{database: &fakeExecQueryer{}}
-	if _, err := store.ListAdminInvitations(nil, "  ", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminInvitations: expected error for blank tenant")
+	if _, err := store.ListAdminInvitationsPage(ctx, "  ", "workspace", 100, 0); err == nil {
+		t.Error("ListAdminInvitationsPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminRoleAssignments(nil, "", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoleAssignments: expected error for blank tenant")
+	if _, err := store.ListAdminRoleAssignmentsPage(ctx, "", "workspace", "", 100, 0); err == nil {
+		t.Error("ListAdminRoleAssignmentsPage: expected error for blank tenant")
 	}
-	if _, _, err := store.ListAdminRoles(nil, ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminRoles: expected error for blank tenant")
+	if _, _, err := store.ListAdminRolesPage(ctx, "", 100, 0); err == nil {
+		t.Error("ListAdminRolesPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminIdPProviders(nil, ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPProviders: expected error for blank tenant")
+	if _, err := store.ListAdminIdPProvidersPage(ctx, "", 100, 0); err == nil {
+		t.Error("ListAdminIdPProvidersPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminIdPGroupMappings(nil, "", "workspace", ""); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminIdPGroupMappings: expected error for blank tenant")
+	if _, err := store.ListAdminIdPGroupMappingsPage(ctx, "", "workspace", "", 500); err == nil {
+		t.Error("ListAdminIdPGroupMappingsPage: expected error for blank tenant")
 	}
-	if _, err := store.ListAdminAPITokens(nil, "", "workspace"); err == nil { //nolint:staticcheck // intentionally passes nil context to test pre-query validation
-		t.Error("ListAdminAPITokens: expected error for blank tenant")
+	if _, err := store.ListAdminAPITokensPage(ctx, "", "workspace", 100, 0); err == nil {
+		t.Error("ListAdminAPITokensPage: expected error for blank tenant")
 	}
 }

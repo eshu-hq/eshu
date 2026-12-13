@@ -86,12 +86,14 @@ func TestRouteCarriesEveryContentBodyKey(t *testing.T) {
 				"question": "what is the auth flow?",
 				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1", "confidence": float64(0.75)}},
 				"limit":    float64(5),
+				"offset":   float64(2),
 			},
 			want: map[string]any{
 				"subject":  map[string]any{"kind": "repo"},
 				"question": "what is the auth flow?",
 				"handles":  []any{map[string]any{"kind": "file", "repo_id": "repo-1", "confidence": float64(0.75)}},
 				"limit":    5,
+				"offset":   2,
 			},
 		},
 		{

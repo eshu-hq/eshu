@@ -16,7 +16,7 @@ const AdminReads = `
         "description": "All-scopes admin route that lists membership-role assignments within the caller's own tenant/workspace, optionally filtered by user_id: user id, role id, assignment source, status, and effective/expiry timestamps. Returns no hashed secret.",
         "operationId": "listAdminRoleAssignments",
         "x-scoped-token-support": true,
-        "parameters": [{"name": "user_id", "in": "query", "required": false, "schema": {"type": "string"}}],
+        "parameters": [{"name": "user_id", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}],
         "responses": {
           "200": {
             "description": "The tenant's membership-role assignments.",
@@ -45,13 +45,17 @@ const AdminReads = `
                         "required": ["user_id", "role_id", "assignment_source", "status", "effective_at", "tenant_id", "workspace_id"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the assignment page reached the list cap, per handleListRoleAssignments."}
+                    "count": {"type": "integer", "description": "Role assignments returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."}, "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more assignments exist past offset+count, per handleListRoleAssignments."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListRoleAssignments."}
                   },
-                  "required": ["role_assignments", "truncated"]
+                  "required": ["role_assignments", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -113,6 +117,7 @@ const AdminReads = `
         "description": "All-scopes admin route that lists the caller's own tenant's roles and the capability grants each role confers: role id, status, built-in flag, and per-grant action/feature/data class/scope class/status. Returns no role key hash, policy revision hash, or hashed scope selector.",
         "operationId": "listAdminRoles",
         "x-scoped-token-support": true,
+        "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}],
         "responses": {
           "200": {
             "description": "The tenant's roles and grants.",
@@ -153,13 +158,18 @@ const AdminReads = `
                         "required": ["role_id", "status", "built_in", "grants"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the roles page or a role's grant set reached its cap, per handleListRoles."}
+                    "count": {"type": "integer", "description": "Roles returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."}, "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when the roles page or a role's grant set reached its cap, per handleListRoles."},
+                    "grants_truncated": {"type": "boolean", "description": "True when any role's nested grants reached the per-role grant cap, per handleListRoles."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when more roles exist; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListRoles."}
                   },
-                  "required": ["roles", "truncated"]
+                  "required": ["roles", "count", "limit", "offset", "truncated", "grants_truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -173,6 +183,7 @@ const AdminReads = `
         "description": "All-scopes admin route that lists the caller's own tenant's configured identity providers: provider config id, provider kind, and status only. Never returns issuer, metadata URL, entity id, or client id hashes, and never returns credential handles.",
         "operationId": "listAdminIdPProviders",
         "x-scoped-token-support": true,
+        "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}],
         "responses": {
           "200": {
             "description": "The tenant's configured identity providers.",
@@ -196,13 +207,17 @@ const AdminReads = `
                         "required": ["provider_config_id", "provider_kind", "status"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the provider page reached the list cap, per handleListIdPProviders."}
+                    "count": {"type": "integer", "description": "Providers returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."}, "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more providers exist past offset+count, per handleListIdPProviders."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListIdPProviders."}
                   },
-                  "required": ["providers", "truncated"]
+                  "required": ["providers", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -217,7 +232,8 @@ const AdminReads = `
         "operationId": "listAdminIdPGroupMappings",
         "x-scoped-token-support": true,
         "parameters": [
-          {"name": "after_ref", "in": "query", "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "description": "Optional opaque mapping_ref from the previous page's next_after_ref, read without normalization; omit it for the first page. A present value that is not a lowercase 64-hex ref (including an empty, padded, or repeated one) and an undecodable query string return 400."}
+          {"name": "after_ref", "in": "query", "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "description": "Optional opaque mapping_ref from the previous page's next_after_ref, read without normalization; omit it for the first page. A present value that is not a lowercase 64-hex ref (including an empty, padded, or repeated one) and an undecodable query string return 400."},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 500}, "description": "Maximum group mappings to return (1-500, default 500)."}
         ],
         "responses": {
           "200": {
@@ -247,10 +263,12 @@ const AdminReads = `
                         "required": ["mapping_ref", "provider_config_id", "role_id", "status", "effective_at", "tenant_id", "workspace_id"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when this page reaches the 500-row cap. A subsequent page may be empty."},
-                    "next_after_ref": {"type": "string", "description": "Last mapping_ref on a full page; empty when fewer than 500 rows were returned."}
+                    "count": {"type": "integer", "description": "Mappings returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 500)."},
+                    "truncated": {"type": "boolean", "description": "True when this page reaches the page limit. A subsequent page may be empty."},
+                    "next_after_ref": {"type": "string", "description": "Last mapping_ref on a truncated page; empty otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata emitted by handleListIdPGroupMappings."}
                   },
-                  "required": ["group_mappings", "truncated", "next_after_ref"]
+                  "required": ["group_mappings", "count", "limit", "truncated", "next_after_ref", "pagination"]
                 }
               }
             }
@@ -319,6 +337,7 @@ const AdminReads = `
         "description": "All-scopes admin route that lists every user's generated API tokens within the caller's own tenant/workspace: token id, class, owning user or service principal, status, display_label, and issued/expires/revoked timestamps. Never returns the token hash or display label hash. Distinct from the self-scoped GET /api/v0/auth/local/api-tokens.",
         "operationId": "listAdminAPITokens",
         "x-scoped-token-support": true,
+        "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}, {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}],
         "responses": {
           "200": {
             "description": "The tenant's generated API tokens.",
@@ -350,13 +369,17 @@ const AdminReads = `
                         "required": ["token_id", "token_class", "status", "issued_at", "tenant_id", "workspace_id"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the token page reached the list cap, per handleListAPITokens."}
+                    "count": {"type": "integer", "description": "Tokens returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."}, "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more tokens exist past offset+count, per handleListAPITokens."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListAPITokens."}
                   },
-                  "required": ["tokens", "truncated"]
+                  "required": ["tokens", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "500": {"$ref": "#/components/responses/InternalError"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
@@ -376,7 +399,8 @@ const AdminReads = `
           {"name": "reason_code", "in": "query", "required": false, "schema": {"type": "string"}},
           {"name": "occurred_after", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
           {"name": "occurred_before", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}},
-          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 500}}
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 500}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}
         ],
         "responses": {
           "200": {
@@ -406,9 +430,12 @@ const AdminReads = `
                         "required": ["event_type", "actor_class", "scope_class", "decision", "reason_code", "occurred_at"]
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when the event page reached the effective limit, per handleListAuditEvents."}
+                    "count": {"type": "integer", "description": "Events returned on this page."}, "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100)."}, "offset": {"type": "integer", "description": "Applied zero-based offset."},
+                    "truncated": {"type": "boolean", "description": "True when more audit events exist past offset+count, per handleListAuditEvents."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by handleListAuditEvents."}
                   },
-                  "required": ["events", "truncated"]
+                  "required": ["events", "count", "limit", "offset", "truncated", "pagination"]
                 }
               }
             }

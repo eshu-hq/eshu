@@ -17,7 +17,9 @@ const ReindexProgress = `
         "description": "Read-only: records nothing, claims nothing, and completes nothing. Compares each named scope's newest activated full generation, by its own ingest time, against its effective reindex watermark — the later of the fleet watermark and the scope's per-repository watermark (GREATEST semantics: a per-repository row at or before the fleet watermark is already subsumed by it) — using the same rule the git reconciliation sweep decides on. A scope is satisfied when that full was ingested at or after its watermark, pending when it has an activated full older than that, and never_seen when it has no activated full at all; a re-projection acknowledgement never satisfies a scope because it re-projects old parse output instead of storing a re-parse. status is complete only when no named scope is pending or never_seen. fleet_requested_at is the watermark compared: the live fleet watermark by default, or the fleet_requested_at query override when given. requested_at echoes each scope's effective watermark and last_stored_full_at its newest activated full ingest time, both null when absent. Counts cover every named scope; scopes carries at most 10 samples, unfinished scopes first, with truncated set when scopes were left out. A 503 means reindex progress reads are not configured on this API instance. No 503 body carries backend error text.",
         "parameters": [
           {"name": "scope_id", "in": "query", "required": true, "description": "Ingestion scope IDs to evaluate, repeated; 1 to 100, deduplicated.", "schema": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "string", "minLength": 1}}},
-          {"name": "fleet_requested_at", "in": "query", "required": false, "description": "RFC 3339 fleet watermark override for what-if comparisons; defaults to the live fleet watermark.", "schema": {"type": "string", "format": "date-time"}}
+          {"name": "fleet_requested_at", "in": "query", "required": false, "description": "RFC 3339 fleet watermark override for what-if comparisons; defaults to the live fleet watermark.", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "limit", "in": "query", "required": false, "description": "Maximum scope samples to return (1-100, default 10).", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 10}},
+          {"name": "offset", "in": "query", "required": false, "description": "Zero-based scope sample offset for paging.", "schema": {"type": "integer", "minimum": 0, "default": 0}}
         ],
         "responses": {
           "200": {
@@ -42,8 +44,8 @@ const ReindexProgress = `
                     },
                     "scopes": {
                       "type": "array",
-                      "maxItems": 10,
-                      "description": "At most 10 samples, unfinished scopes first; never null.",
+                      "maxItems": 100,
+                      "description": "Bounded scope samples, unfinished scopes first; never null.",
                       "items": {
                         "type": "object",
                         "description": "One reindex progress sample. Owner: admin reindex progress handler.",
@@ -57,7 +59,11 @@ const ReindexProgress = `
                         }
                       }
                     },
-                    "truncated": {"type": "boolean", "description": "True when scopes were left out of the samples."}
+                    "limit": {"type": "integer", "description": "Applied scope sample page limit (1-100, default 10)."},
+                    "offset": {"type": "integer", "description": "Applied zero-based scope sample offset."},
+                    "truncated": {"type": "boolean", "description": "True when more scope samples exist past offset+len(scopes)."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by admin reindex progress handler via pagination.OffsetExact."}
                   }
                 }
               }

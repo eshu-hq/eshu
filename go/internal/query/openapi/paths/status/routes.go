@@ -67,6 +67,11 @@ const collectorsListSchema = `{
                       }
                     },
                     "count": {"type": "integer", "description": "Collector rows returned. Owner: query.status listCollectors."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100). Owner: query.status listCollectors."},
+                    "offset": {"type": "integer", "description": "Applied zero-based row offset. Owner: query.status listCollectors."},
+                    "truncated": {"type": "boolean", "description": "True when more collector rows exist past offset+count. Owner: query.status listCollectors."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query.status listCollectors."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.status listCollectors via pagination.OffsetExact."},
                     "classification_basis": {"type": "string", "description": "What classified the rows. Owner: query.status listCollectors."},
                     "updated_at": {"type": "string", "format": "date-time", "nullable": true, "description": "When the snapshot was taken. Owner: query.status listCollectors."}
                   }
@@ -103,7 +108,12 @@ const Routes = `
         "description": "Returns known ingesters with basic health info.",
         "operationId": "listIngesters",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ingester rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based ingester row offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "200": {
             "description": "List of ingesters",
@@ -117,7 +127,12 @@ const Routes = `
                     "active_work_source": {"$ref": "#/components/schemas/ActiveWorkSource"},
                     "coordinator_source": {"$ref": "#/components/schemas/CoordinatorSource"},
                     "ingesters": {"type": "array", "description": "Known ingesters with basic health info. Owner: query.status listIngesters.", "items": {"type": "object", "description": "One known ingester row. Owner: query.status listIngesters.", "required": ["name", "runtime_family", "aliases"], "properties": {"name": {"type": "string", "description": "Ingester name; the only known ingester is repository. Owner: query.status listIngesters."}, "runtime_family": {"type": "string", "description": "Runtime family; always ingester. Owner: query.status listIngesters."}, "aliases": {"type": "array", "description": "Accepted ingester name aliases (repository, bootstrap-index, repo-sync, workspace-index). Owner: query.status listIngesters.", "items": {"type": "string"}}, "health": {"type": "string", "description": "Ingester health state from the status report; present only when a status reader is configured. Owner: query.status listIngesters via report.Health.State."}, "queue_outstanding": {"type": "integer", "description": "Outstanding queue depth from the status report; present only when a status reader is configured. Owner: query.status listIngesters via report.Queue.Outstanding."}, "collector_instances": {"type": "integer", "description": "Registered collector instances from the status report; present only when a status reader is configured and the report carries a coordinator. Owner: query.status listIngesters."}}}},
-                    "count": {"type": "integer", "description": "Ingesters returned. Owner: query.status listIngesters."}
+                    "count": {"type": "integer", "description": "Ingesters returned. Owner: query.status listIngesters."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100). Owner: query.status listIngesters."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset. Owner: query.status listIngesters."},
+                    "truncated": {"type": "boolean", "description": "True when more ingesters exist past offset+count. Owner: query.status listIngesters."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query.status listIngesters."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.status listIngesters via pagination.OffsetExact."}
                   }
                 }
               }
@@ -133,7 +148,12 @@ const Routes = `
         "description": "Returns collector runtime status classified by workflow coordinator registration, direct status evidence, and persisted source, reducer, or clean_scan fact evidence (active, non-stream-dropped zero-fact generations report health=observed with observation_count=0 and readiness blocker 'clean scan completed with zero facts'). An unresolved terminal fetch failure marks the instance health degraded and adds last_failure_class, last_failure_operation, last_failure_terminal, and last_failure_at. An operator can acknowledge a failure (POST /api/v0/admin/collector-failures/acknowledge): the instance then reads promotion_state partial with an acknowledged_failure object instead of degraded, and its health reads at least partial (never healthy): a stale vulnerability source or a degraded failure on the same instance keeps the higher health. Scoped callers receive only the per-kind health aggregate; last_failure_* fields are withheld from them. Each scoped row carries collector_kind, runtime_mode, status_category, and health plus the per-kind counts (collector_count, coordinator_registered_count, enabled_count, bootstrap_count, claims_enabled_count), evidence_sources, observation_count, last_observed_at, and updated_at; bootstrap, display_name, and deactivated_at stay unscoped-only. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_status.",
         "operationId": "listCollectors",
         "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum collector rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based collector row offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
           "200": {
             "description": "List of collector runtimes",
@@ -198,7 +218,12 @@ const Routes = `
         "summary": "List ingesters",
         "description": "Legacy compatibility alias for the Go-owned ingester status list. Serves the identical listIngesters payload as the canonical route.",
         "operationId": "listIngestersLegacy",
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum ingester rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based ingester row offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "200": {
             "description": "List of ingesters",
             "content": {
@@ -211,7 +236,12 @@ const Routes = `
                     "active_work_source": {"$ref": "#/components/schemas/ActiveWorkSource"},
                     "coordinator_source": {"$ref": "#/components/schemas/CoordinatorSource"},
                     "ingesters": {"type": "array", "description": "Known ingesters with basic health info. Owner: query.status listIngesters.", "items": {"type": "object", "description": "One known ingester row. Owner: query.status listIngesters.", "required": ["name", "runtime_family", "aliases"], "properties": {"name": {"type": "string", "description": "Ingester name; the only known ingester is repository. Owner: query.status listIngesters."}, "runtime_family": {"type": "string", "description": "Runtime family; always ingester. Owner: query.status listIngesters."}, "aliases": {"type": "array", "description": "Accepted ingester name aliases (repository, bootstrap-index, repo-sync, workspace-index). Owner: query.status listIngesters.", "items": {"type": "string"}}, "health": {"type": "string", "description": "Ingester health state from the status report; present only when a status reader is configured. Owner: query.status listIngesters via report.Health.State."}, "queue_outstanding": {"type": "integer", "description": "Outstanding queue depth from the status report; present only when a status reader is configured. Owner: query.status listIngesters via report.Queue.Outstanding."}, "collector_instances": {"type": "integer", "description": "Registered collector instances from the status report; present only when a status reader is configured and the report carries a coordinator. Owner: query.status listIngesters."}}}},
-                    "count": {"type": "integer", "description": "Ingesters returned. Owner: query.status listIngesters."}
+                    "count": {"type": "integer", "description": "Ingesters returned. Owner: query.status listIngesters."},
+                    "limit": {"type": "integer", "description": "Applied page limit (1-500, default 100). Owner: query.status listIngesters."},
+                    "offset": {"type": "integer", "description": "Applied zero-based offset. Owner: query.status listIngesters."},
+                    "truncated": {"type": "boolean", "description": "True when more ingesters exist past offset+count. Owner: query.status listIngesters."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query.status listIngesters."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query.status listIngesters via pagination.OffsetExact."}
                   }
                 }
               }
@@ -226,7 +256,12 @@ const Routes = `
         "summary": "List collectors",
         "description": "Legacy compatibility alias for collector runtime status. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; a 503 without Retry-After means a configuration state: the status reader is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 error envelope names capability operations.collector_status.",
         "operationId": "listCollectorsLegacy",
+        "parameters": [
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 100, "minimum": 1, "maximum": 500}, "description": "Maximum collector rows to return (1-500, default 100)."},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based collector row offset for paging."}
+        ],
         "responses": {
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "200": {
             "description": "List of collector runtimes",
             "content": {

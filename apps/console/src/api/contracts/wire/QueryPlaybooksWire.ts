@@ -8,6 +8,18 @@ export type QueryPlaybooksWire = {
   readonly limit?: number;
   readonly next_offset?: number | null;
   readonly offset?: number;
+  readonly pagination?: {
+    readonly current_page: number;
+    readonly has_more: boolean;
+    readonly limit: number;
+    readonly mode: "offset" | "cursor";
+    readonly next_args?: Readonly<Record<string, unknown>>;
+    readonly returned: number;
+    readonly suggested_rollup_tool?: string;
+    readonly total_count: number;
+    readonly total_count_accuracy: "exact" | "lower_bound" | "estimate";
+    readonly total_pages: number;
+  };
   readonly playbooks?: ReadonlyArray<{
     readonly description?: string;
     readonly failure_modes?: ReadonlyArray<{

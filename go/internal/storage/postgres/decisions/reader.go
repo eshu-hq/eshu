@@ -32,12 +32,13 @@ func (r *DecisionReader) ListEvidence(ctx context.Context, decisionID string) ([
 
 func listDecisions(ctx context.Context, database db.Queryer, f DecisionFilter) ([]projector.ProjectionDecisionRow, error) {
 	limit := max(f.Limit, 1)
+	offset := max(f.Offset, 0)
 	decisionType := ""
 	if f.DecisionType != nil {
 		decisionType = *f.DecisionType
 	}
 	sqlRows, err := database.QueryContext(ctx, listDecisionsSQL,
-		f.RepositoryID, f.SourceRunID, decisionType, limit)
+		f.RepositoryID, f.SourceRunID, decisionType, limit, offset)
 	if err != nil {
 		return nil, err
 	}

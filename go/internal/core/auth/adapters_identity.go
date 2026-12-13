@@ -337,7 +337,18 @@ func (a *corePostgresLocalIdentityAdapter) ListAPITokensBySubject(
 	subjectIDHash string,
 	asOf time.Time,
 ) ([]query.LocalIdentityAPITokenListItem, error) {
-	items, err := a.store.ListAPITokensBySubject(ctx, subjectIDHash, asOf)
+	return a.ListAPITokensBySubjectPage(ctx, subjectIDHash, asOf, 200, 0)
+}
+
+// ListAPITokensBySubjectPage returns one bounded page of metadata-only token
+// rows. It never exposes token hashes.
+func (a *corePostgresLocalIdentityAdapter) ListAPITokensBySubjectPage(
+	ctx context.Context,
+	subjectIDHash string,
+	asOf time.Time,
+	limit, offset int,
+) ([]query.LocalIdentityAPITokenListItem, error) {
+	items, err := a.store.ListAPITokensBySubjectPage(ctx, subjectIDHash, asOf, limit, offset)
 	if err != nil {
 		return nil, err
 	}

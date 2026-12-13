@@ -44,13 +44,24 @@ type postgresAdminIdentityReadAdapter struct {
 
 // The adapter satisfies the D3 pin with the minimal shape: no wider
 // store surface leaks through the admission.
-var _ AdminIdentityReadAdmission = (*postgresAdminIdentityReadAdapter)(nil)
+var (
+	_ AdminIdentityReadAdmission = (*postgresAdminIdentityReadAdapter)(nil)
+	_ PagedReadStore             = (*postgresAdminIdentityReadAdapter)(nil)
+)
 
 func (a *postgresAdminIdentityReadAdapter) ListAdminInvitations(
 	ctx context.Context,
 	tenantID, workspaceID string,
 ) ([]InvitationListItem, error) {
-	items, err := a.store.ListAdminInvitations(ctx, tenantID, workspaceID)
+	return a.ListAdminInvitationsPage(ctx, tenantID, workspaceID, identityListLimit, 0)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminInvitationsPage(
+	ctx context.Context,
+	tenantID, workspaceID string,
+	limit, offset int,
+) ([]InvitationListItem, error) {
+	items, err := a.store.ListAdminInvitationsPage(ctx, tenantID, workspaceID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +87,15 @@ func (a *postgresAdminIdentityReadAdapter) ListAdminRoleAssignments(
 	ctx context.Context,
 	tenantID, workspaceID, userID string,
 ) ([]RoleAssignmentListItem, error) {
-	items, err := a.store.ListAdminRoleAssignments(ctx, tenantID, workspaceID, userID)
+	return a.ListAdminRoleAssignmentsPage(ctx, tenantID, workspaceID, userID, identityListLimit, 0)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminRoleAssignmentsPage(
+	ctx context.Context,
+	tenantID, workspaceID, userID string,
+	limit, offset int,
+) ([]RoleAssignmentListItem, error) {
+	items, err := a.store.ListAdminRoleAssignmentsPage(ctx, tenantID, workspaceID, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +119,15 @@ func (a *postgresAdminIdentityReadAdapter) ListAdminRoles(
 	ctx context.Context,
 	tenantID string,
 ) ([]RoleListItem, bool, error) {
-	items, grantsTruncated, err := a.store.ListAdminRoles(ctx, tenantID)
+	return a.ListAdminRolesPage(ctx, tenantID, identityListLimit, 0)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminRolesPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]RoleListItem, bool, error) {
+	items, grantsTruncated, err := a.store.ListAdminRolesPage(ctx, tenantID, limit, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -131,7 +158,15 @@ func (a *postgresAdminIdentityReadAdapter) ListAdminIdPProviders(
 	ctx context.Context,
 	tenantID string,
 ) ([]IdPProviderListItem, error) {
-	items, err := a.store.ListAdminIdPProviders(ctx, tenantID)
+	return a.ListAdminIdPProvidersPage(ctx, tenantID, identityListLimit, 0)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminIdPProvidersPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]IdPProviderListItem, error) {
+	items, err := a.store.ListAdminIdPProvidersPage(ctx, tenantID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +185,15 @@ func (a *postgresAdminIdentityReadAdapter) ListAdminIdPGroupMappings(
 	ctx context.Context,
 	tenantID, workspaceID, afterRef string,
 ) ([]IdPGroupMappingListItem, error) {
-	items, err := a.store.ListAdminIdPGroupMappings(ctx, tenantID, workspaceID, afterRef)
+	return a.ListAdminIdPGroupMappingsPage(ctx, tenantID, workspaceID, afterRef, identityListLimit)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminIdPGroupMappingsPage(
+	ctx context.Context,
+	tenantID, workspaceID, afterRef string,
+	limit int,
+) ([]IdPGroupMappingListItem, error) {
+	items, err := a.store.ListAdminIdPGroupMappingsPage(ctx, tenantID, workspaceID, afterRef, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +217,15 @@ func (a *postgresAdminIdentityReadAdapter) ListAdminAPITokens(
 	ctx context.Context,
 	tenantID, workspaceID string,
 ) ([]APITokenListItem, error) {
-	items, err := a.store.ListAdminAPITokens(ctx, tenantID, workspaceID)
+	return a.ListAdminAPITokensPage(ctx, tenantID, workspaceID, identityListLimit, 0)
+}
+
+func (a *postgresAdminIdentityReadAdapter) ListAdminAPITokensPage(
+	ctx context.Context,
+	tenantID, workspaceID string,
+	limit, offset int,
+) ([]APITokenListItem, error) {
+	items, err := a.store.ListAdminAPITokensPage(ctx, tenantID, workspaceID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

@@ -5,9 +5,19 @@ package query //nolint:dirgate // #6818 move 4b: root auth surface (aliases, for
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
+)
+
+const (
+	authProvidersDefaultLimit = 100
+	authProvidersMaxLimit     = 500
+	authProvidersMaxOffset    = 10000
 )
 
 // Fixed messages for the two auth-posture discovery routes (#7674), answered
@@ -55,6 +65,13 @@ type AuthProviderStore interface {
 	ListLoginProviders(ctx context.Context, tenantID string) ([]AuthProviderItem, error)
 }
 
+// PagedAuthProviderStore is an optional extension for AuthProviderStore
+// implementations that support SQL-backed limit+1/offset paging without
+// silently truncating at the legacy 500-row cap.
+type PagedAuthProviderStore interface {
+	ListLoginProvidersPage(ctx context.Context, tenantID string, limit, offset int) ([]AuthProviderItem, bool, error)
+}
+
 // AuthProviderListHandler serves GET /api/v0/auth/providers. The route is
 // PUBLIC (pre-auth) — the user is not logged in when the login page fetches it.
 // The response is the tenant's derived AuthPosture (issue #5165, F-4): the
@@ -86,30 +103,120 @@ func (h *AuthProviderListHandler) Mount(mux *http.ServeMux) {
 
 func (h *AuthProviderListHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	if h == nil || h.Store == nil {
-		WriteJSON(w, http.StatusOK, authPostureJSON(AuthPosture{
-			Providers:                []AuthProviderItem{},
-			LocalLoginOffered:        true,
-			SelfServiceTokensOffered: true,
-		}))
+	limit, offset, errMsg := parseAuthProvidersPageParams(r)
+	if errMsg != "" {
+		WriteError(w, http.StatusBadRequest, errMsg)
 		return
 	}
 	tenantID := QueryParam(r, "tenant_id")
+	if h == nil || h.Store == nil || tenantID == "" {
+		WriteJSON(w, http.StatusOK, authPosturePageJSON(AuthPosture{
+			Providers:                []AuthProviderItem{},
+			LocalLoginOffered:        true,
+			SelfServiceTokensOffered: true,
+		}, limit, offset))
+		return
+	}
+	if paged, ok := h.Store.(PagedAuthProviderStore); ok {
+		items, truncated, err := paged.ListLoginProvidersPage(r.Context(), tenantID, limit, offset)
+		if err != nil {
+			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, loginProvidersListFailedMessage)
+			return
+		}
+		if items == nil {
+			items = []AuthProviderItem{}
+		}
+		localLoginOffered := deriveLocalLoginOffered(r.Context(), h.Policy, tenantID)
+		WriteJSON(w, http.StatusOK, authPosturePagedResultJSON(items, localLoginOffered, true, limit, offset, truncated))
+		return
+	}
 	posture, err := DeriveAuthPosture(r.Context(), h.Store, h.Policy, tenantID)
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, loginProvidersListFailedMessage)
 		return
 	}
-	WriteJSON(w, http.StatusOK, authPostureJSON(posture))
+	WriteJSON(w, http.StatusOK, authPosturePageJSON(posture, limit, offset))
 }
 
-// authPostureJSON projects AuthPosture into the exact response map shape
-// (rather than relying on struct JSON tags directly) so the wire shape stays
-// an explicit, reviewable contract independent of Go field ordering.
-func authPostureJSON(posture AuthPosture) map[string]any {
+func parseAuthProvidersPageParams(r *http.Request) (int, int, string) {
+	limit := authProvidersDefaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > authProvidersMaxLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", authProvidersMaxLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 || v > authProvidersMaxOffset {
+			return 0, 0, fmt.Sprintf("offset must be an integer between 0 and %d", authProvidersMaxOffset)
+		}
+		offset = v
+	}
+	return limit, offset, ""
+}
+
+func authPosturePagedResultJSON(
+	page []AuthProviderItem,
+	localLoginOffered bool,
+	selfServiceTokensOffered bool,
+	limit, offset int,
+	truncated bool,
+) map[string]any {
+	if page == nil {
+		page = []AuthProviderItem{}
+	}
+	pageMeta := pagination.OffsetLowerBound(len(page), limit, offset, truncated, "")
+	var nextOffset *int
+	if truncated && len(page) > 0 && offset+len(page) <= authProvidersMaxOffset {
+		next := offset + len(page)
+		nextOffset = &next
+	} else {
+		pageMeta.NextArgs = nil
+	}
 	return map[string]any{
-		"providers":                   posture.Providers,
+		"providers":                   page,
+		"local_login_offered":         localLoginOffered,
+		"self_service_tokens_offered": selfServiceTokensOffered,
+		"count":                       len(page),
+		"limit":                       limit,
+		"offset":                      offset,
+		"truncated":                   truncated,
+		"next_offset":                 nextOffset,
+		"pagination":                  pageMeta,
+	}
+}
+
+// authPosturePageJSON projects AuthPosture with deterministic offset
+// pagination over providers.
+func authPosturePageJSON(posture AuthPosture, limit, offset int) map[string]any {
+	total := len(posture.Providers)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := posture.Providers[start:end]
+	if page == nil {
+		page = []AuthProviderItem{}
+	}
+	truncated := end < total
+	pageMeta := pagination.OffsetExact(len(page), limit, offset, total, truncated, "")
+	var nextOffset *int
+	if truncated && len(page) > 0 && offset+len(page) <= authProvidersMaxOffset {
+		next := offset + len(page)
+		nextOffset = &next
+	} else {
+		pageMeta.NextArgs = nil
+	}
+	return map[string]any{
+		"providers":                   page,
 		"local_login_offered":         posture.LocalLoginOffered,
 		"self_service_tokens_offered": posture.SelfServiceTokensOffered,
+		"count":                       len(page),
+		"limit":                       limit,
+		"offset":                      offset,
+		"truncated":                   truncated,
+		"next_offset":                 nextOffset,
+		"pagination":                  pageMeta,
 	}
 }

@@ -176,12 +176,48 @@ func (a *coreProviderConfigReadAdapter) ListProviderConfigDetails(
 	return out, nil
 }
 
+// ListProviderConfigDetailsPage returns one bounded page of DB configs plus
+// synthesized env-only entries.
+func (a *coreProviderConfigReadAdapter) ListProviderConfigDetailsPage(
+	ctx context.Context,
+	tenantID string,
+	limit, offset int,
+) ([]query.AdminProviderConfigDetail, error) {
+	if len(a.envOIDCProviders) == 0 && len(a.envSAMLProviderIDs) == 0 {
+		items, err := a.store.ListProviderConfigsPage(ctx, tenantID, limit, offset)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]query.AdminProviderConfigDetail, 0, len(items))
+		for _, item := range items {
+			out = append(out, a.toAdminDetail(ctx, item))
+		}
+		return out, nil
+	}
+	all, err := a.ListProviderConfigDetails(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	start := min(max(offset, 0), len(all))
+	end := min(start+max(limit, 1), len(all))
+	return all[start:end], nil
+}
+
 // ListProviderConfigRevisions lists one config's revisions.
 func (a *coreProviderConfigReadAdapter) ListProviderConfigRevisions(
 	ctx context.Context,
 	providerConfigID, tenantID string,
 ) ([]query.AdminProviderConfigRevisionItem, error) {
-	items, err := a.store.ListProviderConfigRevisions(ctx, providerConfigID, tenantID)
+	return a.ListProviderConfigRevisionsPage(ctx, providerConfigID, tenantID, 200, 0)
+}
+
+// ListProviderConfigRevisionsPage lists one bounded page of a config's revisions.
+func (a *coreProviderConfigReadAdapter) ListProviderConfigRevisionsPage(
+	ctx context.Context,
+	providerConfigID, tenantID string,
+	limit, offset int,
+) ([]query.AdminProviderConfigRevisionItem, error) {
+	items, err := a.store.ListProviderConfigRevisionsPage(ctx, providerConfigID, tenantID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

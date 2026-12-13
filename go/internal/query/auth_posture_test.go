@@ -5,8 +5,14 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 )
 
 // TestDeriveAuthPostureRequireSSOHidesLocalLogin proves the require_sso=true
@@ -201,4 +207,210 @@ func TestDeriveAuthPostureNilProviderStoreDefaultsSafe(t *testing.T) {
 	if !posture.LocalLoginOffered {
 		t.Error("LocalLoginOffered = false, want true (safe default)")
 	}
+}
+
+func TestAuthProvidersHandlerGuardsAndOffsetValidation(t *testing.T) {
+	t.Parallel()
+
+	type pageResp struct {
+		Providers                []AuthProviderItem `json:"providers"`
+		LocalLoginOffered        bool               `json:"local_login_offered"`
+		SelfServiceTokensOffered bool               `json:"self_service_tokens_offered"`
+		Count                    int                `json:"count"`
+		Limit                    int                `json:"limit"`
+		Offset                   int                `json:"offset"`
+		Truncated                bool               `json:"truncated"`
+		NextOffset               *int               `json:"next_offset"`
+	}
+
+	// Nil receiver must short-circuit without dereferencing h.Store.
+	var nilHandler *AuthProviderListHandler
+	nilRec := httptest.NewRecorder()
+	nilHandler.handleList(nilRec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&limit=7&offset=3", nil))
+	if nilRec.Code != http.StatusOK {
+		t.Fatalf("nil handler status = %d, want 200", nilRec.Code)
+	}
+
+	// Empty tenant_id on a PagedAuthProviderStore must return the safe default
+	// without touching either store.
+	pagedStore := &pagedFakeAuthProviderStore{
+		byTenant: map[string][]AuthProviderItem{
+			"":         {{ProviderConfigID: "leaked", ProviderKind: "oidc"}},
+			"tenant-a": makeAuthProviderFixtures(12),
+		},
+	}
+	policy := &fakeSignInPolicyReadStore{policy: SignInPolicy{RequireSSO: true}}
+	handler := &AuthProviderListHandler{Store: pagedStore, Policy: policy}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	emptyRec := httptest.NewRecorder()
+	mux.ServeHTTP(emptyRec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?limit=7&offset=3", nil))
+	if emptyRec.Code != http.StatusOK {
+		t.Fatalf("empty tenant_id status = %d, want 200", emptyRec.Code)
+	}
+	var emptyResp pageResp
+	if err := json.Unmarshal(emptyRec.Body.Bytes(), &emptyResp); err != nil {
+		t.Fatalf("decode empty tenant_id response: %v", err)
+	}
+	if len(emptyResp.Providers) != 0 || !emptyResp.LocalLoginOffered || !emptyResp.SelfServiceTokensOffered {
+		t.Fatalf("empty tenant_id posture = %+v, want empty providers with local_login_offered=true and self_service_tokens_offered=true", emptyResp)
+	}
+	if pagedStore.lastLimit != 0 || len(policy.tenantIDs) != 0 {
+		t.Fatalf("empty tenant_id touched stores: lastLimit=%d policyCalls=%d", pagedStore.lastLimit, len(policy.tenantIDs))
+	}
+
+	// Valid paged read must expose self_service_tokens_offered=true and exact next_offset=offset+count.
+	pagedRec := httptest.NewRecorder()
+	mux.ServeHTTP(pagedRec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&limit=7&offset=3", nil))
+	if pagedRec.Code != http.StatusOK {
+		t.Fatalf("paged read status = %d, want 200", pagedRec.Code)
+	}
+	var pagedResp pageResp
+	if err := json.Unmarshal(pagedRec.Body.Bytes(), &pagedResp); err != nil {
+		t.Fatalf("decode paged response: %v", err)
+	}
+	if !pagedResp.SelfServiceTokensOffered || pagedResp.LocalLoginOffered {
+		t.Fatalf("paged flags: self_service_tokens_offered=%v local_login_offered=%v, want true/false", pagedResp.SelfServiceTokensOffered, pagedResp.LocalLoginOffered)
+	}
+	if pagedResp.Count != 7 || !pagedResp.Truncated || pagedResp.NextOffset == nil || *pagedResp.NextOffset != 10 {
+		t.Fatalf("paged continuation = %+v, want count=7 truncated=true next_offset=10", pagedResp)
+	}
+
+	// Offset validation: non-integer, negative, and >MaxOffset must fail with 400; 0 and MaxOffset succeed.
+	for _, tc := range []struct {
+		rawOffset  string
+		wantStatus int
+	}{
+		{rawOffset: "not-an-int", wantStatus: http.StatusBadRequest},
+		{rawOffset: "-1", wantStatus: http.StatusBadRequest},
+		{rawOffset: "0", wantStatus: http.StatusOK},
+		{rawOffset: fmt.Sprintf("%d", authProvidersMaxOffset), wantStatus: http.StatusOK},
+		{rawOffset: fmt.Sprintf("%d", authProvidersMaxOffset+1), wantStatus: http.StatusBadRequest},
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=tenant-a&offset="+tc.rawOffset, nil))
+		if rec.Code != tc.wantStatus {
+			t.Fatalf("offset=%q status = %d, want %d: %s", tc.rawOffset, rec.Code, tc.wantStatus, rec.Body.String())
+		}
+	}
+}
+
+func TestAuthPosturePageJSONPaginationBoundaries(t *testing.T) {
+	t.Parallel()
+
+	twelve := AuthPosture{
+		Providers:                makeAuthProviderFixtures(12),
+		LocalLoginOffered:        true,
+		SelfServiceTokensOffered: true,
+	}
+	large := AuthPosture{
+		Providers:                makeAuthProviderFixtures(authProvidersMaxOffset + 5),
+		LocalLoginOffered:        false,
+		SelfServiceTokensOffered: true,
+	}
+
+	for _, tc := range []struct {
+		name          string
+		posture       AuthPosture
+		limit         int
+		offset        int
+		wantCount     int
+		wantTruncated bool
+		wantNext      *int
+	}{
+		{
+			name:          "mid_page_truncated_advances_by_offset_plus_page_len",
+			posture:       twelve,
+			limit:         7,
+			offset:        3,
+			wantCount:     7,
+			wantTruncated: true,
+			wantNext:      intPtrForAuthPostureTest(10),
+		},
+		{
+			name:          "exact_end_of_slice_not_truncated",
+			posture:       AuthPosture{Providers: makeAuthProviderFixtures(10), LocalLoginOffered: true, SelfServiceTokensOffered: true},
+			limit:         7,
+			offset:        3,
+			wantCount:     7,
+			wantTruncated: false,
+			wantNext:      nil,
+		},
+		{
+			name:          "zero_limit_with_remaining_rows_withholds_next_offset",
+			posture:       twelve,
+			limit:         0,
+			offset:        3,
+			wantCount:     0,
+			wantTruncated: true,
+			wantNext:      nil,
+		},
+		{
+			name:          "next_offset_exactly_at_max_offset_is_emitted",
+			posture:       large,
+			limit:         3,
+			offset:        authProvidersMaxOffset - 3,
+			wantCount:     3,
+			wantTruncated: true,
+			wantNext:      intPtrForAuthPostureTest(authProvidersMaxOffset),
+		},
+		{
+			name:          "next_offset_past_max_offset_is_withheld",
+			posture:       large,
+			limit:         3,
+			offset:        authProvidersMaxOffset - 2,
+			wantCount:     3,
+			wantTruncated: true,
+			wantNext:      nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := authPosturePageJSON(tc.posture, tc.limit, tc.offset)
+			if got["count"] != tc.wantCount {
+				t.Fatalf("count = %#v, want %d", got["count"], tc.wantCount)
+			}
+			if got["truncated"] != tc.wantTruncated {
+				t.Fatalf("truncated = %#v, want %v", got["truncated"], tc.wantTruncated)
+			}
+			nextOffset := got["next_offset"].(*int)
+			pageMeta, ok := got["pagination"].(pagination.Metadata)
+			if !ok {
+				t.Fatalf("pagination = %T, want pagination.Metadata", got["pagination"])
+			}
+			if tc.wantNext == nil {
+				if nextOffset != nil {
+					t.Fatalf("next_offset = %d, want nil", *nextOffset)
+				}
+				if pageMeta.NextArgs != nil {
+					t.Fatalf("pagination.NextArgs = %#v, want nil", pageMeta.NextArgs)
+				}
+				return
+			}
+			if nextOffset == nil || *nextOffset != *tc.wantNext {
+				t.Fatalf("next_offset = %v, want %d", nextOffset, *tc.wantNext)
+			}
+			if pageMeta.NextArgs == nil || pageMeta.NextArgs["offset"] != *tc.wantNext {
+				t.Fatalf("pagination.NextArgs = %#v, want offset=%d", pageMeta.NextArgs, *tc.wantNext)
+			}
+		})
+	}
+}
+
+func makeAuthProviderFixtures(n int) []AuthProviderItem {
+	out := make([]AuthProviderItem, n)
+	for i := range out {
+		out[i] = AuthProviderItem{
+			ProviderConfigID: fmt.Sprintf("oidc-%05d", i),
+			DisplayLabel:     "Single sign-on (OIDC)",
+			ProviderKind:     "oidc",
+			IconHint:         "oidc",
+		}
+	}
+	return out
+}
+
+func intPtrForAuthPostureTest(v int) *int {
+	return &v
 }

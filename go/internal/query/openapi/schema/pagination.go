@@ -10,6 +10,7 @@ package schema
 // list path fragments under openapi/paths/.
 const PaginationMetadataComponent = `      "PaginationMetadata": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Canonical pagination metadata emitted by pagination.Metadata across security and inventory list APIs.",
         "required": ["mode", "returned", "limit", "total_count", "total_count_accuracy", "total_pages", "current_page", "has_more"],
         "properties": {

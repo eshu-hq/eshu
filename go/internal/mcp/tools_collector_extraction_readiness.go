@@ -18,6 +18,12 @@ func collectorExtractionReadinessTools() []ToolDefinition {
 						"minimum":     1,
 						"maximum":     500,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Number of collector family rows to skip for paging",
+						"default":     0,
+						"minimum":     0,
+					},
 				},
 				"required": []string{},
 			},

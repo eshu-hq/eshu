@@ -86,6 +86,11 @@ func ServeReindexProgress(w http.ResponseWriter, r *http.Request, store Maintena
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	limit, offset, errMsg := ParseQueryLimitOffset(r, maxReindexProgressSamples, maxReindexProgressScopes)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 	if !overridden {
 		state, err := store.GetReindexState(r.Context(), reindexProgressIngester)
 		if err != nil {
@@ -116,7 +121,7 @@ func ServeReindexProgress(w http.ResponseWriter, r *http.Request, store Maintena
 			activeGenerationID: state.ActiveGenerationID,
 		})
 	}
-	writeReindexProgressReport(w, fleet, evaluated)
+	writeReindexProgressReport(w, fleet, evaluated, limit, offset)
 }
 
 // writeProgressFailure answers a failed progress step: the fence hook
@@ -210,7 +215,7 @@ func decodeProgressFleet(raw string) (time.Time, bool, error) {
 // samples — unfinished scopes first, each group by scope ID — with
 // truncated set when scopes were left out. scopes is always an array,
 // never null.
-func writeReindexProgressReport(w http.ResponseWriter, fleet time.Time, evaluated []reindexProgressScope) {
+func writeReindexProgressReport(w http.ResponseWriter, fleet time.Time, evaluated []reindexProgressScope, limit, offset int) {
 	counts := map[string]any{
 		"satisfied":  0,
 		"pending":    0,
@@ -226,11 +231,12 @@ func writeReindexProgressReport(w http.ResponseWriter, fleet time.Time, evaluate
 		}
 		return strings.Compare(a.scopeID, b.scopeID)
 	})
-	samples := make([]map[string]any, 0, maxReindexProgressSamples)
-	for _, entry := range ordered {
-		if len(samples) >= maxReindexProgressSamples {
-			break
-		}
+	total := len(ordered)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := ordered[start:end]
+	samples := make([]map[string]any, 0, len(page))
+	for _, entry := range page {
 		samples = append(samples, map[string]any{
 			"scope_id":             entry.scopeID,
 			"state":                entry.state,
@@ -243,12 +249,18 @@ func writeReindexProgressReport(w http.ResponseWriter, fleet time.Time, evaluate
 	if counts["pending"].(int) > 0 || counts["never_seen"].(int) > 0 {
 		status = "incomplete"
 	}
+	hasMore := end < total
+	truncated := len(samples) < total
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":             status,
 		"fleet_requested_at": progressReportTime(fleet),
 		"counts":             counts,
 		"scopes":             samples,
-		"truncated":          len(evaluated) > len(samples),
+		"limit":              limit,
+		"offset":             offset,
+		"truncated":          truncated,
+		"next_offset":        nextOffsetPtr(offset, len(samples), hasMore),
+		"pagination":         PaginationOffsetExact(len(samples), limit, offset, total, hasMore),
 	})
 }
 

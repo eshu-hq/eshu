@@ -167,6 +167,16 @@ func TestInvestigationPacketAPIDeployableUnitMatchesSharedBuilder(t *testing.T) 
 	if err != nil {
 		t.Fatalf("packet.BuildDeployableUnitPacket() error = %v", err)
 	}
+	expected.Pagination = &packet.PacketPagination{
+		Mode:               "offset",
+		Returned:           len(decisions),
+		Limit:              200,
+		TotalCount:         len(decisions),
+		TotalCountAccuracy: "exact",
+		TotalPages:         1,
+		CurrentPage:        1,
+		HasMore:            false,
+	}
 
 	handler := &EvidenceHandler{
 		AdmissionDecisions: store,
@@ -215,6 +225,16 @@ func TestInvestigationPacketAPIDriftMatchesSharedBuilder(t *testing.T) {
 	expected, err := packet.BuildDriftPacket(views, subject, truth, nil)
 	if err != nil {
 		t.Fatalf("packet.BuildDriftPacket() error = %v", err)
+	}
+	expected.Pagination = &packet.PacketPagination{
+		Mode:               "offset",
+		Returned:           len(rows),
+		Limit:              200,
+		TotalCount:         len(rows),
+		TotalCountAccuracy: "exact",
+		TotalPages:         1,
+		CurrentPage:        1,
+		HasMore:            false,
 	}
 
 	handler := &CloudRuntimeDriftHandler{

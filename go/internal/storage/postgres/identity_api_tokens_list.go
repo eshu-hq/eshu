@@ -55,8 +55,8 @@ WHERE (
       (tok.token_class = 'personal' AND u.user_id IS NOT NULL)
       OR (tok.token_class = 'service_principal' AND sp.service_principal_id IS NOT NULL)
   )
-ORDER BY tok.issued_at DESC
-LIMIT 200
+ORDER BY tok.issued_at DESC, tok.token_id ASC
+LIMIT $2 OFFSET $3
 `
 
 // ListAPITokensBySubject returns metadata-only token rows owned by the subject
@@ -65,6 +65,18 @@ func (s *IdentitySubjectStore) ListAPITokensBySubject(
 	ctx context.Context,
 	subjectIDHash string,
 	asOf time.Time,
+) ([]IdentityAPITokenListItem, error) {
+	return s.ListAPITokensBySubjectPage(ctx, subjectIDHash, asOf, 200, 0)
+}
+
+// ListAPITokensBySubjectPage returns one bounded page of metadata-only token
+// rows owned by the subject identified by subjectIDHash.
+func (s *IdentitySubjectStore) ListAPITokensBySubjectPage(
+	ctx context.Context,
+	subjectIDHash string,
+	asOf time.Time,
+	limit int,
+	offset int,
 ) ([]IdentityAPITokenListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -76,7 +88,9 @@ func (s *IdentitySubjectStore) ListAPITokensBySubject(
 	if asOf.IsZero() {
 		return nil, errors.New("as_of is required")
 	}
-	rows, err := s.database.QueryContext(ctx, listLocalIdentityAPITokensBySubjectQuery, subjectIDHash)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listLocalIdentityAPITokensBySubjectQuery, subjectIDHash, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list api tokens by subject: %w", err)
 	}
@@ -114,4 +128,14 @@ func (s *IdentitySubjectStore) ListAPITokensBySubject(
 		return nil, fmt.Errorf("list api tokens by subject: %w", err)
 	}
 	return items, nil
+}
+
+func clampIdentityListPageLimit(limit, defaultLimit, maxLimit int) int {
+	if limit <= 0 {
+		return defaultLimit
+	}
+	if limit > maxLimit {
+		return maxLimit
+	}
+	return limit
 }

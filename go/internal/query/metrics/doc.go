@@ -15,7 +15,9 @@
 // built by NewPrometheusTimeSeriesSource, is the Prometheus/Mimir
 // query_range implementation. A handler with no source returns empty points
 // with unavailable freshness rather than failing, and an empty history is
-// reported as building, not as an error.
+// reported as building, not as an error. Returned points are paged with
+// bounded limit (default/max 500), offset, next_offset, and canonical
+// pagination.Metadata.
 //
 // RequestMiddleware wraps a ServeMux and records
 // eshu_dp_api_request_duration_seconds and eshu_dp_api_request_errors_total

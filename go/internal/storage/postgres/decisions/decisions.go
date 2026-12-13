@@ -88,14 +88,20 @@ WHERE repository_id = $1
   AND source_run_id = $2
   AND ($3 = '' OR decision_type = $3)
 ORDER BY created_at ASC, decision_id ASC
-LIMIT $4
+LIMIT $4 OFFSET $5
 `
+
+// MaxEvidenceRowsPerDecision caps nested evidence rows fetched per decision
+// (+1 probe row in SQL so handlers can disclose truncation without an
+// unbounded scan).
+const MaxEvidenceRowsPerDecision = 50
 
 const listEvidenceSQL = `
 SELECT evidence_id, decision_id, fact_id, evidence_kind, detail, created_at
 FROM projection_decision_evidence
 WHERE decision_id = $1
 ORDER BY created_at ASC, evidence_id ASC
+LIMIT 51
 `
 
 // DecisionFilter specifies query parameters for listing projection decisions.
@@ -104,6 +110,7 @@ type DecisionFilter struct {
 	SourceRunID  string
 	DecisionType *string
 	Limit        int
+	Offset       int
 }
 
 // DecisionStore persists projection decisions and evidence in PostgreSQL.

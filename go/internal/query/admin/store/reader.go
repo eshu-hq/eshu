@@ -61,6 +61,10 @@ WHERE 1=1
 	}
 	args = append(args, limit)
 	_, _ = fmt.Fprintf(&builder, " ORDER BY created_at DESC, replay_event_id DESC LIMIT $%d", len(args))
+	if f.Offset > 0 {
+		args = append(args, f.Offset)
+		_, _ = fmt.Fprintf(&builder, " OFFSET $%d", len(args))
+	}
 
 	rows, err := s.database.QueryContext(ctx, builder.String(), args...)
 	if err != nil {
@@ -112,6 +116,7 @@ func (s *postgresReadStore) ListDecisions(ctx context.Context, f admin.DecisionQ
 		SourceRunID:  f.SourceRunID,
 		DecisionType: f.DecisionType,
 		Limit:        f.Limit,
+		Offset:       f.Offset,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list decisions: %w", err)

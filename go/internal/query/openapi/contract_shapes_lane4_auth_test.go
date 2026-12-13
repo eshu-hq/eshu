@@ -14,19 +14,19 @@ func TestContractShapesLane4Auth(t *testing.T) {
 		// Owner: admin/identity/reads.go projects each list row from its
 		// store item and always emits top-level truncated.
 		invitations := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/local/invitations", "get", "200"), "invitations")
-		lane4RequireExactKeys(t, invitations, "invitations", "invitations", "truncated")
+		lane4RequireExactKeys(t, invitations, "invitations", "invitations", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		invitationRows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, invitations, "invitations", "invitations"), "rows"), "rows[]")
 		lane4RequireExactKeys(t, invitationRows, "invitations[]",
 			"invite_id", "role_id", "status", "expires_at", "accepted_at",
 			"revoked_at", "created_at", "updated_at", "tenant_id", "workspace_id")
 		assignments := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/role-assignments", "get", "200"), "assignments")
-		lane4RequireExactKeys(t, assignments, "assignments", "role_assignments", "truncated")
+		lane4RequireExactKeys(t, assignments, "assignments", "role_assignments", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		assignmentRows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, assignments, "role_assignments", "assignments"), "rows"), "rows[]")
 		lane4RequireExactKeys(t, assignmentRows, "assignments[]",
 			"user_id", "role_id", "assignment_source", "status",
 			"effective_at", "expires_at", "tenant_id", "workspace_id")
 		roles := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/roles", "get", "200"), "roles")
-		lane4RequireExactKeys(t, roles, "roles", "roles", "truncated")
+		lane4RequireExactKeys(t, roles, "roles", "roles", "count", "limit", "offset", "truncated", "grants_truncated", "next_offset", "pagination")
 		// Owner: admin/identity/mutations.go handleGrantRoleAssignment and
 		// handleRevokeRoleAssignment emit user_id, role_id, status, changed.
 		grant := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/role-assignments", "post", "200"), "grant")
@@ -36,11 +36,11 @@ func TestContractShapesLane4Auth(t *testing.T) {
 		lane4RequireExactKeys(t, deleteMapping, "delete-mapping", "mapping_ref", "deleted")
 		lane4RequireDescribed(t, deleteMapping, "delete-mapping", "mapping_ref", "deleted")
 		providers := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/idp-providers", "get", "200"), "providers")
-		lane4RequireExactKeys(t, providers, "providers", "providers", "truncated")
+		lane4RequireExactKeys(t, providers, "providers", "providers", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		mappings := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/idp-group-mappings", "get", "200"), "mappings")
-		lane4RequireExactKeys(t, mappings, "mappings", "group_mappings", "truncated", "next_after_ref")
+		lane4RequireExactKeys(t, mappings, "mappings", "group_mappings", "count", "limit", "truncated", "next_after_ref", "pagination")
 		tokens := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/api-tokens", "get", "200"), "admin-tokens")
-		lane4RequireExactKeys(t, tokens, "admin-tokens", "tokens", "truncated")
+		lane4RequireExactKeys(t, tokens, "admin-tokens", "tokens", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		tokenRows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, tokens, "tokens", "tokens"), "rows"), "rows[]")
 		lane4RequireExactKeys(t, tokenRows, "admin-tokens[]",
 			"token_id", "token_class", "user_id", "service_principal_id",
@@ -49,7 +49,7 @@ func TestContractShapesLane4Auth(t *testing.T) {
 		// Owner: admin/identity/audit.go handleListAuditEvents emits events
 		// plus truncated; handleAuditSummary emits the aggregate counts.
 		events := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/admin/audit/events", "get", "200"), "audit-events")
-		lane4RequireExactKeys(t, events, "audit-events", "events", "truncated")
+		lane4RequireExactKeys(t, events, "audit-events", "events", "count", "limit", "offset", "truncated", "next_offset", "pagination")
 		eventRows := lane4PropsOf(t, lane4ItemsOf(t, lane4Child(t, events, "events", "events"), "rows"), "rows[]")
 		lane4RequireExactKeys(t, eventRows, "audit-events[]",
 			"event_type", "actor_class", "scope_class", "decision",

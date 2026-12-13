@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -144,8 +145,21 @@ func (f *authProvidersFakeDB) ExecContext(context.Context, string, ...any) (sql.
 func (f *authProvidersFakeDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	switch {
 	case strings.Contains(query, "provider_kind IN ('external_oidc', 'external_saml', 'external_github')"):
-		data := make([][]any, 0, len(f.dbRows))
-		for _, row := range f.dbRows {
+		start := 0
+		end := len(f.dbRows)
+		if len(args) >= 3 {
+			if off, ok := args[2].(int); ok && off > 0 {
+				start = min(off, end)
+			}
+		}
+		if len(args) >= 2 {
+			if lim, ok := args[1].(int); ok && lim >= 0 {
+				end = min(start+lim, end)
+			}
+		}
+		slice := f.dbRows[start:end]
+		data := make([][]any, 0, len(slice))
+		for _, row := range slice {
 			data = append(data, []any{row.ProviderConfigID, row.ProviderKind})
 		}
 		return &authProvidersFakeRows{data: data}, nil
@@ -470,5 +484,62 @@ func TestListLoginProvidersPopulatesIconHint(t *testing.T) {
 	}
 	if len(items) != 4 {
 		t.Fatalf("items = %#v, want exactly 4 (one per surfacing path)", items)
+	}
+}
+
+func TestListLoginProvidersPagePaginatesPast500(t *testing.T) {
+	t.Parallel()
+
+	rows := make([]pgstatus.LoginProviderItem, 505)
+	for i := range rows {
+		rows[i] = pgstatus.LoginProviderItem{
+			ProviderConfigID: fmt.Sprintf("oidc-%03d", i),
+			ProviderKind:     "external_oidc",
+		}
+	}
+	fakeDB := &authProvidersFakeDB{dbRows: rows}
+
+	for _, tc := range []struct {
+		name               string
+		samlRuntimeEnabled bool
+		githubEnabled      bool
+	}{
+		{name: "direct_sql_offset_fast_path", samlRuntimeEnabled: true, githubEnabled: true},
+		{name: "filtered_chunked_path", samlRuntimeEnabled: false, githubEnabled: false},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := &authProviderListStore{
+				identity:             pgstatus.NewIdentitySubjectStore(fakeDB),
+				samlRuntimeEnabled:   tc.samlRuntimeEnabled,
+				githubRuntimeEnabled: tc.githubEnabled,
+			}
+			page1, truncated1, err := store.ListLoginProvidersPage(context.Background(), "tenant_a", 500, 0)
+			if err != nil {
+				t.Fatalf("page 1 error = %v", err)
+			}
+			if len(page1) != 500 || !truncated1 {
+				t.Fatalf("page 1 = (len=%d, truncated=%v), want (500, true)", len(page1), truncated1)
+			}
+			page2, truncated2, err := store.ListLoginProvidersPage(context.Background(), "tenant_a", 500, 500)
+			if err != nil {
+				t.Fatalf("page 2 error = %v", err)
+			}
+			if len(page2) != 5 || truncated2 {
+				t.Fatalf("page 2 = (len=%d, truncated=%v), want (5, false)", len(page2), truncated2)
+			}
+			if page2[0].ProviderConfigID != "oidc-500" || page2[4].ProviderConfigID != "oidc-504" {
+				t.Fatalf("page 2 ids = [%s .. %s], want [oidc-500 .. oidc-504]", page2[0].ProviderConfigID, page2[4].ProviderConfigID)
+			}
+			// Huge offset (int max) must clamp safely without integer overflow or makeslice panic.
+			hugePage, hugeTruncated, err := store.ListLoginProvidersPage(context.Background(), "tenant_a", 100, int(^uint(0)>>1))
+			if err != nil {
+				t.Fatalf("huge offset error = %v", err)
+			}
+			if len(hugePage) != 0 || hugeTruncated {
+				t.Fatalf("huge offset = (len=%d, truncated=%v), want (0, false)", len(hugePage), hugeTruncated)
+			}
+		})
 	}
 }

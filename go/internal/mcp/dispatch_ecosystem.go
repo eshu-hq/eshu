@@ -74,6 +74,7 @@ func compareRoute(toolName string, args map[string]any) (*routecontract.Request,
 			"left":        str(args, "left"),
 			"right":       str(args, "right"),
 			"limit":       intOr(args, "limit", 50),
+			"offset":      intOr(args, "offset", 0),
 		}}, true
 	default:
 		return nil, false

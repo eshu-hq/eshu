@@ -5,8 +5,10 @@
 // workload's materialized state across two environments.
 //
 // Handler requires workload_id, left and right; a missing one is a 400. The
-// limit bounds each environment's cloud-resource list through the impact
-// family's list bounds (default 50, max 200) and reports truncation. The
+// limit and offset bound each environment's cloud-resource list through the
+// impact family's list bounds (default 50, max 200; negative offset rejected
+// with 400) and report truncation, next_offset, and canonical
+// pagination.Metadata. The
 // workload is resolved by id from the canonical graph, then each environment's
 // WorkloadInstance and its USES-linked CloudResource rows are read. A missing
 // instance falls back to service evidence read through a service.EvidenceReader

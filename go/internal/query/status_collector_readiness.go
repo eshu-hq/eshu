@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 	"github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
@@ -90,6 +91,11 @@ func (h *StatusHandler) getCollectorReadiness(w http.ResponseWriter, r *http.Req
 		WriteError(w, http.StatusServiceUnavailable, "status reader not configured")
 		return
 	}
+	limit, offset, errMsg := parseStatusListPageParams(r, statusListDefaultLimit, statusListMaxLimit)
+	if errMsg != "" {
+		WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
 
 	redactInstance := scopedAuthContext(r.Context())
 
@@ -115,12 +121,22 @@ func (h *StatusHandler) getCollectorReadiness(w http.ResponseWriter, r *http.Req
 		StaleAfter: collector.DefaultPromotionStaleAfter,
 	})
 	entries := collectorReadinessEntries(proofs, redactInstance)
+	total := len(entries)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := entries[start:end]
+	truncated := end < total
 
 	payload := map[string]any{
 		"version":      buildinfo.AppVersion(),
 		"generated_at": asOf.UTC().Format(time.RFC3339),
-		"readiness":    entries,
-		"count":        len(entries),
+		"readiness":    page,
+		"count":        len(page),
+		"limit":        limit,
+		"offset":       offset,
+		"truncated":    truncated,
+		"next_offset":  statusListNextOffset(offset, len(page), truncated),
+		"pagination":   pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}
 
 	WriteSuccess(w, r, http.StatusOK, payload, &TruthEnvelope{

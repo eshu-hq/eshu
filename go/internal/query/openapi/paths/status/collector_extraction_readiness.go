@@ -62,6 +62,12 @@ const CollectorExtractionReadiness = `
             "in": "query",
             "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
             "description": "Maximum number of collector family rows to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "Zero-based collector family offset for paging."
           }
         ],
         "responses": {
@@ -72,7 +78,7 @@ const CollectorExtractionReadiness = `
                 "schema": {
                   "type": "object",
                   "description": "Advisory collector extraction readiness catalog. Owner: query/collector_extraction_readiness.go CollectorExtractionReadinessListResponse.",
-                  "required": ["schema_version", "status", "families", "count", "total_count", "limit", "truncated"],
+                  "required": ["schema_version", "status", "families", "count", "total_count", "limit", "offset", "truncated", "pagination"],
                   "properties": {
                     "schema_version": {"type": "string", "description": "Catalog schema version. Owner: query/collector_extraction_readiness.go collectorExtractionReadinessSchemaVersion."},
                     "status": {"type": "string", "enum": ["available"], "description": "Catalog availability. Owner: query/collector_extraction_readiness.go list."},
@@ -84,7 +90,10 @@ const CollectorExtractionReadiness = `
                     "count": {"type": "integer", "description": "Families returned on this page. Owner: query/collector_extraction_readiness.go list."},
                     "total_count": {"type": "integer", "description": "Families in the catalog before truncation. Owner: query/collector_extraction_readiness.go list."},
                     "limit": {"type": "integer", "description": "Applied per-page family cap. Owner: query/collector_extraction_readiness.go limit."},
-                    "truncated": {"type": "boolean", "description": "True when the catalog holds more families than the limit. Owner: query/collector_extraction_readiness.go list."}
+                    "offset": {"type": "integer", "description": "Applied zero-based offset. Owner: query/collector_extraction_readiness.go list."},
+                    "truncated": {"type": "boolean", "description": "True when the catalog holds more families past offset+count. Owner: query/collector_extraction_readiness.go list."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query/collector_extraction_readiness.go list."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/collector_extraction_readiness.go via pagination.OffsetExact."}
                   }
                 }
               }

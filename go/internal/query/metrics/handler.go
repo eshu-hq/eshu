@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -16,6 +19,8 @@ import (
 const (
 	timeSeriesDefaultWindow = "24h"
 	timeSeriesDefaultStep   = "30m"
+	timeSeriesDefaultLimit  = 500
+	timeSeriesMaxLimit      = 500
 )
 
 var errInvalidMetricsRange = errors.New("invalid metrics time-series range")
@@ -93,6 +98,12 @@ func (h *Handler) getTimeSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	limit, offset, errMsg := parseTimeSeriesPageParams(r)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+
 	query := RangeQuery{
 		Metric: metric,
 		Window: queryParamOrDefault(r, "window", timeSeriesDefaultWindow),
@@ -101,7 +112,7 @@ func (h *Handler) getTimeSeries(w http.ResponseWriter, r *http.Request) {
 
 	if h == nil || h.Source == nil {
 		// No metrics collector configured: empty points, not an error.
-		h.writeSeries(w, r, query, unit, []Point{}, querycontract.FreshnessUnavailable,
+		h.writeSeries(w, r, query, unit, []Point{}, limit, offset, querycontract.FreshnessUnavailable,
 			"no metrics time-series source configured; configure the Prometheus/Mimir collector to enable trends")
 		return
 	}
@@ -128,7 +139,7 @@ func (h *Handler) getTimeSeries(w http.ResponseWriter, r *http.Request) {
 		freshness = querycontract.FreshnessBuilding
 		reason = "metric has no history yet"
 	}
-	h.writeSeries(w, r, query, unit, points, freshness, reason)
+	h.writeSeries(w, r, query, unit, points, limit, offset, freshness, reason)
 }
 
 func (h *Handler) writeSeries(
@@ -137,6 +148,8 @@ func (h *Handler) writeSeries(
 	query RangeQuery,
 	unit string,
 	points []Point,
+	limit int,
+	offset int,
 	freshness querycontract.FreshnessState,
 	reason string,
 ) {
@@ -158,13 +171,52 @@ func (h *Handler) writeSeries(
 	case querycontract.FreshnessBuilding:
 		querycontract.WithFreshnessCause(truth, querycontract.FreshnessCauseContentCoverageUnavailable)
 	}
+	total := len(points)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	page := points[start:end]
+	if page == nil {
+		page = []Point{}
+	}
+	truncated := end < total
+	var nextOffset *int
+	if truncated && len(page) > 0 {
+		next := offset + len(page)
+		nextOffset = &next
+	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
-		"metric": query.Metric,
-		"unit":   unit,
-		"window": query.Window,
-		"step":   query.Step,
-		"points": points,
+		"metric":      query.Metric,
+		"unit":        unit,
+		"window":      query.Window,
+		"step":        query.Step,
+		"points":      page,
+		"count":       len(page),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffset,
+		"pagination":  pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, truth)
+}
+
+func parseTimeSeriesPageParams(r *http.Request) (int, int, string) {
+	limit := timeSeriesDefaultLimit
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 || v > timeSeriesMaxLimit {
+			return 0, 0, fmt.Sprintf("limit must be an integer between 1 and %d", timeSeriesMaxLimit)
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return 0, 0, "offset must be a non-negative integer"
+		}
+		offset = v
+	}
+	return limit, offset, ""
 }
 
 func queryParamOrDefault(r *http.Request, name, fallback string) string {

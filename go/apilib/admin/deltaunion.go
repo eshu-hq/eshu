@@ -139,6 +139,11 @@ func ServeDeltaUnionCompleteness(w http.ResponseWriter, r *http.Request, store D
 		writeDeltaUnionStatusDetail(w, http.StatusBadRequest, "error", deltaUnionScopeRequiredMessage)
 		return
 	}
+	limit, offset, errMsg := ParseQueryLimitOffset(r, adminQueryDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeDeltaUnionStatusDetail(w, http.StatusBadRequest, "error", errMsg)
+		return
+	}
 	if len(scopes) > defaultDeltaUnionMaxScopes {
 		writeDeltaUnionStatusDetail(w, http.StatusInternalServerError, "error", (&DeltaUnionCapError{Count: len(scopes), Limit: defaultDeltaUnionMaxScopes, Unit: "scopes"}).Error())
 		return
@@ -162,8 +167,22 @@ func ServeDeltaUnionCompleteness(w http.ResponseWriter, r *http.Request, store D
 		return
 	}
 
-	if report.Repos == nil {
-		report.Repos = []DeltaUnionRepoReport{}
+	total := len(report.Repos)
+	start := min(offset, total)
+	end := min(start+limit, total)
+	pageRepos := report.Repos[start:end]
+	if pageRepos == nil {
+		pageRepos = []DeltaUnionRepoReport{}
 	}
-	writeJSON(w, http.StatusOK, report)
+	truncated := end < total
+	writeJSON(w, http.StatusOK, map[string]any{
+		"repos":       pageRepos,
+		"mismatches":  report.Mismatches,
+		"count":       len(pageRepos),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(pageRepos), truncated),
+		"pagination":  PaginationOffsetExact(len(pageRepos), limit, offset, total, truncated),
+	})
 }

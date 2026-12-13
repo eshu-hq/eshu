@@ -6,7 +6,9 @@ package evidence
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -63,7 +65,7 @@ func (h *Handler) listAdmissionDecisions(w http.ResponseWriter, r *http.Request)
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	filter = admissionDecisionFilterWithRepositoryAccess(filter, access)
 	if access.Empty() || !admissionDecisionReadFilterAllowed(filter) {
-		h.writeEmptyAdmissionDecisionPage(w, r, limit)
+		h.writeEmptyAdmissionDecisionPage(w, r, limit, filter.Offset)
 		return
 	}
 	if h.AdmissionDecisions == nil {
@@ -110,7 +112,10 @@ func (h *Handler) listAdmissionDecisions(w http.ResponseWriter, r *http.Request)
 		"decisions":              results,
 		"count":                  len(results),
 		"limit":                  limit,
+		"offset":                 filter.Offset,
 		"truncated":              truncated,
+		"next_offset":            evidenceNextOffset(filter.Offset, len(results), truncated),
+		"pagination":             pagination.OffsetLowerBound(len(results), limit, filter.Offset, truncated, ""),
 		"recommended_next_calls": admissionDecisionRecommendedNextCalls(filter, truncated, includeEvidence, len(results)),
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, body, querycontract.BuildTruthEnvelope(
@@ -149,8 +154,38 @@ func admissionDecisionFilterFromRequest(
 		return AdmissionDecisionReadFilter{}, 0, false, false
 	}
 	limit := admissionDecisionLimit(querycontract.QueryParamInt(r, "limit", admissionDecisionDefaultLimit))
+	offset, err := parseEvidenceOffsetParam(r)
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return AdmissionDecisionReadFilter{}, 0, false, false
+	}
 	filter.Limit = limit + 1
+	filter.Offset = offset
 	return filter, limit, queryParamBool(r, "include_evidence"), true
+}
+
+func parseEvidenceOffsetParam(r *http.Request) (int, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get("offset"))
+	if raw == "" {
+		return 0, nil
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		return 0, &evidenceOffsetError{}
+	}
+	return offset, nil
+}
+
+type evidenceOffsetError struct{}
+
+func (*evidenceOffsetError) Error() string { return "offset must be a non-negative integer" }
+
+func evidenceNextOffset(offset, returned int, hasMore bool) *int {
+	if !hasMore || returned <= 0 {
+		return nil
+	}
+	next := offset + returned
+	return &next
 }
 
 func admissionDecisionLimit(limit int) int {
@@ -179,12 +214,15 @@ func boundedAdmissionDecisionEvidence(
 	return evidence, &truncated
 }
 
-func (h *Handler) writeEmptyAdmissionDecisionPage(w http.ResponseWriter, r *http.Request, limit int) {
+func (h *Handler) writeEmptyAdmissionDecisionPage(w http.ResponseWriter, r *http.Request, limit, offset int) {
 	querycontract.WriteSuccess(w, r, http.StatusOK, map[string]any{
 		"decisions":              []packet.AdmissionDecisionResult{},
 		"count":                  0,
 		"limit":                  limit,
+		"offset":                 offset,
 		"truncated":              false,
+		"next_offset":            nil,
+		"pagination":             pagination.OffsetLowerBound(0, limit, offset, false, ""),
 		"recommended_next_calls": []RecommendedNextCall{},
 	}, querycontract.BuildTruthEnvelope(
 		h.profile(),

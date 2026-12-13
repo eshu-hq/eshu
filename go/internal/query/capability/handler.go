@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -166,6 +167,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		"offset":        offset,
 		"truncated":     truncated,
 		"next_offset":   querycontract.NextOffset(offset, limit, truncated),
+		"pagination":    pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, truth)
 }
 

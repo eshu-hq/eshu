@@ -12,7 +12,7 @@ import (
 func TestNormalizeEvidenceCitationRequestPreservesDistinctFileCitations(t *testing.T) {
 	t.Parallel()
 
-	handles, limit, truncated, err := normalizeEvidenceCitationRequest(evidenceCitationRequest{
+	handles, limit, _, truncated, err := normalizeEvidenceCitationRequest(evidenceCitationRequest{
 		Limit: 10,
 		Handles: []evidence.EvidenceCitationHandle{
 			{
@@ -66,7 +66,7 @@ func TestNormalizeEvidenceCitationRequestStopsAfterTruncationProbe(t *testing.T)
 	}
 	req.Handles = append(req.Handles, evidence.EvidenceCitationHandle{Kind: "bogus"})
 
-	handles, _, truncated, err := normalizeEvidenceCitationRequest(req)
+	handles, _, _, truncated, err := normalizeEvidenceCitationRequest(req)
 	if err != nil {
 		t.Fatalf("normalizeEvidenceCitationRequest() error = %v, want nil", err)
 	}
@@ -89,7 +89,7 @@ func TestNormalizeEvidenceCitationRequestRejectsOversizedHandleArrays(t *testing
 			RelativePath: "README.md",
 		})
 	}
-	if _, _, _, err := normalizeEvidenceCitationRequest(req); err == nil {
+	if _, _, _, _, err := normalizeEvidenceCitationRequest(req); err == nil {
 		t.Fatal("normalizeEvidenceCitationRequest() error = nil, want non-nil")
 	}
 }

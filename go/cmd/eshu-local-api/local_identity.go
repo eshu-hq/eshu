@@ -345,6 +345,25 @@ func (a *postgresLocalIdentityAdapter) ListAPITokensBySubject(
 	if err != nil {
 		return nil, err
 	}
+	return mapLocalAPITokenListItems(items), nil
+}
+
+// ListAPITokensBySubjectPage returns one bounded metadata-only page of token
+// rows owned by the subject.
+func (a *postgresLocalIdentityAdapter) ListAPITokensBySubjectPage(
+	ctx context.Context,
+	subjectIDHash string,
+	asOf time.Time,
+	limit, offset int,
+) ([]query.LocalIdentityAPITokenListItem, error) {
+	items, err := a.store.ListAPITokensBySubjectPage(ctx, subjectIDHash, asOf, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return mapLocalAPITokenListItems(items), nil
+}
+
+func mapLocalAPITokenListItems(items []pgstatus.IdentityAPITokenListItem) []query.LocalIdentityAPITokenListItem {
 	out := make([]query.LocalIdentityAPITokenListItem, 0, len(items))
 	for _, item := range items {
 		out = append(out, query.LocalIdentityAPITokenListItem{
@@ -356,7 +375,7 @@ func (a *postgresLocalIdentityAdapter) ListAPITokensBySubject(
 			RevokedAt:    item.RevokedAt,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // GetLocalIdentityMFAStatus returns the safe MFA state for the subject.

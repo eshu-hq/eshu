@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	adminidentity "github.com/eshu-hq/eshu/go/internal/query/admin/identity"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -38,17 +39,10 @@ func newAdminIdentityReadHandlerWithAuditReadStore(
 	return handler
 }
 
-// postgresAdminIdentityReadAdapter translates the query-layer admin read
-// contract into the Postgres IdentitySubjectStore, mapping each metadata-only
-// item set between the two type sets.
-type postgresAdminIdentityReadAdapter struct {
-	store *pgstatus.IdentitySubjectStore
-}
-
 func newPostgresAdminIdentityReadAdapter(
 	rawDB *sql.DB,
 	instruments *telemetry.Instruments,
-) *postgresAdminIdentityReadAdapter {
+) query.AdminIdentityReadStore {
 	if rawDB == nil {
 		return nil
 	}
@@ -61,158 +55,7 @@ func newPostgresAdminIdentityReadAdapter(
 			StoreName:   "identity_subjects",
 		}
 	}
-	return &postgresAdminIdentityReadAdapter{store: pgstatus.NewIdentitySubjectStore(identityDB)}
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminInvitations(
-	ctx context.Context,
-	tenantID, workspaceID string,
-) ([]query.AdminInvitationListItem, error) {
-	items, err := a.store.ListAdminInvitations(ctx, tenantID, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]query.AdminInvitationListItem, 0, len(items))
-	for _, item := range items {
-		out = append(out, query.AdminInvitationListItem{
-			InviteID:    item.InviteID,
-			RoleID:      item.RoleID,
-			Status:      item.Status,
-			ExpiresAt:   item.ExpiresAt,
-			AcceptedAt:  item.AcceptedAt,
-			RevokedAt:   item.RevokedAt,
-			CreatedAt:   item.CreatedAt,
-			UpdatedAt:   item.UpdatedAt,
-			TenantID:    item.TenantID,
-			WorkspaceID: item.WorkspaceID,
-		})
-	}
-	return out, nil
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminRoleAssignments(
-	ctx context.Context,
-	tenantID, workspaceID, userID string,
-) ([]query.AdminRoleAssignmentListItem, error) {
-	items, err := a.store.ListAdminRoleAssignments(ctx, tenantID, workspaceID, userID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]query.AdminRoleAssignmentListItem, 0, len(items))
-	for _, item := range items {
-		out = append(out, query.AdminRoleAssignmentListItem{
-			UserID:           item.UserID,
-			RoleID:           item.RoleID,
-			AssignmentSource: item.AssignmentSource,
-			Status:           item.Status,
-			EffectiveAt:      item.EffectiveAt,
-			ExpiresAt:        item.ExpiresAt,
-			TenantID:         item.TenantID,
-			WorkspaceID:      item.WorkspaceID,
-		})
-	}
-	return out, nil
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminRoles(
-	ctx context.Context,
-	tenantID string,
-) ([]query.AdminRoleListItem, bool, error) {
-	items, grantsTruncated, err := a.store.ListAdminRoles(ctx, tenantID)
-	if err != nil {
-		return nil, false, err
-	}
-	out := make([]query.AdminRoleListItem, 0, len(items))
-	for _, item := range items {
-		grants := make([]query.AdminRoleGrantListItem, 0, len(item.Grants))
-		for _, grant := range item.Grants {
-			grants = append(grants, query.AdminRoleGrantListItem{
-				GrantID:    grant.GrantID,
-				Action:     grant.Action,
-				Feature:    grant.Feature,
-				DataClass:  grant.DataClass,
-				ScopeClass: grant.ScopeClass,
-				Status:     grant.Status,
-			})
-		}
-		out = append(out, query.AdminRoleListItem{
-			RoleID:  item.RoleID,
-			Status:  item.Status,
-			BuiltIn: item.BuiltIn,
-			Grants:  grants,
-		})
-	}
-	return out, grantsTruncated, nil
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminIdPProviders(
-	ctx context.Context,
-	tenantID string,
-) ([]query.AdminIdPProviderListItem, error) {
-	items, err := a.store.ListAdminIdPProviders(ctx, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]query.AdminIdPProviderListItem, 0, len(items))
-	for _, item := range items {
-		out = append(out, query.AdminIdPProviderListItem{
-			ProviderConfigID: item.ProviderConfigID,
-			ProviderKind:     item.ProviderKind,
-			Status:           item.Status,
-		})
-	}
-	return out, nil
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminIdPGroupMappings(
-	ctx context.Context,
-	tenantID, workspaceID, afterRef string,
-) ([]query.AdminIdPGroupMappingListItem, error) {
-	items, err := a.store.ListAdminIdPGroupMappings(ctx, tenantID, workspaceID, afterRef)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]query.AdminIdPGroupMappingListItem, 0, len(items))
-	for _, item := range items {
-		out = append(out, query.AdminIdPGroupMappingListItem{
-			MappingRef:       item.MappingRef,
-			ProviderConfigID: item.ProviderConfigID,
-			RoleID:           item.RoleID,
-			Status:           item.Status,
-			EffectiveAt:      item.EffectiveAt,
-			ExpiresAt:        item.ExpiresAt,
-			TenantID:         item.TenantID,
-			WorkspaceID:      item.WorkspaceID,
-		})
-	}
-	return out, nil
-}
-
-func (a *postgresAdminIdentityReadAdapter) ListAdminAPITokens(
-	ctx context.Context,
-	tenantID, workspaceID string,
-) ([]query.AdminAPITokenListItem, error) {
-	items, err := a.store.ListAdminAPITokens(ctx, tenantID, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]query.AdminAPITokenListItem, 0, len(items))
-	for _, item := range items {
-		out = append(out, query.AdminAPITokenListItem{
-			TokenID:            item.TokenID,
-			TokenClass:         item.TokenClass,
-			UserID:             item.UserID,
-			ServicePrincipalID: item.ServicePrincipalID,
-			Status:             item.Status,
-			DisplayLabel:       item.DisplayLabel,
-			IssuedAt:           item.IssuedAt,
-			ExpiresAt:          item.ExpiresAt,
-			RevokedAt:          item.RevokedAt,
-			TenantID:           item.TenantID,
-			WorkspaceID:        item.WorkspaceID,
-		})
-	}
-	return out, nil
+	return adminidentity.NewAdminIdentityReadAdmission(pgstatus.NewIdentitySubjectStore(identityDB))
 }
 
 // adminGovernanceAuditReader adapts the Postgres governance audit store's
@@ -250,6 +93,7 @@ func (a *adminGovernanceAuditReader) ListAuditEvents(
 		OccurredAfter:      q.OccurredAfter,
 		OccurredBefore:     q.OccurredBefore,
 		Limit:              q.Limit,
+		Offset:             q.Offset,
 		OrderDesc:          q.OrderDesc,
 		TenantID:           q.TenantID,
 	})

@@ -38,22 +38,25 @@ func ServeReplayEventsQuery(w http.ResponseWriter, r *http.Request, store Replay
 		WorkItemID   string `json:"work_item_id"`
 		FailureClass string `json:"failure_class"`
 		Limit        int    `json:"limit"`
+		Offset       int    `json:"offset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	limit := req.Limit
-	if limit <= 0 {
-		limit = workItemsDefaultLimit
+	limit, offset, errMsg := validateBodyLimitOffset(req.Limit, req.Offset, workItemsDefaultLimit, adminQueryMaxLimit)
+	if errMsg != "" {
+		writeError(w, http.StatusBadRequest, errMsg)
+		return
 	}
 
 	events, err := store.ListReplayEvents(r.Context(), ReplayEventFilter{
 		ScopeID:      strings.TrimSpace(req.ScopeID),
 		WorkItemID:   strings.TrimSpace(req.WorkItemID),
 		FailureClass: strings.TrimSpace(req.FailureClass),
-		Limit:        limit,
+		Limit:        limit + 1,
+		Offset:       offset,
 	})
 	if err != nil {
 		if onStoreError != nil && onStoreError(w, r, err) {
@@ -67,9 +70,19 @@ func ServeReplayEventsQuery(w http.ResponseWriter, r *http.Request, store Replay
 		return
 	}
 
+	truncated := len(events) > limit
+	if truncated {
+		events = events[:limit]
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"count":  len(events),
-		"events": ReplayEventsToSlice(events),
+		"count":       len(events),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": nextOffsetPtr(offset, len(events), truncated),
+		"pagination":  paginationOffsetLowerBound(len(events), limit, offset, truncated),
+		"events":      ReplayEventsToSlice(events),
 	})
 }
 

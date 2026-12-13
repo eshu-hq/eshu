@@ -80,18 +80,18 @@ WHERE tenant_id = $1
   AND status = 'active'
   AND tombstoned_at IS NULL
 ORDER BY provider_kind ASC, provider_config_id ASC
-LIMIT 200
+LIMIT $2 OFFSET $3
 `
 
-// ListActiveLoginProviders returns the active OIDC and SAML providers for the
-// specified tenant for the pre-auth provider-discovery endpoint. The tenant_id
-// must be non-empty; callers that cannot resolve a tenant must not call this
-// method and must return an empty list instead. No private or hashed IdP fields
-// are returned. The caller (authProviderListStore) derives the display label
-// from provider_kind and never echoes a domain or org name.
-func (s *IdentitySubjectStore) ListActiveLoginProviders(
+// ListActiveLoginProvidersPage returns one bounded page of active OIDC, SAML,
+// and GitHub login providers for the specified tenant for the pre-auth
+// provider-discovery endpoint. The tenant_id must be non-empty; callers that
+// cannot resolve a tenant must not call this method and must return an empty
+// list instead. No private or hashed IdP fields are returned.
+func (s *IdentitySubjectStore) ListActiveLoginProvidersPage(
 	ctx context.Context,
 	tenantID string,
+	limit, offset int,
 ) ([]LoginProviderItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -100,7 +100,9 @@ func (s *IdentitySubjectStore) ListActiveLoginProviders(
 	if tenantID == "" {
 		return nil, errors.New("tenant_id is required for login provider listing")
 	}
-	rows, err := s.database.QueryContext(ctx, listActiveLoginProvidersQuery, tenantID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listActiveLoginProvidersQuery, tenantID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list active login providers: %w", err)
 	}
@@ -133,15 +135,16 @@ FROM identity_provider_configs
 WHERE tenant_id = $1
   AND tombstoned_at IS NULL
 ORDER BY provider_config_id ASC
-LIMIT 500
+LIMIT $2 OFFSET $3
 `
 
-// ListAdminIdPProviders returns metadata-only provider rows scoped strictly to
-// the supplied tenant. It never returns issuer/metadata/entity/client hashes or
-// credential handles.
-func (s *IdentitySubjectStore) ListAdminIdPProviders(
+// ListAdminIdPProvidersPage returns one bounded page of metadata-only provider
+// rows scoped strictly to the supplied tenant. It never returns
+// issuer/metadata/entity/client hashes or credential handles.
+func (s *IdentitySubjectStore) ListAdminIdPProvidersPage(
 	ctx context.Context,
 	tenantID string,
+	limit, offset int,
 ) ([]AdminIdPProviderListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -150,7 +153,9 @@ func (s *IdentitySubjectStore) ListAdminIdPProviders(
 	if tenantID == "" {
 		return nil, errors.New("tenant_id is required")
 	}
-	rows, err := s.database.QueryContext(ctx, listAdminIdPProvidersQuery, tenantID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listAdminIdPProvidersQuery, tenantID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list admin idp providers: %w", err)
 	}
@@ -200,18 +205,19 @@ SELECT mapping_ref, provider_config_id, role_id, status, effective_at,
 FROM mapping_rows
 WHERE ($3 = '' OR mapping_ref > $3)
 ORDER BY mapping_ref ASC
-LIMIT 500
+LIMIT $4
 `
 
-// ListAdminIdPGroupMappings returns metadata-only group→role mapping rows scoped
-// strictly to the supplied tenant and workspace. afterRef advances an
-// opaque SHA-256 keyset cursor. The read never returns external_group_hash,
-// the hashed external group-name secret.
-func (s *IdentitySubjectStore) ListAdminIdPGroupMappings(
+// ListAdminIdPGroupMappingsPage returns one bounded page of metadata-only
+// group→role mapping rows scoped strictly to the supplied tenant and workspace
+// after afterRef. afterRef advances an opaque SHA-256 keyset cursor. The read
+// never returns external_group_hash, the hashed external group-name secret.
+func (s *IdentitySubjectStore) ListAdminIdPGroupMappingsPage(
 	ctx context.Context,
 	tenantID string,
 	workspaceID string,
 	afterRef string,
+	limit int,
 ) ([]AdminIdPGroupMappingListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -221,7 +227,8 @@ func (s *IdentitySubjectStore) ListAdminIdPGroupMappings(
 		return nil, errors.New("tenant_id is required")
 	}
 	workspaceID = strings.TrimSpace(workspaceID)
-	rows, err := s.database.QueryContext(ctx, listAdminIdPGroupMappingsQuery, tenantID, workspaceID, afterRef)
+	limit = clampIdentityListPageLimit(limit, 500, 501)
+	rows, err := s.database.QueryContext(ctx, listAdminIdPGroupMappingsQuery, tenantID, workspaceID, afterRef, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list admin idp group mappings: %w", err)
 	}
@@ -275,17 +282,17 @@ SELECT
 FROM identity_token_metadata
 WHERE tenant_id = $1 AND workspace_id = $2
 ORDER BY issued_at DESC, token_id ASC
-LIMIT 500
+LIMIT $3 OFFSET $4
 `
 
-// ListAdminAPITokens returns metadata-only generated-token rows for every user
-// scoped strictly to the supplied tenant and workspace. It never returns
-// token_hash or display_handle_hash. This is the admin counterpart to the
-// self-scoped ListAPITokensBySubject.
-func (s *IdentitySubjectStore) ListAdminAPITokens(
+// ListAdminAPITokensPage returns one bounded page of metadata-only
+// generated-token rows for every user scoped strictly to the supplied tenant
+// and workspace. It never returns token_hash or display_handle_hash.
+func (s *IdentitySubjectStore) ListAdminAPITokensPage(
 	ctx context.Context,
 	tenantID string,
 	workspaceID string,
+	limit, offset int,
 ) ([]AdminAPITokenListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -295,7 +302,9 @@ func (s *IdentitySubjectStore) ListAdminAPITokens(
 		return nil, errors.New("tenant_id is required")
 	}
 	workspaceID = strings.TrimSpace(workspaceID)
-	rows, err := s.database.QueryContext(ctx, listAdminAPITokensQuery, tenantID, workspaceID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listAdminAPITokensQuery, tenantID, workspaceID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list admin api tokens: %w", err)
 	}

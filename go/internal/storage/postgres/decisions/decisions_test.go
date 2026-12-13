@@ -350,8 +350,12 @@ func (database *decisionTestDB) QueryContext(_ context.Context, query string, ar
 		if limit < 1 {
 			limit = 1
 		}
+		offset := 0
+		if len(args) > 4 {
+			offset = args[4].(int)
+		}
 
-		var rows [][]any
+		var matched []projector.ProjectionDecisionRow
 		for _, d := range database.decisions {
 			if d.RepositoryID != repoID || d.SourceRunID != runID {
 				continue
@@ -359,6 +363,23 @@ func (database *decisionTestDB) QueryContext(_ context.Context, query string, ar
 			if decisionType != nil && d.DecisionType != *decisionType {
 				continue
 			}
+			matched = append(matched, d)
+		}
+		sort.Slice(matched, func(i, j int) bool {
+			if !matched[i].CreatedAt.Equal(matched[j].CreatedAt) {
+				return matched[i].CreatedAt.Before(matched[j].CreatedAt)
+			}
+			return matched[i].DecisionID < matched[j].DecisionID
+		})
+		if offset > len(matched) {
+			offset = len(matched)
+		}
+		matched = matched[offset:]
+		if len(matched) > limit {
+			matched = matched[:limit]
+		}
+		var rows [][]any
+		for _, d := range matched {
 			provBytes, _ := json.Marshal(d.ProvenanceSummary)
 			rows = append(rows, []any{
 				d.DecisionID,
@@ -372,9 +393,6 @@ func (database *decisionTestDB) QueryContext(_ context.Context, query string, ar
 				provBytes,
 				d.CreatedAt,
 			})
-			if len(rows) >= limit {
-				break
-			}
 		}
 		return newDecisionRows(rows), nil
 
@@ -395,6 +413,9 @@ func (database *decisionTestDB) QueryContext(_ context.Context, query string, ar
 			}
 			return matched[i].EvidenceID < matched[j].EvidenceID
 		})
+		if len(matched) > MaxEvidenceRowsPerDecision+1 {
+			matched = matched[:MaxEvidenceRowsPerDecision+1]
+		}
 		var rows [][]any
 		for _, e := range matched {
 			detailBytes, _ := json.Marshal(e.Detail)

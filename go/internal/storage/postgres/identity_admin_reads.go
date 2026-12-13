@@ -84,16 +84,17 @@ FROM identity_invitations
 WHERE tenant_id = $1 AND workspace_id = $2
   AND tombstoned_at IS NULL
 ORDER BY created_at DESC, invite_id ASC
-LIMIT 500
+LIMIT $3 OFFSET $4
 `
 
-// ListAdminInvitations returns metadata-only invitation rows scoped strictly to
-// the supplied tenant and workspace. It never returns invite codes or handle
-// hashes.
-func (s *IdentitySubjectStore) ListAdminInvitations(
+// ListAdminInvitationsPage returns one bounded page of metadata-only invitation
+// rows scoped strictly to the supplied tenant and workspace. It never returns
+// invite codes or handle hashes.
+func (s *IdentitySubjectStore) ListAdminInvitationsPage(
 	ctx context.Context,
 	tenantID string,
 	workspaceID string,
+	limit, offset int,
 ) ([]AdminInvitationListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -103,7 +104,9 @@ func (s *IdentitySubjectStore) ListAdminInvitations(
 		return nil, errors.New("tenant_id is required")
 	}
 	workspaceID = strings.TrimSpace(workspaceID)
-	rows, err := s.database.QueryContext(ctx, listAdminInvitationsQuery, tenantID, workspaceID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listAdminInvitationsQuery, tenantID, workspaceID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list admin invitations: %w", err)
 	}
@@ -164,17 +167,19 @@ WHERE tenant_id = $1
   AND ($3 = '' OR user_id = $3)
   AND tombstoned_at IS NULL
 ORDER BY user_id ASC, role_id ASC
-LIMIT 500
+LIMIT $4 OFFSET $5
 `
 
-// ListAdminRoleAssignments returns metadata-only membership-role assignments
-// scoped strictly to the supplied tenant and workspace, optionally filtered by
-// userID. A blank userID lists every assignment in the workspace.
-func (s *IdentitySubjectStore) ListAdminRoleAssignments(
+// ListAdminRoleAssignmentsPage returns one bounded page of metadata-only
+// membership-role assignments scoped strictly to the supplied tenant and
+// workspace, optionally filtered by userID. A blank userID lists every
+// assignment in the workspace.
+func (s *IdentitySubjectStore) ListAdminRoleAssignmentsPage(
 	ctx context.Context,
 	tenantID string,
 	workspaceID string,
 	userID string,
+	limit, offset int,
 ) ([]AdminRoleAssignmentListItem, error) {
 	if s.database == nil {
 		return nil, errors.New("identity subject store database is required")
@@ -185,7 +190,9 @@ func (s *IdentitySubjectStore) ListAdminRoleAssignments(
 	}
 	workspaceID = strings.TrimSpace(workspaceID)
 	userID = strings.TrimSpace(userID)
-	rows, err := s.database.QueryContext(ctx, listAdminRoleAssignmentsQuery, tenantID, workspaceID, userID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	rows, err := s.database.QueryContext(ctx, listAdminRoleAssignmentsQuery, tenantID, workspaceID, userID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list admin role assignments: %w", err)
 	}
@@ -231,7 +238,7 @@ FROM identity_roles
 WHERE tenant_id = $1
   AND tombstoned_at IS NULL
 ORDER BY role_id ASC
-LIMIT 500
+LIMIT $2 OFFSET $3
 `
 
 // listAdminRoleGrantsQuery selects metadata-only grant rows for the caller's
@@ -254,17 +261,14 @@ ORDER BY role_id ASC, grant_id ASC
 LIMIT 500
 `
 
-// ListAdminRoles returns metadata-only role rows for the supplied tenant, each
-// joined with the grants that role confers. Roles and grants are read in two
-// bounded queries and stitched in memory so an admin sees what each role grants
-// without exposing hashed scope selectors.
-// ListAdminRoles returns the tenant's roles with their grants, plus a
-// grantsTruncated flag that is true when the bounded grants query hit its cap
-// (so some roles may show an incomplete grant set). The handler ORs this into
-// the response "truncated" signal.
-func (s *IdentitySubjectStore) ListAdminRoles(
+// ListAdminRolesPage returns one bounded page of metadata-only tenant roles
+// with their attached grants, plus a grantsTruncated flag disclosing whether
+// the bounded grants query hit its cap (so some roles may show an incomplete
+// grant set). The handler ORs this into the response "truncated" signal.
+func (s *IdentitySubjectStore) ListAdminRolesPage(
 	ctx context.Context,
 	tenantID string,
+	limit, offset int,
 ) ([]AdminRoleListItem, bool, error) {
 	if s.database == nil {
 		return nil, false, errors.New("identity subject store database is required")
@@ -273,7 +277,9 @@ func (s *IdentitySubjectStore) ListAdminRoles(
 	if tenantID == "" {
 		return nil, false, errors.New("tenant_id is required")
 	}
-	roles, order, err := s.scanAdminRoles(ctx, tenantID)
+	limit = clampIdentityListPageLimit(limit, 100, 501)
+	offset = max(offset, 0)
+	roles, order, err := s.scanAdminRoles(ctx, tenantID, limit, offset)
 	if err != nil {
 		return nil, false, err
 	}
@@ -288,13 +294,14 @@ func (s *IdentitySubjectStore) ListAdminRoles(
 	return items, grantsTruncated, nil
 }
 
-// scanAdminRoles reads the tenant's roles and returns them keyed by role_id plus
-// a stable ordering slice for deterministic output.
+// scanAdminRoles reads one bounded page of the tenant's roles and returns them
+// keyed by role_id plus a stable ordering slice for deterministic output.
 func (s *IdentitySubjectStore) scanAdminRoles(
 	ctx context.Context,
 	tenantID string,
+	limit, offset int,
 ) (map[string]*AdminRoleListItem, []string, error) {
-	rows, err := s.database.QueryContext(ctx, listAdminRolesQuery, tenantID)
+	rows, err := s.database.QueryContext(ctx, listAdminRolesQuery, tenantID, limit, offset)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list admin roles: %w", err)
 	}

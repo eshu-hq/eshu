@@ -443,6 +443,12 @@ func compareEnvironmentTools() []toolcontract.ToolDefinition {
 						"minimum":     1,
 						"maximum":     200,
 					},
+					"offset": map[string]any{
+						"type":        "integer",
+						"description": "Zero-based offset for paging compared environment resources",
+						"default":     0,
+						"minimum":     0,
+					},
 				},
 				"required": []string{"workload_id", "left", "right"},
 			},

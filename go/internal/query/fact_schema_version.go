@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 )
 
 const (
@@ -61,7 +63,10 @@ type FactSchemaVersionListResponse struct {
 	Count              int                      `json:"count"`
 	TotalCount         int                      `json:"total_count"`
 	Limit              int                      `json:"limit"`
+	Offset             int                      `json:"offset"`
 	Truncated          bool                     `json:"truncated"`
+	NextOffset         *int                     `json:"next_offset"`
+	Pagination         pagination.Metadata      `json:"pagination"`
 }
 
 // FactSchemaVersionDetailResponse is the schema version for one core fact kind,
@@ -86,20 +91,30 @@ func (h *FactSchemaVersionHandler) list(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	offset, ok := h.offset(w, r)
+	if !ok {
+		return
+	}
 	entries := h.factSchemaVersionEntries()
 	totalCount := len(entries)
-	truncated := totalCount > limit
-	if truncated {
-		entries = entries[:limit]
+	start := min(offset, totalCount)
+	end := min(start+limit, totalCount)
+	page := entries[start:end]
+	if page == nil {
+		page = []FactSchemaVersionEntry{}
 	}
+	truncated := end < totalCount
 	response := FactSchemaVersionListResponse{
 		SchemaVersion:      factSchemaVersionSchemaVersion,
 		Status:             "available",
-		FactSchemaVersions: entries,
-		Count:              len(entries),
+		FactSchemaVersions: page,
+		Count:              len(page),
 		TotalCount:         totalCount,
 		Limit:              limit,
+		Offset:             offset,
 		Truncated:          truncated,
+		NextOffset:         statusListNextOffset(offset, len(page), truncated),
+		Pagination:         pagination.OffsetExact(len(page), limit, offset, totalCount, truncated, ""),
 	}
 	WriteSuccess(w, r, http.StatusOK, response, h.truth(factSchemaVersionListCapability))
 }
@@ -157,6 +172,25 @@ func (h *FactSchemaVersionHandler) limit(w http.ResponseWriter, r *http.Request)
 		return 0, false
 	}
 	return limit, true
+}
+
+func (h *FactSchemaVersionHandler) offset(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(QueryParam(r, "offset"))
+	if raw == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		WriteContractError(
+			w, r, http.StatusBadRequest,
+			"offset must be >= 0",
+			ErrorCodeInvalidArgument,
+			factSchemaVersionListCapability,
+			h.profile(), h.profile(),
+		)
+		return 0, false
+	}
+	return offset, true
 }
 
 // factSchemaVersionEntries returns the core fact-kind to supported-version

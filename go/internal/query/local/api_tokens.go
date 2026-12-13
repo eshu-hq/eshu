@@ -133,8 +133,12 @@ func (h *IdentityHandler) handleListAPITokens(w http.ResponseWriter, r *http.Req
 		querycontract.WriteError(w, http.StatusServiceUnavailable, "identity store unavailable")
 		return
 	}
-	now := h.now()
-	items, err := h.Store.ListAPITokensBySubject(r.Context(), authCtx.SubjectIDHash, now)
+	limit, offset, errMsg := parseLocalPageParams(r, localAPITokensDefaultLimit, localAPITokensMaxLimit)
+	if errMsg != "" {
+		querycontract.WriteError(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	items, truncated, pg, err := h.listAPITokensPage(r.Context(), authCtx.SubjectIDHash, h.now(), limit, offset)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "list api tokens by subject failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, apiAccessKeyListFailedMessage)
@@ -169,7 +173,15 @@ func (h *IdentityHandler) handleListAPITokens(w http.ResponseWriter, r *http.Req
 		}
 		out = append(out, t)
 	}
-	querycontract.WriteJSON(w, http.StatusOK, map[string]any{"tokens": out})
+	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
+		"tokens":      out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": localNextOffset(offset, len(out), truncated),
+		"pagination":  pg,
+	})
 }
 
 func (h *IdentityHandler) handleCreateAPIToken(w http.ResponseWriter, r *http.Request) {

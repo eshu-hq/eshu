@@ -19,6 +19,16 @@
               "limit": 20,
               "next_offset": null,
               "offset": 0,
+              "pagination": {
+                "current_page": 1,
+                "has_more": false,
+                "limit": 20,
+                "mode": "offset",
+                "returned": 16,
+                "total_count": 16,
+                "total_count_accuracy": "exact",
+                "total_pages": 1
+              },
               "playbooks": [
                 {
                   "description": "Answer a service story prompt and back it with a bounded citation packet built from the evidence handles the dossier returns.",

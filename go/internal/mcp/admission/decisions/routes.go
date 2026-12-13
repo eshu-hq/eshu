@@ -46,6 +46,7 @@ func decisionsRequest(args routecontract.Arguments) routecontract.Request {
 		"generation_id":    args.String("generation_id"),
 		"include_evidence": strconv.FormatBool(args.BoolOr("include_evidence", false)),
 		"limit":            strconv.Itoa(args.IntOr("limit", 50)),
+		"offset":           strconv.Itoa(args.IntOr("offset", 0)),
 		"scope_id":         args.String("scope_id"),
 		"state":            args.String("state"),
 	}}

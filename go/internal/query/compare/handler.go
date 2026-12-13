@@ -39,6 +39,7 @@ type compareEnvironmentsRequest struct {
 	Left       string `json:"left"`
 	Right      string `json:"right"`
 	Limit      int    `json:"limit"`
+	Offset     int    `json:"offset"`
 }
 
 // compareEnvironments handles POST /api/v0/compare/environments.
@@ -73,6 +74,10 @@ func (h *Handler) compareEnvironments(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Right == "" {
 		querycontract.WriteError(w, http.StatusBadRequest, "right environment is required")
+		return
+	}
+	if req.Offset < 0 {
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
 		return
 	}
 
@@ -121,12 +126,12 @@ func (h *Handler) compareEnvironments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	leftSnap, leftTruncated, err := h.environmentSnapshot(ctx, workload, req.Left, serviceEvidence, limit)
+	leftSnap, leftTruncated, err := h.environmentSnapshot(ctx, workload, req.Left, serviceEvidence, limit, req.Offset)
 	if err != nil {
 		writeCompareReadFailure(w, r, err, compareLeftSnapshotFailedMessage)
 		return
 	}
-	rightSnap, rightTruncated, err := h.environmentSnapshot(ctx, workload, req.Right, serviceEvidence, limit)
+	rightSnap, rightTruncated, err := h.environmentSnapshot(ctx, workload, req.Right, serviceEvidence, limit, req.Offset)
 	if err != nil {
 		writeCompareReadFailure(w, r, err, compareRightSnapshotFailedMessage)
 		return
@@ -155,6 +160,7 @@ func (h *Handler) environmentSnapshot(
 	environment string,
 	serviceEvidence service.QueryEvidence,
 	limit int,
+	offset int,
 ) (map[string]any, bool, error) {
 	// Find the workload instance for this environment
 	instanceCypher := `
@@ -216,10 +222,12 @@ func (h *Handler) environmentSnapshot(
 		       r.stable_fact_key as stable_fact_key, r.source_system as source_system,
 		       r.source_record_id as source_record_id, r.collector_kind as collector_kind
 		ORDER BY c.name, c.id
+		SKIP $offset
 		LIMIT $limit
 	`
 	resourceRows, err := h.Neo4j.Run(ctx, resourcesCypher, map[string]any{
 		"instance_id": compareStringVal(instanceRow, "id"),
+		"offset":      offset,
 		"limit":       limit + 1,
 	})
 	if err != nil {

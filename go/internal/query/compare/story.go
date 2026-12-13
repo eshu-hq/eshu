@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-
 	"github.com/eshu-hq/eshu/go/internal/query/impact"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 )
 
@@ -38,6 +38,13 @@ func environmentCompareResponse(
 	comparison := compareEnvironmentResources(leftSnap, rightSnap, req.Left, req.Right)
 	summary := environmentCompareSummary(workload, leftSnap, rightSnap, comparison, changed)
 	coverage := environmentCompareCoverage(workload, leftSnap, rightSnap, limit, leftTruncated, rightTruncated)
+	truncated := leftTruncated || rightTruncated
+	returned := max(len(compareMapSlice(leftSnap, "cloud_resources")), len(compareMapSlice(rightSnap, "cloud_resources")))
+	var nextOffset *int
+	if truncated && returned > 0 {
+		next := req.Offset + returned
+		nextOffset = &next
+	}
 	resp := map[string]any{
 		"workload": workload,
 		"left":     leftSnap,
@@ -45,12 +52,15 @@ func environmentCompareResponse(
 		"changed": map[string]any{
 			"cloud_resources": changed,
 		},
-		"confidence": confidence,
-		"reason":     reason,
-		"limit":      limit,
-		"truncated":  leftTruncated || rightTruncated,
-		"story":      environmentCompareStoryText(workload, req, summary),
-		"summary":    summary,
+		"confidence":  confidence,
+		"reason":      reason,
+		"limit":       limit,
+		"offset":      req.Offset,
+		"truncated":   truncated,
+		"next_offset": nextOffset,
+		"pagination":  pagination.OffsetLowerBound(returned, limit, req.Offset, truncated, ""),
+		"story":       environmentCompareStoryText(workload, req, summary),
+		"summary":     summary,
 		"shared": map[string]any{
 			"cloud_resources": comparison.shared,
 		},

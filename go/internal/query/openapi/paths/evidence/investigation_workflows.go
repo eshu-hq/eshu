@@ -132,7 +132,8 @@ const InvestigationWorkflows = `
                     "limit": {"type": "integer", "description": "Echo of the effective page bound. Owner: query/investigation_workflow_handler.go list."},
                     "offset": {"type": "integer", "description": "Echo of the requested page offset. Owner: query/investigation_workflow_handler.go list."},
                     "truncated": {"type": "boolean", "description": "True when more workflows remain past this page. Owner: query/investigation_workflow_handler.go pageInvestigationWorkflows."},
-                    "next_offset": {"type": "integer", "nullable": true, "description": "offset to fetch the next page, or null when truncated is false. Owner: query/investigation_workflow_handler.go list via querycontract.NextOffset."}
+                    "next_offset": {"type": ["integer", "null"], "description": "offset to fetch the next page, or null when truncated is false. Owner: query/investigation_workflow_handler.go list via querycontract.NextOffset."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/investigation_workflow_handler.go via pagination.OffsetExact."}
                   }
                 }
               }

@@ -396,8 +396,8 @@ func TestQueryAcknowledgementsReturnsTheReasonOnlyToAdmins(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"reason":"org left the program"`) {
 		t.Fatalf("admin query = %d %s, want 200 with the reason", rec.Code, rec.Body.String())
 	}
-	if p.store.lastFilter.InstanceID != "alerts" || p.store.lastFilter.Limit != 5 {
-		t.Fatalf("filter = %+v, want the request filter passed through", p.store.lastFilter)
+	if p.store.lastFilter.InstanceID != "alerts" || p.store.lastFilter.Limit != 6 {
+		t.Fatalf("filter = %+v, want the request filter with limit+1 probe passed through", p.store.lastFilter)
 	}
 	scoped := post(p.handler.queryAcknowledgements, queryRoute, `{}`, auth.AuthContext{Mode: "scoped"})
 	if scoped.Code != http.StatusForbidden || strings.Contains(scoped.Body.String(), "org left the program") {

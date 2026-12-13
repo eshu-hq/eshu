@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
@@ -54,6 +55,11 @@ func (h *ReadHandler) handleListAuditEvents(w http.ResponseWriter, r *http.Reque
 		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	offset, err := parseAuditOffset(r.URL.Query().Get("offset"))
+	if err != nil {
+		querycontract.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	query := AuditQuery{
 		OperatorAuthorized: true,
 		EventType:          strings.TrimSpace(r.URL.Query().Get("event_type")),
@@ -61,7 +67,8 @@ func (h *ReadHandler) handleListAuditEvents(w http.ResponseWriter, r *http.Reque
 		ReasonCode:         strings.TrimSpace(r.URL.Query().Get("reason_code")),
 		OccurredAfter:      parseAuditTime(r.URL.Query().Get("occurred_after")),
 		OccurredBefore:     parseAuditTime(r.URL.Query().Get("occurred_before")),
-		Limit:              limit,
+		Limit:              limit + 1,
+		Offset:             offset,
 		// Always show most-recent events first so a bounded page is useful.
 		// The underlying store defaults to ASC (chronological replay order);
 		// DESC is only used on the admin read path.
@@ -81,16 +88,22 @@ func (h *ReadHandler) handleListAuditEvents(w http.ResponseWriter, r *http.Reque
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, auditEventsListFailedMessage)
 		return
 	}
+	truncated := len(events) > limit
+	if truncated {
+		events = events[:limit]
+	}
 	out := make([]map[string]any, 0, len(events))
 	for _, event := range events {
 		out = append(out, auditEventJSON(event))
 	}
 	querycontract.WriteJSON(w, http.StatusOK, map[string]any{
-		"events": out,
-		// truncated reflects the EFFECTIVE limit applied (caller's limit, the
-		// default, or the cap) — not just the hard max — so a full page is never
-		// reported as complete.
-		"truncated": len(events) == limit,
+		"events":      out,
+		"count":       len(out),
+		"limit":       limit,
+		"offset":      offset,
+		"truncated":   truncated,
+		"next_offset": identityNextOffset(offset, len(out), truncated),
+		"pagination":  pagination.OffsetLowerBound(len(out), limit, offset, truncated, ""),
 	})
 }
 
@@ -210,4 +223,16 @@ func parseAuditLimit(raw string) (int, error) {
 		return maxAuditEventLimit, nil
 	}
 	return limit, nil
+}
+
+func parseAuditOffset(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		return 0, fmt.Errorf("offset must be a non-negative integer, got %q", raw)
+	}
+	return offset, nil
 }

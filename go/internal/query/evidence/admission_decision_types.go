@@ -26,6 +26,7 @@ type AdmissionDecisionReadFilter struct {
 	AnchorKind           string
 	AnchorID             string
 	Limit                int
+	Offset               int
 	Scoped               bool
 	AllowedRepositoryIDs []string
 	AllowedScopeIDs      []string

@@ -22,7 +22,7 @@ import (
 // in-flight work item (#5137) joined to its originating ingestion scope for
 // repo/collector identity, and liveActivityQuerySuffix orders, bounds, and
 // closes the CTE before liveActivityGenerationStateSelectSQL annotates each
-// bounded row with generation_state (#5138). buildLiveActivityQuery composes
+// bounded row with generation_state (#5138). buildLiveActivityPageQuery composes
 // the three, inserting an access-scope predicate between the prefix and
 // suffix only when the caller is not allScopes; splitting the query this way
 // keeps the admin/all-scopes shape's WHERE/ORDER BY/LIMIT byte-identical to
@@ -91,7 +91,7 @@ LIMIT $1
 // The two LEFT JOINs resolve by (scope_id, generation_id) equality, the exact
 // key scope_generations_scope_generation_idx (#4446, migration 002) covers,
 // so each executes as an Index Only Scan bounded by the CTE's row count, not
-// by total scope_generations churn. See buildLiveActivityQuery's doc for the
+// by total scope_generations churn. See buildLiveActivityPageQuery's doc for the
 // EXPLAIN ANALYZE proof this bounded-join approach does not regress the
 // #5137 6.1ms/12.3ms (and #5137 follow-up 7.2ms/11.0ms) shapes.
 //
@@ -125,8 +125,8 @@ LEFT JOIN scope_generations active_gen
 ORDER BY b.updated_at DESC, b.work_item_id
 `
 
-// buildLiveActivityQuery returns the parameterized SQL and positional args
-// for one ReadLiveActivity call.
+// buildLiveActivityPageQuery returns the parameterized SQL and positional args
+// for one ReadLiveActivityPage call.
 //
 // Access scoping (#5137 cold-review P1-1): when allScopes is true
 // (admin/shared tokens; the pre-fix behavior) the returned query is
@@ -188,25 +188,28 @@ ORDER BY b.updated_at DESC, b.work_item_id
 // generation) / 6,100 "stale" (pinned to a superseded generation) -- proving
 // the CASE expression classifies every seeded variant correctly, not just a
 // representative sample.
-func buildLiveActivityQuery(limit int, allScopes bool, allowedRepositoryIDs, allowedScopeIDs []string) (string, []any) {
+func buildLiveActivityPageQuery(limit, offset int, allScopes bool, allowedRepositoryIDs, allowedScopeIDs []string) (string, []any) {
 	args := []any{limit}
-	if allScopes {
-		return liveActivityQueryPrefix + liveActivityQuerySuffix, args
-	}
-
-	args = append(args, array.Of(allowedRepositoryIDs))
-	repoArg := len(args)
-	args = append(args, array.Of(allowedScopeIDs))
-	scopeArg := len(args)
-
 	var builder strings.Builder
 	builder.WriteString(liveActivityQueryPrefix)
-	_, _ = fmt.Fprintf(
-		&builder,
-		"  AND ((s.scope_kind = 'repository' AND s.source_key = ANY($%d)) OR w.scope_id = ANY($%d))\n",
-		repoArg, scopeArg,
-	)
-	builder.WriteString(liveActivityQuerySuffix)
+	if !allScopes {
+		args = append(args, array.Of(allowedRepositoryIDs))
+		repoArg := len(args)
+		args = append(args, array.Of(allowedScopeIDs))
+		scopeArg := len(args)
+		_, _ = fmt.Fprintf(
+			&builder,
+			"  AND ((s.scope_kind = 'repository' AND s.source_key = ANY($%d)) OR w.scope_id = ANY($%d))\n",
+			repoArg, scopeArg,
+		)
+	}
+	if offset <= 0 {
+		builder.WriteString(liveActivityQuerySuffix)
+		return builder.String(), args
+	}
+	args = append(args, offset)
+	_, _ = fmt.Fprintf(&builder, "\nORDER BY w.updated_at DESC, w.work_item_id\nLIMIT $1 OFFSET $%d\n)\n", len(args))
+	builder.WriteString(liveActivityGenerationStateSelectSQL)
 	return builder.String(), args
 }
 
@@ -271,15 +274,31 @@ func (s LiveActivityStore) ReadLiveActivity(
 	allowedRepositoryIDs []string,
 	allowedScopeIDs []string,
 ) ([]statuspkg.LiveActivityRow, bool, error) {
+	return s.ReadLiveActivityPage(ctx, limit, 0, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+}
+
+// ReadLiveActivityPage returns one bounded offset page of in-flight work items
+// in deterministic updated_at DESC, work_item_id order.
+func (s LiveActivityStore) ReadLiveActivityPage(
+	ctx context.Context,
+	limit int,
+	offset int,
+	allScopes bool,
+	allowedRepositoryIDs []string,
+	allowedScopeIDs []string,
+) ([]statuspkg.LiveActivityRow, bool, error) {
 	if limit <= 0 {
 		limit = LiveActivityDefaultLimit
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	if !allScopes && len(allowedRepositoryIDs) == 0 && len(allowedScopeIDs) == 0 {
 		return nil, false, nil
 	}
 
 	start := time.Now()
-	rows, truncated, err := s.readLiveActivity(ctx, limit, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+	rows, truncated, err := s.readLiveActivity(ctx, limit, offset, allScopes, allowedRepositoryIDs, allowedScopeIDs)
 	s.recordOutcome(ctx, time.Since(start), err)
 	return rows, truncated, err
 }
@@ -287,6 +306,7 @@ func (s LiveActivityStore) ReadLiveActivity(
 func (s LiveActivityStore) readLiveActivity(
 	ctx context.Context,
 	limit int,
+	offset int,
 	allScopes bool,
 	allowedRepositoryIDs []string,
 	allowedScopeIDs []string,
@@ -295,7 +315,7 @@ func (s LiveActivityStore) readLiveActivity(
 		return nil, false, fmt.Errorf("read live activity: queryer is required")
 	}
 
-	query, args := buildLiveActivityQuery(limit+1, allScopes, allowedRepositoryIDs, allowedScopeIDs)
+	query, args := buildLiveActivityPageQuery(limit+1, offset, allScopes, allowedRepositoryIDs, allowedScopeIDs)
 	rows, err := s.queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("read live activity: %w", err)

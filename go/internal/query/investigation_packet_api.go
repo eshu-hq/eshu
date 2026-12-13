@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
@@ -140,6 +141,34 @@ func (deployableUnitPacketResponder) RespondDeployableUnitPacket(
 	if err != nil {
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, deployableUnitPacketBuildFailedMessage)
 		return
+	}
+	writeInvestigationPacket(w, r, pkt)
+}
+
+func (deployableUnitPacketResponder) RespondDeployableUnitPacketPage(
+	w http.ResponseWriter,
+	r *http.Request,
+	decisions []packet.AdmissionDecisionResult,
+	subject map[string]string,
+	truth *querycontract.TruthEnvelope,
+	pg pagination.Metadata,
+) {
+	pkt, err := packet.BuildDeployableUnitPacket(decisions, subject, truth, packetBoundsFromRequest(r))
+	if err != nil {
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, deployableUnitPacketBuildFailedMessage)
+		return
+	}
+	pkt.Pagination = &packet.PacketPagination{
+		Mode:                string(pg.Mode),
+		Returned:            pg.Returned,
+		Limit:               pg.Limit,
+		TotalCount:          pg.TotalCount,
+		TotalCountAccuracy:  string(pg.TotalCountAccuracy),
+		TotalPages:          pg.TotalPages,
+		CurrentPage:         pg.CurrentPage,
+		HasMore:             pg.HasMore,
+		NextArgs:            pg.NextArgs,
+		SuggestedRollupTool: pg.SuggestedRollupTool,
 	}
 	writeInvestigationPacket(w, r, pkt)
 }

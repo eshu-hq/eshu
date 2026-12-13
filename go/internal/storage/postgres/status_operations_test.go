@@ -28,7 +28,7 @@ import (
 func TestBuildLiveActivityQueryAllScopesMatchesOriginalShape(t *testing.T) {
 	t.Parallel()
 
-	query, args := buildLiveActivityQuery(101, true, nil, nil)
+	query, args := buildLiveActivityPageQuery(101, 0, true, nil, nil)
 	for _, want := range []string{
 		"FROM fact_work_items w",
 		"JOIN ingestion_scopes s ON s.scope_id = w.scope_id",
@@ -39,14 +39,14 @@ func TestBuildLiveActivityQueryAllScopesMatchesOriginalShape(t *testing.T) {
 		"COALESCE(NULLIF(BTRIM(s.payload->>'repo_slug'), ''), NULLIF(BTRIM(s.payload->>'repo_name'), ''), s.source_key) AS source_display",
 	} {
 		if !strings.Contains(query, want) {
-			t.Fatalf("buildLiveActivityQuery(allScopes=true) missing %q:\n%s", want, query)
+			t.Fatalf("buildLiveActivityPageQuery(allScopes=true) missing %q:\n%s", want, query)
 		}
 	}
 	if strings.Contains(query, "ANY(") {
-		t.Fatalf("buildLiveActivityQuery(allScopes=true) must carry no access-scope predicate, got:\n%s", query)
+		t.Fatalf("buildLiveActivityPageQuery(allScopes=true) must carry no access-scope predicate, got:\n%s", query)
 	}
 	if !reflect.DeepEqual(args, []any{101}) {
-		t.Fatalf("buildLiveActivityQuery(allScopes=true) args = %#v, want [101] (limit only)", args)
+		t.Fatalf("buildLiveActivityPageQuery(allScopes=true) args = %#v, want [101] (limit only)", args)
 	}
 }
 
@@ -58,10 +58,10 @@ func TestBuildLiveActivityQueryAllScopesMatchesOriginalShape(t *testing.T) {
 func TestBuildLiveActivityQueryAppliesScopePredicateForGrantedAccess(t *testing.T) {
 	t.Parallel()
 
-	query, args := buildLiveActivityQuery(101, false, []string{"repo-a"}, []string{"scope-a"})
+	query, args := buildLiveActivityPageQuery(101, 0, false, []string{"repo-a"}, []string{"scope-a"})
 	const wantPredicate = "AND ((s.scope_kind = 'repository' AND s.source_key = ANY($2)) OR w.scope_id = ANY($3))"
 	if !strings.Contains(query, wantPredicate) {
-		t.Fatalf("buildLiveActivityQuery(allScopes=false) missing %q:\n%s", wantPredicate, query)
+		t.Fatalf("buildLiveActivityPageQuery(allScopes=false) missing %q:\n%s", wantPredicate, query)
 	}
 	// The predicate must appear before ORDER BY/LIMIT so it constrains the
 	// scanned row set, not just decorate the tail of the query.
@@ -71,7 +71,7 @@ func TestBuildLiveActivityQueryAppliesScopePredicateForGrantedAccess(t *testing.
 
 	wantArgs := []any{101, array.Of([]string{"repo-a"}), array.Of([]string{"scope-a"})}
 	if !reflect.DeepEqual(args, wantArgs) {
-		t.Fatalf("buildLiveActivityQuery(allScopes=false) args = %#v, want %#v", args, wantArgs)
+		t.Fatalf("buildLiveActivityPageQuery(allScopes=false) args = %#v, want %#v", args, wantArgs)
 	}
 }
 

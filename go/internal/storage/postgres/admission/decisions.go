@@ -88,7 +88,7 @@ WHERE domain = $1
   AND ($5 = '' OR anchor_kind = $5)
   AND ($6 = '' OR anchor_id = $6)
 ORDER BY updated_at DESC, decision_id ASC
-LIMIT $7
+LIMIT $7 OFFSET $8
 `
 
 const listAdmissionDecisionEvidenceSQL = `
@@ -219,6 +219,7 @@ type AdmissionDecisionFilter struct {
 	AnchorKind   string
 	AnchorID     string
 	Limit        int
+	Offset       int
 }
 
 // AdmissionDecisionStore persists shared reducer admission decisions and their

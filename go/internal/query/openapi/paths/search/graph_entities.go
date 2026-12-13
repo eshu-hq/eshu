@@ -62,7 +62,9 @@ const GraphEntities = `
                     "count": {"type": "integer", "description": "Rows in the entities page. Owner: query/graph_entity_inventory.go listEntities."},
                     "limit": {"type": "integer", "description": "Echo of the effective page bound (default 50, max 200). Owner: query/graph_entity_inventory.go graphEntityInventoryLimit."},
                     "offset": {"type": "integer", "description": "Echo of the requested page offset. Owner: query/graph_entity_inventory.go graphEntityInventoryOffset."},
-                    "truncated": {"type": "boolean", "description": "True when more entity rows remain past this page. Owner: query/graph_entity_inventory.go listEntities."}
+                    "truncated": {"type": "boolean", "description": "True when more entity rows remain past this page. Owner: query/graph_entity_inventory.go listEntities."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise. Owner: query/graph_entity_inventory.go listEntities."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by query/graph_entity_inventory.go via pagination.OffsetLowerBound."}
                   }
                 }
               }

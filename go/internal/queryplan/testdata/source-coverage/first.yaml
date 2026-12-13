@@ -238,7 +238,7 @@ source_coverage:
       - {symbol: "resolveEffectiveRepositoryOwner", count: 1, source_sha256: 1a2c7e37e11d31cf4b3c1536ba0056b6f2839c5a6af9b051e7e74bd27be7007d, entry_ids: [QP-CODEOWNERS-LAST-MATCH-OWNER]}
   - file: compare/handler.go
     calls:
-      - {symbol: "(*Handler).environmentSnapshot", count: 2, non_hot: {class: keyed_support, source_sha256: db28105b60e257aa820f3fa03d6f587ffd9c927846a56eb5cc5ba54783b0fda3, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).environmentSnapshot", count: 2, non_hot: {class: keyed_support, source_sha256: 67c64b58073cc2b65746e91cf6d5a1b55f57fef59b4f9d9712671e2c740cc682, key_bound: single_key, max_results: 201}}
   - file: compare/workload_lookup.go
     calls:
       - {symbol: "(*Handler).fetchWorkload", count: 1, non_hot: {class: keyed_support, source_sha256: d0865faccfb0fc086c8ca3c8e55b6bf8a3419fc93d34dc4430866a56831a7626, key_bound: single_key, max_results: 1}}
@@ -330,7 +330,7 @@ source_coverage:
       - {symbol: "(*Handler).exposurePathCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: 220883b3e7f898b1b3fc15614cf17e387675a8c7540e71011fd5dc53932822c0, key_bound: single_key, max_results: 25}}
   - file: graph_entity_inventory.go
     calls:
-      - {symbol: "(*GraphEntityInventoryHandler).listEntities", count: 2, source_sha256: bfc4a0973d0e11ac35d7fc11a2c5eebeb7a37bf09945d5f80c8953cec24f7fd1, entry_ids: [QP-GRAPH-ENTITY-COUNT, QP-GRAPH-ENTITY-LIST]}
+      - {symbol: "(*GraphEntityInventoryHandler).listEntities", count: 2, source_sha256: 7efd7e18dbef56729afd91a0655e875a55e4d98b045a6ee0769dd5865828b2fc, entry_ids: [QP-GRAPH-ENTITY-COUNT, QP-GRAPH-ENTITY-LIST]}
   - file: iac/resources.go
     calls:
       - symbol: "(*Handler).listResources"

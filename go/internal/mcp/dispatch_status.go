@@ -14,9 +14,15 @@ import (
 func statusRoute(toolName string, args map[string]any) (*routecontract.Request, bool, error) {
 	switch toolName {
 	case "list_collectors":
-		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/collectors"}, true, nil
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/collectors", Query: map[string]string{
+			"limit":  intString(args, "limit", 100),
+			"offset": intString(args, "offset", 0),
+		}}, true, nil
 	case "list_ingesters":
-		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/ingesters"}, true, nil
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/ingesters", Query: map[string]string{
+			"limit":  intString(args, "limit", 100),
+			"offset": intString(args, "offset", 0),
+		}}, true, nil
 	case "get_ingester_status":
 		ingester := str(args, "ingester")
 		if ingester == "" {
@@ -42,6 +48,9 @@ func statusRoute(toolName string, args map[string]any) (*routecontract.Request, 
 			"limit":      limit,
 			"timeout_ms": timeoutMS,
 		}
+		if raw, ok := args["offset"]; ok && raw != nil {
+			body["offset"] = intOr(args, "offset", 0)
+		}
 		for _, key := range []string{
 			"failure_class",
 			"domain",
@@ -62,7 +71,10 @@ func statusRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	case "get_freshness_causality":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/freshness-causality"}, true, nil
 	case "get_collector_readiness":
-		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/collector-readiness"}, true, nil
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/collector-readiness", Query: map[string]string{
+			"limit":  intString(args, "limit", 100),
+			"offset": intString(args, "offset", 0),
+		}}, true, nil
 	case "get_hosted_governance_status":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/status/governance"}, true, nil
 	case "get_semantic_capability_status":
@@ -101,7 +113,8 @@ func statusRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/surface-inventory", Query: query}, true, nil
 	case "list_component_extensions":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/component-extensions", Query: map[string]string{
-			"limit": intString(args, "limit", 100),
+			"limit":  intString(args, "limit", 100),
+			"offset": intString(args, "offset", 0),
 		}}, true, nil
 	case "get_component_extension_diagnostics":
 		componentID := strings.TrimSpace(str(args, "component_id"))
@@ -114,7 +127,8 @@ func statusRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		}, true, nil
 	case "list_collector_extraction_readiness":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/collector-extraction-readiness", Query: map[string]string{
-			"limit": intString(args, "limit", 100),
+			"limit":  intString(args, "limit", 100),
+			"offset": intString(args, "offset", 0),
 		}}, true, nil
 	case "get_collector_extraction_readiness":
 		family := strings.TrimSpace(str(args, "family"))
@@ -127,7 +141,8 @@ func statusRoute(toolName string, args map[string]any) (*routecontract.Request, 
 		}, true, nil
 	case "list_fact_schema_versions":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/fact-schema-versions", Query: map[string]string{
-			"limit": intString(args, "limit", 200),
+			"limit":  intString(args, "limit", 200),
+			"offset": intString(args, "offset", 0),
 		}}, true, nil
 	case "get_fact_schema_version":
 		factKind := strings.TrimSpace(str(args, "fact_kind"))
@@ -175,6 +190,9 @@ func reducerInputInvalidFactsRoute(args map[string]any) (*routecontract.Request,
 		"generation_id": generationID,
 		"limit":         limit,
 		"timeout_ms":    timeoutMS,
+	}
+	if raw, ok := args["offset"]; ok && raw != nil {
+		body["offset"] = intOr(args, "offset", 0)
 	}
 	for _, key := range []string{"domain", "fact_kind"} {
 		if value := strings.TrimSpace(str(args, key)); value != "" {

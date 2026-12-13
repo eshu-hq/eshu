@@ -22,6 +22,12 @@ const ComponentExtensions = `
             "in": "query",
             "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
             "description": "Maximum number of component rows to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 0, "default": 0},
+            "description": "Zero-based component offset for paging."
           }
         ],
         "responses": {
@@ -106,7 +112,10 @@ const ComponentExtensions = `
                     "count": {"type": "integer", "description": "Rows on this page, emitted by listComponentExtensions."},
                     "total_count": {"type": "integer", "description": "Total components before paging, emitted by listComponentExtensions."},
                     "limit": {"type": "integer", "description": "Requested page size echoed by listComponentExtensions."},
+                    "offset": {"type": "integer", "description": "Applied zero-based component offset echoed by listComponentExtensions."},
                     "truncated": {"type": "boolean", "description": "Whether more rows exist past this page, emitted by listComponentExtensions."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when truncated; null otherwise, emitted by listComponentExtensions."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by listComponentExtensions via pagination.OffsetExact."},
                     "policy": {"type": "object", "description": "Trust policy knob summary emitted by listComponentExtensions (ComponentExtensionPolicyStatus); no filesystem paths are exposed.", "properties": {
                       "mode": {"type": "string", "description": "Policy mode emitted by listComponentExtensions (ComponentExtensionPolicyStatus.Mode)."},
                       "allow_ids_configured": {"type": "boolean", "description": "Whether allow ids are configured, emitted by listComponentExtensions (ComponentExtensionPolicyStatus.AllowIDsConfigured)."},
@@ -120,6 +129,7 @@ const ComponentExtensions = `
               }
             }
           },
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
@@ -221,6 +231,7 @@ const ComponentExtensions = `
             }
           },
           "404": {"$ref": "#/components/responses/NotFound"},
+          "400": {"$ref": "#/components/responses/BadRequest"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }

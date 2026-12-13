@@ -120,6 +120,12 @@ func buildGovernanceAuditListQuery(filter GovernanceAuditQuery) (string, []any) 
 		clauses = append(clauses, fmt.Sprintf("occurred_at < $%d", len(args)))
 	}
 	args = append(args, governanceAuditLimit(filter.Limit))
+	limitArg := len(args)
+	offsetClause := ""
+	if filter.Offset > 0 {
+		args = append(args, filter.Offset)
+		offsetClause = fmt.Sprintf(" OFFSET $%d", len(args))
+	}
 	orderDir := "ASC"
 	if filter.OrderDesc {
 		orderDir = "DESC"
@@ -131,8 +137,8 @@ SELECT event_type, actor_class, actor_id_hash, service_principal_id, scope_class
 FROM governance_audit_events
 WHERE %s
 ORDER BY occurred_at %s, event_id %s
-LIMIT $%d
-`, strings.Join(clauses, " AND "), orderDir, orderDir, len(args))
+LIMIT $%d%s
+`, strings.Join(clauses, " AND "), orderDir, orderDir, limitArg, offsetClause)
 	return query, args
 }
 
@@ -140,8 +146,8 @@ func governanceAuditLimit(limit int) int {
 	if limit <= 0 {
 		return defaultGovernanceAuditLimit
 	}
-	if limit > maxGovernanceAuditLimit {
-		return maxGovernanceAuditLimit
+	if limit > maxGovernanceAuditLimit+1 {
+		return maxGovernanceAuditLimit + 1
 	}
 	return limit
 }

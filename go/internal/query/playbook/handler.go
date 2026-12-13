@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -48,15 +49,16 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 }
 
 type listResponse struct {
-	SchemaVersion string       `json:"schema_version"`
-	Playbooks     any          `json:"playbooks"`
-	Versions      []VersionRef `json:"versions"`
-	Count         int          `json:"count"`
-	Total         int          `json:"total"`
-	Limit         int          `json:"limit"`
-	Offset        int          `json:"offset"`
-	Truncated     bool         `json:"truncated"`
-	NextOffset    any          `json:"next_offset"`
+	SchemaVersion string              `json:"schema_version"`
+	Playbooks     any                 `json:"playbooks"`
+	Versions      []VersionRef        `json:"versions"`
+	Count         int                 `json:"count"`
+	Total         int                 `json:"total"`
+	Limit         int                 `json:"limit"`
+	Offset        int                 `json:"offset"`
+	Truncated     bool                `json:"truncated"`
+	NextOffset    any                 `json:"next_offset"`
+	Pagination    pagination.Metadata `json:"pagination"`
 }
 
 type resolveRequest struct {
@@ -115,6 +117,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Offset:        offset,
 		Truncated:     truncated,
 		NextOffset:    nextOffset(offset, limit, truncated),
+		Pagination:    pagination.OffsetExact(len(page), limit, offset, total, truncated, ""),
 	}, h.truth("deterministic query playbook catalog; no live backend read"))
 }
 
