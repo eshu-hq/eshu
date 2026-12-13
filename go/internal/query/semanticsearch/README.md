@@ -174,6 +174,15 @@ this note.
 - Do not import root package `query`. Root's `semantic_search_alias.go` already
   imports this package, so the reverse import cycles.
 
+## Offset paging (#12746)
+
+`offset` pages one ranking: a page at `offset` retrieves the `offset+limit`
+prefix (clipped to the 100-row retrieval cap) and serves its tail, so every
+page reads the same ordered list. `offset` above 99 answers 400, and so does
+`offset > 0` with `rerank`, because reranking a deeper window would reorder
+rows an earlier page already served. `next_offset` and `pagination.next_args`
+are withheld once the next page would start past the ranked window.
+
 ## Related docs
 
 - [HTTP API Reference](../../../../docs/public/reference/http-api.md)

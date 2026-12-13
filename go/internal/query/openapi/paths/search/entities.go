@@ -27,6 +27,7 @@ const Entities = `
                 "additionalProperties": false,
                 "required": ["name"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400."},
                   "name": {"type": "string", "description": "Entity name to search for"},
                   "type": {"type": "string", "description": "Entity type filter (for example function, class, workload, or cloud_resource). Optional: omitting it with no repo_id searches every kind. Unknown types fail closed."},
                   "repo_id": {"type": "string", "description": "Optional repository ID filter"},
@@ -46,6 +47,9 @@ const Entities = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "entities": {
                       "type": "array",
                       "description": "Ranked matches carrying kind, canonical id, and next selector. Owner: entity.resolvedEntityResponse via Handler.ResolveEntity.",

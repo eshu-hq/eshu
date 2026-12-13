@@ -147,6 +147,7 @@ func TestContractShapesLane6(t *testing.T) {
 		// and rank_walk ride only on unscoped-budget and rank-cursor pages.
 		requireExactKeys(t, props, "EntityContentSearchResponse",
 			"results", "count", "limit", "offset", "truncated", "partial",
+			"next_offset", "pagination",
 			"source_backend", "source_cache_clip_bytes", "source_cache_clipped_rows",
 			"docstring_clip_bytes", "docstring_clipped_rows", "rank_walk")
 		requireScalarTypes(t, props, "EntityContentSearchResponse", map[string]string{

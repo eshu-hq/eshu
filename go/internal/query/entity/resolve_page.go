@@ -4,6 +4,9 @@
 package entity
 
 import (
+	"fmt"
+	"net/http"
+
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
@@ -23,6 +26,20 @@ func NormalizeResolveEntityLimit(limit int) int {
 		return resolveEntityMaxLimit
 	}
 	return limit
+}
+
+// acceptResolveEntityOffset answers 400 for an offset outside
+// [0, resolveEntityMaxOffset] and reports whether the request may continue.
+func acceptResolveEntityOffset(w http.ResponseWriter, offset int) bool {
+	switch {
+	case offset < 0:
+		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
+	case offset > resolveEntityMaxOffset:
+		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", resolveEntityMaxOffset))
+	default:
+		return true
+	}
+	return false
 }
 
 func resolvedEntityResponse(entities []map[string]any, limit, offset int, truncated bool) map[string]any {

@@ -70,6 +70,13 @@ func reportCodeDivergenceTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based offset applied to each kind's ranked findings; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Canonical repository identifier; required and resolved against the caller's grant",

@@ -254,7 +254,8 @@ func TestContractShapesLaneB11(t *testing.T) {
 			"query": "string", "results": "array",
 		})
 		requireExactKeys(t, respProps, "LanguageQueryResponse",
-			"language", "entity_type", "query", "results", "source_backend")
+			"language", "entity_type", "query", "results", "source_backend",
+			"count", "limit", "truncated", "offset", "next_offset", "pagination")
 	})
 
 	t.Run("local identity responses", func(t *testing.T) {

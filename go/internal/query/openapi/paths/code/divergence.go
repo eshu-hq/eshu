@@ -205,6 +205,7 @@ const Divergence = `
                 "additionalProperties": false,
                 "required": ["repo_id"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Applies to each kind's ranked findings."},
                   "repo_id": {"type": "string", "description": "Canonical repository identifier; required and resolved against the caller's grant"},
                   "top_per_kind": {"type": "integer", "default": 3, "minimum": 0, "maximum": 10, "description": "Top findings carried per kind; 0 selects the default; counts still cover the whole scanned window"},
                   "include_tests": {"type": "boolean", "default": false, "description": "Opt test-file copies back into the member set (exact, renamed, and convention_outlier families; test files suppress by default). Drifted pairs touching test files are dropped at write, so include_tests has no effect on drifted findings"}
@@ -223,6 +224,9 @@ const Divergence = `
                   "type": "object",
                   "description": "One-call rollup over all five divergence families emitted by handleDivergenceReport.",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "repo_id": {"type": "string", "description": "Repository selector echoed by handleDivergenceReport."},
                     "counts": {"type": "object", "description": "Assembled post-suppression finding counts by divergence family, per handleDivergenceReport; keys are family names (exact, renamed, drifted, wrapper_bypass, convention_outlier).", "additionalProperties": {"type": "integer"}},
                     "total": {"type": "integer", "description": "Total assembled findings across families counted by handleDivergenceReport."},

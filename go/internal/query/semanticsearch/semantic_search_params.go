@@ -53,7 +53,15 @@ func normalizeSemanticSearchRequest(req semanticSearchRequest) semanticSearchReq
 	return req
 }
 
-const semanticSearchMaxOffset = 10000
+// semanticSearchRankedWindow is the deepest ranked row an offset page can
+// reach. It equals the retrieval limit cap: a page at offset retrieves the
+// offset+limit prefix of one ranking and serves its tail, so no page can see
+// past this window.
+const semanticSearchRankedWindow = 100
+
+// semanticSearchMaxOffset is the largest offset that can still return a row
+// inside the ranked window.
+const semanticSearchMaxOffset = semanticSearchRankedWindow - 1
 
 func semanticSearchRetrievalRequest(body semanticSearchRequest) (searchretrieval.Request, error) {
 	if body.RepoID == "" {
@@ -65,6 +73,15 @@ func semanticSearchRetrievalRequest(body semanticSearchRequest) (searchretrieval
 	if body.Offset > semanticSearchMaxOffset {
 		return searchretrieval.Request{}, fmt.Errorf("offset must be <= %d", semanticSearchMaxOffset)
 	}
+	if body.Offset > 0 && body.Rerank {
+		// Reranking reorders the retrieved window, so a deeper window would
+		// reorder rows an earlier page already served.
+		return searchretrieval.Request{}, fmt.Errorf("offset paging is not supported with rerank")
+	}
+	window := body.Limit
+	if body.Offset > 0 && body.Limit > 0 && body.Limit <= semanticSearchRankedWindow {
+		window = min(body.Offset+body.Limit, semanticSearchRankedWindow)
+	}
 	req := searchretrieval.Request{
 		Query: body.Query,
 		Scope: searchretrieval.Scope{
@@ -74,7 +91,7 @@ func semanticSearchRetrievalRequest(body semanticSearchRequest) (searchretrieval
 			Environment: body.Environment,
 		},
 		Mode:    searchbench.Mode(body.Mode),
-		Limit:   body.Limit,
+		Limit:   window,
 		Timeout: time.Duration(body.TimeoutMS) * time.Millisecond,
 	}
 	if err := searchretrieval.ValidateRequest(req); err != nil {
@@ -104,17 +121,17 @@ func semanticSearchSourceKinds(raw []string) ([]searchdocs.SourceKind, error) {
 	return kinds, nil
 }
 
-func emptySemanticSearchResponse(req searchretrieval.Request, offset int) semanticSearchResponse {
+func emptySemanticSearchResponse(req searchretrieval.Request, body semanticSearchRequest) semanticSearchResponse {
 	return semanticSearchResponse{
 		Query:          req.Query,
 		RepoID:         req.Scope.RepoID,
 		Anchor:         req.Scope.Anchor(),
 		Mode:           req.Mode,
 		SearchMode:     string(req.Mode),
-		Limit:          req.Limit,
-		Offset:         offset,
+		Limit:          body.Limit,
+		Offset:         body.Offset,
 		NextOffset:     nil,
-		Pagination:     pagination.OffsetLowerBound(0, req.Limit, offset, false, ""),
+		Pagination:     pagination.OffsetLowerBound(0, body.Limit, body.Offset, false, ""),
 		TimeoutMS:      int(req.Timeout / time.Millisecond),
 		Results:        []semanticSearchResult{},
 		CorpusLimit:    0,

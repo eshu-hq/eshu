@@ -292,6 +292,7 @@ func TestContractShapesLaneB8Search(t *testing.T) {
 		// semanticSearchResponse in semanticsearch/semantic_search.go.
 		requireExactKeys(t, props, "semantic",
 			"query", "repo_id", "anchor", "mode", "search_mode", "limit",
+			"offset", "next_offset", "pagination",
 			"timeout_ms", "results", "truncated", "false_canonical_claim_count",
 			"indexed_document_count", "corpus_limit", "corpus_may_be_truncated",
 			"retrieval_state", "corpus_state", "facets", "rerank",
@@ -377,7 +378,7 @@ func TestContractShapesLaneB8Search(t *testing.T) {
 		t.Parallel()
 		props := propsOf(t, schemaAt(t, "/api/v0/entities/resolve", "post"), "resolve")
 		// resolvedEntityResponse in entity/resolve_page.go emits exactly these.
-		requireExactKeys(t, props, "resolve", "entities", "count", "limit", "truncated")
+		requireExactKeys(t, props, "resolve", "entities", "count", "limit", "truncated", "offset", "next_offset", "pagination")
 		requireDescribed(t, props, "resolve", "entities", "count", "limit", "truncated")
 		requireScalarTypes(t, props, "resolve", map[string]string{
 			"count": "integer", "limit": "integer", "truncated": "boolean",

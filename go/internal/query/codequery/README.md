@@ -70,6 +70,18 @@ surface. The directory is over the dirgate file cap and is held at its `baseline
   `live_nornicdb_*` tag-gated files prove query text against a real
   backend, not the policy layer.
 
+## Offset paging (#12746)
+
+Paged code routes validate `offset` (400 below 0 or above the route cap),
+emit `offset`, `next_offset` (null when no continuation is servable), and the
+canonical `pagination` block, and withhold `next_offset` and
+`pagination.next_args` past the cap. Graph pages render `SKIP $offset`
+after the final `ORDER BY` (which ends on a unique id) and after every grant
+predicate. The Cypher and visualize routes splice `SKIP` only before the
+terminal `LIMIT` they append themselves: a statement with its own terminal
+`LIMIT`, or with no `ORDER BY`, answers 400 for `offset > 0` instead of
+ignoring the offset or paging an unordered result.
+
 ## Failed reads (#7674)
 
 Every code route answers a failed store or graph read with a fixed message

@@ -371,6 +371,8 @@ const Symbols = `
                   "type": "object",
                   "description": "Ranked topic evidence page emitted by codequery/topic.go handleTopicInvestigation.",
                   "properties": {
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "topic": {"type": "string", "description": "Topic investigated, echoed by handleTopicInvestigation."},
                     "intent": {"type": "string", "description": "Caller intent echoed by handleTopicInvestigation."},
                     "scope": {"type": "object", "description": "Resolved investigation scope (codeTopicScope) keyed by scope field names, per handleTopicInvestigation.", "additionalProperties": true},

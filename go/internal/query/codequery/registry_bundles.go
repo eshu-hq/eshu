@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/package/registry"
@@ -286,14 +287,34 @@ func validateCypherOffset(offset int) error {
 	return nil
 }
 
-func applyCypherSkip(cypher string, offset int) string {
-	if offset <= 0 {
-		return cypher
+// cypherOrderByPattern detects an ORDER BY clause. Offset paging over a
+// caller-authored statement is repeatable only when the statement fixes its
+// own row order.
+var cypherOrderByPattern = regexp.MustCompile(`(?i)\bORDER\s+BY\b`)
+
+// pagedCypher bounds a read-only statement with bound and, when offset > 0,
+// splices SKIP immediately before the terminal LIMIT the bounder appended.
+// A statement that carries its own terminal LIMIT, or no ORDER BY, is refused
+// for offset > 0 instead of silently ignoring the offset or paging an
+// unordered result.
+func pagedCypher(
+	query string,
+	requestedLimit int,
+	offset int,
+	bound func(string, int) (string, int, error),
+) (string, int, error) {
+	bounded, limit, err := bound(query, requestedLimit)
+	if err != nil || offset <= 0 {
+		return bounded, limit, err
 	}
-	if idx := strings.LastIndex(cypher, "\nLIMIT "); idx >= 0 {
-		return fmt.Sprintf("%s\nSKIP %d%s", cypher[:idx], offset, cypher[idx:])
+	suffix := fmt.Sprintf("\nLIMIT %d", limit+1)
+	if !strings.HasSuffix(bounded, suffix) {
+		return "", 0, fmt.Errorf("offset requires a cypher_query without its own terminal LIMIT; page with limit and offset")
 	}
-	return cypher
+	if !cypherOrderByPattern.MatchString(bounded) {
+		return "", 0, fmt.Errorf("offset requires a cypher_query with an ORDER BY that has a unique tie-breaker")
+	}
+	return fmt.Sprintf("%s\nSKIP %d%s", strings.TrimSuffix(bounded, suffix), offset, suffix), limit, nil
 }
 
 func cypherPagination(returned, limit, offset int, truncated bool) (any, pagination.Metadata) {

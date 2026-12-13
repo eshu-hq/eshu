@@ -257,6 +257,16 @@ service story and investigation not-found answers carry only the typed
 `selector.NotFoundError` text. The operator contract is in
 [Selector And Read Failures](../../../../docs/public/reference/http-api/selector-and-read-failures.md).
 
+## Resolve offset paging (#12746)
+
+`POST /api/v0/entities/resolve` pages with `offset` (0 to 10000). Every
+resolver branch (graph, workload, cloud_resource, name-first fan-out, global
+content, canonical content handle) reads the whole `offset+limit` window plus
+one probe row and slices the page from the merged, re-sorted window, so a page
+past the first is never short. The content fallback answers whenever the graph
+window holds no rows, on every page, so later pages keep reading the backend
+that answered page one.
+
 ## Exported surface
 
 Exports exist only for staying callers: the root deployment-trace wrapper,

@@ -26,10 +26,10 @@ func semanticSearchResponseFromRetrieval(
 	req searchretrieval.Request,
 	retrieval searchretrieval.Response,
 	indexResult SemanticSearchIndexResult,
-	rerank bool,
-	offset int,
+	body semanticSearchRequest,
 ) semanticSearchResponse {
-	ordered, rerankInfo, nextCalls := semanticSearchRerankResults(req, retrieval, rerank)
+	offset, pageLimit := body.Offset, body.Limit
+	ordered, rerankInfo, nextCalls := semanticSearchRerankResults(req, retrieval, body.Rerank)
 	if offset > 0 {
 		if offset >= len(ordered) {
 			ordered = nil
@@ -60,11 +60,19 @@ func semanticSearchResponseFromRetrieval(
 			}
 		}
 	}
-	pageMeta := pagination.OffsetLowerBound(len(results), retrieval.Limit, offset, retrieval.Truncated, "")
+	pageMeta := pagination.OffsetLowerBound(len(results), pageLimit, offset, retrieval.Truncated, "")
 	var nextOffset any
-	if retrieval.Truncated && len(results) > 0 && offset+len(results) <= semanticSearchMaxOffset {
+	if retrieval.Truncated && len(results) > 0 && offset+len(results) < semanticSearchRankedWindow {
 		nextOffset = offset + len(results)
-	} else if offset+len(results) > semanticSearchMaxOffset {
+	} else if offset+len(results) >= semanticSearchRankedWindow {
+		// The next page would start past the ranked window: withhold the
+		// continuation rather than hand out an offset that cannot answer.
+		pageMeta.NextArgs = nil
+	}
+	if body.Rerank {
+		// Offset paging with rerank answers 400, so a reranked page never
+		// hands out an offset continuation.
+		nextOffset = nil
 		pageMeta.NextArgs = nil
 	}
 	return semanticSearchResponse{
@@ -73,7 +81,7 @@ func semanticSearchResponseFromRetrieval(
 		Anchor:                   retrieval.Anchor,
 		Mode:                     retrieval.Mode,
 		SearchMode:               string(retrieval.Mode),
-		Limit:                    retrieval.Limit,
+		Limit:                    pageLimit,
 		Offset:                   offset,
 		NextOffset:               nextOffset,
 		Pagination:               pageMeta,

@@ -77,7 +77,7 @@ func TestContractShapesLane4Code(t *testing.T) {
 		// Owner: codequery/registry_bundles.go writes bundles, count, limit,
 		// truncated for the bounded package-registry page.
 		bundles := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/code/bundles", "post", "200"), "bundles")
-		lane4RequireExactKeys(t, bundles, "bundles", "bundles", "count", "limit", "truncated")
+		lane4RequireExactKeys(t, bundles, "bundles", "bundles", "count", "limit", "truncated", "offset", "next_offset", "pagination")
 		lane4RequireDescribed(t, bundles, "bundles", "bundles", "count", "limit", "truncated")
 	})
 
@@ -101,7 +101,7 @@ func TestContractShapesLane4Code(t *testing.T) {
 		report := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/code/divergence/report", "post", "200"), "divergence-report")
 		lane4RequireExactKeys(t, report, "divergence-report",
 			"repo_id", "counts", "total", "top", "top_per_kind", "truncated",
-			"suppressions", "source_backend")
+			"suppressions", "source_backend", "offset", "next_offset", "pagination")
 		lane4RequireDescribed(t, report, "divergence-report",
 			"repo_id", "counts", "total", "top", "top_per_kind", "truncated",
 			"suppressions", "source_backend")

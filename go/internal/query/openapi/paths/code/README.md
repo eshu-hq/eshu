@@ -5,6 +5,10 @@ The OpenAPI path fragments for the code-search and static-analysis routes.
 Layout:
 
 - `routes.go` — `Routes`: the top-level code routes.
+- `compare.go` — `Compare`: `/api/v0/code/call-chain/compare`, split out of
+  `routes.go` for the file-size cap (#12746); concatenated right after `Routes`.
+- `complexity.go` — `Complexity`: `/api/v0/code/complexity`, split the same way;
+  concatenated right after `Compare`.
 - `symbols.go` — `Symbols`: symbol search.
 - `quality.go` — `Quality`: code quality signals.
 - `security.go` — `Security`: security-relevant call paths.

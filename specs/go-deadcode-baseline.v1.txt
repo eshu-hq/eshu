@@ -1229,7 +1229,7 @@ internal/ifa/symbol_runtime_family_cassette.go:45:6: unreachable func: LoadSymbo
 internal/ifa/workload_dependency_family_catalog.go:110:6: unreachable func: WorkloadDependencyFamilyOdu
 internal/invariant/invariant.go:61:6: unreachable func: Never
 internal/invariant/names.go:40:6: unreachable func: AllNames
-internal/mcp/dispatch_budget.go:212:6: unreachable func: resetDispatchBudgetMetricsForTest
+internal/mcp/dispatch_budget.go:213:6: unreachable func: resetDispatchBudgetMetricsForTest
 internal/mcp/dispatch_calls.go:107:6: unreachable func: resetDispatchCallMetricsForTest
 internal/mcp/dispatch_envelope.go:136:6: unreachable func: mcpToolErrorResult
 internal/mcp/dispatch_envelope.go:42:6: unreachable func: WithResultShape
@@ -1575,14 +1575,14 @@ internal/query/codequery/code_search_mount.go:41:6: unreachable func: MountCodeS
 internal/query/codequery/code_search_mount.go:70:6: unreachable func: MountCodeSymbolSearch
 internal/query/codequery/entity_labels.go:101:6: unreachable func: nornicDBRelationshipMetadataCypher
 internal/query/codequery/entity_labels.go:91:6: unreachable func: nornicDBRelationshipMetadataPredicate
-internal/query/codequery/handler.go:244:23: unreachable func: CodeHandler.searchGraphEntities
+internal/query/codequery/handler.go:260:23: unreachable func: CodeHandler.searchGraphEntities
 internal/query/codequery/import_dependencies.go:200:6: unreachable func: ImportDependencyParams
 internal/query/codequery/import_dependencies_execution.go:33:6: unreachable func: uniqueImportDependencyScopes
 internal/query/codequery/relationships/story/nornicdb.go:209:6: unreachable func: NornicDBInheritanceDepthCypher
 internal/query/codequery/repository_selector.go:72:23: unreachable func: CodeHandler.resolveRepositorySelector
 internal/query/codequery/result_enrichment.go:35:23: unreachable func: CodeHandler.enrichGraphResultsWithContentMetadataByEntityID
 internal/query/codequery/result_enrichment.go:54:6: unreachable func: ResultContentEntityType
-internal/query/codequery/route_handlers.go:45:6: unreachable func: splitRouteToCallerRelationships
+internal/query/codequery/route_handlers.go:46:6: unreachable func: splitRouteToCallerRelationships
 internal/query/codequery/search/enrich.go:81:6: unreachable func: EnrichResultsWithContentMetadataByEntityID
 internal/query/codequery/security_secrets.go:167:23: unreachable func: CodeHandler.hardcodedSecretRows
 internal/query/codequery/story_forwarders.go:22:6: unreachable func: relationshipStoryData

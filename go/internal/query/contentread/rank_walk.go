@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
+	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/search/rank"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -217,8 +218,20 @@ func (h *ContentHandler) writeEntityRankWalkPage(
 		return
 	}
 	rank.RecordPage(r.Context(), rank.ToolSearchEntityContent, page)
-	response := entityContentSearchResponse(pageRows, req, !page.WindowEnd || page.LexicalTruncated)
+	more := !page.WindowEnd || page.LexicalTruncated
+	response := entityContentSearchResponse(pageRows, req, more)
 	response[rank.BlockKey] = page.Block()
+	// A rank walk pages by cursor only: an offset continuation would mix
+	// offset paging into the walk, so next_offset is dropped and the
+	// canonical block resumes through rank_cursor.
+	delete(response, "next_offset")
+	var nextArgs map[string]any
+	if page.NextCursor != "" {
+		nextArgs = map[string]any{"rank_cursor": page.NextCursor}
+	}
+	response["pagination"] = pagination.CursorLowerBound(
+		len(pageRows), req.limit(), req.RankCursor != rank.StartToken, page.NextCursor != "", nextArgs, "",
+	)
 	querycontract.WriteSuccess(w, r, http.StatusOK, response, querycontract.BuildTruthEnvelope(
 		h.profile(), "code_search.content_search", querycontract.TruthBasisContentIndex,
 		"resolved from bounded entity content search, walked in hybrid BM25+vector relevance order over the first 200 lexical rows",

@@ -23,6 +23,7 @@ const Graph = `
                 "additionalProperties": false,
                 "required": ["cypher_query"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Offset paging needs an ORDER BY with a unique tie-breaker and no LIMIT of its own."},
                   "cypher_query": {"type": "string"},
                   "limit": {"type": "integer", "default": 100, "maximum": 1000}
                 }
@@ -39,6 +40,9 @@ const Graph = `
                   "type": "object",
                   "description": "Bounded read-only Cypher result page emitted by handleCypherQuery.",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "results": {"type": "array", "description": "Raw Neo4j driver result rows written by handleCypherQuery; keys are the caller query's RETURN aliases, so no fixed key set can be named.", "items": {"type": "object", "additionalProperties": true, "description": "One raw result row; keys are the caller query's RETURN aliases with arbitrary JSON values."}},
                     "limit": {"type": "integer", "description": "Row bound applied by handleCypherQuery."},
                     "truncated": {"type": "boolean", "description": "True when more rows existed than the limit, per handleCypherQuery."}
@@ -72,6 +76,7 @@ const Graph = `
                 "additionalProperties": false,
                 "required": ["cypher_query"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400. Offset paging needs an ORDER BY with a unique tie-breaker and no LIMIT of its own."},
                   "cypher_query": {"type": "string"},
                   "limit": {"type": "integer", "default": 100, "maximum": 1000}
                 }
@@ -87,6 +92,9 @@ const Graph = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "visualization_packet": {
                       "type": "object",
                       "description": "Renderable subgraph packet (visualization.VisualizationPacket) projected from the graph entities the query returned by handleVisualizeQuery.",
@@ -183,6 +191,7 @@ const Graph = `
                   {"required": ["ecosystem"]}
                 ],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400."},
                   "query": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "Case-insensitive substring matched against package normalized name, namespace, or PURL. Required unless ecosystem is supplied; must contain a non-whitespace character."},
                   "ecosystem": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "Ecosystem scope (e.g. npm, pypi, maven, nuget). Required unless query is supplied; must contain a non-whitespace character."},
                   "unique_only": {"type": "boolean", "description": "Return only distinct package bundles", "default": false},
@@ -203,6 +212,9 @@ const Graph = `
                   "type": "object",
                   "description": "Bounded package-registry bundle candidate page emitted by searchRegistryBundles.",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "bundles": {"type": "array", "description": "Bundle candidates ordered by ecosystem, normalized name, and package id, per handleSearchBundles. Each row is a package node projection; keys are the registry row fields.", "items": {"type": "object", "additionalProperties": true, "description": "One bundle candidate row keyed by the package registry row fields."}},
                     "count": {"type": "integer", "description": "Candidates on this page emitted by searchRegistryBundles."},
                     "limit": {"type": "integer", "description": "Page bound echoed by handleSearchBundles."},

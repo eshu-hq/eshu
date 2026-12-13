@@ -92,6 +92,9 @@ could be scored. The walk records
 `query.hybrid_rerank` span with `search.rerank.rows` equal to the window size.
 `search_file_content` refuses `rank_cursor` with a typed 400.
 
+A rank-walk page is cursor-paged only: it carries no `next_offset`, and its
+`pagination` block is cursor mode with `next_args.rank_cursor` (#12746).
+
 ## Selector errors
 
 The file read, file lines, and file/entity search routes answer a

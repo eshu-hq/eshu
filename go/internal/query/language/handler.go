@@ -231,7 +231,7 @@ func (h *Handler) handleLanguageQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fetchLimit := req.Offset + req.Limit + 1
+	fetchLimit := languageQueryFetchLimit(req.Limit, req.Offset)
 	if req.EntityType == "guard" {
 		results, basis, err := h.queryGraphFirstContentByLanguageWithSemanticFilter(
 			r.Context(),

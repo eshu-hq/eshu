@@ -5,8 +5,9 @@
 // static-analysis routes: symbol search (Symbols), code quality signals
 // (Quality), security-relevant call paths (Security), route-to-caller
 // tracing (RouteToCaller), the call/reference graph (Graph), data-flow
-// tracing (Flow), code ownership (Owners), and the top-level code routes
-// (Routes). Dead-code detection (Investigation, Scan, CrossRepo) lives in
+// tracing (Flow), code ownership (Owners), the top-level code routes
+// (Routes), and the call-chain compare (Compare) and complexity (Complexity)
+// routes spec.go concatenates right after Routes. Dead-code detection (Investigation, Scan, CrossRepo) lives in
 // the dead subpackage.
 //
 // Each file here holds exactly one exported string constant.

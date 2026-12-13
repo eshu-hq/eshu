@@ -202,12 +202,7 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if req.Offset < 0 {
-		querycontract.WriteError(w, http.StatusBadRequest, "offset must be >= 0")
-		return
-	}
-	if req.Offset > resolveEntityMaxOffset {
-		querycontract.WriteError(w, http.StatusBadRequest, fmt.Sprintf("offset must be <= %d", resolveEntityMaxOffset))
+	if !acceptResolveEntityOffset(w, req.Offset) {
 		return
 	}
 	limit := NormalizeResolveEntityLimit(req.Limit)
@@ -321,8 +316,12 @@ func (h *Handler) ResolveEntity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entities = normalizeResolvedEntities(entities, fetchLimit+1)
+	// The content fallback answers when the graph window holds no rows at
+	// all, on every page, so a page past the first keeps reading the same
+	// backend that answered page one.
+	graphEmpty := len(entities) == 0
 	entities, truncated := sliceResolvedEntityPage(entities, limit, req.Offset)
-	if len(entities) == 0 && req.Offset == 0 {
+	if graphEmpty {
 		entities, err = h.resolveEntityFromContent(r.Context(), req.Name, req.Type, req.RepoID, fetchLimit+1)
 		if err != nil {
 			writeReadFailure(w, r, err, "code_search.fuzzy_symbol", resolveEntityContentFallbackFailedMessage)

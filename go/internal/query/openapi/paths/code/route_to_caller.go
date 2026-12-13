@@ -24,6 +24,7 @@ const RouteToCaller = `
                 "additionalProperties": false,
                 "required": ["path"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 10000 answers 400."},
                   "repo_id": {"type": "string", "description": "Canonical repository identifier to scope route resolution"},
                   "service_id": {"type": "string", "description": "Optional exact service/workload identifier when repo_id is not supplied; resolved through Workload endpoint ownership"},
                   "service_name": {"type": "string", "description": "Optional exact service/workload name when repo_id is not supplied; resolved through Workload endpoint ownership"},
@@ -47,6 +48,9 @@ const RouteToCaller = `
                   "type": "object",
                   "description": "Exact route-to-caller trace emitted by handleRouteToCaller, or an unsupported verdict when no HANDLES_ROUTE edge exists.",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "status": {"type": "string", "enum": ["complete", "partial", "unsupported"], "description": "Trace outcome reported by handleRouteToCaller."},
                     "partial": {"type": "boolean", "description": "True when the traversal stopped early, per handleRouteToCaller."},
                     "truncated": {"type": "boolean", "description": "True when caller/callee rows were cut at the limit, per handleRouteToCaller."},

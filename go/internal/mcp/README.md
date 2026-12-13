@@ -136,6 +136,11 @@ response-size sibling of the dispatch deadline guard. See the
 response fallback decision (#7206)
 and [source_cache clip](../../../docs/public/reference/http-api/source-cache-clip.md).
 
+A trimmed page also drops the handler's own `next_offset` when the trimmed
+continuation is withheld, and re-mints the canonical `pagination` block
+through `paging.Trimmed`, so neither field points past the dropped rows
+(#12746).
+
 ## Tool groups
 
 See [tool groups and routes](tool-groups.md) for the registration groups,

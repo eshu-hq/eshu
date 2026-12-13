@@ -10,4 +10,8 @@
 // clients; a cursor this package did not issue for the list fails with
 // ErrInvalidCursor. The cursor records a position only, so it is valid for the
 // list it was issued from and not across a changed registry or surface.
+//
+// Trimmed rebuilds the canonical pagination block of a tool reply that the
+// MCP response budget cut to a prefix of its rows, so the block's next_args
+// resumes at the first dropped row instead of the handler's continuation.
 package paging

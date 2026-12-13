@@ -39,6 +39,13 @@ func codeFlowTool(name string, description string) toolcontract.ToolDefinition {
 			"type":     "object",
 			"required": []string{"repo_id"},
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based result offset for paging; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Canonical repository identifier",

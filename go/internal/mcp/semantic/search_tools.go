@@ -13,6 +13,13 @@ func SearchTools() []toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based result offset for paging; use next_offset from a truncated reply. Offset plus limit stays inside the first 100 ranked results; not supported with rerank",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     99,
+				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Repository id that bounds the searchable corpus.",

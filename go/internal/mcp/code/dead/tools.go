@@ -25,6 +25,13 @@ func findDeadCodeTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"exclude_decorated_with": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string"},
@@ -92,6 +99,13 @@ func crossRepoDeadCodeTool() toolcontract.ToolDefinition {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"offset": map[string]any{
+					"type":        "integer",
+					"description": "Zero-based candidate offset for paging; use next_offset from a truncated reply",
+					"default":     0,
+					"minimum":     0,
+					"maximum":     10000,
+				},
 				"repo_id": map[string]any{
 					"type":        "string",
 					"description": "Required producer repository selector: canonical ID, repository name, repo slug, or indexed path",

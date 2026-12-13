@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/mcp/paging"
 	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
 	"github.com/eshu-hq/eshu/go/internal/query/contentread"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -343,6 +344,9 @@ func trimToBudgetPage(result *dispatchResult, toolName string, budget int) (budg
 		cutFailed = cutFailed || !ok
 		page := budgetPageEnvelope(envelope, data, rows[:keep], len(rows), keep, offset, -1, budget)
 		page.Data.(map[string]any)[rank.BlockKey] = walk
+		if prior, ok := data["pagination"]; ok {
+			page.Data.(map[string]any)["pagination"] = paging.Trimmed(prior, keep, 0, map[string]any{"rank_cursor": walk["next_cursor"]})
+		}
 		return &dispatchResult{Value: page, Envelope: page, ToolName: toolName, Shape: mode, ResourceOnly: mode == resultshape.Dual}
 	}
 	if size := estimateResponseBytes(candidate(1)); size <= 0 || size > budget {
@@ -432,8 +436,15 @@ func budgetPageEnvelope(
 	page["results"] = kept
 	page["count"] = keep
 	page["truncated"] = true
+	var next map[string]any
 	if maxOffset >= 0 && (maxOffset == 0 || offset+keep <= maxOffset) {
 		page["next_offset"] = offset + keep
+		next = map[string]any{"offset": offset + keep}
+	} else {
+		delete(page, "next_offset") // the handler's continuation would skip the dropped rows
+	}
+	if prior, ok := data["pagination"]; ok {
+		page["pagination"] = paging.Trimmed(prior, keep, offset, next)
 	}
 	page["budget_page"] = map[string]any{
 		"reason":         budgetPageReason,

@@ -43,10 +43,10 @@ func TestToolsPreserveSemanticRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal semantic tools: %v", err)
 	}
-	if got, want := len(encoded), 4504; got != want {
+	if got, want := len(encoded), 4749; got != want {
 		t.Fatalf("serialized semantic tool definitions length = %d, want %d", got, want)
 	}
-	const wantDefinitionsHash = "fdcd6beeb0c5f191df1de1d0d734b27bb74e252c9ea6d448305ff09728807e9b"
+	const wantDefinitionsHash = "f15e079382d91cd7f444d864985c3dce40241191804e611dd4fb987a67276485"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("semantic tool definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

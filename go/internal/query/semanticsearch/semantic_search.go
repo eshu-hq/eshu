@@ -309,7 +309,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
-		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body.Offset), h.truthWithSearchVectorFreshness(r, req.Mode))
+		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body), h.truthWithSearchVectorFreshness(r, req.Mode))
 		return
 	}
 	directScopeGrant := access.AllowsDirectScopeID(body.RepoID)
@@ -336,7 +336,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resolution.scopeID == "" {
-		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body.Offset), h.truthWithSearchVectorFreshness(r, req.Mode))
+		querycontract.WriteSuccess(w, r, http.StatusOK, emptySemanticSearchResponse(req, body), h.truthWithSearchVectorFreshness(r, req.Mode))
 		return
 	}
 	req = semanticSearchCanonicalAnchorRequest(span, req, resolution.repositoryID)
@@ -371,7 +371,7 @@ func (h *SemanticSearchHandler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := semanticSearchResponseFromRetrieval(req, retrieval, indexResult, body.Rerank, body.Offset)
+	response := semanticSearchResponseFromRetrieval(req, retrieval, indexResult, body)
 	annotateSemanticSearchDegraded(r.Context(), span, req.Mode, indexResult.RetrievalState, response.CorpusState)
 
 	querycontract.WriteSuccess(

@@ -85,12 +85,11 @@ func (h *CodeHandler) handleCypherQuery(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cypher, limit, err := boundedReadOnlyCypher(req.CypherQuery, req.Limit)
+	cypher, limit, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedReadOnlyCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, readOnlyCypherCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
 	}
-	cypher = applyCypherSkip(cypher, req.Offset)
 
 	ctx, cancel := context.WithTimeout(r.Context(), cypherQueryTimeout)
 	defer cancel()
@@ -430,12 +429,11 @@ func (h *CodeHandler) handleVisualizeQuery(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	cypher, limit, err := boundedVisualizationCypher(req.CypherQuery, req.Limit)
+	cypher, limit, err := pagedCypher(req.CypherQuery, req.Limit, req.Offset, boundedVisualizationCypher)
 	if err != nil {
 		writeCypherQueryError(w, r, visualizationGraphQueryCapability, http.StatusBadRequest, ErrorCodeInvalidArgument, err.Error())
 		return
 	}
-	cypher = applyCypherSkip(cypher, req.Offset)
 
 	ctx, cancel := context.WithTimeout(r.Context(), cypherQueryTimeout)
 	defer cancel()

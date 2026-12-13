@@ -24,6 +24,7 @@ const Semantic = `
                 "additionalProperties": false,
                 "required": ["repo_id", "query", "mode", "limit", "timeout_ms"],
                 "properties": {
+                  "offset": {"type": "integer", "minimum": 0, "maximum": 99, "default": 0, "description": "Zero-based result offset; pass next_offset from the previous page. A value below 0 or above 99 answers 400. Offset plus limit stays inside the first 100 ranked results; not supported with rerank."},
                   "repo_id": {"type": "string", "description": "Repository id that bounds the searchable corpus."},
                   "query": {"type": "string"},
                   "mode": {"type": "string", "enum": ["keyword", "semantic", "hybrid"]},
@@ -55,6 +56,9 @@ const Semantic = `
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "offset": {"type": "integer", "description": "Zero-based offset this page started at."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Offset of the next page when more rows exist and that offset is inside the offset bound; null otherwise."},
+                    "pagination": {"$ref": "#/components/schemas/PaginationMetadata"},
                     "query": {"type": "string", "description": "Retrieval query echoed from the request. Owner: semanticsearch.semanticSearchResponseFromRetrieval."},
                     "repo_id": {"type": "string", "description": "Repository id bounding the searched corpus. Owner: semanticsearch.semanticSearchResponseFromRetrieval."},
                     "anchor": {
