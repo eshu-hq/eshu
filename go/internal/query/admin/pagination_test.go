@@ -83,8 +83,16 @@ func TestAdminQueryRoutesBoundsAndPagination(t *testing.T) {
 	if got["truncated"] != true || got["next_offset"] != float64(4) {
 		t.Fatalf("replay-events pagination = %v", got)
 	}
-	if _, ok := got["pagination"].(map[string]any); !ok {
+	pg, ok := got["pagination"].(map[string]any)
+	if !ok {
 		t.Fatalf("replay-events missing pagination metadata: %v", got)
+	}
+	if pg["total_count"] != float64(5) || pg["total_count_accuracy"] != "lower_bound" {
+		t.Fatalf("replay-events pagination total_count = %v (%v), want 5 (lower_bound)", pg["total_count"], pg["total_count_accuracy"])
+	}
+	nextArgs, _ := pg["next_args"].(map[string]any)
+	if nextArgs["offset"] != float64(4) {
+		t.Fatalf("replay-events pagination.next_args = %v, want offset 4", nextArgs)
 	}
 }
 

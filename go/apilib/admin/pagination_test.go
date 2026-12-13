@@ -46,6 +46,9 @@ func TestServeWorkItemsQueryBoundsAndPagination(t *testing.T) {
 	if !ok || pg["mode"] != "offset" || pg["has_more"] != true || pg["returned"] != float64(2) || pg["limit"] != float64(2) {
 		t.Fatalf("unexpected pagination metadata: %v", body["pagination"])
 	}
+	if pg["total_count"] != float64(7) || pg["total_count_accuracy"] != "lower_bound" {
+		t.Fatalf("pagination total_count = %v (%v), want 7 (lower_bound)", pg["total_count"], pg["total_count_accuracy"])
+	}
 	nextArgs, _ := pg["next_args"].(map[string]any)
 	if nextArgs["offset"] != float64(6) {
 		t.Fatalf("pagination.next_args = %v, want offset 6", nextArgs)
