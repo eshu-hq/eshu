@@ -9,6 +9,7 @@ import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
+import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handlePageRoute } from "./mockApiPages.ts";
 
 export const truth = {
@@ -325,6 +326,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: cloud resources, resource summary, canonical inventory ──
     if (await handleCloudRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: impact workbench (blast, change surface, trace, packet) ──
+    if (await handleImpactRoute(route, path, method, params)) {
       return;
     }
 

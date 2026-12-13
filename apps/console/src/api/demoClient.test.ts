@@ -3,6 +3,7 @@ import { loadCloudResources } from "./cloudResources";
 import { loadCloudResourceSummary } from "./cloudResourceSummary";
 import { createDemoApiClient } from "./demoClient";
 import { demoRepositories } from "./demoFixtures";
+import { loadImpactReview } from "./impactReview";
 
 describe("demoClient", () => {
   it("returns checkout demo evidence for the supported impact scope", async () => {
@@ -19,6 +20,25 @@ describe("demoClient", () => {
     );
     expect(env.truth?.basis).toBe("demo_fixture");
     expect(env.truth?.profile).toBe("demo_fixture");
+  });
+
+  it("serves demo change-surface symbols in the wire shape the impact loader reads", async () => {
+    const review = await loadImpactReview(createDemoApiClient(), {
+      environment: "prod-us-east-1",
+      target: "checkout-service",
+      targetKind: "service",
+    });
+
+    expect(review.changeSurface.status).toBe("ready");
+    if (review.changeSurface.status !== "ready") return;
+    expect(review.changeSurface.data.codeSurface.symbols).toEqual([
+      expect.objectContaining({
+        name: "createCheckout",
+        path: "src/checkout.ts",
+        repoId: "repository:checkout-service",
+        type: "function",
+      }),
+    ]);
   });
 
   it("rejects impact scopes outside the demo fixture corpus", async () => {

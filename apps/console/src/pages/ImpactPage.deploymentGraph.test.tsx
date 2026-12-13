@@ -20,7 +20,7 @@ describe("ImpactPage deployment topology", () => {
     } as unknown as EshuApiClient;
 
     render(
-      <MemoryRouter initialEntries={["/impact?kind=service&target=catalog-api"]}>
+      <MemoryRouter initialEntries={["/impact?kind=service&target=catalog-api&tab=deployment"]}>
         <ImpactPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
       </MemoryRouter>,
     );
@@ -37,7 +37,7 @@ describe("ImpactPage deployment topology", () => {
     expect(document.querySelector(".gnode-instance")).not.toBeNull();
     expect(document.querySelector(".gnode-platform")).not.toBeNull();
 
-    expect(screen.getByText("Full deployment narrative")).toBeInTheDocument();
+    expect(await screen.findByText("Full deployment narrative")).toBeInTheDocument();
     expect(
       screen.getByText("catalog-api runs on ECS and Kubernetes through deployment-config."),
     ).toBeInTheDocument();
@@ -112,13 +112,13 @@ describe("ImpactPage deployment topology", () => {
     } as unknown as EshuApiClient;
 
     render(
-      <MemoryRouter initialEntries={["/impact?kind=service&target=catalog-api"]}>
+      <MemoryRouter initialEntries={["/impact?kind=service&target=catalog-api&tab=deployment"]}>
         <ImpactPage client={client} model={modelFromSnapshot(emptySnapshot("live"))} />
       </MemoryRouter>,
     );
 
     expect(await screen.findByText("Deployment topology")).toBeInTheDocument();
-    const omittedRow = screen.getByText("cloud-69").closest("article");
+    const omittedRow = (await screen.findByText("cloud-69")).closest("article");
     expect(omittedRow).not.toBeNull();
     expect(
       within(omittedRow as HTMLElement).queryByRole("button", { name: "Inspect cloud-69" }),

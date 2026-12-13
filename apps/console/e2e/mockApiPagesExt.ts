@@ -1,7 +1,7 @@
 // mockApiPagesExt.ts — Overflow handlers for page-level API mocks.
 //
 // Called from mockApiPages.ts after the primary page handlers are checked.
-// Covers: impact, IAC, code, repo, freshness, admin, ask, SBOM, and misc.
+// Covers: exposure path, IAC, code, repo, freshness, admin, ask, SBOM, and misc.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
@@ -164,7 +164,8 @@ export async function handlePageRouteExt(
     return true;
   }
 
-  // ── Page-level: deployable unit packet ──
+  // ── Page-level: investigation POST fallback ──
+  // The deployable-unit packet is a GET served by mockApiImpact.ts.
   if (method === "POST" && path.includes("/investigations/")) {
     await route.fulfill({
       status: 200,
@@ -207,26 +208,6 @@ export async function handlePageRouteExt(
           "ask.answer",
         ),
       ),
-    });
-    return true;
-  }
-
-  // ── Page-level: impact change surface ──
-  if (method === "POST" && path.includes("/impact/change-surface")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ surfaces: [] }, "impact.change_surface")),
-    });
-    return true;
-  }
-
-  // ── Page-level: impact deployment chain ──
-  if (method === "POST" && path.includes("/impact/trace-deployment-chain")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ chain: [] }, "impact.deployment_chain")),
     });
     return true;
   }

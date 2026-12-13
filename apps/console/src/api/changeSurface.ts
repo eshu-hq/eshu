@@ -278,7 +278,9 @@ function normalizeCodeSurface(
       entityId: nonEmpty(symbol.entity_id),
       language: nonEmpty(symbol.language, "unknown"),
       name: nonEmpty(symbol.entity_name, "symbol"),
+      path: nonEmpty(symbol.relative_path),
       relativePath: nonEmpty(symbol.relative_path, "source pending"),
+      repoId: nonEmpty(symbol.repo_id),
       type: nonEmpty(symbol.entity_type, "entity"),
     })),
     topic: nonEmpty(record?.topic),
@@ -292,13 +294,18 @@ interface ChangeSurfaceSymbolRecord {
   readonly entity_type?: string;
   readonly language?: string;
   readonly relative_path?: string;
+  readonly repo_id?: string;
 }
 
 export interface ChangeSurfaceSymbol {
   readonly entityId: string;
   readonly language: string;
   readonly name: string;
+  /** Raw wire path; empty when the server did not return one. */
+  readonly path: string;
   readonly relativePath: string;
+  /** Repository that owns the symbol; empty when the server did not return one. */
+  readonly repoId: string;
   readonly type: string;
 }
 

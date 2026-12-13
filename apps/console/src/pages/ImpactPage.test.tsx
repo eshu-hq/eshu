@@ -41,15 +41,18 @@ describe("ImpactPage", () => {
     });
     expect(screen.getAllByText("sample-communicator").length).toBeGreaterThan(0);
     expect(screen.getAllByText("terraform-stack-node10").length).toBeGreaterThan(0);
-    expect(screen.getByText("platform_impact.change_surface")).toBeInTheDocument();
+    expect(await screen.findByText("platform_impact.change_surface")).toBeInTheDocument();
     expect(screen.getAllByText("derived").length).toBeGreaterThan(0);
     expect(screen.getAllByText("fresh").length).toBeGreaterThan(0);
     expect(
-      screen.getByText("catalog-api reaches runtime through a deployment-config repository."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
+      await screen.findByText(
         "Blast radius requires a repository, Terraform module, Crossplane XRD, or SQL table anchor.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Deployment chain" }));
+    expect(
+      await screen.findByText(
+        "catalog-api reaches runtime through a deployment-config repository.",
       ),
     ).toBeInTheDocument();
   });
@@ -197,7 +200,7 @@ describe("ImpactPage", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText<HTMLInputElement>("Packet repository ID").value).toBe(
+    expect((await screen.findByLabelText<HTMLInputElement>("Packet repository ID")).value).toBe(
       "repo://team/api",
     );
     fireEvent.click(screen.getByRole("button", { name: "Load deployable-unit packet" }));

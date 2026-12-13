@@ -39,6 +39,8 @@ import { pageTest as pt_freshnessCausality } from "./pages/freshnessCausality.e2
 import { pageTest as pt_iac } from "./pages/iac.e2e.ts";
 import { pageTest as pt_images } from "./pages/images.e2e.ts";
 import { pageTest as pt_impact } from "./pages/impact.e2e.ts";
+import { pageTest as pt_impactDeployment } from "./pages/impactDeployment.e2e.ts";
+import { pageTest as pt_impactPacket } from "./pages/impactPacket.e2e.ts";
 import { pageTest as pt_incidentContext } from "./pages/incidentContext.e2e.ts";
 import { pageTest as pt_incidentContextOther } from "./pages/incidentContextOther.e2e.ts";
 import { pageTest as pt_incidents } from "./pages/incidents.e2e.ts";
@@ -128,6 +130,8 @@ export const allTests: readonly PageTest[] = [
   pt_iac,
   pt_images,
   pt_impact,
+  pt_impactDeployment,
+  pt_impactPacket,
   pt_incidentContext,
   pt_incidentContextOther,
   pt_incidents,

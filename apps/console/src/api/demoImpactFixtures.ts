@@ -89,10 +89,11 @@ export const changeSurface = {
     touched_symbols: [
       {
         entity_id: "symbol:createCheckout",
-        kind: "function",
+        entity_name: "createCheckout",
+        entity_type: "function",
         language: "TypeScript",
-        name: "createCheckout",
         relative_path: "src/checkout.ts",
+        repo_id: "repository:checkout-service",
       },
     ],
     truncated: false,
