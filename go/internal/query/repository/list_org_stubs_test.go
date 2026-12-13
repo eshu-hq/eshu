@@ -89,7 +89,7 @@ func graphFilterSimFake(t *testing.T, rows []map[string]any, onQuery func(cypher
 		if strings.Contains(cypher, repositoryListIndexedCondition) {
 			name, _ := row["name"].(string)
 			source, _ := row["evidence_source"].(string)
-			if name == "" || source != "projector/canonical" {
+			if name == "" || (source != "projector/canonical" && source != "retirement/repository") {
 				return false
 			}
 		}
@@ -344,6 +344,7 @@ func TestListRepositoriesInvalidOrgAndIncludeStubsReturn400BeforeReads(t *testin
 		"/api/v0/repositories?org=" + strings.Repeat("a", 201),
 		"/api/v0/repositories?org=/acme",
 		"/api/v0/repositories?org=acme/",
+		"/api/v0/repositories?org=acme:",
 		"/api/v0/repositories?org=acme//sub",
 		"/api/v0/repositories?org=acme:sub",
 		"/api/v0/repositories?org=acme\\sub",
@@ -412,5 +413,64 @@ func TestListRepositoriesOrgAndIncludeStubsRespectCallerGrant(t *testing.T) {
 	contentHandler.listRepositories(rec, scopedListRequest(t, "/api/v0/repositories?org=acme"))
 	if got, want := decodeListFilterBody(t, rec)["total"], float64(0); got != want {
 		t.Fatalf("content scoped cross-grant org total = %#v, want 0", got)
+	}
+}
+
+func TestListRepositoriesPreservesRetiredAndExcludesStubsByDefault(t *testing.T) {
+	t.Parallel()
+
+	rows := []map[string]any{
+		{
+			"id": "repository:indexed", "name": "indexed-svc", "repo_slug": "acme/indexed-svc",
+			"remote_url": "https://github.com/acme/indexed-svc", "has_remote": true, "evidence_source": "projector/canonical",
+		},
+		{
+			"id": "repository:retired", "name": "retired-svc", "repo_slug": "acme/retired-svc",
+			"remote_url": "https://github.com/acme/retired-svc", "has_remote": true, "evidence_source": "retirement/repository",
+		},
+		{
+			"id": "repository:stub-empty-source", "name": "stub-empty-source", "repo_slug": "acme/stub-empty-source",
+			"remote_url": "https://github.com/acme/stub-empty-source", "has_remote": true, "evidence_source": "",
+		},
+		{
+			"id": "repository:stub-cross-repo", "name": "stub-cross-repo", "repo_slug": "acme/stub-cross-repo",
+			"remote_url": "https://github.com/acme/stub-cross-repo", "has_remote": true, "evidence_source": "cross_repo_relationship_resolution",
+		},
+		{
+			"id": "repository:empty-name", "name": "", "repo_slug": "acme/empty-name",
+			"remote_url": "https://github.com/acme/empty-name", "has_remote": true, "evidence_source": "retirement/repository",
+		},
+	}
+	handler := &Handler{Neo4j: graphFilterSimFake(t, rows, nil), Profile: querycontract.ProfileLocalAuthoritative}
+
+	// Default (include_stubs=false): canonical indexed and retired repos stay; stubs and empty-name nodes are excluded.
+	rec := httptest.NewRecorder()
+	handler.listRepositories(rec, httptest.NewRequest(http.MethodGet, "/api/v0/repositories?include_stubs=false", nil))
+	if got, want := rec.Code, http.StatusOK; got != want {
+		t.Fatalf("default status = %d, want %d body=%s", got, want, rec.Body.String())
+	}
+	body := decodeListFilterBody(t, rec)
+	if got, want := body["total"], float64(2); got != want {
+		t.Fatalf("default total = %#v, want 2 (indexed + retired)", got)
+	}
+	if got, want := listFilterRowNames(t, body), []string{"indexed-svc", "retired-svc"}; !equalStrings(got, want) {
+		t.Fatalf("default names = %#v, want %#v", got, want)
+	}
+
+	// include_stubs=true restores both unindexed stubs and the empty-name placeholder.
+	rec = httptest.NewRecorder()
+	handler.listRepositories(rec, httptest.NewRequest(http.MethodGet, "/api/v0/repositories?include_stubs=true", nil))
+	if got, want := decodeListFilterBody(t, rec)["total"], float64(5); got != want {
+		t.Fatalf("include_stubs=true total = %#v, want 5", got)
+	}
+
+	// Content-catalog filter mirrors the same retired preservation and stub exclusion.
+	keptDefault := filterRepositoryMaps(rows, repositoryListFilter{IncludeStubs: false})
+	if len(keptDefault) != 3 { // content path admits empty evidence_source as content-backed, plus canonical and retired; excludes cross_repo_relationship_resolution and empty-name
+		t.Fatalf("content default len = %d, want 3", len(keptDefault))
+	}
+	keptWithStubs := filterRepositoryMaps(rows, repositoryListFilter{IncludeStubs: true})
+	if len(keptWithStubs) != 5 {
+		t.Fatalf("content include_stubs=true len = %d, want 5", len(keptWithStubs))
 	}
 }

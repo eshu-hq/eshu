@@ -165,10 +165,11 @@ parameters (#10603, #12710):
   present, `total` counts the filtered set.
 - `include_stubs` is a boolean flag defaulting to `false`. By default, the
   route excludes unindexed stub and empty-name placeholder `Repository` nodes
-  (`coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') = 'projector/canonical'`
-  on the graph path, and empty-name rows on the content path). Pass
-  `include_stubs=true` for diagnostic visibility into stub and empty-name
-  nodes. Invalid boolean values answer HTTP 400.
+  (`coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') IN ['projector/canonical', 'retirement/repository']`
+  on the graph path, and empty-name or non-canonical, non-retirement
+  `evidence_source` rows on the content path), preserving retired repositories
+  (#7766). Pass `include_stubs=true` for diagnostic visibility into stub and
+  empty-name nodes. Invalid boolean values answer HTTP 400.
 - `projection` is `full` (the default on this route) or `compact`.
   `compact` rows carry exactly `id`, `name`, `repo_slug`, and `index_state`,
   skip group and selection annotation, and never emit the

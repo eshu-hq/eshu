@@ -27,11 +27,14 @@ func (h *Handler) listRepositoriesFromContent(ctx context.Context) ([]map[string
 	return repos, nil
 }
 
+const retirementEvidenceSource = "retirement/repository"
+
 // filterRepositoryMaps applies the repository list filter to content-catalog
 // rows. It composes with (never replaces) the access filter the caller applies
-// separately. When IncludeStubs is false, empty-name rows and rows carrying a
-// non-canonical evidence_source are excluded (content-catalog rows omit
-// evidence_source and stay admitted as indexed content entries).
+// separately. When IncludeStubs is false, empty-name rows and rows carrying an
+// evidence_source other than projector/canonical or retirement/repository are
+// excluded (content-catalog rows omit evidence_source and stay admitted as
+// indexed content entries).
 func filterRepositoryMaps(repos []map[string]any, filter repositoryListFilter) []map[string]any {
 	wantName := strings.ToLower(filter.Name)
 	kept := make([]map[string]any, 0, len(repos))
@@ -40,7 +43,9 @@ func filterRepositoryMaps(repos []map[string]any, filter repositoryListFilter) [
 			if strings.TrimSpace(querycontract.StringVal(repo, "name")) == "" {
 				continue
 			}
-			if source := querycontract.StringVal(repo, "evidence_source"); source != "" && source != contractrepository.CanonicalEvidenceSource {
+			if source := querycontract.StringVal(repo, "evidence_source"); source != "" &&
+				source != contractrepository.CanonicalEvidenceSource &&
+				source != retirementEvidenceSource {
 				continue
 			}
 		}

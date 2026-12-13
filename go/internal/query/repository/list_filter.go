@@ -99,8 +99,9 @@ func invalidRepositoryListOrg(org string) bool {
 }
 
 // repositoryListIndexedCondition excludes unindexed stub and empty-name
-// placeholder Repository nodes by default (#12710).
-const repositoryListIndexedCondition = `(coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') = 'projector/canonical')`
+// placeholder Repository nodes by default (#12710) while preserving retired
+// repositories (retirement/repository, #7766).
+const repositoryListIndexedCondition = `(coalesce(r.name, '') <> '' AND coalesce(r.evidence_source, '') IN ['projector/canonical', 'retirement/repository'])`
 
 // repositoryListNameCondition is the Cypher substring predicate matching the
 // pre-lowercased $name_contains parameter against the repository name or

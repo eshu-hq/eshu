@@ -242,7 +242,7 @@ func codebaseTools() []ToolDefinition {
 					"include_stubs": map[string]any{
 						"type":        "boolean",
 						"default":     false,
-						"description": "When true, include unindexed stub and empty-name placeholder Repository nodes for diagnostic callers. Defaults to false (canonically indexed named repositories only).",
+						"description": "When true, include unindexed stub and empty-name placeholder Repository nodes for diagnostic callers. Defaults to false (canonically indexed and retired named repositories only).",
 					},
 					// No "default" is advertised on purpose. The MCP default
 					// is compact when the argument is absent and the HTTP
