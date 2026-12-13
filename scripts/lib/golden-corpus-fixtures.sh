@@ -24,6 +24,15 @@
 # CloudFormation node label -- Resource, Parameter, Output, Condition, Import,
 # and Export alike. Staging it gives CloudFormationCondition/Import/Export
 # their first real end-to-end proof.
+#
+# crossplane-platform-packages + crossplane-config-base + crossplane-config-network
+# (#12665, follow-up to #12641) prove Crossplane package OCI correlation end to
+# end: pkg.crossplane.io Configuration spec.package emits CROSSPLANE_PACKAGE_INSTALL
+# (DEPLOYS_FROM -> crossplane-config-base, matched_value=acme/crossplane-config-base),
+# meta.pkg.crossplane.io Configuration spec.dependsOn emits
+# CROSSPLANE_PACKAGE_DEPENDENCY (DEPENDS_ON -> crossplane-config-network,
+# matched_value=acme/crossplane-config-network), and upstream community package
+# references stay unresolved (fail-closed).
 
 corpus_fixtures=(
 	go_comprehensive
@@ -61,4 +70,7 @@ corpus_fixtures=(
 	swift_vapor_app
 	github_actions_workflows
 	supply-chain-demo-db
+	crossplane-platform-packages
+	crossplane-config-base
+	crossplane-config-network
 )

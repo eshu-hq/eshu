@@ -1,0 +1,15 @@
+apiVersion: pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: platform-config-base
+spec:
+  package: ghcr.io/acme/crossplane-config-base:v1.0.0
+---
+# Upstream community package not indexed in the golden corpus: must stay
+# unresolved (fail-closed) and emit no DEPLOYS_FROM edge or artifact.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-upstream
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/provider-aws:v1.0.0

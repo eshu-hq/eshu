@@ -128,6 +128,7 @@ repository_note="$(jq -er '.graph.node_counts.Repository.note' "${snapshot}")" \
 	|| fail "B-12 Repository note must be a string"
 rg --fixed-strings --quiet -- "${fixture_count} corpus repos" < <(printf '%s\n' "${repository_note}") \
 	|| fail "B-12 Repository note must name the ${fixture_count}-repo fixture inventory"
+. "${repo_root}/scripts/lib/test-golden-corpus-fixtures.sh"
 
 suppression_lib="${repo_root}/scripts/lib/golden-corpus-vulnerability-suppression.sh"
 [[ -f "${suppression_lib}" ]] || fail "missing suppression proof lib: ${suppression_lib}"

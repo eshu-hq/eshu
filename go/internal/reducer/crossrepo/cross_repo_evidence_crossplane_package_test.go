@@ -4,7 +4,10 @@
 package crossrepo
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -126,6 +129,134 @@ func TestCrossplanePackageArtifactsStayDistinctForOneTarget(t *testing.T) {
 	for _, want := range []string{"example-org/configuration-base", "configuration-base"} {
 		if _, ok := values[want]; !ok {
 			t.Fatalf("matched_value %q missing from %#v", want, artifacts)
+		}
+	}
+}
+
+// TestCrossplanePackageB7FixtureIntentRowsAndEvidenceArtifacts drives the
+// committed B-7 golden-corpus fixtures (crossplane-platform-packages,
+// crossplane-config-base, crossplane-config-network) through DiscoverEvidence,
+// Resolve, and ExtractRepoDependencyIntentRows and proves both DEPLOYS_FROM
+// (CROSSPLANE_PACKAGE_INSTALL) and DEPENDS_ON (CROSSPLANE_PACKAGE_DEPENDENCY)
+// intent rows carry source_tool=crossplane and non-empty matched_value
+// evidence_artifacts (issues #12641, #12665).
+func TestCrossplanePackageB7FixtureIntentRowsAndEvidenceArtifacts(t *testing.T) {
+	t.Parallel()
+
+	fixtureRoot := filepath.Join("..", "..", "..", "..", "tests", "fixtures", "ecosystems", "crossplane-platform-packages")
+	installBody, err := os.ReadFile(filepath.Join(fixtureRoot, "packages", "configuration-install.yaml"))
+	if err != nil {
+		t.Fatalf("read install fixture: %v", err)
+	}
+	depBody, err := os.ReadFile(filepath.Join(fixtureRoot, "crossplane.yaml"))
+	if err != nil {
+		t.Fatalf("read dependency fixture: %v", err)
+	}
+
+	catalog := []relationships.CatalogEntry{
+		{
+			RepoID:    "repo-crossplane-platform-packages",
+			Aliases:   []string{"crossplane-platform-packages", "acme/crossplane-platform-packages"},
+			RemoteURL: "https://github.com/acme/crossplane-platform-packages",
+		},
+		{
+			RepoID:    "repo-crossplane-config-base",
+			Aliases:   []string{"crossplane-config-base", "acme/crossplane-config-base"},
+			RemoteURL: "https://github.com/acme/crossplane-config-base",
+		},
+		{
+			RepoID:    "repo-crossplane-config-network",
+			Aliases:   []string{"crossplane-config-network", "acme/crossplane-config-network"},
+			RemoteURL: "https://github.com/acme/crossplane-config-network",
+		},
+	}
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-crossplane-platform-packages",
+			Payload: map[string]any{
+				"repo_id":      "repo-crossplane-platform-packages",
+				"content_path": "packages/configuration-install.yaml",
+				"content_body": string(installBody),
+			},
+		},
+		{
+			ScopeID: "repo-crossplane-platform-packages",
+			Payload: map[string]any{
+				"repo_id":      "repo-crossplane-platform-packages",
+				"content_path": "crossplane.yaml",
+				"content_body": string(depBody),
+			},
+		},
+	}
+
+	evidence := relationships.DiscoverEvidence(envelopes, catalog)
+	_, resolved := relationships.Resolve(evidence, nil, 0)
+	rows, routeCounts := ExtractRepoDependencyIntentRows(
+		resolved,
+		"repo-crossplane-platform-packages",
+		"run-b7-crossplane",
+		"gen-b7-crossplane",
+		time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC),
+	)
+	if got, want := len(rows), 2; got != want {
+		t.Fatalf("len(rows) = %d, want %d (routeCounts=%v)", got, want, routeCounts)
+	}
+	if routeCounts[string(relationships.RelDeploysFrom)] != 1 || routeCounts[string(relationships.RelDependsOn)] != 1 {
+		t.Fatalf("routeCounts = %v, want 1 DEPLOYS_FROM and 1 DEPENDS_ON", routeCounts)
+	}
+
+	type wantRow struct {
+		targetRepoID string
+		evidenceKind string
+		path         string
+		matchedValue string
+	}
+	wantByRel := map[string]wantRow{
+		string(relationships.RelDeploysFrom): {
+			targetRepoID: "repo-crossplane-config-base",
+			evidenceKind: string(relationships.EvidenceKindCrossplanePackageInstall),
+			path:         "packages/configuration-install.yaml",
+			matchedValue: "acme/crossplane-config-base",
+		},
+		string(relationships.RelDependsOn): {
+			targetRepoID: "repo-crossplane-config-network",
+			evidenceKind: string(relationships.EvidenceKindCrossplanePackageDependency),
+			path:         "crossplane.yaml",
+			matchedValue: "acme/crossplane-config-network",
+		},
+	}
+
+	for _, row := range rows {
+		relType, _ := row.Payload["relationship_type"].(string)
+		want, ok := wantByRel[relType]
+		if !ok {
+			t.Fatalf("unexpected relationship_type %q in payload %#v", relType, row.Payload)
+		}
+		if got := row.Payload["target_repo_id"]; got != want.targetRepoID {
+			t.Errorf("%s target_repo_id = %#v, want %q", relType, got, want.targetRepoID)
+		}
+		if got := row.Payload["source_tool"]; got != "crossplane" {
+			t.Errorf("%s source_tool = %#v, want crossplane", relType, got)
+		}
+		kinds, _ := row.Payload["evidence_kinds"].([]string)
+		if len(kinds) != 1 || kinds[0] != want.evidenceKind {
+			t.Errorf("%s evidence_kinds = %#v, want [%s]", relType, kinds, want.evidenceKind)
+		}
+		artifacts, _ := row.Payload["evidence_artifacts"].([]map[string]any)
+		if len(artifacts) != 1 {
+			t.Fatalf("%s len(evidence_artifacts) = %d, want 1: %#v", relType, len(artifacts), row.Payload["evidence_artifacts"])
+		}
+		if got := artifacts[0]["evidence_kind"]; got != want.evidenceKind {
+			t.Errorf("%s artifact evidence_kind = %#v, want %q", relType, got, want.evidenceKind)
+		}
+		if got := artifacts[0]["path"]; got != want.path {
+			t.Errorf("%s artifact path = %#v, want %q", relType, got, want.path)
+		}
+		if got := artifacts[0]["matched_value"]; got != want.matchedValue {
+			t.Errorf("%s artifact matched_value = %#v, want %q", relType, got, want.matchedValue)
+		}
+		if got := artifacts[0]["extractor"]; got != "crossplane" {
+			t.Errorf("%s artifact extractor = %#v, want crossplane", relType, got)
 		}
 	}
 }
