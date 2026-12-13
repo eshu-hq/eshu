@@ -19,7 +19,6 @@ func CallGraphMetricsResponse(req CallGraphMetricsRequest, rows []map[string]any
 		rows = rows[:limit]
 	}
 	functions := callGraphMetricFunctions(req, rows)
-	nextOffset := nextCallGraphMetricsOffset(req.Offset, len(functions), truncated)
 	return map[string]any{
 		"metric_type":    req.EffectiveMetricType(),
 		"scope":          callGraphMetricsScope(req),
@@ -28,7 +27,7 @@ func CallGraphMetricsResponse(req CallGraphMetricsRequest, rows []map[string]any
 		"limit":          limit,
 		"offset":         req.Offset,
 		"truncated":      truncated,
-		"next_offset":    nextOffset,
+		"next_offset":    nextCallGraphMetricsOffset(req.Offset, len(functions), truncated),
 		"source_backend": "graph",
 		"coverage":       callGraphMetricsCoverage(req, truncated),
 	}

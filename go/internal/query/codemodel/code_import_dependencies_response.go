@@ -47,7 +47,6 @@ func ImportDependencyResponseWithCycleEnumeration(
 		rows = rows[:limit]
 	}
 	results := importDependencyResults(req, rows)
-	nextOffset := nextImportDependencyOffset(req.Offset, len(results), hasMore)
 	response := map[string]any{
 		"query_type":     req.EffectiveQueryType(),
 		"scope":          importDependencyScope(req),
@@ -55,7 +54,7 @@ func ImportDependencyResponseWithCycleEnumeration(
 		"offset":         req.Offset,
 		"truncated":      truncated,
 		"has_more":       hasMore,
-		"next_offset":    nextOffset,
+		"next_offset":    nextImportDependencyOffset(req.Offset, len(results), hasMore),
 		"source_backend": "graph",
 		"coverage":       importDependencyCoverage(req, truncated, enumeration),
 	}
