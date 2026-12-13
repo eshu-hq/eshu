@@ -25,6 +25,38 @@ qualify; Helm chart providers qualify through the `HelmChart` entity
 instead. An optional comma-separated `match` glob list narrows the result
 by repository name or slug.
 
+Four optional filters narrow the result. Every invalid value answers 400
+before any graph read.
+
+- `include_stubs` (default `false`) controls unindexed repository stubs. By
+  default a repository must have a name and be either stamped by the
+  canonical projector or contain at least one file, so relationship
+  placeholders and empty-name rows are left out of `repositories`,
+  `total_count`, and every cursor page. `include_stubs=true` returns them for
+  diagnostics. The filter applies to the repository set only; an edge can
+  still name a stub as its target, because edges are evidence.
+- `org` keeps repositories owned by one organization. The value is trimmed and
+  lowercased, is at most 200 characters, and must not contain `/`, `\`, or
+  `:`. A repository matches when its `repo_slug` starts with `org/`, or, when
+  its slug has no owner, when its remote URL carries the org as a whole path
+  segment in HTTPS (`/org/`) or SSH (`:org/`) form. `acme` therefore never
+  matches `acme-labs/...` or `other/acme`. When the result has no single
+  derivable owner, the response `org` echoes the requested value.
+- `verbs` is a comma-separated, case-insensitive list of edge verbs to keep:
+  `DEPENDS_ON`, `USES_MODULE`, `DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`,
+  `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`, and `SATISFIED_BY`. A
+  statement the list rules out is not run.
+- `exclude_tools` is a comma-separated, case-insensitive list of edge
+  `source_tool` values to drop, such as `helm,kustomize`. Values come from the
+  [edge source tool vocabulary](../edge-source-tool-provenance.md). A
+  `SATISFIED_BY` edge with no stamped tool counts as `crossplane`.
+
+`verbs` and `exclude_tools` narrow `edges` and `dependencies` only. They do
+not change which repositories the scope selects, so a `connected`-scope
+repository can appear with no edges when its only edges are filtered out.
+`org` and `include_stubs` apply to the page, `total_count`, and the `match`
+scan together, after the caller's repository grant.
+
 Repositories sort by name, then id. `limit` sets the page size (default
 200, maximum 500; other values answer 400). Each response carries
 `total_repos` (repositories in this page), `total_count` (repositories

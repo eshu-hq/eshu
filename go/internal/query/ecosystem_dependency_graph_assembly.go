@@ -188,6 +188,39 @@ func assembleEcosystemDependencyGraph(
 	}
 }
 
+// filterEcosystemEdges applies the verbs and exclude_tools filters to rows
+// the graph returned, so a backend that ignores the Cypher predicates cannot
+// widen the response. An unstamped SATISFIED_BY edge reports crossplane, so
+// it is judged by that tool, matching the projection and the Cypher.
+func filterEcosystemEdges(edges []ecosystemEdgeRow, filter ecosystemEdgeFilter) []ecosystemEdgeRow {
+	if len(filter.verbs) == 0 && len(filter.excludeTools) == 0 {
+		return edges
+	}
+	verbs := make(map[string]struct{}, len(filter.verbs))
+	for _, verb := range filter.verbs {
+		verbs[verb] = struct{}{}
+	}
+	excluded := make(map[string]struct{}, len(filter.excludeTools))
+	for _, tool := range filter.excludeTools {
+		excluded[tool] = struct{}{}
+	}
+	kept := make([]ecosystemEdgeRow, 0, len(edges))
+	for _, edge := range edges {
+		if _, ok := verbs[edge.Verb]; len(verbs) > 0 && !ok {
+			continue
+		}
+		tool := edge.SourceTool
+		if edge.Verb == ecosystemSatisfiedByVerb && tool == "" {
+			tool = "crossplane"
+		}
+		if _, drop := excluded[tool]; drop {
+			continue
+		}
+		kept = append(kept, edge)
+	}
+	return kept
+}
+
 func ecosystemEdgeTargetName(edge ecosystemEdgeRow) string {
 	if edge.TargetName != "" {
 		return edge.TargetName

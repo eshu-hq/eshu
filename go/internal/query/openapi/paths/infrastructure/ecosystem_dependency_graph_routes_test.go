@@ -39,7 +39,7 @@ func TestRoutesFragmentDeclaresEcosystemDependencyGraph(t *testing.T) {
 			names[name] = true
 		}
 	}
-	for _, want := range []string{"scope", "match", "include_summaries", "include_edges", "limit", "cursor"} {
+	for _, want := range []string{"scope", "match", "include_summaries", "include_edges", "org", "include_stubs", "verbs", "exclude_tools", "limit", "cursor"} {
 		if !names[want] {
 			t.Errorf("parameters missing %q (have %v)", want, names)
 		}

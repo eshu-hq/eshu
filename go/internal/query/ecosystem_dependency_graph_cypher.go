@@ -95,14 +95,16 @@ func ecosystemGrantCondition(access querycontract.RepositoryAccessFilter, alias 
 // DISTINCT. When hasCursor is true the statement also binds the keyset
 // predicate on (name, id), so a page past any fixed ceiling is reachable by
 // following cursors instead of widening a single LIMIT.
-func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAccessFilter, hasCursor bool) string {
+func ecosystemRepositoriesCypher(
+	scope string, access querycontract.RepositoryAccessFilter, filter ecosystemRepoFilter, hasCursor bool,
+) string {
 	return fmt.Sprintf(
 		"MATCH (r:Repository)\n"+
 			"WHERE %s\n"+
 			"RETURN r.id AS id, coalesce(r.name, '') AS name, coalesce(r.repo_slug, '') AS repo_slug\n"+
 			"ORDER BY name, id\n"+
 			"LIMIT $limit",
-		ecosystemRepositoriesWhere(scope, access, hasCursor),
+		ecosystemRepositoriesWhere(scope, access, filter, hasCursor),
 	)
 }
 
@@ -110,20 +112,27 @@ func ecosystemRepositoriesCypher(scope string, access querycontract.RepositoryAc
 // behind total_count. It shares the page statement's WHERE without the
 // cursor predicate, so the count covers every page while never counting a
 // repository outside the caller's grant.
-func ecosystemRepositoriesCountCypher(scope string, access querycontract.RepositoryAccessFilter) string {
+func ecosystemRepositoriesCountCypher(
+	scope string, access querycontract.RepositoryAccessFilter, filter ecosystemRepoFilter,
+) string {
 	return fmt.Sprintf(
 		"MATCH (r:Repository)\n"+
 			"WHERE %s\n"+
 			"RETURN count(r) AS total_count",
-		ecosystemRepositoriesWhere(scope, access, false),
+		ecosystemRepositoriesWhere(scope, access, filter, false),
 	)
 }
 
 // ecosystemRepositoriesWhere builds the shared repository-set predicate: the
-// caller grant on r first, then the scope membership disjunction, then the
-// optional keyset cursor predicate in ORDER BY name, id order.
-func ecosystemRepositoriesWhere(scope string, access querycontract.RepositoryAccessFilter, hasCursor bool) string {
+// caller grant on r first, then the stub and org filters, then the scope
+// membership disjunction, then the optional keyset cursor predicate in ORDER
+// BY name, id order. The page, count, and match-scan statements all render
+// it, so the filters apply to pages and to total_count identically.
+func ecosystemRepositoriesWhere(
+	scope string, access querycontract.RepositoryAccessFilter, filter ecosystemRepoFilter, hasCursor bool,
+) string {
 	conditions := []string{ecosystemGrantCondition(access, "r")}
+	conditions = append(conditions, filter.conditions()...)
 	switch scope {
 	case ecosystemScopeConnected:
 		conditions = append(conditions, "("+strings.Join([]string{
@@ -226,10 +235,10 @@ func ecosystemPlatformSignals(access querycontract.RepositoryAccessFilter) strin
 // grant binds BOTH endpoint repositories before LIMIT, so an edge to a
 // repository outside the caller's grant never enters the bounded page and
 // a narrow match never races the global edge cap.
-func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter) string {
+func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter, filter ecosystemEdgeFilter) string {
 	return fmt.Sprintf(
 		"MATCH (src:Repository)-[rel:%s]->(tgt:Repository)\n"+
-			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s\n"+
+			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s%s\n"+
 			"RETURN src.id AS source_id, coalesce(src.name, '') AS source_name, coalesce(src.repo_slug, '') AS source_slug, "+
 			"tgt.id AS target_id, coalesce(tgt.name, '') AS target_name, coalesce(tgt.repo_slug, '') AS target_slug, "+
 			"type(rel) AS verb, coalesce(rel.source_tool, '') AS source_tool\n"+
@@ -238,6 +247,7 @@ func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter) string {
 		ecosystemDependencyGraphVerbs,
 		ecosystemGrantCondition(access, "src"),
 		ecosystemGrantCondition(access, "tgt"),
+		filter.directConditions(),
 	)
 }
 
@@ -247,10 +257,10 @@ func ecosystemEdgesCypher(access querycontract.RepositoryAccessFilter) string {
 // read anchors on the selected repository set (src.id IN $repo_ids), both
 // repositories bind the grant before LIMIT, and an unstamped edge reports
 // the crossplane source tool.
-func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter) string {
+func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter, filter ecosystemEdgeFilter) string {
 	return fmt.Sprintf(
 		"MATCH (src:Repository)-[:REPO_CONTAINS]->(:File)-[:CONTAINS]->(claim:K8sResource)-[rel:SATISFIED_BY]->(xrd:CrossplaneXRD)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS]-(tgt:Repository)\n"+
-			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s\n"+
+			"WHERE src.id IN $repo_ids AND src.id <> tgt.id AND %s AND %s%s\n"+
 			"RETURN DISTINCT src.id AS source_id, coalesce(src.name, '') AS source_name, coalesce(src.repo_slug, '') AS source_slug, "+
 			"tgt.id AS target_id, coalesce(tgt.name, '') AS target_name, coalesce(tgt.repo_slug, '') AS target_slug, "+
 			"'SATISFIED_BY' AS verb, coalesce(rel.source_tool, 'crossplane') AS source_tool\n"+
@@ -258,6 +268,7 @@ func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter
 			"LIMIT $limit",
 		ecosystemGrantCondition(access, "src"),
 		ecosystemGrantCondition(access, "tgt"),
+		filter.satisfiedByConditions(),
 	)
 }
 
@@ -266,16 +277,16 @@ func ecosystemSatisfiedByEdgesCypher(access querycontract.RepositoryAccessFilter
 // honestly, and passes the decoded keyset cursor when the request carries
 // one.
 func (h *InfraHandler) fetchEcosystemRepositories(
-	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter, limit int,
-	cursor ecosystemDependencyGraphCursor, hasCursor bool,
+	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter, filter ecosystemRepoFilter,
+	limit int, cursor ecosystemDependencyGraphCursor, hasCursor bool,
 ) ([]ecosystemRepoRow, error) {
-	graphParams := map[string]any{"limit": limit}
+	graphParams := filter.bind(map[string]any{"limit": limit})
 	if hasCursor {
 		graphParams["cursor_name"] = cursor.Name
 		graphParams["cursor_id"] = cursor.ID
 	}
 	params := access.GraphParams(graphParams)
-	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCypher(scope, access, hasCursor), params)
+	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCypher(scope, access, filter, hasCursor), params)
 	if err != nil {
 		return nil, fmt.Errorf("ecosystem dependency graph repositories: %w", err)
 	}
@@ -298,10 +309,10 @@ func (h *InfraHandler) fetchEcosystemRepositories(
 // behind total_count for the no-match read path. The aggregate returns a
 // single row, so the read stays bounded without a LIMIT.
 func (h *InfraHandler) fetchEcosystemRepositoryCount(
-	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter,
+	ctx context.Context, scope string, access querycontract.RepositoryAccessFilter, filter ecosystemRepoFilter,
 ) (int, error) {
-	params := access.GraphParams(map[string]any{})
-	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCountCypher(scope, access), params)
+	params := access.GraphParams(filter.bind(map[string]any{}))
+	rows, err := h.Neo4j.Run(ctx, ecosystemRepositoriesCountCypher(scope, access, filter), params)
 	if err != nil {
 		return 0, fmt.Errorf("ecosystem dependency graph repository count: %w", err)
 	}
@@ -311,12 +322,14 @@ func (h *InfraHandler) fetchEcosystemRepositoryCount(
 	return IntVal(rows[0], "total_count"), nil
 }
 
-// fetchEcosystemEdges runs one bounded edge statement anchored on the
-// selected repository ids and projects its rows.
+// fetchEcosystemEdges runs one bounded edge statement and projects its rows.
+// The caller supplies the statement's parameters (limit, the anchoring
+// repo_ids, and any edge filter bindings); the grant parameters are added
+// here.
 func (h *InfraHandler) fetchEcosystemEdges(
-	ctx context.Context, cypher string, access querycontract.RepositoryAccessFilter, repoIDs []string, limit int,
+	ctx context.Context, cypher string, access querycontract.RepositoryAccessFilter, edgeParams map[string]any,
 ) ([]ecosystemEdgeRow, error) {
-	params := access.GraphParams(map[string]any{"limit": limit, "repo_ids": repoIDs})
+	params := access.GraphParams(edgeParams)
 	rows, err := h.Neo4j.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, fmt.Errorf("ecosystem dependency graph edges: %w", err)
