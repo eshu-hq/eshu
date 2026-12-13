@@ -48,7 +48,7 @@ func workloadOwnerWithWhere(keepVars, wAlias, wiAlias string, access querycontra
 	return fmt.Sprintf(`
   WITH %s,
     [x IN ([%s] +
-      [(%s)<-[:DEFINES|DEPLOYS]-(ownerRepo:Repository) | ownerRepo.id])
+      [(%s)<-[:DEFINES]-(ownerRepo:Repository) | ownerRepo.id])
      WHERE x <> '' AND (x IN $allowed_repository_ids OR x IN $allowed_scope_ids)][0] AS owner_repo_id
   WHERE owner_repo_id IS NOT NULL`, keepVars, direct, wAlias)
 }
@@ -187,7 +187,7 @@ CALL {
   RETURN w.repo_id AS repo_id
   UNION
   WITH g
-  MATCH (g)<-[:AFFECTED_BY_WORKLOAD]-(:Workload)<-[:DEFINES|DEPLOYS]-(r:Repository)` + repoWhere + `
+  MATCH (g)<-[:AFFECTED_BY_WORKLOAD]-(:Workload)<-[:DEFINES]-(r:Repository)` + repoWhere + `
   RETURN r.id AS repo_id
 }
 RETURN DISTINCT g.id AS anchor_key, repo_id
@@ -221,8 +221,8 @@ WITH kind, id, name, repo_id, rel_type, depth,
      [x IN collect(DISTINCT ex) WHERE x IS NOT NULL AND x <> ''] AS extras
 ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END, kind ASC, depth ASC, id ASC
 WITH kind, collect({id: id, name: name, repo_id: repo_id, rel_type: rel_type, depth: depth, extras: extras})[0..$limit] AS rows
-UNWIND rows AS r
-RETURN kind, r.id AS id, r.name AS name, r.repo_id AS repo_id, r.rel_type AS rel_type, r.depth AS depth, r.extras AS extras
+UNWIND rows AS trace_item
+RETURN kind, trace_item.id AS id, trace_item.name AS name, trace_item.repo_id AS repo_id, trace_item.rel_type AS rel_type, trace_item.depth AS depth, trace_item.extras AS extras
 ORDER BY CASE kind WHEN 'repo' THEN 0 WHEN 'workload' THEN 1 ELSE 2 END, kind ASC, depth ASC, id ASC`
 )
 

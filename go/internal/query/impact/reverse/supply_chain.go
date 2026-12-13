@@ -99,7 +99,7 @@ func SupplyChainSelectorAccessClause(label string, access querycontract.Reposito
 			" OR EXISTS { MATCH (n)<-[:AFFECTED_BY_IMAGE]-(img:ContainerImage)<-[:PRODUCES_IMAGE]-(:CIRun)<-[:RUNS_PIPELINE]-(r:Repository) WHERE " + repoCond + " }" +
 			" OR EXISTS { MATCH (n)<-[:AFFECTED_BY_IMAGE]-(img:ContainerImage)<-[:RUNS_IMAGE]-(wi:WorkloadInstance) WHERE " + access.GraphConditionOnProperty("wi", "repo_id") + " }" +
 			" OR EXISTS { MATCH (n)<-[:AFFECTED_BY_WORKLOAD]-(w:Workload) WHERE " + access.GraphConditionOnProperty("w", "repo_id") + " }" +
-			" OR EXISTS { MATCH (n)<-[:AFFECTED_BY_WORKLOAD]-(w:Workload)<-[:DEFINES|DEPLOYS]-(r:Repository) WHERE " + repoCond + " })"
+			" OR EXISTS { MATCH (n)<-[:AFFECTED_BY_WORKLOAD]-(w:Workload)<-[:DEFINES]-(r:Repository) WHERE " + repoCond + " })"
 	default:
 		return access.GraphPredicateOnProperty("n", "repo_id")
 	}
