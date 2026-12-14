@@ -151,6 +151,7 @@ describe("Context & Instances pagination", () => {
 
     const banner = await screen.findByTestId("service-story-context-trunc");
     expect(banner).toHaveTextContent(/The server cut Dependents at 50 rows each/);
+    expect(banner).not.toHaveTextContent(/exact pre-cut counts/i);
     expect(banner).toHaveTextContent(
       "An upstream read bound was hit (downstream read limit 25 rows): Dependents rows and counts are lower bounds",
     );

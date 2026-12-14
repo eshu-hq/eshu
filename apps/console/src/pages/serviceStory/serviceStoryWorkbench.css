@@ -180,7 +180,7 @@
 .service-story-workbench .btn.primary {
   background: linear-gradient(180deg, var(--teal-bright), var(--teal));
   border-color: var(--teal);
-  color: #06110f;
+  color: var(--bg);
 }
 
 .service-story-workbench .btn.primary:hover:not(:disabled) {
@@ -190,7 +190,7 @@
 :root[data-theme="light"] .service-story-workbench .btn.primary {
   background: var(--deep-teal);
   border-color: var(--deep-teal);
-  color: #ffffff;
+  color: var(--bg-panel);
 }
 
 .service-story-workbench .btn:disabled {

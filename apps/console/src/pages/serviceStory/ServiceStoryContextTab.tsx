@@ -44,9 +44,20 @@ function sectionLabel(id: ServiceContextSectionId): string {
 // "totals are exact" claim.
 function truncationNotice(data: ServiceContextWorkbench): readonly string[] {
   const notes: string[] = [];
-  if (data.listCapSections.length > 0) {
+  const exactListCap = data.listCapSections.filter(
+    (id) => !data.upstreamBoundSections.includes(id),
+  );
+  const boundedListCap = data.listCapSections.filter((id) =>
+    data.upstreamBoundSections.includes(id),
+  );
+  if (exactListCap.length > 0) {
     notes.push(
-      `The server cut ${data.listCapSections.map(sectionLabel).join(", ")} at ${data.serverRowCap} rows each; those totals are the exact pre-cut counts.`,
+      `The server cut ${exactListCap.map(sectionLabel).join(", ")} at ${data.serverRowCap} rows each; those totals are the exact pre-cut counts.`,
+    );
+  }
+  if (boundedListCap.length > 0) {
+    notes.push(
+      `The server cut ${boundedListCap.map(sectionLabel).join(", ")} at ${data.serverRowCap} rows each (counts remain lower bounds because an upstream read bound also fired).`,
     );
   }
   if (data.upstreamBoundReasons.length > 0) {

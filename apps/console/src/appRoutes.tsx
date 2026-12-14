@@ -57,85 +57,48 @@ const SemanticSearchPage = lazy(() =>
   })),
 );
 
-const SbomPage = lazy(() =>
-  import("./pages/SbomPage").then((module) => ({ default: module.SbomPage })),
-);
-
+const SbomPage = lazy(() => import("./pages/SbomPage").then((m) => ({ default: m.SbomPage })));
 const FindingsPage = lazy(() =>
-  import("./pages/FindingsPage").then((module) => ({ default: module.FindingsPage })),
+  import("./pages/FindingsPage").then((m) => ({ default: m.FindingsPage })),
 );
-
 const ServiceEvidenceGraphPage = lazy(() =>
-  import("./pages/ServiceEvidenceGraphPage").then((module) => ({
-    default: module.ServiceEvidenceGraphPage,
+  import("./pages/ServiceEvidenceGraphPage").then((m) => ({
+    default: m.ServiceEvidenceGraphPage,
   })),
 );
-
 const ExposurePathPage = lazy(() =>
   import("./pages/ExposurePathPage").then((m) => ({ default: m.ExposurePathPage })),
 );
 const CatalogPage = lazy(() =>
   import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })),
 );
-
 const DeadCodePage = lazy(() =>
-  import("./pages/DeadCodePage").then((module) => ({ default: module.DeadCodePage })),
+  import("./pages/DeadCodePage").then((m) => ({ default: m.DeadCodePage })),
 );
-
-// GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
-// query-playbooks live surface stays out of the eagerly loaded main bundle.
 const GuidedQuestionsPage = lazy(() =>
-  import("./pages/GuidedQuestionsPage").then((module) => ({
-    default: module.GuidedQuestionsPage,
-  })),
+  import("./pages/GuidedQuestionsPage").then((m) => ({ default: m.GuidedQuestionsPage })),
 );
-
 const CodeGraphPage = lazy(() =>
-  import("./pages/CodeGraphPage").then((module) => ({ default: module.CodeGraphPage })),
+  import("./pages/CodeGraphPage").then((m) => ({ default: m.CodeGraphPage })),
 );
-
-// Graph Explorer owns its deployment-story mapper and inspector. Keep that
-// route-specific graph surface out of the eager console shell.
 const ExplorerPage = lazy(() =>
-  import("./pages/ExplorerPage").then((module) => ({ default: module.ExplorerPage })),
+  import("./pages/ExplorerPage").then((m) => ({ default: m.ExplorerPage })),
 );
-
-// VulnerabilitiesPage owns the advisory catalog, its bounded filter client,
-// and the reachable-vulnerability view. Keep that route-specific surface out
-// of the eager console shell while preserving an honest loading state.
 const VulnerabilitiesPage = lazy(() =>
-  import("./pages/VulnerabilitiesPage").then((module) => ({
-    default: module.VulnerabilitiesPage,
-  })),
+  import("./pages/VulnerabilitiesPage").then((m) => ({ default: m.VulnerabilitiesPage })),
 );
-
-// ProfilePage is code-split via React.lazy (issue #5164): its self-service
-// API-token create/rotate/revoke controls and reveal-once panel pushed the
-// eagerly loaded main chunk over the console-bundle-budget threshold, and
-// the profile surface is not needed on initial app load for most routes.
 const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage").then((module) => ({ default: module.ProfilePage })),
+  import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })),
 );
-
-// ImpactPage owns the deployment graph mapper, structured trace evidence, and
-// graph presentation. Keep that route-specific surface out of the eager shell.
 const ImpactPage = lazy(() =>
-  import("./pages/ImpactPage").then((module) => ({ default: module.ImpactPage })),
+  import("./pages/ImpactPage").then((m) => ({ default: m.ImpactPage })),
 );
-
-// KnowledgeHomePage is the "/" front door. Lazy so its panels and styles stay
-// out of the eagerly loaded shell bundle.
 const KnowledgeHomePage = lazy(() =>
-  import("./pages/home/KnowledgeHomePage").then((module) => ({
-    default: module.KnowledgeHomePage,
-  })),
+  import("./pages/home/KnowledgeHomePage").then((m) => ({ default: m.KnowledgeHomePage })),
 );
-
-// SecurityCommandPage houses the unified six-view /security workspace. Keep it
-// code-split via React.lazy so it adds zero bytes to the eager main bundle.
 const SecurityCommandPage = lazy(() =>
-  import("./pages/security/SecurityCommandPage").then((module) => ({
-    default: module.SecurityCommandPage,
+  import("./pages/security/SecurityCommandPage").then((m) => ({
+    default: m.SecurityCommandPage,
   })),
 );
 
