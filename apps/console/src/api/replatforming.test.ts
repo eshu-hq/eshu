@@ -83,7 +83,7 @@ describe("replatforming section loaders", () => {
     expect(page.data.items[1]?.importCandidate.refusalReasons).toEqual([
       "security_review_required",
     ]);
-    expect(page.data.nonGoals).toHaveLength(3);
+    expect(page.data.nonGoals).toHaveLength(4);
   });
 
   it("posts managementRequest keys to ownership-packets and maps truncation", async () => {

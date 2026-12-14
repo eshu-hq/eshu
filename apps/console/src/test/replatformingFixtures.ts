@@ -153,6 +153,7 @@ export function replatformingPlanWire(
         "does not run Terraform or any migration",
         "does not import resources or mutate cloud state",
         "does not write user repositories",
+        "does not promote provider observations to ownership truth without reducer-owned evidence",
       ],
       scope: { account: "123456789012", kind: "account" },
       waves: [
