@@ -85,6 +85,7 @@
 .alert { display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border-radius: var(--radius-sm); font-size: 0.82rem; line-height: 1.45; margin-bottom: 18px; border: 1px solid; }
 .alert svg { width: 17px; height: 17px; flex: none; margin-top: 1px; }
 .alert strong { display: block; font-weight: 700; margin-bottom: 1px; }
+.alert-body { display: grid; gap: 8px; justify-items: start; }
 .alert-err { color: color-mix(in oklab, var(--crit) 55%, var(--bone)); background: color-mix(in oklab, var(--crit) 12%, var(--bg-2)); border-color: color-mix(in oklab, var(--crit) 40%, transparent); }
 .alert-err svg { color: var(--crit); }
 .alert-warn { color: var(--bone-dim); background: color-mix(in oklab, var(--ember) 11%, var(--bg-2)); border-color: color-mix(in oklab, var(--ember) 36%, transparent); }
@@ -125,6 +126,7 @@ label { font-size: 0.8rem; font-weight: 600; color: var(--bone-dim); }
 .note code { font-family: var(--mono); font-size: 0.8rem; color: var(--teal-bright); background: color-mix(in oklab, var(--teal) 12%, var(--bg-field)); border: 1px solid color-mix(in oklab, var(--teal) 22%, transparent); border-radius: 5px; padding: 1px 6px; }
 .note.soon { background: var(--bg-field); border-color: var(--line-2); color: var(--subtle); }
 .note.soon svg { color: var(--subtle); }
+.login-card > .note { margin-bottom: 18px; }
 
 /* ---- primary / secondary buttons ---- */
 .btn-primary {

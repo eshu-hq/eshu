@@ -145,7 +145,7 @@ describe("SetupPage — step 4 (optional IdP onboarding, #12778)", () => {
     fireEvent.change(screen.getByLabelText("Allowed organizations"), {
       target: { value: "demo-org" },
     });
-    fireEvent.change(screen.getByLabelText(/initial owner team or org/i), {
+    fireEvent.change(screen.getByLabelText("Initial owner team (org/team-slug)"), {
       target: { value: "demo-org/admins" },
     });
 
@@ -246,5 +246,117 @@ describe("SetupPage — step 4 (optional IdP onboarding, #12778)", () => {
         role_id: "owner",
       },
     });
+  });
+
+  it("lowercases mixed-case GitHub owner team and rejects bare or unlisted orgs client-side", async () => {
+    const postCalls: Array<{ path: string; body: unknown }> = [];
+    const onSuccess = vi.fn();
+    const client = makeStep4Client(async (path, body) => {
+      postCalls.push({ path, body });
+      if (path === "/api/v0/auth/admin/provider-configs") {
+        return {
+          provider_config_id: "pc_gh_2",
+          revision_id: "rev_1",
+          status: "draft",
+          changed: true,
+        };
+      }
+      if (path === "/api/v0/auth/admin/provider-configs/pc_gh_2/test-connection") {
+        return { provider_config_id: "pc_gh_2", ok: true, detail: "github reachable" };
+      }
+      if (path === "/api/v0/auth/admin/provider-configs/pc_gh_2/enable") {
+        return {
+          provider_config_id: "pc_gh_2",
+          revision_id: "rev_1",
+          status: "active",
+          changed: true,
+        };
+      }
+      if (path === "/api/v0/auth/admin/idp-group-mappings") {
+        return { mapping_ref: "map_gh_lower" };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    await reachStep4(client, onSuccess);
+    fireEvent.click(screen.getByRole("radio", { name: /connect github oauth/i }));
+
+    fireEvent.change(screen.getByLabelText("GitHub client ID"), { target: { value: "gh-id" } });
+    fireEvent.change(screen.getByLabelText("GitHub client secret"), {
+      target: { value: "gh-sec" },
+    });
+    fireEvent.change(screen.getByLabelText("Allowed organizations"), {
+      target: { value: "My-Org" },
+    });
+
+    const teamInput = screen.getByLabelText("Initial owner team (org/team-slug)");
+
+    // Bare org is rejected client-side without calling provider APIs.
+    fireEvent.change(teamInput, { target: { value: "my-org" } });
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/org\/team-slug/i);
+    expect(postCalls).toHaveLength(0);
+
+    // Unlisted org is rejected client-side without calling provider APIs.
+    fireEvent.change(teamInput, { target: { value: "other-org/admins" } });
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/allowed organizations/i);
+    expect(postCalls).toHaveLength(0);
+
+    // Mixed-case valid org/team-slug passes and is lowercased in the mapping payload.
+    fireEvent.change(teamInput, { target: { value: " My-Org/Admins " } });
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    expect(await screen.findByText(/connection test passed/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /enable & finish setup/i }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(postCalls).toContainEqual({
+      path: "/api/v0/auth/admin/idp-group-mappings",
+      body: {
+        provider_config_id: "pc_gh_2",
+        external_group: "my-org/admins",
+        role_id: "owner",
+      },
+    });
+  });
+
+  it("shows a note about previously saved draft providers when switching choice after testing", async () => {
+    const client = makeStep4Client(async (path) => {
+      if (path === "/api/v0/auth/admin/provider-configs") {
+        return {
+          provider_config_id: "pc_gh_3",
+          revision_id: "rev_1",
+          status: "draft",
+          changed: true,
+        };
+      }
+      if (path === "/api/v0/auth/admin/provider-configs/pc_gh_3/test-connection") {
+        return { provider_config_id: "pc_gh_3", ok: true, detail: "ok" };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    await reachStep4(client);
+    fireEvent.click(screen.getByRole("radio", { name: /connect github oauth/i }));
+    fireEvent.change(screen.getByLabelText("GitHub client ID"), { target: { value: "gh-id" } });
+    fireEvent.change(screen.getByLabelText("GitHub client secret"), {
+      target: { value: "gh-sec" },
+    });
+    fireEvent.change(screen.getByLabelText("Allowed organizations"), {
+      target: { value: "my-org" },
+    });
+
+    expect(screen.queryByText(/Admin -> Identity & Access -> Providers/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    expect(await screen.findByText(/connection test passed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Admin -> Identity & Access -> Providers/i)).toBeInTheDocument();
+
+    // Switching back to Local users keeps the draft-provider note visible.
+    fireEvent.click(screen.getByRole("radio", { name: /local users only/i }));
+    expect(
+      screen.getByText(/previously saved draft provider remains disabled/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Admin -> Identity & Access -> Providers/i)).toBeInTheDocument();
   });
 });

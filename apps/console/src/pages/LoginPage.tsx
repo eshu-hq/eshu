@@ -64,6 +64,8 @@ export interface LoginPageProps {
   // context where the session cookie will not persist (#4964). Defaults to
   // globalThis.location. Injected in tests to avoid monkey-patching jsdom.
   readonly location?: InsecureCookieOrigin;
+  // Optional informational banner shown above the login form (e.g. setup seal recovery).
+  readonly notice?: string;
 }
 
 type LoginPhase = "credentials" | "mfa" | "rotate_password";
@@ -79,6 +81,7 @@ export function LoginPage({
   baseUrl = "",
   redirectFn,
   location = globalThis.location,
+  notice,
 }: LoginPageProps): React.JSX.Element {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -298,6 +301,13 @@ export function LoginPage({
           <div className="alert alert-warn" role="alert" aria-live="assertive">
             <TriangleAlert aria-hidden />
             <span>{INSECURE_COOKIE_ORIGIN_MESSAGE}</span>
+          </div>
+        ) : null}
+
+        {notice ? (
+          <div className="note" role="status" aria-live="polite">
+            <Info aria-hidden />
+            <span>{notice}</span>
           </div>
         ) : null}
 

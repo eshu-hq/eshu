@@ -11,6 +11,48 @@ import {
 
 export type OktaProtocol = "oidc" | "saml";
 
+export function splitCommaList(raw: string): readonly string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+export type GithubOwnerTeamValidation =
+  | { readonly ok: true; readonly normalized: string }
+  | { readonly ok: false; readonly error: string };
+
+export function validateGithubOwnerTeam(
+  rawTeam: string,
+  allowedOrgsRaw: string,
+): GithubOwnerTeamValidation {
+  const normalized = rawTeam.trim().toLowerCase();
+  if (normalized.length === 0) {
+    return { ok: true, normalized: "" };
+  }
+  const parts = normalized.split("/");
+  if (
+    parts.length !== 2 ||
+    parts[0].length === 0 ||
+    parts[1].length === 0 ||
+    /\s/.test(normalized)
+  ) {
+    return {
+      ok: false,
+      error:
+        "Initial owner team must use org/team-slug format (for example, my-org/platform-admins) with no whitespace.",
+    };
+  }
+  const allowedOrgs = new Set(splitCommaList(allowedOrgsRaw).map((o) => o.toLowerCase()));
+  if (!allowedOrgs.has(parts[0])) {
+    return {
+      ok: false,
+      error: `Initial owner team organization "${parts[0]}" must be listed in Allowed organizations.`,
+    };
+  }
+  return { ok: true, normalized };
+}
+
 export interface SetupGithubFieldsProps {
   readonly baseUrl: string;
   readonly disabled: boolean;
@@ -85,7 +127,7 @@ export function SetupGithubFields(props: SetupGithubFieldsProps): React.JSX.Elem
         </div>
       </div>
       <div className="field">
-        <label htmlFor="setup-gh-owner-group">Initial owner team or org (optional)</label>
+        <label htmlFor="setup-gh-owner-group">Initial owner team (org/team-slug)</label>
         <div className="input-shell">
           <input
             id="setup-gh-owner-group"

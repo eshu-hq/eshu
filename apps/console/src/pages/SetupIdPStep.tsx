@@ -8,7 +8,12 @@
 import { useState } from "react";
 
 import { ProviderBrandIcon } from "./ProviderBrandIcon";
-import { SetupGithubFields, SetupOktaFields } from "./SetupIdPFields";
+import {
+  SetupGithubFields,
+  SetupOktaFields,
+  splitCommaList,
+  validateGithubOwnerTeam,
+} from "./SetupIdPFields";
 import type { OktaProtocol } from "./SetupIdPFields";
 import { createIdPGroupMapping } from "../api/adminConsole";
 import {
@@ -39,13 +44,6 @@ export interface SetupIdPStepProps {
   readonly onChoiceChange: (next: SetupIdPChoice) => void;
   readonly onFinish: () => Promise<void>;
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
-}
-
-function splitCommaList(raw: string): readonly string[] {
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
 }
 
 export function SetupIdPStep({
@@ -97,8 +95,12 @@ export function SetupIdPStep({
   const [enabling, setEnabling] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; detail?: string } | null>(null);
   const [stepNotice, setStepNotice] = useState<string | null>(null);
+  const [draftLeftoverNote, setDraftLeftoverNote] = useState(false);
 
   function resetDraftForSelection(nextChoice: SetupIdPChoice, nextProto?: OktaProtocol): void {
+    if (draftCreated) {
+      setDraftLeftoverNote(true);
+    }
     setProviderConfigId(newClientProviderConfigId());
     setDraftCreated(false);
     setTestResult(null);
@@ -126,6 +128,13 @@ export function SetupIdPStep({
   function clearTestResult(): void {
     setTestResult(null);
     setStepNotice(null);
+  }
+
+  function updateField(setter: (v: string) => void): (v: string) => void {
+    return (v) => {
+      setter(v);
+      clearTestResult();
+    };
   }
 
   function formValid(): boolean {
@@ -203,6 +212,13 @@ export function SetupIdPStep({
   }
 
   async function handleTestConnection(): Promise<void> {
+    if (choice === "github") {
+      const teamCheck = validateGithubOwnerTeam(ownerGroup, ghAllowedOrgs);
+      if (!teamCheck.ok) {
+        setStepNotice(teamCheck.error);
+        return;
+      }
+    }
     setTesting(true);
     setStepNotice(null);
     setTestResult(null);
@@ -226,6 +242,15 @@ export function SetupIdPStep({
 
   async function handleEnableAndFinish(): Promise<void> {
     if (!testResult?.ok) return;
+    let externalGroup = ownerGroup.trim();
+    if (choice === "github") {
+      const teamCheck = validateGithubOwnerTeam(ownerGroup, ghAllowedOrgs);
+      if (!teamCheck.ok) {
+        setStepNotice(teamCheck.error);
+        return;
+      }
+      externalGroup = teamCheck.normalized;
+    }
     setEnabling(true);
     setStepNotice(null);
     const enableOutcome = await enableProviderConfig(client, providerConfigId);
@@ -236,11 +261,10 @@ export function SetupIdPStep({
       setEnabling(false);
       return;
     }
-    const trimmedGroup = ownerGroup.trim();
-    if (trimmedGroup.length > 0) {
+    if (externalGroup.length > 0) {
       const mapped = await createIdPGroupMapping(client, {
         provider_config_id: providerConfigId,
-        external_group: trimmedGroup,
+        external_group: externalGroup,
         role_id: "owner",
       });
       if (!mapped) {
@@ -340,31 +364,16 @@ export function SetupIdPStep({
           ownerGroup={ownerGroup}
           ghBaseUrl={ghBaseUrl}
           ghApiBaseUrl={ghApiBaseUrl}
-          onDisplayLabelChange={(v) => {
-            setDisplayLabel(v);
-            clearTestResult();
+          onDisplayLabelChange={updateField(setDisplayLabel)}
+          onClientIdChange={updateField(setGhClientId)}
+          onClientSecretChange={updateField(setGhClientSecret)}
+          onAllowedOrgsChange={updateField(setGhAllowedOrgs)}
+          onOwnerGroupChange={(v) => {
+            setOwnerGroup(v);
+            setStepNotice(null);
           }}
-          onClientIdChange={(v) => {
-            setGhClientId(v);
-            clearTestResult();
-          }}
-          onClientSecretChange={(v) => {
-            setGhClientSecret(v);
-            clearTestResult();
-          }}
-          onAllowedOrgsChange={(v) => {
-            setGhAllowedOrgs(v);
-            clearTestResult();
-          }}
-          onOwnerGroupChange={setOwnerGroup}
-          onGhBaseUrlChange={(v) => {
-            setGhBaseUrl(v);
-            clearTestResult();
-          }}
-          onGhApiBaseUrlChange={(v) => {
-            setGhApiBaseUrl(v);
-            clearTestResult();
-          }}
+          onGhBaseUrlChange={updateField(setGhBaseUrl)}
+          onGhApiBaseUrlChange={updateField(setGhApiBaseUrl)}
         />
       ) : null}
 
@@ -387,51 +396,21 @@ export function SetupIdPStep({
           spPrivateKey={samlPrivateKey}
           spCertificate={samlCertificate}
           onProtocolChange={handleSelectOktaProtocol}
-          onDisplayLabelChange={(v) => {
-            setDisplayLabel(v);
-            clearTestResult();
+          onDisplayLabelChange={updateField(setDisplayLabel)}
+          onOwnerGroupChange={(v) => {
+            setOwnerGroup(v);
+            setStepNotice(null);
           }}
-          onOwnerGroupChange={setOwnerGroup}
-          onIssuerChange={(v) => {
-            setOktaIssuer(v);
-            clearTestResult();
-          }}
-          onClientIdChange={(v) => {
-            setOktaClientId(v);
-            clearTestResult();
-          }}
-          onClientSecretChange={(v) => {
-            setOktaClientSecret(v);
-            clearTestResult();
-          }}
-          onGroupClaimChange={(v) => {
-            setOktaGroupClaim(v);
-            clearTestResult();
-          }}
-          onMetadataUrlChange={(v) => {
-            setSamlMetadataUrl(v);
-            clearTestResult();
-          }}
-          onMetadataXmlChange={(v) => {
-            setSamlMetadataXml(v);
-            clearTestResult();
-          }}
-          onEntityIdChange={(v) => {
-            setSamlEntityId(v);
-            clearTestResult();
-          }}
-          onGroupAttributeChange={(v) => {
-            setSamlGroupAttribute(v);
-            clearTestResult();
-          }}
-          onSpPrivateKeyChange={(v) => {
-            setSamlPrivateKey(v);
-            clearTestResult();
-          }}
-          onSpCertificateChange={(v) => {
-            setSamlCertificate(v);
-            clearTestResult();
-          }}
+          onIssuerChange={updateField(setOktaIssuer)}
+          onClientIdChange={updateField(setOktaClientId)}
+          onClientSecretChange={updateField(setOktaClientSecret)}
+          onGroupClaimChange={updateField(setOktaGroupClaim)}
+          onMetadataUrlChange={updateField(setSamlMetadataUrl)}
+          onMetadataXmlChange={updateField(setSamlMetadataXml)}
+          onEntityIdChange={updateField(setSamlEntityId)}
+          onGroupAttributeChange={updateField(setSamlGroupAttribute)}
+          onSpPrivateKeyChange={updateField(setSamlPrivateKey)}
+          onSpCertificateChange={updateField(setSamlCertificate)}
         />
       ) : null}
 
@@ -444,6 +423,17 @@ export function SetupIdPStep({
           <span>
             {testResult.ok ? "Connection test passed." : "Connection test failed."}
             {testResult.detail ? ` ${testResult.detail}` : ""}
+          </span>
+        </div>
+      ) : null}
+
+      {draftCreated || draftLeftoverNote ? (
+        <div className="note" role="status">
+          <span>
+            {draftCreated
+              ? "If you switch providers or skip to local users, any previously saved draft provider remains disabled under "
+              : "Any previously saved draft provider remains disabled under "}
+            <strong>Admin -&gt; Identity &amp; Access -&gt; Providers</strong>.
           </span>
         </div>
       ) : null}

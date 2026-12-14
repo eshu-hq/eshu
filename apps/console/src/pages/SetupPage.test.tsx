@@ -25,6 +25,9 @@ function makeClient(
     getJson: vi.fn(async () => ({ provider_configs: [], truncated: false })),
     postJson: vi.fn(postJsonImpl),
     postNoContent: vi.fn(async () => undefined),
+    getBrowserSession: vi.fn(async () => {
+      throw new EshuApiHttpError(401);
+    }),
     ...overrides,
   } as unknown as EshuApiClient;
 }
@@ -35,6 +38,9 @@ function renderSetup(
     onSuccess?: (session: BrowserSessionResponse) => void;
     claimMode?: string;
     baseUrl?: string;
+    initialStep?: "claim" | "idp";
+    initialSession?: BrowserSessionResponse | null;
+    onSwitchToLogin?: (reason?: string) => void;
   } = {},
 ): void {
   render(
@@ -44,6 +50,9 @@ function renderSetup(
         onSuccess={opts.onSuccess ?? vi.fn()}
         claimMode={opts.claimMode}
         baseUrl={opts.baseUrl ?? "https://eshu.example.test"}
+        initialStep={opts.initialStep}
+        initialSession={opts.initialSession}
+        onSwitchToLogin={opts.onSwitchToLogin}
       />
     </MemoryRouter>,
   );
@@ -260,5 +269,157 @@ describe("SetupPage — step 3 (TOTP QR + recovery codes) and step 4 local seal"
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(calls.some((c) => c.path === "/api/v0/auth/setup/complete")).toBe(true);
     expect(onSuccess.mock.calls[0][0].auth.tenant_id).toBe("default");
+  });
+
+  it("hides TOTP enrollment while step 3 is loading or failed, offers Retry, and shows TOTP after Retry succeeds", async () => {
+    let mfaAttempt = 0;
+    let releaseFirst: (() => void) | null = null;
+    const client = makeClient(async (path) => {
+      if (path === "/api/v0/auth/setup/claim") return { status: "claimed" };
+      if (path === "/api/v0/auth/setup/admin") {
+        return { status: "admin_created", tenant_id: "default", workspace_id: "default" };
+      }
+      if (path === "/api/v0/auth/setup/mfa") {
+        mfaAttempt++;
+        if (mfaAttempt === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+          throw new Error("transient 500 timeout");
+        }
+        return {
+          status: "mfa_enrolled",
+          recovery_codes: ["retry-code-1", "retry-code-2"],
+          auth: mockAuth,
+          csrf_token: "csrf-retry",
+        };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    renderSetup(client, { claimMode: "setup_token" });
+    fireEvent.change(screen.getByLabelText(/setup token/i), {
+      target: { value: "tok-0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/^new password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    // Loading state: TOTPEnrollmentControl must NOT be rendered yet.
+    expect(await screen.findByText(/generating your one-time recovery codes/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /set up authenticator app/i })).toBeNull();
+
+    // First attempt rejects -> error alert + Retry button shown, still no TOTP control.
+    releaseFirst!();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/transient 500 timeout/i);
+    expect(screen.queryByRole("button", { name: /set up authenticator app/i })).toBeNull();
+    const retryBtn = screen.getByRole("button", { name: /^retry$/i });
+    expect(retryBtn).toBeEnabled();
+
+    // Clicking Retry re-triggers completeSetupMFA and renders codes + TOTP control.
+    fireEvent.click(retryBtn);
+    expect(await screen.findByText("retry-code-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /set up authenticator app/i })).toBeInTheDocument();
+    expect(mfaAttempt).toBe(2);
+  });
+
+  it("resumes directly at step 4 with initialSession and seals on finish", async () => {
+    const ownerSession: BrowserSessionResponse = { auth: mockAuth, csrf_token: "resumed-csrf" };
+    const onSuccess = vi.fn<(session: BrowserSessionResponse) => void>();
+    const client = makeClient(async (path) => {
+      if (path === "/api/v0/auth/setup/complete") {
+        return { status: "completed", setup_completed_at: "2026-12-13T20:25:00Z" };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    renderSetup(client, { onSuccess, initialStep: "idp", initialSession: ownerSession });
+    expect(await screen.findByText(/choose sign-in method/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^back$/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /finish setup/i }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(ownerSession));
+  });
+
+  it.each([409, 410])(
+    "treats HTTP %i from /setup/complete as already sealed when operator holds step 3 session",
+    async (status) => {
+      const ownerSession: BrowserSessionResponse = { auth: mockAuth, csrf_token: "sealed-csrf" };
+      const onSuccess = vi.fn<(session: BrowserSessionResponse) => void>();
+      const client = makeClient(async (path) => {
+        if (path === "/api/v0/auth/setup/complete") {
+          throw new EshuApiHttpError(status);
+        }
+        throw new Error(`unexpected path ${path}`);
+      });
+
+      renderSetup(client, { onSuccess, initialStep: "idp", initialSession: ownerSession });
+      expect(await screen.findByText(/choose sign-in method/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /finish setup/i }));
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(ownerSession));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it("jumps straight to step 4 on 409 conflict when an all_scopes session already exists", async () => {
+    const ownerSession: BrowserSessionResponse = { auth: mockAuth, csrf_token: "existing-csrf" };
+    const onSwitchToLogin = vi.fn();
+    const client = makeClient(
+      async (path) => {
+        if (path === "/api/v0/auth/setup/claim") {
+          throw new EshuApiHttpError(409, { code: "http_409", message: "setup already finalized" });
+        }
+        throw new Error(`unexpected path ${path}`);
+      },
+      { getBrowserSession: vi.fn(async () => ownerSession) },
+    );
+
+    renderSetup(client, { claimMode: "setup_token", onSwitchToLogin });
+    fireEvent.change(screen.getByLabelText(/setup token/i), {
+      target: { value: "tok-0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    expect(await screen.findByText(/choose sign-in method/i)).toBeInTheDocument();
+    expect(onSwitchToLogin).not.toHaveBeenCalled();
+  });
+
+  it("routes step 3 409 conflict through login recovery when no owner session exists", async () => {
+    const onSwitchToLogin = vi.fn();
+    const client = makeClient(async (path) => {
+      if (path === "/api/v0/auth/setup/claim") return { status: "claimed" };
+      if (path === "/api/v0/auth/setup/admin") {
+        return { status: "admin_created", tenant_id: "default", workspace_id: "default" };
+      }
+      if (path === "/api/v0/auth/setup/mfa") {
+        throw new EshuApiHttpError(409, { code: "http_409", message: "setup already finalized" });
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    renderSetup(client, { claimMode: "setup_token", onSwitchToLogin });
+    fireEvent.change(screen.getByLabelText(/setup token/i), {
+      target: { value: "tok-0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/^new password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    await waitFor(() => expect(onSwitchToLogin).toHaveBeenCalledTimes(1));
+    expect(onSwitchToLogin.mock.calls[0][0]).toMatch(/already claimed/i);
   });
 });

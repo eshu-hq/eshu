@@ -14,6 +14,7 @@ import type { SetupIdPChoice } from "./SetupIdPStep";
 import { SetupMFAStep } from "./SetupMFAStep";
 import { SetupAdminStep, SetupClaimStep } from "./SetupSteps";
 import type { ProofMode } from "./SetupSteps";
+import { loadCurrentSession } from "../api/authSession";
 import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
 import { claimSetup, completeSetup, completeSetupMFA, createSetupAdmin } from "../api/setupSession";
 import type { SetupProof } from "../api/setupSession";
@@ -25,6 +26,9 @@ export interface SetupPageProps {
   readonly baseUrl?: string;
   readonly claimMode?: string;
   readonly bootstrapMode?: string;
+  readonly initialStep?: "claim" | "idp";
+  readonly initialSession?: BrowserSessionResponse | null;
+  readonly onSwitchToLogin?: (reason?: string) => void;
 }
 
 type SetupStep = "claim" | "admin" | "mfa" | "idp";
@@ -43,9 +47,13 @@ export function SetupPage({
   onSuccess,
   baseUrl = "",
   claimMode,
+  initialStep,
+  initialSession = null,
+  onSwitchToLogin,
 }: SetupPageProps): React.JSX.Element {
   const explicitClaimMode = claimMode === "setup_token" || claimMode === "generated_credential";
-  const [step, setStep] = useState<SetupStep>("claim");
+  const resumeAtIdp = initialStep === "idp" && initialSession !== null;
+  const [step, setStep] = useState<SetupStep>(resumeAtIdp ? "idp" : "claim");
   const [proofMode, setProofMode] = useState<ProofMode>(
     claimMode === "setup_token" ? "setup_token" : "generated",
   );
@@ -58,9 +66,12 @@ export function SetupPage({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [codes, setCodes] = useState<readonly string[] | null>(null);
-  const [session, setSession] = useState<BrowserSessionResponse | null>(null);
+  const [session, setSession] = useState<BrowserSessionResponse | null>(initialSession);
   const [saved, setSaved] = useState(false);
   const [idpChoice, setIdpChoice] = useState<SetupIdPChoice>("local");
+  const [mfaFailed, setMfaFailed] = useState(false);
+  const [mfaAttempt, setMfaAttempt] = useState(0);
+  const [needsRelogin, setNeedsRelogin] = useState(false);
   const mfaRequested = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -79,10 +90,31 @@ export function SetupPage({
     return proofMode === "setup_token" ? WRONG_SETUP_TOKEN_MESSAGE : WRONG_CREDENTIAL_MESSAGE;
   }
 
+  async function handleFinalizedConflict(): Promise<void> {
+    try {
+      const existing = await loadCurrentSession(client);
+      if (existing !== null && existing.auth.all_scopes === true) {
+        setSession(existing);
+        setErrorMsg(null);
+        setNeedsRelogin(false);
+        setStep("idp");
+        return;
+      }
+    } catch {
+      // Session probe failed; fall through to login recovery or inline message.
+    }
+    if (onSwitchToLogin) {
+      onSwitchToLogin(SETUP_CLAIMED_LOGIN_NOTICE);
+      return;
+    }
+    setErrorMsg(SETUP_FINALIZED_MESSAGE);
+  }
+
   async function handleClaimSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     setSubmitting(true);
     setErrorMsg(null);
+    setNeedsRelogin(false);
     const proof = currentProof();
     try {
       const result = await claimSetup(client, proof);
@@ -95,7 +127,7 @@ export function SetupPage({
           setErrorMsg(invalidProofMessage());
           break;
         case "conflict":
-          setErrorMsg(SETUP_FINALIZED_MESSAGE);
+          await handleFinalizedConflict();
           break;
         case "gone":
           setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
@@ -120,6 +152,7 @@ export function SetupPage({
     }
     setSubmitting(true);
     setErrorMsg(null);
+    setNeedsRelogin(false);
     try {
       const result = await createSetupAdmin(client, {
         proof: currentProof(),
@@ -141,7 +174,7 @@ export function SetupPage({
           setStep("claim");
           break;
         case "conflict":
-          setErrorMsg(SETUP_FINALIZED_MESSAGE);
+          await handleFinalizedConflict();
           break;
         case "gone":
           setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
@@ -162,8 +195,11 @@ export function SetupPage({
     mfaRequested.current = true;
     setSubmitting(true);
     setErrorMsg(null);
-    void completeSetupMFA(client, { proof: currentProof(), deferSeal: true })
-      .then((result) => {
+    setMfaFailed(false);
+    setNeedsRelogin(false);
+    void (async () => {
+      try {
+        const result = await completeSetupMFA(client, { proof: currentProof(), deferSeal: true });
         switch (result.status) {
           case "completed":
           case "mfa_enrolled":
@@ -171,43 +207,50 @@ export function SetupPage({
             setSession(result.session);
             break;
           case "invalid":
+            setMfaFailed(true);
             setErrorMsg(invalidProofMessage());
             break;
           case "conflict":
-            setErrorMsg(SETUP_FINALIZED_MESSAGE);
+            await handleFinalizedConflict();
             break;
           case "gone":
+            setMfaFailed(true);
             setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
             break;
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
+        setMfaFailed(true);
         setErrorMsg(err instanceof Error ? err.message : "Failed to generate recovery codes.");
-      })
-      .finally(() => {
+      } finally {
         setSubmitting(false);
-      });
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [step, mfaAttempt]);
+
+  function handleRetryMFA(): void {
+    mfaRequested.current = false;
+    setMfaFailed(false);
+    setErrorMsg(null);
+    setMfaAttempt((n) => n + 1);
+  }
 
   async function handleSealAndFinish(): Promise<void> {
     if (!session) return;
     setSubmitting(true);
     setErrorMsg(null);
+    setNeedsRelogin(false);
     try {
       const result = await completeSetup(client);
       switch (result.status) {
         case "sealed":
-          onSuccess(session);
-          break;
-        case "gone":
-          setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
-          break;
         case "conflict":
-          setErrorMsg("Setup was already completed by another request.");
+        case "gone":
+          onSuccess(session);
           break;
         case "unauthorized":
         case "forbidden":
+          setNeedsRelogin(true);
           setErrorMsg(
             "Your session could not seal setup. Sign in with your new super-user account to complete setup.",
           );
@@ -221,7 +264,7 @@ export function SetupPage({
   }
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
-  const backDisabled = step === "claim" || step === "mfa";
+  const backDisabled = step === "claim" || step === "mfa" || (step === "idp" && codes === null);
   const mfaContinueDisabled = !saved || codes === null || submitting;
 
   return (
@@ -264,7 +307,18 @@ export function SetupPage({
           {errorMsg !== null ? (
             <div className="alert alert-err" role="alert" aria-live="assertive">
               <AlertTriangle aria-hidden />
-              <span>{errorMsg}</span>
+              <div className="alert-body">
+                <span>{errorMsg}</span>
+                {needsRelogin && onSwitchToLogin ? (
+                  <button
+                    type="button"
+                    className="btn-mini"
+                    onClick={() => onSwitchToLogin(SETUP_RELOGIN_NOTICE)}
+                  >
+                    Sign in to finish setup
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -310,7 +364,11 @@ export function SetupPage({
             <SetupMFAStep
               client={client}
               codes={codes}
+              session={session}
               saved={saved}
+              failed={mfaFailed}
+              retrying={submitting}
+              onRetry={handleRetryMFA}
               onSavedChange={setSaved}
               headingRef={headingRef}
             />
@@ -405,6 +463,12 @@ const WRONG_SETUP_TOKEN_MESSAGE =
 
 const SETUP_FINALIZED_MESSAGE =
   "Setup credentials were already finalized. Complete setup via your active owner session or sign in instead.";
+
+const SETUP_CLAIMED_LOGIN_NOTICE =
+  "Setup credentials were already claimed. Sign in with the super-user account you created to finish sealing setup.";
+
+const SETUP_RELOGIN_NOTICE =
+  "Your setup session expired. Sign in with the super-user account you created to finish sealing setup.";
 
 const SETUP_UNAVAILABLE_MESSAGE =
   "Setup is no longer available — this instance already has an administrator. Sign in instead.";

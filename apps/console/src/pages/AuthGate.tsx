@@ -2,11 +2,15 @@
 // Checks GET /api/v0/auth/setup-state first and renders SetupPage while
 // needs_setup is true (forwarding claimMode, bootstrapMode, and baseUrl so
 // SetupPage avoids a duplicate fetch), falling back to LoginPage on error.
+// Also supports resuming SetupPage directly at step 4 (idp) when an owner
+// session exists while setup is still unsealed, and switching to LoginPage on
+// 409/401/403 recovery so the operator can sign in and finish sealing setup.
 // Both LoginPage and SetupPage stay React.lazy to preserve the console bundle
 // budget.
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import type { LoginPageProps } from "./LoginPage";
+import type { BrowserSessionResponse } from "../api/client";
 import { getSetupState } from "../api/setupSession";
 import type { SetupStateResponse } from "../api/setupSession";
 
@@ -17,17 +21,42 @@ const SetupPage = lazy(() =>
   import("./SetupPage").then((module) => ({ default: module.SetupPage })),
 );
 
-export type AuthGateProps = LoginPageProps;
+const DEFAULT_SETUP_LOGIN_NOTICE =
+  "Setup credentials were already claimed. Sign in with the super-user account you created to finish sealing setup.";
 
-export function AuthGate(props: AuthGateProps): React.JSX.Element {
+export interface AuthGateProps extends LoginPageProps {
+  readonly pendingSetupSession?: BrowserSessionResponse | null;
+}
+
+export function AuthGate({
+  pendingSetupSession = null,
+  onSuccess,
+  ...loginProps
+}: AuthGateProps): React.JSX.Element {
   // null = still checking; once GET /api/v0/auth/setup-state answers, holds
   // the resolved state. A failed check assumes needs_setup=false (fall back to
   // LoginPage — never surface an unexpected wizard on a transient error).
-  const [setupState, setSetupState] = useState<SetupStateResponse | null>(null);
+  const [setupState, setSetupState] = useState<SetupStateResponse | null>(() =>
+    pendingSetupSession ? { needs_setup: true, bootstrap_mode: "" } : null,
+  );
+  const [resumeSession, setResumeSession] = useState<BrowserSessionResponse | null>(
+    () => pendingSetupSession,
+  );
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const prevPendingRef = useRef(pendingSetupSession);
 
   useEffect(() => {
+    if (pendingSetupSession && pendingSetupSession !== prevPendingRef.current) {
+      prevPendingRef.current = pendingSetupSession;
+      setSetupState({ needs_setup: true, bootstrap_mode: "" });
+      setResumeSession(pendingSetupSession);
+      setLoginNotice(null);
+      return;
+    }
+    prevPendingRef.current = pendingSetupSession;
+    if (pendingSetupSession) return;
     let cancelled = false;
-    getSetupState(props.client)
+    getSetupState(loginProps.client)
       .then((state) => {
         if (!cancelled) setSetupState(state);
       })
@@ -38,23 +67,46 @@ export function AuthGate(props: AuthGateProps): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [props.client]);
+  }, [loginProps.client, pendingSetupSession]);
+
+  function handleSwitchToLogin(reason?: string): void {
+    setResumeSession(null);
+    setLoginNotice(reason ?? DEFAULT_SETUP_LOGIN_NOTICE);
+  }
+
+  function handleLoginSuccess(session: BrowserSessionResponse): void {
+    if (setupState?.needs_setup && session.auth.all_scopes === true) {
+      setResumeSession(session);
+      setLoginNotice(null);
+      return;
+    }
+    onSuccess(session);
+  }
 
   if (setupState === null) {
     return <div className="login-page" aria-busy="true" />;
   }
+
+  const showSetup = setupState.needs_setup && loginNotice === null;
   return (
     <Suspense fallback={<div className="login-page" aria-busy="true" />}>
-      {setupState.needs_setup ? (
+      {showSetup ? (
         <SetupPage
-          client={props.client}
-          onSuccess={props.onSuccess}
-          baseUrl={props.baseUrl}
+          client={loginProps.client}
+          onSuccess={onSuccess}
+          baseUrl={loginProps.baseUrl}
           claimMode={setupState.claim_mode}
           bootstrapMode={setupState.bootstrap_mode}
+          initialStep={resumeSession ? "idp" : "claim"}
+          initialSession={resumeSession}
+          onSwitchToLogin={handleSwitchToLogin}
         />
       ) : (
-        <LoginPage {...props} />
+        <LoginPage
+          {...loginProps}
+          onSuccess={handleLoginSuccess}
+          notice={loginNotice ?? loginProps.notice}
+        />
       )}
     </Suspense>
   );

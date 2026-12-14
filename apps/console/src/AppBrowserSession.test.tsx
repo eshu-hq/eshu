@@ -163,4 +163,62 @@ describe("App browser session auth", () => {
     expect(screen.queryByPlaceholderText("API credential")).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/api credential/i)).not.toBeInTheDocument();
   });
+
+  it("resumes setup wizard step 4 when an owner session boots while needs_setup is true and seals on finish", async () => {
+    window.localStorage.setItem(
+      "eshu.console.environment",
+      JSON.stringify({
+        mode: "private",
+        apiBaseUrl: "/eshu-api/",
+        recentApiBaseUrls: ["/eshu-api/"],
+      }),
+    );
+    let sealed = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(new Request(input).url).pathname;
+        const method = init?.method ?? "GET";
+        if (path === "/eshu-api/api/v0/auth/browser-session" && method === "GET") {
+          return Response.json({
+            auth: { mode: "browser_session", tenant_id: "default", all_scopes: true },
+          });
+        }
+        if (path === "/eshu-api/api/v0/auth/setup-state" && method === "GET") {
+          return Response.json({ needs_setup: !sealed, bootstrap_mode: "generated" });
+        }
+        if (path === "/eshu-api/api/v0/auth/admin/provider-configs" && method === "GET") {
+          return Response.json({ provider_configs: [], truncated: false });
+        }
+        if (path === "/eshu-api/api/v0/auth/setup/complete" && method === "POST") {
+          sealed = true;
+          return Response.json({ status: "completed", setup_completed_at: "2026-12-13T20:10:00Z" });
+        }
+        if (path === "/eshu-api/api/v0/index-status") {
+          return Response.json({ status: "ready", repository_count: 1, queue: {} });
+        }
+        if (path === "/eshu-api/api/v0/ecosystem/overview") {
+          return Response.json({ data: { repo_count: 1 } });
+        }
+        if (path === "/eshu-api/api/v0/catalog") {
+          return Response.json({ data: { services: [] } });
+        }
+        return Response.json({ data: {} });
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    // Must resume directly on step 4 instead of entering the console unsealed.
+    expect(await screen.findByText(/choose sign-in method/i)).toBeInTheDocument();
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /finish setup/i }));
+    expect(await screen.findByText("Live")).toBeInTheDocument();
+    expect(sealed).toBe(true);
+  });
 });

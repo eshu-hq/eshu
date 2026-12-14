@@ -7,12 +7,16 @@ import { Check, Copy, Download, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 
 import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
-import type { EshuApiClient } from "../api/client";
+import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
 
 export interface SetupMFAStepProps {
   readonly client: EshuApiClient;
   readonly codes: readonly string[] | null;
+  readonly session: BrowserSessionResponse | null;
   readonly saved: boolean;
+  readonly failed?: boolean;
+  readonly retrying?: boolean;
+  readonly onRetry?: () => void;
   readonly onSavedChange: (saved: boolean) => void;
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
 }
@@ -20,7 +24,11 @@ export interface SetupMFAStepProps {
 export function SetupMFAStep({
   client,
   codes,
+  session,
   saved,
+  failed = false,
+  retrying = false,
+  onRetry,
   onSavedChange,
   headingRef,
 }: SetupMFAStepProps): React.JSX.Element {
@@ -58,8 +66,19 @@ export function SetupMFAStep({
           <h2 ref={headingRef} tabIndex={-1}>
             Securing your account
           </h2>
-          <p>Generating your one-time recovery codes…</p>
+          <p>
+            {failed
+              ? "Could not generate your one-time recovery codes. Try again to continue setup."
+              : "Generating your one-time recovery codes…"}
+          </p>
         </div>
+        {failed && onRetry ? (
+          <div>
+            <button type="button" className="btn-secondary" disabled={retrying} onClick={onRetry}>
+              Retry
+            </button>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -76,15 +95,19 @@ export function SetupMFAStep({
         </p>
       </div>
 
-      <p className="section-label">Authenticator app (TOTP — optional)</p>
-      <div className="setup-totp-box">
-        <TOTPEnrollmentControl client={client} onEnrolled={() => setTotpEnrolled(true)} />
-        {totpEnrolled ? (
-          <p className="setup-totp-note">
-            Your authenticator app is active. Save your backup recovery codes below to continue.
-          </p>
-        ) : null}
-      </div>
+      {session !== null ? (
+        <>
+          <p className="section-label">Authenticator app (TOTP — optional)</p>
+          <div className="setup-totp-box">
+            <TOTPEnrollmentControl client={client} onEnrolled={() => setTotpEnrolled(true)} />
+            {totpEnrolled ? (
+              <p className="setup-totp-note">
+                Your authenticator app is active. Save your backup recovery codes below to continue.
+              </p>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
       <p className="section-label">One-time recovery codes</p>
       <div className="recovery">
