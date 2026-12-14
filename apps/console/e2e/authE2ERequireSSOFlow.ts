@@ -6,6 +6,7 @@
 import { resolve } from "node:path";
 import type { Browser, Page } from "playwright";
 
+import { assertBrandedLoginButtons, type BrandedButtonExpectation } from "./authE2EBranding.ts";
 import { apiFetchInPage, driveDirectOidcLogin, driveLocalLogin } from "./authE2EOidcFlow.ts";
 
 // assertGuardrailRejectsPrematureEnable drives PATCH .../sign-in-policy on
@@ -88,34 +89,23 @@ export async function assertPreexistingLocalSessionRevoked(page: Page): Promise<
   return `pre-existing local admin session correctly revoked (401) after the require_sso flip: ${result.text.slice(0, 160)}`;
 }
 
-// assertLoginHidesLocalForm proves /login renders only the SSO button once
-// require_sso=true, in a fresh (never-authenticated) context.
+// assertLoginHidesLocalForm proves the default-tenant login page `/` (no
+// ?tenant_id) renders only the branded SSO buttons once require_sso=true — the
+// local password form is hidden unless the URL carries ?local=1 — in a fresh
+// (never-authenticated) context.
 export async function assertLoginHidesLocalForm(
   browser: Browser,
   baseUrl: string,
   navTimeoutMs: number,
   screenshotsDir: string,
+  expectations: readonly BrandedButtonExpectation[] = [],
 ): Promise<string> {
-  const freshContext = await browser.newContext({ baseURL: baseUrl });
-  try {
-    const freshPage = await freshContext.newPage();
-    await freshPage.goto("/login?tenant_id=default", {
-      waitUntil: "domcontentloaded",
-      timeout: navTimeoutMs,
-    });
-    await freshPage.waitForSelector(".btn-sso", { timeout: navTimeoutMs });
-    const loginFieldCount = await freshPage.locator("#login-id").count();
-    if (loginFieldCount !== 0) {
-      throw new Error("#login-id is present on /login even though require_sso=true");
-    }
-    await freshPage.screenshot({
-      path: resolve(screenshotsDir, "5-require-sso-hides-local.png"),
-      fullPage: true,
-    });
-    return "local password form absent on /login with require_sso=true";
-  } finally {
-    await freshContext.close();
-  }
+  return assertBrandedLoginButtons(browser, expectations, {
+    baseUrl,
+    navTimeoutMs,
+    expectLocalForm: false,
+    screenshotPath: resolve(screenshotsDir, "5-require-sso-hides-local.png"),
+  });
 }
 
 // assertBreakglassLocalLoginStillWorks proves ?local=1 still renders the
@@ -133,11 +123,19 @@ export async function assertBreakglassLocalLoginStillWorks(
   credentialUsername: string,
   wizardNewPassword: string,
   breakglassRecoveryCode: string,
+  expectations: readonly BrandedButtonExpectation[] = [],
 ): Promise<string> {
+  // ?local=1 reveals the local form next to the same branded buttons on `/`.
+  await assertBrandedLoginButtons(browser, expectations, {
+    baseUrl,
+    navTimeoutMs,
+    path: "/?local=1",
+    expectLocalForm: true,
+  });
   const breakglassContext = await browser.newContext({ baseURL: baseUrl });
   try {
     const breakglassPage = await breakglassContext.newPage();
-    await breakglassPage.goto("/login?tenant_id=default&local=1", {
+    await breakglassPage.goto("/?local=1", {
       waitUntil: "domcontentloaded",
       timeout: navTimeoutMs,
     });

@@ -150,6 +150,10 @@ export interface LeakageScanInputs {
   readonly repoRoot: string;
   readonly project: string;
   readonly probes: readonly SecretProbe[];
+  // requireBootstrapBanner is true (default) for a generated-credential
+  // deployment, whose API log MUST carry the one-time bootstrap banner. A
+  // setup_token deployment prints no banner, so its caller passes false.
+  readonly requireBootstrapBanner?: boolean;
 }
 
 // runLeakageScan gathers every operator-visible surface the setup/SSO flow
@@ -199,7 +203,10 @@ export async function runLeakageScan(inputs: LeakageScanInputs): Promise<string>
   // credential appearing anywhere OUTSIDE it is a real leak, so the log is
   // scanned with the banner block removed.
   const rawLogs = await collectApiContainerLogs(inputs.repoRoot, inputs.project);
-  if (!rawLogs.includes("ESHU BOOTSTRAP ADMIN CREDENTIAL")) {
+  if (
+    inputs.requireBootstrapBanner !== false &&
+    !rawLogs.includes("ESHU BOOTSTRAP ADMIN CREDENTIAL")
+  ) {
     throw new Error(
       "API container log has no one-time bootstrap banner; the first-run credential surface changed unexpectedly",
     );
@@ -227,4 +234,183 @@ export async function runLeakageScan(inputs: LeakageScanInputs): Promise<string>
     throw new Error(`secret leakage detected: ${findings.join("; ")}`);
   }
   return `no secret leaked across ${surfaces.length} surfaces (audit, provider-configs, health, DOM, container logs); ${inputs.probes.length} secrets checked`;
+}
+
+// ---------------------------------------------------------------------------
+// Pre-auth response allowlists (#12774, #12776, #12778).
+//
+// GET /api/v0/auth/providers and GET /api/v0/auth/setup-state are PUBLIC: any
+// anonymous visitor can read them. The pure validators below pin both bodies
+// to an exact key allowlist (go/internal/query/auth_providers_handler.go's
+// AuthProviderItem, auth_posture.go's AuthPosture, setup_types.go's
+// SetupStateResponse), so a future field that carries an issuer URL, org name,
+// group name, client id, secret or raw setup token fails the gate by name
+// instead of shipping. Each validator returns a list of problems (empty means
+// safe) so the unit tests can assert exact findings without a live stack.
+// ---------------------------------------------------------------------------
+
+const authProviderItemKeys = [
+  "provider_config_id",
+  "display_label",
+  "provider_kind",
+  "icon_hint",
+] as const;
+const authPostureKeys = [
+  "providers",
+  "local_login_offered",
+  "self_service_tokens_offered",
+] as const;
+const setupStateKeys = ["needs_setup", "bootstrap_mode", "claim_mode"] as const;
+const iconHints: readonly string[] = ["oidc", "saml", "github", "okta"];
+const claimModes: readonly string[] = ["generated_credential", "setup_token", "sealed"];
+
+function parseJsonObject(name: string, text: string): Record<string, unknown> | string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return `${name}: body is not valid JSON`;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return `${name}: body is not a JSON object`;
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function unexpectedKeys(
+  name: string,
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+): string[] {
+  return Object.keys(value)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => `${name}: unexpected field "${key}"`);
+}
+
+function probeProblems(name: string, text: string, probes: readonly SecretProbe[]): string[] {
+  return findLeakedProbes(text, probes).map((label) => `${name}: ${label} appears in the body`);
+}
+
+// validateAuthPostureBody checks a pre-auth GET /api/v0/auth/providers body:
+// only the three posture fields at the top level, only the four login-button
+// fields per provider, an icon_hint from the closed brand set, and none of the
+// forbidden values (issuer hosts, org names, client secrets, ...) anywhere.
+export function validateAuthPostureBody(text: string, probes: readonly SecretProbe[]): string[] {
+  const name = "GET /api/v0/auth/providers";
+  const parsed = parseJsonObject(name, text);
+  if (typeof parsed === "string") {
+    return [parsed];
+  }
+  const problems = [...unexpectedKeys(name, parsed, authPostureKeys)];
+  for (const key of ["local_login_offered", "self_service_tokens_offered"] as const) {
+    if (typeof parsed[key] !== "boolean") {
+      problems.push(`${name}: "${key}" is not a boolean`);
+    }
+  }
+  const providers = parsed.providers;
+  if (!Array.isArray(providers)) {
+    problems.push(`${name}: "providers" is not an array`);
+  } else {
+    providers.forEach((item: unknown, index: number) => {
+      const itemName = `${name} providers[${index}]`;
+      if (item === null || typeof item !== "object" || Array.isArray(item)) {
+        problems.push(`${itemName}: not an object`);
+        return;
+      }
+      const record = item as Record<string, unknown>;
+      problems.push(...unexpectedKeys(itemName, record, authProviderItemKeys));
+      for (const key of authProviderItemKeys) {
+        if (typeof record[key] !== "string" || record[key] === "") {
+          problems.push(`${itemName}: "${key}" is missing or not a non-empty string`);
+        }
+      }
+      if (typeof record.icon_hint === "string" && !iconHints.includes(record.icon_hint)) {
+        problems.push(`${itemName}: icon_hint "${record.icon_hint}" is outside the brand set`);
+      }
+    });
+  }
+  return [...problems, ...probeProblems(name, text, probes)];
+}
+
+// validateSetupStateBody checks a pre-auth GET /api/v0/auth/setup-state body:
+// exactly needs_setup, bootstrap_mode and claim_mode, a claim_mode from the
+// closed set, and no forbidden value (the raw ESHU_SETUP_TOKEN, the one-time
+// bootstrap password, ...) in the body.
+export function validateSetupStateBody(text: string, probes: readonly SecretProbe[]): string[] {
+  const name = "GET /api/v0/auth/setup-state";
+  const parsed = parseJsonObject(name, text);
+  if (typeof parsed === "string") {
+    return [parsed];
+  }
+  const problems = [...unexpectedKeys(name, parsed, setupStateKeys)];
+  if (typeof parsed.needs_setup !== "boolean") {
+    problems.push(`${name}: "needs_setup" is not a boolean`);
+  }
+  if (typeof parsed.bootstrap_mode !== "string") {
+    problems.push(`${name}: "bootstrap_mode" is not a string`);
+  }
+  if (typeof parsed.claim_mode !== "string" || !claimModes.includes(parsed.claim_mode)) {
+    problems.push(`${name}: "claim_mode" is missing or outside ${claimModes.join("|")}`);
+  }
+  return [...problems, ...probeProblems(name, text, probes)];
+}
+
+export interface PreAuthLeakageInputs {
+  readonly apiBase: string;
+  // probes are values that must NEVER reach a public response: the raw setup
+  // token, provider client secrets, issuer hosts, org names, group names.
+  readonly probes: readonly SecretProbe[];
+  // expectedProviders, when given, must match the listed providers exactly
+  // (order-insensitive) on display_label and icon_hint.
+  readonly expectedProviders?: readonly {
+    readonly display_label: string;
+    readonly icon_hint: string;
+  }[];
+}
+
+// runPreAuthLeakageProbe fetches both public discovery routes WITHOUT any
+// session cookie and fails closed on any validator problem or any mismatch
+// with the expected branded providers. It returns a one-line summary.
+export async function runPreAuthLeakageProbe(inputs: PreAuthLeakageInputs): Promise<string> {
+  assertProbesNonEmpty(inputs.probes);
+  const providersRes = await fetch(`${inputs.apiBase}/api/v0/auth/providers`);
+  const stateRes = await fetch(`${inputs.apiBase}/api/v0/auth/setup-state`);
+  if (providersRes.status !== 200 || stateRes.status !== 200) {
+    throw new Error(
+      `pre-auth probe expected 200/200 from providers/setup-state, got ${providersRes.status}/${stateRes.status}`,
+    );
+  }
+  const providersText = await providersRes.text();
+  const stateText = await stateRes.text();
+  const problems = [
+    ...validateAuthPostureBody(providersText, inputs.probes),
+    ...validateSetupStateBody(stateText, inputs.probes),
+  ];
+  if (inputs.expectedProviders !== undefined) {
+    problems.push(...diffExpectedProviders(providersText, inputs.expectedProviders));
+  }
+  if (problems.length > 0) {
+    throw new Error(`pre-auth surface leakage/shape problems: ${problems.join("; ")}`);
+  }
+  return `pre-auth providers + setup-state carry only allowlisted fields; ${inputs.probes.length} forbidden values absent`;
+}
+
+// diffExpectedProviders compares the listed providers' display_label and
+// icon_hint against the expected branded set, order-insensitively.
+export function diffExpectedProviders(
+  providersText: string,
+  expected: readonly { readonly display_label: string; readonly icon_hint: string }[],
+): string[] {
+  const parsed = parseJsonObject("providers", providersText);
+  if (typeof parsed === "string" || !Array.isArray(parsed.providers)) {
+    return ["providers: cannot compare branded providers; body unparseable"];
+  }
+  const actual = (parsed.providers as Record<string, unknown>[])
+    .map((item) => `${String(item.display_label)}|${String(item.icon_hint)}`)
+    .sort();
+  const want = expected.map((item) => `${item.display_label}|${item.icon_hint}`).sort();
+  if (actual.join(",") !== want.join(",")) {
+    return [`providers: branded set [${actual.join(", ")}] != expected [${want.join(", ")}]`];
+  }
+  return [];
 }

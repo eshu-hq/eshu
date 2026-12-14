@@ -151,6 +151,22 @@ const usernameLine = /^username:\s+(\S+)/m;
 const passwordLine = /^password:\s+(\S+)/m;
 const recoveryLine = /^recovery code:\s+(\S+)/m;
 
+// parseCredentialFields extracts the three printed fields shared by
+// `eshu admin initial-credential` and `eshu admin reset-initial-credential`
+// (go/cmd/eshu/admin.go prints both as "username:/password:/recovery code:").
+// Any field may be undefined; callers report WHICH are missing, never stdout.
+export function parseCredentialFields(stdout: string): {
+  readonly username: string | undefined;
+  readonly password: string | undefined;
+  readonly recoveryCode: string | undefined;
+} {
+  return {
+    username: usernameLine.exec(stdout)?.[1],
+    password: passwordLine.exec(stdout)?.[1],
+    recoveryCode: recoveryLine.exec(stdout)?.[1],
+  };
+}
+
 // retrieveInitialCredential runs `eshu admin initial-credential` against the
 // e2e stack's Postgres and returns the parsed one-time credential, or `null`
 // once it has already been consumed (claimed) or was never generated — both
@@ -178,9 +194,7 @@ export async function retrieveInitialCredential(
           ? goRunCredentialCommandTimeoutMs
           : prebuiltCredentialCommandTimeoutMs,
     });
-    const username = usernameLine.exec(stdout)?.[1];
-    const password = passwordLine.exec(stdout)?.[1];
-    const recoveryCode = recoveryLine.exec(stdout)?.[1];
+    const { username, password, recoveryCode } = parseCredentialFields(stdout);
     if (!username || !password || !recoveryCode) {
       // Report only WHICH fields were missing, never the raw stdout: on a fresh
       // stack that stdout carries the one-time bootstrap password and recovery

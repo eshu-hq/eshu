@@ -30,6 +30,10 @@
 //     deep-linked SSO URL), not a test-only workaround.
 import type { Page, Response } from "playwright";
 
+import { capturePageDiagnostics } from "./authE2EDiagnostics.ts";
+
+export { driveLocalLogin } from "./authE2EDiagnostics.ts";
+
 const navTimeoutMs = 30000;
 
 // mockOidcHostname/mockOidcAdminHostname are the in-network Compose service
@@ -105,12 +109,24 @@ export async function driveAddOidcProviderViaUI(
     readonly clientSecret: string;
     readonly scopesText: string;
     readonly groupClaim: string;
+    // displayLabel/brandPreset set the login-button branding (#12774) through
+    // ProviderConfigDrawer's "Display label" input and "Brand preset" select.
+    // Omitted means the generic protocol default is kept.
+    readonly displayLabel?: string;
+    readonly brandPreset?: "github" | "okta" | "oidc" | "saml";
   },
 ): Promise<void> {
   await page.goto("/admin", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.waitForSelector(".identity-access-panel", { timeout: navTimeoutMs });
   await page.click('button:has-text("Add provider")');
   await page.waitForSelector('[aria-label="Add provider"]', { timeout: navTimeoutMs });
+
+  if (opts.displayLabel !== undefined) {
+    await page.fill('[aria-label="Display label"]', opts.displayLabel);
+  }
+  if (opts.brandPreset !== undefined) {
+    await page.selectOption('[aria-label="Brand preset"]', opts.brandPreset);
+  }
 
   await page.fill('[aria-label="Issuer"]', opts.issuer);
   await page.fill('[aria-label="Client ID"]', opts.clientId);
@@ -256,7 +272,13 @@ export async function assertProviderRowActive(
 ): Promise<void> {
   await page.goto("/admin", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.waitForSelector('table[aria-label="Providers"]', { timeout: navTimeoutMs });
-  const row = page.locator('table[aria-label="Providers"] tr', { hasText: issuerOrLabelText });
+  // The row shows the operator's display_label when one is set (deriveProviderLabel),
+  // so callers pass the label for branded providers and the issuer otherwise.
+  // .first() keeps a substring label (for example "Okta" vs "Declared Okta") from
+  // tripping Playwright's strict-mode multiple-match error.
+  const row = page
+    .locator('table[aria-label="Providers"] tr', { hasText: issuerOrLabelText })
+    .first();
   await row.waitFor({ state: "visible", timeout: navTimeoutMs });
   const activeBadgeCount = await row.getByText("active", { exact: true }).count();
   if (activeBadgeCount === 0) {
@@ -289,11 +311,14 @@ export async function findProviderConfigIdByIssuer(page: Page, issuer: string): 
     provider_configs?: readonly {
       provider_config_id: string;
       status?: string;
+      managed_by?: string;
       configuration?: { issuer?: string };
     }[];
   } = JSON.parse(result.text || "{}");
+  // Env-registered providers (managed_by "environment") are listed too and can
+  // share an issuer with a DB-backed one; only a DB row can take a group mapping.
   const match = (parsed.provider_configs ?? []).find(
-    (item) => item.configuration?.issuer === issuer,
+    (item) => item.configuration?.issuer === issuer && item.managed_by !== "environment",
   );
   if (!match) {
     throw new Error(`no provider config found with issuer ${issuer}`);
@@ -306,28 +331,19 @@ export async function findProviderConfigIdByIssuer(page: Page, issuer: string): 
   return match.provider_config_id;
 }
 
-// createMemberGroupRoleMapping maps the member-mapped provider's external
-// group to the ONLY role_id that exists in a fresh tenant: "owner"
-// (pgstatus.localIdentityOwnerRoleID, seeded once at setup-claim time — see
-// go/internal/storage/postgres/identity_local.go). There is currently no
-// admin API to create a NEW role (AdminRolesPanel.tsx is read-only; grep
-// confirms no INSERT into identity_role_grants exists anywhere in this
-// codebase), so "owner" is the only value activeRoleExists
-// (go/internal/storage/postgres/identity_admin_mutations.go) will accept.
-// This does NOT grant the member session admin power: unlike local/SAML
-// login, the DB-backed OIDC grant path (postgresOIDCStoreAdapter.
-// ResolveGroupGrants, go/cmd/eshu-local-api/oidc_login.go) never runs the special
-// role_id IN ('owner','tenant_admin') AllScopes check — that check is
-// SQL-literal to the local/SAML queries only (identity_local_sql.go/
-// identity_saml_sql.go) — and identity_role_grants has zero rows for ANY
-// role_id in this codebase's current state, so resolvePermissionGrantsForRoles
-// returns empty features regardless of which role_id resolves. The member
-// session this produces is genuinely unprivileged: AllScopes=false,
-// PermissionCatalogEnforced=true, AllowedPermissionFeatures=[] — exactly the
-// non-admin shape item 4 asserts, achieved with the only role_id available
-// rather than an invented one.
+// createMemberGroupRoleMapping maps a DB-backed provider's external group to a
+// built-in authorization-catalog role (specs/authorization-catalog.v1.yaml).
+// Since #12775 the catalog roles (owner, tenant_admin, developer, operator,
+// auditor, security_analyst) are seeded for every tenant, and an "owner"
+// mapping on a DB-backed OIDC/GitHub provider resolves to an AllScopes=true
+// super-user session (ResolveGroupRoleGrants in
+// go/internal/storage/postgres/oidc_login.go). Callers therefore choose the
+// role deliberately: "developer" yields a genuinely non-admin member session
+// (no Admin nav, 403 on /api/v0/auth/admin/*), "owner" yields the SSO
+// super-user. roleId defaults to "owner" so callers that predate #12775 keep
+// their existing mapping.
 //
-// Without ANY group mapping the member's login would be REJECTED outright
+// Without ANY group mapping the login is REJECTED outright
 // (go/internal/oidclogin/service.go's CompleteOIDCLogin: `if !ok ||
 // len(grants.RoleIDs) == 0 { return ..., ErrOIDCLoginDenied }`) — a mapping
 // is required for the login to succeed at all, not merely for permissions.
@@ -335,90 +351,44 @@ export async function createMemberGroupRoleMapping(
   page: Page,
   providerConfigId: string,
   externalGroup: string,
+  roleId = "owner",
 ): Promise<void> {
   const result = await apiFetchInPage(page, "POST", "/api/v0/auth/admin/idp-group-mappings", {
     provider_config_id: providerConfigId,
     external_group: externalGroup,
-    role_id: "owner",
+    role_id: roleId,
   });
   if (result.status >= 300) {
     throw new Error(
-      `create idp group mapping (${externalGroup} -> owner) failed (${result.status}): ${result.text}`,
+      `create idp group mapping (${externalGroup} -> ${roleId}) failed (${result.status}): ${result.text}`,
     );
   }
 }
 
-// capturePageDiagnostics wires up console/pageerror/response/requestfailed
-// listeners on page and returns a dump() function rendering whatever was
-// captured into one string. Generalizes the inline capture
-// driveAddOidcProviderViaUI already uses (originally written to debug the
-// #5033 drawer bug) for reuse by every OIDC login driver below, so a "why
-// did this navigation not reach X" failure always carries live
-// network/console evidence in its thrown error instead of forcing a
-// re-run under a debugger.
-function capturePageDiagnostics(page: Page): { stop: () => void; dump: () => string } {
-  const captured: string[] = [];
-  const onConsole = (msg: { type: () => string; text: () => string }): void => {
-    captured.push(`console.${msg.type()}: ${msg.text()}`);
-  };
-  const onPageError = (err: Error): void => {
-    captured.push(`pageerror: ${err.message}`);
-  };
-  const onResponse = (resp: { url: () => string; status: () => number }): void => {
-    if (resp.url().includes("/oidc/") || resp.url().includes("/auth/") || resp.status() >= 400) {
-      captured.push(`response: ${resp.status()} ${resp.url()}`);
-    }
-  };
-  const onRequestFailed = (req: {
-    url: () => string;
-    failure: () => { errorText: string } | null;
-  }): void => {
-    captured.push(`requestfailed: ${req.url()} — ${req.failure()?.errorText ?? "unknown"}`);
-  };
-  page.on("console", onConsole);
-  page.on("pageerror", onPageError);
-  page.on("response", onResponse);
-  page.on("requestfailed", onRequestFailed);
-  return {
-    stop: () => {
-      page.off("console", onConsole);
-      page.off("pageerror", onPageError);
-      page.off("response", onResponse);
-      page.off("requestfailed", onRequestFailed);
-    },
-    dump: () =>
-      captured.length > 0
-        ? captured.join(" | ")
-        : "(no console/network/error events captured at all)",
-  };
-}
-
-// driveOidcLogin navigates to /login and clicks the (only) `.btn-sso`
-// button, then waits for the post-login shell to render — proving the full
-// redirect -> mock IdP -> callback -> session round trip completed. Only
-// ever one provider is listed at the point this is used (the member-mapped
-// one); the admin-mapped provider is driven directly via driveDirectOidcLogin
-// instead (see this module's header comment for why it has no on-page button
-// to click).
+// driveOidcLogin navigates to the default-tenant login page (`/`, WITHOUT a
+// `?tenant_id` hint — #12774 resolves ESHU_DEFAULT_TENANT_ID server-side) and
+// clicks the `.btn-sso` button, then waits for the post-login shell to render
+// — proving the full redirect -> mock IdP -> callback -> session round trip
+// completed. buttonLabel selects the button by its branded text (for example
+// "Continue with Okta") when more than one DB-backed provider is listed;
+// omitted, it clicks the first one. The env/file-backed admin provider is
+// driven directly via driveDirectOidcLogin instead (see this module's header
+// comment for why it has no on-page button to click).
 //
-// Anchors on `nav.sidebar`, NOT `.source-pill.src-connected`. This member
-// identity is a zero-admin-feature, permission-catalog-enforced session
-// (createMemberGroupRoleMapping's doc comment): App.tsx's bootFromSession
-// model/status fetches 403 for it, so `source.status` never reaches
-// "connected" and `.source-pill.src-connected` (App.tsx line ~330) never
-// renders — even though the session itself is genuinely valid. `nav.sidebar`
-// (AppSidebar, rendered unconditionally in App.tsx's shell div regardless of
-// `source.status`) is the anchor that actually reflects "the authenticated
-// shell rendered," matching how item4_member_has_no_admin_nav already probes
-// this same session via `nav.sidebar a[aria-label="Admin"]`.
-export async function driveOidcLogin(page: Page): Promise<void> {
+// Anchors on `nav.sidebar`, NOT `.source-pill.src-connected`: a zero-admin
+// member session's model/status fetches 403, so `source.status` never reaches
+// "connected" even though the session is valid. `nav.sidebar` (AppSidebar,
+// rendered unconditionally in App.tsx's shell) reflects "the authenticated
+// shell rendered."
+export async function driveOidcLogin(page: Page, buttonLabel?: string): Promise<void> {
   const diag = capturePageDiagnostics(page);
-  await page.goto("/login?tenant_id=default", {
-    waitUntil: "domcontentloaded",
-    timeout: navTimeoutMs,
-  });
-  await page.locator(".btn-sso").first().waitFor({ state: "visible", timeout: navTimeoutMs });
-  await page.locator(".btn-sso").first().click();
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
+  const button =
+    buttonLabel === undefined
+      ? page.locator(".btn-sso").first()
+      : page.locator(".btn-sso", { hasText: buttonLabel }).first();
+  await button.waitFor({ state: "visible", timeout: navTimeoutMs });
+  await button.click();
   try {
     await page.waitForSelector("nav.sidebar", { timeout: navTimeoutMs });
   } catch (err) {
@@ -448,50 +418,6 @@ export async function driveDirectOidcLogin(page: Page, providerConfigId: string)
     diag.stop();
     throw new Error(
       `.source-pill.src-connected never rendered after driving ${url} (final url: ${page.url()}): ${err instanceof Error ? err.message : String(err)}. captured: ${diag.dump()}`,
-    );
-  }
-  diag.stop();
-}
-
-// driveLocalLogin fills and submits the local password form (#login-id /
-// #login-password), for the break-glass ?local=1 assertion. The break-glass
-// admin account enrolled a REAL recovery code during the setup wizard
-// (SetupPage.tsx step 3 — MFA recovery codes are the only working MFA
-// control today), so POST /api/v0/auth/local/login for that account now
-// returns 202 {status:"mfa_required"} on every subsequent login (verified
-// live: a plain login/password submit against this account gets 202, not
-// 200/303) — mirroring LoginPage.tsx's handleSubmit "mfa_required" branch,
-// which reveals #login-mfa and re-submits. recoveryCode is optional so
-// non-MFA-enrolled accounts (none currently use this helper) still work
-// with a plain submit.
-export async function driveLocalLogin(
-  page: Page,
-  login: string,
-  password: string,
-  recoveryCode?: string,
-): Promise<void> {
-  const diag = capturePageDiagnostics(page);
-  await page.fill("#login-id", login);
-  await page.fill("#login-password", password);
-  await page.click('button[type="submit"].btn-primary');
-  if (recoveryCode !== undefined) {
-    try {
-      await page.waitForSelector("#login-mfa", { timeout: navTimeoutMs });
-    } catch (err) {
-      diag.stop();
-      throw new Error(
-        `#login-mfa never rendered after local login submit (final url: ${page.url()}): ${err instanceof Error ? err.message : String(err)}. captured: ${diag.dump()}`,
-      );
-    }
-    await page.fill("#login-mfa", recoveryCode);
-    await page.click('button[type="submit"].btn-primary');
-  }
-  try {
-    await page.waitForSelector(".source-pill.src-connected", { timeout: navTimeoutMs });
-  } catch (err) {
-    diag.stop();
-    throw new Error(
-      `.source-pill.src-connected never rendered after local login submit (final url: ${page.url()}): ${err instanceof Error ? err.message : String(err)}. captured: ${diag.dump()}`,
     );
   }
   diag.stop();

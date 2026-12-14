@@ -5,7 +5,7 @@ import type { Page } from "playwright";
 import {
   assertFreshStackShowsSetupWizard,
   assertSetupRouteGone,
-  driveSetupWizard,
+  driveSetupWizardWithGeneratedCredential,
 } from "./authE2ESetupWizard.ts";
 import { retrieveInitialCredential } from "./authE2ECredential.ts";
 import type { ConsoleAuthMode } from "../src/e2e/consoleRouteCatalog.ts";
@@ -17,14 +17,14 @@ const repoGoDir = resolve(here, "..", "..", "..", "go");
 export interface RetainedWizardSessionDependencies {
   readonly retrieveCredential: typeof retrieveInitialCredential;
   readonly showSetupWizard: typeof assertFreshStackShowsSetupWizard;
-  readonly driveWizard: typeof driveSetupWizard;
+  readonly driveWizard: typeof driveSetupWizardWithGeneratedCredential;
   readonly assertSetupGone: typeof assertSetupRouteGone;
 }
 
 const defaultDependencies: RetainedWizardSessionDependencies = {
   retrieveCredential: retrieveInitialCredential,
   showSetupWizard: assertFreshStackShowsSetupWizard,
-  driveWizard: driveSetupWizard,
+  driveWizard: driveSetupWizardWithGeneratedCredential,
   assertSetupGone: assertSetupRouteGone,
 };
 

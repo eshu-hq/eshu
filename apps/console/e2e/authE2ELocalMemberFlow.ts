@@ -80,7 +80,7 @@ async function openFreshMemberPage(
 ): Promise<{ context: Awaited<ReturnType<Browser["newContext"]>>; page: Page }> {
   const context = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
   const page = await context.newPage();
-  await page.goto("/login?tenant_id=default", {
+  await page.goto("/", {
     waitUntil: "domcontentloaded",
     timeout: ctx.navTimeoutMs,
   });

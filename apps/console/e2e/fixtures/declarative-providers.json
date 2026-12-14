@@ -1,0 +1,32 @@
+{
+  "providers": [
+    {
+      "provider_config_id": "pc_declared_github",
+      "provider_kind": "github",
+      "display_label": "Declared GitHub",
+      "brand_preset": "github",
+      "client_id": "Iv1.example",
+      "client_secret_file": "/e2e/declarative-client-secret",
+      "allowed_orgs": ["example-org"],
+      "base_url": "http://mock-github:8080",
+      "api_base_url": "http://mock-github:8080",
+      "redirect_url": "http://127.0.0.1:5185/eshu-api/api/v0/auth/github/callback",
+      "group_role_mappings": [
+        { "external_group": "example-org/platform-team", "role_id": "owner" }
+      ]
+    },
+    {
+      "provider_config_id": "pc_declared_okta",
+      "provider_kind": "oidc",
+      "display_label": "Declared Okta",
+      "brand_preset": "okta",
+      "issuer": "http://mock-oidc-idp-admin:8080",
+      "client_id": "eshu-declared-okta",
+      "client_secret_file": "/e2e/declarative-client-secret",
+      "scopes": ["openid", "profile", "email", "groups"],
+      "group_claim": "groups",
+      "redirect_url": "http://127.0.0.1:5185/eshu-api/api/v0/auth/oidc/callback",
+      "group_role_mappings": [{ "external_group": "admin-e2e", "role_id": "owner" }]
+    }
+  ]
+}

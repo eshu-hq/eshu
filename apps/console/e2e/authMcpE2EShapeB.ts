@@ -67,7 +67,7 @@ async function fetchStaticDiscoveryDoc(mcpBase: string): Promise<Record<string, 
 }
 
 // runShapeB returns the OAuth-minted bearer access token (member group ->
-// "owner" role -> empty repository grant, so AllScopes=false), which the
+// "developer" role -> empty repository grant, so AllScopes=false), which the
 // negative-leakage module reuses as its SCOPED credential for the non-vacuous
 // row-filter proof (design §5). It also returns the SSO-admin browser context
 // (external_oidc_user, AllScopes) LEFT OPEN: that session SURVIVES the
@@ -100,15 +100,23 @@ export async function runShapeB(
   let memberProviderConfigId = "";
   await step("shapeB_member_group_mapped_to_owner_role", async () => {
     memberProviderConfigId = await findProviderConfigIdByIssuer(adminPage, memberOidcIssuer);
-    await createMemberGroupRoleMapping(adminPage, memberProviderConfigId, memberOidcGroup);
-    return `mapped group "${memberOidcGroup}" on provider ${memberProviderConfigId} to role_id "owner"`;
+    // "developer", not "owner": since #12775 a DB-backed OIDC "owner" mapping
+    // resolves to an AllScopes super-user, which would defeat this suite's
+    // scoped-bearer row-filter proof. The step id is kept for the manifest gate.
+    await createMemberGroupRoleMapping(
+      adminPage,
+      memberProviderConfigId,
+      memberOidcGroup,
+      "developer",
+    );
+    return `mapped group "${memberOidcGroup}" on provider ${memberProviderConfigId} to the non-admin role_id "developer"`;
   });
 
   await step("shapeB_login_page_shows_provider_button", async () => {
     const loginContext = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
     try {
       const loginPage = await loginContext.newPage();
-      await loginPage.goto("/login?tenant_id=default", {
+      await loginPage.goto("/", {
         waitUntil: "domcontentloaded",
         timeout: navTimeoutMs,
       });

@@ -49,6 +49,7 @@ work.
 | Check hosted governance posture before onboarding a team | [Hosted Governance Posture](hosted-governance.md) |
 | Configure MCP client auth and OAuth 2.1 discovery | [MCP Client Authentication](mcp-client-auth.md) and [MCP OAuth 2.1 Discovery](mcp-oauth-discovery.md) |
 | Manage identity, tokens, sessions, roles, grants, and revocation | [User Management Runbook](user-management-runbook.md) |
+| Run first-run setup, reopen a sealed setup, brand SSO login, or declare providers | [First-Run Setup, Setup Seal, And Branded SSO](first-run-setup-and-sso.md) |
 | Decide whether a community extension may run in hosted Eshu | [Hosted Extension Policy](hosted-extension-policy.md) |
 | Review hosted security posture and SAML advisory guidance | [Hosted Security Posture Gate](hosted-security-posture.md) and [SAML Library Advisory](saml-library-advisory.md) |
 

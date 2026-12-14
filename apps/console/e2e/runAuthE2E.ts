@@ -19,20 +19,29 @@
 // up a FRESH stack and always tears it down. Console-reachability decision:
 // see authE2EDevServer.ts's header comment.
 //
-// Acceptance coverage: first-run setup and caller-bound Profile/Admin reads;
-// real member/admin OIDC authorization and require_sso; local MFA/password
-// flows; and negative secret-leakage proof. See the extracted authE2E modules.
+// Acceptance coverage (epic #12773 refresh): the 4-step first-run wizard
+// (claim by generated credential or ESHU_SETUP_TOKEN, editable super-user,
+// TOTP QR + 10 recovery codes, sign-in choice), the permanent setup_completed_at
+// seal across reset-initial-credential, the explicit reopen-setup opt-in,
+// declarative-file reconciliation or local-user fallback, branded default-tenant
+// SSO login on `/`, DB-backed owner SSO super-user RBAC, caller-bound
+// Profile/Admin reads, require_sso, local MFA/password flows, and negative
+// secret-leakage proof. Step bodies live in the extracted authE2E modules.
+//
+// Optional harness inputs (the stack itself is booted by run-auth-e2e.sh):
+//   ESHU_E2E_SETUP_TOKEN        the stack's ESHU_SETUP_TOKEN, required only when
+//                               the stack advertises claim_mode=setup_token.
+//   ESHU_E2E_DECLARATIVE_FILE   path to the ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE
+//                               document the stack booted with; unset asserts the
+//                               local-user fallback instead.
 // A CI job (frontend.yml's auth-sso-e2e) runs this gate on a fresh stack.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser } from "playwright";
 
-import {
-  buildPostgresDSN,
-  e2eDefaultAuthSecretEncKey,
-  retrieveInitialCredential,
-} from "./authE2ECredential.ts";
+import { buildPostgresDSN, e2eDefaultAuthSecretEncKey } from "./authE2ECredential.ts";
+import { loadDeclarativeFile, type DeclarativeFile } from "./authE2EDeclarative.ts";
 import {
   startAuthE2EDevServer,
   stopAuthE2EDevServer,
@@ -50,20 +59,7 @@ import {
   setRequireMfaForAllUsers,
   type ProvisionedLocalMembers,
 } from "./authE2ELocalMemberFlow.ts";
-import {
-  assertFreshStackShowsSetupWizard,
-  assertSetupRouteGone,
-  driveSetupWizard,
-} from "./authE2ESetupWizard.ts";
-import {
-  apiFetchInPage,
-  assertProviderRowActive,
-  chromiumLaunchArgs,
-  createMemberGroupRoleMapping,
-  driveAddOidcProviderViaUI,
-  driveOidcLogin,
-  findProviderConfigIdByIssuer,
-} from "./authE2EOidcFlow.ts";
+import { apiFetchInPage, chromiumLaunchArgs } from "./authE2EOidcFlow.ts";
 import {
   assertBreakglassLocalLoginStillWorks,
   assertGuardrailRejectsPrematureEnable,
@@ -72,6 +68,17 @@ import {
   completeAdminSSOLoginPrecondition,
   enableRequireSSO,
 } from "./authE2ERequireSSOFlow.ts";
+import type { AuthE2ERunContext } from "./authE2ERunContext.ts";
+import { runSetupPhase } from "./authE2ESetupSteps.ts";
+import {
+  expectedLoginButtons,
+  memberClientSecret,
+  ownerClientSecret,
+  runDeclaredOwnerLogin,
+  runDeclarativeProof,
+  runProviderSetup,
+  runSsoSessionSteps,
+} from "./authE2ESsoSteps.ts";
 import { recordAuthE2EStep, type StepResult } from "./authE2EStepRecorder.ts";
 import { runSessionSurfaceProofSteps } from "./authE2ESurfaceSteps.ts";
 
@@ -107,25 +114,18 @@ const devServerPort = 5185;
 const navTimeoutMs = 30000;
 const mockOidcPort = (process.env.ESHU_E2E_MOCK_OIDC_PORT ?? "28090").trim();
 const mockOidcAdminPort = (process.env.ESHU_E2E_MOCK_OIDC_ADMIN_PORT ?? "28091").trim();
-// wizardNewPassword is the replacement password driveSetupWizard always
-// submits when the setup wizard forces a password change. Item 5's
-// break-glass local-login assertion reuses this exact value (the one-time
-// bootstrap password retrieveInitialCredential returns is consumed by the
-// wizard and no longer valid after setup completes).
-const wizardNewPassword = "E2E-auth-runner-P@ssw0rd-1";
+const setupToken = (process.env.ESHU_E2E_SETUP_TOKEN ?? "").trim();
+const declarativeFilePath = (process.env.ESHU_E2E_DECLARATIVE_FILE ?? "").trim();
+// declarativeSecret is the content of fixtures/declarative-client-secret, the
+// *_file secret the declared providers reference; it must never leak.
+const declarativeSecret = "unused-declarative-provider-secret-e2e";
 
 const results: StepResult[] = [];
 const step = (id: string, fn: () => Promise<string>): Promise<void> =>
   recordAuthE2EStep(results, id, fn);
 
-// memberOidcIssuer/adminStaticProviderId/memberOidcGroup identify the two
-// mock IdPs and providers in play — see authE2EOidcFlow.ts's header comment
-// for why item 5's guardrail precondition needs a SECOND, env/file-backed
-// provider distinct from the member-mapped one item 3 configures through the
-// UI, and why that second provider is driven by direct URL navigation rather
-// than an on-page button.
-const memberOidcIssuer = "http://mock-oidc-idp:8080";
-const memberOidcGroup = "member"; // matches docker-compose.e2e.yaml's mock-oidc-idp MOCK_OIDC_GROUPS default
+// adminStaticProviderId is the env/file-backed provider with NO DB row (see
+// authE2EOidcFlow.ts's header comment for why it is driven by direct URL).
 const adminStaticProviderId = "pc_e2e_admin_static";
 
 export async function runAuthE2E(): Promise<number> {
@@ -139,82 +139,43 @@ export async function runAuthE2E(): Promise<number> {
   let devServer: AuthE2EDevServer | undefined;
   let browser: Browser | undefined;
   try {
+    // A configured but unreadable declarative file fails the run closed: the
+    // harness must never silently downgrade to the local-user fallback proof.
+    const declaredFile: DeclarativeFile | null =
+      declarativeFilePath === "" ? null : await loadDeclarativeFile(declarativeFilePath);
     devServer = await startAuthE2EDevServer(repoRoot, apiBase, devServerPort);
     // --host-resolver-rules lets this one Chromium process resolve the two
     // Compose-network-only mock IdP hostnames to their host-published ports —
-    // see docker-compose.e2e.yaml's mock-oidc-idp comment and
-    // authE2EOidcFlow.ts's chromiumLaunchArgs doc comment for the full
-    // reachability decision.
+    // see authE2EOidcFlow.ts's chromiumLaunchArgs doc comment.
     browser = await chromium.launch({ args: chromiumLaunchArgs(mockOidcPort, mockOidcAdminPort) });
-    // baseURL lets every relative page.goto("/admin"), page.goto("/login"),
-    // etc. below (this context's and every fresh context items 4/5 open)
+    const baseUrl = devServer.baseUrl;
+    // baseURL lets every relative page.goto("/admin"), page.goto("/"), etc.
     // resolve against the dev server's own origin without repeating it.
-    const context = await browser.newContext({ baseURL: devServer.baseUrl });
+    const context = await browser.newContext({ baseURL: baseUrl });
     const page = await context.newPage();
 
-    await step("item1_setup_wizard_renders", async () => {
-      await assertFreshStackShowsSetupWizard(page, devServer!.baseUrl, navTimeoutMs);
-      await page.screenshot({
-        path: resolve(screenshotsDir, "1-setup-wizard.png"),
-        fullPage: true,
-      });
-      return "SetupPage rendered on first navigation; no #login-id field present";
-    });
+    const ctx: AuthE2ERunContext = {
+      step,
+      browser,
+      baseUrl,
+      apiBase,
+      navTimeoutMs,
+      screenshotsDir,
+      repoRoot,
+      repoGoDir,
+      composeProject,
+      cli: {
+        eshuBinary: process.env.ESHU_E2E_ESHU_BINARY ?? "",
+        repoGoDir,
+        postgresDSN,
+        authSecretEncKey,
+      },
+      setupToken,
+      declaredFile,
+    };
 
-    let credentialUsername = "";
-    // The setup wizard forces a password change (driveSetupWizard fills
-    // #setup-new-password/#setup-confirm-password), so the credential this
-    // captures is the ONE-TIME bootstrap password — item 5's break-glass
-    // local-login assertion below uses the wizard's chosen replacement
-    // instead (module-level wizardNewPassword), plus the wizard's real,
-    // single-use MFA recovery code (see driveSetupWizard's doc comment).
-    let breakglassRecoveryCode = "";
-    // Captured for item 6's negative-leakage scan: the one-time bootstrap
-    // password and its sealed recovery code must never surface in logs, audit
-    // payloads, status endpoints, API responses, or the DOM.
-    let bootstrapPassword = "";
-    let bootstrapRecoveryCode = "";
-    await step("item2_retrieve_initial_credential", async () => {
-      const retrieval = await retrieveInitialCredential(repoGoDir, postgresDSN, authSecretEncKey);
-      if (retrieval.status !== "available" || !retrieval.credential) {
-        throw new Error(
-          `eshu admin initial-credential unavailable on a fresh stack (${retrieval.failureReason ?? "credential_command_failed"})`,
-        );
-      }
-      const credential = retrieval.credential;
-      credentialUsername = credential.username;
-      bootstrapPassword = credential.password;
-      bootstrapRecoveryCode = credential.recoveryCode;
-      breakglassRecoveryCode = await driveSetupWizard(
-        page,
-        credential.username,
-        credential.password,
-        wizardNewPassword,
-        navTimeoutMs,
-      );
-      await page.screenshot({ path: resolve(screenshotsDir, "2-dashboard.png"), fullPage: true });
-      return `wizard completed as ${credential.username}; dashboard reached (.source-pill.src-connected)`;
-    });
-
-    await step("item2_credential_consumed", async () => {
-      const retrieval = await retrieveInitialCredential(repoGoDir, postgresDSN, authSecretEncKey);
-      if (retrieval.status === "error") {
-        throw new Error(
-          `eshu admin initial-credential consumption check failed (${retrieval.failureReason ?? "credential_command_failed"})`,
-        );
-      }
-      if (retrieval.credential) {
-        throw new Error(
-          "eshu admin initial-credential still returns a value after setup completed — not consumed",
-        );
-      }
-      return "second retrieval correctly reports credential_unavailable";
-    });
-
-    await step("item2_setup_routes_gone", async () => {
-      await assertSetupRouteGone(apiBase);
-      return "POST /api/v0/auth/setup/claim now returns 410 Gone";
-    });
+    // items 1-2: 4-step wizard, permanent seal, reset and reopen proofs.
+    const setup = await runSetupPhase(ctx, page);
 
     await runSessionSurfaceProofSteps(step, page, navTimeoutMs);
 
@@ -222,114 +183,20 @@ export async function runAuthE2E(): Promise<number> {
       assertGuardrailRejectsPrematureEnable(page),
     );
 
-    // item 3: configure the member-mapped OIDC provider through the real
-    // Add-provider UI, on the ORIGINAL admin `page` (still the wizard
-    // admin's local session).
-    await step("item3_configure_member_oidc_provider", async () => {
-      await driveAddOidcProviderViaUI(page, {
-        issuer: memberOidcIssuer,
-        clientId: "eshu-e2e-member",
-        clientSecret: "unused-member-provider-secret-e2e",
-        scopesText: "openid, profile, email, groups",
-        groupClaim: "groups",
-      });
-      await assertProviderRowActive(page, memberOidcIssuer);
-      await page.screenshot({
-        path: resolve(screenshotsDir, "3-provider-active.png"),
-        fullPage: true,
-      });
-      return `provider for issuer ${memberOidcIssuer} tested, saved, and shows active`;
-    });
+    // item 10: declarative reconciliation or local-user fallback, BEFORE any UI
+    // provider exists so the "no providers" half is attributable.
+    await runDeclarativeProof(ctx, page);
 
-    // The mock IdP's identity carries group "member" (docker-compose.e2e.yaml
-    // default). Without a matching identity_provider_group_role_mappings row,
-    // CompleteOIDCLogin (go/internal/oidclogin/service.go) denies the login
-    // outright (len(grants.RoleIDs)==0) — this mapping is required for item
-    // 4's login to succeed at all, not merely to shape its permissions. See
-    // createMemberGroupRoleMapping's doc comment for why role_id "owner" (the
-    // only role that exists in a fresh tenant) still produces a genuinely
-    // unprivileged session over the DB-backed OIDC grant path.
-    let memberProviderConfigId = "";
-    await step("item3_member_group_mapped_to_owner_role", async () => {
-      memberProviderConfigId = await findProviderConfigIdByIssuer(page, memberOidcIssuer);
-      await createMemberGroupRoleMapping(page, memberProviderConfigId, memberOidcGroup);
-      return `mapped group "${memberOidcGroup}" on provider ${memberProviderConfigId} to role_id "owner"`;
-    });
-
-    await step("item3_provider_button_on_login_page", async () => {
-      const loginContext = await browser!.newContext({ baseURL: devServer!.baseUrl });
-      const loginPage = await loginContext.newPage();
-      try {
-        await loginPage.goto("/login?tenant_id=default", {
-          waitUntil: "domcontentloaded",
-          timeout: navTimeoutMs,
-        });
-        await loginPage.waitForSelector(".btn-sso", { timeout: navTimeoutMs });
-        const count = await loginPage.locator(".btn-sso").count();
-        if (count < 1) {
-          throw new Error(
-            "no SSO button rendered on /login after enabling the member OIDC provider",
-          );
-        }
-        return `${count} SSO button(s) rendered on /login`;
-      } finally {
-        await loginContext.close();
-      }
-    });
-
-    // item 4: complete a real browser OIDC login as the member-mapped,
-    // non-admin identity, in a FRESH context so it starts from zero
-    // identities (never reuses the wizard admin's cookies).
-    let memberContext: Awaited<ReturnType<Browser["newContext"]>> | undefined;
-    await step("item4_member_sso_login_completes", async () => {
-      memberContext = await browser!.newContext({ baseURL: devServer!.baseUrl });
-      const memberPage = await memberContext.newPage();
-      await driveOidcLogin(memberPage);
-      await memberPage.screenshot({
-        path: resolve(screenshotsDir, "4-member-dashboard.png"),
-        fullPage: true,
-      });
-      return "member identity completed OIDC redirect -> mock IdP -> callback -> dashboard";
-    });
-
-    await step("item4_member_has_no_admin_nav", async () => {
-      const memberPage = memberContext!.pages()[0]!;
-      const adminLinkCount = await memberPage.locator('nav.sidebar a[aria-label="Admin"]').count();
-      if (adminLinkCount !== 0) {
-        throw new Error("member session's sidebar unexpectedly renders an Admin nav link");
-      }
-      return "no Admin nav link rendered for the member session";
-    });
-
-    await step("item4_member_admin_route_shows_access_denied", async () => {
-      const memberPage = memberContext!.pages()[0]!;
-      await memberPage.goto("/admin", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
-      await memberPage.waitForSelector(".access-denied-panel", { timeout: navTimeoutMs });
-      const adminShellCount = await memberPage.locator(".panel-grid").count();
-      if (adminShellCount !== 0) {
-        throw new Error(
-          "member session's /admin navigation rendered the admin shell, not AccessDeniedPage",
-        );
-      }
-      return "GET /admin rendered AccessDeniedPage (403 screen), not the admin shell";
-    });
-
-    await step("item4_member_admin_api_call_403s", async () => {
-      const memberPage = memberContext!.pages()[0]!;
-      const result = await apiFetchInPage(memberPage, "GET", "/api/v0/auth/admin/provider-configs");
-      if (result.status !== 403) {
-        throw new Error(
-          `expected 403 from an admin API call under the member session, got ${result.status}`,
-        );
-      }
-      return `GET /api/v0/auth/admin/provider-configs correctly returned 403: ${result.text.slice(0, 160)}`;
-    });
+    // items 3-4: branded DB-backed providers, buttons on `/`, member (developer)
+    // and owner (super-user) SSO sessions.
+    await runProviderSetup(ctx, page);
+    const { memberContext, ownerContext } = await runSsoSessionSteps(ctx);
+    await runDeclaredOwnerLogin(ctx);
 
     // items 7-9 (#5073): 3 LOCAL member flows (#5001/#4986/#4976). Must run
     // HERE, after item4 / before item5's require_sso=true flip (which would
     // 403 every non-admin local login) — see authE2ELocalMemberFlow.ts.
-    const baseUrl = devServer!.baseUrl;
-    const localCtx = { browser: browser!, baseUrl, navTimeoutMs };
+    const localCtx = { browser, baseUrl, navTimeoutMs };
     let localMembers: ProvisionedLocalMembers | undefined;
     await step("item7_flowA_provisioned_and_mfa_required", async () => {
       localMembers = await provisionLocalMemberFlows(repoRoot, composeProject, localCtx);
@@ -354,101 +221,88 @@ export async function runAuthE2E(): Promise<number> {
       return `${seeded}; ${blocked}; ${rotated}`;
     });
 
-    // item 5 (completing the break-glass half): complete an SSO login
-    // through the env/file-backed admin provider in a fresh context — no DB
-    // row is created for it (see authE2EOidcFlow.ts's header comment: the
-    // admin mutation API refuses to manage an env-shadowed provider_config_id
-    // at all, verified live via the 400 "managed by environment" response).
-    // This identity resolves to an AllScopes=true session purely through
-    // ESHU_AUTH_OIDC_CONFIG_FILE's role_grants (docker-compose.e2e.yaml),
-    // recording the guardrail's SSO-admin-proof precondition.
-    let ssoAdminContext: Awaited<ReturnType<Browser["newContext"]>> | undefined;
+    // item 5 (completing the break-glass half): an SSO login through the
+    // env/file-backed admin provider, in a fresh context — no DB row exists for
+    // it (see authE2EOidcFlow.ts's header comment). It resolves to AllScopes
+    // purely through ESHU_AUTH_OIDC_CONFIG_FILE's role_grants, recording the
+    // guardrail's SSO-admin-proof precondition. The require_sso flip itself runs
+    // on the DB-backed OWNER session item4b opened, so the flip is also proven
+    // to be administrable by a DB-backed SSO super-user.
     await step("item5_precondition_admin_sso_login", async () => {
-      const { context, detail } = await completeAdminSSOLoginPrecondition(
+      const { context: envContext, detail } = await completeAdminSSOLoginPrecondition(
         browser!,
-        devServer!.baseUrl,
+        baseUrl,
         adminStaticProviderId,
       );
-      ssoAdminContext = context;
+      await envContext.close();
       return detail;
     });
 
-    await step("item5_enable_require_sso", () => enableRequireSSO(ssoAdminContext!.pages()[0]!));
+    await step("item5_enable_require_sso", () => enableRequireSSO(ownerContext.pages()[0]!));
 
-    // Proves issue #5002: the flip above must revoke item 2's still-open,
-    // pre-existing local admin session (subject_class='local_user'), not
-    // just block future local logins — see
-    // authE2ERequireSSOFlow.ts's doc comment.
+    // Proves issue #5002: the flip must revoke the wizard admin's still-open,
+    // pre-existing local session (subject_class='local_user').
     await step("item5_require_sso_flip_revokes_preexisting_local_session", () =>
       assertPreexistingLocalSessionRevoked(page),
     );
 
-    await step("item5_login_hides_local_form", () =>
-      assertLoginHidesLocalForm(browser!, devServer!.baseUrl, navTimeoutMs, screenshotsDir),
-    );
-
-    await step("item5_local_breakglass_still_works", () =>
-      assertBreakglassLocalLoginStillWorks(
+    await step("item5_login_hides_local_form_but_keeps_branded_buttons", () =>
+      assertLoginHidesLocalForm(
         browser!,
-        devServer!.baseUrl,
+        baseUrl,
         navTimeoutMs,
         screenshotsDir,
-        credentialUsername,
-        wizardNewPassword,
-        breakglassRecoveryCode,
+        expectedLoginButtons(ctx),
       ),
     );
 
-    // item 6: negative-leakage scan. Runs while the member and SSO-admin
-    // sessions are still open so both dashboards' DOM can be read. Proves
-    // none of the secrets the flow generated or handled — the one-time
-    // bootstrap password and its recovery code, the wizard's replacement
-    // password, the enrolled MFA recovery code, and both providers' client
-    // secrets — appear in the audit trail, provider-config reads,
-    // status/health endpoints, either dashboard's DOM, or the API container
-    // log.
-    //
-    // adminPage is the SSO-admin session from item5_precondition_admin_sso_login
-    // (subject_class='external_oidc_user'), NOT the original wizard-admin
-    // `page` (subject_class='local_user') — item5's require_sso flip revokes
-    // every local_user session, `page` included, so reads through it would
-    // 401 and silently scan nothing (issue #5002 P2, codex PR #5053 review).
-    // runLeakageScan itself asserts every admin read returns 200, so a future
-    // regression that revokes ssoAdminContext's session too fails loudly
-    // here instead of hollowing out the scan again.
+    // The break-glass login uses the credentials reset-initial-credential issued
+    // (setup.loginPassword / setup.recoveryCode), not the wizard's original ones.
+    await step("item5_local_breakglass_still_works", () =>
+      assertBreakglassLocalLoginStillWorks(
+        browser!,
+        baseUrl,
+        navTimeoutMs,
+        screenshotsDir,
+        setup.loginUsername,
+        setup.loginPassword,
+        setup.recoveryCode,
+        expectedLoginButtons(ctx),
+      ),
+    );
+
+    // item 6: negative-leakage scan, run while the member and owner SSO
+    // sessions are still open so both dashboards' DOM can be read. adminPage is
+    // the owner SSO session (subject_class='external_oidc_user'), NOT the wizard
+    // `page` (a local_user session the item5 flip revoked; issue #5002 P2).
+    // runLeakageScan itself asserts every admin read returns 200.
     await step("item6_no_secret_leakage", async () => {
-      if (!memberContext) {
-        throw new Error("item 6 requires the member session from item 4, but it was never opened");
-      }
-      if (!ssoAdminContext) {
-        throw new Error(
-          "item 6 requires the SSO admin session from item 5, but it was never opened",
-        );
-      }
       const probes: SecretProbe[] = [
-        { label: "bootstrap password", value: bootstrapPassword },
-        { label: "bootstrap recovery code", value: bootstrapRecoveryCode },
-        { label: "wizard replacement password", value: wizardNewPassword },
-        { label: "enrolled MFA recovery code", value: breakglassRecoveryCode },
-        { label: "member provider client secret", value: "unused-member-provider-secret-e2e" },
+        ...setup.secrets,
+        { label: "member provider client secret", value: memberClientSecret },
+        { label: "owner provider client secret", value: ownerClientSecret },
         {
           label: "admin static provider client secret",
           value: "unused-static-provider-secret-e2e",
         },
+        ...(declaredFile === null
+          ? []
+          : [{ label: "declarative provider client secret", value: declarativeSecret }]),
       ];
       return runLeakageScan({
-        adminPage: ssoAdminContext.pages()[0]!,
+        adminPage: ownerContext.pages()[0]!,
         memberPage: memberContext.pages()[0]!,
         apiFetchInPage,
         apiBase,
         repoRoot,
-        project: (process.env.ESHU_E2E_PROJECT_NAME ?? "eshu-e2e-auth").trim(),
+        project: composeProject,
         probes,
+        requireBootstrapBanner: setup.claimMode !== "setup_token",
       });
     });
 
-    if (memberContext) await memberContext.close();
-    if (ssoAdminContext) await ssoAdminContext.close();
+    await memberContext.close();
+    await ownerContext.close();
 
     const failed = results.filter((r) => r.status === "fail");
     const totalMs = Date.now() - runStart;

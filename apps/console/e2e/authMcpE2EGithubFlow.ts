@@ -14,6 +14,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 
+import { assertBrandedLoginButtons } from "./authE2EBranding.ts";
 import { apiFetchInPage, chromiumLaunchArgs as baseChromiumLaunchArgs } from "./authE2EOidcFlow.ts";
 import { resolveEshuCommand, type EshuCommand } from "./authE2ECredential.ts";
 import { fetchStaticDiscoveryDocWithRetry } from "./authMcpE2EJsonRpc.ts";
@@ -46,6 +47,10 @@ export interface GithubProviderOpts {
   readonly allowedOrgsText: string;
   readonly baseUrl: string;
   readonly apiBaseUrl: string;
+  // displayLabel/brandPreset set the login-button branding (#12774) through the
+  // drawer's "Display label" input and "Brand preset" select.
+  readonly displayLabel?: string;
+  readonly brandPreset?: "github" | "okta" | "oidc" | "saml";
 }
 
 // driveAddGithubProviderViaUI opens Admin -> Identity & Access -> Providers,
@@ -65,6 +70,12 @@ export async function driveAddGithubProviderViaUI(
   await page.waitForSelector('[aria-label="Add provider"]', { timeout: navTimeoutMs });
 
   await page.click('[role="radiogroup"][aria-label="Provider kind"] button:has-text("GitHub")');
+  if (opts.displayLabel !== undefined) {
+    await page.fill('[aria-label="Display label"]', opts.displayLabel);
+  }
+  if (opts.brandPreset !== undefined) {
+    await page.selectOption('[aria-label="Brand preset"]', opts.brandPreset);
+  }
   await page.fill('[aria-label="GitHub client ID"]', opts.clientId);
   await page.fill('[aria-label="GitHub client secret"]', opts.clientSecret);
   await page.fill('[aria-label="Allowed organizations"]', opts.allowedOrgsText);
@@ -122,7 +133,7 @@ export async function driveAddGithubProviderViaUI(
 export async function assertGithubProviderRowActive(page: Page, labelText: string): Promise<void> {
   await page.goto("/admin", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.waitForSelector('table[aria-label="Providers"]', { timeout: navTimeoutMs });
-  const row = page.locator('table[aria-label="Providers"] tr', { hasText: labelText });
+  const row = page.locator('table[aria-label="Providers"] tr', { hasText: labelText }).first();
   await row.waitFor({ state: "visible", timeout: navTimeoutMs });
   const activeBadgeCount = await row.getByText("active", { exact: true }).count();
   if (activeBadgeCount === 0) {
@@ -166,30 +177,32 @@ export async function findGithubProviderConfigId(page: Page, baseUrl: string): P
   return match.provider_config_id;
 }
 
-// createGithubTeamRoleMapping maps a GitHub "org/team-slug" handle to the
-// only role_id available in a fresh tenant ("owner") — the same generic
-// admin API and constraint authE2EOidcFlow.ts's createMemberGroupRoleMapping
-// uses for OIDC groups (identity_provider_group_role_mappings is shared
-// across provider kinds).
+// createGithubTeamRoleMapping maps a GitHub "org/team-slug" handle to a
+// built-in catalog role through the same generic admin API
+// authE2EOidcFlow.ts's createMemberGroupRoleMapping uses for OIDC groups
+// (identity_provider_group_role_mappings is shared across provider kinds).
+// Since #12775 a DB-backed GitHub "owner" mapping resolves to an AllScopes=true
+// super-user session; roleId defaults to "owner" for that proof.
 export async function createGithubTeamRoleMapping(
   page: Page,
   providerConfigId: string,
   teamHandle: string,
+  roleId = "owner",
 ): Promise<void> {
   const result = await apiFetchInPage(page, "POST", "/api/v0/auth/admin/idp-group-mappings", {
     provider_config_id: providerConfigId,
     external_group: teamHandle,
-    role_id: "owner",
+    role_id: roleId,
   });
   if (result.status >= 300) {
     throw new Error(
-      `create idp group mapping (${teamHandle} -> owner) failed (${result.status}): ${result.text}`,
+      `create idp group mapping (${teamHandle} -> ${roleId}) failed (${result.status}): ${result.text}`,
     );
   }
 }
 
-// attemptGithubLoginExpectDenied clicks the GitHub .btn-sso button on /login
-// in a fresh context and asserts the callback denies the login with 403
+// attemptGithubLoginExpectDenied clicks the GitHub .btn-sso button on the
+// default-tenant login page `/` (no ?tenant_id, #12774) in a fresh context and asserts the callback denies the login with 403
 // (go/internal/query/github_login_handler.go's writeGitHubLoginError,
 // ErrGitHubLoginDenied) — proving the team-role mapping is REQUIRED for login
 // to succeed at all, not merely for permissions (CompleteGitHubLogin returns
@@ -202,10 +215,7 @@ export async function attemptGithubLoginExpectDenied(
   const context = await browser.newContext({ baseURL: baseUrl });
   try {
     const page = await context.newPage();
-    await page.goto("/login?tenant_id=default", {
-      waitUntil: "domcontentloaded",
-      timeout: navTimeoutMs,
-    });
+    await page.goto("/", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
     await page.locator(".btn-sso").first().waitFor({ state: "visible", timeout: navTimeoutMs });
     const [callbackResponse] = await Promise.all([
       page.waitForResponse((resp) => resp.url().includes("/github/callback"), {
@@ -234,10 +244,7 @@ export async function driveGithubLoginExpectSuccess(
 ): Promise<Awaited<ReturnType<Browser["newContext"]>>> {
   const context = await browser.newContext({ baseURL: baseUrl });
   const page = await context.newPage();
-  await page.goto("/login?tenant_id=default", {
-    waitUntil: "domcontentloaded",
-    timeout: navTimeoutMs,
-  });
+  await page.goto("/", { waitUntil: "domcontentloaded", timeout: navTimeoutMs });
   await page.locator(".btn-sso").first().waitFor({ state: "visible", timeout: navTimeoutMs });
   // App.tsx's AppSidebar renders UNCONDITIONALLY as soon as the post-login
   // shell mounts, using a fail-open (show-everything) allowedNav set until
@@ -369,9 +376,16 @@ export async function runShapeC(
       allowedOrgsText: org,
       baseUrl: githubBaseUrl,
       apiBaseUrl: githubBaseUrl,
+      displayLabel: "GitHub",
+      brandPreset: "github",
     });
-    await assertGithubProviderRowActive(adminPage, githubBaseUrl);
-    return `GitHub provider tested, saved, and shows active (base_url=${githubBaseUrl})`;
+    await assertGithubProviderRowActive(adminPage, "GitHub");
+    const branded = await assertBrandedLoginButtons(
+      ctx.browser,
+      [{ label: "GitHub", brand: "github" }],
+      { baseUrl: ctx.baseUrl, navTimeoutMs, expectLocalForm: true },
+    );
+    return `GitHub provider tested, saved, and shows active (base_url=${githubBaseUrl}); ${branded}`;
   });
 
   let providerConfigId = "";
@@ -393,26 +407,31 @@ export async function runShapeC(
 
   await step("shapeC_member_session_role_from_mapping", async () => {
     const memberPage = memberContext!.pages()[0]!;
-    // Bounded poll, not a single point-in-time check: the browser-session GET
-    // resolving (already awaited by driveGithubLoginExpectSuccess) does not
-    // guarantee React has committed the resulting allowedNav re-render on the
-    // very next Playwright round trip — caught live as a residual, low-rate
-    // flake (1/3 runs) even after fixing the listener-registration race.
-    // React's commit is a same-tick synchronous update once bootFromSession's
-    // .then() resolves, so this settles within a few polls, not a fixed sleep.
+    // Since #12775 a DB-backed GitHub team -> "owner" mapping resolves to an
+    // AllScopes=true super-user session, so the Admin nav link renders. Bounded
+    // poll, not a point-in-time check: the browser-session GET resolving does
+    // not guarantee React has committed the allowedNav re-render on the very
+    // next Playwright round trip.
     try {
-      await memberPage.waitForFunction(
-        () => document.querySelectorAll('nav.sidebar a[aria-label="Admin"]').length === 0,
-        undefined,
-        { timeout: 5000, polling: 100 },
-      );
+      await memberPage.waitForSelector('nav.sidebar a[aria-label="Admin"]', {
+        timeout: 5000,
+        state: "attached",
+      });
     } catch {
       const sessionRes = await apiFetchInPage(memberPage, "GET", "/api/v0/auth/browser-session");
       throw new Error(
-        `GitHub-mapped "owner"-role session still renders an Admin nav link after a 5s settle poll. browser-session (${sessionRes.status}): ${sessionRes.text}`,
+        `GitHub-mapped "owner"-role session renders no Admin nav link after a 5s settle poll. browser-session (${sessionRes.status}): ${sessionRes.text}`,
       );
     }
-    return "no Admin nav link rendered (settled within the poll window) — the DB-backed team->role mapping produced a non-admin, permission-catalog-enforced session";
+    const session = await apiFetchInPage(memberPage, "GET", "/api/v0/auth/browser-session");
+    if (session.status !== 200 || !/"all_scopes"\s*:\s*true/.test(session.text)) {
+      throw new Error(`GitHub owner session is not all_scopes (browser-session ${session.status})`);
+    }
+    const admin = await apiFetchInPage(memberPage, "GET", "/api/v0/auth/admin/provider-configs");
+    if (admin.status !== 200) {
+      throw new Error(`GitHub owner session got ${admin.status} from the admin API, expected 200`);
+    }
+    return "DB-backed GitHub team -> owner mapping produced an all_scopes super-user session: Admin nav present, admin API 200";
   });
   if (memberContext) await memberContext.close();
 

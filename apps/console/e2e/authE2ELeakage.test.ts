@@ -9,9 +9,12 @@ import { describe, expect, it } from "vitest";
 import {
   assertAdminReadsSucceeded,
   assertProbesNonEmpty,
+  diffExpectedProviders,
   findLeakedProbes,
   scanSurfacesForLeakage,
   stripBootstrapBanner,
+  validateAuthPostureBody,
+  validateSetupStateBody,
 } from "./authE2ELeakage.ts";
 
 const bannerLog = [
@@ -154,5 +157,171 @@ describe("scanSurfacesForLeakage", () => {
       [{ label: "bootstrap password", value: "hunter2" }],
     );
     expect(findings).toEqual([]);
+  });
+});
+
+const preAuthProbes = [
+  { label: "setup token", value: "e2e-setup-token-0123456789abcdef0123456789abcdef" },
+  { label: "issuer host", value: "idp.example.com" },
+  { label: "org name", value: "example-org" },
+  { label: "client secret", value: "unused-provider-secret-e2e" },
+];
+
+const brandedPosture = JSON.stringify({
+  providers: [
+    {
+      provider_config_id: "pc_okta",
+      display_label: "Okta",
+      provider_kind: "oidc",
+      icon_hint: "okta",
+    },
+    {
+      provider_config_id: "pc_github",
+      display_label: "GitHub",
+      provider_kind: "github",
+      icon_hint: "github",
+    },
+  ],
+  local_login_offered: true,
+  self_service_tokens_offered: true,
+});
+
+describe("validateAuthPostureBody", () => {
+  it("accepts the branded GitHub and Okta providers with only allowlisted fields", () => {
+    expect(validateAuthPostureBody(brandedPosture, preAuthProbes)).toEqual([]);
+  });
+
+  it("accepts the empty local-fallback posture", () => {
+    const body = JSON.stringify({
+      providers: [],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+    });
+    expect(validateAuthPostureBody(body, preAuthProbes)).toEqual([]);
+  });
+
+  it("names an extra provider field such as an issuer or org leak", () => {
+    const body = JSON.stringify({
+      providers: [
+        {
+          provider_config_id: "pc_okta",
+          display_label: "Okta",
+          provider_kind: "oidc",
+          icon_hint: "okta",
+          issuer: "https://idp.example.com",
+        },
+      ],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+    });
+    const problems = validateAuthPostureBody(body, preAuthProbes);
+    expect(problems).toContain(
+      'GET /api/v0/auth/providers providers[0]: unexpected field "issuer"',
+    );
+    expect(problems).toContain("GET /api/v0/auth/providers: issuer host appears in the body");
+  });
+
+  it("flags a forbidden value hidden inside an allowed field", () => {
+    const body = brandedPosture.replace('"GitHub"', '"example-org GitHub"');
+    expect(validateAuthPostureBody(body, preAuthProbes)).toContain(
+      "GET /api/v0/auth/providers: org name appears in the body",
+    );
+  });
+
+  it("flags an unexpected top-level field and an icon hint outside the brand set", () => {
+    const body = JSON.stringify({
+      providers: [
+        { provider_config_id: "pc", display_label: "X", provider_kind: "oidc", icon_hint: "ldap" },
+      ],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+      tenant_name: "example-org",
+    });
+    const problems = validateAuthPostureBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/providers: unexpected field "tenant_name"');
+    expect(problems).toContain(
+      'GET /api/v0/auth/providers providers[0]: icon_hint "ldap" is outside the brand set',
+    );
+  });
+
+  it("flags non-boolean posture flags and a non-array provider list", () => {
+    const body = JSON.stringify({
+      providers: "none",
+      local_login_offered: "yes",
+      self_service_tokens_offered: true,
+    });
+    const problems = validateAuthPostureBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/providers: "providers" is not an array');
+    expect(problems).toContain(
+      'GET /api/v0/auth/providers: "local_login_offered" is not a boolean',
+    );
+  });
+
+  it("rejects an unparseable body instead of passing vacuously", () => {
+    expect(validateAuthPostureBody("<html>", preAuthProbes)).toEqual([
+      "GET /api/v0/auth/providers: body is not valid JSON",
+    ]);
+  });
+});
+
+describe("validateSetupStateBody", () => {
+  it("accepts the generated-credential, setup-token and sealed states", () => {
+    for (const claim_mode of ["generated_credential", "setup_token", "sealed"]) {
+      const body = JSON.stringify({
+        needs_setup: claim_mode !== "sealed",
+        bootstrap_mode: "generated",
+        claim_mode,
+      });
+      expect(validateSetupStateBody(body, preAuthProbes)).toEqual([]);
+    }
+  });
+
+  it("flags the raw setup token riding in an extra field", () => {
+    const body = JSON.stringify({
+      needs_setup: true,
+      bootstrap_mode: "generated",
+      claim_mode: "setup_token",
+      setup_token: preAuthProbes[0]!.value,
+    });
+    const problems = validateSetupStateBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/setup-state: unexpected field "setup_token"');
+    expect(problems).toContain("GET /api/v0/auth/setup-state: setup token appears in the body");
+  });
+
+  it("flags a claim_mode outside the closed set and a non-boolean needs_setup", () => {
+    const body = JSON.stringify({
+      needs_setup: "true",
+      bootstrap_mode: "generated",
+      claim_mode: "x",
+    });
+    const problems = validateSetupStateBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/setup-state: "needs_setup" is not a boolean');
+    expect(problems).toContain(
+      'GET /api/v0/auth/setup-state: "claim_mode" is missing or outside generated_credential|setup_token|sealed',
+    );
+  });
+});
+
+describe("diffExpectedProviders", () => {
+  const expected = [
+    { display_label: "GitHub", icon_hint: "github" },
+    { display_label: "Okta", icon_hint: "okta" },
+  ];
+
+  it("matches the branded set regardless of order", () => {
+    expect(diffExpectedProviders(brandedPosture, expected)).toEqual([]);
+  });
+
+  it("reports a missing or re-branded provider", () => {
+    const body = brandedPosture.replace('"icon_hint":"okta"', '"icon_hint":"oidc"');
+    expect(diffExpectedProviders(body, expected)).toEqual([
+      "providers: branded set [GitHub|github, Okta|oidc] != expected [GitHub|github, Okta|okta]",
+    ]);
+  });
+
+  it("reports an unparseable body", () => {
+    expect(diffExpectedProviders("nope", expected)).toEqual([
+      "providers: cannot compare branded providers; body unparseable",
+    ]);
   });
 });
