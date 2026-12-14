@@ -23,16 +23,15 @@
 
 .repo-table {
   width: 100%;
-  min-width: 460px;
-  table-layout: auto;
+  table-layout: fixed;
 }
 
 .repo-table th:first-child {
-  width: 46%;
+  width: 50%;
 }
 
 .repo-table th:nth-child(2) {
-  width: 32%;
+  width: 28%;
 }
 
 .repo-table th:nth-child(3) {

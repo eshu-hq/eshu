@@ -162,7 +162,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; font-weight: 700; }
 .panel-glyph { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
 .panel-glyph svg { width: 16px; height: 16px; }
 .panel-action { display: flex; gap: 7px; align-items: center; }
-.panel-body { padding: var(--pad); min-width: 0; overflow-x: auto; }
+.panel-body { padding: var(--pad); min-width: 0; }
 .panel.flush .panel-body { padding: 0; }
 
 .btn-ghost { font-size: 0.8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font-weight: 600; }

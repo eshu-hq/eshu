@@ -1,7 +1,7 @@
 /* Dependencies workbench (issue #12691): Repository Graph tab layout. */
 .dep-graph-table {
-  table-layout: auto;
-  min-width: 480px;
+  width: 100%;
+  table-layout: fixed;
 }
 
 .dep-graph-table th {
@@ -9,13 +9,17 @@
 }
 
 .dep-graph-table th:first-child {
-  width: 42%;
+  width: 48%;
 }
 
 .dep-graph-table th:nth-child(2),
 .dep-graph-table th:nth-child(3) {
-  width: 17%;
+  width: 15%;
   text-align: right;
+}
+
+.dep-graph-table td:first-child {
+  overflow-wrap: anywhere;
 }
 
 .dep-graph-table td:nth-child(2),
