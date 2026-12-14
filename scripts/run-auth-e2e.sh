@@ -14,6 +14,35 @@
 #
 # Usage: scripts/run-auth-e2e.sh
 #   ESHU_KEEP_COMPOSE_STACK=true   Skip the `down -v` teardown for debugging.
+#
+# Optional inputs the browser runner reads from the inherited environment (the
+# stack itself is booted from the eshu-deploy Compose file, so these only tell
+# the runner what that stack was configured with):
+#   ESHU_E2E_SETUP_TOKEN=<value>   The stack's ESHU_SETUP_TOKEN. Required only
+#                                  when GET /api/v0/auth/setup-state reports
+#                                  claim_mode=setup_token; the runner then
+#                                  claims the wizard with it instead of the
+#                                  generated bootstrap credential.
+#   ESHU_E2E_DECLARATIVE_FILE=<path>
+#                                  The ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE
+#                                  document the stack booted with (the committed
+#                                  apps/console/e2e/fixtures/declarative-
+#                                  providers.json shape). Set: the runner asserts
+#                                  the providers were reconciled active with their
+#                                  branding and mappings. Unset: it asserts the
+#                                  clean local-user fallback. The loader requires
+#                                  https:// endpoint URLs, and the fixture's
+#                                  pc_declared_github entry only appears on
+#                                  GET /api/v0/auth/providers when the stack also
+#                                  sets ESHU_AUTH_GITHUB_ENABLED=true. The
+#                                  committed fixture uses https://idp.example.test
+#                                  to prove reconciliation, branding, and mappings
+#                                  without requiring a live TLS IdP.
+#   ESHU_E2E_DECLARATIVE_LIVE_OIDC=true
+#                                  Opt-in live browser OIDC round trip against
+#                                  the first enabled declared OIDC provider. Set
+#                                  only when the stack overlay serves a live TLS
+#                                  IdP reachable at the declared https:// issuer.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

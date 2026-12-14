@@ -43,7 +43,10 @@ import {
   stopAuthE2EDevServer,
   type AuthE2EDevServer,
 } from "./authE2EDevServer.ts";
-import { assertFreshStackShowsSetupWizard, driveSetupWizard } from "./authE2ESetupWizard.ts";
+import {
+  assertFreshStackShowsSetupWizard,
+  driveSetupWizardWithGeneratedCredential,
+} from "./authE2ESetupWizard.ts";
 import { recordAuthE2EStep, type StepResult } from "./authE2EStepRecorder.ts";
 import { runCatalogSweep } from "./authMcpE2ECatalogSweep.ts";
 import { chromiumLaunchArgsWithGithub, runShapeC } from "./authMcpE2EGithubFlow.ts";
@@ -182,7 +185,7 @@ export async function runAuthMcpE2E(): Promise<number> {
         );
       }
       credentialUsername = retrieval.credential.username;
-      breakglassRecoveryCode = await driveSetupWizard(
+      breakglassRecoveryCode = await driveSetupWizardWithGeneratedCredential(
         adminPage,
         retrieval.credential.username,
         retrieval.credential.password,

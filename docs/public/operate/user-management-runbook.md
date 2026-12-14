@@ -55,30 +55,26 @@ it as a real identity provider owned by Eshu, not a demo fallback.
 
 Operator rules:
 
-1. Bootstrap the first owner/admin through the generated-credential and
-   first-run setup wizard flow (issues #4963, #4965): retrieve the one-time
-   admin credential from the API startup log banner or
-   `eshu admin initial-credential`, then complete the Console's Claim ->
-   Create admin -> Secure wizard, which enrolls MFA recovery codes and signs
-   the admin in. See
-   [Console First Five Minutes](../getting-started/console-first-five-minutes.md)
-   for the full walkthrough. `ESHU_AUTH_BOOTSTRAP_MODE` controls this: the
-   default `generated` mode requires a configured data-encryption key
-   (`ESHU_AUTH_SECRET_ENC_KEY`); `sso-only` and `disabled` skip local admin
-   seeding entirely. An operator may instead seed a specific admin identity
-   with `ESHU_ADMIN_USERNAME`/`ESHU_ADMIN_PASSWORD` before first boot, which
-   still requires the wizard's Secure step to enroll MFA. If the one-time
-   credential is lost, expired under a rotated `ESHU_AUTH_SECRET_ENC_KEY`, or
-   already consumed, `eshu admin reset-initial-credential` atomically rotates
-   the password AND re-enrolls the MFA recovery-code factor (issue #5602), so
-   the printed recovery code authenticates; it never touches a TOTP factor the
-   admin enrolled after bootstrap.
+1. Bootstrap the first owner/admin through the 4-step first-run setup wizard
+   (Claim, Super-user, Secure, Sign-in). Claim with the one-time credential
+   from the startup banner or `eshu admin initial-credential`, or with a
+   pre-shared `ESHU_SETUP_TOKEN` (or `ESHU_SETUP_TOKEN_FILE`). You choose the
+   super-user username, enroll TOTP with 10 recovery codes, then pick a sign-in
+   method. See [First-Run Setup and Branded SSO](first-run-setup-and-sso.md) and
+   [Console First Five Minutes](../getting-started/console-first-five-minutes.md).
+   `ESHU_AUTH_BOOTSTRAP_MODE` controls seeding: the default `generated` mode
+   needs `ESHU_AUTH_SECRET_ENC_KEY`; `sso-only` and `disabled` skip local admin
+   seeding. An operator may instead seed an admin with
+   `ESHU_ADMIN_USERNAME`/`ESHU_ADMIN_PASSWORD`. Setup is permanently sealed
+   once the wizard completes. `eshu admin reset-initial-credential` rotates the
+   password and recovery-code factor (issue #5602) but never clears the seal or
+   a TOTP factor; reopening is [break-glass](#bootstrap-and-break-glass).
 2. Require MFA for admin accounts before protected tenants become active.
 3. Keep non-admin MFA policy explicit; do not imply it is mandatory unless the
    tenant policy says so.
 4. Store credential hashes, MFA factor handles, and recovery-code hashes only.
 5. Keep broad self-signup disabled for protected tenants.
-6. Keep break-glass disabled by default, time-boxed when enabled, and audited.
+6. Keep break-glass disabled by default, time-boxed, and audited.
 
 Public proof should report only setup state, MFA-required status, bootstrap
 event counts, break-glass event counts, and pass/fail outcomes. It must not
@@ -163,8 +159,9 @@ certificates, metadata bodies, tenant domains, and provider responses private.
 ### Declarative provider provisioning (GitOps)
 
 Operators who deploy through Helm, ECS, or another infrastructure-as-code
-flow can declare login providers in a file instead of using the Admin UI
-after every fresh bring-up. Set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a
+flow can declare branded login providers (see
+[First-Run Setup and branded SSO](first-run-setup-and-sso.md)) in a file instead
+of using the Admin UI after every fresh bring-up. Set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a
 JSON or YAML document; both API binaries reconcile it into active DB-backed
 provider configs at startup, after catalog and bootstrap admin seeding.
 Secrets are never inline: entries name secret files sealed under the
@@ -363,6 +360,8 @@ Minimum operator checks:
 2. Confirm `tenant_admin` does not imply sensitive-data reads.
 3. Confirm the bootstrap owner starts with admin plus sensitive-data grants and
    can delegate or remove those grants after setup.
+   A DB-backed IdP mapping to `owner` also grants `AllScopes`; see
+   [SSO super-user](first-run-setup-and-sso.md#sso-super-user-through-db-backed-role-mappings).
 4. Confirm every API route and MCP tool used by the workflow maps to a
    permission family before exposing it to scoped users.
 5. Confirm Ask, search, citations, and narration filter unauthorized evidence
@@ -380,6 +379,10 @@ Bootstrap proof should show:
 - bootstrap owner received admin plus sensitive-data grants;
 - bootstrap state moved to closed or complete;
 - no raw credential, recovery-code, or session value was exported.
+
+Reopening a sealed setup wizard is break-glass and is audited:
+`ESHU_AUTH_SETUP_REOPEN=true eshu admin reopen-setup --confirm`. See
+[Break-glass: reopen setup](first-run-setup-and-sso.md#break-glass-reopen-setup).
 
 Break-glass proof should show:
 

@@ -71,7 +71,7 @@ async function assertLoginPageTokenOnlyPosture(ctx: ShapeAContext): Promise<stri
   const context = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
   try {
     const page = await context.newPage();
-    await page.goto("/login?tenant_id=default", {
+    await page.goto("/", {
       waitUntil: "domcontentloaded",
       timeout: ctx.navTimeoutMs,
     });
