@@ -185,7 +185,7 @@ func replayBuilders(sql *audit.Recorder, graph *audit.GraphRecorder, profile que
 		wiredImageHandler(graph), wiredDependencyHandler(graph), wiredCodeownersHandler(sql, graph), wiredOwnershipHandler(sql, graph), wiredManifestDependenciesHandler(sql),
 		wiredEvidenceHandler(sql, graph), wiredContentHandler(sql), wiredDeployConfigHandler(sql, graph), wiredLanguageHandler(sql, graph),
 		wiredIaCHandler(sql, graph), wiredServiceCatalogHandler(sql), wiredSemanticSearchHandler(sql),
-		wiredSupplyChainHandler(sql, graph, profile != ""), wiredSupplyChainReadModelHandler(sql), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph),
+		wiredSupplyChainHandler(sql, graph, profile != ""), wiredSupplyChainReadModelHandler(sql), wiredCICDHandler(sql), wiredSecretsIAMHandler(sql, graph), wiredWorkItemHandler(sql),
 		wiredStatusHandlerState(sql, graph, profile != ""),
 		wiredTagHistoryHandler(graph), wiredRuntimeDeclarationHandler(graph), wiredSSMHostInventoryHandler(sql, graph),
 		wiredDocumentationHandler(sql), wiredSemanticEvidenceHandler(sql), wiredCloudInventoryHandler(sql), wiredCloudDNSHandler(sql), wiredTerraformCatalogHandler(sql), wiredFreshnessHandler(sql, profile != ""),

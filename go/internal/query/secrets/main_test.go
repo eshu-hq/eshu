@@ -51,6 +51,7 @@ func TestMain(m *testing.M) {
 		querycontract.CapabilityRegistration{Capability: IAMSecretAccessPathsCapability, Support: support},
 		querycontract.CapabilityRegistration{Capability: IAMPostureGapsCapability, Support: support},
 		querycontract.CapabilityRegistration{Capability: IAMPostureSummaryCapability, Support: support},
+		querycontract.CapabilityRegistration{Capability: VaultInventoryCapability, Support: support},
 	)
 	os.Exit(m.Run())
 }

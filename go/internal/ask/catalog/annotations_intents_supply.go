@@ -49,6 +49,7 @@ func supplyToolIntents() map[string]toolIntent {
 		"get_documentation_finding_inventory": intents("doc findings grouped by status", "documentation findings by type", "findings by source", "grouped documentation finding counts"),
 		// documentation facts and evidence packets (not in a family)
 		"list_documentation_facts":                      intents("documentation facts", "collected documentation sections", "doc links and mentions", "claim candidates from docs"),
+		"search_documentation":                          intents("search documentation", "find confluence runbook", "search adr docs", "documentation by space or class"),
 		"get_documentation_evidence_packet":             intents("documentation evidence packet", "evidence for documentation finding", "proof behind doc finding", "evidence packet by finding id"),
 		"check_documentation_evidence_packet_freshness": intents("is documentation packet current", "evidence packet freshness", "saved packet still valid", "packet version up to date"),
 		// secrets-iam-posture
@@ -57,6 +58,7 @@ func supplyToolIntents() map[string]toolIntent {
 		"list_secrets_iam_privilege_posture_observations": intents("risky iam trust", "role with external trust and no external id", "privilege posture observations", "overly broad iam role"),
 		"list_secrets_iam_secret_access_paths":            intents("who can read this secret", "vault policy to kv path", "secret access paths", "reachable secret paths"),
 		"list_secrets_iam_posture_gaps":                   intents("missing secrets iam evidence", "posture gaps", "permission hidden iam evidence", "why is trust chain not exact"),
+		"list_vault_inventory":                            intents("vault inventory", "vault auth roles and policies", "vault kv metadata paths", "vault mounts and capabilities"),
 		// vulnerability scanner contract (not in a family)
 		"get_vulnerability_scanner_read_contract": intents("vulnerability scanner read contract", "supported vulnerability filters", "remediation packet schema", "scanner api contract"),
 	}

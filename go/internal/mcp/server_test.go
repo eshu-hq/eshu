@@ -91,8 +91,8 @@ func TestHandleHTTPMessage_ToolsList(t *testing.T) {
 	if len(tools) == 0 {
 		t.Fatal("first tools/list page is empty")
 	}
-	if got := len(walkListedNames(t, s, "")); got != 212 {
-		t.Fatalf("tools/list walk returned %d tools, want 212", got)
+	if got := len(walkListedNames(t, s, "")); got != 216 {
+		t.Fatalf("tools/list walk returned %d tools, want 216", got)
 	}
 }
 

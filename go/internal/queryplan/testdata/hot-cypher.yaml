@@ -333,7 +333,7 @@ entries:
     source:
       file: go/internal/query/impact/deployment/cloud_resource_dependencies.go
       symbol: LoadMaterializedServiceCloudResourceDependencies
-      source_sha256: 1c540da4d0717011561f3a2251c7c4646e15c8358db5dc250bb286e3d17dc85c
+      source_sha256: 494766e0fee4425e20f7640fd02fed5cccaef0bccdeb9b62b1b92574cae47ecd
       line_hint: 19
     required_anchors:
       - label: Repository

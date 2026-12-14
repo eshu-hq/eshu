@@ -80,7 +80,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | Content | 7 | read | Native anytime | Reader ports only |
 | Dependencies | 1 | read | Native anytime | Reader ports only |
 | DeployConfig | 1 | read | Native anytime | Reader ports only |
-| Documentation | 6 | read | Native next in order | Count/inventory parity follows base list route |
+| Documentation | 7 | read | Native next in order | Count/inventory parity follows base list route |
 | Entities | 7 | read | Native anytime | Reader ports only |
 | Evidence | 5 | read | Native next in order | Bundle/citations parity follows source families |
 | ExtractionReadiness | 2 | read | Native anytime | Reader ports only |
@@ -109,7 +109,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | Repositories | 14 | read | Native next in order | Language-inventory, deployed-infrastructure, and working-context parity follow base list route |
 | RuntimeDeclarations | 1 | read | Native anytime | Reader ports only |
 | SAML | 3 | read+mutation | Never satellite | Login-state/session stores; via SAMLLoginAdmission |
-| SecretsIAM | 5 | read | Native anytime | Reader ports only |
+| SecretsIAM | 6 | read | Native anytime | Reader ports only |
 | Security | 1 | read | Native anytime | Reader ports only |
 | ComputePosture | 2 | read | Native anytime | Reader ports only |
 | RemediationProgress | 1 | read | Native anytime | Reader ports only |
@@ -131,7 +131,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | TerraformCatalog | 2 | read | Native anytime | Reader ports only |
 | TerraformConfigStateDrift | 1 | read | Native anytime | Reader ports only |
 | Visualization | 1 | read | Native anytime | Reader ports only |
-| WorkItems | 1 | read | Native anytime | Reader ports only |
+| WorkItems | 3 | read | Native anytime | Reader ports only |
 
 ## Consumer census (every importer of `go/internal/query`, non-test)
 

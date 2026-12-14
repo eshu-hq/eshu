@@ -288,6 +288,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/documentation/search",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/ecosystem/dependency-graph",
       "readiness": "implemented"
     },
@@ -928,7 +933,22 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/vault/inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/work-items",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/work-items/evidence",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/work-items/{work_item_key}",
       "readiness": "implemented"
     },
     {
@@ -3650,6 +3670,11 @@
     },
     {
       "category": "mcp_tool",
+      "name": "get_work_item_detail",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "get_workload_context",
       "readiness": "implemented"
     },
@@ -4095,7 +4120,17 @@
     },
     {
       "category": "mcp_tool",
+      "name": "list_vault_inventory",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
       "name": "list_work_item_evidence",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "list_work_items",
       "readiness": "implemented"
     },
     {
@@ -4136,6 +4171,11 @@
     {
       "category": "mcp_tool",
       "name": "search_dockerfile_installs",
+      "readiness": "implemented"
+    },
+    {
+      "category": "mcp_tool",
+      "name": "search_documentation",
       "readiness": "implemented"
     },
     {

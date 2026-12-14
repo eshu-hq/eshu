@@ -352,11 +352,13 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 			"chain_id", "state", "confidence", "service_account_join_key",
 			"workload_object_id", "workload_kind", "iam_role_fingerprint",
 			"vault_role_join_key", "vault_mount_join_key", "vault_policy_join_keys",
+			"vault_role_name", "vault_mount_path", "vault_policy_names",
 			"evidence_fact_ids", "missing_evidence", "source_scopes", "source_generations")
 		requireDescribed(t, cprops, where+" identity_trust_chains[]",
 			"chain_id", "state", "confidence", "service_account_join_key",
 			"workload_object_id", "workload_kind", "iam_role_fingerprint",
 			"vault_role_join_key", "vault_mount_join_key", "vault_policy_join_keys",
+			"vault_role_name", "vault_mount_path", "vault_policy_names",
 			"evidence_fact_ids", "missing_evidence", "source_scopes", "source_generations")
 		cursor := propsOf(t, top["next_cursor"].(map[string]any), where+" next_cursor")
 		requireExactKeys(t, cursor, where+" next_cursor", "after_chain_id")
@@ -462,10 +464,14 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		requireExactKeys(t, pprops, where+" secret_access_paths[]",
 			"path_id", "chain_id", "state", "confidence", "kv_path_fingerprint",
 			"vault_mount_join_key", "vault_policy_join_key", "capabilities",
+			"vault_cluster_id", "vault_namespace", "vault_mount_path",
+			"vault_policy_name", "kv_path",
 			"evidence_fact_ids")
 		requireDescribed(t, pprops, where+" secret_access_paths[]",
 			"path_id", "chain_id", "state", "confidence", "kv_path_fingerprint",
 			"vault_mount_join_key", "vault_policy_join_key", "capabilities",
+			"vault_cluster_id", "vault_namespace", "vault_mount_path",
+			"vault_policy_name", "kv_path",
 			"evidence_fact_ids")
 		cursor := propsOf(t, top["next_cursor"].(map[string]any), where+" next_cursor")
 		requireExactKeys(t, cursor, where+" next_cursor", "after_path_id")

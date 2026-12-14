@@ -690,6 +690,20 @@
     "category": "bounded_composite",
     "reason": "Returns the static vulnerability scanner read contract; every array is a fixed literal list."
   },
+  "GET /api/v0/work-items/{work_item_key}": {
+    "arrays": [
+      "work_item.components",
+      "work_item.external_links",
+      "work_item.fix_versions",
+      "work_item.issue_links",
+      "work_item.labels",
+      "work_item.linked_repository_ids",
+      "work_item.subtask_keys"
+    ],
+    "bound": "go/internal/query/workitem/read_model.go:101",
+    "category": "single_item",
+    "reason": "Reads one indexed work item by key from work_items_current; per-issue labels, components, fix versions, subtasks, and links are bounded by a single Jira issue record."
+  },
   "GET /api/v0/workloads/{workload_id}/context": {
     "arrays": [
       "api_surface.api_versions",

@@ -118,7 +118,7 @@ func filterTraceAnchorCandidatesForAccess(
 
 	for i := range candidates {
 		cand := &candidates[i]
-		if IsSupplyChainAnchorLabel(cand.Label) {
+		if IsSupplyChainAnchorLabel(cand.Label) || IsKnowledgeVaultAnchorLabel(cand.Label) {
 			if cand.RepoID != "" {
 				admittedByIdx[i] = access.AllowsRepositoryID(cand.RepoID)
 				continue
@@ -145,7 +145,15 @@ func filterTraceAnchorCandidatesForAccess(
 	}
 
 	for label, keys := range supplyChainKeys {
-		admittedSet, err := AdmittedSupplyChainAnchorKeys(ctx, graph, access, label, keys)
+		var (
+			admittedSet map[string]struct{}
+			err         error
+		)
+		if IsKnowledgeVaultAnchorLabel(label) {
+			admittedSet, err = AdmittedKnowledgeVaultAnchorKeys(ctx, graph, access, label, keys)
+		} else {
+			admittedSet, err = AdmittedSupplyChainAnchorKeys(ctx, graph, access, label, keys)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -348,38 +356,14 @@ func AttachReverseTraceProvenance(
 		if err != nil {
 			return err
 		}
-		if len(sc.SupplyChainContext) > 0 {
-			resp["supply_chain_context"] = sc.SupplyChainContext
+		mergeDomainTraceProvenance(resp, paths, limit, "supply_chain_context", sc.SupplyChainContext, sc.Workloads, sc.Paths, sc.Truncated)
+		return nil
+	case "WorkItem", "DocumentationDocument", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
+		kv, err := LoadKnowledgeVaultTraceProvenance(ctx, graph, access, start.Label, start.AnchorValue(), limit)
+		if err != nil {
+			return err
 		}
-		if len(sc.Workloads) > 0 {
-			resp["consuming_workloads"] = sc.Workloads
-		}
-		seenRepo := make(map[string]struct{}, len(*paths))
-		for _, p := range *paths {
-			if id := querycontract.StringVal(p, "repo_id"); id != "" {
-				seenRepo[id] = struct{}{}
-			}
-		}
-		pathTruncated := false
-		for _, dp := range sc.Paths {
-			id := querycontract.StringVal(dp, "repo_id")
-			if id == "" {
-				continue
-			}
-			if _, exists := seenRepo[id]; exists {
-				continue
-			}
-			if limit > 0 && len(*paths) >= limit {
-				pathTruncated = true
-				break
-			}
-			seenRepo[id] = struct{}{}
-			*paths = append(*paths, dp)
-		}
-		resp["paths"] = *paths
-		resp["count"] = len(*paths)
-		existingTruncated, _ := resp["truncated"].(bool)
-		resp["truncated"] = existingTruncated || sc.Truncated || pathTruncated
+		mergeDomainTraceProvenance(resp, paths, limit, kv.ContextKey, kv.Context, kv.Workloads, kv.Paths, kv.Truncated)
 		return nil
 	default:
 		return nil
@@ -436,4 +420,48 @@ func DNSEdgeHopPrefix(dnsTargets []map[string]any) []map[string]any {
 		edgeType = string(edgetype.RoutesTo)
 	}
 	return []map[string]any{{"type": edgeType, "reason": "dns_target"}}
+}
+
+func mergeDomainTraceProvenance(
+	resp map[string]any,
+	paths *[]map[string]any,
+	limit int,
+	contextKey string,
+	domainContext map[string]any,
+	workloads []map[string]any,
+	domainPaths []map[string]any,
+	domainTruncated bool,
+) {
+	if contextKey != "" && len(domainContext) > 0 {
+		resp[contextKey] = domainContext
+	}
+	if len(workloads) > 0 {
+		resp["consuming_workloads"] = workloads
+	}
+	seenRepo := make(map[string]struct{}, len(*paths))
+	for _, p := range *paths {
+		if id := querycontract.StringVal(p, "repo_id"); id != "" {
+			seenRepo[id] = struct{}{}
+		}
+	}
+	pathTruncated := false
+	for _, dp := range domainPaths {
+		id := querycontract.StringVal(dp, "repo_id")
+		if id == "" {
+			continue
+		}
+		if _, exists := seenRepo[id]; exists {
+			continue
+		}
+		if limit > 0 && len(*paths) >= limit {
+			pathTruncated = true
+			break
+		}
+		seenRepo[id] = struct{}{}
+		*paths = append(*paths, dp)
+	}
+	resp["paths"] = *paths
+	resp["count"] = len(*paths)
+	existingTruncated, _ := resp["truncated"].(bool)
+	resp["truncated"] = existingTruncated || domainTruncated || pathTruncated
 }

@@ -150,6 +150,8 @@ func cloudResourceListFilterFromRequest(r *http.Request) cloudResourceListFilter
 		ResourceType:     strings.TrimSpace(QueryParam(r, "resource_type")),
 		Region:           strings.TrimSpace(QueryParam(r, "region")),
 		AccountID:        strings.TrimSpace(QueryParam(r, "account_id")),
+		ProjectID:        strings.TrimSpace(QueryParam(r, "project_id")),
+		SubscriptionID:   strings.TrimSpace(QueryParam(r, "subscription_id")),
 		ServiceKind:      strings.TrimSpace(QueryParam(r, "service_kind")),
 		State:            strings.TrimSpace(QueryParam(r, "state")),
 		ManagementOrigin: strings.ToLower(strings.TrimSpace(QueryParam(r, "management_origin"))),
@@ -158,7 +160,10 @@ func cloudResourceListFilterFromRequest(r *http.Request) cloudResourceListFilter
 	}
 }
 
-func validateCloudResourceFilter(w http.ResponseWriter, filter cloudResourceListFilter) bool {
+func validateCloudResourceFilter(w http.ResponseWriter, filter *cloudResourceListFilter) bool {
+	if !normalizeCloudResourceAliasFilters(w, filter) {
+		return false
+	}
 	if filter.ManagementOrigin != "" && !isValidCloudResourceManagementOrigin(filter.ManagementOrigin) {
 		WriteError(w, http.StatusBadRequest, "management_origin must be one of: declared, applied, observed")
 		return false
@@ -197,6 +202,8 @@ func cloudResourceListScope(filter cloudResourceListFilter) map[string]string {
 		{"resource_type", filter.ResourceType},
 		{"region", filter.Region},
 		{"account_id", filter.AccountID},
+		{"project_id", filter.ProjectID},
+		{"subscription_id", filter.SubscriptionID},
 		{"service_kind", filter.ServiceKind},
 		{"state", filter.State},
 		{"management_origin", filter.ManagementOrigin},

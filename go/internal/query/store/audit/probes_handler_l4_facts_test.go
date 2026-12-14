@@ -21,6 +21,7 @@ func factHandlerProbes() []handlerProbe {
 		}}
 	}
 	const facts = "/api/v0/documentation/facts?limit=10&"
+	const search = "/api/v0/documentation/search?limit=10&"
 	const findings = "/api/v0/documentation/findings?limit=10&"
 	const hints = "/api/v0/semantic/code-hints?limit=10&"
 	const observations = "/api/v0/semantic/documentation-observations?limit=10&"
@@ -32,6 +33,8 @@ func factHandlerProbes() []handlerProbe {
 		get("documentation_facts.list", "by document, text query, later page", facts+"document_id=doc:a&q=needle&cursor=25", documentationMount),
 		get("documentation_facts.list", "every source, no anchor", facts+"fact_kind=source", documentationMount),
 		get("documentation_facts.list", "semantic observation kind", facts+"scope_id=scope:a&fact_kind=semantic_observation", documentationMount),
+		get("documentation.search", "by query and class", search+"q=runbook&source_system=confluence&space_key=OPS&document_class=runbook", documentationMount),
+		get("documentation.search", "by scope", search+"scope_id=scope:a", documentationMount),
 		get("documentation_findings.list", "by scope", findings+"scope_id=scope:a", documentationMount),
 		get("documentation_findings.list", "explicit generation", findings+"scope_id=scope:a&generation_id=gen:a", documentationMount),
 		get("documentation_findings.list", "by repository target", findings+"repo=repository:r", documentationMount),

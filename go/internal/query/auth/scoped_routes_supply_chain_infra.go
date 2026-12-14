@@ -119,7 +119,17 @@ func scopedReplatformingSelectorRoute(r *http.Request) bool {
 // work-item sub-resources stay deny-by-default until each is separately proven
 // tenant-filtered, and the admin POST query route remains admin-only.
 func scopedWorkItemEvidenceRoute(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == "/api/v0/work-items/evidence"
+	if r.Method != http.MethodGet {
+		return false
+	}
+	if r.URL.Path == "/api/v0/work-items" || r.URL.Path == "/api/v0/work-items/evidence" {
+		return true
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v0/work-items/") {
+		key := strings.TrimPrefix(r.URL.Path, "/api/v0/work-items/")
+		return key != "" && !strings.Contains(key, "/")
+	}
+	return false
 }
 
 func scopedVulnerabilityScannerContractRoute(r *http.Request) bool {

@@ -338,3 +338,41 @@ func writeCloudResourceSummaryResponse(
 		reason,
 	))
 }
+
+func normalizeCloudResourceAliasFilters(w http.ResponseWriter, filter *cloudResourceListFilter) bool {
+	if filter.ProjectID != "" && filter.SubscriptionID != "" {
+		WriteError(w, http.StatusBadRequest, "project_id and subscription_id cannot be combined")
+		return false
+	}
+	if filter.ProjectID != "" {
+		prov := strings.ToLower(filter.Provider)
+		if prov != "" && prov != "gcp" && prov != "gcp_cloud" {
+			WriteError(w, http.StatusBadRequest, "project_id requires provider=gcp")
+			return false
+		}
+		if filter.AccountID != "" && filter.AccountID != filter.ProjectID {
+			WriteError(w, http.StatusBadRequest, "account_id and project_id must match when both are provided")
+			return false
+		}
+		if filter.Provider == "" {
+			filter.Provider = "gcp"
+		}
+		filter.AccountID = filter.ProjectID
+	}
+	if filter.SubscriptionID != "" {
+		prov := strings.ToLower(filter.Provider)
+		if prov != "" && prov != "azure" && prov != "azure_cloud" {
+			WriteError(w, http.StatusBadRequest, "subscription_id requires provider=azure")
+			return false
+		}
+		if filter.AccountID != "" && filter.AccountID != filter.SubscriptionID {
+			WriteError(w, http.StatusBadRequest, "account_id and subscription_id must match when both are provided")
+			return false
+		}
+		if filter.Provider == "" {
+			filter.Provider = "azure"
+		}
+		filter.AccountID = filter.SubscriptionID
+	}
+	return true
+}

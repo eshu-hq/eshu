@@ -2082,6 +2082,40 @@
           "limit": 5
         }
       }
+    ],
+    "list_vault_inventory": [
+      {
+        "label": "default",
+        "arguments": {
+          "scope_id": "scope:vault:default",
+          "limit": 5
+        }
+      }
+    ],
+    "list_work_items": [
+      {
+        "label": "default",
+        "arguments": {
+          "limit": 5
+        }
+      }
+    ],
+    "get_work_item_detail": [
+      {
+        "label": "default",
+        "arguments": {
+          "work_item_key": "PLAT-1"
+        }
+      }
+    ],
+    "search_documentation": [
+      {
+        "label": "default",
+        "arguments": {
+          "q": "runbook",
+          "limit": 5
+        }
+      }
     ]
   }
 }

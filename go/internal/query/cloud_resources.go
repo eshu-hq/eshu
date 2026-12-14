@@ -63,6 +63,8 @@ type cloudResourceListFilter struct {
 	ResourceType     string
 	Region           string
 	AccountID        string
+	ProjectID        string
+	SubscriptionID   string
 	ServiceKind      string
 	State            string
 	ManagementOrigin string
@@ -124,7 +126,7 @@ func (h *InfraHandler) listCloudResources(w http.ResponseWriter, r *http.Request
 		return
 	}
 	filter := cloudResourceListFilterFromRequest(r)
-	if !validateCloudResourceFilter(w, filter) {
+	if !validateCloudResourceFilter(w, &filter) {
 		return
 	}
 	cursor, ok := parseCloudResourceListCursor(w, r)
@@ -273,7 +275,7 @@ func (h *InfraHandler) summarizeCloudResources(w http.ResponseWriter, r *http.Re
 		return
 	}
 	filter := cloudResourceListFilterFromRequest(r)
-	if !validateCloudResourceFilter(w, filter) {
+	if !validateCloudResourceFilter(w, &filter) {
 		return
 	}
 	start := time.Now()

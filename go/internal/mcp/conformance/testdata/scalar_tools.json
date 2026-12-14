@@ -175,6 +175,10 @@
     "backing_route": "GET /api/v0/supply-chain/vulnerability-scanner/contract",
     "reason": "Returns the static vulnerability scanner read contract; every array is a fixed literal list."
   },
+  "get_work_item_detail": {
+    "backing_route": "GET /api/v0/work-items/{work_item_key}",
+    "reason": "Reads one indexed work item by key from work_items_current; per-issue labels, components, fix versions, subtasks, and links are bounded by a single Jira issue record."
+  },
   "get_workload_context": {
     "backing_route": "GET /api/v0/workloads/{workload_id}/context",
     "reason": "Reads context for one workload; WorkloadContextResultLimits caps every row and API-surface list at ContextStoryItemLimit and names each cut in limitations."

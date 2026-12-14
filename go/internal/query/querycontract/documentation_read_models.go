@@ -36,6 +36,9 @@ type DocumentationFindingFilter struct {
 	Status               string
 	TruthLevel           string
 	FreshnessState       string
+	SourceSystem         string
+	SpaceKey             string
+	DocumentClass        string
 	UpdatedSince         *time.Time
 	Limit                int
 	Cursor               string
@@ -78,6 +81,9 @@ type DocumentationFactFilter struct {
 	SourceID             string
 	DocumentID           string
 	SectionID            string
+	SourceSystem         string
+	SpaceKey             string
+	DocumentClass        string
 	Query                string
 	UpdatedSince         *time.Time
 	Limit                int

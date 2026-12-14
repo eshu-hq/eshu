@@ -101,6 +101,7 @@ func buildCloudInventoryIdentitiesSQL(filter cloudInventoryFilter) (string, []an
 	}
 	addPayloadFilter("provider", filter.Provider)
 	addPayloadFilter("management_origin", filter.ManagementOrigin)
+	clauses, args = appendCloudInventoryExtraFilters(clauses, args, filter)
 	if scope := strings.TrimSpace(filter.ScopeID); scope != "" {
 		args = append(args, scope)
 		clauses = append(clauses, fmt.Sprintf(

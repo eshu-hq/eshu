@@ -15,19 +15,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// Handler exposes source-only work-item evidence read surfaces.
+// Handler exposes work-item evidence and current-state read-model surfaces.
 //
 // Package query keeps this type available as WorkItemHandler through a type
 // alias in work_item_alias.go so existing wiring, callers, and tests compile
 // unchanged (#6642).
 type Handler struct {
-	Evidence EvidenceStore
-	Profile  querycontract.QueryProfile
+	Evidence  EvidenceStore
+	ReadModel ReadModelStore
+	Profile   querycontract.QueryProfile
 }
 
-// Mount registers work-item evidence routes.
+// Mount registers work-item evidence and current-state read-model routes.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/work-items/evidence", h.listWorkItemEvidence)
+	mux.HandleFunc("GET /api/v0/work-items", h.listWorkItems)
+	mux.HandleFunc("GET /api/v0/work-items/{work_item_key}", h.getWorkItemDetail)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

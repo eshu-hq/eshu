@@ -9,4 +9,6 @@ import "github.com/eshu-hq/eshu/go/internal/query/workitem"
 // here. See the semanticsearch entry in contract_capability_matrix.go for why.
 func init() {
 	register(workItemEvidenceCapability, workitem.EvidenceSupport())
+	register(workItemsListCapability, workitem.ReadModelSupport())
+	register(workItemsDetailCapability, workitem.ReadModelSupport())
 }

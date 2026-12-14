@@ -18,6 +18,12 @@ source_coverage:
     calls:
       - {symbol: "LookupDNSCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: b544f97b9d413c1b401ce9a515296bc2dbfd81a55562b434b108c85ca605148c, key_bound: single_key, max_results: 32}}
       - {symbol: "ResolveDNSMetadataAndTargets", count: 1, non_hot: {class: keyed_support, source_sha256: 6cac41d743b909c2834ec9d6a5e5c087e42d4df5ce47440307b58842f07a1686, key_bound: single_key, max_results: 201}}
+  - file: impact/reverse/knowledge_vault_anchors.go
+    calls:
+      - {symbol: "AdmittedKnowledgeVaultAnchorKeys", count: 1, non_hot: {class: keyed_support, source_sha256: 53939c6ad28e6089f6002a76cb11a3fc5c00a5ca34e9ca354190e05c434a2d25, key_bound: bounded_key_batch, max_keys: 32, max_results: 800}}
+      - {symbol: "loadDocumentationDocumentTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: d30d03a85a58b2669d65154844b46bd39da4e00e60c868ec3b2f7de7c7f6cff7, key_bound: single_key, max_results: 201}}
+      - {symbol: "loadVaultAnchorTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: 7eea2de9e66c1c3e0e8c677aa9c69d2f4fee3346c1045675b020736a1b9fe2fa, key_bound: single_key, max_results: 201}}
+      - {symbol: "loadWorkItemTraceProvenance", count: 1, non_hot: {class: keyed_support, source_sha256: 1333f491b94dca0f4fe36dcefc5150cdce37fc9d0d156c6e5b6a0900ff4b761a, key_bound: single_key, max_results: 201}}
   - file: impact/reverse/provenance.go
     calls:
       - {symbol: "LoadReverseProvenance", count: 2, non_hot: {class: keyed_support, source_sha256: a925d24a2b3559a019ac9aa0b90245e7a1ac70e967a4cc4c0892158f4308f181, key_bound: bounded_key_batch, max_keys: 200, max_results: 603}}
@@ -415,6 +421,11 @@ source_coverage:
   - file: service/story_overview.go
     calls:
       - {symbol: "buildServiceDocumentationOverview", count: 1, non_hot: {class: keyed_support, source_sha256: 15d6fed4864aeda29ffef84efc8779c3ccb0ac6cc0fe2f0c5328b32ea215077c, key_bound: single_key, max_results: 1}}
+  - file: service/story_supply_chain_image.go
+    calls:
+      - {symbol: "loadServiceDocumentationDocuments", count: 1, non_hot: {class: keyed_support, source_sha256: 97ecb631500399683c9ad6e0c10f8490d3d16b7e1d0d04d8cfc68699586f2bc1, key_bound: single_key, max_results: 500}}
+      - {symbol: "loadServiceVaultAccessPaths", count: 1, non_hot: {class: keyed_support, source_sha256: d837b47eb65ef7f9d82ffa4f4afe8d2f97e15159c9592f4ca7ec69bb0a9661ab, key_bound: single_key, max_results: 500}}
+      - {symbol: "loadServiceWorkItems", count: 1, non_hot: {class: keyed_support, source_sha256: 3e77506b3c3a50e9ab1ebf21fadcb37df1f4b1f7b44ff94bb8b10357ce4ef1b7, key_bound: single_key, max_results: 500}}
   - file: service/story_target_support_reads.go
     calls:
       - {symbol: "readRepositoryDefinesGate", count: 1, non_hot: {class: keyed_support, source_sha256: 9c8b1cb7b1486b4cd8f6889bcc74c43eb54b45fbb31b6de0d055c0c9b635d8e0, key_bound: single_key, max_results: 3}}

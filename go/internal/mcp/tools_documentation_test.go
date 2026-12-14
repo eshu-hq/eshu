@@ -158,3 +158,83 @@ func TestListDocumentationFindingsRouteIncludesPersistedScopeFilters(t *testing.
 		}
 	}
 }
+
+func TestGoal5SearchWorkItemAndCloudFilterRouting(t *testing.T) {
+	t.Parallel()
+
+	searchRoute, err := resolveRoute("search_documentation", map[string]any{
+		"q":              "failover",
+		"source_system":  "confluence",
+		"space_key":      "OPS",
+		"document_class": "runbook",
+		"limit":          float64(20),
+	})
+	if err != nil || searchRoute.Path != "/api/v0/documentation/search" {
+		t.Fatalf("search_documentation = (%#v, %v)", searchRoute, err)
+	}
+	for k, want := range map[string]string{"q": "failover", "source_system": "confluence", "space_key": "OPS", "document_class": "runbook", "limit": "20"} {
+		if got := searchRoute.Query[k]; got != want {
+			t.Fatalf("search_documentation query[%q] = %q, want %q", k, got, want)
+		}
+	}
+
+	for _, toolName := range []string{"list_documentation_facts", "list_documentation_findings"} {
+		r, err := resolveRoute(toolName, map[string]any{"source_system": "confluence", "space_key": "OPS", "document_class": "runbook", "limit": float64(15)})
+		if err != nil {
+			t.Fatalf("resolveRoute(%s) error = %v", toolName, err)
+		}
+		for k, want := range map[string]string{"source_system": "confluence", "space_key": "OPS", "document_class": "runbook"} {
+			if got := r.Query[k]; got != want {
+				t.Fatalf("%s query[%q] = %q, want %q", toolName, k, got, want)
+			}
+		}
+	}
+
+	wiList, err := resolveRoute("list_work_items", map[string]any{
+		"project_key": "PLAT", "status": "In Progress", "epic_key": "PLAT-1", "label": "vault", "q": "rotation", "limit": float64(25),
+	})
+	if err != nil || wiList.Path != "/api/v0/work-items" || wiList.Query["project_key"] != "PLAT" || wiList.Query["q"] != "rotation" {
+		t.Fatalf("list_work_items = (%#v, %v)", wiList, err)
+	}
+	wiDetail, err := resolveRoute("get_work_item_detail", map[string]any{"work_item_key": "PLAT-42", "scope_id": "scope:jira:1", "provider": "jira"})
+	if err != nil || wiDetail.Path != "/api/v0/work-items/PLAT-42" || wiDetail.Query["scope_id"] != "scope:jira:1" || wiDetail.Query["provider"] != "jira" {
+		t.Fatalf("get_work_item_detail = (%#v, %v)", wiDetail, err)
+	}
+
+	invRoute, err := resolveRoute("list_cloud_resource_inventory", map[string]any{
+		"provider": "gcp", "project_id": "proj-1", "resource_type": "gcp_cloud_run_service", "region": "us-central1", "q": "payments",
+	})
+	if err != nil || invRoute.Query["resource_type"] != "gcp_cloud_run_service" || invRoute.Query["region"] != "us-central1" || invRoute.Query["q"] != "payments" {
+		t.Fatalf("list_cloud_resource_inventory = (%#v, %v)", invRoute, err)
+	}
+	for _, toolName := range []string{"list_cloud_resources", "count_cloud_resources"} {
+		r, err := resolveRoute(toolName, map[string]any{"provider": "gcp", "project_id": "proj-1", "subscription_id": "sub-1"})
+		if err != nil || r.Query["project_id"] != "proj-1" || r.Query["subscription_id"] != "sub-1" {
+			t.Fatalf("%s = (%#v, %v)", toolName, r, err)
+		}
+	}
+
+	// F11: non-positive limit must be forwarded verbatim so HTTP 400 rejects it.
+	for _, toolName := range []string{"list_work_items", "search_documentation", "list_documentation_facts", "list_documentation_findings"} {
+		for _, badLimit := range []float64{0, -5} {
+			r, err := resolveRoute(toolName, map[string]any{"limit": badLimit})
+			if err != nil {
+				t.Fatalf("resolveRoute(%s, limit=%v) error = %v", toolName, badLimit, err)
+			}
+			want := "0"
+			if badLimit < 0 {
+				want = "-5"
+			}
+			if got := r.Query["limit"]; got != want {
+				t.Fatalf("%s query[limit] = %q, want %q", toolName, got, want)
+			}
+		}
+	}
+
+	// F11: blank or reserved "evidence" work_item_key fails validation instead of hitting /evidence or /work-items/.
+	for _, badKey := range []string{"", "   ", "evidence", "EVIDENCE"} {
+		if _, err := resolveRoute("get_work_item_detail", map[string]any{"work_item_key": badKey}); err == nil {
+			t.Fatalf("get_work_item_detail(work_item_key=%q) succeeded, want validation error", badKey)
+		}
+	}
+}

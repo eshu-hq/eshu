@@ -3,7 +3,10 @@
 
 package query
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Cloud-inventory deployment-code correlation limitation (issue #5454).
 //
@@ -103,4 +106,39 @@ func cloudInventoryCodeCorrelationLabel(provider, resourceType string, attrs map
 var cloudInventoryLambdaResourceTypes = map[string]struct{}{
 	"lambda.function":     {},
 	"aws_lambda_function": {},
+}
+
+func appendCloudInventoryExtraFilters(clauses []string, args []any, filter cloudInventoryFilter) ([]string, []any) {
+	if v := strings.TrimSpace(filter.ResourceType); v != "" {
+		args = append(args, v)
+		clauses = append(clauses, fmt.Sprintf("fact_records.payload->>'resource_type' = $%d", len(args)))
+	}
+	if v := strings.TrimSpace(filter.Region); v != "" {
+		args = append(args, v)
+		p := len(args)
+		clauses = append(clauses, fmt.Sprintf(
+			"(fact_records.payload->>'region' = $%d OR fact_records.payload->'attributes'->>'region' = $%d OR fact_records.payload->'attributes'->>'location' = $%d)",
+			p, p, p,
+		))
+	}
+	if v := strings.TrimSpace(filter.Query); v != "" {
+		args = append(args, strings.ToLower(v))
+		clauses = append(clauses, fmt.Sprintf(
+			"strpos(lower(COALESCE(fact_records.payload->>'cloud_resource_uid', '') || ' ' || COALESCE(fact_records.payload->>'resource_type', '') || ' ' || COALESCE(fact_records.payload->>'provider', '') || ' ' || COALESCE(fact_records.payload->>'account_id', '') || ' ' || COALESCE(fact_records.payload->>'region', '') || ' ' || COALESCE(fact_records.payload->'attributes'->>'location', '') || ' ' || COALESCE(fact_records.payload->'attributes'->>'name', '')), $%d) > 0",
+			len(args),
+		))
+	}
+	return clauses, args
+}
+
+func appendCloudInventoryExtraScope(scope map[string]any, filter cloudInventoryFilter) {
+	if filter.ResourceType != "" {
+		scope["resource_type"] = filter.ResourceType
+	}
+	if filter.Region != "" {
+		scope["region"] = filter.Region
+	}
+	if filter.Query != "" {
+		scope["q"] = filter.Query
+	}
 }

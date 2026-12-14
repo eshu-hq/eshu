@@ -28,7 +28,7 @@ func BuildServiceStoryResponse(serviceName string, workloadContext map[string]an
 	response["story_sections"] = buildServiceStorySectionsWithContext(buildCtx)
 	response["deployment_overview"] = dropStoryOverviewEndpoints(buildServiceDeploymentOverviewWithContext(buildCtx))
 	response["code_to_runtime_trace"] = buildServiceCodeToRuntimeTrace(workloadContext)
-	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents", "supply_chain_posture"} {
+	for _, key := range []string{"documentation_overview", "support_overview", "deployed_infrastructure", "live_kubernetes", "observability", "incidents", "supply_chain_posture", "vault_access_paths", "work_items", "documentation_documents"} {
 		if value, ok := workloadContext[key]; ok && value != nil {
 			response[key] = value
 		}
@@ -318,6 +318,7 @@ func buildServiceStorySectionsWithContext(buildCtx serviceStoryBuildContext) []m
 			"summary": storySupplyChainPostureSummary(posture),
 		})
 	}
+	sections = appendKnowledgeVaultStorySections(sections, workloadContext)
 	return sections
 }
 

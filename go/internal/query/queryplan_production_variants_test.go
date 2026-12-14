@@ -24,7 +24,7 @@ const (
 	// additions to allInfraLabels and the resource-investigation selector
 	// labels, and the CrossplaneClaim/#5478 removal from both, once this file
 	// lands on main.
-	handlerQueryplanSafeVariantFamilySHA256       = "cbacbc31ee19ab880ee653c18954213113d854c78a6344d9a755c59c03e5d7e6"
+	handlerQueryplanSafeVariantFamilySHA256       = "9600a5b169b6a01166226f4c2b07de111f8cb84fe46e7a2e4570663e72a8a989"
 	cloudResourcePageQueryplanFamilySHA256        = "b889ab41aab08cd5aea478ae22f6b5c5b558043ff8f49e98fad21c51a97c8236"
 	entityNameSearchQueryplanVariantFamilySHA256  = "4d4f47c1555b8a42caa91d20a5971902fc19b6ef65d3c77440f9be5df4333ef5"
 	entityNameSearchQueryplanBuilderSourceSHA256  = "2f4738bd6dd5067e7a97d8ac0968941c99412da5f75d4060f59ca9ca9af0fc03"
@@ -42,7 +42,12 @@ const (
 	// adding ContainerImage, Package, SBOMDocument, and AdvisoryGroup to
 	// resourceInvestigationDefaultLabels adds 4 x 3 x 8 = 96 variants
 	// (total = 440).
-	resourceSelectorQueryplanExpectedVariantCount = 440
+	// resourceSelectorQueryplanExpectedVariantCount increased by 120 (#12264):
+	// adding WorkItem, DocumentationDocument, SecretsIAMVaultAuthRole,
+	// SecretsIAMVaultPolicy, and SecretsIAMSecretMetadataPath to
+	// resourceInvestigationDefaultLabels adds 5 x 3 x 8 = 120 variants
+	// (total = 560).
+	resourceSelectorQueryplanExpectedVariantCount = 560
 )
 
 func TestHandlerQueryplanProductionVariantFamiliesStayExplicit(t *testing.T) {

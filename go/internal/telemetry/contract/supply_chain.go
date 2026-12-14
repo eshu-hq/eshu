@@ -130,3 +130,19 @@ const (
 	// SpanQueryCICDDeploymentsList names the span for GET /api/v0/ci-cd/deployments.
 	SpanQueryCICDDeploymentsList = "query.cicd.deployments.list"
 )
+
+// Goal 5 read-model query spans and service-story section withhold metrics (#12264).
+const (
+	// SpanQueryVaultInventory names the span for GET /api/v0/vault/inventory.
+	SpanQueryVaultInventory = "query.vault.inventory.list"
+	// SpanQueryWorkItemsList names the span for GET /api/v0/work-items.
+	SpanQueryWorkItemsList = "query.work_items.list"
+	// SpanQueryWorkItemDetail names the span for GET /api/v0/work-items/{work_item_key}.
+	SpanQueryWorkItemDetail = "query.work_items.detail"
+	// SpanQueryDocumentationSearch names the span for GET /api/v0/documentation/search.
+	SpanQueryDocumentationSearch = "query.documentation.search"
+
+	// MetricServiceStorySectionWithheld counts bounded service-story sections
+	// withheld for scoped callers (labels: family, reason).
+	MetricServiceStorySectionWithheld = "eshu_dp_service_story_section_withheld_total"
+)

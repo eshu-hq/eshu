@@ -26,6 +26,9 @@ const Inventory = `
           {"name": "project_id", "in": "query", "description": "Filter by the raw GCP project id. Requires provider=gcp exactly (rejected with any other provider value). Matches every canonical resource whose admitting gcp_cloud_resource source fact carried this project_id.", "schema": {"type": "string"}},
           {"name": "subscription_id", "in": "query", "description": "Filter by the raw Azure subscription id. Requires provider=azure exactly (rejected with any other provider value). Matches every canonical resource whose admitting azure_cloud_resource source fact carried this subscription_id.", "schema": {"type": "string"}},
           {"name": "management_origin", "in": "query", "description": "Filter by strongest contributing evidence layer: declared, applied, or observed.", "schema": {"type": "string", "enum": ["declared", "applied", "observed"]}},
+          {"name": "resource_type", "in": "query", "description": "Filter by canonical resource type (for example aws_s3_bucket, gcp_cloud_run_service).", "schema": {"type": "string"}},
+          {"name": "region", "in": "query", "description": "Filter by cloud region or location (for example us-east-1, us-central1).", "schema": {"type": "string"}},
+          {"name": "q", "in": "query", "description": "Case-insensitive substring search (minimum 3 characters) across cloud_resource_uid, resource_type, region, and account_id.", "schema": {"type": "string", "minLength": 3}},
           {"name": "limit", "in": "query", "description": "Page size.", "schema": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}},
           {"name": "cursor", "in": "query", "description": "Continuation cursor: non-negative integer offset returned in next_cursor of the previous page.", "schema": {"type": "string"}}
         ],

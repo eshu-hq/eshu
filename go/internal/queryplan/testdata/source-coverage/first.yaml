@@ -19,7 +19,7 @@ source_coverage:
   - file: impact/deployment/cloud_resource_dependencies.go
     calls:
       - {symbol: "loadConfigDerivedCloudResourceDependenciesWithLimit", count: 1, non_hot: {class: keyed_support, source_sha256: 4d9875407a4fd553569593d05705e01621d2d24c11f55d6d13168640999a7ec9, key_bound: bounded_key_batch, max_keys: 50, max_results: 51}}
-      - {symbol: "LoadMaterializedServiceCloudResourceDependencies", count: 1, source_sha256: 1c540da4d0717011561f3a2251c7c4646e15c8358db5dc250bb286e3d17dc85c, entry_ids: [QP-SVC-CLOUD-DEPS]}
+      - {symbol: "LoadMaterializedServiceCloudResourceDependencies", count: 1, source_sha256: 494766e0fee4425e20f7640fd02fed5cccaef0bccdeb9b62b1b92574cae47ecd, entry_ids: [QP-SVC-CLOUD-DEPS]}
   - file: impact/deployment/enrichment.go
     calls:
       - {symbol: "queryProvisioningRepositoryCandidates", count: 1, non_hot: {class: keyed_support, source_sha256: faa15991ce059d80815bed95267ac7d745deb68850f53600cc2fef829a33c482, key_bound: single_key, max_results: 101}}

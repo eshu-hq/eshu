@@ -117,6 +117,9 @@ func ReadOnlyTools() []ToolDefinition {
 	tools = append(tools, packageregistrytools.ParityTools()...)
 	tools = append(tools, supplychainreadmodeltools.Tools()...)
 	tools = append(tools, cicdtools.ReadModelTools()...)
+	tools = append(tools, secretsiamtools.VaultInventoryTools()...)
+	tools = append(tools, workItemReadModelTools()...)
+	tools = append(tools, doctools.SearchTools()...)
 	return annotation.ApplyReadOnly(mcpfields.Inject(tools))
 }
 

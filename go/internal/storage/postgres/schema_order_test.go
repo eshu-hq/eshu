@@ -358,6 +358,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 503 (#12263) adds the work_items_current external_links
 	// containment index for the TRACKED_BY incident bridge.
 	"work_items_current_external_links_gin",
+	// Migrations 504-505 (#12264) add concurrent fleet-browse ordering and
+	// components GIN indexes on work_items_current.
+	"work_items_current_updated_browse_idx",
+	"work_items_current_components_gin_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(

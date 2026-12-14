@@ -338,3 +338,44 @@ func TestCloudInventoryHandlerUnsupportedProfile(t *testing.T) {
 		t.Fatalf("error.code = %#v, want %#v", got, want)
 	}
 }
+
+func TestCloudInventoryExtraFiltersSQLAndScope(t *testing.T) {
+	t.Parallel()
+
+	sqlText, args := buildCloudInventoryIdentitiesSQL(cloudInventoryFilter{
+		Provider:          "gcp",
+		AccountAliasKey:   "project_id",
+		AccountAliasValue: "prod-proj-1",
+		ResourceType:      "gcp_cloud_run_service",
+		Region:            "us-central1",
+		Query:             "checkout",
+		AllScopes:         true,
+		Limit:             10,
+	})
+	for _, want := range []string{
+		"fact_records.payload->>'provider' = $1",
+		"fact_records.payload->>'resource_type' = $2",
+		"fact_records.payload->>'region' = $3 OR fact_records.payload->'attributes'->>'region' = $3 OR fact_records.payload->'attributes'->>'location' = $3",
+		"strpos(lower(",
+		"fact_records.payload->>'account_id' = $5",
+	} {
+		if !strings.Contains(sqlText, want) {
+			t.Fatalf("SQL missing %q:\n%s", want, sqlText)
+		}
+	}
+	if len(args) != 7 {
+		t.Fatalf("len(args) = %d, want 7", len(args))
+	}
+	scope := cloudInventoryScope(cloudInventoryFilter{
+		Provider:          "gcp",
+		AccountAliasKey:   "project_id",
+		AccountAliasValue: "prod-proj-1",
+		ResourceType:      "gcp_cloud_run_service",
+		Region:            "us-central1",
+		Query:             "checkout",
+	})
+	if scope["project_id"] != "prod-proj-1" || scope["resource_type"] != "gcp_cloud_run_service" ||
+		scope["region"] != "us-central1" || scope["q"] != "checkout" {
+		t.Fatalf("unexpected scope: %+v", scope)
+	}
+}

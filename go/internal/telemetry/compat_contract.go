@@ -392,3 +392,12 @@ const (
 	SpanQueryCICDRunsList             = contract.SpanQueryCICDRunsList
 	SpanQueryCICDDeploymentsList      = contract.SpanQueryCICDDeploymentsList
 )
+
+// Goal 5 read-model query spans and story withhold metric (#12264).
+const (
+	SpanQueryVaultInventory           = contract.SpanQueryVaultInventory
+	SpanQueryWorkItemsList            = contract.SpanQueryWorkItemsList
+	SpanQueryWorkItemDetail           = contract.SpanQueryWorkItemDetail
+	SpanQueryDocumentationSearch      = contract.SpanQueryDocumentationSearch
+	MetricServiceStorySectionWithheld = contract.MetricServiceStorySectionWithheld
+)

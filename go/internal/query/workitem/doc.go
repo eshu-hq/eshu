@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package workitem implements the source-only work-item evidence read route
-// behind GET /api/v0/work-items/evidence (#6642, split off the #6060 lane A
-// query-root restructure): Handler, its Mount method and route dispatch, the
-// Postgres-backed EvidenceStore, the typed work_item.* fact decode wrappers,
-// and the evidence-state classification, pagination, and span-attribute
-// shaping that surface reports.
+// Package workitem implements the work-item evidence and current-state
+// read-model routes behind GET /api/v0/work-items/evidence,
+// GET /api/v0/work-items, and GET /api/v0/work-items/{work_item_key}
+// (#6642, #12264): Handler, its Mount method and route dispatch, the
+// Postgres-backed EvidenceStore and ReadModelStore, the typed work_item.*
+// fact decode wrappers, and the evidence-state classification, keyset
+// pagination, and span-attribute shaping those surfaces report.
 //
 // Handler gates every read on the shared work_item.evidence.list capability
 // (querycontract.CapabilityUnsupported) before touching the store, resolves

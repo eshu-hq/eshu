@@ -37,6 +37,7 @@ const (
 	secretsIAMSecretAccessPathsCapability            = secrets.IAMSecretAccessPathsCapability
 	secretsIAMPostureGapsCapability                  = secrets.IAMPostureGapsCapability
 	secretsIAMPostureSummaryCapability               = secrets.IAMPostureSummaryCapability
+	vaultInventoryCapability                         = secrets.VaultInventoryCapability
 )
 
 // secretsIAMQueryer mirrors the bounded read surface (secretsIAMReadQueryer /

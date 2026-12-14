@@ -21,6 +21,7 @@ const (
 	iamPostureGapsFailedMessage                  = "secrets/IAM posture gap query failed"
 	iamPostureSummaryFailedMessage               = "secrets/IAM posture summary query failed"
 	iamGrantPostureFailedMessage                 = "secrets/IAM S3 external-principal grant posture query failed"
+	vaultInventoryFailedMessage                  = "vault inventory query failed"
 )
 
 // secretsHandlerTracer is this package's tracer AND the seam its span tests

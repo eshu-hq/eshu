@@ -294,6 +294,7 @@ func buildDocumentationFindingsSQL(filter documentationFindingFilter) (string, [
 	addPayloadFilter("status", filter.Status)
 	addPayloadFilter("truth_level", filter.TruthLevel)
 	addPayloadFilter("freshness_state", filter.FreshnessState)
+	clauses, args = appendDocumentationMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass)
 	if filter.UpdatedSince != nil {
 		args = append(args, *filter.UpdatedSince)
 		clauses = append(clauses, fmt.Sprintf("fact_records.observed_at >= $%d", len(args)))
@@ -426,15 +427,17 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 	addPayloadFilter("source_id", filter.SourceID)
 	addPayloadFilter("document_id", filter.DocumentID)
 	addPayloadFilter("section_id", filter.SectionID)
-	if strings.TrimSpace(filter.Query) != "" {
-		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Query))+"%")
+	clauses, args = appendDocumentationMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass)
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
+		args = append(args, "%"+escaped+"%")
 		clauses = append(clauses, fmt.Sprintf(`LOWER(
 			COALESCE(fact_records.payload->>'display_name', '') || ' ' ||
 			COALESCE(fact_records.payload->>'title', '') || ' ' ||
 			COALESCE(fact_records.payload->>'heading_text', '') || ' ' ||
 			COALESCE(fact_records.payload->>'content', '') || ' ' ||
 			COALESCE(fact_records.payload->>'target_uri', '')
-		) LIKE $%d`, len(args)))
+		) LIKE $%d ESCAPE '\'`, len(args)))
 	}
 	if filter.UpdatedSince != nil {
 		args = append(args, *filter.UpdatedSince)

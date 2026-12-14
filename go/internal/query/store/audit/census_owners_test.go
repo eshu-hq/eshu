@@ -105,7 +105,11 @@ var censusOwners = map[string]struct {
 		},
 	},
 	"workitem": {
-		capabilities: []string{"work_item.evidence.list"},
+		capabilities: []string{
+			"work_item.evidence.list",
+			"work_items.list",
+			"work_items.detail",
+		},
 	},
 	"search/unscoped": {
 		capabilities: []string{"code_search.content_search"},
@@ -120,6 +124,7 @@ var censusOwners = map[string]struct {
 			"secrets_iam.secret_access_paths.list",
 			"secrets_iam.posture_gaps.list",
 			"secrets_iam.posture_summary.read",
+			"vault.inventory.list",
 		},
 	},
 	"package/registry": {

@@ -114,6 +114,9 @@ type cloudInventoryFilter struct {
 	AccountAliasKey   string
 	AccountAliasValue string
 	ManagementOrigin  string
+	ResourceType      string
+	Region            string
+	Query             string
 	Limit             int
 	Offset            int
 	// AllScopes, AllowedRepositoryIDs, and AllowedScopeIDs carry the #5167
@@ -333,6 +336,9 @@ func (h *CloudInventoryHandler) filterFromRequest(w http.ResponseWriter, r *http
 		AccountAliasKey:   aliasKey,
 		AccountAliasValue: aliasValue,
 		ManagementOrigin:  managementOrigin,
+		ResourceType:      strings.TrimSpace(QueryParam(r, "resource_type")),
+		Region:            strings.TrimSpace(QueryParam(r, "region")),
+		Query:             strings.TrimSpace(QueryParam(r, "q")),
 		Limit:             limit,
 		Offset:            offset,
 	}, true
@@ -478,5 +484,6 @@ func cloudInventoryScope(filter cloudInventoryFilter) map[string]any {
 	if filter.ManagementOrigin != "" {
 		scope["management_origin"] = filter.ManagementOrigin
 	}
+	appendCloudInventoryExtraScope(scope, filter)
 	return scope
 }

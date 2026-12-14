@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestDocumentationHandlerPassesPersistedScopeFilters(t *testing.T) {
@@ -150,4 +151,86 @@ func documentationArgsContain(args []any, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestDocumentationFactsSpaceKeyMatchesParentDocumentAndEscapesLikeQuery(t *testing.T) {
+	t.Parallel()
+
+	// F6: space_key on documentation facts/search must include the parent
+	// documentation_document EXISTS subquery so section body rows (which omit
+	// space_key on their own payload) are never dropped.
+	sqlText, args := buildDocumentationFactsSQL(documentationFactFilter{
+		SpaceKey: "OPS",
+		Query:    `%_foo\bar`,
+		Limit:    25,
+	})
+	for _, want := range []string{
+		"EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = 'documentation_document'",
+		"doc.payload->>'space_key' = $",
+		"ESCAPE '\\'",
+	} {
+		if !strings.Contains(sqlText, want) {
+			t.Fatalf("documentation facts SQL missing %q:\n%s", want, sqlText)
+		}
+	}
+	if !documentationArgsContain(args, `%\%\_foo\\bar%`) {
+		t.Fatalf("escaped LIKE arg missing in %#v", args)
+	}
+
+	// F6: missing-anchor error on GET /api/v0/documentation/facts lists the new metadata anchors.
+	handler := &DocumentationHandler{Profile: ProfileProduction}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v0/documentation/facts", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("missing-anchor status = %d, want 400", w.Code)
+	}
+	for _, want := range []string{"source_system", "space_key", "document_class"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("missing-anchor error missing %q: %s", want, w.Body.String())
+		}
+	}
+}
+
+func TestDocumentationSearchHitTruncatesSnippetOnUTF8RuneBoundary(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		content string
+		wantLen int
+	}{
+		{
+			name:    "3-byte rune straddling byte 400",
+			content: strings.Repeat("a", 399) + "€tail",
+			wantLen: 399,
+		},
+		{
+			name:    "4-byte emoji straddling byte 400",
+			content: strings.Repeat("a", 398) + "🚀tail",
+			wantLen: 398,
+		},
+		{
+			name:    "exact 400-byte multi-byte ending",
+			content: strings.Repeat("a", 397) + "€tail",
+			wantLen: 400,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			hit := documentationSearchHit(map[string]any{
+				"fact_id": "f-1",
+				"payload": map[string]any{"content": tc.content},
+			})
+			snippet, _ := hit["snippet"].(string)
+			if !utf8.ValidString(snippet) {
+				t.Fatalf("snippet is invalid UTF-8: %q", snippet)
+			}
+			if len(snippet) != tc.wantLen {
+				t.Fatalf("len(snippet) = %d, want %d", len(snippet), tc.wantLen)
+			}
+		})
+	}
 }

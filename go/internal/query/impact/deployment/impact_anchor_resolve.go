@@ -21,23 +21,28 @@ import (
 // trace_resource_to_code / entity-map anchor resolution while leaving
 // ImpactAnchorLabelDisjunction unchanged so NornicDB infra/relationships
 // statements stay byte-identical (#12222, #12461).
-var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "ContainerImage", "DNSRecord", "Package", "SBOMDocument", "AdvisoryGroup")
+var impactAnchorLabels = append(strings.Split(impactAnchorLabelDisjunction, "|"), "ContainerImage", "DNSRecord", "Package", "SBOMDocument", "AdvisoryGroup", "WorkItem", "DocumentationDocument", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath")
 
 // uidAnchoredImpactLabels lists anchor labels whose canonical graph identity is
 // a <label>_uid_unique constraint rather than an indexed id property. Anchoring
 // traversals on `{uid: $id}` gives Neo4j a NodeUniqueIndexSeek instead of a
 // label scan (#12428, #12461).
 var uidAnchoredImpactLabels = map[string]struct{}{
-	"CloudResource":          {},
-	"ContainerImage":         {},
-	"DataAsset":              {},
-	"DNSRecord":              {},
-	"KubernetesWorkload":     {},
-	"Package":                {},
-	"TerraformModule":        {},
-	"TerraformOutput":        {},
-	"TerraformResource":      {},
-	"TerraformStateResource": {},
+	"CloudResource":                {},
+	"ContainerImage":               {},
+	"DataAsset":                    {},
+	"DNSRecord":                    {},
+	"DocumentationDocument":        {},
+	"KubernetesWorkload":           {},
+	"Package":                      {},
+	"SecretsIAMSecretMetadataPath": {},
+	"SecretsIAMVaultAuthRole":      {},
+	"SecretsIAMVaultPolicy":        {},
+	"TerraformModule":              {},
+	"TerraformOutput":              {},
+	"TerraformResource":            {},
+	"TerraformStateResource":       {},
+	"WorkItem":                     {},
 }
 
 // ResolvedImpactAnchor is a by-id node resolved to its canonical label.
@@ -216,6 +221,21 @@ func impactAnchorBranchSpecForLabel(label string) impactAnchorBranchSpec {
 		return impactAnchorBranchSpec{
 			props:        []string{"id"},
 			returnClause: "n.id AS id, coalesce(n.cve_id, n.id, '') AS name, labels(n) AS labels, n.uid AS uid, coalesce(n.repo_id, '') AS repo_id",
+		}
+	case "WorkItem":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "work_item_key"},
+			returnClause: "coalesce(n.uid, n.id, '') AS id, coalesce(n.work_item_key, n.summary, '') AS name, labels(n) AS labels, n.uid AS uid, '' AS repo_id",
+		}
+	case "DocumentationDocument":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid", "source_url"},
+			returnClause: "coalesce(n.uid, n.id, '') AS id, coalesce(n.title, n.document_id, '') AS name, labels(n) AS labels, n.uid AS uid, '' AS repo_id",
+		}
+	case "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
+		return impactAnchorBranchSpec{
+			props:        []string{"uid"},
+			returnClause: "coalesce(n.uid, n.id, '') AS id, coalesce(n.uid, '') AS name, labels(n) AS labels, n.uid AS uid, '' AS repo_id",
 		}
 	case "TerraformStateResource":
 		return impactAnchorBranchSpec{

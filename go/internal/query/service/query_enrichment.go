@@ -316,20 +316,25 @@ func EnrichServiceQueryContextWithOptions(
 			}
 		}
 		if len(querycontract.MapSliceValue(workloadContext, "cloud_resources")) == 0 {
-			timer = StartServiceQueryStage(ctx, opts.Logger, operation, serviceName, repoID, "uncorrelated_cloud_resource_candidates")
-			cloudCandidates, cloudCandidatesTruncated, err := deployment.LoadUncorrelatedCloudResourceCandidatesBounded(ctx, graph, serviceName, serviceStoryItemLimit)
-			timer.Done(
-				ctx,
-				slog.Int("row_count", len(cloudCandidates)),
-				slog.Bool("truncated", cloudCandidatesTruncated),
-			)
-			if err != nil {
-				return fmt.Errorf("load uncorrelated cloud resource candidates: %w", err)
-			}
-			if len(cloudCandidates) > 0 {
-				workloadContext["uncorrelated_cloud_resources"] = cloudCandidates
-				if cloudCandidatesTruncated {
-					workloadContext["uncorrelated_cloud_resources_truncated"] = true
+			if querycontract.RepositoryAccessFilterFromContext(ctx).Scoped() {
+				appendWorkloadLimitationOnce(workloadContext, LimitationUncorrelatedCloudResourcesWithheldForScopedToken)
+				opts.Instruments.RecordServiceStorySectionWithheld(ctx, "cloud_resources", LimitationUncorrelatedCloudResourcesWithheldForScopedToken)
+			} else {
+				timer = StartServiceQueryStage(ctx, opts.Logger, operation, serviceName, repoID, "uncorrelated_cloud_resource_candidates")
+				cloudCandidates, cloudCandidatesTruncated, err := deployment.LoadUncorrelatedCloudResourceCandidatesBounded(ctx, graph, serviceName, serviceStoryItemLimit)
+				timer.Done(
+					ctx,
+					slog.Int("row_count", len(cloudCandidates)),
+					slog.Bool("truncated", cloudCandidatesTruncated),
+				)
+				if err != nil {
+					return fmt.Errorf("load uncorrelated cloud resource candidates: %w", err)
+				}
+				if len(cloudCandidates) > 0 {
+					workloadContext["uncorrelated_cloud_resources"] = cloudCandidates
+					if cloudCandidatesTruncated {
+						workloadContext["uncorrelated_cloud_resources_truncated"] = true
+					}
 				}
 			}
 		}
@@ -354,6 +359,7 @@ func EnrichServiceQueryContextWithOptions(
 		if len(ingressPosture) > 0 {
 			workloadContext["ingress_posture"] = ingressPosture
 		}
+		enrichServiceStoryKnowledgeVaultContext(ctx, graph, workloadContext, opts, operation, serviceName, repoID)
 	}
 
 	timer = StartServiceQueryStage(ctx, opts.Logger, operation, serviceName, repoID, "documentation_overview")

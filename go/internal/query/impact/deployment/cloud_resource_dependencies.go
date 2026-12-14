@@ -43,9 +43,7 @@ func LoadMaterializedServiceCloudResourceDependencies(
 		return nil, nil
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(ctx)
-	// WorkloadInstance and USES relationships are global today and do not
-	// carry repository ownership, so scoped callers cannot safely consume them.
-	if access.Scoped() {
+	if access.Empty() {
 		return nil, nil
 	}
 	if limit <= 0 || limit > ServiceCloudResourceDependencyLimit {
@@ -58,7 +56,7 @@ func LoadMaterializedServiceCloudResourceDependencies(
 	})
 	rows, err := graph.Run(ctx, fmt.Sprintf(`
 MATCH (repo:Repository)-[:DEFINES]->(workload:Workload {id: $workload_id})<-[:INSTANCE_OF]-(instance:WorkloadInstance)-[rel:USES]->(c:CloudResource)
-WHERE repo.id = $repo_id%s
+WHERE repo.id = $repo_id%s%s
   AND coalesce(c.resource_type, '') <> 'aws_appsync_api_key' AND coalesce(c.data_type, '') <> 'aws_appsync_api_key'
 RETURN DISTINCT coalesce(c.id, c.uid, c.resource_id, c.arn, c.name) AS id,
        c.name AS name,
@@ -81,7 +79,7 @@ RETURN DISTINCT coalesce(c.id, c.uid, c.resource_id, c.arn, c.name) AS id,
        coalesce(rel.source_record_id, '') AS source_record_id,
        coalesce(rel.collector_kind, '') AS collector_kind
 ORDER BY name, id, kind, resource_type, provider, environment, resource_id, arn, account_id, region, resolution_mode, evidence_source, relationship_basis, service_anchor_source, service_anchor_reason, source_fact_id, stable_fact_key, source_system, source_record_id, collector_kind
-LIMIT $limit`, access.GraphPredicate("repo")), params)
+LIMIT $limit`, access.GraphPredicate("repo"), access.GraphPredicateOnProperty("instance", "repo_id")), params)
 	if err != nil {
 		return nil, err
 	}

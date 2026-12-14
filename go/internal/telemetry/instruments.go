@@ -4473,6 +4473,10 @@ type Instruments struct {
 	// graph, the Incident TRACKED_BY bridge, and the documentation document
 	// graph.
 	GraphBridgeWrites metric.Int64Counter
+	// ServiceStorySectionWithheld counts bounded service-story sections
+	// withheld for scoped callers (eshu_dp_service_story_section_withheld_total{family, reason})
+	// (#12264).
+	ServiceStorySectionWithheld metric.Int64Counter
 	// WorkflowClaimPlaneRequests counts #8875 collector requests to the
 	// workflow claim plane by operation and outcome. Registered by
 	// registerClaimPlaneInstruments.

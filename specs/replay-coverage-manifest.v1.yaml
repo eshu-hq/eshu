@@ -305,6 +305,7 @@ coverage:
   - {surface: capability:component_extensions.inventory, scenario: capability_claim, scenario_type: baseline, ref: component_extensions.inventory, proof_gate: capability-inventory}
   - {surface: capability:documentation_evidence_packet.freshness, scenario: capability_claim, scenario_type: baseline, ref: documentation_evidence_packet.freshness, proof_gate: capability-inventory}
   - {surface: capability:documentation_evidence_packet.read, scenario: capability_claim, scenario_type: baseline, ref: documentation_evidence_packet.read, proof_gate: capability-inventory}
+  - {surface: capability:documentation.search, scenario: capability_claim, scenario_type: baseline, ref: documentation.search, proof_gate: capability-inventory}
   - {surface: capability:documentation_facts.list, scenario: capability_claim, scenario_type: baseline, ref: documentation_facts.list, proof_gate: capability-inventory}
   - {surface: capability:documentation_findings.aggregate, scenario: capability_claim, scenario_type: baseline, ref: documentation_findings.aggregate, proof_gate: capability-inventory}
   - {surface: capability:documentation_findings.list, scenario: capability_claim, scenario_type: baseline, ref: documentation_findings.list, proof_gate: capability-inventory}
@@ -413,6 +414,9 @@ coverage:
   - {surface: capability:visualization.graph_query, scenario: capability_claim, scenario_type: baseline, ref: visualization.graph_query, proof_gate: capability-inventory}
   - {surface: capability:visualization.packet_derivation, scenario: capability_claim, scenario_type: baseline, ref: visualization.packet_derivation, proof_gate: capability-inventory}
   - {surface: capability:work_item.evidence.list, scenario: capability_claim, scenario_type: baseline, ref: work_item.evidence.list, proof_gate: capability-inventory}
+  - {surface: capability:vault.inventory.list, scenario: capability_claim, scenario_type: baseline, ref: vault.inventory.list, proof_gate: capability-inventory}
+  - {surface: capability:work_items.detail, scenario: capability_claim, scenario_type: baseline, ref: work_items.detail, proof_gate: capability-inventory}
+  - {surface: capability:work_items.list, scenario: capability_claim, scenario_type: baseline, ref: work_items.list, proof_gate: capability-inventory}
 
   # C-6 (#4178) scope refinement: broad public product claims from
   # specs/product-claims.v1.yaml. The replay-coverage gate resolves each ref to

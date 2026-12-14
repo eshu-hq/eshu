@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 535/536 surfaces satisfied (99.81%)** — mode: blocking.
+**Overall: 539/540 surfaces satisfied (99.81%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 197 | 197 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 201 | 201 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
 | Retractable node types (delta) | 116 | 116 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **535** | **536** | **99.81%** | **1** | **0** | **13** |
+| **Total** | **539** | **540** | **99.81%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 278 | 278 | 100.00% | 0 | 0 | 3 |
+| baseline | 282 | 282 | 100.00% | 0 | 0 | 3 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 208 | 209 | 99.52% | 1 | 0 | 1 |
@@ -50,7 +50,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (535)
+## Covered surfaces (539)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -124,6 +124,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:component_extensions.diagnostics` | baseline | capability_claim | capability-inventory | `component_extensions.diagnostics` |
 | `capability:component_extensions.inventory` | baseline | capability_claim | capability-inventory | `component_extensions.inventory` |
 | `capability:dependencies.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-9` |
+| `capability:documentation.search` | baseline | capability_claim | capability-inventory | `documentation.search` |
 | `capability:documentation_evidence_packet.freshness` | baseline | capability_claim | capability-inventory | `documentation_evidence_packet.freshness` |
 | `capability:documentation_evidence_packet.read` | baseline | capability_claim | capability-inventory | `documentation_evidence_packet.read` |
 | `capability:documentation_facts.list` | baseline | capability_claim | capability-inventory | `documentation_facts.list` |
@@ -272,9 +273,12 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:terraform_catalog.modules.list` | baseline | go_test | go-test-race | `go/internal/query/terraform/catalog/handler_test.go` |
 | `capability:terraform_catalog.providers.list` | baseline | go_test | go-test-race | `go/internal/query/terraform/catalog/handler_test.go` |
 | `capability:terraform_config_state_drift.findings.list` | baseline | capability_claim | capability-inventory | `terraform_config_state_drift.findings.list` |
+| `capability:vault.inventory.list` | baseline | capability_claim | capability-inventory | `vault.inventory.list` |
 | `capability:visualization.graph_query` | baseline | capability_claim | capability-inventory | `visualization.graph_query` |
 | `capability:visualization.packet_derivation` | baseline | capability_claim | capability-inventory | `visualization.packet_derivation` |
 | `capability:work_item.evidence.list` | baseline | capability_claim | capability-inventory | `work_item.evidence.list` |
+| `capability:work_items.detail` | baseline | capability_claim | capability-inventory | `work_items.detail` |
+| `capability:work_items.list` | baseline | capability_claim | capability-inventory | `work_items.list` |
 | `cli_surface:eshu component inventory --json` | baseline | cli_golden | golden-corpus-gate-neo4j | `eshu component inventory --json` |
 | `cli_surface:eshu hosted-onboard --json` | baseline | cli_golden | golden-corpus-gate-neo4j | `eshu hosted-onboard --json` |
 | `cli_surface:eshu index-status` | baseline | cli_golden | golden-corpus-gate-neo4j | `eshu index-status` |

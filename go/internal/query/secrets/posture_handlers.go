@@ -41,7 +41,11 @@ type IAMPrivilegePostureObservationResult struct {
 // IAMSecretAccessPathResult is one reducer-owned Vault policy-to-KV
 // metadata access path reachable from an exact identity chain. The field
 // order matches IAMSecretAccessPathRow so the handler can convert rows
-// directly.
+// directly. Additive structural Vault names (vault_cluster_id,
+// vault_namespace, vault_mount_path, vault_policy_name, kv_path) are populated
+// via a scope-bound join to vault_inventory_current when available; secret
+// values, tokens, leases, credentials, raw IAM ARNs, and ServiceAccount names
+// are never emitted.
 type IAMSecretAccessPathResult struct {
 	PathID             string   `json:"path_id"`
 	ChainID            string   `json:"chain_id,omitempty"`
@@ -50,6 +54,11 @@ type IAMSecretAccessPathResult struct {
 	KVPathFingerprint  string   `json:"kv_path_fingerprint,omitempty"`
 	VaultMountJoinKey  string   `json:"vault_mount_join_key,omitempty"`
 	VaultPolicyJoinKey string   `json:"vault_policy_join_key,omitempty"`
+	VaultClusterID     string   `json:"vault_cluster_id,omitempty"`
+	VaultNamespace     string   `json:"vault_namespace,omitempty"`
+	VaultMountPath     string   `json:"vault_mount_path,omitempty"`
+	VaultPolicyName    string   `json:"vault_policy_name,omitempty"`
+	KVPath             string   `json:"kv_path,omitempty"`
 	Capabilities       []string `json:"capabilities,omitempty"`
 	EvidenceFactIDs    []string `json:"evidence_fact_ids,omitempty"`
 }
@@ -175,11 +184,16 @@ func (h *Handler) listSecretAccessPaths(w http.ResponseWriter, r *http.Request) 
 		ChainID:           querycontract.QueryParam(r, "chain_id"),
 		VaultMountJoinKey: querycontract.QueryParam(r, "vault_mount_join_key"),
 		State:             querycontract.QueryParam(r, "state"),
+		VaultRole:         querycontract.QueryParam(r, "vault_role"),
+		VaultMount:        querycontract.QueryParam(r, "vault_mount"),
+		VaultPolicy:       querycontract.QueryParam(r, "vault_policy"),
+		KVPath:            querycontract.QueryParam(r, "kv_path"),
+		Capability:        querycontract.QueryParam(r, "capability"),
 		AfterPathID:       querycontract.QueryParam(r, "after_path_id"),
 		Limit:             limit + 1,
 	}
 	if !filter.hasScope() {
-		querycontract.WriteError(w, http.StatusBadRequest, "scope_id, path_id, chain_id, or vault_mount_join_key is required")
+		querycontract.WriteError(w, http.StatusBadRequest, "scope_id, path_id, chain_id, vault_mount_join_key, vault_role, vault_mount, vault_policy, or kv_path is required")
 		return
 	}
 	if !authorizeSecretsIAMScopedScope(w, r, filter.ScopeID) {

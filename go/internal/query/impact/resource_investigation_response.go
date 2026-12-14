@@ -5,9 +5,11 @@ package impact
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 func resourceInvestigationResponse(
@@ -300,4 +302,35 @@ func attachInvestigationReverseExtras(
 	if len(prov.ConsumingWorkloads) > 0 {
 		resp["consuming_workloads"] = prov.ConsumingWorkloads
 	}
+}
+
+func (h *Handler) serveKnowledgeVaultResourceInvestigation(
+	w http.ResponseWriter,
+	r *http.Request,
+	req ResourceInvestigationRequest,
+	resolution map[string]any,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+	anchorLabel string,
+) {
+	anchorKey := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+	kv, err := reverse.LoadKnowledgeVaultTraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.sectionRead().Limit)
+	if err != nil {
+		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
+		return
+	}
+	page := pageResourceInvestigationSections(req, kv.Workloads, nil, kv.Paths, kv.Truncated, false, kv.Truncated)
+	resp := page.response(req, resolution, selected)
+	if kv.ContextKey != "" && len(kv.Context) > 0 {
+		resp[kv.ContextKey] = kv.Context
+	}
+	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, nil, page.outgoing, access)
+	attachInvestigationReverseExtras(resp, nil, nil, prov)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
+		h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
+		"resolved from bounded work-item, documentation, and Vault resource resolution, workload usage, and repository provenance paths",
+	))
 }

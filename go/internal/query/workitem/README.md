@@ -39,7 +39,13 @@ envelope helpers (`querycontract`), the classified decode-error type
 - `read_kinds.go` -- `EvidenceFactKinds`, the fact-kind registry bound.
 - `state.go` -- the evidence-state classification, summary, and span-attribute
   shaping.
-- `capability.go` -- `EvidenceSupport`, this family's capability contract.
+- `capability.go` -- `EvidenceSupport` and `ReadModelSupport`, this family's
+  capability contracts.
+- `read_model.go` -- `ListCapability`, `DetailCapability`, `Item`, keyset
+  cursor codec, and `GET /api/v0/work-items` + `GET /api/v0/work-items/{work_item_key}`
+  handlers with repository-grant scoping and byte-identical 404 semantics.
+- `read_model_store.go` -- `PostgresReadModelStore` bounded keyset queries over
+  `work_items_current`.
 - The nine `work_item.*` typed decode wrappers, the decode input, the
   schema envelope, the `*bool` deref, and the drop-log helper live in the
   shared `internal/query/decode/workitem` leaf (#6623), imported here as

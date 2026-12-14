@@ -68,7 +68,25 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 	); err != nil {
 		return fmt.Errorf("register GraphBridgeWrites counter: %w", err)
 	}
+	if inst.ServiceStorySectionWithheld, err = meter.Int64Counter(
+		"eshu_dp_service_story_section_withheld_total",
+		metric.WithDescription("Bounded service-story sections withheld for scoped callers by family (cloud_resources, vault_access_paths) and reason (uncorrelated_cloud_resources_withheld_for_scoped_token, vault_access_paths_require_unscoped_or_scope_grant) (#12264)"),
+	); err != nil {
+		return fmt.Errorf("register ServiceStorySectionWithheld counter: %w", err)
+	}
 	return nil
+}
+
+// RecordServiceStorySectionWithheld increments ServiceStorySectionWithheld for
+// a closed family (cloud_resources, vault_access_paths) and closed reason.
+func (i *Instruments) RecordServiceStorySectionWithheld(ctx context.Context, section, reason string) {
+	if i == nil || i.ServiceStorySectionWithheld == nil {
+		return
+	}
+	i.ServiceStorySectionWithheld.Add(ctx, 1, metric.WithAttributes(
+		AttrOwnershipFamily(section),
+		AttrReason(reason),
+	))
 }
 
 // RecordGraphBridgeWrites adds count to GraphBridgeWrites (#12263) for a

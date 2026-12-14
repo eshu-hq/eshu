@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 536,
-    "covered": 522,
+    "total": 540,
+    "covered": 526,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 197,
-      "covered": 197,
+      "total": 201,
+      "covered": 201,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 278,
-      "covered": 275,
+      "total": 282,
+      "covered": 279,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -884,6 +884,16 @@
       "ref": "rc-9",
       "proof_gate": "golden-corpus-gate-neo4j",
       "detail": "snapshot required correlation \"rc-9\""
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:documentation.search",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "documentation.search",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"documentation.search\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -2367,6 +2377,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:vault.inventory.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "vault.inventory.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"vault.inventory.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:visualization.graph_query",
       "scenario_type": "baseline",
       "status": "covered",
@@ -2394,6 +2414,26 @@
       "ref": "work_item.evidence.list",
       "proof_gate": "capability-inventory",
       "detail": "capability \"work_item.evidence.list\" matrix profile proofs present (supported=4 refusal=0)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:work_items.detail",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "work_items.detail",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"work_items.detail\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:work_items.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "work_items.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"work_items.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "cli_read_surface",

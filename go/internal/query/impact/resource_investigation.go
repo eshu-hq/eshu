@@ -202,6 +202,10 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
+	if anchorLabel := resourceInvestigationAnchorLabel(selected); reverse.IsKnowledgeVaultAnchorLabel(anchorLabel) {
+		h.serveKnowledgeVaultResourceInvestigation(w, r, req, resolution, selected, access, anchorLabel)
+		return
+	}
 
 	workloads, workloadsTruncated, incomingPaths, incomingTruncated, outgoingPaths, outgoingTruncated, err := h.loadResourceInvestigationSections(
 		r.Context(), req.sectionRead(), selected, access,
@@ -332,7 +336,7 @@ func (r ResourceInvestigationRequest) selector() string {
 
 func normalizeResourceInvestigationType(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "queue", "database", "db", "cloud_resource", "cloud", "dns", "dns_record", "k8s", "k8s_resource", "kubernetes", "terraform", "terraform_resource", "module", "terraform_module":
+	case "queue", "database", "db", "cloud_resource", "cloud", "dns", "dns_record", "k8s", "k8s_resource", "kubernetes", "terraform", "terraform_resource", "module", "terraform_module", "work_item", "jira", "documentation", "runbook", "confluence", "vault", "vault_role", "vault_policy", "secret_path":
 		return strings.ToLower(strings.TrimSpace(value))
 	default:
 		return ""

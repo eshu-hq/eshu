@@ -19,6 +19,8 @@ func scopedDocumentationListRoute(r *http.Request) bool {
 		return true
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v0/documentation/facts":
 		return true
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v0/documentation/search":
+		return true
 	default:
 		return false
 	}

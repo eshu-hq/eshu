@@ -287,11 +287,13 @@ func TestTraceDeploymentChainScopedDeclarationUsesRepoAndAWSGrants(t *testing.T)
 			case strings.Contains(cypher, "MATCH (w:Workload {id: $workload_id})<-[:DEFINES]-(r:Repository)"):
 				return []map[string]any{{"repo_id": "repo-deployable-source", "repo_name": "deployable-source"}}, nil
 			case strings.Contains(cypher, "-[rel:USES]->(c:CloudResource)"):
-				t.Fatal("scoped route must not read global cloud bindings")
+				if !strings.Contains(cypher, "instance.repo_id IN") {
+					t.Fatal("scoped route must bind instance.repo_id grant on cloud bindings")
+				}
+				return nil, nil
 			default:
 				return nil, nil
 			}
-			return nil, nil
 		},
 	}}
 	grants := auth.AuthContext{Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{"repo-deployable-source"}, AllowedScopeIDs: []string{"aws-scope"}}

@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/query/supply/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/query/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -83,6 +84,15 @@ func wiredSecretsIAMHandler(store db.ReadStore, graph *audit.GraphRecorder) *sec
 		SecretAccessPaths:            secrets.NewPostgresIAMSecretAccessPathStoreWithReadStore(store),
 		PostureGaps:                  secrets.NewPostgresIAMPostureGapStoreWithReadStore(store),
 		Summary:                      secrets.NewPostgresIAMPostureSummaryStoreWithReadStore(store),
+		VaultInventory:               secrets.NewPostgresVaultInventoryStoreWithReadStore(store),
 		GrantPosture:                 query.NewGraphSecretsIAMGrantPostureStore(graph),
+	}
+}
+
+// wiredWorkItemHandler mirrors the WorkItemHandler literal in serve_router.go.
+func wiredWorkItemHandler(store db.ReadStore) *workitem.Handler {
+	return &workitem.Handler{
+		Evidence:  workitem.NewPostgresEvidenceStoreWithReadStore(store),
+		ReadModel: workitem.NewPostgresReadModelStoreWithReadStore(store),
 	}
 }

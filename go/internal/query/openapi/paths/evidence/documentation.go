@@ -24,6 +24,9 @@ const Documentation = `
           {"name": "source_id", "in": "query", "schema": {"type": "string"}},
           {"name": "document_id", "in": "query", "schema": {"type": "string"}},
           {"name": "section_id", "in": "query", "schema": {"type": "string"}},
+          {"name": "source_system", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation source system filter (for example confluence or git)."},
+          {"name": "space_key", "in": "query", "schema": {"type": "string"}, "description": "Optional Confluence or documentation space key filter."},
+          {"name": "document_class", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation class filter (for example runbook, adr, architecture)."},
           {"name": "q", "in": "query", "schema": {"type": "string"}, "description": "Case-insensitive search over source display name, document title, section heading, section content, and documentation link target URI"},
           {"name": "updated_since", "in": "query", "schema": {"type": "string", "format": "date-time"}},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}},
@@ -100,6 +103,9 @@ const Documentation = `
           {"name": "status", "in": "query", "schema": {"type": "string"}},
           {"name": "truth_level", "in": "query", "schema": {"type": "string"}},
           {"name": "freshness_state", "in": "query", "schema": {"type": "string"}},
+          {"name": "source_system", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation source system filter (for example confluence or git)."},
+          {"name": "space_key", "in": "query", "schema": {"type": "string"}, "description": "Optional Confluence or documentation space key filter."},
+          {"name": "document_class", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation class filter (for example runbook, adr, architecture)."},
           {"name": "scope_id", "in": "query", "schema": {"type": "string"}, "description": "Persisted documentation verification scope identifier"},
           {"name": "generation_id", "in": "query", "schema": {"type": "string"}, "description": "Omit to read each scope's active generation; set to read that exact generation, including a superseded one. generation_binding and truth.freshness label the result."},
           {"name": "repo", "in": "query", "schema": {"type": "string"}, "description": "Repository metadata recorded on the documentation ingestion scope or repository target reference in documentation payload refs"},
@@ -284,6 +290,73 @@ const Documentation = `
               }
             }
           }
+        }
+      }
+    },
+    "/api/v0/documentation/search": {
+      "get": {
+        "tags": ["documentation"],
+        "summary": "Search documentation facts and sections",
+        "description": "Searches bounded, cursor-paged documentation documents and sections across Confluence and Git documentation sources. Reuses the documentation repository and scope access filter for scoped tokens and binds to each scope's active generation unless generation_id is explicitly provided.",
+        "operationId": "searchDocumentation",
+        "x-scoped-token-support": true,
+        "parameters": [
+          {"name": "q", "in": "query", "schema": {"type": "string"}, "description": "Case-insensitive search query over source display name, document title, section heading, section content, and link targets."},
+          {"name": "fact_kind", "in": "query", "schema": {"type": "string", "enum": ["source", "document", "section", "link", "entity_mention", "claim_candidate", "semantic_observation", "documentation_observation", "semantic_documentation_observation", "documentation_source", "documentation_document", "documentation_section", "documentation_link", "documentation_entity_mention", "documentation_claim_candidate", "semantic.documentation_observation"]}, "description": "Optional documentation fact kind filter."},
+          {"name": "source_system", "in": "query", "schema": {"type": "string"}, "description": "Optional source system filter (for example confluence or git)."},
+          {"name": "space_key", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation space key filter."},
+          {"name": "document_class", "in": "query", "schema": {"type": "string"}, "description": "Optional document class filter (for example runbook, adr)."},
+          {"name": "scope_id", "in": "query", "schema": {"type": "string"}, "description": "Optional collector scope identifier."},
+          {"name": "generation_id", "in": "query", "schema": {"type": "string"}, "description": "Optional explicit generation identifier."},
+          {"name": "repo", "in": "query", "schema": {"type": "string"}, "description": "Optional repository reference filter."},
+          {"name": "target_kind", "in": "query", "schema": {"type": "string"}, "description": "Optional target entity kind filter."},
+          {"name": "target_id", "in": "query", "schema": {"type": "string"}, "description": "Optional target entity id filter."},
+          {"name": "service_id", "in": "query", "schema": {"type": "string"}, "description": "Optional service target shorthand filter."},
+          {"name": "source_id", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation source id filter."},
+          {"name": "document_id", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation document id filter."},
+          {"name": "section_id", "in": "query", "schema": {"type": "string"}, "description": "Optional documentation section id filter."},
+          {"name": "updated_since", "in": "query", "schema": {"type": "string", "format": "date-time"}, "description": "Optional observation lower bound."},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}},
+          {"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Continuation cursor returned in next_cursor when truncated is true."}
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded documentation search results",
+            "content": {"application/json": {"schema": {"type": "object", "properties": {
+              "results": {"type": "array", "description": "Documentation search hits emitted by query.documentationSearchResponse.", "items": {"type": "object", "description": "One documentation search hit. Owner: query.documentationSearchHit.", "properties": {
+                "fact_id": {"type": "string", "description": "Durable fact identifier."},
+                "fact_kind": {"type": "string", "description": "Durable fact kind."},
+                "scope_id": {"type": "string", "description": "Scope identifier."},
+                "generation_id": {"type": "string", "description": "Generation identifier."},
+                "source_system": {"type": "string", "description": "Source system (for example confluence or git)."},
+                "source_uri": {"type": "string", "description": "Source URI when present."},
+                "observed_at": {"type": "string", "format": "date-time", "description": "Observation timestamp."},
+                "source_id": {"type": "string", "description": "Documentation source id when present."},
+                "document_id": {"type": "string", "description": "Documentation document id when present."},
+                "section_id": {"type": "string", "description": "Documentation section id when present."},
+                "title": {"type": "string", "description": "Document title when present."},
+                "display_name": {"type": "string", "description": "Source display name when present."},
+                "heading_text": {"type": "string", "description": "Section heading text when present."},
+                "document_class": {"type": "string", "description": "Document class (for example runbook or adr) when present."},
+                "space_key": {"type": "string", "description": "Documentation space key when present."},
+                "snippet": {"type": "string", "description": "Bounded excerpt of section content (up to 400 bytes) when present."},
+                "payload": {"type": "object", "additionalProperties": true, "description": "Backing documentation fact payload."}
+              }, "required": ["fact_id", "fact_kind", "scope_id", "generation_id", "source_system"]}},
+              "count": {"type": "integer", "description": "Hits returned in this page."},
+              "limit": {"type": "integer", "description": "Applied page bound."},
+              "truncated": {"type": "boolean", "description": "True when more hits exist past this page."},
+              "missing_evidence": {"type": "boolean", "description": "True when the search returned no hits."},
+              "states": {"type": "array", "items": {"type": "string"}, "description": "Bounded read states."},
+              "generation_binding": {"type": "object", "description": "Generation binding metadata.", "properties": {"mode": {"type": "string", "enum": ["active", "explicit"], "description": "Binding mode."}, "generation_id": {"type": "string", "description": "Bound generation id."}, "is_active": {"type": "boolean", "description": "Whether the bound generation is active."}}, "required": ["mode", "generation_id", "is_active"]},
+              "next_cursor": {"type": "string", "description": "Continuation cursor when truncated is true."},
+              "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical cursor pagination metadata."}
+            }, "required": ["results", "count", "limit", "truncated", "missing_evidence", "states", "generation_binding", "pagination"]}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
+          "501": {"$ref": "#/components/responses/NotImplemented"},
+          "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }
       }
     },
