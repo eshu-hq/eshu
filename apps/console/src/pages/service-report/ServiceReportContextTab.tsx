@@ -116,7 +116,6 @@ export function ServiceReportContextTab({
   const infraPageClamped = clampPage(infraPage, infraRows.length, SERVICE_CONTEXT_PAGE_SIZE);
   const cloudPageClamped = clampPage(cloudPage, cloudRows.length, SERVICE_CONTEXT_PAGE_SIZE);
   const infraServerTotal = rl.infrastructureCount;
-  const cloudServerTotal = rl.cloudResourceCount;
   const infraRange = formatBoundedRange(
     infraPageClamped,
     SERVICE_CONTEXT_PAGE_SIZE,
@@ -124,13 +123,7 @@ export function ServiceReportContextTab({
     infraServerTotal,
     rl.infrastructureTruncated,
   );
-  const cloudRange = formatBoundedRange(
-    cloudPageClamped,
-    SERVICE_CONTEXT_PAGE_SIZE,
-    cloudRows.length,
-    cloudServerTotal,
-    rl.cloudResourcesTruncated,
-  );
+  const cloudRange = pageRange(cloudPageClamped, SERVICE_CONTEXT_PAGE_SIZE, cloudRows.length);
   const hasDegradation = context.partialReasons.length > 0 || context.limitations.length > 0;
   const infraDegraded = hasSectionDegradation(context.partialReasons, "infra");
   const cloudDegraded = hasSectionDegradation(context.partialReasons, "cloud");
@@ -155,16 +148,8 @@ export function ServiceReportContextTab({
         <StatTile
           color="var(--teal)"
           label="Cloud resources"
-          sub={
-            rl.cloudResourcesTruncated
-              ? `capped at ${cloudRows.length} (${cloudServerTotal ?? cloudRows.length} total)`
-              : "observed runtime resources"
-          }
-          value={
-            rl.cloudResourcesTruncated
-              ? `${cloudRows.length}+`
-              : (cloudServerTotal ?? cloudRows.length)
-          }
+          sub="observed runtime resources"
+          value={rl.cloudResourceCount ?? cloudRows.length}
         />
         <StatTile
           color="var(--violet)"

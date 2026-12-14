@@ -22,8 +22,11 @@ function clientReturning(data: unknown, error: unknown = null) {
 describe("loadServiceReportContext", () => {
   it("applies server-side bounds and normalizes Go result_limits, deployment_overview, and handle aliases", async () => {
     const { calls, client } = clientReturning({
+      cloud_resources: [
+        { environment: "prod", kind: "ecs_service", name: "pay-svc", provider: "aws" },
+      ],
       dependents_truncated: true,
-      deployment_overview: { cloud_resource_count: 12, environments: ["prod", "staging"] },
+      deployment_overview: { cloud_resource_count: 1, environments: ["prod", "staging"] },
       infrastructure: [{ kind: "terraform", name: "demo-infra", provider: "demo" }],
       limitations: ["infrastructure_rows_truncated"],
       name: "payments",
@@ -53,13 +56,27 @@ describe("loadServiceReportContext", () => {
     expect(context.limitations).toEqual(["infrastructure_rows_truncated"]);
     expect(context.resultLimits.infrastructureCount).toBe(87);
     expect(context.resultLimits.infrastructureTruncated).toBe(true);
-    expect(context.resultLimits.cloudResourceCount).toBe(12);
-    expect(context.resultLimits.cloudResourcesTruncated).toBe(true);
+    expect(context.resultLimits.cloudResourceCount).toBe(1);
     expect(context.resultLimits.dependentsCount).toBe(40);
     expect(context.resultLimits.dependentsTruncated).toBe(true);
     expect(context.resultLimits.truncated).toBe(true);
     // Non-count limit parameters must not pollute counts.
     expect(context.counts).toEqual({ dependent_count: 40, infrastructure_count: 87 });
+  });
+
+  it("does not mark materialized cloud_resources truncated when only uncorrelated_cloud_resources_truncated is set", () => {
+    const context = normalizeServiceReportContext(
+      {
+        cloud_resources: [],
+        name: "payments",
+        uncorrelated_cloud_resources_truncated: true,
+      },
+      "payments",
+      null,
+    );
+    expect(context.cloudResources).toEqual([]);
+    expect(context.resultLimits.cloudResourceCount).toBeNull();
+    expect(context.resultLimits.truncated).toBe(false);
   });
 
   it("preserves typed HTTP error codes on thrown EshuApiHttpError, bodyless 404/403, envelope errors, and rethrows AbortError", async () => {

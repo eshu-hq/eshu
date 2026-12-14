@@ -525,6 +525,37 @@ describe("ServiceReportPage", () => {
     expect(screen.queryByText("No context loaded for this service yet.")).not.toBeInTheDocument();
   });
 
+  it("shows section-specific degradation notices and avoids false cloud 0+ caps on uncorrelated_cloud_resources_truncated", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/context")) {
+          return {
+            data: {
+              cloud_resources: [],
+              infrastructure: [],
+              name: "payments",
+              partial_reasons: ["infrastructure_read_degraded", "aws_enrichment_degraded"],
+              uncorrelated_cloud_resources_truncated: true,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+
+    renderAt("/service-report/payments?tab=context", client);
+    expect(await screen.findByTestId("srp-infrastructure")).toHaveTextContent(
+      "Infrastructure read was degraded; see limitations above.",
+    );
+    expect(screen.getByTestId("srp-cloud-resources")).toHaveTextContent(
+      "Cloud resource read was degraded; see limitations above.",
+    );
+    expect(screen.queryByText("0+")).not.toBeInTheDocument();
+    expect(screen.queryByText(/capped at 0/i)).not.toBeInTheDocument();
+  });
+
   it("enables Open report when the user types a service name even if the catalog is empty", () => {
     const { client } = clientReturning(reportEnvelope(fullReport()));
     const emptyCatalog = { ...liveModel(), services: [] };

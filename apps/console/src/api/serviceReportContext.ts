@@ -14,7 +14,6 @@ export const SERVICE_CONTEXT_PAGE_SIZE = 15;
 
 export interface ServiceContextResultLimits {
   readonly cloudResourceCount: number | null;
-  readonly cloudResourcesTruncated: boolean;
   readonly dependentsCount: number | null;
   readonly dependentsTruncated: boolean;
   readonly downstreamReadLimit: number | null;
@@ -61,7 +60,6 @@ export interface ServiceContextNameRow {
 
 export const emptyResultLimits: ServiceContextResultLimits = {
   cloudResourceCount: null,
-  cloudResourcesTruncated: false,
   dependentsCount: null,
   dependentsTruncated: false,
   downstreamReadLimit: null,
@@ -95,7 +93,6 @@ function readOptionalInt(record: Readonly<Record<string, unknown>>, key: string)
 function readResultLimits(
   response: ContextResponse,
   infraRowCount: number,
-  cloudRowCount: number,
   reasons: readonly string[],
 ): ServiceContextResultLimits {
   const rl = response.result_limits ?? {};
@@ -115,21 +112,12 @@ function readResultLimits(
     Number.isFinite(response.deployment_overview.cloud_resource_count)
       ? Math.trunc(response.deployment_overview.cloud_resource_count)
       : null;
-  const cloudResourcesTruncated =
-    response.uncorrelated_cloud_resources_truncated === true ||
-    reasons.includes("cloud_resources_truncated") ||
-    (overviewCount !== null && overviewCount > cloudRowCount);
   const dependentsCount = readOptionalInt(rl, "dependent_count");
   const dependentsTruncated =
     response.dependents_truncated === true || reasons.includes("dependents_truncated");
-  const truncated =
-    rl.truncated === true ||
-    infrastructureTruncated ||
-    cloudResourcesTruncated ||
-    dependentsTruncated;
+  const truncated = rl.truncated === true || infrastructureTruncated || dependentsTruncated;
   return {
     cloudResourceCount: overviewCount,
-    cloudResourcesTruncated,
     dependentsCount,
     dependentsTruncated,
     downstreamReadLimit: readOptionalInt(rl, "downstream_read_limit"),
@@ -233,12 +221,7 @@ export function normalizeServiceReportContext(
     name: text(row.name ?? row.resource_id),
     provider: text(row.provider),
   }));
-  const resultLimits = readResultLimits(
-    response,
-    infrastructure.length,
-    cloudResources.length,
-    combinedReasons,
-  );
+  const resultLimits = readResultLimits(response, infrastructure.length, combinedReasons);
   const overviewEnvs = asList(response.deployment_overview?.environments);
   const instanceEnvs = asList<NonNullable<ContextResponse["instances"]>[number]>(
     response.instances,

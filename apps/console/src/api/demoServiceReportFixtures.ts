@@ -261,11 +261,12 @@ function parseDownstreamReadLimit(
   const trimmed = raw?.trim() ?? "";
   if (trimmed === "") return { ok: true, value: 25 };
   if (!/^-?\d+$/.test(trimmed)) {
-    return { detail: `invalid downstream_read_limit: "${trimmed}"`, ok: false };
+    return { detail: "downstream_read_limit must be a non-negative integer", ok: false };
   }
   const parsed = Number.parseInt(trimmed, 10);
-  if (parsed < 1) {
-    return { detail: "downstream_read_limit must be >= 1", ok: false };
+  if (parsed < 0) {
+    return { detail: "downstream_read_limit must be a non-negative integer", ok: false };
   }
+  if (parsed === 0) return { ok: true, value: 25 };
   return { ok: true, value: Math.min(100, parsed) };
 }

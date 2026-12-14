@@ -68,11 +68,38 @@ describe("demoServiceReportFixtures", () => {
     expect(handlesArtifacts[0]?.["source_tool"]).toBeUndefined();
     expect(JSON.stringify(boundedData)).not.toMatch(/123456789012|999999999999|arn:aws:iam/);
 
-    const badLimit = demoServiceReportResponse(
+    const zeroLimit = demoServiceReportResponse(
       "/api/v0/services/checkout-service/context",
       new URLSearchParams("downstream_read_limit=0"),
     );
-    expect(badLimit).toMatchObject({ code: "invalid_argument", ok: false });
+    expect(zeroLimit?.ok).toBe(true);
+    if (zeroLimit?.ok === true) {
+      const zeroRl = (zeroLimit.data as Record<string, unknown>)["result_limits"] as Record<
+        string,
+        unknown
+      >;
+      expect(zeroRl["downstream_read_limit"]).toBe(25);
+    }
+
+    const negLimit = demoServiceReportResponse(
+      "/api/v0/services/checkout-service/context",
+      new URLSearchParams("downstream_read_limit=-1"),
+    );
+    expect(negLimit).toMatchObject({
+      code: "invalid_argument",
+      detail: "downstream_read_limit must be a non-negative integer",
+      ok: false,
+    });
+
+    const badLimit = demoServiceReportResponse(
+      "/api/v0/services/checkout-service/context",
+      new URLSearchParams("downstream_read_limit=abc"),
+    );
+    expect(badLimit).toMatchObject({
+      code: "invalid_argument",
+      detail: "downstream_read_limit must be a non-negative integer",
+      ok: false,
+    });
   });
 
   it("rejects unknown demo services with Go-parity not_found error", async () => {
