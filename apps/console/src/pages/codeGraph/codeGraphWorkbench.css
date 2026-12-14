@@ -1,0 +1,223 @@
+/* pages/codeGraph/codeGraphWorkbench.css
+ * Styles for the multi-tab /code-graph workbench (#12805). Real tokens
+ * from styles.css only.
+ */
+
+.codegraph-selectors {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.code-repo-select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  line-height: 1.4;
+  min-height: 34px;
+  min-width: 168px;
+  padding: 6px 10px;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.code-repo-select::placeholder {
+  color: var(--muted);
+}
+
+.code-repo-select:hover:not(:disabled) {
+  border-color: var(--edge);
+}
+
+.code-repo-select:disabled {
+  background: var(--bg-raised);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.code-repo-select:focus-visible,
+.codegraph-filter-field input[type="text"]:focus-visible,
+.codegraph-filter-field input[type="number"]:focus-visible,
+.codegraph-filter-field input[type="search"]:focus-visible,
+.codegraph-filter-field select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  outline: none;
+}
+
+.codegraph-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.codegraph-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.codegraph-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.codegraph-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.codegraph-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.codegraph-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  padding: 12px 14px;
+}
+
+.codegraph-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.codegraph-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.codegraph-filter-field input[type="text"],
+.codegraph-filter-field input[type="number"],
+.codegraph-filter-field input[type="search"],
+.codegraph-filter-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.codegraph-checkbox-field {
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.codegraph-checkbox-field input[type="checkbox"] {
+  height: 18px;
+  margin-top: 4px;
+  width: 18px;
+}
+
+.codegraph-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.codegraph-pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.codegraph-pagination span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.codegraph-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.codegraph-row-btn {
+  background: transparent;
+  border: none;
+  color: var(--bone);
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.codegraph-row-btn:hover {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.codegraph-table tr.selected {
+  background: color-mix(in oklab, var(--ember) 10%, transparent);
+}
+
+.codegraph-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 140px minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+
+.codegraph-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.codegraph-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.codegraph-badge-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Ensure WCAG AA (>= 4.5:1) contrast for critical and violet badges on dark surfaces */
+:root:not([data-theme="light"]) .codegraph-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .codegraph-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

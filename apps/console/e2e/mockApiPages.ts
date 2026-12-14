@@ -63,6 +63,153 @@ export async function handlePageRoute(
     return true;
   }
 
+  // ── Page-level: code structure inventory ──
+  if (method === "POST" && path === "/api/v0/code/structure/inventory") {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const repoId =
+      typeof body.repo_id === "string" && body.repo_id.trim() !== ""
+        ? body.repo_id.trim()
+        : "repository:checkout-service";
+    const repoSlug = repoId.replace(/^repository:/, "") || "checkout-service";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            next_offset: null,
+            results: [
+              {
+                end_line: 48,
+                entity_id: `content-entity:demo:${repoSlug}:handleCheckout`,
+                entity_name: "handleCheckout",
+                entity_type: "Function",
+                file_path: "src/checkout/handler.ts",
+                language: "typescript",
+                repo_id: repoId,
+                start_line: 12,
+              },
+              {
+                end_line: 64,
+                entity_id: `content-entity:demo:${repoSlug}:chargeCard`,
+                entity_name: "chargeCard",
+                entity_type: "Function",
+                file_path: "src/checkout/payment.ts",
+                language: "typescript",
+                repo_id: repoId,
+                start_line: 18,
+              },
+              {
+                end_line: 31,
+                entity_id: `content-entity:demo:${repoSlug}:validateCart`,
+                entity_name: "validateCart",
+                entity_type: "Function",
+                file_path: "src/checkout/cart.ts",
+                language: "typescript",
+                repo_id: repoId,
+                start_line: 5,
+              },
+            ],
+            truncated: false,
+          },
+          "code.structure.inventory",
+        ),
+      ),
+    });
+    return true;
+  }
+
+  // ── Page-level: code relationship story ──
+  if (method === "POST" && path === "/api/v0/code/relationships/story") {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const repoId =
+      typeof body.repo_id === "string" && body.repo_id.trim() !== ""
+        ? body.repo_id.trim()
+        : "repository:checkout-service";
+    const repoSlug = repoId.replace(/^repository:/, "") || "checkout-service";
+    const entityId =
+      typeof body.entity_id === "string" && body.entity_id.trim() !== ""
+        ? body.entity_id.trim()
+        : `content-entity:demo:${repoSlug}:handleCheckout`;
+    const entityName = entityId.split(":").pop() || "handleCheckout";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            entity_id: entityId,
+            labels: ["Function"],
+            name: entityName,
+            relationships: [
+              {
+                direction: "outgoing",
+                provenance: {
+                  confidence: 0.94,
+                  confidence_tier: "high",
+                  method: "ast_call",
+                  source_family: "parser",
+                  truth_state: "exact",
+                },
+                source_end_line: 48,
+                source_file_path: "src/checkout/handler.ts",
+                source_id: entityId,
+                source_name: entityName,
+                source_repo_id: repoId,
+                source_start_line: 12,
+                target_end_line: 64,
+                target_file_path: "src/checkout/payment.ts",
+                target_id: `content-entity:demo:${repoSlug}:chargeCard`,
+                target_name: "chargeCard",
+                target_repo_id: repoId,
+                target_start_line: 18,
+                type: "CALLS",
+              },
+              {
+                direction: "outgoing",
+                provenance: {
+                  confidence: 0.98,
+                  confidence_tier: "high",
+                  method: "ast_import",
+                  source_family: "parser",
+                  truth_state: "exact",
+                },
+                source_file_path: "src/checkout/handler.ts",
+                source_id: entityId,
+                source_name: entityName,
+                source_repo_id: repoId,
+                target_file_path: "src/checkout/cart.ts",
+                target_id: `content-entity:demo:${repoSlug}:validateCart`,
+                target_name: "validateCart",
+                target_repo_id: repoId,
+                type: "IMPORTS",
+              },
+            ],
+            scope: { repo_id: repoId },
+            target_resolution: {
+              entity_id: entityId,
+              name: entityName,
+              repo_id: repoId,
+              status: "resolved",
+            },
+          },
+          "code.relationships.story",
+        ),
+      ),
+    });
+    return true;
+  }
+
   // ── Page-level: code relationships ──
   if (method === "POST" && path.includes("/code/relationships")) {
     await route.fulfill({

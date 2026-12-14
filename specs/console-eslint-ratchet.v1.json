@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 81,
+      "useEffect": 76,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -35,12 +35,6 @@
       "apps/console/src/pages/ChangedSincePage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/CodeGraphPage.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/CodeGraphSelectors.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/ContentSearchPage.tsx": {
         "useEffect": 3
@@ -176,9 +170,6 @@
       },
       "apps/console/src/pages/tokens/TokensSection.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/useCodeGraphSelection.ts": {
-        "useEffect": 2
       },
       "apps/console/src/pages/useDashboardSuggestedQuestions.ts": {
         "useEffect": 1

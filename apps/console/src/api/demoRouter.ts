@@ -414,6 +414,27 @@ export async function demoResponse(
     const { demoCveCorrelationForId } = await import("./demoVulnCorrelationFixtures");
     return invalidOr("security.cve.correlation", demoCveCorrelationForId(cveId));
   }
+  if (
+    (method === "POST" &&
+      (path === "/api/v0/code/call-chain" ||
+        path === "/api/v0/code/call-chain/compare" ||
+        path === "/api/v0/code/routes/callers" ||
+        path === "/api/v0/code/divergence/findings" ||
+        path === "/api/v0/code/divergence/report" ||
+        path === "/api/v0/code/divergence/investigate" ||
+        path === "/api/v0/code/flow/cfg-summary" ||
+        path === "/api/v0/code/flow/pdg-summary" ||
+        path === "/api/v0/code/flow/reaching-def" ||
+        path === "/api/v0/code/flow/taint-path")) ||
+    (method === "GET" && path === "/api/v0/semantic/code-hints")
+  ) {
+    const { demoCodeWorkbenchResponse } = await import("./demoCodeWorkbenchFixtures");
+    const result = demoCodeWorkbenchResponse(path, method, params, body);
+    if (result === null) return null;
+    return result.error
+      ? { capability: result.capability, data: null, error: result.error }
+      : { capability: result.capability, data: result.data };
+  }
   if (method === "GET" && path.startsWith("/api/v0/secrets-iam/")) {
     const { demoSecretsIamResponse } = await import("./demoSecretsIamFixtures");
     const result = demoSecretsIamResponse(path, params);

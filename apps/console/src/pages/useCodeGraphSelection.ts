@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { UNSAFE_NavigationContext as NavigationContext, useSearchParams } from "react-router";
 import type { Navigator } from "react-router";
 
@@ -7,6 +7,7 @@ import type { EshuApiClient } from "../api/client";
 import { loadCodeGraphInventory } from "../api/codeGraphLoader";
 import type { RepoListItem } from "../api/repoCatalog";
 import type { ConsoleModel, FindingRow } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 
 export interface CodeGraphSelection {
@@ -22,21 +23,11 @@ export interface CodeGraphSelection {
   readonly truncated: boolean;
 }
 
-interface InventoryState {
-  readonly error: string;
+interface InventoryResult {
   readonly repoId: string;
-  readonly status: "idle" | "loading" | "ready" | "error";
   readonly symbols: readonly FindingRow[];
   readonly truncated: boolean;
 }
-
-const emptyInventoryState: InventoryState = {
-  error: "",
-  repoId: "",
-  status: "idle",
-  symbols: [],
-  truncated: false,
-};
 
 export function useCodeGraphSelection({
   client,
@@ -90,155 +81,87 @@ export function useCodeGraphSelection({
   const repository = availableRepositories.find(
     (repo) => repo.id === requestedRepoId || (repoParam !== "" && repo.name === requestedRepoId),
   );
-  const [inventory, setInventory] = useState<InventoryState>(emptyInventoryState);
   const [retryNonce, setRetryNonce] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!repository) {
-      setInventory(emptyInventoryState);
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (!client || model.source !== "live") {
-      setInventory({
-        error: "",
-        repoId: repository.id,
-        status: "ready",
-        symbols: deadCandidates
-          .filter((finding) => findingMatchesRepository(finding, repository))
-          .map((finding) => ({ ...finding, repoId: finding.repoId ?? repository.id })),
-        truncated: false,
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    setInventory({ ...emptyInventoryState, repoId: repository.id, status: "loading" });
-    void loadCodeGraphInventory(client, repository.id, repository.name)
-      .then((inventory) => {
-        if (cancelled) return;
-        setInventory({
-          error: "",
-          repoId: repository.id,
-          status: "ready",
-          symbols: inventory.symbols,
-          truncated: inventory.truncated,
-        });
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setInventory({
-            error: error instanceof Error ? error.message : "failed to load code inventory",
-            repoId: repository.id,
-            status: "error",
-            symbols: [],
-            truncated: false,
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, deadCandidates, model.source, repository, retryNonce]);
-
-  const activeInventory =
-    repository && inventory.repoId === repository.id
-      ? inventory
-      : repository
-        ? { ...emptyInventoryState, repoId: repository.id, status: "loading" as const }
-        : emptyInventoryState;
-  const symbols = activeInventory.symbols;
-  const loading = activeInventory.status === "loading";
-
   const legacyEntityId =
     legacyCandidate && repository && findingMatchesRepository(legacyCandidate, repository)
       ? (legacyCandidate.entityId ?? legacyCandidate.id)
       : "";
   const requestedEntityId = entityParam || legacyEntityId;
-  const selected = useMemo(
-    () =>
-      symbols.find(
-        (symbol) => symbol.entityId === requestedEntityId || symbol.id === requestedEntityId,
-      ) ??
-      (entityParam
-        ? (deadCandidates.find(
-            (finding) =>
-              (finding.entityId === entityParam || finding.id === entityParam) &&
-              repository !== undefined &&
-              findingRepoId(finding) === repository.id,
-          ) ??
-          (repository && activeInventory.status === "ready"
-            ? requestedEntityFinding(repository, entityParam)
-            : undefined))
-        : symbols[0]),
-    [activeInventory.status, deadCandidates, entityParam, repository, requestedEntityId, symbols],
+  const selectFromSymbols = (rows: readonly FindingRow[], ready: boolean): FindingRow | undefined =>
+    rows.find(
+      (symbol) => symbol.entityId === requestedEntityId || symbol.id === requestedEntityId,
+    ) ??
+    (entityParam
+      ? (deadCandidates.find(
+          (finding) =>
+            (finding.entityId === entityParam || finding.id === entityParam) &&
+            repository !== undefined &&
+            findingRepoId(finding) === repository.id,
+        ) ?? (repository && ready ? requestedEntityFinding(repository, entityParam) : undefined))
+      : rows[0]);
+  const inventoryResource = useAsyncResource<InventoryResult>(
+    async (signal) => {
+      if (!repository) return { repoId: "", symbols: [], truncated: false };
+      if (!client || model.source !== "live") {
+        return {
+          repoId: repository.id,
+          symbols: deadCandidates
+            .filter((finding) => findingMatchesRepository(finding, repository))
+            .map((finding) => ({ ...finding, repoId: finding.repoId ?? repository.id })),
+          truncated: false,
+        };
+      }
+      const loaded = await loadCodeGraphInventory(client, repository.id, repository.name, signal);
+      return { repoId: repository.id, symbols: loaded.symbols, truncated: loaded.truncated };
+    },
+    [client, deadCandidates, model.source, repository?.id ?? "", retryNonce],
+    {
+      enabled: repository !== undefined,
+      fallbackError: "failed to load code inventory",
+      initialLoading: repository !== undefined,
+      onSuccess: (result) => {
+        if (!repository || result.repoId !== repository.id) return;
+        const nextSelected = selectFromSymbols(result.symbols, true);
+        if (entityParam && !nextSelected) return;
+        const entityId = nextSelected?.entityId ?? nextSelected?.id ?? "";
+        const canonical = new URLSearchParams(searchParams);
+        canonical.set("repo_id", repository.id);
+        if (entityId) canonical.set("entity_id", entityId);
+        else canonical.delete("entity_id");
+        canonical.delete("candidate");
+        canonical.delete("q");
+        if (canonical.toString() === searchParams.toString()) return;
+        const liveLocationSearch = readLiveLocationSearch(navigator);
+        if (liveLocationSearch === undefined || liveLocationSearch !== searchParams.toString())
+          return;
+        setSearchParams(canonical, { replace: true });
+      },
+      resetDataOnReload: true,
+    },
   );
+  const offlineSymbols =
+    repository !== undefined && (!client || model.source !== "live")
+      ? deadCandidates
+          .filter((finding) => findingMatchesRepository(finding, repository))
+          .map((finding) => ({ ...finding, repoId: finding.repoId ?? repository.id }))
+      : null;
+  const inventoryReady =
+    offlineSymbols !== null
+      ? repository !== undefined
+      : repository !== undefined &&
+        inventoryResource.data !== null &&
+        inventoryResource.data.repoId === repository.id &&
+        !inventoryResource.loading &&
+        inventoryResource.error === null;
+  const symbols =
+    offlineSymbols ??
+    (repository !== undefined && inventoryResource.data?.repoId === repository.id
+      ? inventoryResource.data.symbols
+      : []);
+  const loading =
+    offlineSymbols !== null ? false : repository !== undefined && inventoryResource.loading;
 
-  useEffect(() => {
-    if (!repository || loading) return;
-    if (entityParam && !selected) return;
-    const entityId = selected?.entityId ?? selected?.id ?? "";
-    const canonical = new URLSearchParams(searchParams);
-    canonical.set("repo_id", repository.id);
-    if (entityId) canonical.set("entity_id", entityId);
-    else canonical.delete("entity_id");
-    canonical.delete("candidate");
-    canonical.delete("q");
-    if (canonical.toString() === searchParams.toString()) return;
-    // `setSearchParams(..., { replace: true })` replaces whichever history
-    // entry the navigator considers current AT THE MOMENT IT RUNS -- not the
-    // entry that was current when this effect's closure captured
-    // `repository`/`selected`/`searchParams`. If a different navigation
-    // (browser back/forward, or picking a different repository/entity) has
-    // already landed since this effect's own snapshot was taken, writing
-    // `canonical` now would replace that freshly-navigated-to entry with this
-    // effect's stale one.
-    //
-    // Guard against that by stamping the write with the exact `searchParams`
-    // it was computed from and comparing it against the navigator's OWN
-    // current location, read fresh, right here, right before writing.
-    // `searchParams` (the value from `useSearchParams`) only updates when
-    // THIS component re-renders. Whether the live read below is itself fresh
-    // is router-mode-dependent: under the `MemoryRouter` used in tests,
-    // `createMemoryHistory.go(delta)` updates `.location` synchronously,
-    // before notifying listeners, so a same-tick read is never stale. Under
-    // the `BrowserRouter` this console actually renders with
-    // (`apps/console/src/main.tsx`), `.location` is a live read of
-    // `window.location`, and `go(n)` calls the native `history.go(n)`, whose
-    // traversal is asynchronous -- MDN documents `popstate` firing
-    // "asynchronously ... outside the event handler" that invoked
-    // back()/go(). Measurement in real Chromium found a consistent
-    // ~0.3-2ms gap between the `history.back()` call and both
-    // `window.location` updating and `popstate` firing, and this effect can
-    // run inside that gap, so the guard's own decision to write is
-    // sometimes wrong -- it can compare against a location that has not yet
-    // caught up with a pending back/forward traversal.
-    //
-    // The comparison below is a guard against the common case, not a proof
-    // that a stale write is impossible under `BrowserRouter`. What keeps the
-    // final URL correct even when the guard's decision is wrong: native
-    // `history.replaceState` replaces whichever entry is current AT CALL
-    // TIME -- the entry the pending traversal is about to abandon, not the
-    // entry it is about to land on. That is the leading explanation for why
-    // the outcome stays correct even in the stale-read case; it is supported
-    // by measurement, not by a cited spec or react-router guarantee, so
-    // treat it as empirical, not as a proof.
-    //
-    // Empirical outcome in real Chromium against production `BrowserRouter`:
-    // the reverted (pre-fix) hook clobbers the URL in 8/30 rapid
-    // back/forward trials (~27%); this fixed hook clobbers in 0/30.
-    // (`Navigator`, the public type for `navigator`, omits `.location`
-    // specifically to steer application code away from reading it to decide
-    // what to RENDER, where it could tear across a single render pass under
-    // Suspense; this reads it once, inside a post-commit effect, purely to
-    // gate an imperative write, which does not have that render-time tearing
-    // hazard.)
-    const liveLocationSearch = readLiveLocationSearch(navigator);
-    if (liveLocationSearch === undefined || liveLocationSearch !== searchParams.toString()) return;
-    setSearchParams(canonical, { replace: true });
-  }, [entityParam, loading, navigator, repository, searchParams, selected, setSearchParams]);
+  const selected = selectFromSymbols(symbols, inventoryReady);
 
   const error =
     repositoryError(repository, repoParam, repositoryCatalog) ||
@@ -251,7 +174,7 @@ export function useCodeGraphSelection({
     (ambiguousLegacyRepository
       ? `Legacy Code Graph candidate ${legacyCandidateParam} repository label matches multiple repositories.`
       : "") ||
-    activeInventory.error;
+    (offlineSymbols !== null ? "" : (inventoryResource.error ?? ""));
   return {
     error,
     loading,
@@ -277,7 +200,7 @@ export function useCodeGraphSelection({
     },
     selected,
     symbols,
-    truncated: activeInventory.truncated,
+    truncated: inventoryResource.data?.truncated ?? false,
   };
 }
 
