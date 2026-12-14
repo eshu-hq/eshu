@@ -105,7 +105,7 @@ describe("AuthGate", () => {
         }
         return { provider_configs: [], truncated: false };
       },
-      { postJson },
+      { postJson: postJson as unknown as EshuApiClient["postJson"] },
     );
 
     render(
@@ -169,7 +169,7 @@ describe("AuthGate", () => {
         }
         return { provider_configs: [], truncated: false };
       },
-      { postJson },
+      { postJson: postJson as unknown as EshuApiClient["postJson"] },
     );
 
     render(
