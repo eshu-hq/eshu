@@ -3,7 +3,7 @@
 // (#12819). Service selection (?service=) persists across tab switches while
 // tab-scoped section/paging parameters reset cleanly when switching tabs.
 
-export type TopologyTabId = "canvas" | "network" | "dependencies";
+export type TopologyTabId = "canvas" | "network" | "dependencies" | "derived";
 
 export interface TopologyTabDef {
   readonly description: string;
@@ -24,15 +24,23 @@ export const TOPOLOGY_TABS: readonly TopologyTabDef[] = [
   },
   {
     description:
-      "Upstream dependencies, dependents, consumer repositories, and service drill-downs",
+      "Upstream dependencies, dependents, consumer repositories, and repository drill-downs",
     id: "dependencies",
     label: "Upstream & Downstream Dependencies",
+  },
+  {
+    description:
+      "Bounded service-story lanes and edges derived via POST /api/v0/visualizations/derive",
+    id: "derived",
+    label: "Derived Lanes",
   },
 ];
 
 export const TOPOLOGY_TAB_SCOPED_KEYS: readonly string[] = [
   "downstream_read_limit",
+  "lane",
   "limit",
+  "list",
   "offset",
   "section",
 ];
@@ -51,6 +59,8 @@ export function parseTopologyTab(raw: string | null): TopologyTabId {
       return "network";
     case "dependencies":
       return "dependencies";
+    case "derived":
+      return "derived";
     default:
       return "canvas";
   }

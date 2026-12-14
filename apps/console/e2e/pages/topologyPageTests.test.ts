@@ -24,11 +24,13 @@ describe("Topology workbench E2E page test", () => {
     ".page-shell": 1,
     ".topology-page": 1,
     ".topology-stage .topology-canvas": 1,
-    '[aria-label="Topology workbench views"] [role="tab"]': 3,
+    '[aria-label="Topology workbench views"] [role="tab"]': 4,
     '[data-testid="topology-canvas-tab"]': 1,
     '[data-testid="topology-dependencies-tab"]': 1,
-    '[data-testid="topology-dependencies-table"] a[href^="/service-story/"]': 3,
+    '[data-testid="topology-dependencies-table"] a[href^="/repositories/"]': 3,
     '[data-testid="topology-dependencies-table"] tbody tr': 5,
+    '[data-testid="topology-derived-tab"]': 1,
+    '[data-testid="topology-derived-table"] tbody tr': 4,
     '[data-testid="topology-network-tab"]': 1,
     '[data-testid="topology-network-table"] tbody tr': 1,
   };
@@ -39,13 +41,13 @@ describe("Topology workbench E2E page test", () => {
     expect(allTests).toContain(pageTest);
   });
 
-  it("verifies all three tabs, service canvas, network table, and dependency drill-downs", async () => {
+  it("verifies all four tabs, service canvas, network table, dependency drill-downs, and derived lanes", async () => {
     await expect(pageTest.assert(stubPage(full))).resolves.toBeUndefined();
     await expect(
       pageTest.assert(
-        stubPage({ ...full, '[aria-label="Topology workbench views"] [role="tab"]': 2 }),
+        stubPage({ ...full, '[aria-label="Topology workbench views"] [role="tab"]': 3 }),
       ),
-    ).rejects.toThrow("expected 3 Topology workbench tabs");
+    ).rejects.toThrow("expected 4 Topology workbench tabs");
     await expect(
       pageTest.assert(stubPage({ ...full, '[data-testid="topology-network-table"] tbody tr': 0 })),
     ).rejects.toThrow('timeout waiting for [data-testid="topology-network-table"] tbody tr');
@@ -53,9 +55,12 @@ describe("Topology workbench E2E page test", () => {
       pageTest.assert(
         stubPage({
           ...full,
-          '[data-testid="topology-dependencies-table"] a[href^="/service-story/"]': 0,
+          '[data-testid="topology-dependencies-table"] a[href^="/repositories/"]': 0,
         }),
       ),
-    ).rejects.toThrow("expected at least 1 /service-story/ drill-down link");
+    ).rejects.toThrow("expected at least 1 /repositories/ drill-down link");
+    await expect(
+      pageTest.assert(stubPage({ ...full, '[data-testid="topology-derived-table"] tbody tr': 0 })),
+    ).rejects.toThrow('timeout waiting for [data-testid="topology-derived-table"] tbody tr');
   });
 });

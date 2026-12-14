@@ -67,6 +67,26 @@ function rowsForSection(
   return data.all;
 }
 
+function isDependencySectionLowerBound(
+  data: TopologyDependenciesData,
+  section: TopologyDependencySectionId,
+): boolean {
+  if (section === "dependents") {
+    return data.truncation.upstreamBoundSections.includes("dependents");
+  }
+  if (section === "consumers") {
+    return data.truncation.upstreamBoundSections.includes("consumers");
+  }
+  if (section === "all") {
+    return (
+      data.truncation.upstreamBoundSections.includes("dependents") ||
+      data.truncation.upstreamBoundSections.includes("consumers") ||
+      data.truncation.storyDownstreamTruncated
+    );
+  }
+  return false;
+}
+
 function dependencySubtitle(
   data: TopologyDependenciesData,
   section: TopologyDependencySectionId,
@@ -75,12 +95,7 @@ function dependencySubtitle(
 ): string {
   const total = data.counts[section];
   const cut = total > shippedCount;
-  const lowerBound =
-    section === "dependents"
-      ? data.truncation.upstreamBoundSections.includes("dependents")
-      : section === "consumers"
-        ? data.truncation.upstreamBoundSections.includes("consumers")
-        : data.truncation.upstreamBoundReasons.length > 0;
+  const lowerBound = isDependencySectionLowerBound(data, section);
   const filterNote = shownCount !== shippedCount ? ` (${shownCount} matching filter)` : "";
   if (cut) {
     return `Showing ${shippedCount} of ${lowerBound ? "at least " : ""}${total} (server cap ${data.truncation.serverRowCap} rows per list)${filterNote}`;
@@ -185,7 +200,11 @@ export function TopologyDependenciesTab({
                   }
                   type="button"
                 >
-                  {entry.label} <Badge tone="neutral">{data.counts[entry.id]}</Badge>
+                  {entry.label}{" "}
+                  <Badge tone="neutral">
+                    {data.counts[entry.id]}
+                    {isDependencySectionLowerBound(data, entry.id) ? "+" : ""}
+                  </Badge>
                 </button>
               ))}
             </div>
@@ -256,7 +275,6 @@ export function TopologyDependenciesTab({
                 </thead>
                 <tbody>
                   {filtered.slice(win.start, win.end).map((row) => {
-                    const targetEnc = encodeURIComponent(row.name);
                     const evidenceTags = [
                       ...row.consumerKinds,
                       ...row.evidenceKinds,
@@ -281,8 +299,8 @@ export function TopologyDependenciesTab({
                         </td>
                         <td>
                           <div className="topology-wb-tags">
-                            {evidenceTags.map((tag) => (
-                              <Badge key={tag} tone="neutral">
+                            {evidenceTags.map((tag, idx) => (
+                              <Badge key={`${tag}-${idx}`} tone="neutral">
                                 {tag}
                               </Badge>
                             ))}
@@ -290,22 +308,19 @@ export function TopologyDependenciesTab({
                           </div>
                         </td>
                         <td>
-                          <div className="topology-wb-row-links">
-                            <RouterSafeLink
-                              aria-label={`Service story for ${row.name}`}
-                              className="topology-wb-link"
-                              to={`/service-story/${targetEnc}`}
-                            >
-                              Story
-                            </RouterSafeLink>
-                            <RouterSafeLink
-                              aria-label={`Service report for ${row.name}`}
-                              className="topology-wb-link"
-                              to={`/service-report/${targetEnc}`}
-                            >
-                              Report
-                            </RouterSafeLink>
-                          </div>
+                          {row.repoId.length > 0 ? (
+                            <div className="topology-wb-row-links">
+                              <RouterSafeLink
+                                aria-label={`Repository source for ${row.name}`}
+                                className="topology-wb-link"
+                                to={`/repositories/${encodeURIComponent(row.repoId)}/source`}
+                              >
+                                Repository source
+                              </RouterSafeLink>
+                            </div>
+                          ) : (
+                            <span className="t-mut">—</span>
+                          )}
                         </td>
                       </tr>
                     );

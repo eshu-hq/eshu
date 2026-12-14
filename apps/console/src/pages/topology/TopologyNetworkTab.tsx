@@ -47,6 +47,20 @@ function parseNetworkSection(raw: string | null): TopologyNetworkSectionId {
   return NETWORK_SECTIONS.find((entry) => entry.id === raw)?.id ?? "network_paths";
 }
 
+function wafCoverageColor(coverage: string): string {
+  const normalized = coverage.trim().toLowerCase();
+  if (normalized === "protected") return "var(--teal)";
+  if (normalized === "unprotected") return "var(--crit)";
+  return "var(--ember)";
+}
+
+function tlsTerminationColor(termination: string): string {
+  const normalized = termination.trim().toLowerCase();
+  if (normalized === "terminated") return "var(--teal)";
+  if (normalized === "not_terminated") return "var(--crit)";
+  return "var(--ember)";
+}
+
 function sectionSubtitle(
   data: TopologyNetworkData,
   section: TopologyNetworkSectionId,
@@ -131,13 +145,13 @@ export function TopologyNetworkTab({
           {data.ingressPosture !== null ? (
             <div className="grid g-4">
               <StatTile
-                color="var(--teal)"
+                color={wafCoverageColor(data.ingressPosture.wafCoverage)}
                 label="WAF coverage"
                 sub={`${data.ingressPosture.wafProtected} protected`}
                 value={data.ingressPosture.wafCoverage}
               />
               <StatTile
-                color="var(--blue)"
+                color={tlsTerminationColor(data.ingressPosture.tlsTermination)}
                 label="TLS termination"
                 sub={`${data.ingressPosture.tlsTerminated} terminated`}
                 value={data.ingressPosture.tlsTermination}
@@ -172,7 +186,11 @@ export function TopologyNetworkTab({
                   }
                   type="button"
                 >
-                  {entry.label} <Badge tone="neutral">{data.counts[entry.id]}</Badge>
+                  {entry.label}{" "}
+                  <Badge tone="neutral">
+                    {data.counts[entry.id]}
+                    {data.truncation.upstreamBoundSections.includes(entry.id) ? "+" : ""}
+                  </Badge>
                 </button>
               ))}
             </div>
@@ -449,8 +467,8 @@ function NetworkSectionPanel({
                 <td>{row.platforms.join(", ") || "—"}</td>
                 <td>
                   <div className="topology-wb-tags">
-                    {row.provenance.map((tag) => (
-                      <Badge key={tag} tone="violet">
+                    {row.provenance.map((tag, idx) => (
+                      <Badge key={`${tag}-${idx}`} tone="violet">
                         {tag}
                       </Badge>
                     ))}

@@ -1,17 +1,10 @@
-import type { EshuApiClient, EshuApiRequestOptions } from "./client";
-import { envelopePayload } from "./envelopePayload";
 import type { ServiceRow } from "./eshuConsoleLive";
 import {
   type DeploymentArtifactRecord,
-  serviceSpotlightFromContext,
   type ServiceContextResponse,
   type ServiceDependency,
   type ServiceDeploymentLane,
 } from "./serviceSpotlight";
-import {
-  serviceContextFromStoryDossier,
-  type ServiceStoryDossierResponse,
-} from "./serviceStoryDossier";
 import type { ServiceTrafficPath } from "./serviceTrafficPath";
 
 export type TopologyProvenance = "live" | "unavailable";
@@ -65,54 +58,6 @@ export interface ServiceTopologyInput {
   readonly lanes?: readonly ServiceDeploymentLane[];
   readonly repoName?: string;
   readonly trafficPaths?: readonly ServiceTrafficPath[];
-}
-
-export async function loadServiceTopology(
-  client: EshuApiClient,
-  service: ServiceRow,
-  options: EshuApiRequestOptions = {},
-): Promise<ServiceTopology> {
-  const enc = encodeURIComponent(service.name);
-  let storyContext: ServiceContextResponse | undefined;
-  let context: ServiceContextResponse | undefined;
-
-  try {
-    const response = await client.get<ServiceStoryDossierResponse>(
-      `/api/v0/services/${enc}/story`,
-      options,
-    );
-    const { data } = envelopePayload<ServiceStoryDossierResponse>(response);
-    storyContext = serviceContextFromStoryDossier(data, service.name);
-  } catch (err: unknown) {
-    if (options.signal?.aborted) throw err;
-    storyContext = undefined;
-  }
-
-  try {
-    const response = await client.get<ServiceContextResponse>(
-      `/api/v0/services/${enc}/context`,
-      options,
-    );
-    context = envelopePayload<ServiceContextResponse>(response).data;
-  } catch (err: unknown) {
-    if (options.signal?.aborted) throw err;
-    context = undefined;
-  }
-
-  if (storyContext === undefined && context === undefined) {
-    return buildServiceTopology({ service, trafficPaths: [] });
-  }
-
-  const mergedContext = mergeServiceContexts(storyContext, context);
-  const spotlight = serviceSpotlightFromContext(mergedContext, service.name);
-  return buildServiceTopology({
-    deploymentArtifacts: mergedContext.deployment_evidence?.artifacts ?? [],
-    dependencies: spotlight.dependencies,
-    lanes: spotlight.lanes,
-    repoName: spotlight.repoName,
-    service,
-    trafficPaths: spotlight.trafficPaths ?? [],
-  });
 }
 
 export function buildServiceTopology(input: ServiceTopologyInput): ServiceTopology {
@@ -459,7 +404,6 @@ function nonEmpty(...values: readonly (string | undefined)[]): string {
 
 export {
   loadTopologyCatalogPage,
-  loadTopologyServices,
   mapTopologyCatalogRecords,
   TOPOLOGY_CATALOG_DEFAULT_LIMIT,
   TOPOLOGY_CATALOG_MAX_LIMIT,

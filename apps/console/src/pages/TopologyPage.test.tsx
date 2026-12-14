@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TopologyPage } from "./TopologyPage";
 import type { EshuApiClient } from "../api/client";
+import { demoServiceDerive } from "../api/demoServiceStoryFixtures";
 import { emptyConsoleModel } from "../console/liveModel";
 import type { ConsoleModel } from "../console/types";
 
@@ -149,25 +150,29 @@ function contextEnvelope(serviceName = "alpha-service", totalRows = 55) {
 }
 
 function catalogEnvelope(
-  repositories: readonly { readonly id: string; readonly name: string }[],
+  workloads: readonly { readonly id: string; readonly name: string }[],
   opts: {
     readonly limit?: number;
     readonly nextOffset?: number;
     readonly offset?: number;
+    readonly repositories?: readonly { readonly id: string; readonly name: string }[];
     readonly truncated?: boolean;
+    readonly workloadsTruncated?: boolean;
   } = {},
 ) {
+  const repos = opts.repositories ?? [];
+  const workloadsTruncated = opts.workloadsTruncated ?? opts.truncated ?? false;
   return {
     data: {
-      count: repositories.length,
+      count: workloads.length + repos.length,
       limit: opts.limit ?? 50,
       ...(opts.nextOffset !== undefined ? { next_offset: opts.nextOffset } : {}),
       offset: opts.offset ?? 0,
-      repositories,
-      services: [],
-      truncated: opts.truncated ?? false,
-      workloads: [],
-      workloads_truncated: opts.truncated ?? false,
+      repositories: repos,
+      services: workloads,
+      truncated: opts.truncated ?? workloadsTruncated,
+      workloads,
+      workloads_truncated: workloadsTruncated,
     },
     error: null,
     truth: freshTruth,
@@ -188,6 +193,7 @@ describe("TopologyPage", () => {
     expect(screen.getByRole("heading", { name: "Topology" })).toBeInTheDocument();
     expect(screen.getByText("GET /api/v0/services/{name}/story")).toBeInTheDocument();
     expect(screen.getByText("GET /api/v0/services/{name}/context")).toBeInTheDocument();
+    expect(screen.getByText("POST /api/v0/visualizations/derive")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("alpha-service.example.test")).toBeInTheDocument());
     expect(screen.getByText("EDIST-ALPHA")).toBeInTheDocument();
     expect(screen.getByText("sample/alpha-service")).toBeInTheDocument();
@@ -276,6 +282,60 @@ describe("TopologyPage", () => {
     );
   });
 
+  it("disables Next catalog page when workloads are exhausted and never mixes repositories into page 2", async () => {
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/catalog?limit=50&offset=0")) {
+        return catalogEnvelope([{ id: "wl-1", name: "billing-service" }], {
+          limit: 50,
+          nextOffset: 50,
+          offset: 0,
+          repositories: [
+            { id: "repo-1", name: "gitops-infra" },
+            { id: "repo-2", name: "terraform-live" },
+          ],
+          truncated: true,
+          workloadsTruncated: true,
+        });
+      }
+      if (path.includes("/catalog?limit=50&offset=50")) {
+        return catalogEnvelope([], {
+          limit: 50,
+          nextOffset: 100,
+          offset: 50,
+          repositories: [
+            { id: "repo-3", name: "shared-helm-charts" },
+            { id: "repo-4", name: "iac-network" },
+          ],
+          truncated: true,
+          workloadsTruncated: false,
+        });
+      }
+      return { data: {}, error: null, truth: freshTruth };
+    });
+    const client = { get } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/topology"]}>
+        <TopologyPage client={client} model={emptyModel()} onOpenService={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "billing-service" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("option", { name: "gitops-infra" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next catalog page" }));
+    await waitFor(() =>
+      expect(get.mock.calls.some(([p]) => p === "/api/v0/catalog?limit=50&offset=50")).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Next catalog page" })).toBeDisabled(),
+    );
+    expect(screen.queryByRole("option", { name: "shared-helm-charts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "iac-network" })).not.toBeInTheDocument();
+  });
+
   it("shows loading state while catalog is being fetched", async () => {
     let resolveCatalog!: (v: unknown) => void;
     const catalogPromise = new Promise((resolve) => {
@@ -310,7 +370,14 @@ describe("TopologyPage", () => {
       if (path.includes("/context")) return contextEnvelope("alpha-service", 55);
       return { data: {}, error: null, truth: freshTruth };
     });
-    const client = { get } as unknown as EshuApiClient;
+    const post = vi.fn(
+      async (_path: string, body?: unknown, _options?: { readonly signal?: AbortSignal }) => ({
+        data: demoServiceDerive(body).data,
+        error: null,
+        truth: { ...freshTruth, capability: "visualization.packet_derivation" },
+      }),
+    );
+    const client = { get, post } as unknown as EshuApiClient;
 
     render(
       <MemoryRouter initialEntries={["/topology?tab=network&service=alpha-service"]}>
@@ -318,11 +385,12 @@ describe("TopologyPage", () => {
       </MemoryRouter>,
     );
 
-    // Tab 2 (network) only requests /context — ZERO /story requests while Canvas & Dependencies are inactive.
+    // Tab 2 (network) only requests /context — ZERO /story or /visualizations/derive requests while inactive.
     expect(await screen.findByTestId("topology-network-tab")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("alpha-service.example.test")).toBeInTheDocument());
     expect(get.mock.calls.some(([p]) => String(p).includes("/story"))).toBe(false);
     expect(get.mock.calls.some(([p]) => String(p).includes("/context"))).toBe(true);
+    expect(post).not.toHaveBeenCalled();
 
     // 2-hop client pagination on Runtime platforms (50 shipped of 55 total)
     fireEvent.click(screen.getByRole("button", { name: /Runtime platforms/ }));
@@ -339,21 +407,27 @@ describe("TopologyPage", () => {
     expect(await screen.findByTestId("topology-dependencies-tab")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("platform-gitops")).toBeInTheDocument());
     expect(get.mock.calls.some(([p]) => String(p).includes("/story"))).toBe(true);
-    expect(screen.getByRole("link", { name: "Service story for platform-gitops" })).toHaveAttribute(
-      "href",
-      "/service-story/platform-gitops",
-    );
+    expect(post).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("link", { name: "Service report for platform-gitops" }),
-    ).toHaveAttribute("href", "/service-report/platform-gitops");
+      screen.getByRole("link", { name: "Repository source for platform-gitops" }),
+    ).toHaveAttribute("href", "/repositories/repo%3Aplatform-gitops/source");
+    expect(screen.queryByRole("link", { name: "Service story for platform-gitops" })).toBeNull();
 
-    // Home jumps back to Tab 1 (Canvas), End jumps to Tab 3 (Dependencies)
+    // Home jumps back to Tab 1 (Canvas), End jumps to Tab 4 (Derived Lanes) and calls /visualizations/derive
     const depsTab = screen.getByRole("tab", { name: "Upstream & Downstream Dependencies" });
     fireEvent.keyDown(depsTab, { key: "Home" });
     expect(await screen.findByTestId("topology-canvas-tab")).toBeInTheDocument();
     const canvasTab = screen.getByRole("tab", { name: "Service Topology Canvas" });
     fireEvent.keyDown(canvasTab, { key: "End" });
-    expect(await screen.findByTestId("topology-dependencies-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("topology-derived-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("topology-derived-table")).toBeInTheDocument();
+    const deriveCall = post.mock.calls[0];
+    expect(deriveCall?.[0]).toBe("/api/v0/visualizations/derive");
+    expect(deriveCall?.[1]).toEqual(expect.objectContaining({ view: "service_story" }));
+    expect((deriveCall?.[2] as { signal?: AbortSignal } | undefined)?.signal).toBeInstanceOf(
+      AbortSignal,
+    );
+    expect(screen.getByText("platform-gitops")).toBeInTheDocument();
   });
 
   it("clears stale rows on error and recovers cleanly on Retry", async () => {

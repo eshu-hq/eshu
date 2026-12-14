@@ -4,6 +4,7 @@
 //   - GET /api/v0/services/{name}/story   (service dossier, upstream + deployment lanes)
 //   - GET /api/v0/services/{name}/context (network paths, entrypoints, hostnames,
 //     runtime platforms, dependents, consumer repositories, result_limits)
+//   - POST /api/v0/visualizations/derive  (bounded derived service-story lanes)
 
 import { EshuApiHttpError, type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
@@ -14,6 +15,7 @@ import {
   SERVICE_CONTEXT_SERVER_ROW_CAP,
   type ServiceContextWorkbench,
 } from "./serviceContextWorkbench";
+import { loadServiceEvidenceGraph, type ServiceEvidenceGraphResult } from "./serviceEvidenceGraph";
 import { serviceSpotlightFromContext, type ServiceContextResponse } from "./serviceSpotlight";
 import { serviceContextFromStoryDossier } from "./serviceStoryDossier";
 import { buildServiceTopology, mergeServiceContexts } from "./serviceTopology";
@@ -43,7 +45,6 @@ import type {
 
 export {
   loadTopologyCatalogPage,
-  loadTopologyServices,
   mapTopologyCatalogRecords,
   TOPOLOGY_CATALOG_DEFAULT_LIMIT,
   TOPOLOGY_CATALOG_MAX_LIMIT,
@@ -281,6 +282,24 @@ export async function loadTopologyDependenciesData(
     truth: contextTruth ?? storyTruth,
     upstream,
   };
+}
+
+// loadTopologyDerivedData reuses loadServiceEvidenceGraph (/story +
+// POST /api/v0/visualizations/derive) and throws on error so useAsyncResource
+// clears stale rows (resetDataOnReload: true) and presents Retry.
+export async function loadTopologyDerivedData(
+  client: EshuApiClient,
+  serviceName: string,
+  options: EshuApiRequestOptions = {},
+): Promise<ServiceEvidenceGraphResult> {
+  const result = await loadServiceEvidenceGraph(client, serviceName, options);
+  if (options.signal?.aborted) {
+    throw new DOMException("request aborted", "AbortError");
+  }
+  if (result.storyError !== null) {
+    throw new Error(`${result.storyError.code}: ${result.storyError.message}`);
+  }
+  return result;
 }
 
 async function fetchWireEnvelope(

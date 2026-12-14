@@ -12,8 +12,8 @@ export const pageTest: PageTest = {
     await page.waitForSelector(".topology-page", { timeout: 10000 });
     await page.waitForSelector(TABS, { timeout: 10000 });
     const tabCount = await page.locator(TABS).count();
-    if (tabCount !== 3) {
-      throw new Error(`expected 3 Topology workbench tabs, got ${tabCount}`);
+    if (tabCount !== 4) {
+      throw new Error(`expected 4 Topology workbench tabs, got ${tabCount}`);
     }
 
     // Tab 1: Service Topology Canvas + service selector
@@ -28,17 +28,24 @@ export const pageTest: PageTest = {
       timeout: 10000,
     });
 
-    // Tab 3: Upstream & Downstream Dependencies + drill-down links
+    // Tab 3: Upstream & Downstream Dependencies + repository drill-down links
     await page.click("#topology-tab-dependencies");
     await page.waitForSelector('[data-testid="topology-dependencies-tab"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="topology-dependencies-table"] tbody tr', {
       timeout: 10000,
     });
     const drilldownCount = await page
-      .locator('[data-testid="topology-dependencies-table"] a[href^="/service-story/"]')
+      .locator('[data-testid="topology-dependencies-table"] a[href^="/repositories/"]')
       .count();
     if (drilldownCount < 1) {
-      throw new Error("expected at least 1 /service-story/ drill-down link in dependencies table");
+      throw new Error("expected at least 1 /repositories/ drill-down link in dependencies table");
     }
+
+    // Tab 4: Derived Lanes (POST /api/v0/visualizations/derive)
+    await page.click("#topology-tab-derived");
+    await page.waitForSelector('[data-testid="topology-derived-tab"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="topology-derived-table"] tbody tr', {
+      timeout: 10000,
+    });
   },
 };

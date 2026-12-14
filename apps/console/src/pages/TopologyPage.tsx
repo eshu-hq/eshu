@@ -4,6 +4,7 @@
 //   - Tab 1 (default, eager): Service Topology Canvas (/story + /context)
 //   - Tab 2 (lazy): Network Paths & Entrypoints (/context)
 //   - Tab 3 (lazy): Upstream & Downstream Dependencies (/context + /story)
+//   - Tab 4 (lazy): Derived Lanes (/story + POST /api/v0/visualizations/derive)
 // Supports both routed rendering (URL sync via ?service= and ?tab=) and
 // standalone rendering without a React Router ancestor.
 
@@ -38,6 +39,12 @@ const TopologyNetworkTab = lazy(() =>
 const TopologyDependenciesTab = lazy(() =>
   import("./topology/TopologyDependenciesTab").then((m) => ({
     default: m.TopologyDependenciesTab,
+  })),
+);
+
+const TopologyDerivedTab = lazy(() =>
+  import("./topology/TopologyDerivedTab").then((m) => ({
+    default: m.TopologyDerivedTab,
   })),
 );
 
@@ -150,7 +157,7 @@ function TopologyWorkbenchShell({
   const activeTab = parseTopologyTab(searchParams.get("tab"));
   const snapshotTruncated = !shouldFetchCatalog && model.serviceCatalogSummary?.truncated === true;
   const catalogHasMore = shouldFetchCatalog
-    ? catalogPage !== null && catalogPage.truncated && catalogPage.nextOffset !== null
+    ? catalogPage !== null && catalogPage.hasMore && catalogPage.nextOffset !== null
     : snapshotTruncated && canServerPage;
   const catalogTruncated =
     (shouldFetchCatalog && catalogPage !== null && catalogPage.truncated) || snapshotTruncated;
@@ -212,9 +219,10 @@ function TopologyWorkbenchShell({
         <h2>Topology</h2>
         <p>
           Service-level code-to-cloud topology from{" "}
-          <span className="mono">GET /api/v0/services/{"{name}"}/story</span> and{" "}
-          <span className="mono">GET /api/v0/services/{"{name}"}/context</span>. Missing
-          cloud-resource segments stay explicit instead of being invented.
+          <span className="mono">GET /api/v0/services/{"{name}"}/story</span>,{" "}
+          <span className="mono">GET /api/v0/services/{"{name}"}/context</span>, and{" "}
+          <span className="mono">POST /api/v0/visualizations/derive</span>. Missing cloud-resource
+          segments stay explicit instead of being invented.
         </p>
       </div>
 
@@ -236,11 +244,11 @@ function TopologyWorkbenchShell({
         </label>
 
         <label className="topology-wb-search">
-          <span>Filter</span>
+          <span>Filter page</span>
           <input
-            aria-label="Filter services"
+            aria-label="Filter loaded catalog page"
             onChange={(event) => setCatalogFilter(event.target.value)}
-            placeholder="Filter loaded services…"
+            placeholder="Filter this catalog page…"
             value={catalogFilter}
           />
         </label>
@@ -285,7 +293,7 @@ function TopologyWorkbenchShell({
           <div className="topology-wb-catalog-meta">
             <span>
               {shouldFetchCatalog
-                ? `Catalog page ${catalogPageNumber} · offset ${catalogOffset} · ${services.length} service${services.length === 1 ? "" : "s"}${catalogHasMore ? " (more available)" : ""}`
+                ? `Catalog page ${catalogPageNumber} · offset ${catalogOffset} · ${services.length} service${services.length === 1 ? "" : "s"}${needle !== "" ? ` (${filteredServices.length} matching page filter)` : ""}${catalogHasMore ? " (more available)" : ""}`
                 : `Showing ${snapshotServices.length} snapshot services (more available via server pagination)`}
             </span>
           </div>
@@ -385,7 +393,7 @@ function TopologyWorkbenchShell({
                   setSearchParams={setSearchParams}
                 />
               </Suspense>
-            ) : (
+            ) : activeTab === "dependencies" ? (
               <Suspense
                 fallback={
                   <PageLoading
@@ -395,6 +403,22 @@ function TopologyWorkbenchShell({
                 }
               >
                 <TopologyDependenciesTab
+                  client={client}
+                  searchParams={searchParams}
+                  serviceName={selected.name}
+                  setSearchParams={setSearchParams}
+                />
+              </Suspense>
+            ) : (
+              <Suspense
+                fallback={
+                  <PageLoading
+                    message="Deriving bounded service-story lanes."
+                    title="Loading Derived Lanes"
+                  />
+                }
+              >
+                <TopologyDerivedTab
                   client={client}
                   searchParams={searchParams}
                   serviceName={selected.name}

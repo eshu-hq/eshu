@@ -13,11 +13,13 @@ export interface TopologyCatalogQuery {
 
 export interface TopologyCatalogPage {
   readonly count: number;
+  readonly hasMore: boolean;
   readonly limit: number;
   readonly limitations: readonly string[];
   readonly nextOffset: number | null;
   readonly offset: number;
   readonly services: readonly ServiceRow[];
+  readonly source: "workloads" | "repositories";
   readonly truncated: boolean;
   readonly truth: EshuTruth | null;
   readonly workloadsTruncated: boolean;

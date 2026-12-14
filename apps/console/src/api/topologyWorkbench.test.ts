@@ -5,6 +5,7 @@ import {
   loadTopologyCanvasData,
   loadTopologyCatalogPage,
   loadTopologyDependenciesData,
+  loadTopologyDerivedData,
   loadTopologyNetworkData,
 } from "./topologyWorkbench";
 
@@ -59,6 +60,63 @@ describe("loadTopologyCatalogPage", () => {
     await expect(loadTopologyCatalogPage(client, { limit: 50, offset: 0 })).rejects.toThrow(
       /offset exceeds maximum of 10000/,
     );
+  });
+
+  it("stops workload pagination when workloads_truncated is false even if repositories are still truncated", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        count: 52,
+        limit: 50,
+        next_offset: 50,
+        offset: 0,
+        repositories: Array.from({ length: 50 }, (_, i) => ({
+          id: `repo-${i + 1}`,
+          name: `repo-${i + 1}`,
+        })),
+        services: [{ id: "svc-1", kind: "service", name: "alpha-service", repo_name: "alpha" }],
+        truncated: true,
+        workloads: [{ id: "svc-1", kind: "service", name: "alpha-service", repo_name: "alpha" }],
+        workloads_truncated: false,
+      },
+      error: null,
+      truth: freshTruth,
+    }));
+    const client = { get } as unknown as EshuApiClient;
+
+    const page = await loadTopologyCatalogPage(client, { limit: 50, offset: 0 });
+
+    expect(page.services.map((s) => s.name)).toEqual(["alpha-service"]);
+    expect(page.workloadsTruncated).toBe(false);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextOffset).toBeNull();
+  });
+
+  it("does not fall back to repositories on offset > 0 when workloads are exhausted", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        count: 50,
+        limit: 50,
+        next_offset: 100,
+        offset: 50,
+        repositories: [
+          { id: "repo-only-1", name: "gitops-infra" },
+          { id: "repo-only-2", name: "terraform-live" },
+        ],
+        services: [],
+        truncated: true,
+        workloads: [],
+        workloads_truncated: false,
+      },
+      error: null,
+      truth: freshTruth,
+    }));
+    const client = { get } as unknown as EshuApiClient;
+
+    const page = await loadTopologyCatalogPage(client, { limit: 50, offset: 50 });
+
+    expect(page.services).toEqual([]);
+    expect(page.hasMore).toBe(false);
+    expect(page.nextOffset).toBeNull();
   });
 });
 
@@ -261,5 +319,114 @@ describe("loadTopologyDependenciesData", () => {
     expect(data.dependents).toHaveLength(1);
     expect(data.consumers).toHaveLength(1);
     expect(data.all).toHaveLength(3);
+  });
+});
+
+describe("loadTopologyDerivedData", () => {
+  it("loads /story and posts to /api/v0/visualizations/derive with AbortSignal", async () => {
+    const controller = new AbortController();
+    const get = vi.fn(async () => ({
+      data: {
+        service_identity: { service_id: "workload:checkout", service_name: "checkout-service" },
+        upstream_dependencies: [
+          {
+            confidence: 0.93,
+            relationship_type: "DEPLOYS_FROM",
+            source: "platform-gitops",
+            source_repo_id: "repo:platform-gitops",
+          },
+        ],
+      },
+      error: null,
+      truth: freshTruth,
+    }));
+    const post = vi.fn(async () => ({
+      data: {
+        visualization_packet: {
+          edges: [
+            {
+              id: "edge-1",
+              relationship: "DEPLOYS_FROM",
+              source: "viznode:repository:repo:platform-gitops",
+              target: "viznode:service:workload:checkout",
+            },
+          ],
+          limitations: [],
+          limits: {
+            edge_count: 1,
+            max_edges: 120,
+            max_nodes: 60,
+            node_count: 2,
+            ordering: "stable_id",
+          },
+          nodes: [
+            {
+              category: "deployment",
+              id: "viznode:repository:repo:platform-gitops",
+              label: "platform-gitops",
+              role: "deployment_configuration",
+              type: "repository",
+            },
+            {
+              category: "service",
+              id: "viznode:service:workload:checkout",
+              label: "checkout-service",
+              role: "workload",
+              type: "service",
+            },
+          ],
+          supported: true,
+          title: "checkout-service",
+          truncation: {
+            dropped_edge_count: 0,
+            dropped_node_count: 0,
+            dropped_node_ids: [],
+            truncated: false,
+          },
+          view: "service_story",
+        },
+      },
+      error: null,
+      truth: {
+        ...freshTruth,
+        capability: "visualization.packet_derivation",
+      },
+    }));
+    const client = { get, post } as unknown as EshuApiClient;
+
+    const result = await loadTopologyDerivedData(client, "checkout-service", {
+      signal: controller.signal,
+    });
+
+    expect(get).toHaveBeenCalledWith("/api/v0/services/checkout-service/story", {
+      signal: controller.signal,
+    });
+    expect(post).toHaveBeenCalledWith(
+      "/api/v0/visualizations/derive",
+      expect.objectContaining({ view: "service_story" }),
+      { signal: controller.signal },
+    );
+    expect(result.packet?.supported).toBe(true);
+    expect(result.packet?.nodes).toHaveLength(2);
+    expect(result.packet?.edges).toHaveLength(1);
+  });
+
+  it("throws on derive failure so useAsyncResource clears stale rows and offers Retry", async () => {
+    const client = {
+      get: vi.fn(async () => ({
+        data: { service_identity: { service_name: "checkout-service" } },
+        error: null,
+        truth: freshTruth,
+      })),
+      post: vi.fn(async () => ({
+        data: null,
+        error: { code: "bad_request", message: "invalid visualization view" },
+        truth: null,
+      })),
+    } as unknown as EshuApiClient;
+
+    await expect(loadTopologyDerivedData(client, "checkout-service")).rejects.toThrow(
+      /invalid visualization view/,
+    );
   });
 });

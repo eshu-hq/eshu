@@ -108,7 +108,7 @@ export function normalizeIngressPosture(raw: unknown): TopologyIngressPosture | 
 
 export function normalizeUpstreamRow(row: Wire, index: number): TopologyDependencyEdgeRow {
   const name =
-    str(row.target) || str(row.source) || str(row.source_repo_id) || `upstream-${index + 1}`;
+    str(row.source) || str(row.target) || str(row.source_repo_id) || `upstream-${index + 1}`;
   const relType = str(row.relationship_type) || "DEPENDS_ON";
   return {
     confidence:
@@ -126,7 +126,7 @@ export function normalizeUpstreamRow(row: Wire, index: number): TopologyDependen
     name,
     rationale: str(row.rationale),
     relationshipTypes: [relType],
-    repoId: str(row.source_repo_id) || str(row.target_repo_id),
+    repoId: str(row.source_repo_id) || str(row.target_repo_id) || str(row.repo_id) || str(row.id),
     samplePaths: [],
     section: "upstream",
   };
@@ -163,7 +163,7 @@ export function normalizeDownstreamRow(
     name,
     rationale: str(row.rationale),
     relationshipTypes: relTypes,
-    repoId: str(row.repo_id),
+    repoId: str(row.repo_id) || str(row.id),
     samplePaths: asStrings(row.sample_paths),
     section,
   };

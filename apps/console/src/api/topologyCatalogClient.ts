@@ -35,7 +35,14 @@ export interface TopologyCatalogWire {
   readonly workloads_truncated?: boolean;
 }
 
-export function mapTopologyCatalogRecords(catalog: TopologyCatalogWire): readonly ServiceRow[] {
+export interface MapTopologyCatalogOptions {
+  readonly allowRepositoryFallback?: boolean;
+}
+
+export function mapTopologyCatalogRecords(
+  catalog: TopologyCatalogWire,
+  options: MapTopologyCatalogOptions = {},
+): readonly ServiceRow[] {
   const byId = new Map<string, ServiceRow>();
 
   const addRecord = (record: TopologyCatalogRecord, defaultKind: string): void => {
@@ -54,11 +61,12 @@ export function mapTopologyCatalogRecords(catalog: TopologyCatalogWire): readonl
 
   const hasServiceEntries =
     (catalog.services?.length ?? 0) > 0 || (catalog.workloads?.length ?? 0) > 0;
+  const allowRepositoryFallback = options.allowRepositoryFallback ?? num(catalog.offset, 0) === 0;
 
   if (hasServiceEntries) {
     for (const s of catalog.services ?? []) addRecord(s, "service");
     for (const w of catalog.workloads ?? []) addRecord(w, "workload");
-  } else {
+  } else if (allowRepositoryFallback) {
     for (const r of catalog.repositories ?? []) addRecord(r, "repository");
   }
 
@@ -71,32 +79,14 @@ export function mapTopologyCatalogRecords(catalog: TopologyCatalogWire): readonl
   return rows;
 }
 
-// Backwards-compatible helper preserved for existing callers and tests.
-export async function loadTopologyServices(
-  client: EshuApiClient,
-  query: TopologyCatalogQuery = {},
-): Promise<readonly ServiceRow[]> {
-  const limit = clampInt(
-    query.limit,
-    TOPOLOGY_CATALOG_DEFAULT_LIMIT,
-    1,
-    TOPOLOGY_CATALOG_MAX_LIMIT,
-  );
-  const offset = clampInt(query.offset, 0, 0, TOPOLOGY_CATALOG_MAX_OFFSET);
-  let catalog: TopologyCatalogWire;
-  try {
-    catalog = await client.getJson<TopologyCatalogWire>(
-      `/api/v0/catalog?limit=${limit}&offset=${offset}`,
-    );
-  } catch {
-    return [];
-  }
-  return mapTopologyCatalogRecords(catalog);
-}
-
 // loadTopologyCatalogPage fetches one bounded server page from GET /api/v0/catalog
 // with AbortSignal propagation and throws on HTTP/envelope errors so
 // useAsyncResource clears stale rows and offers Retry.
+// Go pages repositories and workloads with one shared offset and sets
+// next_offset from the longer list (go/internal/query/repository/catalog.go).
+// This loader only falls back to repositories on offset === 0 when no workloads
+// exist, and drives workload paging strictly from workloads_truncated so later
+// pages never leak repository names into the service picker.
 export async function loadTopologyCatalogPage(
   client: EshuApiClient,
   query: TopologyCatalogQuery = {},
@@ -113,23 +103,36 @@ export async function loadTopologyCatalogPage(
   try {
     const response = await client.get<TopologyCatalogWire>(path, options);
     const { data, truth } = unwrapCatalogResponse(response);
-    const services = mapTopologyCatalogRecords(data);
+    const hasServiceEntries = (data.services?.length ?? 0) > 0 || (data.workloads?.length ?? 0) > 0;
+    const usedRepositoryFallback =
+      !hasServiceEntries && offset === 0 && (data.repositories?.length ?? 0) > 0;
+    const source: "workloads" | "repositories" = usedRepositoryFallback
+      ? "repositories"
+      : "workloads";
+    const services = mapTopologyCatalogRecords(data, {
+      allowRepositoryFallback: offset === 0,
+    });
+    const effectiveLimit = num(data.limit, limit);
     const workloadsTruncated =
       data.workloads_truncated !== undefined
         ? data.workloads_truncated === true
-        : data.truncated === true;
-    const truncated = data.truncated === true || workloadsTruncated;
-    const nextOffset =
-      truncated && typeof data.next_offset === "number" && Number.isFinite(data.next_offset)
+        : hasServiceEntries && data.truncated === true;
+    const hasMore = source === "workloads" && hasServiceEntries && workloadsTruncated;
+    const truncated = source === "repositories" ? data.truncated === true : hasMore;
+    const nextOffset = hasMore
+      ? typeof data.next_offset === "number" && Number.isFinite(data.next_offset)
         ? Math.trunc(data.next_offset)
-        : null;
+        : offset + effectiveLimit
+      : null;
     return {
       count: num(data.count, services.length),
-      limit: num(data.limit, limit),
+      hasMore,
+      limit: effectiveLimit,
       limitations: asStrings(data.limitations),
       nextOffset,
       offset: num(data.offset, offset),
       services,
+      source,
       truncated,
       truth,
       workloadsTruncated,

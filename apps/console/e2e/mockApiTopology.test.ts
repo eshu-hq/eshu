@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { handlePageRoute } from "./mockApiPages.ts";
 import { handleServiceStoryRoute } from "./mockApiServiceStory.ts";
 import { demoHomeResponse } from "../src/api/demoHomeFixtures.ts";
+import { normalizeServiceContext } from "../src/api/serviceContextWorkbench.ts";
 
 function fakeRoute(): {
   fulfilled: { status: number; body: string }[];
@@ -119,7 +120,62 @@ describe("mockApi topology workbench contracts", () => {
     expect(body.data.result_limits.limit).toBe(50);
     expect(body.data.result_limits.downstream_read_limit).toBe(25);
     expect(body.data.result_limits.instance_count).toBe(55);
-    expect(body.data.result_limits.dependent_count).toBe(55);
+    expect(body.data.result_limits.dependent_count).toBe(25);
     expect(body.data.result_limits.truncated).toBe(true);
+
+    const normalized = normalizeServiceContext(
+      "checkout-service",
+      body.data as unknown as Record<string, unknown>,
+      null,
+    );
+    expect(normalized.listCapSections).toEqual(["instances"]);
+    expect(normalized.upstreamBoundSections).toEqual(["dependents"]);
+  });
+
+  it("serves POST /api/v0/visualizations/derive with bounded derived packet from a service story", async () => {
+    const storyCall = fakeRoute();
+    expect(
+      await handleServiceStoryRoute(
+        storyCall.route,
+        "/api/v0/services/checkout-service/story",
+        "GET",
+      ),
+    ).toBe(true);
+    const storyBody = JSON.parse(storyCall.fulfilled[0]?.body ?? "{}") as {
+      data: Record<string, unknown>;
+    };
+
+    const fulfilled: { status: number; body: string }[] = [];
+    const deriveRoute = {
+      fulfill: async (init: { status: number; body: string }) => {
+        fulfilled.push(init);
+      },
+      request: () => ({
+        postDataJSON: () => ({ source_response: storyBody.data, view: "service_story" }),
+      }),
+    } as unknown as Route;
+
+    expect(
+      await handleServiceStoryRoute(deriveRoute, "/api/v0/visualizations/derive", "POST"),
+    ).toBe(true);
+    const deriveBody = JSON.parse(fulfilled[0]?.body ?? "{}") as {
+      data: {
+        visualization_packet: {
+          edges: unknown[];
+          limits: { max_edges: number; max_nodes: number };
+          nodes: unknown[];
+          supported: boolean;
+          view: string;
+        };
+      };
+      error: unknown;
+    };
+    expect(deriveBody.error).toBeNull();
+    expect(deriveBody.data.visualization_packet.supported).toBe(true);
+    expect(deriveBody.data.visualization_packet.view).toBe("service_story");
+    expect(deriveBody.data.visualization_packet.nodes.length).toBeGreaterThan(0);
+    expect(deriveBody.data.visualization_packet.edges.length).toBeGreaterThan(0);
+    expect(deriveBody.data.visualization_packet.limits.max_nodes).toBe(60);
+    expect(deriveBody.data.visualization_packet.limits.max_edges).toBe(120);
   });
 });

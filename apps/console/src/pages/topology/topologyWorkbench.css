@@ -1,5 +1,5 @@
 /* pages/topology/topologyWorkbench.css
- * Workbench chrome for the zero-useEffect 3-tab /topology surface (#12819).
+ * Workbench chrome for the zero-useEffect 4-tab /topology surface (#12819).
  * Uses only CSS custom properties from styles.css (zero hardcoded hex colors)
  * with WCAG AA contrast across dark and light themes.
  */
