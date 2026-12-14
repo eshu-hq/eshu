@@ -192,13 +192,7 @@ func (h *IdentityHandler) handleCreateAPIToken(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if !h.requirePermissionFeature(
-		w,
-		r,
-		governanceaudit.EventTypeTokenLifecycle,
-		"tokens.create",
-		auth.PermissionFeatureTokens,
-	) {
+	if !h.requireTokenMutationPermission(w, r, authCtx, "tokens.create") {
 		return
 	}
 	var req localIdentityAPITokenCreateRequest
@@ -256,13 +250,7 @@ func (h *IdentityHandler) handleRevokeAPIToken(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if !h.requirePermissionFeature(
-		w,
-		r,
-		governanceaudit.EventTypeTokenLifecycle,
-		"tokens.revoke",
-		auth.PermissionFeatureTokens,
-	) {
+	if !h.requireTokenMutationPermission(w, r, authCtx, "tokens.revoke") {
 		return
 	}
 	var req localIdentityAPITokenRevokeRequest
@@ -304,13 +292,7 @@ func (h *IdentityHandler) handleRotateAPIToken(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	if !h.requirePermissionFeature(
-		w,
-		r,
-		governanceaudit.EventTypeTokenLifecycle,
-		"tokens.rotate",
-		auth.PermissionFeatureTokens,
-	) {
+	if !h.requireTokenMutationPermission(w, r, authCtx, "tokens.rotate") {
 		return
 	}
 	var req localIdentityAPITokenRotateRequest

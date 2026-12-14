@@ -165,11 +165,16 @@ On the first create, and again on every rotate, from a GitHub or OIDC session:
 When you present the token as `Authorization: Bearer ${ESHU_MCP_TOKEN}` on
 `POST /mcp/message` or `GET /sse`, Eshu resolves it from those durable
 assignments. The token's roles, permission grants, and scope and repository
-targets come from the roles the user holds at that moment. A token never
-carries the shared-key `AllScopes` flag, even when an owner session created
-it: an owner's token is bounded by the owner role's grants, the same as a
-locally created owner's token. Creating, using, and revoking a token emit the
-usual `token_lifecycle` and `api_mcp_authentication` audit events.
+targets come from the roles the user holds at that moment. A personal token
+whose user holds the `owner` role resolves with `AllScopes`, the same owner
+shortcut an owner browser session gets. The built-in owner role has no scope
+or repository target rows to bound it, so without the flag an owner's token
+would read nothing. A token for any other role resolves only to the scope and
+repository targets those roles grant, and a service-principal token never
+carries `AllScopes`, even when it holds the owner role. `hosted_multi_tenant`
+still refuses an all-scope bearer on grant-bound routes. Creating, using, and
+revoking a token emit the usual `token_lifecycle` and `api_mcp_authentication`
+audit events.
 
 Two limits to know about:
 

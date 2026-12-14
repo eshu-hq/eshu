@@ -62,6 +62,34 @@ func (h *IdentityHandler) authorizeTokenMutation(w http.ResponseWriter, r *http.
 	return authCtx, true
 }
 
+// requireTokenMutationPermission applies the catalog "tokens" feature gate to a
+// token create/revoke/rotate route, except for a non-admin browser session
+// managing its own personal tokens (#12783). Every real non-admin SSO session
+// carries PermissionCatalogEnforced with a feature list that omits "tokens"
+// (the catalog grants it only to tenant_admin and owner), so gating them here
+// would lock every developer, operator, or analyst out of their own tokens.
+// Those callers stay bounded by enforceSelfServiceTokenCreateScope and the
+// OwnerSubjectIDHash predicate on revoke and rotate, so they can only touch
+// their own personal tokens. An all-scope admin, and any non-browser caller such
+// as a scoped bearer token, still needs the "tokens" feature.
+func (h *IdentityHandler) requireTokenMutationPermission(
+	w http.ResponseWriter,
+	r *http.Request,
+	authCtx auth.AuthContext,
+	capability string,
+) bool {
+	if !authCtx.AllScopes && authCtx.Mode == auth.AuthModeBrowserSession {
+		return true
+	}
+	return h.requirePermissionFeature(
+		w,
+		r,
+		governanceaudit.EventTypeTokenLifecycle,
+		capability,
+		auth.PermissionFeatureTokens,
+	)
+}
+
 // selfServiceTokenOwner returns the subject hash a revoke/rotate must be scoped
 // to, or "" for an all-scope admin whose mutation stays unrestricted. Keeping
 // this a single helper guarantees revoke and rotate compute ownership scope
@@ -109,6 +137,9 @@ func (h *IdentityHandler) enforceSelfServiceTokenCreateScope(
 		querycontract.WriteError(w, http.StatusForbidden, "self-service api token creation is limited to your own personal token")
 		return false
 	}
+	if !h.denyForeignUserIDBeforeProvisioning(w, r, req, authCtx) {
+		return false
+	}
 	userID, found, err := h.resolveSelfServiceUserID(r.Context(), authCtx)
 	if err != nil {
 		if h.writeExternalIdentityDenied(w, r, err) {
@@ -132,6 +163,41 @@ func (h *IdentityHandler) enforceSelfServiceTokenCreateScope(
 	req.UserID = userID
 	req.ServicePrincipalID = ""
 	return true
+}
+
+// denyForeignUserIDBeforeProvisioning refuses a self-service create that names
+// a user_id the caller does not own before an SSO subject is provisioned, so a
+// denied request writes no identity rows (#12783). It applies only where
+// provisioning would otherwise run (a provisionable browser session on a store
+// that can provision) and only when the request names a user_id. The check is a
+// read: an existing durable user must match the supplied id, and a subject with
+// no durable user yet cannot match any caller-supplied id because the new id is
+// generated server-side. It returns true when the request may continue.
+func (h *IdentityHandler) denyForeignUserIDBeforeProvisioning(
+	w http.ResponseWriter,
+	r *http.Request,
+	req *localIdentityAPITokenCreateRequest,
+	authCtx auth.AuthContext,
+) bool {
+	supplied := strings.TrimSpace(req.UserID)
+	if supplied == "" || !provisionableExternalSession(authCtx) {
+		return true
+	}
+	if _, ok := h.Store.(ExternalIdentityProvisioner); !ok {
+		return true
+	}
+	existing, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "resolve self-service api token user id failed", "err", err)
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, apiAccessKeyCreateFailedMessage)
+		return false
+	}
+	if found && existing == supplied {
+		return true
+	}
+	h.auditLocalIdentity(r, governanceaudit.EventTypeTokenLifecycle, governanceaudit.DecisionDenied, "api_token_self_service_scope_denied", "")
+	querycontract.WriteError(w, http.StatusForbidden, "self-service api token creation cannot target another user")
+	return false
 }
 
 func (h *IdentityHandler) listAPITokensPage(

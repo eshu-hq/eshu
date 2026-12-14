@@ -58,7 +58,10 @@ WHERE u.subject_id_hash = $1
 // session's tenant/workspace. It never reactivates a membership an operator
 // disabled or tombstoned: on conflict the DO UPDATE only fires for a live,
 // effective, unexpired membership, and RETURNING yields no row otherwise,
-// which the caller reports as an inactive identity. Tenant and workspace must
+// which the caller reports as an inactive identity. Effective and unexpired are
+// judged at GREATEST(observed time, database clock), the same predicate token
+// resolution uses, so a future-dated membership is refused here instead of
+// refreshed and then failing later at the bearer. Tenant and workspace must
 // both be active so the insert cannot hit a foreign-key error.
 const upsertExternalIdentityMembershipQuery = `
 INSERT INTO identity_tenant_memberships (
@@ -93,9 +96,10 @@ SET policy_revision_hash = EXCLUDED.policy_revision_hash,
 WHERE identity_tenant_memberships.status = 'active'
   AND identity_tenant_memberships.disabled_at IS NULL
   AND identity_tenant_memberships.tombstoned_at IS NULL
+  AND identity_tenant_memberships.effective_at <= GREATEST(EXCLUDED.effective_at, clock_timestamp())
   AND (
       identity_tenant_memberships.expires_at IS NULL
-      OR identity_tenant_memberships.expires_at > EXCLUDED.effective_at
+      OR identity_tenant_memberships.expires_at > GREATEST(EXCLUDED.effective_at, clock_timestamp())
   )
 RETURNING 1
 `

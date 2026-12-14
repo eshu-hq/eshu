@@ -36,6 +36,16 @@
       "TestBootstrapCredentialConcurrencyGateGenerateConsumeReset"
     ]
   },
+  "go/internal/storage/postgres/identity_external_provision_live_test.go": {
+    "group": "disposable_storage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestEnsureExternalIdentityUserConcurrentProvisioningConverges",
+      "TestEnsureExternalIdentityUserNeverAdoptsLocalAccount",
+      "TestEnsureExternalIdentityUserRefusesFutureDatedAndExpiredMembership",
+      "TestExternalIdentityTokenResolvesSyncedRolesAtMCPTime"
+    ]
+  },
   "go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

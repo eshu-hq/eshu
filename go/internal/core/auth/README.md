@@ -36,6 +36,14 @@ It lives outside `internal/query` because
   and threads `deps.HTTPClient` into `oidcbearer` when
   `ESHU_AUTH_RESOURCE_URI` is configured (nil `HTTPClient` fails closed; never
   falls back to `http.DefaultClient`).
+- The Postgres local-identity adapter also implements
+  `local.ExternalIdentityProvisioner` (`adapters_identity_external.go`,
+  `eshu-hq/eshu#12783`): `EnsureExternalIdentityUser` maps a GitHub or OIDC
+  browser session's `SubjectClass` to a store source, refuses SAML and local
+  classes before any write, forwards the session's server-resolved fields, and
+  translates the store's `ErrExternalIdentityInactive` and
+  `ErrExternalIdentityNoDurableRoles` onto the handler's sentinels with the
+  store error kept in the chain.
 - `NewBrowserSessionResolver(db, instruments)` — session resolver for the
   auth chain; nil without a database.
 - `NewOIDCRateLimiter(getenv, instruments)` — per-process OIDC login rate

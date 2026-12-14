@@ -56,6 +56,12 @@ struct, routes, and tests stay in root until that lane lands.
   token create and rotate, so no local password account is needed; a refused
   identity (`ErrExternalIdentityInactive`, `ErrExternalIdentityNoDurableRoles`)
   answers 403. List and revoke never write identity rows.
+  `requireTokenMutationPermission` (in `api_tokens_self_service.go`) skips the
+  catalog `tokens` feature gate for a non-admin browser session, which stays
+  bound to its own personal tokens by `enforceSelfServiceTokenCreateScope` and
+  the owner-subject predicate; an all-scope admin and any non-browser caller
+  still need the feature. An explicit foreign `user_id` is refused before an
+  SSO subject is provisioned, so a denied request writes no identity rows.
 - `totp.go` -- `mountTOTPRoutes` and the two self-service TOTP enrollment
   route bodies (issue #4986), their request/response types.
 - `profile.go` -- `IdentityAPITokenListItem`, `IdentityMFAStatus`, and the

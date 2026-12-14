@@ -35,6 +35,11 @@ type IdentityAPITokenResolution struct {
 	AllowedPermissionDataClasses []string
 	AllowedScopeIDs              []string
 	AllowedRepositoryIDs         []string
+	// AllScopes is true only for a personal token whose user holds the owner
+	// role. Built-in catalog seeding gives owner no scope or repository target
+	// rows, so without it an owner's token would read nothing (#12783). It is
+	// never true for a service-principal token or any non-owner role.
+	AllScopes bool
 }
 
 type identityAPITokenSubject struct {
@@ -103,6 +108,8 @@ func (s *ScopedAPITokenStore) ResolveIdentityAPITokenHash(
 		AllowedPermissionDataClasses: dataClasses,
 		AllowedScopeIDs:              scopes,
 		AllowedRepositoryIDs:         repos,
+		AllScopes: subject.tokenClass == identityAPITokenClassPersonal &&
+			containsRoleID(roles, localIdentityOwnerRoleID),
 	}, true, nil
 }
 

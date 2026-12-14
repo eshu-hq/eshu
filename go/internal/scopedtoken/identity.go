@@ -115,6 +115,7 @@ func (r *PostgresIdentityResolver) ResolveScopedToken(
 		AllowedPermissionDataClasses: append([]string(nil), resolution.AllowedPermissionDataClasses...),
 		AllowedScopeIDs:              append([]string(nil), resolution.AllowedScopeIDs...),
 		AllowedRepositoryIDs:         append([]string(nil), resolution.AllowedRepositoryIDs...),
+		AllScopes:                    resolution.AllScopes,
 	}, true, nil
 }
 

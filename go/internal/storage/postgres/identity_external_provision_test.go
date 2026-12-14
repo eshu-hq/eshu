@@ -17,7 +17,7 @@ import (
 
 // externalProvisionFakeDB drives EnsureExternalIdentityUser's Go control flow
 // and SQL shape without a real Postgres. Real lock and conflict behavior is
-// proven by identity_external_provision_concurrency_test.go when a DSN is set.
+// proven by identity_external_provision_live_test.go when a DSN is set.
 type externalProvisionFakeDB struct {
 	existingUserID string // returned by the user select
 	userUsable     bool
@@ -337,6 +337,9 @@ func TestExternalIdentitySQLContracts(t *testing.T) {
 		},
 		upsertExternalIdentityMembershipQuery: {
 			"identity_tenant_memberships.disabled_at IS NULL", "identity_tenant_memberships.tombstoned_at IS NULL", "RETURNING 1",
+			// A future-dated or expired membership is never refreshed into use (#12783).
+			"identity_tenant_memberships.effective_at <= GREATEST(EXCLUDED.effective_at, clock_timestamp())",
+			"identity_tenant_memberships.expires_at > GREATEST(EXCLUDED.effective_at, clock_timestamp())",
 		},
 	}
 	for query, wants := range contains {
