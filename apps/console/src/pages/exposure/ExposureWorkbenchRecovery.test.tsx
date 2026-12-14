@@ -353,4 +353,94 @@ describe("ExposurePathPage recovery, rollup guardrails, and pagination invariant
     expect(await screen.findByTestId("exposure-ingress-tab")).toBeInTheDocument();
     expect(screen.getByTestId("loc-search")).toBeEmptyDOMElement();
   });
+
+  it("tracks a 2-hop offset history stack for trimmed compute list pages on Previous", async () => {
+    const listOffsets: string[] = [];
+    const makeRow = (id: string) => ({
+      account_id: "111122223333",
+      critical_count: 1,
+      env: "PROD",
+      eol_status: "ACTIVE",
+      exposure_tier: "PUBLIC_DIRECT",
+      high_count: 1,
+      platform: "AMAZON_LINUX_2",
+      region: "us-east-1",
+      resource_arn: `arn:aws:ec2:us-east-1:111122223333:instance/${id}`,
+      resource_id: id,
+      resource_type: "AWS_EC2_INSTANCE",
+      scan_status: "ACTIVE",
+    });
+    const client = {
+      get: vi.fn(async (rawPath: string) => {
+        const [path, query = ""] = rawPath.split("?");
+        const qs = new URLSearchParams(query);
+        if (path === "/api/v0/security/compute-posture/summary") {
+          return {
+            data: {
+              group_by: "exposure_tier",
+              groups: [],
+              limit: 50,
+              offset: 0,
+              totals: {},
+              truncated: false,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        const off = qs.get("offset") ?? "0";
+        listOffsets.push(off);
+        if (off === "0") {
+          return {
+            data: {
+              count: 2,
+              items: [makeRow("i-hop0")],
+              limit: 25,
+              next_offset: 2,
+              offset: 0,
+              truncated: true,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (off === "2") {
+          return {
+            data: {
+              count: 2,
+              items: [makeRow("i-hop2")],
+              limit: 25,
+              next_offset: 4,
+              offset: 2,
+              truncated: true,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return {
+          data: { count: 1, items: [makeRow("i-hop4")], limit: 25, offset: 4, truncated: false },
+          error: null,
+          truth: null,
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/exposure?tab=compute"]}>
+        <ExposurePathPage client={client} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("i-hop0")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("i-hop2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("i-hop4")).toBeInTheDocument();
+
+    // Previous pops 2 from history stack (arithmetic 4 - 25 = 0 would fail)
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("i-hop2")).toBeInTheDocument();
+    expect(listOffsets[listOffsets.length - 1]).toBe("2");
+  });
 });

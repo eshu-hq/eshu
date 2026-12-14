@@ -133,5 +133,17 @@ describe("demoExposureFixtures", () => {
     expect(badSec?.error?.message).toBe(
       "section must be one of all, dns_records, zones, waf_rulesets, access_apps",
     );
+
+    const invTrunc = demoExposureResponse(
+      "/api/v0/security/edge/cloudflare",
+      new URLSearchParams("section=all&q=checkout&limit=1"),
+    );
+    expect(invTrunc?.ok).toBe(true);
+    if (invTrunc?.ok) {
+      expect(invTrunc.data.truncated).toBe(true);
+      expect(invTrunc.data.next_offset).toBeUndefined();
+      const pg = invTrunc.data.pagination as { readonly next_args?: Record<string, unknown> };
+      expect(pg.next_args).toEqual({ limit: 1, offset: 1, section: "zones" });
+    }
   });
 });

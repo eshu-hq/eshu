@@ -127,6 +127,8 @@ describe("ExposurePathPage regression invariants (P1/P2/P3)", () => {
     );
 
     expect(await screen.findByText("app.example.test")).toBeInTheDocument();
+    // Honest page-scoped wording on the WAF & Access tile
+    expect(screen.getByText(/25\+ zones · 0 Access apps · on page/)).toBeInTheDocument();
     // Bottom DNS pager must NOT appear or enable Next when DNS itself is complete
     expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
     // Clicking "More zones →" transitions cleanly to section=zones&offset=25
@@ -370,5 +372,118 @@ describe("ExposurePathPage regression invariants (P1/P2/P3)", () => {
     );
     expect(await screen.findByText("not fetched in dns_records view")).toBeInTheDocument();
     expect(screen.queryByText(/0 zones/i)).not.toBeInTheDocument();
+  });
+
+  it("clears previous rows on failed filter refetch in Security Groups and Cloudflare Edge tabs", async () => {
+    const client = {
+      get: vi.fn(async (rawPath: string) => {
+        const [path, query = ""] = rawPath.split("?");
+        const qs = new URLSearchParams(query);
+        if (path === "/api/v0/security/network/security-groups") {
+          if (qs.get("region") === "eu-west-1") {
+            return {
+              data: null,
+              error: { code: "unavailable", message: "sg region failed" },
+              truth: null,
+            };
+          }
+          return {
+            data: {
+              count: 1,
+              limit: 25,
+              offset: 0,
+              security_groups: [
+                {
+                  account_id: "111122223333",
+                  attached_eni_count: 1,
+                  attachments: [],
+                  egress_rule_count: 0,
+                  egress_rules: [],
+                  ingress_rule_count: 1,
+                  ingress_rules: [],
+                  internet_egress_count: 0,
+                  internet_ingress_count: 1,
+                  name: "sg-east-live",
+                  region: "us-east-1",
+                  resource_id: "sg-east",
+                  risk_flags: ["ssh"],
+                  uid: "uid:sg-east",
+                },
+              ],
+              total_matched: 1,
+              truncated: false,
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        if (qs.get("q") === "broken") {
+          return {
+            data: null,
+            error: { code: "unavailable", message: "edge filter failed" },
+            truth: null,
+          };
+        }
+        return {
+          data: {
+            access_apps: [],
+            count: 1,
+            dns_records: [
+              {
+                account_id: "cf-1",
+                downstream_toxic_host_count: 0,
+                matched_origin_uid: "",
+                name: "edge-live.example.test",
+                origin_bypass_reason: "",
+                origin_bypass_risk: false,
+                origin_bypass_state: "protected",
+                proxied: true,
+                resource_id: "dns-1",
+                state: "active",
+                uid: "uid:dns-1",
+              },
+            ],
+            limit: 25,
+            offset: 0,
+            section_pagination: {
+              dns_records: { count: 1, limit: 25, offset: 0, truncated: false },
+            },
+            summary: { total_dns_records: 1, proxied_records: 1, protected_records: 1 },
+            truncated: false,
+            waf_rulesets: [],
+            zones: [],
+          },
+          error: null,
+          truth: null,
+        };
+      }),
+    } as unknown as EshuApiClient;
+
+    const sgView = render(
+      <MemoryRouter initialEntries={["/exposure?tab=security-groups"]}>
+        <ExposurePathPage client={client} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("sg-east-live")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Security group region"), {
+      target: { value: "eu-west-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(await screen.findByText(/sg region failed/)).toBeInTheDocument();
+    expect(screen.queryByText("sg-east-live")).not.toBeInTheDocument();
+    sgView.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/exposure?tab=edge"]}>
+        <ExposurePathPage client={client} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("edge-live.example.test")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Cloudflare DNS search"), {
+      target: { value: "broken" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(await screen.findByText(/edge filter failed/)).toBeInTheDocument();
+    expect(screen.queryByText("edge-live.example.test")).not.toBeInTheDocument();
   });
 });

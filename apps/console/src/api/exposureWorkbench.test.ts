@@ -283,6 +283,46 @@ describe("exposureWorkbench API loaders", () => {
     expect(page.data.summary.originBypassRisks).toBe(1);
     expect(page.data.wafRulesets[0]?.ruleSummaries[0]?.expressionFingerprint).toBe("sha256:fp-1");
     expect(page.data.sectionPagination.dns_records?.count).toBe(1);
+
+    // Top-level nextOffset ignores cross-section next_args while section_pagination keeps it
+    const crossSecClient = {
+      get: vi.fn(async () => ({
+        data: {
+          access_apps: [],
+          count: 1,
+          dns_records: [],
+          limit: 25,
+          offset: 0,
+          pagination: {
+            has_more: true,
+            next_args: { limit: 25, offset: 25, section: "zones" },
+            total_count_accuracy: "lower_bound",
+          },
+          section_pagination: {
+            dns_records: { count: 1, limit: 25, offset: 0, truncated: false },
+            zones: {
+              count: 25,
+              limit: 25,
+              offset: 0,
+              pagination: {
+                has_more: true,
+                next_args: { limit: 25, offset: 25, section: "zones" },
+              },
+              truncated: true,
+            },
+          },
+          summary: {},
+          truncated: true,
+          waf_rulesets: [],
+          zones: [],
+        },
+        error: null,
+        truth: null,
+      })),
+    } as unknown as EshuApiClient;
+    const crossPage = await loadCloudflareEdgePage(crossSecClient, { section: "all" });
+    expect(crossPage.data.nextOffset).toBeNull();
+    expect(crossPage.data.sectionPagination.zones?.nextOffset).toBe(25);
   });
 
   it("propagates caller aborts unwrapped and surfaces envelope errors clearly", async () => {
