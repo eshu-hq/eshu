@@ -46,7 +46,11 @@ export function ExplorerGraphTab({
   readonly seed: string;
 }): React.JSX.Element {
   const graphState = useExplorerGraph({ client, live, model, seed });
-  const [draft, setDraft] = useState<string | null>(null);
+  // draft is the operator's unsubmitted input, tagged with the seed it was
+  // typed under so an external ?q= change shows the new query instead.
+  const [draft, setDraft] = useState<{ readonly seed: string; readonly value: string } | null>(
+    null,
+  );
   const [on, setOn] = useState<Record<GraphLayer, boolean>>(
     () =>
       Object.fromEntries(EXPLORER_LAYERS.map((layer) => [layer, true])) as Record<
@@ -63,7 +67,8 @@ export function ExplorerGraphTab({
   const result = graphState.result;
   const base: GraphModel = live ? (result?.graph ?? EMPTY_GRAPH) : model.graph;
   const owner: GraphResult | GraphModel | null = live ? result : model.graph;
-  const query = draft ?? requestQuery(graphState) ?? "";
+  const query =
+    (draft !== null && draft.seed === seed ? draft.value : null) ?? requestQuery(graphState) ?? "";
   const selected =
     picked !== null && picked.owner === owner
       ? picked.value
@@ -98,7 +103,9 @@ export function ExplorerGraphTab({
   function submit(): void {
     const next = query.trim();
     if (next === "") return;
-    graphState.search(query);
+    // The submitted query becomes ?q=, so tag the request with it as its seed.
+    setDraft(null);
+    graphState.search(next, undefined, next);
     onSearch(next);
   }
 
@@ -112,7 +119,7 @@ export function ExplorerGraphTab({
 
   function centerOnNode(node: GraphNode): void {
     if (!client || node.id === currentCenterId(base)) return;
-    setDraft(node.label);
+    setDraft(null);
     graphState.center(node);
   }
 
@@ -125,7 +132,7 @@ export function ExplorerGraphTab({
               aria-label="Entity search"
               placeholder="Entity / symbol / service name…"
               value={query}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => setDraft({ seed, value: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query) submit();
               }}

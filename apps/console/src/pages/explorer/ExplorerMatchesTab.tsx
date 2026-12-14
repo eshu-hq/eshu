@@ -42,9 +42,13 @@ export function ExplorerMatchesTab({
     MATCH_PAGE_SIZES,
     ENTITY_RESOLVE_DEFAULT_LIMIT,
   );
-  const [draft, setDraft] = useState<string | null>(null);
+  // draft is tagged with the ?q= it was typed under, so a link or
+  // Back/Forward that moves ?q= shows the new name instead of stale input.
+  const [draft, setDraft] = useState<{ readonly name: string; readonly value: string } | null>(
+    null,
+  );
   const [nonce, setNonce] = useState(0);
-  const input = draft ?? name;
+  const input = draft !== null && draft.name === name ? draft.value : name;
 
   const page = useAsyncResource<EntityMatchPage>(
     (signal) => {
@@ -63,6 +67,7 @@ export function ExplorerMatchesTab({
     event.preventDefault();
     const next = input.trim();
     if (next === "") return;
+    setDraft(null);
     if (next === name && offset === 0) {
       setNonce((n) => n + 1);
       return;
@@ -83,7 +88,7 @@ export function ExplorerMatchesTab({
           <input
             aria-label="Match name"
             autoComplete="off"
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft({ name, value: e.target.value })}
             placeholder="Exact entity, symbol, or service name"
             value={input}
           />
@@ -152,18 +157,30 @@ function MatchResults({
   readonly onPrevious: (() => void) | null;
 }): React.JSX.Element {
   if (data.rows.length === 0) {
+    if (data.offset === 0) {
+      return <p className="explorer-muted">No indexed entity matched this name.</p>;
+    }
+    // A past-the-end offset (a stale link or a shrunk result) keeps Previous
+    // so the operator can step back to rows that exist.
     return (
-      <p className="explorer-muted">
-        {data.offset > 0 ? "No matches on this page." : "No indexed entity matched this name."}
-      </p>
+      <>
+        <p className="explorer-muted">No matches on this page.</p>
+        <ExplorerPager
+          label="Entity matches"
+          onNext={null}
+          onPrevious={onPrevious}
+          summary={pageSummary(data)}
+        />
+      </>
     );
   }
   const start = data.offset + 1;
   const end = data.offset + data.rows.length;
+  const noun = data.totalCount === 1 ? "match" : "matches";
   const total =
     data.totalAccuracy === "exact"
-      ? `${data.totalCount} matches (exact)`
-      : `at least ${data.totalCount} matches (lower bound)`;
+      ? `${data.totalCount} ${noun} (exact)`
+      : `at least ${data.totalCount} ${noun} (lower bound)`;
   return (
     <>
       <p className="explorer-disclosure" data-testid="explorer-matches-total">
@@ -216,10 +233,14 @@ function MatchResults({
         label="Entity matches"
         onNext={onNext}
         onPrevious={onPrevious}
-        summary={`Page ${Math.floor(data.offset / Math.max(1, data.limit)) + 1}`}
+        summary={pageSummary(data)}
       />
     </>
   );
+}
+
+function pageSummary(data: EntityMatchPage): string {
+  return `Page ${Math.floor(data.offset / Math.max(1, data.limit)) + 1}`;
 }
 
 function locationLabel(row: EntityMatchRow): string {

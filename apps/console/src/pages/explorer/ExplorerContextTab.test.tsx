@@ -1,7 +1,8 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fixtureClient, renderExplorerAt } from "./explorerWorkbenchTestSupport";
+import type { EshuApiClient } from "../../api/client";
 
 function contextPath(entityId: string, extra = ""): string {
   return `/explorer?tab=context&entity_id=${encodeURIComponent(entityId)}${extra}`;
@@ -49,6 +50,40 @@ describe("Explorer Context & Relations tab (#12816)", () => {
       "href",
       "/repositories/repository%3Ademo-svc-01/source?path=internal%2Fhttp%2Fhandler_01.go&lineStart=12&lineEnd=40",
     );
+  });
+
+  it("never calls a server-capped total exact when an upstream read was also bounded", async () => {
+    const relationships = Array.from({ length: 50 }, (_, index) => ({
+      type: "DEPENDS_ON",
+      target_id: `cloud-resource:demo-dependency-${index}`,
+      target_name: `demo-dependency-${index}`,
+    }));
+    const client = {
+      get: vi.fn(async () => ({
+        data: {
+          id: "workload:demo-capped",
+          labels: ["Workload"],
+          name: "demo-capped",
+          relationships,
+          relationships_complete: false,
+          relationships_truncation_reason: "k8s_resource_candidate_scan_truncated_at_5000",
+          result_limits: { limit: 50, relationship_count: 80, truncated: true },
+          partial_reasons: [],
+        },
+        error: null,
+        truth: null,
+      })),
+    } as unknown as EshuApiClient;
+    renderExplorerAt(contextPath("workload:demo-capped"), client);
+
+    const limits = await screen.findByTestId("explorer-context-limits");
+    expect(limits).toHaveTextContent(
+      "Server cap: Go returned the first 50 of at least 80 relationships (cap 50 rows).",
+    );
+    expect(limits).toHaveTextContent(
+      "Upstream bound: an upstream read stopped at its own limit (k8s_resource_candidate_scan_truncated_at_5000), so 80 is a lower bound.",
+    );
+    expect(limits).not.toHaveTextContent(/exact/);
   });
 
   it("renders Go's 404 as a not-found state rather than an error", async () => {

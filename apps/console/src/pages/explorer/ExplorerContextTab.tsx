@@ -238,7 +238,10 @@ function TruncationNotice({ context }: { readonly context: EntityContext }): Rea
     <div className="explorer-disclosure" data-testid="explorer-context-limits">
       <p>
         {context.serverCapped
-          ? `Server cap: Go returned the first ${shipped} of ${context.relationshipCount} relationships (cap ${context.relationshipLimit} rows; ${context.relationshipCount} is the exact pre-cut total).`
+          ? context.upstreamBounded
+            ? // The pre-cut total is itself a lower bound; the upstream note says why.
+              `Server cap: Go returned the first ${shipped} of at least ${context.relationshipCount} relationships (cap ${context.relationshipLimit} rows).`
+            : `Server cap: Go returned the first ${shipped} of ${context.relationshipCount} relationships (cap ${context.relationshipLimit} rows; ${context.relationshipCount} is the exact pre-cut total).`
           : `${shipped} relationship${shipped === 1 ? "" : "s"} returned (server cap ${context.relationshipLimit} rows).`}
       </p>
       {context.upstreamBounded ? (

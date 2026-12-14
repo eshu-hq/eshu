@@ -1,8 +1,8 @@
 // pages/explorer/explorerWorkbenchTestSupport.tsx
 // Test doubles for the /explorer workbench tests (#12816): a client that
 // answers from the shared wire-faithful fixtures and records every request.
-import { render, type RenderResult } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, render, type RenderResult } from "@testing-library/react";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import { vi } from "vitest";
 
 import type { EshuApiClient } from "../../api/client";
@@ -83,6 +83,35 @@ export function renderExplorerAt(
       <ExplorerPage client={client} model={model} />
     </MemoryRouter>,
   );
+}
+
+// renderExplorerWithNavigation also returns navigate, which moves the router
+// the way a link, Back/Forward, or a deep link would while /explorer stays
+// mounted.
+export function renderExplorerWithNavigation(
+  path: string,
+  client: EshuApiClient,
+  model: ConsoleModel = liveModel,
+): RenderResult & { readonly navigate: (to: string) => void } {
+  const holder: { navigate: NavigateFunction | null } = { navigate: null };
+  function NavigateProbe(): null {
+    holder.navigate = useNavigate();
+    return null;
+  }
+  const result = render(
+    <MemoryRouter initialEntries={[path]}>
+      <NavigateProbe />
+      <ExplorerPage client={client} model={model} />
+    </MemoryRouter>,
+  );
+  return {
+    ...result,
+    navigate: (to) => {
+      act(() => {
+        void holder.navigate?.(to);
+      });
+    },
+  };
 }
 
 export function resolveBodies(calls: readonly RecordedCall[]): unknown[] {

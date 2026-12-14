@@ -30,10 +30,16 @@ same state lives in component state, and links fall back to plain anchors
 - Context & Relations follows `context_limits.go`. The route takes no paging
   parameters and cuts relationships at 50 rows, so the tab pages 10, 25, or 50
   rows over what Go returned. When `result_limits.relationship_count` is larger
-  than the rows returned, the tab shows it as the exact pre-cut total (server
-  cap). When `relationships_complete` is `false`, an upstream read hit its own
-  limit and the tab labels the count a lower bound. A 404 shows as a not-found
-  state, not an error.
+  than the rows returned, the tab shows it as the pre-cut total (server cap).
+  It calls that total exact only when `relationships_complete` is not `false`.
+  When `relationships_complete` is `false`, an upstream read hit its own limit,
+  so the tab labels the count a lower bound ("at least N"), in the server-cap
+  line too. A 404 shows as a not-found state, not an error.
+- A past-the-end Entity Matches offset (no rows, offset above 0) keeps the
+  pager, so Previous steps back to rows that exist.
+- Graph Explorer and Entity Matches tag typed input and user graph requests
+  with the `?q=` they were issued under. A link or Back/Forward that moves
+  `?q=` takes effect even after a search or a center.
 - Retry re-reads the same offset and entity.
 
 ## Fixtures

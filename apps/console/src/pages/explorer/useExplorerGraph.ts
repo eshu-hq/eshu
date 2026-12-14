@@ -5,7 +5,9 @@
 // canvas (resetDataOnReload) instead of leaving stale rows. The seed request
 // (?q=, defaultQuery, or the first catalog service) is derived during render,
 // so no effect is needed to auto-load, and none to reset on a client change:
-// ExplorerPage remounts this tab per client.
+// ExplorerPage remounts this tab per client. A user request is tagged with the
+// seed it was issued under; once ?q= moves (a link, Back/Forward), the tag no
+// longer matches and the new seed wins, again without an effect.
 import { useMemo, useState } from "react";
 
 import type { EshuApiClient } from "../../api/client";
@@ -59,7 +61,14 @@ export interface ExplorerGraphState {
   readonly pickMode: (mode: ExplorerMode, query: string) => void;
   // retry re-issues the current request (same query or same centered node).
   readonly retry: () => void;
-  readonly search: (query: string, detail?: DeploymentGraphDetail) => void;
+  // search issues a resolve request. nextSeed is the seed the caller is about
+  // to set (?q=); it defaults to the current seed when the URL stays put.
+  readonly search: (query: string, detail?: DeploymentGraphDetail, nextSeed?: string) => void;
+}
+
+interface SeededRequest {
+  readonly request: GraphRequest;
+  readonly seed: string;
 }
 
 export function useExplorerGraph({
@@ -73,7 +82,7 @@ export function useExplorerGraph({
   readonly model: ConsoleModel;
   readonly seed: string;
 }): ExplorerGraphState {
-  const [userRequest, setUserRequest] = useState<GraphRequest | null>(null);
+  const [userRequest, setUserRequest] = useState<SeededRequest | null>(null);
   const [pinnedMode, setPinnedMode] = useState<ExplorerMode | null>(null);
   const [lastMode, setLastMode] = useState<ExplorerMode>("direct");
 
@@ -84,7 +93,8 @@ export function useExplorerGraph({
         : { kind: "resolve", detail: "summary", forcedMode: null, query: seed },
     [seed],
   );
-  const request = userRequest ?? seedRequest;
+  const request =
+    userRequest !== null && userRequest.seed === seed ? userRequest.request : seedRequest;
 
   const resource = useAsyncResource<GraphResult>(
     (signal) => loadGraphRequest(client, model, request, signal),
@@ -107,8 +117,8 @@ export function useExplorerGraph({
 
   // Each issued request is a fresh object, so even a same-name resubmit
   // changes the resource deps and re-reads (Load doubles as Retry).
-  function issue(next: GraphRequest): void {
-    setUserRequest(next);
+  function issue(next: GraphRequest, tag: string = seed): void {
+    setUserRequest({ request: next, seed: tag });
   }
 
   return {
@@ -127,15 +137,18 @@ export function useExplorerGraph({
     retry: () => {
       if (request !== null) issue({ ...request });
     },
-    search: (query, detail) => {
+    search: (query, detail, nextSeed) => {
       // A deployment-detail toggle always reads the Neighborhood story.
       const forcedMode = detail === undefined ? pinnedMode : "neighborhood";
-      issue({
-        kind: "resolve",
-        detail: detail ?? request?.detail ?? "summary",
-        forcedMode,
-        query,
-      });
+      issue(
+        {
+          kind: "resolve",
+          detail: detail ?? request?.detail ?? "summary",
+          forcedMode,
+          query,
+        },
+        nextSeed ?? seed,
+      );
     },
   };
 }

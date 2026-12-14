@@ -5,6 +5,7 @@ import {
   fixtureClient,
   liveModel,
   renderExplorerAt,
+  renderExplorerWithNavigation,
   resolveBodies,
 } from "./explorerWorkbenchTestSupport";
 import type { EshuApiClient } from "../../api/client";
@@ -263,5 +264,119 @@ describe("Explorer workbench tabs (#12816)", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(bodies.at(-1)).toEqual({ from: "repository:demo-repo", depth: 2 });
     expect(vi.mocked(client.postJson).mock.calls.length).toBe(resolvesBeforeRetry);
+  });
+});
+
+function resolvedNames(calls: Parameters<typeof resolveBodies>[0]): unknown[] {
+  return resolveBodies(calls).map((body) => (body as { name?: unknown }).name);
+}
+
+describe("Explorer external ?q= navigation and match paging (#12816)", () => {
+  it("follows an external ?q= change after a user search on the Graph tab", async () => {
+    const { calls, client } = fixtureClient();
+    const { navigate } = renderExplorerWithNavigation("/explorer?q=checkout-service", client);
+    const input = screen.getByPlaceholderText("Entity / symbol / service name…");
+    const load = await screen.findByRole("button", { name: "Load" });
+
+    fireEvent.change(input, { target: { value: "  handleRequest  " } });
+    fireEvent.click(load);
+    await waitFor(() => expect(resolvedNames(calls)).toContain("handleRequest"));
+    expect(input).toHaveValue("handleRequest");
+
+    navigate("/explorer?q=routeRequest");
+    await waitFor(() => expect(resolvedNames(calls)).toContain("routeRequest"));
+    expect(screen.getByPlaceholderText("Entity / symbol / service name…")).toHaveValue(
+      "routeRequest",
+    );
+  });
+
+  it("follows an external ?q= change after centering on a node", async () => {
+    const client = {
+      postJson: vi.fn(async (_path: string, body: unknown) => {
+        const raw = (body as { name?: unknown }).name;
+        const name = typeof raw === "string" ? raw : "";
+        return {
+          entities: [{ id: `workload:${name}`, name, labels: ["Workload"], type: "Workload" }],
+        };
+      }),
+      post: vi.fn(async () => ({
+        data: {
+          from: "demo-api",
+          evidence: {
+            relationships: [
+              {
+                entity_id: "repository:demo-repo",
+                entity_name: "demo-repo",
+                entity_labels: ["Repository"],
+                direction: "incoming",
+                relationship_type: "DEFINES",
+              },
+            ],
+          },
+        },
+        error: null,
+        truth: null,
+      })),
+    } as unknown as EshuApiClient;
+    const { navigate } = renderExplorerWithNavigation("/explorer?q=demo-api", client);
+
+    fireEvent.click(await screen.findByText("demo-repo"));
+    fireEvent.click(screen.getByRole("button", { name: "Center graph here →" }));
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText("Entity / symbol / service name…")).toHaveValue(
+        "demo-repo",
+      ),
+    );
+
+    navigate("/explorer?q=other-api");
+    await waitFor(() =>
+      expect(vi.mocked(client.postJson).mock.calls.map((call) => call[1])).toContainEqual(
+        expect.objectContaining({ name: "other-api" }),
+      ),
+    );
+    expect(screen.getByPlaceholderText("Entity / symbol / service name…")).toHaveValue("other-api");
+  });
+
+  it("updates the Matches input on an external ?q= change after a submit", async () => {
+    const { calls, client } = fixtureClient();
+    const { navigate } = renderExplorerWithNavigation(
+      "/explorer?tab=matches&q=handleRequest",
+      client,
+    );
+    const input = await screen.findByLabelText("Match name");
+    fireEvent.change(input, { target: { value: "payments-api" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find matches" }));
+    await waitFor(() => expect(resolvedNames(calls)).toContain("payments-api"));
+
+    navigate("/explorer?tab=matches&q=ledger-service");
+    await waitFor(() => expect(resolvedNames(calls)).toContain("ledger-service"));
+    expect(screen.getByLabelText("Match name")).toHaveValue("ledger-service");
+  });
+
+  it("keeps Previous on a past-the-end Matches page", async () => {
+    const { calls, client } = fixtureClient();
+    renderExplorerAt("/explorer?tab=matches&q=handleRequest&offset=40", client);
+
+    expect(await screen.findByText("No matches on this page.")).toBeInTheDocument();
+    const pager = screen.getByLabelText("Entity matches pagination");
+    expect(within(pager).getByRole("button", { name: "Next" })).toBeDisabled();
+    fireEvent.click(within(pager).getByRole("button", { name: "Previous" }));
+    expect(await screen.findByTestId("explorer-matches-total")).toHaveTextContent(
+      "Showing 31–34 · 34 matches (exact)",
+    );
+    expect(resolveBodies(calls).at(-1)).toEqual({
+      limit: 10,
+      name: "handleRequest",
+      offset: 30,
+    });
+  });
+
+  it("uses singular grammar for a single match", async () => {
+    const { client } = fixtureClient();
+    renderExplorerAt("/explorer?tab=matches&q=payments-api", client);
+
+    expect(await screen.findByTestId("explorer-matches-total")).toHaveTextContent(
+      "Showing 1–1 · 1 match (exact)",
+    );
   });
 });
