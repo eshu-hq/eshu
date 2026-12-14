@@ -216,6 +216,27 @@ describe("App demo mode", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("lazy-loads /explorer matches and context tabs with demo resolve and context fixtures and zero network fetches", async () => {
+    renderDemoRoute("/explorer?tab=matches&q=handleRequest");
+
+    expect(await screen.findByTestId("explorer-matches-list")).toBeInTheDocument();
+    expect(screen.getByTestId("explorer-matches-total")).toHaveTextContent(
+      "Showing 1–10 · at least 11 matches (lower bound)",
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Open context" })[0] as HTMLElement);
+    expect(await screen.findByTestId("explorer-context-limits")).toHaveTextContent(
+      "Upstream bound",
+    );
+    fireEvent.change(screen.getByLabelText("Context entity id"), {
+      target: { value: "workload:checkout-service" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load context" }));
+    expect(
+      await screen.findByText(/Server cap: Go returned the first 50 of 64/),
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("lazy-loads the repository source browser with a demo tree and zero network fetches", async () => {
     renderDemoRoute("/repositories/repository%3Acheckout-service/source");
 

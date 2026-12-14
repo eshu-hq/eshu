@@ -11,6 +11,17 @@
 // envelope/demoTruth helpers eagerly, since those are needed for every demo
 // response including this router's own results.
 import { demoRepositoriesWire } from "./demoFixtures";
+import {
+  entityWorkbenchDemoResponse,
+  invalidOr,
+  numberParam,
+  repoIdFromStatsPath,
+  repoIdFromStoryPath,
+  repoNameFromStatsPath,
+  repoNameFromStoryPath,
+  statusDoubleResult,
+  unsupported,
+} from "./demoRouterSupport";
 import type { EshuEnvelope } from "./envelope";
 
 // HOME_ROUTE_PATHS mirrors demoHomeFixtures.demoHomeRoutes so the Home fixture
@@ -63,16 +74,11 @@ export async function demoResponse(
   if (method === "GET" && REPOSITORY_WORKBENCH_PATH.test(path)) {
     const { repositoryWorkbenchResponse } = await import("./demoRepositoryWorkbench");
     const result = repositoryWorkbenchResponse(path, params, demoRepositoriesWire());
-    if (result !== null) {
-      return result.status === 200
-        ? { capability: result.capability, data: result.data }
-        : {
-            capability: result.capability,
-            data: null,
-            error: { code: result.code, message: result.message },
-          };
-    }
+    if (result !== null) return statusDoubleResult(result);
   }
+  // Explorer companion tabs (#12816): paged entity resolve and entity context.
+  const entityWorkbench = await entityWorkbenchDemoResponse(path, method, body);
+  if (entityWorkbench !== null) return entityWorkbench;
   const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
   if (method === "GET" && serviceRead !== null) {
     const fixtures = await import("./demoServiceStoryFixtures");
@@ -489,51 +495,4 @@ export async function demoResponse(
     return result === null ? null : invalidOr(result.capability, result);
   }
   return null;
-}
-
-function unsupported(capability: string, message: string): DemoResult {
-  return {
-    capability,
-    data: null,
-    error: {
-      code: "demo_fixture_scope_not_covered",
-      message,
-    },
-  };
-}
-
-// invalidOr maps a shared request model's verdict onto a demo result: a
-// validation failure becomes an invalid_argument envelope error carrying the
-// server-parity detail string.
-function invalidOr(
-  capability: string,
-  result:
-    | { readonly ok: true; readonly data: unknown }
-    | { readonly ok: false; readonly detail: string },
-): DemoResult {
-  if (!result.ok) {
-    return { capability, data: null, error: { code: "invalid_argument", message: result.detail } };
-  }
-  return { capability, data: result.data };
-}
-
-function numberParam(params: URLSearchParams, name: string, fallback: number): number {
-  const value = Number(params.get(name));
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function repoIdFromStatsPath(path: string): string {
-  return decodeURIComponent(path.replace("/api/v0/repositories/", "").replace("/stats", ""));
-}
-
-function repoNameFromStatsPath(path: string): string {
-  return repoIdFromStatsPath(path).replace("repository:", "");
-}
-
-function repoIdFromStoryPath(path: string): string {
-  return decodeURIComponent(path.replace("/api/v0/repositories/", "").replace("/story", ""));
-}
-
-function repoNameFromStoryPath(path: string): string {
-  return repoIdFromStoryPath(path).replace("repository:", "");
 }

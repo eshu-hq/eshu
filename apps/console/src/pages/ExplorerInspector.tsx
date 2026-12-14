@@ -1,10 +1,9 @@
-import { Link } from "react-router";
-
 import { currentCenterId, sourceHref, sourceLabel } from "./ExplorerGraphHelpers";
 import { Panel, TruthChip } from "../components/atoms";
 import { EvidencePanel } from "../components/EvidencePanel";
 import type { EvidencePanelData } from "../components/EvidencePanel";
 import { graphEdgeEvidencePanelData } from "../components/graphEvidencePanel";
+import { RouterSafeLink } from "../components/RouterSafeLink";
 import { KIND_COLOR, LAYER_COLOR, fmt } from "../console/types";
 import type { ConsoleModel, GraphModel, GraphNode } from "../console/types";
 
@@ -61,9 +60,9 @@ export function ExplorerInspector({
             <div className="kv-list">
               <div className="kv">
                 <span>Source</span>
-                <Link className="mono" to={sourceHref(selected) ?? ""}>
+                <RouterSafeLink className="mono" to={sourceHref(selected) ?? ""}>
                   {sourceLabel(selected)}
-                </Link>
+                </RouterSafeLink>
               </div>
             </div>
           ) : null}
@@ -82,9 +81,9 @@ export function ExplorerInspector({
             </button>
           ) : null}
           {sourceHref(selected) ? (
-            <Link className="btn-ghost active" to={sourceHref(selected) ?? ""}>
+            <RouterSafeLink className="btn-ghost active" to={sourceHref(selected) ?? ""}>
               Open source
-            </Link>
+            </RouterSafeLink>
           ) : null}
           <div className="section-label">Edges</div>
           <div className="insp-evi">

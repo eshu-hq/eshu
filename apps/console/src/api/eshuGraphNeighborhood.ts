@@ -1,6 +1,6 @@
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
-import { kindFor, layerFor } from "./eshuGraphShared";
+import { kindFor, layerFor, signalArgs } from "./eshuGraphShared";
 import type { GraphEdge, GraphModel, GraphNode } from "../console/types";
 
 interface EntityMapRel {
@@ -101,6 +101,7 @@ export interface EntityMapGraphOptions {
   readonly from?: string;
   readonly fromType?: string;
   readonly repoId?: string;
+  readonly signal?: AbortSignal;
 }
 
 export async function loadEntityMapGraph(
@@ -116,7 +117,11 @@ export async function loadEntityMapGraph(
   if (fromType) request.from_type = fromType;
   const repoId = options.repoId?.trim();
   if (repoId) request.repo_id = repoId;
-  const env = await client.post<EntityMapResponse>("/api/v0/impact/entity-map", request);
+  const env = await client.post<EntityMapResponse>(
+    "/api/v0/impact/entity-map",
+    request,
+    ...signalArgs(options.signal),
+  );
   if (env.error) throw new EshuEnvelopeError(env.error);
   return entityMapToGraph(env.data ?? {}, name);
 }

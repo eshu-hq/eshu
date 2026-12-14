@@ -1,4 +1,11 @@
+import type { EshuApiRequestOptions } from "./client";
 import type { GraphLayer } from "../console/types";
+
+// signalArgs spreads a request's AbortSignal into a client call only when one
+// is given, so callers without a signal keep their exact two-argument calls.
+export function signalArgs(signal?: AbortSignal): [] | [EshuApiRequestOptions] {
+  return signal ? [{ signal }] : [];
+}
 
 const VERB_LAYER: Record<string, GraphLayer> = {
   CALLS: "code",
