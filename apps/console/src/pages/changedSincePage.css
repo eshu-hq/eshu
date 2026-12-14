@@ -125,7 +125,7 @@
 
 .changed-since-disclosure {
   align-items: center;
-  background: color-mix(in oklab, var(--bg-field) 86%, var(--ember) 14%);
+  background: color-mix(in oklab, var(--bg-panel) 94%, var(--ember) 6%);
   border: 1px solid color-mix(in oklab, var(--ember) 35%, var(--line));
   border-radius: var(--radius-sm);
   color: var(--bone);
@@ -135,6 +135,10 @@
   margin-bottom: 12px;
   padding: 9px 12px;
   font-size: 0.8rem;
+}
+
+.changed-since-disclosure .badge-warn {
+  background: var(--bg-panel);
 }
 
 .changed-since-filter-pills {
@@ -173,7 +177,15 @@
 .changed-since-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.85fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 0.9fr);
+}
+
+.changed-since-grid > * {
+  min-width: 0;
+}
+
+.changed-since-grid .panel-body {
+  overflow-x: auto;
 }
 
 .changed-since-summary {
@@ -326,7 +338,7 @@
 .changed-since-counts {
   display: grid;
   gap: 5px;
-  min-width: 180px;
+  min-width: 120px;
 }
 
 .changed-since-counts span {
@@ -344,14 +356,14 @@
 .changed-since-samples {
   display: grid;
   gap: 7px;
-  min-width: 280px;
+  min-width: 0;
 }
 
 .changed-since-samples > span {
   align-items: center;
   display: grid;
   gap: 8px;
-  grid-template-columns: auto minmax(120px, 1fr) minmax(80px, auto) auto;
+  grid-template-columns: auto minmax(100px, 1fr) auto auto;
 }
 
 .changed-since-samples small,
