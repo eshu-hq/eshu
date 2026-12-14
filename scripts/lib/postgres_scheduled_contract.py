@@ -247,6 +247,7 @@ PR_PATHS = {
     ".github/actions/postgres-scheduled-readiness/action.yml",
     ".github/actions/postgres-scheduled-storage/action.yml",
     ".github/workflows/postgres-scheduled-live.yml",
+    "go/internal/auth/declarative/*.go",
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
