@@ -223,6 +223,26 @@ describe("App demo mode", () => {
     expect(await screen.findByText(/README\.md/)).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /relationships with demo catalog and cursor-paginated edges and zero network fetches", async () => {
+    renderDemoRoute("/relationships");
+
+    expect(await screen.findByTestId("relationships-catalog-tab")).toBeInTheDocument();
+    expect(await screen.findByText("DEPENDS_ON")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "terraform" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse graph →" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Sampled Edges" }));
+    expect(await screen.findByTestId("relationships-edges-tab")).toBeInTheDocument();
+    expect(await screen.findByText("server/index.ts")).toBeInTheDocument();
+    expect(screen.getByTestId("relationships-edges-disclosure")).toHaveTextContent(
+      /more edges exist past page 1/i,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText(/End of keyset traversal on page 2/)).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {

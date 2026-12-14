@@ -318,4 +318,32 @@ describe("RelationshipsPage", () => {
     fireEvent.click(terraformChip);
     expect(container.querySelector(".rel-tool-filter")).toBeNull();
   });
+
+  it("renders the two-tab workbench shell and filters catalog verbs by search text", async () => {
+    const client = {
+      post: async (path: string) => (path.endsWith("/catalog") ? catalogEnvelope : edgesEnvelope),
+    } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter>
+        <RelationshipsPage model={liveModel()} client={client} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("tab", { name: "Relationship Catalog" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "Sampled Edges" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+
+    await screen.findByText("IMPORTS");
+    fireEvent.change(screen.getByLabelText("Filter relationship verbs"), {
+      target: { value: "placement" },
+    });
+    expect(screen.queryByText("IMPORTS")).not.toBeInTheDocument();
+    expect(screen.getByText("RUNS_ON")).toBeInTheDocument();
+  });
 });

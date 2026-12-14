@@ -1,0 +1,210 @@
+/* pages/relationships/relationshipsWorkbench.css
+ * Styles for the zero-useEffect 2-tab /relationships workbench (#12817).
+ * Uses only canonical design tokens defined in styles.css / theme.css.
+ */
+
+.rel-wb-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+}
+
+.rel-wb-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.rel-wb-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.rel-wb-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.rel-wb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rel-catalog-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rel-catalog-search-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rel-verb-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.rel-select-compact {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 12px;
+  height: 34px;
+  padding: 0 8px;
+}
+
+.rel-edges-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  padding: 12px 14px;
+}
+
+.rel-wb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rel-wb-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rel-wb-field input[type="text"],
+.rel-wb-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.rel-edges-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.rel-wb-notice {
+  background: color-mix(in oklab, var(--med) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--med) 40%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  padding: 10px 12px;
+}
+
+.rel-wb-disclosure {
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--line);
+  color: var(--bone);
+  font-size: 12px;
+  padding: 9px 14px;
+}
+
+.rel-wb-disclosure.warn {
+  background: color-mix(in oklab, var(--med) 10%, var(--bg-panel));
+  border-bottom-color: color-mix(in oklab, var(--med) 35%, var(--line));
+}
+
+.rel-wb-error-pad {
+  padding: 12px 14px 0;
+}
+
+.rel-wb-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.rel-wb-pager {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 10px 14px;
+}
+
+.rel-wb-pager-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rel-edges-table-wrap {
+  overflow-x: auto;
+}
+
+.rel-edges-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.rel-edge-primary {
+  color: var(--bone);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.rel-edge-sub {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.rel-edge-explore {
+  color: var(--teal);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+:root[data-theme="light"] .rel-edge-explore {
+  color: var(--deep-teal);
+}
+
+.rel-edge-explore:hover {
+  text-decoration: underline;
+}
+
+.rel-edges-legend-pad {
+  padding: 0 14px 10px;
+}
