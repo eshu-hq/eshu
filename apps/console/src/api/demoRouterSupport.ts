@@ -50,17 +50,28 @@ export async function entityWorkbenchDemoResponse(
   return statusDoubleResult(demoEntityContext(decodeURIComponent(context[1] ?? "")));
 }
 
-// replatformingDemoResponse answers the /replatforming workbench (#12820):
-// selectors plus rollups, plans, and ownership packets.
-export async function replatformingDemoResponse(
+// replatformingDemoResponse answers the /replatforming workbench (#12820) and
+// /relationships workbench (#12817) tail routes from demoRouter.ts.
+export async function workbenchTailDemoResponse(
   method: string,
   path: string,
   params: URLSearchParams,
   body: unknown,
 ): Promise<DemoResult | null> {
-  const { demoReplatformingResponse } = await import("./demoReplatformingFixtures");
-  const result = demoReplatformingResponse(method, path, params, body);
-  return result === null ? null : invalidOr(result.capability, result);
+  if (
+    method === "POST" &&
+    (path === "/api/v0/relationships/catalog" || path === "/api/v0/relationships/edges")
+  ) {
+    const { demoRelationshipsResult } = await import("./demoRelationshipsWorkbench");
+    const result = demoRelationshipsResult(path, body);
+    return result === null ? null : invalidOr(result.capability, result);
+  }
+  if (path.startsWith("/api/v0/replatforming/")) {
+    const { demoReplatformingResponse } = await import("./demoReplatformingFixtures");
+    const result = demoReplatformingResponse(method, path, params, body);
+    return result === null ? null : invalidOr(result.capability, result);
+  }
+  return null;
 }
 
 export function unsupported(capability: string, message: string): DemoResult {
