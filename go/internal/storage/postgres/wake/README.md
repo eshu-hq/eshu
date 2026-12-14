@@ -18,4 +18,4 @@ Reusable PostgreSQL `LISTEN`/`NOTIFY` push-wake package for Eshu projector and r
 
 - `eshu_dp_work_wake_notifications_total{stage="projector|reducer"}` — seeded `0` on the first successful LISTEN, so healthy pods export immediately
 - `eshu_dp_work_wake_reconnects_total{stage="projector|reducer"}` — seeded `0` on the first successful LISTEN (`absent` still means disabled or never-connected)
-- `eshu_dp_work_wake_fallback_polls_total{stage="projector|reducer"}` — one idle prober records per safety-net expiry, not one per worker
+- `eshu_dp_work_wake_fallback_polls_total{stage="projector|reducer"}` — projector idle workers deduplicate safety-net probing to one prober per expiry

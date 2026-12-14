@@ -82,9 +82,9 @@ func TestWorkWakeListenerLiveCommitRollbackReconnectAndTeardown(t *testing.T) {
 		"eshu_dp_work_wake_reconnects_total",
 		"eshu_dp_work_wake_notifications_total",
 	} {
-		value, present := sumInt64CounterPresent(rm0, name)
+		value, present := sumInt64CounterPresentForStage(rm0, name, StageReducer)
 		if !present {
-			t.Fatalf("%s absent right after initial connect, want exported 0 baseline", name)
+			t.Fatalf("%s absent right after initial connect, want exported 0 baseline for stage=%q", name, StageReducer)
 		}
 		if value != 0 {
 			t.Fatalf("%s = %d right after initial connect, want 0 baseline", name, value)
@@ -296,9 +296,9 @@ func waitForBackendPID(t *testing.T, ctx context.Context, l *WorkWakeListener, e
 	return 0
 }
 
-// sumInt64CounterPresent totals one int64 counter and reports whether the
-// series was exported at all (absent vs zero is the Defect B distinction).
-func sumInt64CounterPresent(rm metricdata.ResourceMetrics, name string) (int64, bool) {
+// sumInt64CounterPresentForStage totals one int64 counter for datapoints
+// carrying stage and reports whether a matching series was exported at all.
+func sumInt64CounterPresentForStage(rm metricdata.ResourceMetrics, name, stage string) (int64, bool) {
 	var total int64
 	present := false
 	for _, sm := range rm.ScopeMetrics {
@@ -310,8 +310,12 @@ func sumInt64CounterPresent(rm metricdata.ResourceMetrics, name string) (int64, 
 			if !ok {
 				continue
 			}
-			present = true
 			for _, dp := range sum.DataPoints {
+				v, ok := dp.Attributes.Value("stage")
+				if !ok || v.AsString() != stage {
+					continue
+				}
+				present = true
 				total += dp.Value
 			}
 		}

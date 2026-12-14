@@ -209,10 +209,10 @@ func (l *WorkWakeListener) Run(ctx context.Context) error {
 		}
 
 		backoff = l.initialBackoff
-		l.backendPID.Store(conn.PgConn().PID())
 
 		if connectedOnce {
 			l.recordReconnect(ctx)
+			l.backendPID.Store(conn.PgConn().PID())
 			l.Signal()
 			if l.logger != nil {
 				l.logger.InfoContext(ctx, "work wake listener reconnected",
@@ -223,6 +223,7 @@ func (l *WorkWakeListener) Run(ctx context.Context) error {
 		} else {
 			connectedOnce = true
 			l.seedZeroBaseline(ctx)
+			l.backendPID.Store(conn.PgConn().PID())
 		}
 
 		waitErr := l.waitLoop(ctx, conn)

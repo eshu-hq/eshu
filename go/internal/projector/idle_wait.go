@@ -174,10 +174,6 @@ func (s Service) waitSequentialIdle(ctx context.Context, consecutiveEmpty int) e
 	}
 }
 
-func (s Service) waitConcurrentIdle(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}) (bool, error) {
-	return s.waitConcurrentIdleGated(ctx, consecutiveEmpty, woken, nil)
-}
-
 // fallbackProberGate elects at most one idle worker at a time as the active
 // fallback prober holding the FallbackPollInterval safety-net timer (#11941
 // Defect A: N idle workers on independent 3s timers issued N redundant empty
@@ -227,6 +223,13 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 	if s.WorkWake == nil {
 		return false, s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
 	}
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-woken:
+		return false, nil
+	default:
+	}
 	if gate == nil {
 		gate = newFallbackProberGate()
 	}
@@ -243,30 +246,53 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 			// Handoff won: this worker is now the prober.
 		}
 		defer gate.release()
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-woken:
+			return false, nil
+		default:
+		}
 	} else {
 		defer gate.release()
 	}
 	interval := s.fallbackPollInterval()
-	sleepCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	wokeEarly := make(chan struct{}, 1)
-	go func() {
+	if s.Wait == nil {
+		timer := time.NewTimer(interval)
+		defer timer.Stop()
 		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
 		case <-woken:
+			return false, nil
+		case <-timer.C:
 			select {
-			case wokeEarly <- struct{}{}:
+			case <-woken:
+				return false, nil
 			default:
 			}
+			s.recordWorkWakeFallbackPoll(ctx)
+			return true, nil
+		}
+	}
+	sleepCtx, cancel := context.WithCancel(ctx)
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		select {
+		case <-woken:
 			cancel()
 		case <-sleepCtx.Done():
 		}
 	}()
 	err = s.wait(sleepCtx, interval)
+	cancel()
+	<-watchDone
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
 	select {
-	case <-wokeEarly:
+	case <-woken:
 		return false, nil
 	default:
 	}
