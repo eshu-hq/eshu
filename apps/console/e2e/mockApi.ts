@@ -11,6 +11,7 @@ import { handleCatalogWorkbenchRoute } from "./mockApiCatalogWorkbench.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDeadCodeRoute } from "./mockApiDeadCode.ts";
+import { demoEntityContext, ENTITY_CONTEXT_PATH } from "../src/api/demoEntityWorkbenchFixtures.ts";
 import { handleEntityWorkbenchRoute } from "./mockApiEntityWorkbench.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleCodeWorkbenchRoute } from "./mockApiCodeWorkbench.ts";
@@ -20,6 +21,7 @@ import { handleIacRoute } from "./mockApiIac.ts";
 import { handleServiceStoryRoute } from "./mockApiServiceStory.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
+import { handleNodesRoute } from "./mockApiNodes.ts";
 import { handleRelationshipsRoute } from "./mockApiRelationships.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
 import { handleReplatformingRoute } from "./mockApiReplatforming.ts";
@@ -83,6 +85,19 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Boot: repositories ──
     if (await handleRepositoriesRoute(route, path, method, params)) return;
+
+    // ── Page: /explorer companion tabs (entity resolve + entity context) ──
+    const entityContextMatch = method === "GET" ? ENTITY_CONTEXT_PATH.exec(path) : null;
+    if (
+      (method === "POST" && path === "/api/v0/entities/resolve") ||
+      (entityContextMatch !== null &&
+        demoEntityContext(decodeURIComponent(entityContextMatch[1] ?? "")).status === 200)
+    ) {
+      if (await handleEntityWorkbenchRoute(route, path, method)) return;
+    }
+
+    // ── Page: nodes workbench (graph entity inventory + entity context) ──
+    if (await handleNodesRoute(route, path, method, params)) return;
 
     // ── Boot: catalog ──
     if (method === "GET" && path === "/api/v0/catalog") {
@@ -374,11 +389,6 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Relationships workbench (verb catalog + cursor-paginated edges) ──
     if (await handleRelationshipsRoute(route, path, method)) {
-      return;
-    }
-
-    // ── Page: /explorer companion tabs (entity resolve + entity context) ──
-    if (await handleEntityWorkbenchRoute(route, path, method)) {
       return;
     }
 

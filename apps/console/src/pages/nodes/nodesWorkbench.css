@@ -1,0 +1,171 @@
+/* pages/nodes/nodesWorkbench.css
+ * Styles for the /nodes workbench (#12818): tab body spacing, the inventory +
+ * inspector split, the filter note, and the node-context inspector. The tab
+ * strip and the pager / error-bar parts reuse the repositories workbench
+ * classes (repositories/repositoriesWorkbench.css). Real tokens from
+ * styles.css only; no hardcoded colors.
+ */
+
+.nodes-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nodes-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+}
+
+@media (max-width: 1080px) {
+  .nodes-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nodes-filter-note {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 8px 16px;
+  padding: 8px 14px 0;
+}
+
+.nodes-page-size {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.nodes-page-size select,
+.nodes-id-field input {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  padding: 5px 8px;
+}
+
+.nodes-account {
+  font-size: 0.74rem;
+}
+
+.nodes-truncation {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 8px 14px 0;
+}
+
+.nodes-id-form {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.nodes-id-field {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nodes-id-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nodes-id-field input {
+  width: 100%;
+}
+
+.nodes-context-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 14px 14px;
+}
+
+.nodes-context-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.nodes-context-head h3 {
+  color: var(--bone);
+  font-size: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nodes-context-badges {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nodes-summary {
+  color: var(--bone);
+  margin: 0;
+}
+
+.nodes-section h4 {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.nodes-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 130px minmax(0, 1fr);
+  margin: 0;
+}
+
+.nodes-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nodes-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nodes-reasons {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.nodes-disclosure {
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+
+.nodes-warning {
+  background: color-mix(in oklab, var(--med) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--med) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 12px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+}

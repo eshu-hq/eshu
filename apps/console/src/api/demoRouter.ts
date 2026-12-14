@@ -45,6 +45,8 @@ export const HOME_ROUTE_PATHS: ReadonlySet<string> = new Set([
 export const REPOSITORY_WORKBENCH_PATH =
   /^\/api\/v0\/(?:repositories(?:\/language-inventory|\/by-language(?:\/count)?|\/[^/]+\/(?:tree|content|branches|coverage|context|deployed-infrastructure))?|repository\/manifest-dependencies)$/;
 
+export { NODES_WORKBENCH_PATH } from "./demoRouterSupport";
+
 export interface DemoResult {
   readonly capability: string;
   readonly data: unknown;
@@ -67,18 +69,14 @@ export async function demoResponse(
     const { demoHomeResponse } = await import("./demoHomeFixtures");
     return demoHomeResponse(method, path, params);
   }
-  // Repository workbench reads (#12804): the list, language inventory,
-  // by-language, manifest dependencies, and per-repository tree/content/
-  // branches/coverage/context/deployed-infrastructure. Checked before the
-  // broad /stats and /story suffix matchers below; the responder honours each
-  // route's Go paging contract and loads only when one of these paths is hit.
+  // Repository workbench reads (#12804): checked before /stats and /story matchers.
   if (method === "GET" && REPOSITORY_WORKBENCH_PATH.test(path)) {
     const { repositoryWorkbenchResponse } = await import("./demoRepositoryWorkbench");
     const result = repositoryWorkbenchResponse(path, params, demoRepositoriesWire());
     if (result !== null) return statusDoubleResult(result);
   }
-  // Explorer companion tabs (#12816): paged entity resolve and entity context.
-  const entityWorkbench = await entityWorkbenchDemoResponse(path, method, body);
+  // Explorer (#12816) and Nodes (#12818) workbench reads.
+  const entityWorkbench = await entityWorkbenchDemoResponse(path, method, params, body);
   if (entityWorkbench !== null) return entityWorkbench;
   const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
   if (method === "GET" && serviceRead !== null) {

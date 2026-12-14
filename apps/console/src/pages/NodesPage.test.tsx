@@ -1,126 +1,92 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
-import { NodesPage } from "./NodesPage";
 import type { EshuApiClient } from "../api/client";
+import { param, renderNodes, rowNames } from "../test/nodesPageHarness";
+import { nodesWorkbenchClient } from "../test/nodesWorkbenchClient";
 
 // NodesPage renders the browsable graph-entity explorer backed by
 // GET /api/v0/graph/entities. It must:
 // - render KIND filter chips with live counts and stat tiles
 // - list a kind's entities only after the chip is selected
-// - filter by the name/account search
-// - render an explicit unavailable state when the endpoint fails
+// - filter by the name search, and keep ?kind= / ?q= in the URL
+// - show the unavailable copy only for a genuine unsupported-capability answer
+// - show Retry (not the unavailable copy) for a transient failure
 
-const KIND_COUNTS = [
-  { kind: "services", label: "Workload", count: 15 },
-  { kind: "repositories", label: "Repository", count: 21 },
-  { kind: "libraries", label: "Module", count: 6 },
-];
-
-function envelope(data: unknown): unknown {
-  return {
-    data,
-    error: null,
-    truth: {
-      level: "exact",
-      capability: "platform_impact.context_overview",
-      freshness: { state: "fresh" },
-      profile: "production",
-    },
-  };
-}
-
-function mockClient(byKind: Record<string, unknown[]>): EshuApiClient {
-  return {
-    get: async (path: string) => {
-      const url = new URL(path, "http://x");
-      const kind = url.searchParams.get("kind");
-      const q = (url.searchParams.get("q") ?? "").toLowerCase();
-      if (!kind) {
-        return envelope({
-          kinds: KIND_COUNTS,
-          total: 42,
-          entities: [],
-          count: 0,
-          limit: 50,
-          offset: 0,
-          truncated: false,
-        });
-      }
-      const rows = (byKind[kind] ?? []).filter((row) => {
-        const name = (row as { name?: string }).name ?? "";
-        return q === "" || name.toLowerCase().includes(q);
-      });
-      return envelope({
-        kinds: KIND_COUNTS,
-        total: 42,
-        entities: rows,
-        count: rows.length,
-        limit: 50,
-        offset: 0,
-        truncated: false,
-      });
-    },
-  } as unknown as EshuApiClient;
-}
-
-describe("NodesPage", () => {
+describe("NodesPage inventory", () => {
   it("renders stat tiles and KIND chips with live counts", async () => {
-    const client = mockClient({});
-    render(<NodesPage client={client} sourceLabel="live" />, { wrapper: MemoryRouter });
+    const fake = nodesWorkbenchClient();
+    renderNodes(fake.client);
 
     expect(screen.getByRole("heading", { name: "Nodes" })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Services/ })).toBeInTheDocument();
-    });
-    // Chip count and stat-tile facet count.
-    expect(screen.getByRole("button", { name: /Services 15/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Services 120/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cloud resources 230/ })).toBeInTheDocument();
     expect(screen.getByText("Stored entities")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Graph entities" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Find a node by name, type or account" }),
+    ).toBeInTheDocument();
   });
 
   it("lists a kind's entities only after the chip is selected", async () => {
-    const client = mockClient({
-      services: [
-        { id: "workload:eshu-api", name: "eshu-api", kind: "services", account: "repo://eshu" },
-      ],
-    });
-    render(<NodesPage client={client} sourceLabel="live" />, { wrapper: MemoryRouter });
+    const fake = nodesWorkbenchClient();
+    const { container } = renderNodes(fake.client);
 
-    // Before selection: prompt to pick a kind, no entity rows.
-    await waitFor(() => {
-      expect(screen.getByText("Select a kind above to browse its entities.")).toBeInTheDocument();
-    });
-    expect(screen.queryByText("eshu-api")).not.toBeInTheDocument();
+    expect(await screen.findByText("Select a kind above to browse its entities.")).toBeVisible();
+    expect(rowNames(container)).toEqual([]);
+    expect(fake.inventoryCalls()).toHaveLength(1);
+    expect(param(fake.inventoryCalls()[0] ?? "", "kind")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Services 15/ }));
-
-    await waitFor(() => {
-      expect(screen.getByText("eshu-api")).toBeInTheDocument();
-    });
-    expect(screen.getByText("repo://eshu")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Services 120/ }));
+    await waitFor(() => expect(rowNames(container)).toContain("checkout-service"));
+    expect(param(fake.inventoryCalls().at(-1) ?? "", "kind")).toBe("services");
+    expect(screen.getByTestId("location")).toHaveTextContent("/nodes?kind=services");
   });
 
-  it("filters listed entities by the search box", async () => {
-    const client = mockClient({
-      services: [
-        { id: "workload:eshu-api", name: "eshu-api", kind: "services", account: "repo://eshu" },
-        { id: "workload:eshu-mcp", name: "eshu-mcp", kind: "services", account: "repo://eshu" },
-      ],
+  it("filters listed entities by the search box and mirrors q into the URL", async () => {
+    const fake = nodesWorkbenchClient();
+    const { container } = renderNodes(fake.client, "/nodes?kind=services");
+    await waitFor(() => expect(rowNames(container).length).toBeGreaterThan(10));
+
+    fireEvent.change(screen.getByPlaceholderText(/Find a node/i), {
+      target: { value: "payments" },
     });
-    render(<NodesPage client={client} sourceLabel="live" />, { wrapper: MemoryRouter });
 
-    fireEvent.click(await screen.findByRole("button", { name: /Services 15/ }));
-    await waitFor(() => expect(screen.getByText("eshu-api")).toBeInTheDocument());
+    await waitFor(() => expect(rowNames(container)).toEqual(["payments-api"]));
+    const last = fake.inventoryCalls().at(-1) ?? "";
+    expect(param(last, "q")).toBe("payments");
+    expect(param(last, "kind")).toBe("services");
+    expect(screen.getByTestId("location")).toHaveTextContent("q=payments");
 
-    fireEvent.change(screen.getByPlaceholderText(/Find a node/i), { target: { value: "mcp" } });
-
-    await waitFor(() => {
-      expect(screen.getByText("eshu-mcp")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Find a node/i), {
+      target: { value: "no-such-node" },
     });
-    expect(screen.queryByText("eshu-api")).not.toBeInTheDocument();
+    expect(await screen.findByText("No nodes match this search.")).toBeInTheDocument();
   });
 
-  it("renders an unavailable state when the endpoint errors", async () => {
+  it("restores kind and search from a deep link", async () => {
+    const fake = nodesWorkbenchClient();
+    const { container } = renderNodes(fake.client, "/nodes?kind=cloud_resources&q=ledger");
+    await waitFor(() => expect(rowNames(container)).toEqual(["ledger-db"]));
+    expect(screen.getByPlaceholderText(/Find a node/i)).toHaveValue("ledger");
+    expect(screen.getByRole("button", { name: /Cloud resources 230/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("sends q without a kind so the search still reaches the server", async () => {
+    const fake = nodesWorkbenchClient();
+    renderNodes(fake.client);
+    await screen.findByRole("button", { name: /Services 120/ });
+    fireEvent.change(screen.getByPlaceholderText(/Find a node/i), {
+      target: { value: "repository" },
+    });
+    await waitFor(() => expect(param(fake.inventoryCalls().at(-1) ?? "", "q")).toBe("repository"));
+    expect(param(fake.inventoryCalls().at(-1) ?? "", "kind")).toBeNull();
+  });
+
+  it("shows the unavailable copy only for an unsupported-capability answer", async () => {
     const client = {
       get: async () => ({
         data: null,
@@ -128,10 +94,32 @@ describe("NodesPage", () => {
         truth: null,
       }),
     } as unknown as EshuApiClient;
-    render(<NodesPage client={client} sourceLabel="live" />, { wrapper: MemoryRouter });
+    renderNodes(client);
+    expect(
+      await screen.findByText(/Graph entity inventory unavailable from this source\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => {
-      expect(screen.getByText(/Graph entity inventory unavailable/)).toBeInTheDocument();
-    });
+  it("shows an error with Retry, not the unavailable copy, for a transient failure", async () => {
+    const fake = nodesWorkbenchClient({ fail: () => true });
+    renderNodes(fake.client);
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend_error: boom");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText(/Graph entity inventory unavailable/)).not.toBeInTheDocument();
+  });
+
+  it("recovers from a bad ?kind= with the All chip and the server's own message", async () => {
+    const fake = nodesWorkbenchClient();
+    renderNodes(fake.client, "/nodes?kind=bogus");
+    expect(await screen.findByRole("alert")).toHaveTextContent("unsupported kind");
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(await screen.findByRole("button", { name: /Services 120/ })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).not.toHaveTextContent("kind=");
+  });
+
+  it("says so when it has no API client instead of spinning", () => {
+    renderNodes(undefined);
+    expect(screen.getByText("Live Eshu API connection unavailable.")).toBeInTheDocument();
   });
 });
