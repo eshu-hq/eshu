@@ -7,6 +7,7 @@ import {
   SERVICE_REPORT_TAB_SCOPED_KEYS,
   SERVICE_REPORT_TABS,
 } from "./serviceReportTabState";
+import { serviceContextPathSegment } from "../../api/serviceSelector";
 
 describe("serviceReportTabState", () => {
   it("defaults unknown tabs to the packet tab", () => {
@@ -40,5 +41,12 @@ describe("serviceReportPaging", () => {
     expect(parsePageParam("2")).toBe(2);
     expect(pageRange(1, 10, 12)).toBe("1–10 of 12");
     expect(pageRange(1, 10, 0)).toBe("0 of 0");
+  });
+
+  it("uses canonical service ID for service report context path segments", () => {
+    expect(serviceContextPathSegment("runner", "workload:repository:r_1:runner")).toBe(
+      "workload:repository:r_1:runner",
+    );
+    expect(serviceContextPathSegment("runner")).toBe("runner");
   });
 });

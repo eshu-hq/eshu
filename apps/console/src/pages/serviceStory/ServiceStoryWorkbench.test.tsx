@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { fakeClient, renderWorkbench } from "./serviceStoryWorkbenchTestSupport";
@@ -269,5 +270,45 @@ describe("Router-free rendering", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Showing 26–50 of 50")).toBeInTheDocument();
     expect(paths).toEqual([STORY, DERIVE, CONTEXT]);
+  });
+
+  it("threads canonical serviceId into story and context requests when catalog matches uniquely", async () => {
+    const { client, paths } = fakeClient();
+    const snap = emptySnapshot("live");
+    const base = modelFromSnapshot(snap);
+    const model = {
+      ...base,
+      services: [
+        {
+          id: "workload:repository:r_1:checkout-service",
+          name: "checkout-service",
+          kind: "service",
+          lang: "Go",
+          repo: "checkout-service",
+          status: "healthy",
+          environments: [],
+          truth: "exact" as const,
+          freshness: "fresh" as const,
+        },
+      ],
+    };
+    render(
+      <MemoryRouter initialEntries={["/service-story/checkout-service?tab=context"]}>
+        <Routes>
+          <Route
+            element={
+              <ServiceEvidenceGraphPage client={client} model={model} onOpenService={vi.fn()} />
+            }
+            path="/service-story/:serviceName"
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(paths).toContain(
+        "/api/v0/services/workload%3Arepository%3Ar_1%3Acheckout-service/context",
+      ),
+    );
   });
 });

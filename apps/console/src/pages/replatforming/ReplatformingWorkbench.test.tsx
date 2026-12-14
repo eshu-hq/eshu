@@ -273,6 +273,7 @@ describe("Replatforming workbench tabs", () => {
       name: /Include ephemeral/i,
     });
     fireEvent.click(ephemeralCheckbox);
+    expect(await screen.findByRole("checkbox", { name: /Include ephemeral/i })).toBeChecked();
 
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     expect(await screen.findByRole("checkbox", { name: /Include ephemeral/i })).not.toBeChecked();

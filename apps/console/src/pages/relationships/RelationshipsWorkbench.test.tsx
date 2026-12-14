@@ -420,4 +420,46 @@ describe("Relationships workbench (#12817)", () => {
       screen.getByText("No edges on this page match the source/target endpoint filters."),
     ).toBeInTheDocument();
   });
+
+  it("renders clickable source and target links into repository source or Graph Explorer", async () => {
+    const post = vi.fn(async () =>
+      ok({
+        count: 1,
+        detail: "Function calls another function",
+        edges: [
+          {
+            evidence: "call",
+            source_file_path: "cmd/app/main.go",
+            source_id: "fn:a",
+            source_label: "main",
+            source_name: "main",
+            source_repo_id: "repository:demo-app",
+            target_id: "fn:b",
+            target_name: "helper",
+          },
+        ],
+        evidence: "Call graph",
+        has_more: false,
+        layer: "code",
+        limit: 50,
+        truncated: false,
+        verb: "CALLS",
+      }),
+    );
+    const client = { post } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/relationships?tab=edges&verb=CALLS"]}>
+        <RelationshipsPage client={client} model={liveModel()} />
+      </MemoryRouter>,
+    );
+
+    const srcLink = await screen.findByRole("link", { name: /main/i });
+    expect(srcLink).toHaveAttribute(
+      "href",
+      "/repositories/repository%3Ademo-app/source?path=cmd%2Fapp%2Fmain.go",
+    );
+    const tgtLink = screen.getByRole("link", { name: /helper/i });
+    expect(tgtLink).toHaveAttribute("href", "/explorer?q=fn%3Ab");
+  });
 });
