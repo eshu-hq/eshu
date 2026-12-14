@@ -126,11 +126,14 @@ func normalizeExternalIdentityProvision(p ExternalIdentityProvision) (ExternalId
 	p.PolicyRevisionHash = strings.TrimSpace(p.PolicyRevisionHash)
 	p.RoleIDs = cleanBrowserSessionStrings(p.RoleIDs)
 	p.ObservedAt = p.ObservedAt.UTC()
+	switch p.Source {
+	case ExternalIdentitySourceGitHub, ExternalIdentitySourceOIDC:
+	default:
+		return p, fmt.Errorf("external identity provisioning source %q is not supported", p.Source)
+	}
 	switch {
 	case p.NewUserID == "", p.TenantID == "", p.WorkspaceID == "", p.SubjectIDHash == "", p.PolicyRevisionHash == "":
 		return p, errors.New("external identity provisioning requires user, tenant, workspace, subject, and policy revision")
-	case p.Source != ExternalIdentitySourceGitHub && p.Source != ExternalIdentitySourceOIDC:
-		return p, fmt.Errorf("external identity provisioning source %q is not supported", p.Source)
 	case len(p.RoleIDs) == 0:
 		return p, errors.New("external identity provisioning requires at least one role")
 	case p.ObservedAt.IsZero():
