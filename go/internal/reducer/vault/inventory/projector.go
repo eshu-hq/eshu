@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/clock"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
@@ -51,42 +50,43 @@ func NewProjector(loader factload.FactLoader, writer Writer, instruments *teleme
 }
 
 // ProjectVaultInventory loads the scope generation's Vault facts and replaces
-// the scope's vault_inventory_current rows. It records quarantined facts
-// under the secrets_iam_trust_chain domain and returns their count so the
-// caller can surface it in its result sub-signals. A generation with no Vault
-// rows to write (no entries, no tombstones, no complete snapshot), such as
+// the scope's vault_inventory_current rows. It returns the facts it
+// quarantined without recording them: the hosting secrets_iam_trust_chain
+// handler decodes the same vault_auth_role, vault_acl_policy, and
+// vault_kv_metadata facts, so it merges both lists with
+// factdecode.DedupeQuarantined and records each malformed fact once. A
+// generation with no Vault rows to write (no entries, no tombstones, no complete snapshot), such as
 // every AWS, Kubernetes, or GCP trust-chain scope, skips the write: no
 // Postgres transaction, no advisory lock, and no completion log. A load or
 // write error is returned so the hosting intent fails and retries; the write
 // is idempotent.
-func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generationID string) (int, error) {
+func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generationID string) ([]factdecode.QuarantinedFact, error) {
 	if p == nil || p.FactLoader == nil {
-		return 0, errFactLoaderRequired
+		return nil, errFactLoaderRequired
 	}
 	if p.Writer == nil {
-		return 0, errWriterRequired
+		return nil, errWriterRequired
 	}
 	start := p.now()
 	envelopes, err := factload.LoadFactsForKinds(ctx, p.FactLoader, scopeID, generationID, factKinds)
 	if err != nil {
-		return 0, fmt.Errorf("load vault inventory facts: %w", err)
+		return nil, fmt.Errorf("load vault inventory facts: %w", err)
 	}
 	b, err := buildWrite(envelopes, scopeID, generationID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	inputInvalid := factdecode.RecordQuarantinedFacts(ctx, p.Instruments, reducercontract.DomainSecretsIAMTrustChain,
-		scopeID, generationID, b.quarantined)
+	inputInvalid := len(b.quarantined)
 	if len(b.write.Entries) == 0 && len(b.write.Deletions) == 0 && b.write.Snapshot == nil {
 		p.Instruments.RecordCurrentStateReadModelRows(ctx, pgvault.Table, "quarantined", int64(inputInvalid))
-		return inputInvalid, nil
+		return b.quarantined, nil
 	}
 	result, err := p.Writer.Replace(ctx, b.write)
 	if err != nil {
-		return inputInvalid, fmt.Errorf("write %s: %w", pgvault.Table, err)
+		return b.quarantined, fmt.Errorf("write %s: %w", pgvault.Table, err)
 	}
 	p.record(ctx, scopeID, generationID, b, inputInvalid, result, p.now().Sub(start))
-	return inputInvalid, nil
+	return b.quarantined, nil
 }
 
 func (p *Projector) now() time.Time {

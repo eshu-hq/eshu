@@ -42,7 +42,6 @@ type built struct {
 func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built, error) {
 	out := built{write: pgworkitem.Write{ScopeID: scopeID, GenerationID: generationID}}
 	links := map[string][]pgworkitem.ExternalLink{}
-	keyAlias := map[string]string{}
 	for _, env := range envelopes {
 		if env.ScopeID != scopeID || env.GenerationID != generationID {
 			continue
@@ -50,7 +49,7 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 		var err error
 		switch env.FactKind {
 		case facts.WorkItemRecordFactKind:
-			err = appendRecord(&out.write, env, keyAlias)
+			err = appendRecord(&out.write, env)
 		case facts.WorkItemExternalLinkFactKind:
 			err = collectLink(links, env)
 		default:
@@ -71,6 +70,12 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 	// attachLinks hands each owner's links to the first item it meets, so a
 	// losing duplicate would take them and leave the winner with none.
 	out.write.Items = winningItems(out.write.Items)
+	// Alias work_item_key only for the winners, so a superseded retry with a
+	// different key cannot leave a stale alias that pulls links onto them.
+	keyAlias := make(map[string]string, len(out.write.Items))
+	for _, item := range out.write.Items {
+		keyAlias[aliasKey(item.Provider, item.WorkItemKey)] = linkKey(item.Key)
+	}
 	out.orphanLinks = attachLinks(out.write.Items, links, keyAlias)
 	return out, nil
 }
@@ -106,7 +111,7 @@ func wins(item, prior pgworkitem.WorkItem) bool {
 	return item.FactID > prior.FactID
 }
 
-func appendRecord(write *pgworkitem.Write, env facts.Envelope, keyAlias map[string]string) error {
+func appendRecord(write *pgworkitem.Write, env facts.Envelope) error {
 	record, err := schemadecode.DecodeWorkItemRecord(env)
 	if err != nil {
 		return err
@@ -138,7 +143,6 @@ func appendRecord(write *pgworkitem.Write, env facts.Envelope, keyAlias map[stri
 	if err != nil {
 		return err
 	}
-	keyAlias[aliasKey(key.Provider, workItemKey)] = linkKey(key)
 	write.Items = append(write.Items, pgworkitem.WorkItem{
 		Fence: fence, Key: key, WorkItemKey: workItemKey, FactID: env.FactID,
 		ProjectKey: deref(record.ProjectKey), ProjectName: deref(record.ProjectName),

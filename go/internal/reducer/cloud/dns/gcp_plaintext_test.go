@@ -182,3 +182,41 @@ func TestGCPDNSRecordUIDStableAcrossPlaintextUpgrade(t *testing.T) {
 		t.Fatalf("RecordUID legacy=%q plaintext=%q, want equal and non-empty", legacy.RecordUID, plaintext.RecordUID)
 	}
 }
+
+// TestGCPDNSPlaintextTargetsWithoutPlaintextNameStayFingerprinted proves an
+// asymmetric payload (plaintext targets, blank record_name) keeps the
+// fingerprint-named row fingerprinted, with fingerprint targets, instead of
+// marking a fingerprint-named row unfingerprinted.
+func TestGCPDNSPlaintextTargetsWithoutPlaintextNameStayFingerprinted(t *testing.T) {
+	t.Parallel()
+
+	for name, payload := range map[string]map[string]any{
+		"absent record_name": {
+			"record_type":             "CNAME",
+			"record_name_fingerprint": "fp:rec:1",
+			"target_fingerprints":     []string{"fp:tgt:1"},
+			"targets":                 []string{"lb.example.com."},
+		},
+		"blank record_name": {
+			"record_type":             "CNAME",
+			"record_name_fingerprint": "fp:rec:1",
+			"record_name":             "  ",
+			"target_fingerprints":     []string{"fp:tgt:1"},
+			"targets":                 []string{"lb.example.com."},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := materializeGCPRecord(t, payload)
+			if !got.IsFingerprinted {
+				t.Fatalf("IsFingerprinted = false, want true for a fingerprint-named row")
+			}
+			if got.RecordName != "fp:rec:1" {
+				t.Fatalf("RecordName = %q, want the fingerprint", got.RecordName)
+			}
+			if !reflect.DeepEqual(got.Targets, []string{"fp:tgt:1"}) {
+				t.Fatalf("Targets = %#v, want fingerprint targets", got.Targets)
+			}
+		})
+	}
+}

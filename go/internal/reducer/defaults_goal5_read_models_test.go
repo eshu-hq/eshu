@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
@@ -28,8 +29,8 @@ func (nopGCPIAMBindingWriter) Replace(context.Context, pggcpiam.Write) (pggcpiam
 
 type nopVaultInventoryProjector struct{}
 
-func (nopVaultInventoryProjector) ProjectVaultInventory(context.Context, string, string) (int, error) {
-	return 0, nil
+func (nopVaultInventoryProjector) ProjectVaultInventory(context.Context, string, string) ([]factdecode.QuarantinedFact, error) {
+	return nil, nil
 }
 
 // TestDefaultDomainsRegisterWorkItemReadModel proves work_item_read_model

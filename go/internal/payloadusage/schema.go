@@ -75,8 +75,9 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindGCPCloudRelationship": "gcp_cloud_relationship.v1.schema.json",
 	"FactKindGCPTagObservation":    "gcp_tag_observation.v1.schema.json",
 	"FactKindGCPDNSRecord":         "gcp_dns_record.v1.schema.json",
-	// #12262: the GCP resource materialization folds each IAM policy
-	// observation onto its CloudResource node.
+	// #12262: the gcp_iam_binding_read_model reducer domain
+	// (go/internal/reducer/gcp/iam) decodes each IAM policy observation into
+	// gcp_iam_bindings_current rows.
 	"FactKindGCPIAMPolicyObservation": "gcp_iam_policy_observation.v1.schema.json",
 	// Azure family: the two cloud kinds the reducer decodes, plus
 	// azure_tag_observation, decoded the same way as gcp_tag_observation above
@@ -285,9 +286,10 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindKubernetesServiceAccountTokenPosture": "k8s_service_account_token_posture.v1.schema.json",
 	// work_item family (Wave 4d): the eight kinds a QUERY-side decode seam
 	// wrapper actually decodes (go/internal/query/decode/workitem/factschema_decode.go).
-	// work_item is read straight from Postgres by the query evidence read model —
-	// no reducer or projector domain consumes it — so its decode site is the
-	// query layer, gated via QueryDir. work_item.issue_type_metadata is typed in
+	// The query evidence read model gates these kinds via QueryDir. Since
+	// #12262 the work_item_read_model reducer domain (go/internal/reducer/workitem)
+	// also decodes work_item.record and work_item.external_link into
+	// work_items_current. work_item.issue_type_metadata is typed in
 	// the contracts module but the read model does not consume it, so it has no
 	// query wrapper and no mapping here (mapping it would assert a gate contract
 	// for a kind no read path decodes).

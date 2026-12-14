@@ -15,9 +15,9 @@ import (
 // inventoryDecodeCases covers the eshu-hq/eshu#12262 seams: the Vault kinds
 // the vault_inventory_current projector decodes (auth and secret engine
 // mounts, identity entities, aliases, and groups), the GCP IAM policy
-// observation the GCP resource materialization folds onto CloudResource
-// nodes, and the Jira work-item kinds the work_items_current projector
-// decodes.
+// observation the gcp_iam_binding_read_model domain projects into
+// gcp_iam_bindings_current, and the Jira work-item kinds the
+// work_item_read_model domain projects into work_items_current.
 func inventoryDecodeCases() []decodeCase {
 	vaultSource := map[string]any{
 		"vault_cluster_id":         "vault-prod",

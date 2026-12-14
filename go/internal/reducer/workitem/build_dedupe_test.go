@@ -94,3 +94,42 @@ func TestBuildWriteEqualFenceDuplicateBreaksTieOnFactID(t *testing.T) {
 		})
 	}
 }
+
+// TestBuildWriteSupersededRetryLeavesNoStaleKeyAlias proves a retried
+// work_item.record whose work_item_key changed between attempts (PROJ-OLD at
+// token 1, PROJ-1 at token 2) aliases only the winning key, so a link filed
+// by the superseded key is an orphan rather than attached to the winner.
+func TestBuildWriteSupersededRetryLeavesNoStaleKeyAlias(t *testing.T) {
+	t.Parallel()
+	stale := envelope(facts.WorkItemRecordFactKind, "rec-1", "gen-2", 1, record("10001", "PROJ-OLD"))
+	fresh := envelope(facts.WorkItemRecordFactKind, "rec-2", "gen-2", 2, record("10001", "PROJ-1"))
+	staleKeyLink := envelope(facts.WorkItemExternalLinkFactKind, "link-old", "gen-2", 1, map[string]any{
+		"provider": "jira", "work_item_key": "PROJ-OLD", "linked_repository_id": "repo-old", "sanitized_url": "https://git/old",
+	})
+	freshKeyLink := envelope(facts.WorkItemExternalLinkFactKind, "link-new", "gen-2", 2, map[string]any{
+		"provider": "jira", "work_item_key": "PROJ-1", "linked_repository_id": "repo-a", "sanitized_url": "https://git/a",
+	})
+	orders := map[string][]facts.Envelope{
+		"stale first": {stale, fresh, staleKeyLink, freshKeyLink},
+		"fresh first": {fresh, stale, freshKeyLink, staleKeyLink},
+	}
+	for name, envelopes := range orders {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			out, err := buildWrite(envelopes, "jira:site", "gen-2")
+			if err != nil {
+				t.Fatalf("buildWrite: %v", err)
+			}
+			if len(out.write.Items) != 1 || out.write.Items[0].WorkItemKey != "PROJ-1" {
+				t.Fatalf("items = %+v, want only the PROJ-1 winner", out.write.Items)
+			}
+			got := out.write.Items[0]
+			if ids := got.LinkedRepositoryIDs; len(ids) != 1 || ids[0] != "repo-a" {
+				t.Fatalf("linked repository ids = %v, want [repo-a] (no stale-alias link)", ids)
+			}
+			if out.orphanLinks != 1 {
+				t.Fatalf("orphan links = %d, want 1 (the superseded-key link)", out.orphanLinks)
+			}
+		})
+	}
+}

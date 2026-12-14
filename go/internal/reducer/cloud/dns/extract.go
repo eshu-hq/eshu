@@ -378,11 +378,13 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	// anchored on the fingerprint so an upgraded producer replaces its legacy
 	// row. IsFingerprinted describes the targets, as for redacted Cloudflare
 	// records: a plaintext name with fingerprint-only targets (TXT-style free
-	// text) keeps IsFingerprinted=true.
-	displayName := payloadcore.FirstNonBlank(strings.TrimSpace(payloadcore.DerefString(rec.RecordName)), recordName)
+	// text) keeps IsFingerprinted=true, and plaintext targets beside a blank
+	// record_name stay fingerprints so a fingerprint-named row stays true.
+	plaintextName := strings.TrimSpace(payloadcore.DerefString(rec.RecordName))
+	displayName := payloadcore.FirstNonBlank(plaintextName, recordName)
 	targets := payloadcore.CleanFactFilterValues(rec.TargetFingerprints)
 	fingerprinted := true
-	if plaintextTargets := payloadcore.CleanFactFilterValues(rec.Targets); len(plaintextTargets) > 0 {
+	if plaintextTargets := payloadcore.CleanFactFilterValues(rec.Targets); plaintextName != "" && len(plaintextTargets) > 0 {
 		targets = clouddns.NormalizeUnfingerprintedTargets(recordType, plaintextTargets)
 		fingerprinted = false
 	}

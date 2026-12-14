@@ -52,8 +52,8 @@ func TestProjectSkipsTheWriteWhenTheGenerationHasNoVaultRows(t *testing.T) {
 			if len(writer.writes) != 0 {
 				t.Fatalf("writer called %d times with %+v, want no write for a generation with no Vault rows", len(writer.writes), writer.writes)
 			}
-			if got != tc.quarantined {
-				t.Fatalf("quarantined = %d, want %d", got, tc.quarantined)
+			if len(got) != tc.quarantined {
+				t.Fatalf("quarantined = %d, want %d", len(got), tc.quarantined)
 			}
 		})
 	}

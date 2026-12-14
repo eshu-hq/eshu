@@ -6,11 +6,13 @@ package secretsiam
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
 
 type recordingVaultInventoryProjector struct {
@@ -22,13 +24,17 @@ type recordingVaultInventoryProjector struct {
 	order        *[]string
 }
 
-func (r *recordingVaultInventoryProjector) ProjectVaultInventory(_ context.Context, scopeID, generationID string) (int, error) {
+func (r *recordingVaultInventoryProjector) ProjectVaultInventory(_ context.Context, scopeID, generationID string) ([]factdecode.QuarantinedFact, error) {
 	r.calls++
 	r.scopeID, r.generationID = scopeID, generationID
 	if r.order != nil {
 		*r.order = append(*r.order, "vault_inventory")
 	}
-	return r.quarantined, r.err
+	var out []factdecode.QuarantinedFact
+	for i := range r.quarantined {
+		out = append(out, factdecode.QuarantinedFact{FactID: fmt.Sprintf("vault-quarantined-%d", i), FactKind: "vault_auth_role", Field: "role_join_key", Classification: "input_invalid"})
+	}
+	return out, r.err
 }
 
 type orderingFollowUp struct{ order *[]string }

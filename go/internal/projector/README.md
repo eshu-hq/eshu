@@ -246,13 +246,13 @@ enqueue, retry, and telemetry ownership.
 
 `appendScopeGenerationReducerIntents` builds one shared, read-only
 `reducerIntentFactIndex` (`runtime/reducer_intent_fact_index.go`) over `inputFacts` and
-passes it to all 57 reducer-intent builder probes instead of the raw
+passes it to all 58 reducer-intent builder probes instead of the raw
 `inputFacts` slice (issue #4875). Each probe used to independently re-scan the
 full generation for its own trigger fact kind(s); the shared index groups fact
 positions by `FactKind` once, so a probe that only cares about one or a
 handful of kinds looks them up directly instead of walking every fact in the
 generation. `inputFacts` is immutable once a scope generation is claimed for
-projection, so sharing one read-only index across all 57 probes is
+projection, so sharing one read-only index across all 58 probes is
 concurrency-safe. Probes that pick their anchor fact from more than one
 candidate kind (e.g. `impact.BuildSupplyChainImpactReducerIntent`,
 `identity.BuildContainerImageIdentityReducerIntent`) use the index's
@@ -268,7 +268,7 @@ families import that neutral lookup (semantic/entity does not: it is per-fact);
 remaining root builders keep using the private forwarders until they move.
 `ReducerIntent` in the root package is a type alias, so existing writer and
 command wiring remains source-compatible.
-The "57 probes" count above is not a bare claim: `documentedReducerIntentProbeCount`
+The "58 probes" count above is not a bare claim: `documentedReducerIntentProbeCount`
 in `runtime/reducer_intent_fact_index.go` pins it, and
 `TestReducerIntentProbeCountMatchesDocumentedCount` parses
 `runtime/scope_generation_intents.go` with `go/ast` to count the real distinct

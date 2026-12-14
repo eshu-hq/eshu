@@ -130,8 +130,8 @@ func TestProjectQuarantinedFactMakesSnapshotPartial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ProjectVaultInventory: %v", err)
 	}
-	if count != 1 || writer.writes[0].Snapshot != nil {
-		t.Fatalf("quarantined=%d snapshot=%v, want 1 and no prune", count, writer.writes[0].Snapshot)
+	if len(count) != 1 || writer.writes[0].Snapshot != nil {
+		t.Fatalf("quarantined=%d snapshot=%v, want 1 and no prune", len(count), writer.writes[0].Snapshot)
 	}
 }
 

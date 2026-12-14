@@ -285,7 +285,6 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain, intent.ScopeID, intent.GenerationID, quarantined)
 	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecretsIAMTrustChainReadModels(ctx, SecretsIAMTrustChainWrite{
 		IntentID:     intent.IntentID,
@@ -313,7 +312,11 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount += vaultQuarantined
+	// The Vault inventory projector decodes the same vault_auth_role,
+	// vault_acl_policy, and vault_kv_metadata facts as the build above, so a
+	// malformed one is quarantined by both; dedupe by fact id and record once.
+	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain,
+		intent.ScopeID, intent.GenerationID, factdecode.DedupeQuarantined(quarantined, vaultQuarantined))
 	// The graph-projection intent exists only from here: the projection
 	// handler loads the read models this write just committed, and no other
 	// producer enqueues it. Enqueueing before the write would let the

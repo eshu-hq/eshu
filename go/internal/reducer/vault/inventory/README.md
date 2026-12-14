@@ -38,7 +38,12 @@ tombstones, so an unreadable path never erases rows.
 A generation with no Vault rows to write (no entries, no tombstones, and no
 complete snapshot), which is every AWS, Kubernetes, and GCP trust-chain scope,
 skips the store entirely: no Postgres transaction, no advisory lock, and no
-completion log. Quarantined facts in such a generation still count.
+completion log. Quarantined facts in such a generation are still returned.
+
+`ProjectVaultInventory` returns its quarantined facts without recording them.
+The `secrets_iam_trust_chain` handler decodes the same `vault_auth_role`,
+`vault_acl_policy`, and `vault_kv_metadata` facts, so it merges both lists
+with `factdecode.DedupeQuarantined` and records each malformed fact once.
 
 ## Security
 
@@ -53,7 +58,8 @@ and accessors are never copied. ACL rules keep paths, capabilities,
   (`projected`, `stale_skipped`, `deleted`, `pruned`, `quarantined`,
   `superseded`).
 - `eshu_dp_reducer_input_invalid_facts_total` under domain
-  `secrets_iam_trust_chain`.
+  `secrets_iam_trust_chain`, recorded once per malformed fact by the hosting
+  handler after it dedupes this projection's quarantine list with its own.
 - Span attributes `vault_inventory.stale_skipped`, `vault_inventory.pruned`,
   `vault_inventory.snapshot`, `vault_inventory.fence_rejection_reason`.
 - Log `vault inventory read model projection completed` (not emitted when the

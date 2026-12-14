@@ -24,5 +24,8 @@
 //
 // The projector records eshu_dp_current_state_read_model_rows_total
 // {table="vault_inventory_current"}, span attributes vault_inventory.*, and
-// the "vault inventory read model projection completed" log.
+// the "vault inventory read model projection completed" log. It returns its
+// quarantined facts without recording them; the hosting handler dedupes them
+// against its own decode of the shared Vault facts and records
+// eshu_dp_reducer_input_invalid_facts_total once per malformed fact.
 package inventory
