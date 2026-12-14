@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -44,7 +44,7 @@ function pendingDiscoveryClient(requestSignals: AbortSignal[]): EshuApiClient {
 }
 
 describe("ChangedSincePage lifecycle discovery ownership", () => {
-  it("reuses one lifecycle discovery owner during StrictMode replay", async () => {
+  it("aborts abandoned StrictMode mount discovery and cancels synchronously on unmount without timers", async () => {
     const requestSignals: AbortSignal[] = [];
     const view = render(
       <StrictMode>
@@ -57,12 +57,14 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
       </StrictMode>,
     );
 
-    await waitFor(() => expect(requestSignals).toHaveLength(1));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(requestSignals[0]?.aborted).toBe(false);
-    view.unmount();
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await waitFor(() => expect(requestSignals.length).toBeGreaterThanOrEqual(2));
+    // First StrictMode probe was aborted cleanly on simulated unmount; surviving probe is active.
     expect(requestSignals[0]?.aborted).toBe(true);
+    const activeSignal = requestSignals[requestSignals.length - 1];
+    expect(activeSignal?.aborted).toBe(false);
+
+    view.unmount();
+    expect(activeSignal?.aborted).toBe(true);
   });
 
   it("aborts stale lifecycle discovery when the repository scope changes", async () => {
@@ -89,7 +91,7 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
     expect(requestSignals[1]?.aborted).toBe(false);
   });
 
-  it("keeps StrictMode discovery within five concurrent and 25 total probes", async () => {
+  it("caps StrictMode discovery at five concurrent and 25 repository probes (5 aborted replay + 25 surviving)", async () => {
     const repositories: readonly RepoListItem[] = Array.from({ length: 30 }, (_, index) => ({
       ...repository,
       id: `acme/repository-${index}`,
@@ -97,17 +99,37 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
     }));
     let active = 0;
     let maximumActive = 0;
+    let aborted = 0;
+    let completed = 0;
     let total = 0;
+    const probedRepositories = new Set<string>();
     const get = vi.fn(
-      () =>
-        new Promise((resolve) => {
+      (path: string, options?: { readonly signal?: AbortSignal }) =>
+        new Promise((resolve, reject) => {
+          const signal = options?.signal;
+          const repoParam = new URL(path, "http://localhost").searchParams.get("repository");
+          if (repoParam) probedRepositories.add(repoParam);
+          if (signal?.aborted) {
+            aborted += 1;
+            reject(new DOMException("aborted", "AbortError"));
+            return;
+          }
           active += 1;
           total += 1;
           maximumActive = Math.max(maximumActive, active);
-          setTimeout(() => {
+          const onAbort = () => {
             active -= 1;
+            aborted += 1;
+            reject(new DOMException("aborted", "AbortError"));
+          };
+          signal?.addEventListener("abort", onAbort, { once: true });
+          queueMicrotask(() => {
+            if (signal?.aborted) return;
+            signal?.removeEventListener("abort", onAbort);
+            active -= 1;
+            completed += 1;
             resolve({
-              data: { count: 0, generations: [], limit: 2, truncated: false },
+              data: { count: 0, generations: [], limit: 3, truncated: false },
               error: null,
               truth: {
                 basis: "semantic_facts",
@@ -117,7 +139,7 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
                 profile: "production",
               },
             });
-          }, 0);
+          });
         }),
     );
 
@@ -132,8 +154,15 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
       </StrictMode>,
     );
 
-    await waitFor(() => expect(total).toBe(25));
+    await waitFor(() => expect(completed).toBe(25));
     expect(maximumActive).toBeLessThanOrEqual(5);
-    expect(total).toBeLessThanOrEqual(25);
+    expect(active).toBe(0);
+    // StrictMode's simulated unmount aborts only the initial 5-probe batch; the
+    // surviving mount runs the exact 25-repository cap without touching repos 25..29.
+    expect(aborted).toBe(5);
+    expect(completed).toBe(25);
+    expect(total).toBe(30);
+    expect(probedRepositories.size).toBe(25);
+    expect(probedRepositories.has("acme/repository-25")).toBe(false);
   });
 });

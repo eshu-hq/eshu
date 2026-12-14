@@ -139,3 +139,9 @@ export const RelationshipsPage = lazy(() =>
 export const TopologyPage = lazy(() =>
   import("./pages/TopologyPage").then((module) => ({ default: module.TopologyPage })),
 );
+
+// ChangedSincePage owns the 3-tab freshness workbench (#12821): generation
+// delta, service lineage changes, and packet comparison stay out of the eager shell.
+export const ChangedSincePage = lazy(() =>
+  import("./pages/ChangedSincePage").then((module) => ({ default: module.ChangedSincePage })),
+);

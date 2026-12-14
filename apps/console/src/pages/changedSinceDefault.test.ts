@@ -237,51 +237,45 @@ describe("discoverDefaultChangedSinceParams", () => {
   });
 
   it("bounds concurrent probes and aborts the batch at the total discovery budget", async () => {
-    vi.useFakeTimers();
-    try {
-      const signals: AbortSignal[] = [];
-      let active = 0;
-      let peakActive = 0;
-      const get = vi.fn(
-        (_path: string, options?: { readonly signal?: AbortSignal }) =>
-          new Promise<never>((_resolve, reject) => {
-            const signal = options?.signal;
-            if (!signal) throw new Error("discovery request must carry an abort signal");
-            signals.push(signal);
-            active += 1;
-            peakActive = Math.max(peakActive, active);
-            signal.addEventListener(
-              "abort",
-              () => {
-                active -= 1;
-                reject(
-                  signal.reason instanceof Error
-                    ? signal.reason
-                    : new DOMException("discovery aborted", "AbortError"),
-                );
-              },
-              { once: true },
-            );
-          }),
-      );
+    const signals: AbortSignal[] = [];
+    let active = 0;
+    let peakActive = 0;
+    const get = vi.fn(
+      (_path: string, options?: { readonly signal?: AbortSignal }) =>
+        new Promise<never>((_resolve, reject) => {
+          const signal = options?.signal;
+          if (!signal) throw new Error("discovery request must carry an abort signal");
+          signals.push(signal);
+          active += 1;
+          peakActive = Math.max(peakActive, active);
+          signal.addEventListener(
+            "abort",
+            () => {
+              active -= 1;
+              reject(
+                signal.reason instanceof Error
+                  ? signal.reason
+                  : new DOMException("discovery aborted", "AbortError"),
+              );
+            },
+            { once: true },
+          );
+        }),
+    );
 
-      const result = discoverDefaultChangedSinceParams(
-        { get } as unknown as EshuApiClient,
-        Array.from({ length: 25 }, (_, index) => repository(`repo-${index}`)),
-        { budgetMs: 100, maxConcurrency: 4 },
-      );
-      await Promise.resolve();
+    const result = discoverDefaultChangedSinceParams(
+      { get } as unknown as EshuApiClient,
+      Array.from({ length: 25 }, (_, index) => repository(`repo-${index}`)),
+      { budgetMs: 30, maxConcurrency: 4 },
+    );
+    await Promise.resolve();
 
-      expect(get).toHaveBeenCalledTimes(4);
-      expect(peakActive).toBe(4);
-      await vi.advanceTimersByTimeAsync(100);
-      await expect(result).resolves.toBeNull();
-      expect(get).toHaveBeenCalledTimes(4);
-      expect(active).toBe(0);
-      expect(signals.every((signal) => signal.aborted)).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(peakActive).toBe(4);
+    await expect(result).resolves.toBeNull();
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(active).toBe(0);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
   it("cancels in-flight discovery when the caller aborts", async () => {
@@ -331,5 +325,27 @@ describe("discoverDefaultChangedSinceParams", () => {
       sinceGenerationId: "generation:completed",
     });
     expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws explicitly instead of dropping the discovery deadline when AbortSignal.timeout is unavailable", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", {
+      configurable: true,
+      value: undefined,
+      writable: true,
+    });
+    const get = vi.fn();
+    try {
+      await expect(
+        discoverDefaultChangedSinceParams({ get } as unknown as EshuApiClient, [
+          repository("repo-one"),
+        ]),
+      ).rejects.toThrow("AbortSignal.timeout");
+      expect(get).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(AbortSignal, "timeout", descriptor);
+      }
+    }
   });
 });

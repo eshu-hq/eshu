@@ -174,16 +174,6 @@ export async function handlePageRouteExt(
     return true;
   }
 
-  // ── Page-level: changed-since generations ──
-  if (path.includes("/freshness/generations")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope([], "freshness.generations")),
-    });
-    return true;
-  }
-
   // ── Page-level: ask endpoint ──
   if (path.includes("/ask") || path.includes("/answer-narration")) {
     await route.fulfill({

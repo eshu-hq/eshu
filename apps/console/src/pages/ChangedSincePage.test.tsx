@@ -299,7 +299,7 @@ describe("ChangedSincePage", () => {
     expect(screen.queryByText("gen-old-current")).not.toBeInTheDocument();
   });
 
-  it("renders repository deltas, generation lifecycle context, truth, and blast-radius links", async () => {
+  it("renders repository deltas, generation lifecycle context, packet comparison tab, truth, and blast-radius links", async () => {
     const calls: string[] = [];
     render(
       <MemoryRouter
@@ -314,14 +314,8 @@ describe("ChangedSincePage", () => {
     expect(screen.getByRole("heading", { name: "Changed Since" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText("src/main.go").length).toBeGreaterThan(0));
     expect(screen.getByText("gen-prior -> gen-current")).toBeInTheDocument();
-    expect(screen.getByText("Evidence packet comparison")).toBeInTheDocument();
-    expect(screen.getByText("Current generation")).toBeInTheDocument();
-    expect(screen.getByText("Baseline generation")).toBeInTheDocument();
-    expect(screen.getByText("25 samples per verdict; one bucket is truncated")).toBeInTheDocument();
     expect(screen.getAllByText("files").length).toBeGreaterThan(0);
     expect(screen.getAllByText("terraform_resource").length).toBeGreaterThan(0);
-    expect(screen.getByText("removed/retracted")).toBeInTheDocument();
-    expect(screen.getByText("stale/missing")).toBeInTheDocument();
     expect(screen.getAllByText("old/service-owner").length).toBeGreaterThan(0);
     expect(screen.getAllByTitle("Truth: exact").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Open blast radius" })).toHaveAttribute(
@@ -329,6 +323,15 @@ describe("ChangedSincePage", () => {
       "/impact?kind=repository&target=acme%2Fapp",
     );
     expect(calls.some((path) => path.startsWith("/api/v0/freshness/generations"))).toBe(true);
+
+    // Activate lazy Tab 3 (Packet Comparison) and verify evidence packet delta presentation.
+    fireEvent.click(screen.getByRole("tab", { name: "Packet Comparison" }));
+    expect(await screen.findByText("Evidence packet comparison")).toBeInTheDocument();
+    expect(screen.getByText("Current generation")).toBeInTheDocument();
+    expect(screen.getByText("Baseline generation")).toBeInTheDocument();
+    expect(screen.getByText("25 samples per verdict; one bucket is truncated")).toBeInTheDocument();
+    expect(screen.getByText("removed/retracted")).toBeInTheDocument();
+    expect(screen.getByText("stale/missing")).toBeInTheDocument();
   });
 
   it("renders service changed-since deltas with service impact links", async () => {
@@ -340,7 +343,8 @@ describe("ChangedSincePage", () => {
     );
 
     fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "service" } });
-    fireEvent.change(screen.getByLabelText("Service ID"), { target: { value: "svc-checkout" } });
+    const serviceInput = await screen.findByLabelText("Service ID");
+    fireEvent.change(serviceInput, { target: { value: "svc-checkout" } });
     fireEvent.change(screen.getByLabelText("Since generation"), {
       target: { value: "svc-gen-prior" },
     });
@@ -383,7 +387,11 @@ describe("ChangedSincePage", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(discoverySignals).toHaveLength(1);
+    expect(calls.filter((path) => path.startsWith("/api/v0/freshness/generations"))).toEqual([
+      "/api/v0/freshness/generations?repository=acme%2Fapp&limit=3",
+      "/api/v0/freshness/generations?repository=acme%2Fapp&limit=10",
+    ]);
+    expect(discoverySignals).toHaveLength(2);
     expect(discoverySignals[0]?.aborted).toBe(false);
     view.unmount();
     expect(discoverySignals[0]?.aborted).toBe(false);

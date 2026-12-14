@@ -12,8 +12,8 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 57,
-      "setTimeout": 9,
+      "useEffect": 55,
+      "setTimeout": 7,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
@@ -30,10 +30,6 @@
       },
       "apps/console/src/pages/CapabilityMatrixPage.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/ChangedSincePage.tsx": {
-        "useEffect": 2,
-        "setTimeout": 1
       },
       "apps/console/src/pages/ContentSearchPage.tsx": {
         "useEffect": 3
@@ -126,9 +122,6 @@
       },
       "apps/console/src/pages/admin/SignInPolicyPanel.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/changedSinceDefault.ts": {
-        "setTimeout": 1
       },
       "apps/console/src/pages/home/KnowledgeHomePage.tsx": {
         "useEffect": 1

@@ -50,8 +50,8 @@ export async function entityWorkbenchDemoResponse(
   return statusDoubleResult(demoEntityContext(decodeURIComponent(context[1] ?? "")));
 }
 
-// replatformingDemoResponse answers the /replatforming workbench (#12820) and
-// /relationships workbench (#12817) tail routes from demoRouter.ts.
+// workbenchTailDemoResponse answers /relationships (#12817), /replatforming (#12820),
+// and /changed-since (#12821) tail routes from demoRouter.ts.
 export async function workbenchTailDemoResponse(
   method: string,
   path: string,
@@ -70,6 +70,28 @@ export async function workbenchTailDemoResponse(
     const { demoReplatformingResponse } = await import("./demoReplatformingFixtures");
     const result = demoReplatformingResponse(method, path, params, body);
     return result === null ? null : invalidOr(result.capability, result);
+  }
+  if (
+    method === "GET" &&
+    (path === "/api/v0/freshness/generations" ||
+      path === "/api/v0/freshness/changed-since" ||
+      path === "/api/v0/freshness/services/changed-since")
+  ) {
+    const { demoChangedSinceResponse } = await import("./demoChangedSinceFixtures");
+    const result = demoChangedSinceResponse(path, params);
+    if (result === null) return null;
+    if (!result.ok) {
+      return {
+        capability: result.capability,
+        data: null,
+        error: {
+          code: result.code,
+          ...(result.details ? { details: result.details } : {}),
+          message: result.detail,
+        },
+      };
+    }
+    return { capability: result.capability, data: result.data };
   }
   return null;
 }

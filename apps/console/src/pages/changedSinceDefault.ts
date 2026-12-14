@@ -32,7 +32,8 @@ export interface ChangedSinceDefaultSelection {
 // discoverDefaultChangedSinceParams finds a real, exact repository generation
 // pair without relying on the globally ordered lifecycle page. Requests run in
 // catalog-order batches so latency is bounded without changing which exact pair
-// wins. One total deadline and the caller's signal cancel in-flight HTTP work.
+// wins. One total deadline (AbortSignal.timeout) and the caller's signal cancel
+// in-flight HTTP work without raw timers.
 export async function discoverDefaultChangedSinceParams(
   client: EshuApiClient,
   repositories: readonly RepoListItem[],
@@ -43,6 +44,18 @@ export async function discoverDefaultChangedSinceParams(
     .filter((id, index, ids) => id !== "" && ids.indexOf(id) === index)
     .slice(0, MAX_DEFAULT_REPOSITORY_PROBES);
 
+  if (typeof AbortSignal.timeout !== "function") {
+    throw new Error(
+      "changed-since discovery requires AbortSignal.timeout to enforce the discovery deadline",
+    );
+  }
+
+  const budgetMs = positiveInteger(options.budgetMs, DEFAULT_DISCOVERY_BUDGET_MS);
+  const maxConcurrency = Math.min(
+    MAX_DEFAULT_REPOSITORY_PROBES,
+    positiveInteger(options.maxConcurrency, DEFAULT_DISCOVERY_CONCURRENCY),
+  );
+
   const controller = new AbortController();
   const abortFromCaller = (): void => controller.abort(abortReason(options.signal));
   if (options.signal?.aborted) {
@@ -50,16 +63,20 @@ export async function discoverDefaultChangedSinceParams(
   } else {
     options.signal?.addEventListener("abort", abortFromCaller, { once: true });
   }
-  const budgetMs = positiveInteger(options.budgetMs, DEFAULT_DISCOVERY_BUDGET_MS);
-  const maxConcurrency = Math.min(
-    MAX_DEFAULT_REPOSITORY_PROBES,
-    positiveInteger(options.maxConcurrency, DEFAULT_DISCOVERY_CONCURRENCY),
-  );
-  const deadline = setTimeout(() => {
+
+  // Forward AbortSignal.timeout onto the ambient AbortController so fetch and
+  // Request receive a same-realm AbortSignal with zero raw setTimeout usage.
+  const timeoutSignal = AbortSignal.timeout(budgetMs);
+  const abortFromTimeout = (): void => {
     controller.abort(
       new DOMException(`changed-since discovery exceeded ${budgetMs}ms`, "TimeoutError"),
     );
-  }, budgetMs);
+  };
+  if (timeoutSignal.aborted) {
+    abortFromTimeout();
+  } else {
+    timeoutSignal.addEventListener("abort", abortFromTimeout, { once: true });
+  }
 
   try {
     for (let start = 0; start < repositoryIds.length; start += maxConcurrency) {
@@ -89,7 +106,7 @@ export async function discoverDefaultChangedSinceParams(
     }
     return null;
   } finally {
-    clearTimeout(deadline);
+    timeoutSignal.removeEventListener("abort", abortFromTimeout);
     options.signal?.removeEventListener("abort", abortFromCaller);
   }
 }

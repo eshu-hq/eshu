@@ -1,8 +1,33 @@
+import {
+  normalizeChangedSince,
+  normalizeGenerationLifecyclePage,
+  type WireChangedSinceResponse,
+  type WireGenerationLifecycleResponse,
+} from "./changedSinceNormalize";
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError, unwrapEnvelope, type EshuTruth } from "./envelope";
 
 export type ChangedSinceMode = "repository" | "service";
 export type ChangeClassification = "added" | "updated" | "unchanged" | "retired" | "superseded";
+
+export const CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT = 25;
+export const CHANGED_SINCE_MAX_SAMPLE_LIMIT = 200;
+export const CHANGED_SINCE_MAX_OFFSET = 10_000;
+export const GENERATION_LIFECYCLE_DEFAULT_LIMIT = 10;
+export const GENERATION_LIFECYCLE_MAX_LIMIT = 500;
+export const GENERATION_LIFECYCLE_MAX_OFFSET = 10_000;
+
+export interface ChangedSincePaginationMeta {
+  readonly currentPage: number;
+  readonly hasMore: boolean;
+  readonly limit: number;
+  readonly mode: string;
+  readonly nextOffset: number | null;
+  readonly returned: number;
+  readonly totalCount: number;
+  readonly totalCountAccuracy: string;
+  readonly totalPages: number;
+}
 
 export interface ChangeCounts {
   readonly added: number;
@@ -33,21 +58,30 @@ export interface ChangedSincePageData {
   readonly categories: readonly ChangedSinceCategory[];
   readonly changedCount: number;
   readonly currentActiveGenerationId: string;
+  readonly currentIsDelta: boolean;
   readonly currentObservedAt: string | null;
+  readonly hasMore: boolean;
   readonly mode: ChangedSinceMode;
+  readonly nextOffset: number | null;
+  readonly offset: number;
+  readonly pagination: ChangedSincePaginationMeta | null;
   readonly sampleLimit: number;
   readonly scopeId: string;
   readonly scopeKind: string;
   readonly scopeLabel: string;
   readonly sinceGenerationId: string;
+  readonly sinceIsDelta: boolean;
   readonly sinceObservedAt: string | null;
+  readonly truncated: boolean;
   readonly truth: EshuTruth;
+  readonly unattributed: boolean;
   readonly unchangedCount: number;
   readonly unavailable: boolean;
   readonly unavailableReason: string;
 }
 
 export interface RepositoryChangedSinceQuery {
+  readonly offset?: number;
   readonly repository?: string;
   readonly sampleLimit?: number;
   readonly scopeId?: string;
@@ -56,7 +90,9 @@ export interface RepositoryChangedSinceQuery {
 }
 
 export interface ServiceChangedSinceQuery {
+  readonly offset?: number;
   readonly sampleLimit?: number;
+  readonly scopeId?: string;
   readonly serviceId: string;
   readonly sinceGenerationId: string;
 }
@@ -65,15 +101,18 @@ export interface GenerationLifecycleQuery {
   readonly collectorKind?: string;
   readonly generationId?: string;
   readonly limit?: number;
+  readonly offset?: number;
   readonly repository?: string;
   readonly scopeId?: string;
   readonly sourceSystem?: string;
   readonly status?: string;
 }
 
-export interface GenerationLifecycleLoadOptions {
+export interface ChangedSinceLoadOptions {
   readonly signal?: AbortSignal;
 }
+
+export type GenerationLifecycleLoadOptions = ChangedSinceLoadOptions;
 
 export interface GenerationLifecycleRow {
   readonly activatedAt: string | null;
@@ -103,90 +142,24 @@ export interface GenerationLifecycleRow {
 export interface GenerationLifecyclePage {
   readonly count: number;
   readonly generations: readonly GenerationLifecycleRow[];
+  readonly hasMore: boolean;
   readonly limit: number;
+  readonly nextOffset: number | null;
+  readonly offset: number;
+  readonly pagination: ChangedSincePaginationMeta | null;
   readonly truncated: boolean;
   readonly truth: EshuTruth;
 }
 
-interface WireChangedSinceResponse {
-  readonly categories?: readonly WireChangedSinceCategory[];
-  readonly current_active_generation_id?: string;
-  readonly current_observed_at?: string;
-  readonly repository?: string;
-  readonly sample_limit?: number;
-  readonly scope_id?: string;
-  readonly scope_kind?: string;
-  readonly service_id?: string;
-  readonly since_generation_id?: string;
-  readonly since_observed_at?: string;
-  readonly unavailable?: boolean;
-  readonly unavailable_reason?: string;
-}
-
-interface WireChangedSinceCategory {
-  readonly category?: string;
-  readonly counts?: Partial<Record<ChangeClassification, number>>;
-  readonly samples?: Partial<Record<ChangeClassification, readonly WireChangeSample[]>>;
-  readonly truncated?: Partial<Record<ChangeClassification, boolean>>;
-  readonly unavailable?: boolean;
-}
-
-interface WireChangeSample {
-  readonly fact_kind?: string;
-  readonly stable_fact_key?: string;
-}
-
-interface WireGenerationLifecycleResponse {
-  readonly count?: number;
-  readonly generations?: readonly WireGenerationLifecycleRow[];
-  readonly limit?: number;
-  readonly truncated?: boolean;
-}
-
-interface WireGenerationLifecycleRow {
-  readonly activated_at?: string;
-  readonly collector_kind?: string;
-  readonly current_active_generation_id?: string;
-  readonly freshness_hint?: string;
-  readonly generation_id?: string;
-  readonly ingested_at?: string;
-  readonly is_active?: boolean;
-  readonly latest_failure?: WireGenerationLifecycleFailure | null;
-  readonly observed_at?: string;
-  readonly queue_status?: Partial<
-    Record<
-      "dead_letter" | "failed" | "in_flight" | "outstanding" | "retrying" | "succeeded" | "total",
-      number
-    >
-  >;
-  readonly scope_id?: string;
-  readonly scope_kind?: string;
-  readonly source_system?: string;
-  readonly status?: string;
-  readonly superseded_at?: string;
-  readonly trigger_kind?: string;
-}
-
-interface WireGenerationLifecycleFailure {
-  readonly failure_class?: string;
-  readonly failure_message?: string;
-  readonly observed_at?: string;
-  readonly work_item_status?: string;
-}
-
-const classifications: readonly ChangeClassification[] = [
-  "added",
-  "updated",
-  "unchanged",
-  "retired",
-  "superseded",
-];
-
 export async function loadRepositoryChangedSince(
   client: EshuApiClient,
   query: RepositoryChangedSinceQuery,
+  options: ChangedSinceLoadOptions = {},
 ): Promise<ChangedSincePageData> {
-  const envelope = await client.get<WireChangedSinceResponse>(repositoryChangedSincePath(query));
+  const path = repositoryChangedSincePath(query);
+  const envelope = options.signal
+    ? await client.get<WireChangedSinceResponse>(path, { signal: options.signal })
+    : await client.get<WireChangedSinceResponse>(path);
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const { data, truth } = unwrapEnvelope(envelope);
   return normalizeChangedSince(data, truth, "repository");
@@ -195,8 +168,12 @@ export async function loadRepositoryChangedSince(
 export async function loadServiceChangedSince(
   client: EshuApiClient,
   query: ServiceChangedSinceQuery,
+  options: ChangedSinceLoadOptions = {},
 ): Promise<ChangedSincePageData> {
-  const envelope = await client.get<WireChangedSinceResponse>(serviceChangedSincePath(query));
+  const path = serviceChangedSincePath(query);
+  const envelope = options.signal
+    ? await client.get<WireChangedSinceResponse>(path, { signal: options.signal })
+    : await client.get<WireChangedSinceResponse>(path);
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const { data, truth } = unwrapEnvelope(envelope);
   return normalizeChangedSince(data, truth, "service");
@@ -213,13 +190,7 @@ export async function loadGenerationLifecycle(
   );
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const { data, truth } = unwrapEnvelope(envelope);
-  return {
-    count: numberOrZero(data.count),
-    generations: (data.generations ?? []).map(normalizeGeneration),
-    limit: numberOrZero(data.limit),
-    truncated: data.truncated === true,
-    truth,
-  };
+  return normalizeGenerationLifecyclePage(data, truth);
 }
 
 export function repositoryChangedSincePath(query: RepositoryChangedSinceQuery): string {
@@ -232,14 +203,17 @@ export function repositoryChangedSincePath(query: RepositoryChangedSinceQuery): 
   addParam(params, "since_generation_id", query.sinceGenerationId);
   addParam(params, "since_observed_at", query.sinceObservedAt);
   addNumberParam(params, "sample_limit", query.sampleLimit);
+  addPositiveOffsetParam(params, query.offset);
   return `/api/v0/freshness/changed-since?${params.toString()}`;
 }
 
 export function serviceChangedSincePath(query: ServiceChangedSinceQuery): string {
   const params = new URLSearchParams();
   addParam(params, "service_id", query.serviceId);
+  addParam(params, "scope_id", query.scopeId);
   addParam(params, "since_generation_id", query.sinceGenerationId);
   addNumberParam(params, "sample_limit", query.sampleLimit);
+  addPositiveOffsetParam(params, query.offset);
   return `/api/v0/freshness/services/changed-since?${params.toString()}`;
 }
 
@@ -252,117 +226,8 @@ export function generationLifecyclePath(query: GenerationLifecycleQuery): string
   addParam(params, "generation_id", query.generationId);
   addParam(params, "status", query.status);
   addNumberParam(params, "limit", query.limit);
+  addPositiveOffsetParam(params, query.offset);
   return `/api/v0/freshness/generations?${params.toString()}`;
-}
-
-function normalizeChangedSince(
-  data: WireChangedSinceResponse,
-  truth: EshuTruth,
-  mode: ChangedSinceMode,
-): ChangedSincePageData {
-  const categories = (data.categories ?? []).map(normalizeCategory);
-  return {
-    categories,
-    changedCount: categories.reduce((sum, category) => sum + category.changedCount, 0),
-    currentActiveGenerationId: str(data.current_active_generation_id),
-    currentObservedAt: strOrNull(data.current_observed_at),
-    mode,
-    sampleLimit: numberOrZero(data.sample_limit),
-    scopeId: str(data.scope_id),
-    scopeKind: mode === "service" ? "service" : str(data.scope_kind),
-    scopeLabel: scopeLabel(data, mode),
-    sinceGenerationId: str(data.since_generation_id),
-    sinceObservedAt: strOrNull(data.since_observed_at),
-    truth,
-    unchangedCount: categories.reduce((sum, category) => sum + category.counts.unchanged, 0),
-    unavailable: data.unavailable === true,
-    unavailableReason: str(data.unavailable_reason),
-  };
-}
-
-function normalizeCategory(category: WireChangedSinceCategory): ChangedSinceCategory {
-  const counts = normalizeCounts(category.counts);
-  return {
-    category: str(category.category),
-    changedCount: counts.added + counts.updated + counts.retired + counts.superseded,
-    counts,
-    samples: normalizeSamples(category.samples),
-    truncated: normalizeTruncated(category.truncated),
-    unavailable: category.unavailable === true,
-  };
-}
-
-function normalizeCounts(counts: WireChangedSinceCategory["counts"]): ChangeCounts {
-  return {
-    added: numberOrZero(counts?.added),
-    updated: numberOrZero(counts?.updated),
-    unchanged: numberOrZero(counts?.unchanged),
-    retired: numberOrZero(counts?.retired),
-    superseded: numberOrZero(counts?.superseded),
-  };
-}
-
-function normalizeSamples(samples: WireChangedSinceCategory["samples"]): ChangeSamples {
-  return classifications.reduce(
-    (acc, classification) => {
-      acc[classification] = (samples?.[classification] ?? []).map(normalizeSample);
-      return acc;
-    },
-    {} as Record<ChangeClassification, readonly ChangeSample[]>,
-  );
-}
-
-function normalizeSample(sample: WireChangeSample): ChangeSample {
-  return {
-    factKind: str(sample.fact_kind),
-    stableFactKey: str(sample.stable_fact_key),
-  };
-}
-
-function normalizeTruncated(truncated: WireChangedSinceCategory["truncated"]): ChangeTruncation {
-  return Object.fromEntries(
-    classifications.map((classification) => [classification, truncated?.[classification] === true]),
-  ) as ChangeTruncation;
-}
-
-function normalizeGeneration(row: WireGenerationLifecycleRow): GenerationLifecycleRow {
-  const queue = row.queue_status ?? {};
-  return {
-    activatedAt: strOrNull(row.activated_at),
-    collectorKind: str(row.collector_kind),
-    currentActiveGenerationId: str(row.current_active_generation_id),
-    freshnessHint: str(row.freshness_hint),
-    generationId: str(row.generation_id),
-    ingestedAt: strOrNull(row.ingested_at),
-    isActive: row.is_active === true,
-    latestFailure: generationFailureMessage(row.latest_failure),
-    observedAt: strOrNull(row.observed_at),
-    queueDeadLetter: numberOrZero(queue.dead_letter),
-    queueFailed: numberOrZero(queue.failed),
-    queueInFlight: numberOrZero(queue.in_flight),
-    queueOutstanding: numberOrZero(queue.outstanding),
-    queueRetrying: numberOrZero(queue.retrying),
-    queueSucceeded: numberOrZero(queue.succeeded),
-    queueTotal: numberOrZero(queue.total),
-    scopeId: str(row.scope_id),
-    scopeKind: str(row.scope_kind),
-    sourceSystem: str(row.source_system),
-    status: str(row.status),
-    supersededAt: strOrNull(row.superseded_at),
-    triggerKind: str(row.trigger_kind),
-  };
-}
-
-function generationFailureMessage(
-  failure: WireGenerationLifecycleFailure | null | undefined,
-): string {
-  if (!failure) return "";
-  return str(failure.failure_message) || str(failure.failure_class);
-}
-
-function scopeLabel(data: WireChangedSinceResponse, mode: ChangedSinceMode): string {
-  if (mode === "service") return str(data.service_id);
-  return str(data.repository) || str(data.scope_id);
 }
 
 function addParam(params: URLSearchParams, name: string, value: string | undefined): void {
@@ -374,15 +239,8 @@ function addNumberParam(params: URLSearchParams, name: string, value: number | u
   if (typeof value === "number" && Number.isFinite(value)) params.set(name, String(value));
 }
 
-function str(value: string | undefined): string {
-  return value?.trim() ?? "";
-}
-
-function strOrNull(value: string | undefined): string | null {
-  const trimmed = str(value);
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function numberOrZero(value: number | undefined): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+function addPositiveOffsetParam(params: URLSearchParams, offset: number | undefined): void {
+  if (typeof offset === "number" && Number.isFinite(offset) && offset > 0) {
+    params.set("offset", String(Math.trunc(offset)));
+  }
 }
