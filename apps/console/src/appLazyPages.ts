@@ -128,3 +128,8 @@ export const RelationshipsPage = lazy(() =>
     default: module.RelationshipsPage,
   })),
 );
+
+// TopologyPage owns the 4-tab code-to-cloud topology workbench (#12819).
+export const TopologyPage = lazy(() =>
+  import("./pages/TopologyPage").then((module) => ({ default: module.TopologyPage })),
+);

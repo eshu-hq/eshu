@@ -1,119 +1,210 @@
-import { useEffect, useMemo, useState } from "react";
+// pages/TopologyPage.tsx
+// Zero-useEffect, lazy-routed, pagination-first /topology workbench (#12819):
+//   - Bounded server-paginated service selector over GET /api/v0/catalog
+//   - Tab 1 (default, eager): Service Topology Canvas (/story + /context)
+//   - Tab 2 (lazy): Network Paths & Entrypoints (/context)
+//   - Tab 3 (lazy): Upstream & Downstream Dependencies (/context + /story)
+// Supports both routed rendering (URL sync via ?service= and ?tab=) and
+// standalone rendering without a React Router ancestor.
 
-import type { EshuApiClient } from "../api/client";
+import { lazy, Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
+
+import { TopologyCanvasTab } from "./topology/TopologyCanvasTab";
+import { TopologyErrorBar, type SetSearchParams } from "./topology/TopologySharedParts";
 import {
-  buildServiceTopology,
-  loadServiceTopology,
-  loadTopologyServices,
-  type ServiceTopology,
-  type TopologyEdge,
-  type TopologyKind,
-  type TopologyNode,
-} from "../api/serviceTopology";
-import { Badge, Panel, StatTile } from "../components/atoms";
-import type { ConsoleModel, ServiceRow } from "../console/types";
-import { LAYER_COLOR } from "../console/types";
+  buildTopologyTabSearch,
+  parseCatalogPageSize,
+  parseNonNegativeInt,
+  parseTopologyTab,
+  TOPOLOGY_CATALOG_PAGE_SIZES,
+  TOPOLOGY_TABS,
+  withParams,
+  type TopologyTabId,
+} from "./topology/topologyTabState";
 import "./topology.css";
+import "./topology/topologyWorkbench.css";
+import type { EshuApiClient } from "../api/client";
+import { loadTopologyCatalogPage, TOPOLOGY_CATALOG_MAX_OFFSET } from "../api/topologyWorkbench";
+import { Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
+import type { ConsoleModel, ServiceRow } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
-const KIND_COLOR: Record<TopologyKind, string> = {
-  edge: "#ff9d2e",
-  hostname: "#14b8a6",
-  origin: "#8b5cf6",
-  pending: "#9aa4af",
-  repo: "#f3ebdd",
-  runtime: "#4f8cff",
-  service: "#ff8a00",
-  workload: "#14b8a6",
-};
+const TopologyNetworkTab = lazy(() =>
+  import("./topology/TopologyNetworkTab").then((m) => ({ default: m.TopologyNetworkTab })),
+);
 
-export function TopologyPage({
-  client,
-  model,
-  onOpenService,
-}: {
+const TopologyDependenciesTab = lazy(() =>
+  import("./topology/TopologyDependenciesTab").then((m) => ({
+    default: m.TopologyDependenciesTab,
+  })),
+);
+
+export interface TopologyPageProps {
   readonly client?: EshuApiClient;
   readonly model: ConsoleModel;
   readonly onOpenService: (name: string) => void;
+}
+
+export function TopologyPage(props: TopologyPageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? <TopologyPageRouted {...props} /> : <TopologyPageStandalone {...props} />;
+}
+
+function TopologyPageRouted(props: TopologyPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <TopologyWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next, opts) => setSearchParams(next, opts)}
+    />
+  );
+}
+
+function TopologyPageStandalone(props: TopologyPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <TopologyWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function TopologyWorkbenchShell({
+  client,
+  model,
+  onOpenService,
+  searchParams,
+  setSearchParams,
+}: TopologyPageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: SetSearchParams;
 }): React.JSX.Element {
-  // Seed the service list from the shared snapshot; fetch from the catalog when
-  // the snapshot has not yet populated (or when the catalog returns only
-  // repositories rather than promoted service/workload nodes).
   const snapshotServices = useMemo(
     () => model.services.filter((row) => row.name.length > 0),
     [model],
   );
-  const [catalogServices, setCatalogServices] = useState<readonly ServiceRow[]>([]);
-  const [pickerLoading, setPickerLoading] = useState(false);
+  const [catalogFilter, setCatalogFilter] = useState("");
+  const [catalogReloadNonce, setCatalogReloadNonce] = useState(0);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useEffect(() => {
-    if (!client) return;
-    // Only fetch catalog services when the snapshot is empty so we don't issue
-    // a redundant round-trip on pages that already have services.
-    if (snapshotServices.length > 0) return;
-    let active = true;
-    setPickerLoading(true);
-    void loadTopologyServices(client).then((rows) => {
-      if (!active) return;
-      setCatalogServices(rows);
-      setPickerLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [client, snapshotServices.length]);
+  const hasExplicitCatalogPaging = Boolean(
+    searchParams.has("catalog_limit") || searchParams.has("catalog_offset"),
+  );
+  const catalogLimit = parseCatalogPageSize(searchParams.get("catalog_limit"));
+  const catalogOffset = parseNonNegativeInt(
+    searchParams.get("catalog_offset"),
+    TOPOLOGY_CATALOG_MAX_OFFSET,
+  );
+  const canServerPage = client !== undefined;
+  const shouldFetchCatalog =
+    canServerPage && (snapshotServices.length === 0 || hasExplicitCatalogPaging);
 
-  const services = snapshotServices.length > 0 ? snapshotServices : catalogServices;
-  const [selectedName, setSelectedName] = useState("");
-  const selected = services.find((row) => row.name === selectedName) ?? services[0];
-  const [graph, setGraph] = useState<ServiceTopology | null>(null);
-  const [selectedNode, setSelectedNode] = useState<TopologyNode | null>(null);
+  const catalogRes = useAsyncResource(
+    (signal) =>
+      client === undefined
+        ? Promise.reject(new Error("Eshu API client unavailable"))
+        : loadTopologyCatalogPage(
+            client,
+            { limit: catalogLimit, offset: catalogOffset },
+            { signal },
+          ),
+    [client, catalogLimit, catalogOffset, catalogReloadNonce],
+    {
+      enabled: shouldFetchCatalog,
+      fallbackError: "Failed to load catalog services.",
+      initialLoading: shouldFetchCatalog,
+      resetDataOnReload: true,
+    },
+  );
 
-  // Default to the first available service once the list populates.
-  useEffect(() => {
-    if (selectedName.length === 0 && services[0]) {
-      setSelectedName(services[0].name);
-    }
-  }, [selectedName, services]);
+  const catalogPage = shouldFetchCatalog ? catalogRes.data : null;
+  const services: readonly ServiceRow[] = useMemo(
+    () => (shouldFetchCatalog ? (catalogPage?.services ?? []) : snapshotServices),
+    [catalogPage, shouldFetchCatalog, snapshotServices],
+  );
 
-  const isPickerReady = !pickerLoading && (services.length > 0 || !client);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const needle = catalogFilter.trim().toLowerCase();
+  const filteredServices = useMemo(
+    () =>
+      needle === ""
+        ? services
+        : services.filter((row) =>
+            `${row.name} ${row.repo} ${row.kind}`.toLowerCase().includes(needle),
+          ),
+    [needle, services],
+  );
 
-  useEffect(() => {
-    let active = true;
-    setSelectedNode(null);
-    if (!selected) {
-      setGraph(null);
-      setLoadState(isPickerReady ? "unavailable" : "loading");
-      return () => {
-        active = false;
-      };
-    }
-    if (!client) {
-      setGraph(buildServiceTopology({ service: selected, trafficPaths: [] }));
-      setLoadState("unavailable");
-      return () => {
-        active = false;
-      };
-    }
-    setLoadState("loading");
-    void loadServiceTopology(client, selected)
-      .then((topology) => {
-        if (!active) return;
-        setGraph(topology);
-        setLoadState(topology.meta.provenance === "live" ? "ready" : "unavailable");
-      })
-      .catch(() => {
-        if (!active) return;
-        setGraph(buildServiceTopology({ service: selected, trafficPaths: [] }));
-        setLoadState("unavailable");
-      });
-    return () => {
-      active = false;
-    };
-  }, [client, isPickerReady, selected]);
+  const requestedService = (searchParams.get("service") ?? "").trim();
+  const selected = resolveSelectedService(requestedService, services, filteredServices);
+  const selectableServices = useMemo(() => {
+    if (!selected) return filteredServices;
+    if (filteredServices.some((row) => row.name === selected.name)) return filteredServices;
+    return [selected, ...filteredServices];
+  }, [filteredServices, selected]);
 
-  const topology =
-    graph ?? (selected ? buildServiceTopology({ service: selected, trafficPaths: [] }) : null);
+  const activeTab = parseTopologyTab(searchParams.get("tab"));
+  const snapshotTruncated = !shouldFetchCatalog && model.serviceCatalogSummary?.truncated === true;
+  const catalogHasMore = shouldFetchCatalog
+    ? catalogPage !== null && catalogPage.truncated && catalogPage.nextOffset !== null
+    : snapshotTruncated && canServerPage;
+  const catalogTruncated =
+    (shouldFetchCatalog && catalogPage !== null && catalogPage.truncated) || snapshotTruncated;
+  const catalogPageNumber = Math.floor(catalogOffset / catalogLimit) + 1;
+
+  function commitCatalogPaging(nextLimit: number, nextOffset: number): void {
+    setSearchParams(
+      withParams(searchParams, {
+        catalog_limit: String(nextLimit),
+        catalog_offset: nextOffset > 0 ? String(nextOffset) : null,
+      }),
+      { replace: true },
+    );
+  }
+
+  function clearCatalogPaging(): void {
+    setSearchParams(
+      withParams(searchParams, {
+        catalog_limit: null,
+        catalog_offset: null,
+      }),
+      { replace: true },
+    );
+  }
+
+  function selectService(name: string): void {
+    setSearchParams(
+      withParams(searchParams, {
+        offset: null,
+        service: name.trim() || null,
+      }),
+      { replace: true },
+    );
+  }
+
+  function selectTab(nextTab: TopologyTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildTopologyTabSearch(searchParams, nextTab), { replace: true });
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = TOPOLOGY_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = TOPOLOGY_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
 
   return (
     <div className="page topology-page" style={{ maxWidth: "none" }}>
@@ -132,300 +223,211 @@ export function TopologyPage({
           <span>Service</span>
           <select
             aria-label="Service"
-            disabled={services.length === 0}
-            onChange={(event) => setSelectedName(event.target.value)}
+            disabled={selectableServices.length === 0}
+            onChange={(event) => selectService(event.target.value)}
             value={selected?.name ?? ""}
           >
-            {services.map((service) => (
+            {selectableServices.map((service) => (
               <option key={service.id || service.name} value={service.name}>
                 {service.name}
               </option>
             ))}
           </select>
         </label>
-        <Badge tone={loadState === "ready" ? "teal" : "warn"} dot>
-          {loadState === "loading" ? "loading" : loadState}
-        </Badge>
-      </div>
 
-      {selected && topology ? (
-        <>
-          <div className="grid g-4">
-            <StatTile
-              color={topology.meta.provenance === "live" ? "var(--teal)" : "var(--ember)"}
-              label="Exposure"
-              sub={topology.meta.environment}
-              value={topology.meta.exposure}
-            />
-            <StatTile
-              color="var(--blue)"
-              label="Nodes"
-              sub={`${topology.edges.length} typed edges`}
-              value={topology.nodes.length}
-            />
-            <StatTile
-              color="var(--violet)"
-              label="Dependencies"
-              sub="upstream relationship evidence"
-              value={topology.meta.dependencyCount}
-            />
-            <StatTile
-              color="var(--ember)"
-              label="Service"
-              sub={selected.repo || "repo pending"}
-              value={topology.meta.serviceName}
-            />
-          </div>
-
-          <Panel
-            className="flush mt"
-            title={`${selected.name} topology`}
-            sub="Click a node for evidence. Open service jumps to the Service Atlas."
-            action={
-              <button className="btn-ghost active" onClick={() => onOpenService(selected.name)}>
-                Open service
-              </button>
-            }
-          >
-            <div className="topology-stage">
-              <TopologyCanvas
-                graph={topology}
-                onSelect={setSelectedNode}
-                selectedId={selectedNode?.id}
-              />
-              {selectedNode ? (
-                <TopologyInspector
-                  graph={topology}
-                  node={selectedNode}
-                  onClose={() => setSelectedNode(null)}
-                />
-              ) : null}
-            </div>
-          </Panel>
-        </>
-      ) : (
-        <p className="empty">No services are available from this source.</p>
-      )}
-    </div>
-  );
-}
-
-function TopologyCanvas({
-  graph,
-  onSelect,
-  selectedId,
-}: {
-  readonly graph: ServiceTopology;
-  readonly onSelect: (node: TopologyNode) => void;
-  readonly selectedId?: string;
-}): React.JSX.Element {
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const activeEdges =
-    selectedId === undefined
-      ? new Set<string>()
-      : new Set(
-          graph.edges
-            .filter((edge) => edge.s === selectedId || edge.t === selectedId)
-            .flatMap((edge) => [edge.s, edge.t]),
-        );
-
-  return (
-    <div className="topology-canvas" tabIndex={0}>
-      <svg aria-label={`${graph.meta.serviceName} topology`} viewBox="0 0 1360 560">
-        <defs>
-          <marker
-            id="topology-arrow"
-            markerHeight="9"
-            markerWidth="9"
-            orient="auto"
-            refX="7.5"
-            refY="4"
-          >
-            <path d="M0 0 L8 4 L0 8 Z" fill="var(--edge)" />
-          </marker>
-        </defs>
-        <text className="topology-lane" x="40" y="46">
-          TRAFFIC PATH
-        </text>
-        <line className="topology-lane-line" x1="40" x2="1240" y1="60" y2="60" />
-        <text className="topology-lane" x="40" y="332">
-          SUPPLY CHAIN
-        </text>
-        <line className="topology-lane-line" x1="40" x2="1240" y1="346" y2="346" />
-        {graph.edges.map((edge) => {
-          const source = byId.get(edge.s);
-          const target = byId.get(edge.t);
-          if (source === undefined || target === undefined) return null;
-          return (
-            <TopologyEdgePath
-              edge={edge}
-              key={`${edge.s}:${edge.t}:${edge.verb}`}
-              source={source}
-              target={target}
-            />
-          );
-        })}
-        {graph.nodes.map((node) => (
-          <TopologyNodeView
-            active={selectedId === undefined || selectedId === node.id || activeEdges.has(node.id)}
-            key={node.id}
-            node={node}
-            onSelect={onSelect}
-            selected={selectedId === node.id}
+        <label className="topology-wb-search">
+          <span>Filter</span>
+          <input
+            aria-label="Filter services"
+            onChange={(event) => setCatalogFilter(event.target.value)}
+            placeholder="Filter loaded services…"
+            value={catalogFilter}
           />
-        ))}
-      </svg>
-      <div className="topology-legend">
-        {(["infra", "runtime", "deploy", "code"] as const).map((layer) => (
-          <span key={layer}>
-            <i style={{ background: LAYER_COLOR[layer] }} />
-            {layer}
-          </span>
-        ))}
+        </label>
+
+        {canServerPage ? (
+          <label className="topology-wb-inline-field">
+            <span>Catalog page</span>
+            <select
+              aria-label="Catalog page size"
+              onChange={(event) => {
+                if (event.target.value === "") {
+                  clearCatalogPaging();
+                  return;
+                }
+                commitCatalogPaging(parseCatalogPageSize(event.target.value), 0);
+              }}
+              value={shouldFetchCatalog ? String(catalogLimit) : ""}
+            >
+              {snapshotServices.length > 0 ? <option value="">Snapshot</option> : null}
+              {TOPOLOGY_CATALOG_PAGE_SIZES.map((size) => (
+                <option key={size} value={String(size)}>
+                  {`${size} / page`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {catalogRes.loading ? (
+          <Badge tone="warn" dot>
+            loading
+          </Badge>
+        ) : catalogTruncated ? (
+          <Badge tone="warn" dot>
+            catalog truncated
+          </Badge>
+        ) : null}
       </div>
-    </div>
-  );
-}
 
-function TopologyEdgePath({
-  edge,
-  source,
-  target,
-}: {
-  readonly edge: TopologyEdge;
-  readonly source: TopologyNode;
-  readonly target: TopologyNode;
-}): React.JSX.Element {
-  const startX = source.x + (target.x >= source.x ? source.w / 2 : -source.w / 2);
-  const endX = target.x + (target.x >= source.x ? -target.w / 2 : target.w / 2);
-  const midX = startX + (endX - startX) * 0.5;
-  const path = `M${startX} ${source.y} C${midX} ${source.y} ${midX} ${target.y} ${endX} ${target.y}`;
-  const color = LAYER_COLOR[edge.layer];
-  return (
-    <g className="topology-edge">
-      <path
-        d={path}
-        markerEnd="url(#topology-arrow)"
-        style={{ "--edge-color": color } as React.CSSProperties}
-      />
-      <text
-        className="topology-edge-label"
-        style={{ fill: color }}
-        x={(source.x + target.x) / 2}
-        y={(source.y + target.y) / 2 - 10}
-      >
-        {edge.verb}
-      </text>
-    </g>
-  );
-}
-
-function TopologyNodeView({
-  active,
-  node,
-  onSelect,
-  selected,
-}: {
-  readonly active: boolean;
-  readonly node: TopologyNode;
-  readonly onSelect: (node: TopologyNode) => void;
-  readonly selected: boolean;
-}): React.JSX.Element {
-  const color = KIND_COLOR[node.kind];
-  const clipId = `topology-clip-${node.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  return (
-    <g
-      className={`topology-node${selected ? " is-selected" : ""}${node.hero ? " is-hero" : ""}${active ? "" : " is-faded"}`}
-      onClick={() => onSelect(node)}
-      role="button"
-      style={{ "--node-color": color } as React.CSSProperties}
-      tabIndex={0}
-      transform={`translate(${node.x - node.w / 2} ${node.y - node.h / 2})`}
-    >
-      <rect className="topology-node-box" height={node.h} rx="12" width={node.w} />
-      <rect className="topology-node-accent" height={node.h} rx="2" width="4" />
-      <clipPath id={clipId}>
-        <rect height={node.h} width={node.w - 18} x="0" y="0" />
-      </clipPath>
-      <circle
-        className="topology-node-dot"
-        cx="22"
-        cy={node.h / 2 - (node.hero ? 10 : 0)}
-        r="5.5"
-      />
-      <g clipPath={`url(#${clipId})`}>
-        <text
-          className="topology-node-label"
-          x="40"
-          y={node.h / 2 - (node.sub ? 4 : -4) - (node.hero ? 10 : 0)}
-        >
-          {node.label}
-        </text>
-        <text className="topology-node-sub" x="40" y={node.h / 2 + 14 - (node.hero ? 10 : 0)}>
-          {node.sub}
-        </text>
-      </g>
-      <text className="topology-node-provenance" x={node.w - 14} y={node.h - 12}>
-        {node.provenance}
-      </text>
-    </g>
-  );
-}
-
-function TopologyInspector({
-  graph,
-  node,
-  onClose,
-}: {
-  readonly graph: ServiceTopology;
-  readonly node: TopologyNode;
-  readonly onClose: () => void;
-}): React.JSX.Element {
-  const inbound = graph.edges.filter((edge) => edge.t === node.id);
-  const outbound = graph.edges.filter((edge) => edge.s === node.id);
-  const byId = new Map(graph.nodes.map((item) => [item.id, item]));
-  return (
-    <aside
-      className="topology-inspector"
-      style={{ "--node-color": KIND_COLOR[node.kind] } as React.CSSProperties}
-    >
-      <button
-        aria-label="Close topology inspector"
-        className="topology-inspector-close"
-        onClick={onClose}
-      >
-        ×
-      </button>
-      <span className="topology-inspector-kind">{node.kind}</span>
-      <h3>{node.label}</h3>
-      <p>{node.sub}</p>
-      <dl>
-        <div>
-          <dt>Provenance</dt>
-          <dd>{node.provenance}</dd>
-        </div>
-        <div>
-          <dt>Inbound</dt>
-          <dd>{inbound.length}</dd>
-        </div>
-        <div>
-          <dt>Outbound</dt>
-          <dd>{outbound.length}</dd>
-        </div>
-      </dl>
-      {[...inbound, ...outbound].length > 0 ? (
-        <div className="topology-inspector-edges">
-          {[...inbound, ...outbound].map((edge) => {
-            const other = byId.get(edge.s === node.id ? edge.t : edge.s);
-            return (
-              <div key={`${edge.s}:${edge.t}:${edge.verb}`}>
-                <strong>{edge.verb}</strong>
-                <span>{other?.label ?? "unknown"}</span>
-              </div>
-            );
-          })}
+      {shouldFetchCatalog || snapshotTruncated ? (
+        <div aria-label="Catalog pagination" className="topology-wb-catalog-pager">
+          <div className="topology-wb-catalog-meta">
+            <span>
+              {shouldFetchCatalog
+                ? `Catalog page ${catalogPageNumber} · offset ${catalogOffset} · ${services.length} service${services.length === 1 ? "" : "s"}${catalogHasMore ? " (more available)" : ""}`
+                : `Showing ${snapshotServices.length} snapshot services (more available via server pagination)`}
+            </span>
+          </div>
+          <div className="topology-wb-catalog-actions">
+            {shouldFetchCatalog ? (
+              <>
+                <button
+                  className="btn-ghost"
+                  disabled={catalogOffset <= 0 || catalogRes.loading}
+                  onClick={() =>
+                    commitCatalogPaging(catalogLimit, Math.max(0, catalogOffset - catalogLimit))
+                  }
+                  type="button"
+                >
+                  Previous catalog page
+                </button>
+                <button
+                  className="btn-ghost"
+                  disabled={!catalogHasMore || catalogRes.loading}
+                  onClick={() => {
+                    if (catalogPage?.nextOffset !== null && catalogPage?.nextOffset !== undefined) {
+                      commitCatalogPaging(catalogLimit, catalogPage.nextOffset);
+                    }
+                  }}
+                  type="button"
+                >
+                  Next catalog page
+                </button>
+              </>
+            ) : (
+              <button
+                className="btn-ghost"
+                onClick={() => commitCatalogPaging(50, 0)}
+                type="button"
+              >
+                Browse paginated (50 / page)
+              </button>
+            )}
+          </div>
         </div>
       ) : null}
-    </aside>
+
+      {catalogRes.error !== null ? (
+        <TopologyErrorBar onRetry={() => setCatalogReloadNonce((n) => n + 1)}>
+          {catalogRes.error}
+        </TopologyErrorBar>
+      ) : null}
+
+      {selected !== undefined ? (
+        <>
+          <div aria-label="Topology workbench views" className="topology-wb-tabs" role="tablist">
+            {TOPOLOGY_TABS.map((tab, index) => {
+              const isSelected = tab.id === activeTab;
+              return (
+                <button
+                  aria-controls={`topology-panel-${tab.id}`}
+                  aria-selected={isSelected}
+                  className={isSelected ? "topology-wb-tab active" : "topology-wb-tab"}
+                  id={`topology-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => selectTab(tab.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  role="tab"
+                  tabIndex={isSelected ? 0 : -1}
+                  title={tab.description}
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            aria-labelledby={`topology-tab-${activeTab}`}
+            id={`topology-panel-${activeTab}`}
+            role="tabpanel"
+          >
+            {activeTab === "canvas" ? (
+              <TopologyCanvasTab client={client} onOpenService={onOpenService} service={selected} />
+            ) : activeTab === "network" ? (
+              <Suspense
+                fallback={
+                  <PageLoading
+                    message="Loading network paths and entrypoints."
+                    title="Loading Network Paths"
+                  />
+                }
+              >
+                <TopologyNetworkTab
+                  client={client}
+                  searchParams={searchParams}
+                  serviceName={selected.name}
+                  setSearchParams={setSearchParams}
+                />
+              </Suspense>
+            ) : (
+              <Suspense
+                fallback={
+                  <PageLoading
+                    message="Loading upstream and downstream dependencies."
+                    title="Loading Dependencies"
+                  />
+                }
+              >
+                <TopologyDependenciesTab
+                  client={client}
+                  searchParams={searchParams}
+                  serviceName={selected.name}
+                  setSearchParams={setSearchParams}
+                />
+              </Suspense>
+            )}
+          </div>
+        </>
+      ) : !catalogRes.loading && catalogRes.error === null ? (
+        <p className="empty">No services are available from this source.</p>
+      ) : null}
+    </div>
   );
+}
+
+function resolveSelectedService(
+  requestedName: string,
+  allServices: readonly ServiceRow[],
+  filteredServices: readonly ServiceRow[],
+): ServiceRow | undefined {
+  if (requestedName.length > 0) {
+    const match = allServices.find((row) => row.name === requestedName);
+    if (match !== undefined) return match;
+    return {
+      environments: [],
+      freshness: "fresh",
+      id: `service:${requestedName}`,
+      kind: "service",
+      name: requestedName,
+      repo: "",
+      truth: "derived",
+    };
+  }
+  return filteredServices[0] ?? allServices[0];
 }

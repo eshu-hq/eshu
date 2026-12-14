@@ -243,6 +243,28 @@ describe("App demo mode", () => {
     expect(await screen.findByText(/End of keyset traversal on page 2/)).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /topology with demo canvas, network, and dependency tabs and zero network fetches", async () => {
+    renderDemoRoute("/topology");
+
+    expect(await screen.findByTestId("topology-canvas-tab")).toBeInTheDocument();
+    expect(await screen.findByText("checkout-service.example.test")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Network Paths & Entrypoints" }));
+    expect(await screen.findByTestId("topology-network-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("topology-network-trunc")).toHaveTextContent(
+      /Server cap \(50 rows/,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Upstream & Downstream Dependencies" }));
+    expect(await screen.findByTestId("topology-dependencies-tab")).toBeInTheDocument();
+    expect(await screen.findByText("platform-gitops")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Service story for platform-gitops" })).toHaveAttribute(
+      "href",
+      "/service-story/platform-gitops",
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {
