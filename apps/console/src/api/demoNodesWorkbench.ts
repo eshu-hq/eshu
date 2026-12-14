@@ -271,6 +271,16 @@ function relationshipsFor(entity: DemoEntity): readonly Record<string, string>[]
   const count = entity.id === DEMO_BUSY_NODE_ID ? BUSY_RELATIONSHIP_COUNT : 3;
   const rows: Record<string, string>[] = [];
   for (let i = 1; i <= count; i += 1) {
+    if (i === 1 && entity.id !== DEMO_BUSY_NODE_ID && entity.kind === "services") {
+      // Mirrors Go content-backed incoming rows (content_k8s.go:128-133).
+      const sourceName = `${entity.name}-ingress`;
+      rows.push({
+        type: "SELECTS",
+        source_name: sourceName,
+        source_id: `k8s-service:${sourceName}`,
+      });
+      continue;
+    }
     const targetName = `${entity.name}-dep-${String(i).padStart(3, "0")}`;
     rows.push({
       type: i % 2 === 0 ? "DEPENDS_ON" : "DEPLOYS_FROM",
@@ -278,16 +288,10 @@ function relationshipsFor(entity: DemoEntity): readonly Record<string, string>[]
       target_id: `cloud:${targetName}`,
     });
   }
-  // The handler orders deterministically by type, then target when it caps.
-  return rows.sort((a, b) =>
-    (a["type"] ?? "") === (b["type"] ?? "")
-      ? (a["target_id"] ?? "") < (b["target_id"] ?? "")
-        ? -1
-        : 1
-      : (a["type"] ?? "") < (b["type"] ?? "")
-        ? -1
-        : 1,
-  );
+  // Matches Go context_limits.go deterministic ordering.
+  const key = (r: Record<string, string>): string =>
+    `${r["type"] ?? ""}\0${r["target_id"] ?? ""}\0${r["target_name"] ?? ""}\0${r["source_id"] ?? ""}\0${r["source_name"] ?? ""}`;
+  return rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
 function contextResponse(rawId: string): NodesDoubleResult {

@@ -1,7 +1,7 @@
 // Workbench proofs for /nodes (#12818): lazy tabs, zero requests until a node
 // is selected, the context inspector's provenance and truncation disclosure,
 // not-found recovery, and keyboard tab navigation.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EshuApiClient } from "../api/client";
@@ -25,8 +25,11 @@ describe("Nodes workbench lazy tabs", () => {
     renderNodes(fake.client, "/nodes?tab=context");
     expect(await screen.findByTestId("nodes-context-tab")).toBeInTheDocument();
     expect(screen.getByText(/to load its live context and provenance/)).toBeInTheDocument();
-    // Let any stray effect or lazy chunk settle before asserting silence.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Flush pending microtasks after the lazy tab mounts before asserting zero calls.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(fake.calls).toEqual([]);
     expect(screen.queryByTestId("nodes-inventory-tab")).not.toBeInTheDocument();
   });

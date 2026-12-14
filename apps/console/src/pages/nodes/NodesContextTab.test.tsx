@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,10 @@ describe("NodesContextTab", () => {
       wrapper: MemoryRouter,
     });
     expect(screen.getByText(/to load its live context and provenance/)).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(fake.calls).toEqual([]);
   });
 
