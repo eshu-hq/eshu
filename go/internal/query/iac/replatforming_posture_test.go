@@ -20,13 +20,14 @@ import (
 // postureGraph records every read and answers posture, footprint, and rogue
 // queries from fixed rows.
 type postureGraph struct {
-	groups    []map[string]any
-	footprint map[string]any
-	rogueRows []map[string]any
-	rogueTot  int
-	cyphers   []string
-	params    []map[string]any
-	err       error
+	groups       []map[string]any
+	footprint    map[string]any
+	rogueRows    []map[string]any
+	accountNames []map[string]any
+	rogueTot     int
+	cyphers      []string
+	params       []map[string]any
+	err          error
 }
 
 func (g *postureGraph) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
@@ -34,6 +35,9 @@ func (g *postureGraph) Run(_ context.Context, cypher string, params map[string]a
 	g.params = append(g.params, params)
 	if g.err != nil {
 		return nil, g.err
+	}
+	if strings.Contains(cypher, "aws_organizations_account") {
+		return g.accountNames, nil
 	}
 	if strings.Contains(cypher, "AS iac_managed") {
 		return g.groups, nil
@@ -111,6 +115,9 @@ func TestReplatformingPostureAggregatesAndSeparatesEphemeral(t *testing.T) {
 			postureGroup("aws", "222", "aws_ec2_instance", 6, 2, 3, 0, 5),
 		},
 		footprint: map[string]any{"terraform_state_resources": int64(9), "workloads": int64(3)},
+		accountNames: []map[string]any{
+			{"account_id": "111", "account_name": "demo-prod", "priority": int64(0)},
+		},
 	}
 	h := &Handler{Graph: g, Profile: querycontract.ProfileProduction}
 
@@ -151,12 +158,15 @@ func TestReplatformingPostureAggregatesAndSeparatesEphemeral(t *testing.T) {
 	if deep["total"] != float64(4) || deep["rogue"] != float64(2) || deep["iac_managed"] != float64(2) {
 		t.Fatalf("deep_coupling = %v", deep)
 	}
-	if len(readiness["codify_first_blockers"].([]any)) != 3 {
-		t.Fatalf("codify_first_blockers = %v", readiness["codify_first_blockers"])
+	if readiness["codify_first_blockers"] != float64(7) {
+		t.Fatalf("codify_first_blockers = %v, want 7", readiness["codify_first_blockers"])
+	}
+	if len(readiness["codify_first_blocker_types"].([]any)) != 3 {
+		t.Fatalf("codify_first_blocker_types = %v", readiness["codify_first_blocker_types"])
 	}
 	byAccount := data["by_account"].([]any)
 	acct := byAccount[0].(map[string]any)
-	if acct["account_id"] != "111" || acct["total"] != float64(10) || acct["rogue_ephemeral"] != float64(8) || acct["iac_coverage_percent"] != float64(60) {
+	if acct["account_id"] != "111" || acct["account_name"] != "demo-prod" || acct["total"] != float64(10) || acct["rogue_ephemeral"] != float64(8) || acct["iac_coverage_percent"] != float64(60) {
 		t.Fatalf("by_account[0] = %v", acct)
 	}
 	if env.Truth == nil || env.Truth.Basis != querycontract.TruthBasisAuthoritativeGraph {
@@ -389,5 +399,43 @@ func TestReplatformingRogueResourcesNextOffsetRespectsCap(t *testing.T) {
 	_, env = serveReplatforming(t, h, "/api/v0/replatforming/rogue-resources?offset=9800&limit=200", nil)
 	if got := dataMap(t, env)["next_offset"]; got != float64(10000) {
 		t.Fatalf("next_offset at the cap = %v, want 10000", got)
+	}
+}
+
+func TestReplatformingAccountNameHydrationScopedAndRogue(t *testing.T) {
+	t.Parallel()
+
+	g := &postureGraph{
+		rogueRows: []map[string]any{
+			{
+				"uid": "cloud:aws:1", "name": "legacy-bucket", "resource_id": "legacy-bucket",
+				"resource_type": "aws_s3_bucket", "provider": "aws", "account_id": "111", "region": "us-east-1",
+			},
+		},
+		rogueTot: 1,
+		accountNames: []map[string]any{
+			{"account_id": "111", "account_name": "demo-prod", "priority": int64(0)},
+		},
+	}
+	h := &Handler{Graph: g, Profile: querycontract.ProfileProduction}
+	scoped := iacGrantScopedAuthContext([]string{iacGrantTestGrantedScope})
+
+	status, env := serveReplatforming(t, h, "/api/v0/replatforming/rogue-resources?limit=10", &scoped)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", status)
+	}
+	items := dataMap(t, env)["resources"].([]any)
+	first := items[0].(map[string]any)
+	if first["account_name"] != "demo-prod" {
+		t.Fatalf("account_name = %v, want demo-prod", first["account_name"])
+	}
+	foundScopedNameQuery := false
+	for _, c := range g.cyphers {
+		if strings.Contains(c, "aws_organizations_account") && strings.Contains(c, "a.scope_id IN $allowed_scope_ids") {
+			foundScopedNameQuery = true
+		}
+	}
+	if !foundScopedNameQuery {
+		t.Fatalf("expected scoped account_name hydration query with allowed_scope_ids; cyphers=%v", g.cyphers)
 	}
 }

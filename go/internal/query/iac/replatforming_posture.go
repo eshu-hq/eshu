@@ -63,7 +63,7 @@ func (h *Handler) handleReplatformingPosture(w http.ResponseWriter, r *http.Requ
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		querycontract.WriteSuccess(w, r, http.StatusOK,
-			buildReplatformingPosture(nil, map[string]any{}, target, includeEphemeral, false),
+			buildReplatformingPosture(nil, map[string]any{}, nil, target, includeEphemeral, false),
 			querycontract.BuildTruthEnvelope(h.profile(), ReplatformingPostureCapability,
 				querycontract.TruthBasisNoBackendRead, "scoped caller has no repository or scope grants; no graph read"))
 		return
@@ -87,10 +87,15 @@ func (h *Handler) handleReplatformingPosture(w http.ResponseWriter, r *http.Requ
 	}
 	span.SetAttributes(attribute.Int("replatforming.groups", len(rows)), attribute.Bool("replatforming.truncated", truncated))
 	groups := make([]replatformingPostureRow, 0, len(rows))
+	accountIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
+		acctID := querycontract.StringVal(row, "account_id")
+		if acctID != "" {
+			accountIDs = append(accountIDs, acctID)
+		}
 		groups = append(groups, replatformingPostureRow{
 			provider:     querycontract.StringVal(row, "provider"),
-			accountID:    querycontract.StringVal(row, "account_id"),
+			accountID:    acctID,
 			resourceType: querycontract.StringVal(row, "resource_type"),
 			total:        querycontract.IntVal(row, "total"),
 			terraform:    querycontract.IntVal(row, "terraform_managed"),
@@ -99,8 +104,9 @@ func (h *Handler) handleReplatformingPosture(w http.ResponseWriter, r *http.Requ
 			iacManaged:   querycontract.IntVal(row, "iac_managed"),
 		})
 	}
+	accountNames := h.hydrateReplatformingAccountNames(r.Context(), access, accountIDs)
 	querycontract.WriteSuccess(w, r, http.StatusOK,
-		buildReplatformingPosture(groups, footprint, target, includeEphemeral, truncated),
+		buildReplatformingPosture(groups, footprint, accountNames, target, includeEphemeral, truncated),
 		querycontract.BuildTruthEnvelope(h.profile(), ReplatformingPostureCapability,
 			querycontract.TruthBasisAuthoritativeGraph,
 			"resolved from bounded CloudResource aggregates and IaC footprint counts"))
@@ -112,6 +118,7 @@ func (h *Handler) handleReplatformingPosture(w http.ResponseWriter, r *http.Requ
 func buildReplatformingPosture(
 	groups []replatformingPostureRow,
 	footprintRow map[string]any,
+	accountNames map[string]string,
 	target portability.Target,
 	includeEphemeral, truncated bool,
 ) map[string]any {
@@ -153,12 +160,16 @@ func buildReplatformingPosture(
 
 	byAccount := make([]map[string]any, 0, len(accounts))
 	for key, counts := range accounts {
-		byAccount = append(byAccount, map[string]any{
+		row := map[string]any{
 			"provider": key.provider, "account_id": key.accountID,
 			"total": counts["total"], "managed_by_iac": counts["iac"],
 			"rogue_actionable": counts["rogue_actionable"], "rogue_ephemeral": counts["rogue_ephemeral"],
 			"iac_coverage_percent": coveragePercent(counts["iac"], counts["total"]),
-		})
+		}
+		if name := accountNames[key.accountID]; name != "" {
+			row["account_name"] = name
+		}
+		byAccount = append(byAccount, row)
 	}
 	slices.SortFunc(byAccount, func(a, b map[string]any) int {
 		return cmp.Or(cmp.Compare(a["provider"].(string), b["provider"].(string)),
@@ -221,11 +232,12 @@ func buildReplatformingPosture(
 		},
 		"iac_footprint": footprint,
 		"migration_readiness": map[string]any{
-			"target_cloud":          string(target),
-			"portable":              readiness[portability.TierPortable],
-			"managed_equivalent":    readiness[portability.TierManagedEquivalent],
-			"deep_coupling":         readiness[portability.TierDeepCoupling],
-			"codify_first_blockers": blockers,
+			"target_cloud":               string(target),
+			"portable":                   readiness[portability.TierPortable],
+			"managed_equivalent":         readiness[portability.TierManagedEquivalent],
+			"deep_coupling":              readiness[portability.TierDeepCoupling],
+			"codify_first_blockers":      summary["rogue_actionable"],
+			"codify_first_blocker_types": blockers,
 		},
 		"by_account":       byAccount,
 		"by_resource_type": byType,
@@ -289,7 +301,7 @@ func (h *Handler) handleReplatformingRogueResources(w http.ResponseWriter, r *ht
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
 	if access.Empty() {
 		querycontract.WriteSuccess(w, r, http.StatusOK,
-			replatformingRogueResponse(nil, 0, target, includeEphemeral, limit, offset, false),
+			replatformingRogueResponse(nil, nil, 0, target, includeEphemeral, limit, offset, false),
 			querycontract.BuildTruthEnvelope(h.profile(), ReplatformingRogueResourcesCapability,
 				querycontract.TruthBasisNoBackendRead, "scoped caller has no repository or scope grants; no graph read"))
 		return
@@ -318,9 +330,16 @@ func (h *Handler) handleReplatformingRogueResources(w http.ResponseWriter, r *ht
 		rows = rows[:limit]
 	}
 	totalCount := querycontract.IntVal(countRow, "total_count")
+	accountIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if acctID := querycontract.StringVal(row, "account_id"); acctID != "" {
+			accountIDs = append(accountIDs, acctID)
+		}
+	}
+	accountNames := h.hydrateReplatformingAccountNames(r.Context(), access, accountIDs)
 	span.SetAttributes(attribute.Int("replatforming.rogue_total", totalCount), attribute.Bool("replatforming.truncated", truncated))
 	querycontract.WriteSuccess(w, r, http.StatusOK,
-		replatformingRogueResponse(rows, totalCount, target, includeEphemeral, limit, offset, truncated),
+		replatformingRogueResponse(rows, accountNames, totalCount, target, includeEphemeral, limit, offset, truncated),
 		querycontract.BuildTruthEnvelope(h.profile(), ReplatformingRogueResourcesCapability,
 			querycontract.TruthBasisAuthoritativeGraph,
 			"resolved from a bounded, ordered page of CloudResource nodes without IaC management evidence"))
@@ -328,6 +347,7 @@ func (h *Handler) handleReplatformingRogueResources(w http.ResponseWriter, r *ht
 
 func replatformingRogueResponse(
 	rows []map[string]any,
+	accountNames map[string]string,
 	totalCount int,
 	target portability.Target,
 	includeEphemeral bool,
@@ -337,16 +357,21 @@ func replatformingRogueResponse(
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		resourceType := querycontract.StringVal(row, "resource_type")
+		acctID := querycontract.StringVal(row, "account_id")
 		class := portability.Classify(resourceType, target)
-		items = append(items, map[string]any{
+		item := map[string]any{
 			"uid": querycontract.StringVal(row, "uid"), "name": querycontract.StringVal(row, "name"),
 			"resource_id": querycontract.StringVal(row, "resource_id"), "resource_type": resourceType,
-			"provider": querycontract.StringVal(row, "provider"), "account_id": querycontract.StringVal(row, "account_id"),
+			"provider": querycontract.StringVal(row, "provider"), "account_id": acctID,
 			"region": querycontract.StringVal(row, "region"), "arn": querycontract.StringVal(row, "arn"),
 			"ephemeral":        portability.IsEphemeral(resourceType),
 			"portability_tier": class.PortabilityTier, "target_equivalent": class.TargetEquivalent,
 			"migration_effort": class.MigrationEffort, "migration_notes": class.MigrationNotes,
-		})
+		}
+		if name := accountNames[acctID]; name != "" {
+			item["account_name"] = name
+		}
+		items = append(items, item)
 	}
 	resp := map[string]any{
 		"target_cloud":      string(target),

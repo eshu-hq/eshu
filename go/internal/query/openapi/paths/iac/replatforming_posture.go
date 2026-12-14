@@ -70,7 +70,8 @@ const ReplatformingPosture = `
                             "rogue": {"type": "integer", "minimum": 0, "description": "Unmanaged resources in this tier."},
                             "total": {"type": "integer", "minimum": 0, "description": "All counted resources in this tier."}
                           }, "required": ["iac_managed", "rogue", "total"]},
-                          "codify_first_blockers": {"type": "array", "description": "Up to 20 non-ephemeral resource types with unmanaged resources, most unmanaged first, to codify before migrating.", "items": {"type": "object", "description": "One blocker resource type.", "properties": {
+                          "codify_first_blockers": {"type": "integer", "minimum": 0, "description": "Count of unmanaged non-ephemeral resources to codify into IaC before migrating."},
+                          "codify_first_blocker_types": {"type": "array", "description": "Up to 20 non-ephemeral resource types with unmanaged resources, most unmanaged first, to codify before migrating.", "items": {"type": "object", "description": "One blocker resource type.", "properties": {
                             "provider": {"type": "string", "description": "Provider of the resource type."},
                             "resource_type": {"type": "string", "description": "Resource type."},
                             "rogue_count": {"type": "integer", "minimum": 0, "description": "Unmanaged resources of this type."},
@@ -81,6 +82,7 @@ const ReplatformingPosture = `
                     "by_account": {"type": "array", "description": "Per provider/account coverage emitted by the iac posture handler, ordered by provider then account_id.", "items": {"type": "object", "description": "One account row.", "properties": {
                           "provider": {"type": "string", "description": "Provider."},
                           "account_id": {"type": "string", "description": "Account id (empty when unknown)."},
+                          "account_name": {"type": "string", "description": "Resolved account display name when observed in AWS Organizations or IAM alias."},
                           "total": {"type": "integer", "minimum": 0, "description": "Counted resources."},
                           "managed_by_iac": {"type": "integer", "minimum": 0, "description": "IaC-managed resources."},
                           "rogue_actionable": {"type": "integer", "minimum": 0, "description": "Unmanaged non-ephemeral resources."},
@@ -149,6 +151,7 @@ const ReplatformingPosture = `
                           "resource_type": {"type": "string", "description": "Resource type."},
                           "provider": {"type": "string", "description": "Provider (source_system; unknown when empty)."},
                           "account_id": {"type": "string", "description": "Cloud account id."},
+                          "account_name": {"type": "string", "description": "Resolved account display name when observed in AWS Organizations or IAM alias."},
                           "region": {"type": "string", "description": "Region."},
                           "arn": {"type": "string", "description": "ARN when the provider has one."},
                           "ephemeral": {"type": "boolean", "description": "True for ephemeral runtime resource types."},

@@ -4,10 +4,13 @@
 package iac
 
 import (
+	"context"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/iac/portability"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Graph reads for GET /api/v0/replatforming/posture and
@@ -186,4 +189,86 @@ func replatformingRoguePageCypher(predicates []string) string {
 		"RETURN r.uid AS uid, r.name AS name, r.resource_id AS resource_id,\n" +
 		"       r.resource_type AS resource_type, " + replatformingProviderExpr + " AS provider,\n" +
 		"       r.account_id AS account_id, r.region AS region, r.arn AS arn"
+}
+
+const replatformingAccountNameMaxKeys = 200
+
+// replatformingAccountNamesCypher resolves human-readable AWS account display
+// names from materialized aws_organizations_account (priority 0) or
+// aws_account (IAM alias, priority 1) CloudResource nodes, strictly bounded
+// to allowed_scope_ids when access is scoped.
+func replatformingAccountNamesCypher(access querycontract.RepositoryAccessFilter) string {
+	scopeClause := ""
+	if access.Scoped() {
+		scopeClause = "\n  AND a.scope_id IN $allowed_scope_ids"
+	}
+	return "UNWIND $account_ids AS acct_id\n" +
+		"MATCH (a:CloudResource)\n" +
+		"WHERE a.resource_type IN ['aws_organizations_account', 'aws_account']\n" +
+		"  AND (a.resource_id = acct_id OR a.account_id = acct_id)\n" +
+		"  AND trim(coalesce(a.name, '')) <> ''\n" +
+		"  AND trim(coalesce(a.name, '')) <> acct_id" + scopeClause + "\n" +
+		"RETURN acct_id AS account_id,\n" +
+		"       coalesce(a.name, '') AS account_name,\n" +
+		"       CASE WHEN a.resource_type = 'aws_organizations_account' THEN 0 ELSE 1 END AS priority\n" +
+		"ORDER BY acct_id ASC, priority ASC, a.name ASC, a.uid ASC\n" +
+		"LIMIT $name_limit"
+}
+
+// hydrateReplatformingAccountNames resolves account display names for a
+// bounded batch of account IDs. On read failure it records the error on the
+// active span and returns nil so callers degrade cleanly to ID-only display.
+func (h *Handler) hydrateReplatformingAccountNames(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	accountIDs []string,
+) map[string]string {
+	if h == nil || h.Graph == nil || len(accountIDs) == 0 || access.Empty() {
+		return nil
+	}
+	unique := dedupReplatformingAccountIDs(accountIDs, replatformingAccountNameMaxKeys)
+	if len(unique) == 0 {
+		return nil
+	}
+	params := access.GraphParams(map[string]any{
+		"account_ids": unique,
+		"name_limit":  replatformingAccountNameMaxKeys,
+	})
+	rows, err := h.Graph.Run(ctx, replatformingAccountNamesCypher(access), params)
+	if err != nil {
+		trace.SpanFromContext(ctx).RecordError(err)
+		return nil
+	}
+	names := make(map[string]string, len(rows))
+	for _, row := range rows {
+		acctID := strings.TrimSpace(querycontract.StringVal(row, "account_id"))
+		acctName := strings.TrimSpace(querycontract.StringVal(row, "account_name"))
+		if acctID != "" && acctName != "" {
+			if _, exists := names[acctID]; !exists {
+				names[acctID] = acctName
+			}
+		}
+	}
+	return names
+}
+
+func dedupReplatformingAccountIDs(items []string, capSize int) []string {
+	seen := make(map[string]struct{}, len(items))
+	out := make([]string, 0, min(len(items), capSize))
+	for _, raw := range items {
+		v := strings.TrimSpace(raw)
+		if v == "" || strings.EqualFold(v, "unknown") {
+			continue
+		}
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	slices.Sort(out)
+	if len(out) > capSize {
+		out = out[:capSize]
+	}
+	return out
 }
