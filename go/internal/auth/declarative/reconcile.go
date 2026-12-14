@@ -20,6 +20,10 @@ const (
 	outcomeUnchanged providerOutcome = iota
 	outcomeCreated
 	outcomeUpdated
+	// outcomeDisabled is produced by disableProvider, never by
+	// convergeProvider; it exists so auditOutcome has one switch over every
+	// provider-level outcome.
+	outcomeDisabled
 )
 
 // mappingListPageSize bounds one ListAdminIdPGroupMappingsPage call while
@@ -395,6 +399,8 @@ func (r *Reconciler) auditOutcome(ctx context.Context, desired desiredProvider, 
 		appendEvent(ReasonProviderCreated)
 	case outcomeUpdated:
 		appendEvent(ReasonProviderUpdated)
+	case outcomeDisabled:
+		appendEvent(ReasonProviderDisabled)
 	case outcomeUnchanged:
 		// No provider event; mapping-only changes still audit below.
 	}

@@ -17,12 +17,25 @@
 // without any Admin UI step.
 //
 // When the environment variable is unset, or the file declares zero enabled
-// providers, reconciliation is a clean no-op and the deployment stays in
+// providers and no active row for an enabled: false entry to disable,
+// reconciliation is a clean no-op and the deployment stays in
 // local-user mode. A configured but unreadable or invalid file, an
 // unreadable secret file, a missing data-encryption key while enabled
 // providers exist, an unknown role_id, or a provider-kind conflict with an
 // existing row all fail startup closed with an actionable error. Secret
 // values never appear in errors, logs, spans, or audit events.
+//
+// An entry with an explicit enabled: false is the incident kill switch
+// (#12793). Before any enabled entry is validated or written, the reconciler
+// looks up the row by (tenant_id, provider_config_id): an active row is
+// disabled through the store, counted in Summary.Disabled, and audited with
+// ReasonProviderDisabled; a missing, tombstoned, or already-inactive row is a
+// no-op counted in Summary.Skipped that writes and audits nothing, so repeat
+// boots stay silent. A disabled entry needs only provider_config_id and
+// provider_kind (no secret files, endpoints, client fields, or keyring),
+// never creates a row or a tenant slot, and matches by id alone, ignoring the
+// declared kind. Flipping the entry back to enabled re-enables the stored
+// revision and re-applies branding and mappings through the normal path.
 //
 // The conflict domain is one identity_provider_configs row per
 // (tenant_id, provider_config_id): the underlying store serializes

@@ -4,6 +4,11 @@ tests:
     class: verified_scheduled
     reason: "#12777 postgres-scheduled declarative_auth proof for declarative provider reconciliation against the real IdentitySubjectStore (fresh-DB tenant ensure, no-op restart, rotation/branding, mapping lifecycle, concurrent replicas)"
     runner: postgres-scheduled
+  - file: go/internal/auth/declarative/reconcile_disable_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12793 postgres-scheduled declarative_auth proof for enabled: false disable semantics against the real IdentitySubjectStore and governance audit store (active -> draft, one audit row, silent repeat boot, sibling untouched, re-enable)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/issue7033_scoped_rollout_legacy_live_test.go
     tag: issue7033_rollout
     class: scheduled

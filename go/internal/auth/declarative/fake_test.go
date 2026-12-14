@@ -37,6 +37,16 @@ type fakeStore struct {
 	mapCreateCalls int
 	mapDels        int
 	failNext       error
+
+	// disables counts DisableProviderConfig calls that found a row, and
+	// disableReqs records every request in call order. failDisable is a
+	// one-shot error returned only by DisableProviderConfig, and
+	// disableVanishes makes it report Found=false (a concurrent tombstone
+	// between the reconciler's read and its disable write).
+	disables        int
+	disableReqs     []pgstatus.ProviderConfigDisable
+	failDisable     error
+	disableVanishes bool
 }
 
 // newFakeStore returns an empty fake where the admin and viewer catalog
@@ -195,6 +205,31 @@ func (f *fakeStore) EnableProviderConfig(_ context.Context, e pgstatus.ProviderC
 	d.Status = "active"
 	f.details[k] = d
 	return pgstatus.ProviderConfigWriteResult{ProviderConfigID: e.ProviderConfigID, Status: "active", Found: true, Changed: true}, nil
+}
+
+// DisableProviderConfig mirrors the real store: it flips a found row to
+// draft and reports Changed=true even when the row was already draft (the
+// real setProviderConfigStatus compares the post-write status to the
+// target, so Changed is not a no-op signal and the reconciler must not
+// lean on it).
+func (f *fakeStore) DisableProviderConfig(_ context.Context, d pgstatus.ProviderConfigDisable) (pgstatus.ProviderConfigWriteResult, error) {
+	f.disableReqs = append(f.disableReqs, d)
+	if err := f.failDisable; err != nil {
+		f.failDisable = nil
+		return pgstatus.ProviderConfigWriteResult{}, err
+	}
+	if f.disableVanishes {
+		return pgstatus.ProviderConfigWriteResult{Found: false}, nil
+	}
+	k := key(d.TenantID, d.ProviderConfigID)
+	row, ok := f.details[k]
+	if !ok {
+		return pgstatus.ProviderConfigWriteResult{Found: false}, nil
+	}
+	f.disables++
+	row.Status = "draft"
+	f.details[k] = row
+	return pgstatus.ProviderConfigWriteResult{ProviderConfigID: d.ProviderConfigID, RevisionID: row.ActiveRevisionID, Status: "draft", Found: true, Changed: true}, nil
 }
 
 func (f *fakeStore) ListProviderConfigRevisions(_ context.Context, providerConfigID, tenantID string) ([]pgstatus.ProviderConfigRevisionItem, error) {

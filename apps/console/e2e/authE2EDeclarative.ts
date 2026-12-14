@@ -228,7 +228,9 @@ export async function loadDeclarativeFile(path: string): Promise<DeclarativeFile
 }
 
 // enabledDeclarativeProviders mirrors declarative.File.EnabledProviders: an
-// omitted enabled flag means true, and a disabled entry is skipped entirely.
+// omitted enabled flag means true. The Go reconciler disables an active row for
+// an explicit enabled: false entry (#12793) but never creates or updates one,
+// so a disabled entry still contributes no expected provider here.
 export function enabledDeclarativeProviders(file: DeclarativeFile): DeclarativeProvider[] {
   return file.providers.filter((provider) => provider.enabled !== false);
 }

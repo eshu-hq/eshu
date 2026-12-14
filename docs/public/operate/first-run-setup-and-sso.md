@@ -224,9 +224,17 @@ A two-provider example:
 Secrets are only `*_file` references. Inline secrets, unknown fields, and
 mappings to a role that is not active in the tenant fail startup closed.
 
+To cut a provider off during an incident, set `enabled: false` on its entry and
+restart. An active provider moves to draft at that boot, which stops sign-in
+through it, and the change is recorded as a `declarative_provider_disabled`
+governance audit event. The entry needs only `provider_config_id` and
+`provider_kind`, so you can also unmount its secret files in the same change.
+A repeat boot with the same file writes nothing. Setting `enabled: true` again
+re-enables the provider and re-applies its branding and mappings.
+
 Local-only fallback: if `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` is unset, or the
-document has zero enabled providers, reconciliation is a clean no-op. The
-deployment keeps running in local-user mode with the setup wizard, the
+document has no enabled providers and nothing active to disable, reconciliation
+is a clean no-op. The deployment keeps running in local-user mode with the setup wizard, the
 super-user you created, and the invitation flow unchanged. No provider buttons
 appear on `/` until an admin adds one. Reconciliation writes only the declared
 provider configs and their group mappings, and it never touches providers the

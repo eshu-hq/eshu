@@ -40,6 +40,9 @@ const (
 	ReasonProviderUpdated = "declarative_provider_updated"
 	ReasonMappingCreated  = "declarative_mapping_created"
 	ReasonMappingRevoked  = "declarative_mapping_revoked"
+	// ReasonProviderDisabled marks an active provider turned off because
+	// its declarative entry says enabled: false (#12793).
+	ReasonProviderDisabled = "declarative_provider_disabled"
 )
 
 // Sentinel errors. Every failure path in this package wraps one of these
@@ -89,8 +92,12 @@ type Provider struct {
 	ProviderConfigID string `json:"provider_config_id" yaml:"provider_config_id"`
 	// ProviderKind is "github", "oidc", or "saml".
 	ProviderKind string `json:"provider_kind" yaml:"provider_kind"`
-	// Enabled defaults to true when omitted. A disabled entry is skipped
-	// entirely: it is neither written nor disabled in the database.
+	// Enabled defaults to true when omitted. An explicit false is the
+	// incident kill switch (#12793): if the database holds an active row for
+	// (tenant_id, provider_config_id), the reconciler disables it; otherwise
+	// it is a no-op. A disabled entry never writes a revision and needs no
+	// endpoint, client, or *_file fields, so a compromised secret can be
+	// unmounted in the same change.
 	Enabled     *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	TenantID    string `json:"tenant_id,omitempty" yaml:"tenant_id,omitempty"`
 	WorkspaceID string `json:"workspace_id,omitempty" yaml:"workspace_id,omitempty"`
@@ -155,6 +162,19 @@ func (f File) EnabledProviders() []Provider {
 	return enabled
 }
 
+// DisabledProviders returns the entries that carry an explicit
+// enabled: false, in file order. It is the exact complement of
+// EnabledProviders.
+func (f File) DisabledProviders() []Provider {
+	var disabled []Provider
+	for _, p := range f.Providers {
+		if !p.EnabledOrDefault() {
+			disabled = append(disabled, p)
+		}
+	}
+	return disabled
+}
+
 // Store is the slice of the Postgres identity store the reconciler needs.
 // *pgstatus.IdentitySubjectStore satisfies it. It is declared here, at the
 // consumption point, so unit tests can substitute a fake without a
@@ -165,6 +185,7 @@ type Store interface {
 	CreateProviderConfig(ctx context.Context, create pgstatus.ProviderConfigCreate) (pgstatus.ProviderConfigWriteResult, error)
 	UpdateProviderConfig(ctx context.Context, update pgstatus.ProviderConfigUpdate) (pgstatus.ProviderConfigWriteResult, error)
 	UpdateProviderConfigBranding(ctx context.Context, branding pgstatus.ProviderConfigBrandingUpdate) (pgstatus.ProviderConfigWriteResult, error)
+	DisableProviderConfig(ctx context.Context, disable pgstatus.ProviderConfigDisable) (pgstatus.ProviderConfigWriteResult, error)
 	RevertProviderConfig(ctx context.Context, revert pgstatus.ProviderConfigRevert) (pgstatus.ProviderConfigWriteResult, error)
 	EnableProviderConfig(ctx context.Context, enable pgstatus.ProviderConfigEnable) (pgstatus.ProviderConfigWriteResult, error)
 	ListProviderConfigRevisions(ctx context.Context, providerConfigID, tenantID string) ([]pgstatus.ProviderConfigRevisionItem, error)
@@ -181,11 +202,15 @@ type AuditAppender interface {
 }
 
 // Summary counts one reconciliation run's outcomes. The zero value is the
-// local-user-mode no-op.
+// local-user-mode no-op. Disabled counts active rows an enabled: false entry
+// turned off in this run; Skipped counts enabled: false entries that were
+// already a no-op (no row, or a row that is not active). The two together
+// equal the number of enabled: false entries processed.
 type Summary struct {
 	Created         int
 	Updated         int
 	Unchanged       int
+	Disabled        int
 	Skipped         int
 	MappingsCreated int
 	MappingsDeleted int
@@ -253,20 +278,25 @@ func (r *Reconciler) ReconcileFromEnv(ctx context.Context, getenv func(string) s
 	return r.Reconcile(ctx, file)
 }
 
-// Reconcile converges one parsed document. Disabled entries count as
-// Skipped. When no entry is enabled the run is a no-op and never requires
-// a keyring. When entries are enabled, a nil Keyring fails closed before
-// any write: the store would refuse to seal, and persisting anything else
-// first would strand a half-converged provider.
+// Reconcile converges one parsed document. Explicit enabled: false entries
+// are applied first (see applyDisables), so an incident kill switch lands
+// even when an enabled sibling later fails closed. When no entry is enabled
+// the run never requires a keyring. When entries are enabled, a nil Keyring
+// fails closed before any enabled write: the store would refuse to seal, and
+// persisting anything else first would strand a half-converged provider.
 func (r *Reconciler) Reconcile(ctx context.Context, file File) (Summary, error) {
 	if r == nil || r.Store == nil {
 		return Summary{}, ErrStoreRequired
 	}
-	summary := Summary{Skipped: len(file.Providers) - len(file.EnabledProviders())}
+	var summary Summary
+	if err := r.applyDisables(ctx, file.DisabledProviders(), &summary); err != nil {
+		return summary, err
+	}
 	enabled := file.EnabledProviders()
 	if len(enabled) == 0 {
-		r.logInfo(ctx, "declarative providers file declares no enabled providers; local-user mode",
+		r.logInfo(ctx, "declarative providers file declares no enabled providers",
 			slog.String("event", "auth.declarative.skipped"),
+			slog.Int("disabled", summary.Disabled),
 			slog.Int("skipped", summary.Skipped))
 		return summary, nil
 	}
@@ -327,6 +357,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, file File) (Summary, error) 
 		slog.Int("created", summary.Created),
 		slog.Int("updated", summary.Updated),
 		slog.Int("unchanged", summary.Unchanged),
+		slog.Int("disabled", summary.Disabled),
 		slog.Int("skipped", summary.Skipped),
 		slog.Int("mappings_created", summary.MappingsCreated),
 		slog.Int("mappings_deleted", summary.MappingsDeleted))
