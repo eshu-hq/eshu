@@ -16,7 +16,7 @@ import {
   type ServiceContextWorkbench,
 } from "./serviceContextWorkbench";
 import { loadServiceEvidenceGraph, type ServiceEvidenceGraphResult } from "./serviceEvidenceGraph";
-import { appendServiceIdQuery } from "./serviceSelector";
+import { appendServiceIdQuery, serviceContextPathSegment } from "./serviceSelector";
 import { serviceSpotlightFromContext, type ServiceContextResponse } from "./serviceSpotlight";
 import { serviceContextFromStoryDossier } from "./serviceStoryDossier";
 import { buildServiceTopology, mergeServiceContexts } from "./serviceTopology";
@@ -61,6 +61,7 @@ export async function loadTopologyCanvasData(
   options: EshuApiRequestOptions = {},
 ): Promise<TopologyCanvasData> {
   const enc = encodeURIComponent(service.name);
+  const ctxEnc = encodeURIComponent(serviceContextPathSegment(service.name, service.id));
   const [storyResult, contextResult] = await Promise.allSettled([
     fetchWireEnvelope(
       client,
@@ -68,12 +69,7 @@ export async function loadTopologyCanvasData(
       "service story",
       options,
     ),
-    fetchWireEnvelope(
-      client,
-      appendServiceIdQuery(`/api/v0/services/${enc}/context`, service.id),
-      "service context",
-      options,
-    ),
+    fetchWireEnvelope(client, `/api/v0/services/${ctxEnc}/context`, "service context", options),
   ]);
   if (options.signal?.aborted) {
     throw new DOMException("request aborted", "AbortError");
@@ -150,11 +146,11 @@ export async function loadTopologyNetworkData(
   serviceId?: string,
 ): Promise<TopologyNetworkData> {
   const trimmed = serviceName.trim();
-  const enc = encodeURIComponent(trimmed);
+  const ctxEnc = encodeURIComponent(serviceContextPathSegment(trimmed, serviceId));
   try {
     const { data, truth } = await fetchWireEnvelope(
       client,
-      appendServiceIdQuery(`/api/v0/services/${enc}/context`, serviceId),
+      `/api/v0/services/${ctxEnc}/context`,
       "service context",
       options,
     );
@@ -196,6 +192,7 @@ export async function loadTopologyDependenciesData(
 ): Promise<TopologyDependenciesData> {
   const trimmed = serviceName.trim();
   const enc = encodeURIComponent(trimmed);
+  const ctxEnc = encodeURIComponent(serviceContextPathSegment(trimmed, query.serviceId));
   const readLimit =
     typeof query.downstreamReadLimit === "number" &&
     Number.isFinite(query.downstreamReadLimit) &&
@@ -207,7 +204,7 @@ export async function loadTopologyDependenciesData(
   const [contextResult, storyResult] = await Promise.allSettled([
     fetchWireEnvelope(
       client,
-      appendServiceIdQuery(`/api/v0/services/${enc}/context${qs}`, query.serviceId),
+      `/api/v0/services/${ctxEnc}/context${qs}`,
       "service context",
       options,
     ),

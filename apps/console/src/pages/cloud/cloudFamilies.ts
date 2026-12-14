@@ -113,6 +113,49 @@ export function originTone(origin: string): OriginTone {
   return "neutral";
 }
 
+export interface CloudIacClassification {
+  readonly shortLabel: string;
+  readonly label: string;
+  readonly tone: "teal" | "warn" | "violet" | "neutral" | "ember";
+}
+
+// classifyCloudIacManagement derives one consistent IaC management status used
+// by both the Cloud table and the Cloud resource inspector.
+export function classifyCloudIacManagement(row: CloudResourceRow): CloudIacClassification {
+  const origin = row.managementOrigin.trim().toLowerCase();
+  const managedBy = (
+    row.attributes.managed_by ??
+    row.attributes.iac_tool ??
+    row.attributes.controller ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  if (managedBy.includes("crossplane") || origin.includes("crossplane")) {
+    return { shortLabel: "Crossplane", label: "Managed by Crossplane", tone: "teal" };
+  }
+  if (managedBy.includes("kubernetes") || managedBy.includes("k8s") || origin.includes("k8s")) {
+    return { shortLabel: "Kubernetes", label: "Managed by Kubernetes", tone: "teal" };
+  }
+  if (managedBy.includes("terragrunt") || origin.includes("terragrunt")) {
+    return { shortLabel: "Terragrunt", label: "Managed by Terragrunt", tone: "teal" };
+  }
+  if (row.terraformStateAddress || origin === "applied" || origin.includes("terraform")) {
+    return { shortLabel: "Terraform", label: "Managed by Terraform", tone: "teal" };
+  }
+  if (origin === "declared" || row.owningRepoId) {
+    return { shortLabel: "Declared IaC", label: "Declared in IaC", tone: "violet" };
+  }
+  if (origin === "observed") {
+    return { shortLabel: "Unmanaged", label: "Unmanaged (No IaC observed)", tone: "warn" };
+  }
+  return {
+    shortLabel: row.managementOrigin || "Unknown",
+    label: row.managementOrigin ? `Origin: ${row.managementOrigin}` : "Unknown IaC status",
+    tone: originTone(row.managementOrigin),
+  };
+}
+
 // repoLabel shows a repository id without its "repository:" prefix.
 export function repoLabel(repoId: string): string {
   return repoId.startsWith("repository:") ? repoId.slice("repository:".length) : repoId;

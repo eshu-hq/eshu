@@ -245,7 +245,9 @@ export function ReplatformingMigrationTab({
                               ? "warn"
                               : row.migrationEffort === "low"
                                 ? "teal"
-                                : "violet"
+                                : row.migrationEffort === "medium"
+                                  ? "violet"
+                                  : "neutral"
                           }
                         >
                           {row.migrationEffort}

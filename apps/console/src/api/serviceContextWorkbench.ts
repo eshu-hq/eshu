@@ -21,7 +21,7 @@
 
 import { type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
-import { appendServiceIdQuery } from "./serviceSelector";
+import { serviceContextPathSegment } from "./serviceSelector";
 
 export type ServiceContextSectionId =
   | "instances"
@@ -110,10 +110,8 @@ export async function loadServiceContextWorkbench(
   serviceId?: string,
 ): Promise<ServiceContextWorkbench> {
   const trimmed = serviceName.trim();
-  const response = await client.get<Wire>(
-    appendServiceIdQuery(`/api/v0/services/${encodeURIComponent(trimmed)}/context`, serviceId),
-    options,
-  );
+  const ctxSeg = encodeURIComponent(serviceContextPathSegment(trimmed, serviceId));
+  const response = await client.get<Wire>(`/api/v0/services/${ctxSeg}/context`, options);
   if (response.error !== null) {
     throw new Error(`${response.error.code}: ${response.error.message}`);
   }

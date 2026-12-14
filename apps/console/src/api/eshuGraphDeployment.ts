@@ -10,7 +10,7 @@ import type {
 } from "./eshuGraphDeploymentWire";
 import { loadEntityMapGraph } from "./eshuGraphNeighborhood";
 import { cleanText, signalArgs } from "./eshuGraphShared";
-import { appendServiceIdQuery, canonicalServiceIdParam } from "./serviceSelector";
+import { canonicalServiceIdParam, serviceContextPathSegment } from "./serviceSelector";
 import type { GraphModel } from "../console/types";
 
 export type {
@@ -58,8 +58,9 @@ export async function loadEntityStoryGraph(
   }
   let contextEnvelope: EshuEnvelope<ServiceDeploymentContextResponse>;
   try {
+    const ctxSeg = encodeURIComponent(serviceContextPathSegment(name, serviceId));
     contextEnvelope = await deploymentClient.get<ServiceDeploymentContextResponse>(
-      appendServiceIdQuery(`/api/v0/services/${encodeURIComponent(name)}/context`, serviceId),
+      `/api/v0/services/${ctxSeg}/context`,
       ...signalArgs(signal),
     );
     if (contextEnvelope.error) throw new EshuEnvelopeError(contextEnvelope.error);

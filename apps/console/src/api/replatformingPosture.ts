@@ -9,8 +9,8 @@ import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 import { envelopePayload } from "./envelopePayload";
 
 export type TargetCloud = "gcp" | "azure" | "kubernetes";
-export type PortabilityTier = "portable" | "managed_equivalent" | "deep_coupling";
-export type MigrationEffort = "low" | "medium" | "high";
+export type PortabilityTier = "portable" | "managed_equivalent" | "deep_coupling" | "unknown";
+export type MigrationEffort = "low" | "medium" | "high" | "unknown";
 
 export interface ReplatformingPostureSummary {
   readonly totalCloudResources: number;
@@ -177,7 +177,7 @@ export async function loadReplatformingPosture(
   const summary = asRecord(raw.summary);
   const footprint = asRecord(raw.iac_footprint);
   const readiness = asRecord(raw.migration_readiness);
-  const targetCloud = asTargetCloud(raw.target_cloud ?? query.targetCloud);
+  const targetCloud = asTargetCloud(raw.target_cloud, query.targetCloud ?? "gcp");
 
   return {
     targetCloud,
@@ -204,7 +204,7 @@ export async function loadReplatformingPosture(
       workloads: asInt(footprint.workloads),
     },
     migrationReadiness: {
-      targetCloud: asTargetCloud(readiness.target_cloud ?? targetCloud),
+      targetCloud: asTargetCloud(readiness.target_cloud, targetCloud),
       portable: normalizeTier(readiness.portable),
       managedEquivalent: normalizeTier(readiness.managed_equivalent),
       deepCoupling: normalizeTier(readiness.deep_coupling),
@@ -266,7 +266,7 @@ export async function loadRogueCloudResources(
     typeof nextRaw === "number" && Number.isFinite(nextRaw) ? Math.trunc(nextRaw) : null;
 
   return {
-    targetCloud: asTargetCloud(raw.target_cloud ?? query.targetCloud),
+    targetCloud: asTargetCloud(raw.target_cloud, query.targetCloud ?? "gcp"),
     includeEphemeral: raw.include_ephemeral === true,
     totalCount: asInt(raw.total_count),
     limit: asInt(raw.limit) || (query.limit ?? 50),
@@ -320,22 +320,22 @@ function asStrings(v: unknown): readonly string[] {
     : [];
 }
 
-function asTargetCloud(v: unknown): TargetCloud {
+function asTargetCloud(v: unknown, fallback: TargetCloud = "gcp"): TargetCloud {
   const s = asStr(v).toLowerCase();
-  if (s === "azure" || s === "kubernetes") return s;
-  return "gcp";
+  if (s === "gcp" || s === "azure" || s === "kubernetes") return s;
+  return fallback;
 }
 
 function asPortabilityTier(v: unknown): PortabilityTier {
   const s = asStr(v).toLowerCase();
-  if (s === "portable" || s === "deep_coupling") return s;
-  return "managed_equivalent";
+  if (s === "portable" || s === "managed_equivalent" || s === "deep_coupling") return s;
+  return "unknown";
 }
 
 function asEffort(v: unknown): MigrationEffort {
   const s = asStr(v).toLowerCase();
-  if (s === "low" || s === "high") return s;
-  return "medium";
+  if (s === "low" || s === "medium" || s === "high") return s;
+  return "unknown";
 }
 
 function normalizeTier(v: unknown): ReplatformingTierCount {

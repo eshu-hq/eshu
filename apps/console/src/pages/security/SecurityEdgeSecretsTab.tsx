@@ -17,6 +17,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface SecurityEdgeSecretsTabProps {
   readonly client: EshuApiClient | undefined;
+  readonly initialQuery?: string;
   readonly onInspectHost: (hostId: string) => void;
 }
 
@@ -24,11 +25,12 @@ type EdgeSubTab = "sg" | "cloudflare" | "secrets";
 
 export function SecurityEdgeSecretsTab({
   client,
+  initialQuery,
   onInspectHost,
 }: SecurityEdgeSecretsTabProps): React.JSX.Element {
   const [subTab, setSubTab] = useState<EdgeSubTab>("sg");
   const [sgRisk, setSgRisk] = useState<string>("all");
-  const [sgSearch, setSgSearch] = useState<string>("");
+  const [sgSearch, setSgSearch] = useState<string>(initialQuery ?? "");
   const [selectedSgId, setSelectedSgId] = useState<string>("");
   const [hideNoise, setHideNoise] = useState<boolean>(true);
 

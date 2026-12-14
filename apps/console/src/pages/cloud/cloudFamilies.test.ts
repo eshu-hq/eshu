@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   accountRollups,
+  classifyCloudIacManagement,
   cloudNetworkGraph,
   distinctCount,
   explorerPath,
@@ -99,5 +100,29 @@ describe("cloud families", () => {
     expect(graph.edges).toHaveLength(2 + 2 + 3);
     expect(cloudNetworkGraph(rows, "")).toEqual({ nodes: [], edges: [] });
     expect(cloudNetworkGraph(rows, "missing")).toEqual({ nodes: [], edges: [] });
+  });
+
+  it("classifies IaC management consistently across Terraform, Terragrunt, Crossplane, Kubernetes, Declared, and Unmanaged", () => {
+    expect(
+      classifyCloudIacManagement(row("a", { attributes: { controller: "crossplane" } })),
+    ).toMatchObject({ shortLabel: "Crossplane", label: "Managed by Crossplane" });
+    expect(
+      classifyCloudIacManagement(row("b", { attributes: { iac_tool: "terragrunt" } })),
+    ).toMatchObject({ shortLabel: "Terragrunt", label: "Managed by Terragrunt" });
+    expect(
+      classifyCloudIacManagement(row("c", { attributes: { managed_by: "kubernetes" } })),
+    ).toMatchObject({ shortLabel: "Kubernetes", label: "Managed by Kubernetes" });
+    expect(
+      classifyCloudIacManagement(row("d", { terraformStateAddress: "aws_s3_bucket.main" })),
+    ).toMatchObject({ shortLabel: "Terraform", label: "Managed by Terraform" });
+    expect(
+      classifyCloudIacManagement(
+        row("e", { managementOrigin: "observed", owningRepoId: "repository:infra" }),
+      ),
+    ).toMatchObject({ shortLabel: "Declared IaC", label: "Declared in IaC" });
+    expect(classifyCloudIacManagement(row("f", { managementOrigin: "observed" }))).toMatchObject({
+      shortLabel: "Unmanaged",
+      label: "Unmanaged (No IaC observed)",
+    });
   });
 });

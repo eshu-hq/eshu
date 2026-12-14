@@ -6,9 +6,9 @@
 import { Link } from "react-router";
 
 import {
+  classifyCloudIacManagement,
   explorerPath,
   familyFor,
-  originTone,
   repoLabel,
   repoSourcePath,
   rowFamilyRollups,
@@ -16,30 +16,6 @@ import {
 import type { CloudResourceRow } from "../../api/cloudResources";
 import { Badge } from "../../components/atoms";
 import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
-
-function cloudTableOriginLabel(row: CloudResourceRow): {
-  readonly label: string;
-  readonly tone: "teal" | "warn" | "violet" | "neutral" | "ember";
-} {
-  const origin = row.managementOrigin.trim().toLowerCase();
-  const managedBy = (row.attributes.managed_by ?? row.attributes.iac_tool ?? "").toLowerCase();
-  if (managedBy.includes("crossplane") || origin.includes("crossplane")) {
-    return { label: "Crossplane", tone: "teal" };
-  }
-  if (managedBy.includes("kubernetes") || managedBy.includes("k8s") || origin.includes("k8s")) {
-    return { label: "Kubernetes", tone: "teal" };
-  }
-  if (row.terraformStateAddress || origin === "applied" || origin.includes("terraform")) {
-    return { label: "Terraform", tone: "teal" };
-  }
-  if (origin === "declared") {
-    return { label: "Declared IaC", tone: "violet" };
-  }
-  if (origin === "observed") {
-    return { label: "Unmanaged", tone: "warn" };
-  }
-  return { label: row.managementOrigin || "Unknown", tone: originTone(row.managementOrigin) };
-}
 
 const COLUMNS = 8;
 
@@ -72,7 +48,7 @@ function ResourceRow({
     row.accountId,
     row.attributes.account_name ?? row.attributes.account_alias,
   );
-  const originBadge = cloudTableOriginLabel(row);
+  const originBadge = classifyCloudIacManagement(row);
   return (
     <tr className={selected ? "cloud-row selected" : "cloud-row"}>
       <td className="mono cloud-type">{row.resourceType || "—"}</td>
@@ -94,8 +70,8 @@ function ResourceRow({
       <td className="t-mut">{row.region || "—"}</td>
       <td className="t-mut mono cloud-account">{acctFmt.combined}</td>
       <td>
-        {row.managementOrigin || row.terraformStateAddress ? (
-          <Badge tone={originBadge.tone}>{originBadge.label}</Badge>
+        {row.managementOrigin || row.terraformStateAddress || row.owningRepoId ? (
+          <Badge tone={originBadge.tone}>{originBadge.shortLabel}</Badge>
         ) : (
           <span className="t-mut">—</span>
         )}

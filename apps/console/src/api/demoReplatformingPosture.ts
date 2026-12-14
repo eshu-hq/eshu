@@ -317,6 +317,14 @@ export function demoReplatformingRogueResponse(params: URLSearchParams): Replatf
     };
   });
 
+  const rawLimit = Number(params.get("limit") ?? "50");
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(200, Math.trunc(rawLimit)) : 50;
+  const rawOffset = Number(params.get("offset") ?? "0");
+  const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.trunc(rawOffset) : 0;
+  const pageRows = filtered.slice(offset, offset + limit);
+  const nextOffset = offset + pageRows.length < filtered.length ? offset + pageRows.length : null;
+
   return {
     capability: "replatforming.rogue_resources",
     ok: true,
@@ -325,11 +333,11 @@ export function demoReplatformingRogueResponse(params: URLSearchParams): Replatf
       target_cloud: targetCloud,
       include_ephemeral: includeEphemeral,
       total_count: filtered.length,
-      limit: 50,
-      offset: 0,
-      next_offset: null,
-      truncated: false,
-      resources: filtered,
+      limit,
+      offset,
+      next_offset: nextOffset,
+      truncated: nextOffset !== null,
+      resources: pageRows,
       limitations: [],
     },
   };

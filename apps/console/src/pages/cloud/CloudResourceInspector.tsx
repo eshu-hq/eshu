@@ -7,44 +7,16 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 
-import { explorerPath, originTone, repoLabel, repoSourcePath } from "./cloudFamilies";
+import {
+  classifyCloudIacManagement,
+  explorerPath,
+  originTone,
+  repoLabel,
+  repoSourcePath,
+} from "./cloudFamilies";
 import type { CloudResourceRow } from "../../api/cloudResources";
 import { Badge } from "../../components/atoms";
 import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
-
-function iacManagementSummary(row: CloudResourceRow): {
-  readonly label: string;
-  readonly tone: "teal" | "warn" | "violet" | "neutral";
-} {
-  const origin = row.managementOrigin.trim().toLowerCase();
-  const managedBy = (
-    row.attributes.managed_by ??
-    row.attributes.iac_tool ??
-    row.attributes.controller ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
-  if (managedBy.includes("crossplane") || origin.includes("crossplane")) {
-    return { label: "Managed by Crossplane", tone: "teal" };
-  }
-  if (managedBy.includes("kubernetes") || managedBy.includes("k8s") || origin.includes("k8s")) {
-    return { label: "Managed by Kubernetes", tone: "teal" };
-  }
-  if (managedBy.includes("terragrunt") || origin.includes("terragrunt")) {
-    return { label: "Managed by Terragrunt", tone: "teal" };
-  }
-  if (row.terraformStateAddress || origin === "applied" || origin.includes("terraform")) {
-    return { label: "Managed by Terraform", tone: "teal" };
-  }
-  if (origin === "declared" || row.owningRepoId) {
-    return { label: "Declared in IaC", tone: "violet" };
-  }
-  if (origin === "observed") {
-    return { label: "Unmanaged (No IaC observed)", tone: "warn" };
-  }
-  return { label: "Unknown IaC status", tone: "neutral" };
-}
 
 type CopyState = "idle" | "copied" | "failed";
 
@@ -85,7 +57,7 @@ export function CloudResourceInspector({
     row.accountId,
     row.attributes.account_name ?? row.attributes.account_alias,
   );
-  const iacStatus = iacManagementSummary(row);
+  const iacStatus = classifyCloudIacManagement(row);
 
   const copyArn = (): void => {
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;

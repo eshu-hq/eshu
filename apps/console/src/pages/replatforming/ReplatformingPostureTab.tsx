@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from "react";
 
+import { ReplatformingRogueTable } from "./ReplatformingRogueTable";
 import type { EshuApiClient } from "../../api/client";
 import {
   loadReplatformingPosture,
@@ -13,10 +14,9 @@ import {
   type TargetCloud,
 } from "../../api/replatformingPosture";
 import { Badge, Panel, StatTile } from "../../components/atoms";
-import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
+import { formatAccountDisplay } from "../../console/identityFormat";
 import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
-import { RouterSafeLink } from "../repositories/RouterSafeLink";
 
 export interface ReplatformingPostureTabProps {
   readonly client?: EshuApiClient;
@@ -34,7 +34,8 @@ export function ReplatformingPostureTab({
   const [provider, setProvider] = useState("");
   const [accountId, setAccountId] = useState("");
   const [resourceType, setResourceType] = useState("");
-  const [search, setSearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [includeEphemeral, setIncludeEphemeral] = useState(false);
   const [offset, setOffset] = useState(0);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -72,7 +73,7 @@ export function ReplatformingPostureTab({
           provider: provider || undefined,
           accountId: accountId || undefined,
           resourceType: resourceType || undefined,
-          q: search.trim() || undefined,
+          q: appliedSearch.trim() || undefined,
           includeEphemeral,
           limit: ROGUE_PAGE_SIZE,
           offset,
@@ -86,7 +87,7 @@ export function ReplatformingPostureTab({
       provider,
       accountId,
       resourceType,
-      search,
+      appliedSearch,
       includeEphemeral,
       offset,
       retryNonce,
@@ -124,7 +125,9 @@ export function ReplatformingPostureTab({
     setProvider("");
     setAccountId("");
     setResourceType("");
-    setSearch("");
+    setDraftSearch("");
+    setAppliedSearch("");
+    setIncludeEphemeral(false);
     setOffset(0);
   }
 
@@ -242,7 +245,12 @@ export function ReplatformingPostureTab({
               <span>Include ephemeral (ENIs, ECS tasks, SG rules)</span>
             </label>
 
-            {provider || accountId || resourceType || search ? (
+            {provider ||
+            accountId ||
+            resourceType ||
+            draftSearch ||
+            appliedSearch ||
+            includeEphemeral ? (
               <button className="btn ghost" onClick={resetFilters} type="button">
                 Clear filters
               </button>
@@ -356,136 +364,28 @@ export function ReplatformingPostureTab({
         </p>
       ) : null}
 
-      <Panel
-        title={`Rogue / unmanaged cloud resources${roguePage ? ` (${fmt(roguePage.totalCount)} total)` : ""}`}
-        sub="Resources observed in cloud accounts with no Terraform, Terragrunt, Crossplane, or Kubernetes management edge"
-        action={
-          <input
-            aria-label="Search rogue resources"
-            className="popover-input"
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setOffset(0);
-            }}
-            placeholder="Filter by name, ID, type, ARN…"
-            type="search"
-            value={search}
-          />
-        }
-      >
-        {rogueRes.error ? (
-          <div className="replatforming-wb-error" role="alert">
-            <span>{rogueRes.error}</span>
-            <button className="btn ghost" onClick={() => setRetryNonce((n) => n + 1)} type="button">
-              Retry
-            </button>
-          </div>
-        ) : rogueRes.loading && !roguePage ? (
-          <p className="empty" role="status">
-            Loading concrete rogue resources…
-          </p>
-        ) : roguePage && roguePage.resources.length > 0 ? (
-          <>
-            <div className="replatforming-table-wrap">
-              <table className="tbl replatforming-table">
-                <thead>
-                  <tr>
-                    <th>Resource</th>
-                    <th>Type</th>
-                    <th>Account &amp; Region</th>
-                    <th>Target ({targetCloud.toUpperCase()})</th>
-                    <th>Effort</th>
-                    <th>Inspect</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roguePage.resources.map((res) => {
-                    const idFmt = formatResourceIdentity({ id: res.resourceId, name: res.name });
-                    const acctFmt = formatAccountDisplay(res.accountId, res.accountName);
-                    return (
-                      <tr key={res.uid || `${res.accountId}:${res.resourceId}`}>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{idFmt.primary}</div>
-                          {idFmt.secondary ? (
-                            <div className="mono t-mut" style={{ fontSize: "0.74rem" }}>
-                              {idFmt.secondary}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td className="mono">{res.resourceType}</td>
-                        <td>
-                          <div className="mono">{acctFmt.combined}</div>
-                          {res.region ? (
-                            <div className="t-mut" style={{ fontSize: "0.74rem" }}>
-                              {res.provider} · {res.region}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td>{res.targetEquivalent}</td>
-                        <td>
-                          <Badge
-                            tone={
-                              res.migrationEffort === "high"
-                                ? "warn"
-                                : res.migrationEffort === "low"
-                                  ? "teal"
-                                  : "violet"
-                            }
-                          >
-                            {res.migrationEffort}
-                          </Badge>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 8 }}>
-                            <RouterSafeLink
-                              className="rel-edge-link"
-                              to={`/cloud?q=${encodeURIComponent(res.resourceId || res.name)}`}
-                            >
-                              Cloud ↗
-                            </RouterSafeLink>
-                            <RouterSafeLink
-                              className="rel-edge-link"
-                              to={`/explorer?q=${encodeURIComponent(res.uid || res.resourceId)}`}
-                            >
-                              Graph ↗
-                            </RouterSafeLink>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="replatforming-pagination">
-              <span className="t-mut">
-                Showing {offset + 1}–{offset + roguePage.resources.length} of{" "}
-                {fmt(roguePage.totalCount)}
-              </span>
-              <button
-                className="btn ghost"
-                disabled={offset <= 0 || rogueRes.loading}
-                onClick={() => setOffset((cur) => Math.max(0, cur - ROGUE_PAGE_SIZE))}
-                type="button"
-              >
-                Previous
-              </button>
-              <button
-                className="btn ghost"
-                disabled={roguePage.nextOffset === null || rogueRes.loading}
-                onClick={() => {
-                  if (roguePage.nextOffset !== null) setOffset(roguePage.nextOffset);
-                }}
-                type="button"
-              >
-                Next
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="empty">No rogue cloud resources match the current filters.</p>
-        )}
-      </Panel>
+      <ReplatformingRogueTable
+        draftSearch={draftSearch}
+        error={rogueRes.error}
+        loading={rogueRes.loading}
+        offset={offset}
+        onDraftSearchChange={(next) => {
+          setDraftSearch(next);
+          if (next === "" && appliedSearch !== "") {
+            setAppliedSearch("");
+            setOffset(0);
+          }
+        }}
+        onOffsetChange={setOffset}
+        onRetry={() => setRetryNonce((n) => n + 1)}
+        onSubmitSearch={() => {
+          setAppliedSearch(draftSearch.trim());
+          setOffset(0);
+        }}
+        pageSize={ROGUE_PAGE_SIZE}
+        roguePage={roguePage}
+        targetCloud={targetCloud}
+      />
     </div>
   );
 }
