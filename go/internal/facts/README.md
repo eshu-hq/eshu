@@ -72,6 +72,14 @@ consume these types as their input or storage shape.
 - `CoreFactKinds()` and `IsCoreFactKind(kind)` — the generated aggregate
   registry of core-owned fact kinds used by optional component validation to
   reject extension namespace collisions.
+- `DomainFamily`, the eight `DomainFamily*` constants (`code`,
+  `documentation`, `cloud_infra`, `identity_secrets`, `kubernetes_runtime`,
+  `supply_chain`, `operations`, `reducer_derived`),
+  `ErrUnknownFactDomainFamily`, and `DomainFamilyForFactKind(kind)` — the
+  fail-closed, immutable partition-family contract for `fact_records` (#11944).
+  Maps 100% of `FactKindRegistry()` and documented legacy kinds with zero
+  default fallback; blank, unknown, and known-unmapped legacy kinds such as
+  `collector-aws-cloud.record` return `ErrUnknownFactDomainFamily`.
 - `FactKindRegistry()`, `FactKindRegistryEntryFor(kind)`, and
   `ValidateFactKindRegistry(entries)` — the generated fact-kind contract that
   records schema version, lifecycle owner, reducer domain, projection hook,

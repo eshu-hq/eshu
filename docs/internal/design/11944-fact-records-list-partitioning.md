@@ -1,7 +1,8 @@
 # Partition fact_records by LIST on immutable domain_family (#11944)
 
-Status: Proposed (Stage 1 design record under #11944; does not execute schema
-migration, DDL changes, or production cutover).
+Status: Stage 2A Go contract landed (`go/internal/facts/domain_family.go`);
+Stage 2B SQL/DDL migration, partitioned `fact_records` DDL, and production
+cutover remain deferred pending pre-DDL census and composite-PK read audit.
 
 **Partition `fact_records` into 8 deterministic `LIST (domain_family)` leaves
 backed by a fail-closed `fact_kind -> domain_family` mapping, composite primary
@@ -78,7 +79,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
 | --- | --- | --- |
 | `code` | `fact_records_code` | `repository`, `file`, `fileFact`, `content`, `content_entity`, `parsed_file_data`, `code_taint_evidence`, `code_interproc_evidence`, `code_dataflow_function`, `codeowners.*`, `config_key_divergence`, `ref_overlay.*`, `submodule.*`, `runtime_declaration.*`, `semantic.code_hint` |
 | `documentation` | `fact_records_documentation` | `documentation_*`, `semantic.documentation_observation` |
-| `cloud_infra` | `fact_records_cloud_infra` | Non-IAM `aws_*`, `azure_*`, non-IAM `gcp_*`, `ec2_instance_posture`, `rds_instance_posture`, `s3_bucket_posture`, `terraform_state_*`, `crossplane_*` |
+| `cloud_infra` | `fact_records_cloud_infra` | Non-IAM `aws_*`, `azure_*`, non-IAM `gcp_*`, `cloud_*` (`cloud_security_finding`, `cloud_resource_vulnerability_posture`, `cloud_trusted_advisor_*`), `cloudflare_*`, `ec2_instance_posture`, `rds_instance_posture`, `s3_bucket_posture`, `terraform_state_*`, `crossplane_*` |
 | `identity_secrets` | `fact_records_identity_secrets` | `aws_iam_*`, `gcp_iam_*`, `eks_irsa_annotation`, `eks_pod_identity_association`, `k8s_*`, `s3_external_principal_grant`, `secrets_iam_*`, `vault_*` |
 | `kubernetes_runtime` | `fact_records_kubernetes_runtime` | `kubernetes_live.*`, `oci_registry.*`, `ci.*` |
 | `supply_chain` | `fact_records_supply_chain` | `vulnerability.*`, `sbom.*`, `attestation.*`, `package_registry.*`, `scanner_worker.*`, `security_alert.*` |
@@ -88,16 +89,28 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
 **Immutability and fail-closed invariants:**
 
 1. One canonical Go resolver `facts.DomainFamilyForFactKind(kind string) (string, error)`
-   and one mirrored SQL `IMMUTABLE` helper `fact_domain_family(fact_kind TEXT)`
-   own the mapping. A codegen/contract test verifies 100% exhaustiveness against
-   `specs/fact-kind-registry.v1.yaml` and known legacy kinds (`fileFact`,
-   `content`, `content_entity`, `parsed_file_data`, `code_*`, `crossplane_*`,
-   `reducer_eshu_search_document`).
+   (returning `facts.ErrUnknownFactDomainFamily` on blank or unmapped kinds;
+   landed in Stage 2A at `go/internal/facts/domain_family.go`) and one mirrored
+   SQL `IMMUTABLE` helper `fact_domain_family(fact_kind TEXT)` (deferred to
+   Stage 2B) own the mapping. A contract test (`domain_family_test.go`)
+   verifies 100% exhaustiveness against `FactKindRegistry()` (225 registered
+   kinds) and known legacy/unregistered kinds (`fileFact`, `repositoryFact`,
+   `content`, `content_entity`, `content_entityFact`, `parsed_file_data`,
+   `code_*`, `crossplane_*`, `reducer_eshu_search_document`, and unregistered
+   `reducer_*` kinds).
 2. **Fail-closed on unknown kind:** Both Go writers and SQL `fact_domain_family`
-   return an error / `RAISE EXCEPTION` for any unmapped `fact_kind`. Because no
-   `DEFAULT` partition exists, Postgres also rejects any row whose
-   `domain_family` does not match one of the 8 lists.
-3. **Immutable mapping guard:** A `CHECK (domain_family = fact_domain_family(fact_kind))`
+   return an error (`ErrUnknownFactDomainFamily`) / `RAISE EXCEPTION` for any
+   unmapped `fact_kind`. Because no `DEFAULT` partition exists, Postgres also
+   rejects any row whose `domain_family` does not match one of the 8 lists.
+3. **Known-unmapped legacy kinds pending live census (DDL gate):** The QA
+   environment `fact_records` table contains legacy
+   `fact_kind = 'collector-aws-cloud.record'` (`1.22%`, `~735k` rows) that is
+   not in `FactKindRegistry()` and was missing from the Stage 1 table above. Because family assignment is immutable once
+   released, do **not** guess a family for `collector-aws-cloud.record`: it is
+   explicitly recorded as **known-unmapped** and **MUST fail closed**
+   (`ErrUnknownFactDomainFamily`) in Stage 2A pending a full live distinct
+   `fact_kind` census across live environments before Stage 2B DDL/backfill.
+4. **Immutable mapping guard:** A `CHECK (domain_family = fact_domain_family(fact_kind))`
    constraint on `fact_records` guarantees `domain_family` can never disagree
    with `fact_kind`. Changing a kind's assigned family after release is
    forbidden (moving rows across partitions breaks deterministic routing and
@@ -117,6 +130,9 @@ partitioned table to include the partition key:
   dropped (following `#7420`, which already removed key-sidecar FKs) or
   converted to `(domain_family, fact_id)` before cutover; PostgreSQL cannot
   swap or drop a parent relation with live inbound FKs to `(fact_id)`.
+- **`eshu-api` composite-PK read audit (DDL gate):** `eshu-api#69` closed
+  `2026-12-07`, while a full `eshu-api` composite-PK `(domain_family, fact_id)`
+  read audit remains an explicit pre-DDL gate before Stage 2B cutover.
 
 ### 3. PG18 `ON ONLY` + per-partition `CONCURRENTLY` + `ATTACH PARTITION` parity
 
@@ -201,10 +217,11 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
 
 ## Implementation plan (Stage 2 follow-up)
 
-- **Contracts (`go/internal/facts/`):** Add `DomainFamily` type, 8 constants,
-  `DomainFamilyForFactKind`, and an exhaustiveness test covering every entry in
-  `fact_kind_registry.generated.go` and legacy kinds.
-- **Schema & migration (`go/internal/storage/postgres/`):**
+- **Contracts (`go/internal/facts/`, Stage 2A landed):** `DomainFamily` type, 8
+  constants, `ErrUnknownFactDomainFamily`, `DomainFamilyForFactKind`, and
+  exhaustiveness/boundary/fail-closed tests covering every entry in
+  `fact_kind_registry.generated.go` and documented legacy kinds.
+- **Schema & migration (`go/internal/storage/postgres/`, Stage 2B deferred):**
   - Update `schema_fact_records.go` and per-domain index files for partitioned
     bootstrap + leaf-local partial indexes.
   - Add `fact_domain_family(TEXT)` immutable SQL function and the shadow-table
@@ -223,9 +240,14 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
 
 ## Acceptance criteria
 
-- [ ] Exhaustiveness test proves 100% of registered + legacy `fact_kind` values
-      map to one of the 8 families in both Go and SQL `fact_domain_family()`,
-      and unknown kinds fail closed in both layers.
+- [x] Go exhaustiveness test proves 100% of registered + documented legacy
+      `fact_kind` values map to one of the 8 families in `facts.DomainFamilyForFactKind`
+      and unknown/known-unmapped kinds (`collector-aws-cloud.record`) fail closed
+      (Stage 2A).
+- [ ] Full live distinct `fact_kind` census resolves all known-unmapped legacy
+      kinds (including `collector-aws-cloud.record`), `eshu-api` composite-PK
+      read audit passes, and SQL `fact_domain_family()` parity is proven
+      (Stage 2B pre-DDL gate).
 - [ ] Live Postgres 18 test proves fresh bootstrap and migrated unpartitioned
       databases converge to identical `pg_inherits`, `pg_constraint`, and
       `pg_index` parity across all 8 leaves.
