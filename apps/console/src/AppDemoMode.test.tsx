@@ -157,7 +157,9 @@ describe("App demo mode", () => {
   it("lazy-loads /service-report with demo packet and context fixtures and zero network fetches", async () => {
     renderDemoRoute("/service-report");
 
-    expect(await screen.findByText("Demo ECS service declaration observed")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Demo ECS deployment lane observed in demo-prod"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Investigation Packet & Citations" })).toHaveAttribute(
       "aria-selected",
       "true",

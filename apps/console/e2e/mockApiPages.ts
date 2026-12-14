@@ -216,19 +216,22 @@ export async function handlePageRoute(
         envelope(
           {
             coverage_summary: {
+              downstream_read_limit: 25,
               evidence_family_count: 2,
-              reason: "e2e mock carries deployment and source evidence",
-              repository_count: 2,
+              evidence_file_read_limit: 5000,
+              reason: "e2e mock carries deployment_lanes and api_surface evidence",
               repositories_truncated: false,
               repositories_with_evidence_count: 1,
+              repository_count: 2,
+              result_limit: 50,
               state: "partial",
               truncated: false,
             },
-            evidence_families_found: ["deployment", "source"],
+            evidence_families_found: ["api_surface", "deployment_lanes"],
             investigation_findings: [
               {
-                evidence_path: "deploy/e2e.tf",
-                family: "deployment",
+                evidence_path: "deployment_lanes",
+                family: "deployment_lanes",
                 summary: "E2E ECS service declaration observed",
               },
             ],
@@ -239,11 +242,22 @@ export async function handlePageRoute(
                 tool: "get_service_story",
               },
             ],
+            repositories_considered: [
+              {
+                evidence_families: ["api_surface", "deployment_lanes"],
+                evidence_family_count: 2,
+                repo_id: `repository:${name}`,
+                repo_name: `${name}-repo`,
+                roles: ["service_owner", "deployment_source"],
+              },
+            ],
             repositories_with_evidence: [
               {
-                evidence_families: ["deployment"],
+                evidence_families: ["api_surface", "deployment_lanes"],
+                evidence_family_count: 2,
+                repo_id: `repository:${name}`,
                 repo_name: `${name}-repo`,
-                roles: ["service"],
+                roles: ["service_owner", "deployment_source"],
               },
             ],
             service_context_path: `/api/v0/services/${name}/context`,
@@ -271,7 +285,15 @@ export async function handlePageRoute(
           {
             name: shortName,
             repo_name: shortName,
+            deployment_overview: { environments: ["prod-us-east-1"] },
             environments: ["prod-us-east-1"],
+            result_limits: {
+              cloud_resource_count: 1,
+              cloud_resources_truncated: false,
+              downstream_read_limit: 25,
+              infrastructure_count: 1,
+              infrastructure_truncated: false,
+            },
             entities: [
               { id: `service:${shortName}`, kind: "service", name: shortName },
               { id: `deployment:${shortName}`, kind: "deployment", name: shortName },

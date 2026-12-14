@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { EshuApiClient } from "./client";
+import { EshuApiHttpError, type EshuApiClient } from "./client";
 import {
   loadServiceReportContext,
   normalizeServiceReportContext,
@@ -20,11 +20,19 @@ function clientReturning(data: unknown, error: unknown = null) {
 }
 
 describe("loadServiceReportContext", () => {
-  it("applies server-side bounds and normalizes rows", async () => {
+  it("applies server-side bounds and normalizes deployment_overview.environments and result_limits", async () => {
     const { calls, client } = clientReturning({
-      environments: ["prod"],
+      deployment_overview: { environments: ["prod", "staging"] },
       infrastructure: [{ kind: "terraform", name: "demo-infra", provider: "demo" }],
+      limitations: ["graph read truncated"],
       name: "payments",
+      partial_reasons: ["infrastructure_read_degraded"],
+      result_limits: {
+        cloud_resource_count: 12,
+        cloud_resources_truncated: false,
+        infrastructure_count: 87,
+        infrastructure_truncated: true,
+      },
     });
     const context = await loadServiceReportContext(client, "payments");
     expect(calls).toHaveLength(1);
@@ -35,16 +43,28 @@ describe("loadServiceReportContext", () => {
     expect(SERVICE_CONTEXT_PAGE_SIZE).toBeGreaterThan(0);
     expect(context.error).toBeNull();
     expect(context.serviceName).toBe("payments");
-    expect(context.environments).toEqual(["prod"]);
+    expect(context.environments).toEqual(["prod", "staging"]);
     expect(context.infrastructure).toHaveLength(1);
+    expect(context.partialReasons).toEqual(["infrastructure_read_degraded"]);
+    expect(context.limitations).toEqual(["graph read truncated"]);
+    expect(context.resultLimits.infrastructureCount).toBe(87);
+    expect(context.resultLimits.infrastructureTruncated).toBe(true);
   });
 
-  it("returns an explicit error without stale rows on envelope failure", async () => {
+  it("preserves typed HTTP error codes on thrown EshuApiHttpError and envelope errors", async () => {
     const { client } = clientReturning(null, { code: "not_found", message: "missing" });
     const context = await loadServiceReportContext(client, "ghost");
     expect(context.error).toEqual({ code: "not_found", message: "missing" });
     expect(context.infrastructure).toEqual([]);
     expect(context.serviceName).toBe("ghost");
+
+    const throwingClient = {
+      get: vi.fn(async () => {
+        throw new EshuApiHttpError(409, { code: "ambiguous", message: "multiple services match" });
+      }),
+    } as unknown as EshuApiClient;
+    const ambiguous = await loadServiceReportContext(throwingClient, "api");
+    expect(ambiguous.error).toEqual({ code: "ambiguous", message: "multiple services match" });
   });
 
   it("rejects an empty service name without a request", async () => {

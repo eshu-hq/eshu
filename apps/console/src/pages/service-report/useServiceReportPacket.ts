@@ -45,6 +45,7 @@ export function useServiceReportPacket(
     {
       enabled: active && client !== undefined && trimmed.length > 0,
       fallbackError: "Service investigation is unavailable.",
+      initialLoading: active && client !== undefined && trimmed.length > 0,
       resetDataOnReload: true,
     },
   );

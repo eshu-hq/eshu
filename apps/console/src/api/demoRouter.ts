@@ -330,7 +330,15 @@ export async function demoResponse(
   ) {
     const { demoServiceReportResponse } = await import("./demoServiceReportFixtures");
     const result = demoServiceReportResponse(path, params);
-    return result === null ? null : invalidOr(result.capability, result);
+    if (result === null) return null;
+    if (!result.ok) {
+      return {
+        capability: result.capability,
+        data: null,
+        error: { code: result.code, message: result.detail },
+      };
+    }
+    return { capability: result.capability, data: result.data };
   }
   if (method === "GET" && path === "/api/v0/security/posture") {
     const { demoSecurityPosture } = await import("./demoSecurityCommandFixtures");

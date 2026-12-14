@@ -7,8 +7,17 @@ export const pageTest: PageTest = {
   area: "service",
   async assert(page: Page): Promise<void> {
     await page.waitForSelector(".page-shell", { timeout: 10000 });
-    // The workbench renders its tab strip plus the default packet tab backed
-    // by the mock investigation packet.
+
+    // Attach the context request spy before reloading /service-report so we
+    // genuinely prove Tab 2 issues zero requests while Tab 1 is active.
+    const contextRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/services/") && request.url().includes("/context")) {
+        contextRequests.push(request.url());
+      }
+    });
+
+    await page.reload({ waitUntil: "networkidle" });
     await page.waitForSelector('[role="tablist"]', { timeout: 10000 });
     const tabs = await page.getByRole("tab").allTextContents();
     for (const label of [
@@ -21,13 +30,12 @@ export const pageTest: PageTest = {
       }
     }
     await page.waitForSelector("text=E2E ECS service declaration observed", { timeout: 10000 });
-    // The context tab must not have fired while the packet tab was active.
-    const contextRequests: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().includes("/services/") && request.url().includes("/context")) {
-        contextRequests.push(request.url());
-      }
-    });
+    if (contextRequests.length > 0) {
+      throw new Error(
+        `context tab fired ${contextRequests.length} request(s) while packet tab was active`,
+      );
+    }
+
     await page.getByRole("tab", { name: "Runtime Context & Infrastructure" }).click();
     await page.waitForSelector("text=checkout-service-svc", { timeout: 10000 });
     if (contextRequests.length === 0) {

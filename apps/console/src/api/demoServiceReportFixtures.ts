@@ -1,13 +1,18 @@
 // api/demoServiceReportFixtures.ts
-// Demo-mode fixtures for the /service-report workbench (#12803):
+// Wire-faithful demo-mode fixtures for the /service-report workbench (#12803):
 //   - GET /api/v0/investigations/services/{name}
-//   - GET /api/v0/services/{name}/context (honors downstream_read_limit and
-//     evidence_detail=handles like the Go route)
+//   - GET /api/v0/services/{name}/context (honors downstream_read_limit for
+//     dependents/consumer_repositories and evidence_detail=handles vs full)
 // All names are synthetic; no real org or account IDs appear anywhere.
 
 export type DemoServiceReportResult =
   | { readonly ok: true; readonly capability: string; readonly data: Record<string, unknown> }
-  | { readonly ok: false; readonly capability: string; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly capability: string;
+      readonly code: string;
+      readonly detail: string;
+    };
 
 const DEMO_SERVICES: readonly string[] = ["checkout-service", "payments-api", "ledger-service"];
 
@@ -33,7 +38,8 @@ export function demoServiceReportResponse(
     if (name.trim().length === 0 || !DEMO_SERVICES.includes(name)) {
       return {
         capability: "platform_impact.context_overview",
-        detail: `demo service ${name || "(empty)"} not found`,
+        code: "not_found",
+        detail: `service "${name || "(empty)"}" not found`,
         ok: false,
       };
     }
@@ -50,7 +56,8 @@ export function demoServiceReportResponse(
     if (name.trim().length === 0 || !DEMO_SERVICES.includes(name)) {
       return {
         capability: "platform_impact.context_overview",
-        detail: `demo service ${name || "(empty)"} not found`,
+        code: "not_found",
+        detail: `service "${name || "(empty)"}" not found`,
         ok: false,
       };
     }
@@ -66,25 +73,28 @@ export function demoServiceReportResponse(
 function demoInvestigationPacket(name: string): Record<string, unknown> {
   return {
     coverage_summary: {
+      downstream_read_limit: 25,
       evidence_family_count: 2,
-      reason: "demo fixture carries deployment and source evidence",
-      repository_count: 2,
+      evidence_file_read_limit: 5000,
+      reason: "demo fixture carries deployment_lanes and api_surface evidence",
       repositories_truncated: false,
       repositories_with_evidence_count: 1,
+      repository_count: 2,
+      result_limit: 50,
       state: "partial",
       truncated: false,
     },
-    evidence_families_found: ["deployment", "source"],
+    evidence_families_found: ["api_surface", "deployment_lanes"],
     investigation_findings: [
       {
-        evidence_path: "deploy/demo.tf",
-        family: "deployment",
-        summary: "Demo ECS service declaration observed",
+        evidence_path: "deployment_lanes",
+        family: "deployment_lanes",
+        summary: "Demo ECS deployment lane observed in demo-prod",
       },
       {
-        evidence_path: "src/demo.ts",
-        family: "source",
-        summary: "Demo source handler observed",
+        evidence_path: "api_surface",
+        family: "api_surface",
+        summary: "Demo HTTP handler routes indexed for service",
       },
     ],
     recommended_next_calls: [
@@ -96,17 +106,27 @@ function demoInvestigationPacket(name: string): Record<string, unknown> {
     ],
     repositories_considered: [
       {
-        evidence_families: ["deployment", "source"],
+        evidence_families: ["api_surface", "deployment_lanes"],
+        evidence_family_count: 2,
+        repo_id: `repository:${name}`,
         repo_name: `${name}-repo`,
-        roles: ["service"],
+        roles: ["service_owner", "deployment_source"],
       },
-      { evidence_families: [], repo_name: "demo-shared-repo", roles: ["library"] },
+      {
+        evidence_families: [],
+        evidence_family_count: 0,
+        repo_id: "repository:demo-shared-repo",
+        repo_name: "demo-shared-repo",
+        roles: ["graph_dependent"],
+      },
     ],
     repositories_with_evidence: [
       {
-        evidence_families: ["deployment", "source"],
+        evidence_families: ["api_surface", "deployment_lanes"],
+        evidence_family_count: 2,
+        repo_id: `repository:${name}`,
         repo_name: `${name}-repo`,
-        roles: ["service"],
+        roles: ["service_owner", "deployment_source"],
       },
     ],
     service_context_path: `/api/v0/services/${name}/context`,
@@ -116,17 +136,55 @@ function demoInvestigationPacket(name: string): Record<string, unknown> {
 }
 
 function demoServiceContext(name: string, params: URLSearchParams): Record<string, unknown> {
-  const limit = clampLimit(Number(params.get("downstream_read_limit")));
+  const downstreamLimit = parseDownstreamReadLimit(params.get("downstream_read_limit"));
   const handles = params.get("evidence_detail") === "handles";
-  return {
-    counts: { cloud_resource_count: 2, infrastructure_count: 3 },
-    deployment_evidence: {
-      artifacts: handles ? [{ id: `demo:${name}:artifact`, relationship_type: "runs" }] : [],
+  const allDependents = [
+    { name: "gateway-edge", relationship_type: "CALLS", repo_id: "repository:gateway-edge" },
+    { name: "orders-worker", relationship_type: "DEPENDS_ON", repo_id: "repository:orders-worker" },
+  ];
+  const dependents = allDependents.slice(0, downstreamLimit);
+  const allConsumers = ["repository:gateway-edge", "repository:orders-worker"];
+  const consumerRepositories = allConsumers.slice(0, downstreamLimit);
+  const infrastructure = [
+    {
+      config_path: "deploy/demo.tf",
+      kind: "terraform",
+      name: `demo-${name}-service`,
+      provider: "demo",
     },
-    environments: ["demo-prod"],
-    hostnames: [
-      { environment: "demo-prod", hostname: `${name}.example.test`, reason: "demo hostname" },
-    ],
+    {
+      config_path: "deploy/demo.tf",
+      kind: "ecs_service",
+      name: `demo-${name}`,
+      provider: "demo",
+    },
+    { config_path: "k8s/demo.yaml", kind: "deployment", name: `demo-${name}`, provider: "demo" },
+  ];
+  const cloudResources = [
+    { environment: "demo-prod", kind: "ecs_service", name: `demo-${name}-svc`, provider: "demo" },
+    {
+      environment: "demo-prod",
+      kind: "load_balancer",
+      name: `demo-${name}-alb`,
+      provider: "demo",
+    },
+  ];
+  return {
+    cloud_resources: cloudResources,
+    consumer_repositories: consumerRepositories,
+    dependents,
+    deployment_evidence: handles
+      ? { artifacts: [] }
+      : {
+          artifacts: [
+            {
+              artifact_family: "container_image",
+              id: `demo:${name}:artifact`,
+              relationship_type: "RUNS_IMAGE",
+            },
+          ],
+        },
+    deployment_overview: { environments: ["demo-prod"] },
     entrypoints: [
       {
         environment: "demo-prod",
@@ -135,40 +193,31 @@ function demoServiceContext(name: string, params: URLSearchParams): Record<strin
         visibility: "public",
       },
     ],
-    infrastructure: [
-      {
-        config_path: "deploy/demo.tf",
-        kind: "terraform",
-        name: `demo-${name}-service`,
-        provider: "demo",
-      },
-      {
-        config_path: "deploy/demo.tf",
-        kind: "ecs_service",
-        name: `demo-${name}`,
-        provider: "demo",
-      },
-      { config_path: "k8s/demo.yaml", kind: "deployment", name: `demo-${name}`, provider: "demo" },
-    ].slice(0, limit),
-    cloud_resources: [
-      { environment: "demo-prod", kind: "ecs_service", name: `demo-${name}-svc`, provider: "demo" },
-      {
-        environment: "demo-prod",
-        kind: "load_balancer",
-        name: `demo-${name}-alb`,
-        provider: "demo",
-      },
-    ].slice(0, limit),
+    hostnames: [
+      { environment: "demo-prod", hostname: `${name}.example.test`, reason: "demo hostname" },
+    ],
+    infrastructure,
     limitations: ["demo fixture omits provisioning chains"],
     name,
     partial_reasons: [],
     repo_name: `${name}-repo`,
+    result_limits: {
+      cloud_resource_count: cloudResources.length,
+      cloud_resources_truncated: false,
+      dependents_count: allDependents.length,
+      dependents_truncated: dependents.length < allDependents.length,
+      downstream_read_limit: downstreamLimit,
+      infrastructure_count: infrastructure.length,
+      infrastructure_truncated: false,
+    },
   };
 }
 
-function clampLimit(value: number): number {
-  if (!Number.isFinite(value) || value < 0) {
-    return 25;
-  }
-  return Math.min(100, Math.floor(value));
+function parseDownstreamReadLimit(raw: string | null): number {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return 25;
+  if (!/^-?\d+$/.test(trimmed)) return 25;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (parsed < 0) return 25;
+  return Math.min(100, parsed);
 }

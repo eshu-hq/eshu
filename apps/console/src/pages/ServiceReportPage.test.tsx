@@ -233,7 +233,7 @@ describe("ServiceReportPage", () => {
     renderAt("/service-report/payments", client);
 
     await waitFor(() => expect(paths).toEqual(["/api/v0/investigations/services/payments"]));
-    expect(await screen.findByText(/partial/i)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Coverage" })).toHaveTextContent(/partial/i);
     expect(screen.getByText("only deploy evidence indexed")).toBeInTheDocument();
     expect(screen.getByText("ECS service declared")).toBeInTheDocument();
     expect(screen.getByText("payments-repo")).toBeInTheDocument();
@@ -434,5 +434,60 @@ describe("ServiceReportPage", () => {
     renderAt("/service-report/ghost", client);
     expect(await screen.findByText("not_found: service not found")).toBeInTheDocument();
     expect(screen.queryByText("ECS service declared")).not.toBeInTheDocument();
+  });
+
+  it("surfaces Context tab 404/thrown errors with Retry recovery and clears stale rows", async () => {
+    let contextCall = 0;
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/context")) {
+          contextCall += 1;
+          if (contextCall === 1) {
+            throw new EshuApiHttpError(404, { code: "not_found", message: "context missing" });
+          }
+          return {
+            data: {
+              deployment_overview: { environments: ["prod"] },
+              infrastructure: [{ kind: "terraform", name: "recovered-infra", provider: "demo" }],
+              limitations: ["provisioning chains omitted"],
+              name: "payments",
+              partial_reasons: ["infrastructure_read_degraded"],
+              result_limits: {
+                infrastructure_count: 87,
+                infrastructure_truncated: true,
+              },
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+
+    renderAt("/service-report/payments?tab=context", client);
+    expect(await screen.findByTestId("srp-context-error")).toHaveTextContent(
+      "not_found: context missing",
+    );
+    expect(screen.queryByText("No infrastructure rows returned.")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("recovered-infra")).toBeInTheDocument();
+    expect(screen.getByTestId("srp-context-degraded")).toHaveTextContent(
+      "infrastructure_read_degraded",
+    );
+    expect(screen.getByTestId("srp-infrastructure")).toHaveTextContent(/87 total/);
+  });
+
+  it("enables Open report when the user types a service name even if the catalog is empty", () => {
+    const { client } = clientReturning(reportEnvelope(fullReport()));
+    const emptyCatalog = { ...liveModel(), services: [] };
+    renderAt("/service-report", client, emptyCatalog);
+
+    const submitBtn = screen.getByRole("button", { name: "Open report" });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "orders-api" } });
+    expect(submitBtn).toBeEnabled();
   });
 });

@@ -58,13 +58,14 @@ export function ServiceReportPage({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const [input, setInput] = useState(serviceName);
-  const [prevRoute, setPrevRoute] = useState(routeName);
+  const [prevService, setPrevService] = useState(serviceName);
 
-  // Render-time sync for route-driven navigation: a new route name replaces
-  // the input so the form never shows a stale service after history moves.
-  if (prevRoute !== routeName) {
-    setPrevRoute(routeName);
-    setInput(routeName);
+  // Render-time sync for route-driven navigation: a new effective service name
+  // replaces the input so the form never shows a stale service or blanks out
+  // when navigating back to the bare /service-report route.
+  if (prevService !== serviceName) {
+    setPrevService(serviceName);
+    setInput(serviceName);
   }
 
   function selectTab(nextTab: ServiceReportTabId): void {
@@ -97,12 +98,13 @@ export function ServiceReportPage({
   }
 
   const canLoad = client !== undefined && serviceName.length > 0;
+  const canSubmit = client !== undefined && input.trim().length > 0;
   const graphHref = canLoad ? `/service-story/${encodeURIComponent(serviceName)}` : undefined;
   const services = model.services.slice(0, 8);
 
   return (
-    <div className="srp-page">
-      <div className="page-intro">
+    <div className="page srp-page">
+      <div className="page-intro srp-intro">
         <div>
           <h2>Service intelligence report</h2>
           <p>
@@ -133,7 +135,7 @@ export function ServiceReportPage({
               <option key={service.id} value={service.name} />
             ))}
           </datalist>
-          <button className="btn" disabled={!canLoad} type="submit">
+          <button className="btn primary srp-submit" disabled={!canSubmit} type="submit">
             Open report
           </button>
         </form>
@@ -142,7 +144,7 @@ export function ServiceReportPage({
             {services.map((service) => (
               <button
                 key={service.id}
-                className="srp-chip"
+                className={service.name === serviceName ? "srp-chip srp-chip-active" : "srp-chip"}
                 onClick={() => {
                   void navigate(`/service-report/${encodeURIComponent(service.name)}`);
                 }}
@@ -159,13 +161,13 @@ export function ServiceReportPage({
         {graphHref !== undefined || (onOpenService !== undefined && canLoad) ? (
           <div className="srp-actions">
             {graphHref !== undefined ? (
-              <Link className="btn ghost" to={graphHref}>
+              <Link className="btn ghost srp-action-btn" to={graphHref}>
                 Open evidence graph
               </Link>
             ) : null}
             {onOpenService !== undefined && canLoad ? (
               <button
-                className="btn ghost"
+                className="btn ghost srp-action-btn"
                 onClick={() => onOpenService(serviceName)}
                 type="button"
               >

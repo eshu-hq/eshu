@@ -9,6 +9,75 @@
   gap: 16px;
 }
 
+.srp-intro {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.srp-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.srp-submit {
+  background: var(--bg-raised);
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  color: var(--teal);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
+.srp-submit:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--teal) 14%, var(--bg-raised));
+}
+
+.srp-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.srp-action-btn {
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--bone);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  text-decoration: none;
+}
+
+.srp-action-btn:hover:not(:disabled) {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.srp-chip-active {
+  background: var(--bg-raised);
+  border-color: var(--teal);
+  color: var(--bone);
+}
+
+.srp-notice {
+  background: color-mix(in oklab, var(--med) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--med) 40%, var(--line));
+  border-radius: 8px;
+  color: var(--bone);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+}
+
 .srp-panel {
   display: grid;
   gap: 12px;
@@ -86,7 +155,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;

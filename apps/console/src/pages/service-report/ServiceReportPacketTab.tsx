@@ -12,7 +12,6 @@ import {
   clampPage,
   pageRange,
   pageSlice,
-  parsePageParam,
   SERVICE_REPORT_CALLS_PAGE_SIZE,
   SERVICE_REPORT_FINDINGS_PAGE_SIZE,
   SERVICE_REPORT_REPOS_PAGE_SIZE,
@@ -20,7 +19,7 @@ import {
 import { useServiceReportPacket } from "./useServiceReportPacket";
 import type { EshuApiClient } from "../../api/client";
 import type { ServiceInvestigation } from "../../api/serviceInvestigation";
-import { Badge, FreshDot, TruthChip } from "../../components/atoms";
+import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
 import { uiFresh, uiTruth } from "../../console/types";
 
 type NextCall = ServiceInvestigation["nextCalls"][number];
@@ -102,146 +101,170 @@ export function ServiceReportPacketTab({
   const reposTotal = investigation.repositories.length;
   const callsTotal = dedupeCalls(investigation.nextCalls).length;
   const findingsPageClamped = clampPage(
-    parsePageParam(String(findingsPage)),
+    findingsPage,
     findingsTotal,
     SERVICE_REPORT_FINDINGS_PAGE_SIZE,
   );
-  const reposPageClamped = clampPage(
-    parsePageParam(String(reposPage)),
-    reposTotal,
-    SERVICE_REPORT_REPOS_PAGE_SIZE,
-  );
-  const callsPageClamped = clampPage(
-    parsePageParam(String(callsPage)),
-    callsTotal,
-    SERVICE_REPORT_CALLS_PAGE_SIZE,
-  );
+  const reposPageClamped = clampPage(reposPage, reposTotal, SERVICE_REPORT_REPOS_PAGE_SIZE);
+  const callsPageClamped = clampPage(callsPage, callsTotal, SERVICE_REPORT_CALLS_PAGE_SIZE);
 
   return (
-    <div data-testid="srp-packet-tab">
-      <div className="srp-truth">
-        {truth === null ? (
-          <Badge tone="warn">truth unavailable</Badge>
-        ) : (
-          <>
-            {truth.capability ? <span className="mono">{truth.capability}</span> : null}
-            <TruthChip level={uiTruth(truth.level)} />
-            <FreshDot state={uiFresh(truth.freshness.state)} />
-          </>
-        )}
+    <div className="srp-tab-body" data-testid="srp-packet-tab">
+      <div className="grid g-4">
+        <StatTile
+          color="var(--teal)"
+          label="Coverage"
+          sub={
+            investigation.coverage.truncated
+              ? "bounded by server limit"
+              : `${investigation.evidenceFamilies.length} evidence famil${investigation.evidenceFamilies.length === 1 ? "y" : "ies"}`
+          }
+          value={coverageLabel(investigation.coverage.state)}
+        />
+        <StatTile
+          color="var(--ember)"
+          label="Findings"
+          sub="across evidence families"
+          value={findingsTotal}
+        />
+        <StatTile
+          color="var(--violet)"
+          label="Repos in scope"
+          sub={`${investigation.coverage.repositoriesWithEvidence} of ${investigation.coverage.repositoryCount} with evidence`}
+          value={investigation.coverage.repositoryCount}
+        />
+        <StatTile
+          color="var(--med)"
+          label="Suggested next"
+          sub="follow-up investigations"
+          value={callsTotal}
+        />
       </div>
 
-      <Coverage investigation={investigation} />
-
-      {hasReportEvidence(investigation) ? (
-        <div className="srp-grid">
-          <section className="srp-section" aria-label="Evidence families">
-            <h3>What Eshu checked</h3>
-            {investigation.evidenceFamilies.length === 0 ? (
-              <p className="srp-muted">No evidence families reported.</p>
-            ) : (
-              <div className="srp-chip-row">
-                {investigation.evidenceFamilies.map((family) => (
-                  <span key={family}>{humanLabel(family)}</span>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="srp-section" aria-label="Findings" data-testid="srp-findings">
-            <h3>What it found</h3>
-            {findingsTotal === 0 ? (
-              <p className="srp-muted">No findings returned.</p>
+      <Panel
+        action={
+          <div className="srp-truth" style={{ marginBottom: 0 }}>
+            {truth === null ? (
+              <Badge tone="warn">truth unavailable</Badge>
             ) : (
               <>
-                <div className="srp-list">
-                  {pageSlice(
-                    investigation.findings,
-                    findingsPageClamped,
-                    SERVICE_REPORT_FINDINGS_PAGE_SIZE,
-                  ).map((finding) => (
-                    <article key={`${finding.family}:${finding.path}:${finding.summary}`}>
-                      <strong>{humanLabel(finding.family)}</strong>
-                      <p>{finding.summary}</p>
-                      {finding.path.length > 0 ? (
-                        <small className="mono">{finding.path}</small>
-                      ) : null}
-                    </article>
-                  ))}
-                </div>
-                <Pager
-                  range={pageRange(
-                    findingsPageClamped,
-                    SERVICE_REPORT_FINDINGS_PAGE_SIZE,
-                    findingsTotal,
-                  )}
-                  onPrev={() => setFindingsPage(findingsPageClamped - 1)}
-                  onNext={() => setFindingsPage(findingsPageClamped + 1)}
-                  prevDisabled={findingsPageClamped <= 1}
-                  nextDisabled={
-                    findingsPageClamped * SERVICE_REPORT_FINDINGS_PAGE_SIZE >= findingsTotal
-                  }
-                />
+                {truth.capability ? <span className="mono">{truth.capability}</span> : null}
+                <TruthChip level={uiTruth(truth.level)} />
+                <FreshDot state={uiFresh(truth.freshness.state)} />
               </>
             )}
-          </section>
+          </div>
+        }
+        sub={
+          storyPath ? `Source: ${storyPath}` : `GET /api/v0/investigations/services/${serviceName}`
+        }
+        title="Investigation Packet & Citations"
+      >
+        <Coverage investigation={investigation} />
 
-          <section
-            className="srp-section"
-            aria-label="Repositories in scope"
-            data-testid="srp-repositories"
-          >
-            <h3>Repos in scope</h3>
-            {reposTotal === 0 ? (
-              <p className="srp-muted">No repositories in scope.</p>
-            ) : (
-              <>
-                <div className="srp-list">
-                  {pageSlice(
-                    investigation.repositories,
-                    reposPageClamped,
-                    SERVICE_REPORT_REPOS_PAGE_SIZE,
-                  ).map((repository) => (
-                    <article key={repository.name}>
-                      <strong>{repository.name}</strong>
-                      <p>{humanList(repository.roles) || "Evidence repository"}</p>
-                      {repository.evidenceFamilies.length > 0 ? (
-                        <small>{humanList(repository.evidenceFamilies)}</small>
-                      ) : null}
-                    </article>
+        {hasReportEvidence(investigation) ? (
+          <div className="srp-grid">
+            <section className="srp-section" aria-label="Evidence families">
+              <h3>What Eshu checked</h3>
+              {investigation.evidenceFamilies.length === 0 ? (
+                <p className="srp-muted">No evidence families reported.</p>
+              ) : (
+                <div className="srp-chip-row">
+                  {investigation.evidenceFamilies.map((family) => (
+                    <span key={family}>{humanLabel(family)}</span>
                   ))}
                 </div>
-                <Pager
-                  range={pageRange(reposPageClamped, SERVICE_REPORT_REPOS_PAGE_SIZE, reposTotal)}
-                  onPrev={() => setReposPage(reposPageClamped - 1)}
-                  onNext={() => setReposPage(reposPageClamped + 1)}
-                  prevDisabled={reposPageClamped <= 1}
-                  nextDisabled={reposPageClamped * SERVICE_REPORT_REPOS_PAGE_SIZE >= reposTotal}
-                />
-              </>
-            )}
-          </section>
+              )}
+            </section>
 
-          <SuggestedInvestigations
-            calls={investigation.nextCalls}
-            page={callsPageClamped}
-            serviceName={serviceName}
-            onPage={(next) => setCallsPage(next)}
-          />
-        </div>
-      ) : (
-        <div className="srp-state" role="status">
-          <strong>No investigation evidence for this service.</strong>
-          <p>The report route returned a packet with no findings, families, or scope to show.</p>
-        </div>
-      )}
+            <section className="srp-section" aria-label="Findings" data-testid="srp-findings">
+              <h3>What it found</h3>
+              {findingsTotal === 0 ? (
+                <p className="srp-muted">No findings returned.</p>
+              ) : (
+                <>
+                  <div className="srp-list">
+                    {pageSlice(
+                      investigation.findings,
+                      findingsPageClamped,
+                      SERVICE_REPORT_FINDINGS_PAGE_SIZE,
+                    ).map((finding) => (
+                      <article key={`${finding.family}:${finding.path}:${finding.summary}`}>
+                        <strong>{humanLabel(finding.family)}</strong>
+                        <p>{finding.summary}</p>
+                        {finding.path.length > 0 ? (
+                          <small className="mono">{finding.path}</small>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                  <Pager
+                    range={pageRange(
+                      findingsPageClamped,
+                      SERVICE_REPORT_FINDINGS_PAGE_SIZE,
+                      findingsTotal,
+                    )}
+                    onPrev={() => setFindingsPage(findingsPageClamped - 1)}
+                    onNext={() => setFindingsPage(findingsPageClamped + 1)}
+                    prevDisabled={findingsPageClamped <= 1}
+                    nextDisabled={
+                      findingsPageClamped * SERVICE_REPORT_FINDINGS_PAGE_SIZE >= findingsTotal
+                    }
+                  />
+                </>
+              )}
+            </section>
 
-      {storyPath.length > 0 ? (
-        <p className="srp-muted srp-paths">
-          Source: <span className="mono">{storyPath}</span>
-        </p>
-      ) : null}
-      {packet.loading ? <p className="srp-muted">Reloading packet…</p> : null}
+            <section
+              className="srp-section"
+              aria-label="Repositories in scope"
+              data-testid="srp-repositories"
+            >
+              <h3>Repos in scope</h3>
+              {reposTotal === 0 ? (
+                <p className="srp-muted">No repositories in scope.</p>
+              ) : (
+                <>
+                  <div className="srp-list">
+                    {pageSlice(
+                      investigation.repositories,
+                      reposPageClamped,
+                      SERVICE_REPORT_REPOS_PAGE_SIZE,
+                    ).map((repository, index) => (
+                      <article key={`${repository.name}:${index}`}>
+                        <strong>{repository.name}</strong>
+                        <p>{humanList(repository.roles) || "Evidence repository"}</p>
+                        {repository.evidenceFamilies.length > 0 ? (
+                          <small>{humanList(repository.evidenceFamilies)}</small>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                  <Pager
+                    range={pageRange(reposPageClamped, SERVICE_REPORT_REPOS_PAGE_SIZE, reposTotal)}
+                    onPrev={() => setReposPage(reposPageClamped - 1)}
+                    onNext={() => setReposPage(reposPageClamped + 1)}
+                    prevDisabled={reposPageClamped <= 1}
+                    nextDisabled={reposPageClamped * SERVICE_REPORT_REPOS_PAGE_SIZE >= reposTotal}
+                  />
+                </>
+              )}
+            </section>
+
+            <SuggestedInvestigations
+              calls={investigation.nextCalls}
+              page={callsPageClamped}
+              serviceName={serviceName}
+              onPage={(next) => setCallsPage(next)}
+            />
+          </div>
+        ) : (
+          <div className="srp-state" role="status">
+            <strong>No investigation evidence for this service.</strong>
+            <p>The report route returned a packet with no findings, families, or scope to show.</p>
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }

@@ -180,8 +180,12 @@ export interface ContextResponse {
   readonly kind?: string;
   readonly repo_id?: string;
   readonly repo_name?: string;
+  readonly deployment_overview?: {
+    readonly environments?: readonly string[];
+  };
   readonly environments?: readonly string[];
   readonly counts?: Readonly<Record<string, number>>;
+  readonly result_limits?: Readonly<Record<string, unknown>>;
   readonly instances?: readonly InstanceRecord[];
   readonly deployment_evidence?: DeploymentEvidence;
   readonly infrastructure?: readonly InfrastructureRecord[];

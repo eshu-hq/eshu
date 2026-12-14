@@ -4,7 +4,7 @@ import { demoResponse } from "./demoRouter";
 import { demoServiceReportResponse } from "./demoServiceReportFixtures";
 
 describe("demoServiceReportFixtures", () => {
-  it("serves a wire-faithful investigation packet for demo services", () => {
+  it("serves a wire-faithful investigation packet with Go-canonical coverage_summary, families, and roles", () => {
     const result = demoServiceReportResponse(
       "/api/v0/investigations/services/checkout-service",
       new URLSearchParams(),
@@ -14,28 +14,66 @@ describe("demoServiceReportFixtures", () => {
     const data = result.data as Record<string, unknown>;
     expect(data["service_name"]).toBe("checkout-service");
     expect(data["service_context_path"]).toBe("/api/v0/services/checkout-service/context");
-    expect(Array.isArray(data["investigation_findings"])).toBe(true);
+    const cov = data["coverage_summary"] as Record<string, unknown>;
+    expect(cov["result_limit"]).toBe(50);
+    expect(cov["downstream_read_limit"]).toBe(25);
+    expect(cov["evidence_file_read_limit"]).toBe(5000);
+    expect(data["evidence_families_found"]).toEqual(["api_surface", "deployment_lanes"]);
+    const repos = data["repositories_with_evidence"] as Record<string, unknown>[];
+    expect(repos[0]?.["repo_id"]).toBe("repository:checkout-service");
+    expect(repos[0]?.["roles"]).toEqual(["service_owner", "deployment_source"]);
     expect(JSON.stringify(data)).not.toContain("arn:aws");
   });
 
-  it("serves bounded context honoring evidence_detail and read limits", () => {
-    const result = demoServiceReportResponse(
+  it("defaults downstream_read_limit to 25 when omitted and bounds dependents without truncating infra", () => {
+    const omitted = demoServiceReportResponse(
+      "/api/v0/services/checkout-service/context",
+      new URLSearchParams(),
+    );
+    expect(omitted?.ok).toBe(true);
+    if (omitted?.ok !== true) return;
+    const omittedData = omitted.data as Record<string, unknown>;
+    expect((omittedData["infrastructure"] as unknown[]).length).toBe(3);
+    expect((omittedData["cloud_resources"] as unknown[]).length).toBe(2);
+    expect((omittedData["dependents"] as unknown[]).length).toBe(2);
+    expect(
+      ((omittedData["deployment_evidence"] as Record<string, unknown>)["artifacts"] as unknown[])
+        .length,
+    ).toBe(1);
+
+    const bounded = demoServiceReportResponse(
       "/api/v0/services/checkout-service/context",
       new URLSearchParams("downstream_read_limit=1&evidence_detail=handles"),
     );
-    expect(result?.ok).toBe(true);
-    if (result?.ok !== true) return;
-    const data = result.data as Record<string, unknown>;
-    expect((data["infrastructure"] as unknown[]).length).toBeLessThanOrEqual(1);
-    expect(JSON.stringify(data)).not.toMatch(/123456789012|999999999999|arn:aws:iam/);
+    expect(bounded?.ok).toBe(true);
+    if (bounded?.ok !== true) return;
+    const boundedData = bounded.data as Record<string, unknown>;
+    expect((boundedData["dependents"] as unknown[]).length).toBe(1);
+    expect((boundedData["infrastructure"] as unknown[]).length).toBe(3);
+    expect(
+      ((boundedData["deployment_evidence"] as Record<string, unknown>)["artifacts"] as unknown[])
+        .length,
+    ).toBe(0);
+    expect(JSON.stringify(boundedData)).not.toMatch(/123456789012|999999999999|arn:aws:iam/);
   });
 
-  it("rejects unknown demo services with a server-parity error", () => {
+  it("rejects unknown demo services with Go-parity not_found error", async () => {
     const result = demoServiceReportResponse(
       "/api/v0/investigations/services/ghost",
       new URLSearchParams(),
     );
     expect(result?.ok).toBe(false);
+    if (result?.ok === false) {
+      expect(result.code).toBe("not_found");
+    }
+
+    const routed = await demoResponse(
+      "/api/v0/investigations/services/ghost",
+      "GET",
+      new URLSearchParams(),
+      null,
+    );
+    expect(routed?.error?.code).toBe("not_found");
   });
 
   it("routes both service-report paths through demoResponse", async () => {

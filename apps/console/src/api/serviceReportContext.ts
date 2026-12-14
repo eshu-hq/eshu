@@ -1,18 +1,27 @@
-import type { EshuApiClient } from "./client";
+import { EshuApiHttpError, type EshuApiClient } from "./client";
 import type { EshuError, EshuTruth } from "./envelope";
-import { asList, text, type ContextResponse } from "./eshuServiceContext";
+import { asList, text, uniqueStrings, type ContextResponse } from "./eshuServiceContext";
 
 // api/serviceReportContext.ts
 // Bounded loader for GET /api/v0/services/{name}/context behind the
-// /service-report Runtime Context & Infrastructure tab. The route supports two
-// server-side bounds and this loader always applies both for speed:
-// downstream_read_limit=25 (the 0-100 indirect-evidence row bound) and
-// evidence_detail=handles (projected rows instead of full evidence bodies).
-// Lists longer than the render page are paginated client-side by the tab.
+// /service-report Runtime Context & Infrastructure tab. Applies Go's server-side
+// bounds (downstream_read_limit=25, evidence_detail=handles) and normalizes
+// deployment_overview.environments, result_limits, partial_reasons, and limitations.
 
 export const SERVICE_CONTEXT_READ_LIMIT = 25;
 
 export const SERVICE_CONTEXT_PAGE_SIZE = 15;
+
+export interface ServiceContextResultLimits {
+  readonly cloudResourceCount: number | null;
+  readonly cloudResourcesTruncated: boolean;
+  readonly dependentsCount: number | null;
+  readonly dependentsTruncated: boolean;
+  readonly downstreamReadLimit: number | null;
+  readonly infrastructureCount: number | null;
+  readonly infrastructureTruncated: boolean;
+  readonly rawCounts: Readonly<Record<string, number>>;
+}
 
 export interface ServiceReportContext {
   readonly cloudResources: readonly ServiceContextCloudRow[];
@@ -24,6 +33,7 @@ export interface ServiceReportContext {
   readonly infrastructure: readonly ServiceContextInfraRow[];
   readonly limitations: readonly string[];
   readonly partialReasons: readonly string[];
+  readonly resultLimits: ServiceContextResultLimits;
   readonly serviceName: string;
   readonly truth: EshuTruth | null;
 }
@@ -47,6 +57,17 @@ export interface ServiceContextNameRow {
   readonly name: string;
 }
 
+export const emptyResultLimits: ServiceContextResultLimits = {
+  cloudResourceCount: null,
+  cloudResourcesTruncated: false,
+  dependentsCount: null,
+  dependentsTruncated: false,
+  downstreamReadLimit: null,
+  infrastructureCount: null,
+  infrastructureTruncated: false,
+  rawCounts: {},
+};
+
 export const emptyServiceReportContext: ServiceReportContext = {
   cloudResources: [],
   counts: {},
@@ -57,13 +78,57 @@ export const emptyServiceReportContext: ServiceReportContext = {
   infrastructure: [],
   limitations: [],
   partialReasons: [],
+  resultLimits: emptyResultLimits,
   serviceName: "",
   truth: null,
 };
 
-// loadServiceReportContext fetches the bounded context dossier and normalizes
-// it. Read-only; a non-2xx envelope or throw returns the error with empty
-// rows so the tab renders a failure state instead of stale infrastructure.
+function readOptionalInt(record: Readonly<Record<string, unknown>>, key: string): number | null {
+  const val = record[key];
+  return typeof val === "number" && Number.isFinite(val) ? Math.trunc(val) : null;
+}
+
+function readResultLimits(response: ContextResponse): ServiceContextResultLimits {
+  const rl = response.result_limits ?? {};
+  const rawCounts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rl)) {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      rawCounts[k] = Math.trunc(v);
+    }
+  }
+  return {
+    cloudResourceCount: readOptionalInt(rl, "cloud_resource_count"),
+    cloudResourcesTruncated: rl.cloud_resources_truncated === true,
+    dependentsCount: readOptionalInt(rl, "dependents_count"),
+    dependentsTruncated: rl.dependents_truncated === true,
+    downstreamReadLimit: readOptionalInt(rl, "downstream_read_limit"),
+    infrastructureCount: readOptionalInt(rl, "infrastructure_count"),
+    infrastructureTruncated: rl.infrastructure_truncated === true,
+    rawCounts,
+  };
+}
+
+function errorFromThrown(err: unknown): EshuError {
+  if (err instanceof EshuApiHttpError) {
+    if (err.error !== null) return err.error;
+    const code =
+      err.status === 404
+        ? "not_found"
+        : err.status === 409
+          ? "ambiguous"
+          : err.status === 403
+            ? "forbidden"
+            : `http_${err.status}`;
+    return { code, message: err.message };
+  }
+  if (err instanceof Error) {
+    return { code: "request_failed", message: err.message };
+  }
+  return { code: "request_failed", message: "Service context request failed." };
+}
+
+// loadServiceReportContext fetches the bounded context dossier and normalizes it.
+// Caller aborts propagate verbatim; envelope and HTTP errors preserve typed codes.
 export async function loadServiceReportContext(
   client: EshuApiClient,
   serviceName: string,
@@ -91,12 +156,12 @@ export async function loadServiceReportContext(
     }
     return normalizeServiceReportContext(env.data, trimmed, env.truth);
   } catch (error) {
+    if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      throw error;
+    }
     return {
       ...emptyServiceReportContext,
-      error:
-        error instanceof Error
-          ? { code: "request_failed", message: error.message }
-          : { code: "request_failed", message: "Service context request failed." },
+      error: errorFromThrown(error),
       serviceName: trimmed,
     };
   }
@@ -110,6 +175,19 @@ export function normalizeServiceReportContext(
   if (response === undefined) {
     return { ...emptyServiceReportContext, serviceName: fallbackName, truth };
   }
+  const resultLimits = readResultLimits(response);
+  const overviewEnvs = asList(response.deployment_overview?.environments);
+  const instanceEnvs = asList<NonNullable<ContextResponse["instances"]>[number]>(
+    response.instances,
+  ).map((inst) => inst.environment);
+  const fallbackEnvs = asList(response.environments);
+  const environments = uniqueStrings(
+    overviewEnvs.length > 0 ? overviewEnvs : instanceEnvs.length > 0 ? instanceEnvs : fallbackEnvs,
+  );
+  const counts: Record<string, number> =
+    Object.keys(resultLimits.rawCounts).length > 0
+      ? { ...resultLimits.rawCounts }
+      : { ...(response.counts ?? {}) };
   return {
     cloudResources: asList<NonNullable<ContextResponse["cloud_resources"]>[number]>(
       response.cloud_resources,
@@ -119,16 +197,14 @@ export function normalizeServiceReportContext(
       name: text(row.name ?? row.resource_id),
       provider: text(row.provider),
     })),
-    counts: { ...(response.counts ?? {}) },
+    counts,
     entrypoints: asList<NonNullable<ContextResponse["entrypoints"]>[number]>(
       response.entrypoints,
     ).map((row) => ({
       detail: text(row.environment ?? row.visibility ?? row.reason),
       name: text(row.target),
     })),
-    environments: asList(response.environments)
-      .map((value) => text(value))
-      .filter((value) => value.length > 0),
+    environments,
     error: null,
     hostnames: asList<NonNullable<ContextResponse["hostnames"]>[number]>(response.hostnames).map(
       (row) => ({
@@ -144,12 +220,9 @@ export function normalizeServiceReportContext(
       name: text(row.name ?? row.terraform_source),
       provider: text(row.provider),
     })),
-    limitations: asList(response.limitations)
-      .map((value) => text(value))
-      .filter((value) => value.length > 0),
-    partialReasons: asList(response.partial_reasons)
-      .map((value) => text(value))
-      .filter((value) => value.length > 0),
+    limitations: uniqueStrings(asList(response.limitations)),
+    partialReasons: uniqueStrings(asList(response.partial_reasons)),
+    resultLimits,
     serviceName: text(response.name) || fallbackName,
     truth,
   };
