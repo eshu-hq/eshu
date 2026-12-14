@@ -5,6 +5,7 @@ package readmodel
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"strings"
 
@@ -80,10 +81,7 @@ func KeyFor(fullResourceName, assetType, role, conditionFingerprint string) stri
 	for _, part := range []string{fullResourceName, assetType, role, conditionFingerprint} {
 		part = strings.TrimSpace(part)
 		var size [8]byte
-		n := uint64(len(part))
-		for i := range size {
-			size[i] = byte(n >> (8 * i))
-		}
+		binary.LittleEndian.PutUint64(size[:], uint64(len(part)))
 		h.Write(size[:])
 		h.Write([]byte(part))
 	}
