@@ -1,314 +1,111 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+// pages/ChangedSincePage.tsx
+// Zero-useEffect, zero-setTimeout 3-tab Changed Since workbench (#12821):
+//   - Tab 1 (default): Generation Delta (GET /api/v0/freshness/changed-since + bounded /generations)
+//   - Tab 2 (lazy): Service Changes (GET /api/v0/freshness/services/changed-since)
+//   - Tab 3 (lazy): Packet Comparison (evidencePacketDelta.ts)
+// Supports standalone router-free rendering via useInRouterContext().
 
+import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
+
+import { ChangedSinceDeltaTab } from "./changedSince/ChangedSinceDeltaTab";
 import {
-  discoverDefaultChangedSinceParams,
-  resolveChangedSinceBaseline,
-} from "./changedSinceDefault";
-import { ChangedSincePacketComparison } from "./ChangedSincePacketComparison";
-import {
-  ChangedSinceCategoryRows,
-  GenerationLifecycleRows,
-  generationPair,
-  impactLink,
-  sampleTotal,
-} from "./ChangedSincePresentation";
-import {
-  addChangedSinceParam,
-  changedSinceDefaultLimit,
-  changedSinceFormFromSearch,
-  hasChangedSincePriorReference,
-  hasChangedSinceRepositoryScope,
-  hasChangedSinceUserScope,
-  isBoundedChangedSince,
-  optionalChangedSinceValue,
-  parseChangedSinceLimit,
-  type ChangedSinceFormState,
-} from "./changedSinceQuery";
-import { ChangedSinceQueryForm } from "./ChangedSinceQueryForm";
-import { changedSinceRepositoryLabel } from "./ChangedSinceRepositorySelector";
-import {
-  type ChangedSincePageData,
-  type GenerationLifecyclePage,
-  loadGenerationLifecycle,
-  loadRepositoryChangedSince,
-  loadServiceChangedSince,
-} from "../api/changedSince";
+  buildChangedSinceTabSearch,
+  CHANGED_SINCE_TABS,
+  parseChangedSinceTab,
+  type ChangedSinceTabId,
+} from "./changedSince/changedSinceTabState";
 import type { EshuApiClient } from "../api/client";
-import { buildEvidencePacketComparison } from "../api/evidencePacketDelta";
 import type { RepoListItem } from "../api/repoCatalog";
-import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../components/atoms";
-import { fmt, uiFresh, uiTruth } from "../console/types";
+import { Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
+import type { ServiceRow } from "../console/types";
 import "./changedSincePage.css";
 
-interface DefaultDiscoveryOwner {
-  readonly client: EshuApiClient;
-  readonly controller: AbortController;
-  readonly promise: Promise<Awaited<ReturnType<typeof discoverDefaultChangedSinceParams>>>;
-  readonly repositoryKey: string;
-}
+const ChangedSinceServiceTab = lazy(() =>
+  import("./changedSince/ChangedSinceServiceTab").then((module) => ({
+    default: module.ChangedSinceServiceTab,
+  })),
+);
 
-export function ChangedSincePage({
-  client,
-  repositories = [],
-}: {
+const ChangedSincePacketTab = lazy(() =>
+  import("./changedSince/ChangedSincePacketTab").then((module) => ({
+    default: module.ChangedSincePacketTab,
+  })),
+);
+
+export interface ChangedSincePageProps {
   readonly client?: EshuApiClient;
   readonly repositories?: readonly RepoListItem[];
-}): React.JSX.Element {
+  readonly services?: readonly ServiceRow[];
+}
+
+export function ChangedSincePage(props: ChangedSincePageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <ChangedSincePageRouted {...props} />
+  ) : (
+    <ChangedSincePageStandalone {...props} />
+  );
+}
+
+function ChangedSincePageRouted(props: ChangedSincePageProps): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
-  const defaultRequest = useRef(0);
-  const defaultOwner = useRef<DefaultDiscoveryOwner | null>(null);
-  const defaultAbortTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const defaultRepositoryKey = useMemo(
-    () => JSON.stringify(repositories.map((repository) => repository.id.trim())),
-    [repositories],
+  return (
+    <ChangedSinceWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next, opts) => setSearchParams(next, opts)}
+    />
   );
-  const userScoped = useMemo(() => hasChangedSinceUserScope(searchParams), [searchParams]);
-  const [form, setForm] = useState<ChangedSinceFormState>(() =>
-    changedSinceFormFromSearch(searchParams),
+}
+
+function ChangedSincePageStandalone(props: ChangedSincePageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <ChangedSinceWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
   );
-  const [page, setPage] = useState<ChangedSincePageData | null>(null);
-  const [generations, setGenerations] = useState<GenerationLifecyclePage | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [baselineState, setBaselineState] = useState("");
-  const changedRequest = useRef(0);
-  const generationsRequest = useRef(0);
-  const generationsOwnerKey = useRef("");
-  const request = useMemo(() => changedSinceFormFromSearch(searchParams), [searchParams]);
-  const hasLiveClient = client !== undefined;
-  const canLoadChanges = hasLiveClient && isBoundedChangedSince(request);
-  const canLoadGenerations =
-    hasLiveClient && request.mode === "repository" && hasChangedSinceRepositoryScope(request);
+}
 
-  useEffect(() => {
-    if (defaultAbortTimer.current !== null) {
-      clearTimeout(defaultAbortTimer.current);
-      defaultAbortTimer.current = null;
-    }
-    const abortOwner = (owner: DefaultDiscoveryOwner): void => {
-      owner.controller.abort(new DOMException("changed-since page changed", "AbortError"));
-      if (defaultOwner.current === owner) defaultOwner.current = null;
-    };
-    const scheduleDiscoveryAbort = (owner: DefaultDiscoveryOwner | null): void => {
-      if (!owner) return;
-      defaultAbortTimer.current = setTimeout(() => {
-        if (defaultOwner.current === owner) abortOwner(owner);
-        defaultAbortTimer.current = null;
-      }, 0);
-    };
-    const requestID = ++defaultRequest.current;
-    let active = true;
-    const existingOwner = defaultOwner.current;
-    if (!client || userScoped) {
-      if (existingOwner) abortOwner(existingOwner);
-      return;
-    }
-    if (
-      existingOwner &&
-      (existingOwner.client !== client || existingOwner.repositoryKey !== defaultRepositoryKey)
-    ) {
-      abortOwner(existingOwner);
-    }
-    let owner = defaultOwner.current;
-    if (!owner) {
-      const controller = new AbortController();
-      owner = {
-        client,
-        controller,
-        promise: discoverDefaultChangedSinceParams(client, repositories, {
-          signal: controller.signal,
-        }).catch(() => null),
-        repositoryKey: defaultRepositoryKey,
-      };
-      defaultOwner.current = owner;
-    }
-    void owner.promise.then((selected) => {
-      if (!active || defaultRequest.current !== requestID || !selected) return;
-      const params = new URLSearchParams();
-      params.set("mode", "repository");
-      params.set("repository", selected.repository);
-      params.set("since_generation_id", selected.sinceGenerationId);
-      setSearchParams(params, { replace: true });
-    });
-    return () => {
-      active = false;
-      scheduleDiscoveryAbort(owner);
-    };
-  }, [client, defaultRepositoryKey, repositories, setSearchParams, userScoped]);
+function ChangedSinceWorkbenchShell({
+  client,
+  repositories = [],
+  searchParams,
+  services = [],
+  setSearchParams,
+}: ChangedSincePageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: (
+    next: URLSearchParams,
+    options?: { readonly replace?: boolean },
+  ) => void;
+}): React.JSX.Element {
+  const activeTab = parseChangedSinceTab(searchParams);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const load = useCallback(
-    async (next: ChangedSinceFormState) => {
-      if (!client || !isBoundedChangedSince(next)) return;
-      const requestID = ++changedRequest.current;
-      setBusy(true);
-      setError("");
-      try {
-        const loaded =
-          next.mode === "service"
-            ? await loadServiceChangedSince(client, {
-                sampleLimit: parseChangedSinceLimit(next.sampleLimit),
-                serviceId: next.serviceId,
-                sinceGenerationId: next.sinceGenerationId,
-              })
-            : await loadRepositoryChangedSince(client, {
-                repository: optionalChangedSinceValue(next.repository),
-                sampleLimit: parseChangedSinceLimit(next.sampleLimit),
-                scopeId: optionalChangedSinceValue(next.scopeId),
-                sinceGenerationId: optionalChangedSinceValue(next.sinceGenerationId),
-                sinceObservedAt: optionalChangedSinceValue(next.sinceObservedAt),
-              });
-        if (changedRequest.current === requestID) setPage(loaded);
-      } catch (loadError) {
-        if (changedRequest.current !== requestID) return;
-        setPage(null);
-        setError(
-          loadError instanceof Error ? loadError.message : "failed to load changed-since data",
-        );
-      } finally {
-        if (changedRequest.current === requestID) setBusy(false);
-      }
-    },
-    [client],
-  );
-
-  const loadGenerations = useCallback(
-    async (next: ChangedSinceFormState) => {
-      const requestID = ++generationsRequest.current;
-      if (!client || next.mode !== "repository" || !hasChangedSinceRepositoryScope(next)) {
-        setGenerations(null);
-        return;
-      }
-      const ownerKey = `${next.repository.trim()}|${next.scopeId.trim()}`;
-      try {
-        const loaded = await loadGenerationLifecycle(client, {
-          limit: 3,
-          repository: optionalChangedSinceValue(next.repository),
-          scopeId: optionalChangedSinceValue(next.scopeId),
-        });
-        if (generationsRequest.current !== requestID) return;
-        generationsOwnerKey.current = ownerKey;
-        setGenerations(loaded);
-        if (hasChangedSincePriorReference(next)) {
-          setBaselineState("");
-          return;
-        }
-        const baseline = await resolveChangedSinceBaseline(
-          client,
-          {
-            repository: optionalChangedSinceValue(next.repository),
-            scopeId: optionalChangedSinceValue(next.scopeId),
-          },
-          loaded,
-        );
-        if (generationsRequest.current !== requestID) return;
-        if (!baseline) {
-          setBaselineState("No retained prior generation is available for this repository.");
-          return;
-        }
-        const params = new URLSearchParams();
-        params.set("mode", "repository");
-        if (next.repository.trim() !== "") {
-          params.set("repository", next.repository.trim());
-        } else {
-          params.set("scope_id", baseline.scopeId);
-        }
-        params.set("since_generation_id", baseline.sinceGenerationId);
-        if (
-          next.sampleLimit.trim() !== "" &&
-          next.sampleLimit.trim() !== changedSinceDefaultLimit
-        ) {
-          params.set("sample_limit", next.sampleLimit.trim());
-        }
-        setBaselineState("");
-        setSearchParams(params, { replace: true });
-      } catch {
-        if (generationsRequest.current === requestID) {
-          generationsOwnerKey.current = "";
-          setGenerations(null);
-          setBaselineState("Repository generation history could not be loaded.");
-        }
-      }
-    },
-    [client, setSearchParams],
-  );
-
-  useEffect(() => {
-    setForm(request);
-    if (canLoadChanges) {
-      setPage(null);
-      void load(request);
-    } else {
-      changedRequest.current += 1;
-      setPage(null);
-      setError("");
-      setBusy(false);
-    }
-    if (canLoadGenerations) {
-      const ownerKey = `${request.repository.trim()}|${request.scopeId.trim()}`;
-      if (generationsOwnerKey.current !== ownerKey) {
-        setGenerations(null);
-        setBaselineState("");
-        void loadGenerations(request);
-      }
-    } else {
-      generationsRequest.current += 1;
-      generationsOwnerKey.current = "";
-      setGenerations(null);
-    }
-  }, [canLoadChanges, canLoadGenerations, load, loadGenerations, request]);
-
-  function submit(): void {
-    const params = new URLSearchParams();
-    params.set("mode", form.mode);
-    if (form.mode === "service") {
-      addChangedSinceParam(params, "service_id", form.serviceId);
-      addChangedSinceParam(params, "since_generation_id", form.sinceGenerationId);
-    } else {
-      addChangedSinceParam(params, "repository", form.repository);
-      addChangedSinceParam(params, "scope_id", form.scopeId);
-      addChangedSinceParam(params, "since_generation_id", form.sinceGenerationId);
-      addChangedSinceParam(params, "since_observed_at", form.sinceObservedAt);
-    }
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
-    }
-    setSearchParams(params);
+  function selectTab(nextTab: ChangedSinceTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildChangedSinceTabSearch(searchParams, nextTab), { replace: true });
   }
 
-  function selectRepository(repository: string): void {
-    changedRequest.current += 1;
-    generationsRequest.current += 1;
-    generationsOwnerKey.current = "";
-    setPage(null);
-    setGenerations(null);
-    setError("");
-    setBaselineState("");
-    setBusy(false);
-    const params = new URLSearchParams();
-    params.set("mode", "repository");
-    addChangedSinceParam(params, "repository", repository);
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
-    }
-    setSearchParams(params);
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = CHANGED_SINCE_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = CHANGED_SINCE_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
   }
-
-  const categoryCount = page?.categories.length ?? 0;
-  const sampleCount =
-    page?.categories.reduce((sum, category) => sum + sampleTotal(category), 0) ?? 0;
-  const impactHref = page ? impactLink(page) : "";
-  const comparison = page && !page.unavailable ? buildEvidencePacketComparison(page) : null;
-  const panelScopeLabel =
-    page?.mode === "repository"
-      ? changedSinceRepositoryLabel(repositories, page.scopeLabel || request.repository)
-      : page?.scopeLabel || page?.scopeId || "selected scope";
-  const selectedRepositoryId =
-    form.repository.trim() !== ""
-      ? form.repository
-      : request.scopeId.trim() !== "" && page?.mode === "repository"
-        ? page.scopeLabel
-        : "";
 
   return (
     <div className="page changed-since-page" style={{ maxWidth: "none" }}>
@@ -317,132 +114,81 @@ export function ChangedSincePage({
         <Badge tone="teal">freshness</Badge>
       </div>
 
-      <ChangedSinceQueryForm
-        busy={busy}
-        form={form}
-        hasLiveClient={hasLiveClient}
-        onChange={setForm}
-        onSelectRepository={selectRepository}
-        onSubmit={submit}
-        repositories={repositories}
-        selectedRepositoryId={selectedRepositoryId}
-      />
-
-      {!hasLiveClient ? (
-        <p className="inline-state">Live Eshu API connection unavailable.</p>
-      ) : null}
-      {!isBoundedChangedSince(request) ? (
-        <p className="inline-state">
-          Choose a repository/scope or service and a baseline to load changed-since evidence.
-        </p>
-      ) : null}
-      {error ? <p className="src-err">{error}</p> : null}
-      {baselineState ? <p className="inline-state">{baselineState}</p> : null}
-
-      <div className="grid g-4 mt">
-        <StatTile
-          label="Changed"
-          value={fmt(page?.changedCount ?? 0)}
-          color="var(--teal)"
-          sub={page ? "selected retained window" : "no baseline loaded"}
-        />
-        <StatTile
-          label="Unchanged"
-          value={fmt(page?.unchangedCount ?? 0)}
-          color="var(--blue)"
-          sub="stable across the selected window"
-        />
-        <StatTile
-          label="Categories"
-          value={fmt(categoryCount)}
-          color="var(--violet)"
-          sub="bounded endpoint categories"
-        />
-        <StatTile
-          label="Samples"
-          value={fmt(sampleCount)}
-          color="var(--ember)"
-          sub={page ? `${page.sampleLimit} max per verdict` : "not loaded"}
-        />
+      <div aria-label="Changed Since workbench views" className="changed-since-tabs" role="tablist">
+        {CHANGED_SINCE_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
+            <button
+              aria-controls={`changed-since-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "changed-since-tab active" : "changed-since-tab"}
+              id={`changed-since-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="changed-since-grid mt">
-        <Panel
-          title="Delta evidence"
-          sub={page ? panelScopeLabel : "No changed-since data loaded"}
-          action={
-            page ? (
-              <span className="panel-action-stack">
-                <TruthChip level={uiTruth(page.truth.level)} />
-                <FreshDot state={uiFresh(page.truth.freshness.state)} />
-              </span>
-            ) : null
-          }
-        >
-          {page?.unavailable ? (
-            <div className="changed-since-unavailable">
-              <strong>Changed-since data unavailable</strong>
-              <span className="mono">{page.unavailableReason || "unavailable"}</span>
-            </div>
-          ) : null}
-          {page && !page.unavailable ? (
-            <>
-              <div className="changed-since-summary">
-                <span className="mono">{generationPair(page)}</span>
-                <Link
-                  className="btn-ghost"
-                  to={impactHref}
-                  aria-label={page.mode === "service" ? "Open service impact" : "Open blast radius"}
-                >
-                  {page.mode === "service" ? "Service impact" : "Blast radius"}
-                </Link>
-              </div>
-              {comparison ? <ChangedSincePacketComparison comparison={comparison} /> : null}
-              <div className="table-scroll" tabIndex={0}>
-                <table className="tbl wide">
-                  <thead>
-                    <tr>
-                      <th>Category</th>
-                      <th>Counts</th>
-                      <th>Evidence samples</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <ChangedSinceCategoryRows
-                      categories={page.categories}
-                      repositoryId={page.scopeLabel || request.repository}
-                    />
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : null}
-          {!page && !error ? <p className="empty">No changed-since data loaded.</p> : null}
-        </Panel>
-
-        <Panel title="Generation lifecycle" sub="Repository freshness baselines">
-          {generations ? (
-            <div className="table-scroll" tabIndex={0}>
-              <table className="tbl wide">
-                <thead>
-                  <tr>
-                    <th>Generation</th>
-                    <th>Status</th>
-                    <th>Observed</th>
-                    <th>Queue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <GenerationLifecycleRows generations={generations} />
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="empty">
-              Repository lifecycle context loads after a repository or scope is selected.
-            </p>
-          )}
-        </Panel>
+      <div
+        aria-labelledby={`changed-since-tab-${activeTab}`}
+        id={`changed-since-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "delta" ? (
+          <ChangedSinceDeltaTab
+            client={client}
+            onSwitchTab={selectTab}
+            repositories={repositories}
+            searchParams={searchParams}
+            setSearchParams={setSearchParams}
+          />
+        ) : activeTab === "service" ? (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading service lineage changes."
+                title="Loading Service Changes"
+              />
+            }
+          >
+            <ChangedSinceServiceTab
+              client={client}
+              onSwitchTab={selectTab}
+              repositories={repositories}
+              searchParams={searchParams}
+              services={services}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading evidence packet comparison."
+                title="Loading Packet Comparison"
+              />
+            }
+          >
+            <ChangedSincePacketTab
+              client={client}
+              repositories={repositories}
+              searchParams={searchParams}
+              services={services}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,8 @@
+/* pages/changedSincePage.css
+ * Styles for the zero-useEffect 3-tab /changed-since workbench (#12821).
+ * Uses only canonical design tokens defined in styles.css and theme.css.
+ */
+
 .changed-since-page {
   min-width: 0;
 }
@@ -9,29 +14,143 @@
   justify-content: space-between;
 }
 
+.changed-since-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  padding-bottom: 10px;
+}
+
+.changed-since-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.changed-since-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.changed-since-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.changed-since-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .changed-since-query {
   align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   display: grid;
   gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  margin-top: 18px;
+  margin-top: 14px;
+  padding: 12px 14px;
 }
 
-.changed-since-query label {
+.changed-since-query label,
+.changed-since-picker-bar label {
   display: grid;
   gap: 6px;
   min-width: 0;
 }
 
-.changed-since-query label span {
+.changed-since-query label span,
+.changed-since-picker-bar label span {
   color: var(--muted);
-  font-size: .72rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
 }
 
 .changed-since-repository-selector {
   display: contents;
+}
+
+.changed-since-picker-bar {
+  align-items: end;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+
+.changed-since-error-stack {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.changed-since-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.changed-since-error-stack .changed-since-error-bar {
+  margin-bottom: 0;
+}
+
+.changed-since-ambiguous-scopes {
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.changed-since-disclosure {
+  align-items: center;
+  background: color-mix(in oklab, var(--bg-field) 86%, var(--ember) 14%);
+  border: 1px solid color-mix(in oklab, var(--ember) 35%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  font-size: 0.8rem;
+}
+
+.changed-since-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.changed-since-pager-meta {
+  font-size: 0.78rem;
+  margin-right: auto;
+}
+
+.changed-since-row-selected {
+  background: color-mix(in oklab, var(--teal) 10%, transparent);
 }
 
 .changed-since-sample-identity {
@@ -46,7 +165,7 @@
 .changed-since-sample-identity code {
   color: var(--muted);
   display: block;
-  font-size: .72rem;
+  font-size: 0.72rem;
   margin-top: 4px;
   overflow-wrap: anywhere;
 }
@@ -54,7 +173,7 @@
 .changed-since-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: minmax(0, 1.45fr) minmax(320px, .8fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.85fr);
 }
 
 .changed-since-summary {
@@ -67,9 +186,9 @@
 }
 
 .changed-since-packet {
-  background: color-mix(in srgb, var(--panel) 88%, var(--teal) 12%);
-  border: 1px solid color-mix(in srgb, var(--teal) 28%, var(--line));
-  border-radius: 8px;
+  background: color-mix(in oklab, var(--bg-panel) 88%, var(--teal) 12%);
+  border: 1px solid color-mix(in oklab, var(--teal) 28%, var(--line));
+  border-radius: var(--radius-sm);
   display: grid;
   gap: 14px;
   margin-bottom: 14px;
@@ -80,17 +199,18 @@
   align-items: start;
   display: grid;
   gap: 12px;
-  grid-template-columns: minmax(180px, .7fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(180px, 0.7fr) minmax(280px, 1fr);
 }
 
+.changed-since-packet h3,
 .changed-since-packet h4 {
-  font-size: .9rem;
+  font-size: 0.94rem;
   margin: 0 0 4px;
 }
 
 .changed-since-packet p {
   color: var(--muted);
-  font-size: .78rem;
+  font-size: 0.78rem;
   margin: 0;
 }
 
@@ -108,7 +228,7 @@
 
 .changed-since-generation-meta b {
   color: var(--muted);
-  font-size: .68rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
 }
 
@@ -123,9 +243,9 @@
 }
 
 .changed-since-packet-group {
-  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  background: color-mix(in oklab, var(--bg) 62%, var(--bg-panel));
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -153,13 +273,13 @@
 .changed-since-packet-counts span {
   color: var(--muted);
   display: grid;
-  font-size: .72rem;
+  font-size: 0.72rem;
   gap: 2px;
 }
 
 .changed-since-packet-counts b {
   color: var(--bone);
-  font-size: .92rem;
+  font-size: 0.92rem;
 }
 
 .changed-since-packet-hops {
@@ -182,7 +302,7 @@
 .changed-since-packet-hop small,
 .changed-since-packet-hop em {
   color: var(--muted);
-  font-size: .72rem;
+  font-size: 0.72rem;
 }
 
 .changed-since-packet-hop em {
@@ -192,9 +312,9 @@
 
 .changed-since-unavailable {
   align-items: center;
-  background: color-mix(in srgb, var(--ember) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ember) 35%, var(--line));
-  border-radius: 8px;
+  background: color-mix(in oklab, var(--ember) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--ember) 35%, var(--line));
+  border-radius: var(--radius-sm);
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -213,7 +333,7 @@
   align-items: center;
   color: var(--muted);
   display: flex;
-  font-size: .76rem;
+  font-size: 0.76rem;
   justify-content: space-between;
 }
 
@@ -237,12 +357,31 @@
 .changed-since-samples small,
 .changed-since-samples em {
   color: var(--muted);
-  font-size: .72rem;
+  font-size: 0.72rem;
 }
 
 .changed-since-samples em {
   color: var(--ember);
   font-style: normal;
+}
+
+/* Ensure WCAG AA (>= 4.5:1) contrast on both dark and light themes */
+:root:not([data-theme="light"]) .changed-since-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .changed-since-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}
+
+:root[data-theme="light"] .changed-since-tab.active {
+  border-color: var(--deep-teal);
+  color: var(--deep-teal);
+}
+
+:root[data-theme="light"] .changed-since-packet-hop em,
+:root[data-theme="light"] .changed-since-samples em {
+  color: var(--ember);
 }
 
 @media (max-width: 980px) {
@@ -259,6 +398,7 @@
     flex-direction: column;
   }
 
+  .changed-since-picker-bar,
   .changed-since-packet-head,
   .changed-since-generation-meta,
   .changed-since-packet-counts,

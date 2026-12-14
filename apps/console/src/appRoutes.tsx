@@ -8,6 +8,7 @@ import { demoDefaults } from "./api/demoClient";
 import type { RepoListItem } from "./api/repoCatalog";
 import {
   CatalogPage,
+  ChangedSincePage,
   CodeGraphPage,
   ContentSearchPage,
   DeadCodePage,
@@ -39,7 +40,6 @@ import type { ConsoleModel } from "./console/types";
 import { AdminPage } from "./pages/AdminPage";
 import { AskPage } from "./pages/AskPage";
 import { CapabilityMatrixPage } from "./pages/CapabilityMatrixPage";
-import { ChangedSincePage } from "./pages/ChangedSincePage";
 import { CICDRunCorrelationsPage } from "./pages/CICDRunCorrelationsPage";
 import { CloudDriftPage } from "./pages/CloudDriftPage";
 import { CloudPage } from "./pages/CloudPage";
@@ -171,7 +171,19 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.changedSince}
-        element={<ChangedSincePage client={client} repositories={repositories} />}
+        element={
+          <Suspense
+            fallback={
+              <PageLoading title="Loading changed-since workbench" message="Loading live data." />
+            }
+          >
+            <ChangedSincePage
+              client={client}
+              repositories={repositories}
+              services={model.services}
+            />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.explorer}

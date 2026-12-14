@@ -224,7 +224,7 @@ describe("ChangedSincePage repository ownership", () => {
       return changedPage("repository:r_b", "src/payments.go");
     });
 
-    renderPage(get, "/changed-since?mode=repository&repository=repository%3Ar_b");
+    renderPage(get, "/changed-since?mode=repository&repository=repository%3Ar_b&gen_limit=3");
 
     await screen.findAllByText("src/payments.go");
     const lifecyclePanel = screen
@@ -266,7 +266,7 @@ describe("ChangedSincePage repository ownership", () => {
       return changedPage("repository:r_b", "src/payments.go");
     });
 
-    renderPage(get, "/changed-since?mode=repository&repository=repository%3Ar_b");
+    renderPage(get, "/changed-since?mode=repository&repository=repository%3Ar_b&gen_limit=3");
 
     expect(
       await screen.findByText("Repository generation history could not be loaded."),

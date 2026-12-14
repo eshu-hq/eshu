@@ -311,6 +311,29 @@ describe("App demo mode", () => {
     expect(screen.getByText("Showing 1–25 of 34")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /changed-since across all three workbench tabs with demo fixtures and zero network fetches", async () => {
+    renderDemoRoute("/changed-since");
+
+    expect(await screen.findByTestId("changed-since-delta-tab")).toBeInTheDocument();
+    expect(await screen.findByText("src/handlers/delta_01.ts")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Packet Comparison" }));
+    expect(await screen.findByTestId("changed-since-packet-tab")).toBeInTheDocument();
+    expect(await screen.findByText("Evidence packet comparison")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Service Changes" }));
+    const serviceInput = await screen.findByLabelText("Service ID");
+    fireEvent.change(serviceInput, { target: { value: "checkout-service" } });
+    fireEvent.change(screen.getByLabelText("Since generation"), {
+      target: { value: "svc-gen-checkout-001" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load changes" }));
+    expect(await screen.findByText("owner:checkout-service:team-commerce")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {

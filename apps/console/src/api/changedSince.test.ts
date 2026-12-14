@@ -216,4 +216,106 @@ describe("changed-since adapters", () => {
       }),
     ).rejects.toThrow("missing data or truth");
   });
+
+  it("propagates offset, scope_id, pagination metadata, and AbortSignal on delta loaders", async () => {
+    const controller = new AbortController();
+    const get = vi.fn(async (path: string) => {
+      if (path.startsWith("/api/v0/freshness/services/changed-since")) {
+        return envelope(
+          {
+            categories: [
+              {
+                category: "deployment",
+                counts: { added: 30, retired: 0, superseded: 0, unchanged: 0, updated: 0 },
+                samples: {
+                  added: [{ fact_kind: "workload", stable_fact_key: "svc-checkout:ep-26" }],
+                },
+                truncated: { added: true },
+                unavailable: false,
+              },
+            ],
+            current_active_generation_id: "svc-gen-2",
+            next_offset: 50,
+            offset: 25,
+            pagination: {
+              current_page: 2,
+              has_more: true,
+              limit: 25,
+              mode: "offset",
+              next_args: { offset: 50 },
+              returned: 25,
+              total_count: 60,
+              total_count_accuracy: "exact",
+              total_pages: 3,
+            },
+            sample_limit: 25,
+            scope_id: "git-repository-scope:sample/checkout-service",
+            service_id: "checkout-service",
+            since_generation_id: "svc-gen-1",
+            unattributed: false,
+            unavailable: false,
+          },
+          "freshness.service_changed_since",
+        );
+      }
+      return envelope(
+        {
+          count: 10,
+          generations: [],
+          limit: 10,
+          next_offset: 20,
+          offset: 10,
+          pagination: {
+            current_page: 2,
+            has_more: true,
+            limit: 10,
+            mode: "offset",
+            next_args: { offset: 20 },
+            returned: 10,
+            total_count: 21,
+            total_count_accuracy: "lower_bound",
+            total_pages: 3,
+          },
+          truncated: true,
+        },
+        "freshness.generation_lifecycle",
+      );
+    });
+    const client = { get } as unknown as EshuApiClient;
+
+    const svcPage = await loadServiceChangedSince(
+      client,
+      {
+        offset: 25,
+        sampleLimit: 25,
+        scopeId: "git-repository-scope:sample/checkout-service",
+        serviceId: "checkout-service",
+        sinceGenerationId: "svc-gen-1",
+      },
+      { signal: controller.signal },
+    );
+
+    expect(get).toHaveBeenCalledWith(
+      "/api/v0/freshness/services/changed-since?service_id=checkout-service&scope_id=git-repository-scope%3Asample%2Fcheckout-service&since_generation_id=svc-gen-1&sample_limit=25&offset=25",
+      { signal: controller.signal },
+    );
+    expect(svcPage.offset).toBe(25);
+    expect(svcPage.nextOffset).toBe(50);
+    expect(svcPage.hasMore).toBe(true);
+    expect(svcPage.pagination?.currentPage).toBe(2);
+    expect(svcPage.pagination?.totalPages).toBe(3);
+
+    const genPage = await loadGenerationLifecycle(
+      client,
+      { limit: 10, offset: 10, repository: "repository:checkout-service" },
+      { signal: controller.signal },
+    );
+    expect(get).toHaveBeenCalledWith(
+      "/api/v0/freshness/generations?repository=repository%3Acheckout-service&limit=10&offset=10",
+      { signal: controller.signal },
+    );
+    expect(genPage.offset).toBe(10);
+    expect(genPage.nextOffset).toBe(20);
+    expect(genPage.hasMore).toBe(true);
+  });
 });

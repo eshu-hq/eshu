@@ -11,6 +11,7 @@
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
+import { handleChangedSinceRoute } from "./mockApiChangedSince.ts";
 import { handleCloudDriftRoute } from "./mockApiCloudDrift.ts";
 import { handlePageRouteExt } from "./mockApiPagesExt.ts";
 import { demoServiceContext } from "../src/api/demoServiceStoryFixtures.ts";
@@ -23,6 +24,9 @@ export async function handlePageRoute(
 ): Promise<boolean> {
   // ── Page-level: /cloud-drift workbench (all seven routes, wire-faithful) ──
   if (await handleCloudDriftRoute(route, path, method, params)) return true;
+
+  // ── Page-level: /changed-since workbench (all three freshness routes, wire-faithful) ──
+  if (await handleChangedSinceRoute(route, path, method, params)) return true;
 
   // ── Page-level: entity resolution / service context ──
   if (method === "POST" && path.includes("/impact/entity-map")) {
@@ -238,25 +242,6 @@ export async function handlePageRoute(
       status: 200,
       contentType: "application/json",
       body: JSON.stringify(envelope({ events: [] }, "status.freshness")),
-    });
-    return true;
-  }
-
-  // ── Page-level: changed since ──
-  if (method === "GET" && path.includes("/freshness/changed-since")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(
-        envelope(
-          {
-            services: [
-              { name: "checkout-service", changed: true, last_change: new Date().toISOString() },
-            ],
-          },
-          "freshness.changed_since",
-        ),
-      ),
     });
     return true;
   }
