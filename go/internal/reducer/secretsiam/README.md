@@ -123,12 +123,18 @@ The graph projection handler also wraps its work, when a Tracer is set,
 in the `reducer.secrets_iam_graph_projection` span. The trust-chain
 handler likewise wraps its work in the `reducer.secrets_iam_trust_chain`
 span when a Tracer is set (production wires one), with one
-duration event per phase (load, build, write, follow-up) and the
+duration event per phase (load, build, write, vault_inventory,
+follow-up) and the
 seed/loaded fact counts plus expansion pass count as attributes; its
 completion log carries the same phase seconds, and its failure log
 (`secrets/IAM trust-chain failed`, WARN) carries `failed_phase` plus the
 phase seconds measured so far, so a slow or failed generation names the
-slow phase even without traces (#12614). Facts rejected for a malformed payload
+slow phase even without traces (#12614). The `vault_inventory` phase
+(#12262) runs the optional `VaultInventoryProjector`
+(`go/internal/reducer/vault/inventory`), which writes
+`vault_inventory_current` after the trust-chain write commits and before
+the graph follow-up; its error fails the intent with
+`failed_phase=vault_inventory`. Facts rejected for a malformed payload
 increment the shared `eshu_dp_reducer_input_invalid_facts_total`
 counter, and the reducer executions running either handler stay covered
 by `eshu_dp_reducer_executions_total` and

@@ -69,6 +69,9 @@ const (
 	FactKindVaultIdentityEntity = "vault_identity_entity"
 	// FactKindVaultIdentityAlias is the "vault_identity_alias" fact kind.
 	FactKindVaultIdentityAlias = "vault_identity_alias"
+	// FactKindVaultIdentityGroup is the "vault_identity_group" fact kind
+	// (schema 1.0.0, eshu-hq/eshu-sdk#111).
+	FactKindVaultIdentityGroup = "vault_identity_group"
 	// FactKindVaultSecretEngineMount is the "vault_secret_engine_mount" fact
 	// kind.
 	FactKindVaultSecretEngineMount = "vault_secret_engine_mount"

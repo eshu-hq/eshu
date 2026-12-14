@@ -2,8 +2,9 @@
 
 ## Purpose
 
-This package recognizes GCP cloud-resource and relationship facts and builds
-the reducer intents that materialize canonical GCP graph nodes and edges.
+This package recognizes GCP cloud-resource, relationship, and IAM policy
+observation facts and builds the reducer intents that materialize canonical GCP
+graph nodes and edges and the `gcp_iam_bindings_current` read model.
 
 ## Ownership boundary
 
@@ -18,15 +19,22 @@ identity or relationship endpoint resolution.
 - `BuildResourceMaterializationReducerIntent` recognizes GCP resource facts.
 - `BuildRelationshipMaterializationReducerIntent` recognizes GCP relationship
   facts.
+- `BuildIAMBindingReadModelReducerIntent` recognizes
+  `gcp_iam_policy_observation` facts and enqueues
+  `gcp_iam_binding_read_model` work (#12262).
 
-See `doc.go` for the caller contract shared by both builders.
+See `doc.go` for the caller contract shared by the builders.
 
 ## Dependencies
 
 Builders depend on `internal/projector/intent.FactLookup`; this package must not
-import the root projector package. Both builders use the same
-`gcp_resource_materialization:<scope>` acceptance-unit key so relationship
-projection waits for the corresponding canonical-node readiness publication.
+import the root projector package. The resource and relationship builders use
+the same `gcp_resource_materialization:<scope>` acceptance-unit key so
+relationship projection waits for the corresponding canonical-node readiness
+publication. The IAM binding builder uses its own
+`gcp_iam_binding_read_model:<scope>` key: an IAM-only generation must never
+claim the resource-materialization unit, whose handler retracts CloudResource
+nodes the generation did not observe.
 
 ## Telemetry
 
@@ -35,6 +43,8 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 ## Gotchas / invariants
 
 - A generation without the exact GCP fact kind emits no family intent.
+- A `gcp_collection_warning` alone never triggers the IAM binding builder; the
+  reducer reads warnings only to mark a generation partial.
 - The earliest matching fact anchors `FactID` through the order-preserving
   lookup contract.
 - A nonblank source-ref system wins; collector kind is the trimmed fallback.

@@ -8,5 +8,6 @@ payload_schema_registered: true
 producers:
     - secrets-iam-posture
 reducer_bindings:
+    - inventory/inventory_project_vault
     - secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models
-declaration: go/internal/facts/identity/iam.go:207
+declaration: go/internal/facts/identity/iam.go:214

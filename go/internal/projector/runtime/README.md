@@ -32,6 +32,13 @@ package.
 and name aliases still use trimmed identity text. The Postgres writer receives
 the original source bytes, including blank source and trailing newlines.
 
+`appendScopeGenerationReducerIntents` (`scope_generation_intents.go`) calls
+58 distinct reducer-intent builder probes over one shared fact index;
+`documentedReducerIntentProbeCount` pins that count and
+`TestReducerIntentProbeCountMatchesDocumentedCount` fails when the source and
+this prose drift. eshu-hq/eshu#12262 added the documentation materialization,
+work-item read-model, and GCP IAM binding read-model builders (55 to 58).
+
 ## Four behaviors worth knowing before changing anything here
 
 **Admission runs before any writer.** A fact whose schema version the

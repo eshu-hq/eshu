@@ -437,6 +437,7 @@ var payloadContracts = []struct {
 	{FactKindVaultAuthMount, "vault_auth_mount.v1.schema.json", reflect.TypeOf(secretsiamv1.VaultAuthMount{})},
 	{FactKindVaultIdentityEntity, "vault_identity_entity.v1.schema.json", reflect.TypeOf(secretsiamv1.VaultIdentityEntity{})},
 	{FactKindVaultIdentityAlias, "vault_identity_alias.v1.schema.json", reflect.TypeOf(secretsiamv1.VaultIdentityAlias{})},
+	{FactKindVaultIdentityGroup, "vault_identity_group.v1.schema.json", reflect.TypeOf(secretsiamv1.VaultIdentityGroup{})},
 	{FactKindVaultSecretEngineMount, "vault_secret_engine_mount.v1.schema.json", reflect.TypeOf(secretsiamv1.VaultSecretEngineMount{})},
 	{FactKindSecretsIAMCoverageWarning, "secrets_iam_coverage_warning.v1.schema.json", reflect.TypeOf(secretsiamv1.CoverageWarning{})},
 	{FactKindWorkItemRecord, "work_item.record.v1.schema.json", reflect.TypeOf(workitemv1.WorkItemRecord{})},

@@ -30,6 +30,7 @@ func TestSecretsIAMFactKindsAndSchemaVersions(t *testing.T) {
 		VaultACLPolicyFactKind,
 		VaultIdentityEntityFactKind,
 		VaultIdentityAliasFactKind,
+		VaultIdentityGroupFactKind,
 		VaultKVMetadataFactKind,
 		VaultSecretEngineMountFactKind,
 		SecretsIAMCoverageWarningFactKind,

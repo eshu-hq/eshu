@@ -22,6 +22,10 @@
 //     (the verifier), not a documentation collector, and record a read-only
 //     verification outcome plus its immutable evidence packet.
 //
+// Document, Section, and Link carry optional structural fields added in
+// eshu-hq/eshu-sdk#111 (document class, ancestors, space key, version author
+// ID, heading level, macro type, and anchor text).
+//
 // Only two kinds have a real reducer decode site today:
 // documentation_entity_mention (ExtractDocumentationEdgeRows,
 // go/internal/reducer/documentation_edge_materialization.go) and

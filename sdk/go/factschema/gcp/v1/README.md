@@ -77,8 +77,8 @@ Field mutability encodes the contract, per Contract System v1 §3.1
 | `CollectionWarning` | `WarningKind`, `Outcome` | The emitter validates both against bounded closed vocabularies before ever reaching the envelope builder. |
 | `DNSRecord` | `ManagedZoneFullResourceName`, `RecordType`, `RecordNameFingerprint` | The emitter fails closed on a missing zone, record type, or record name (fingerprinted before this struct sees it). |
 | `IAMPolicyObservation` | `FullResourceName`, `AssetType`, `Role`, `Members` | The emitter fails closed on any of the first three being empty AND on zero fingerprinted members. `Members` is the binding's only principal evidence, so it is required (a required slice carries no `omitempty`): an absent or null `members` key dead-letters as `input_invalid`. |
-| `TagObservation` | `FullResourceName`, `AssetType`, `TagKeyFingerprint` | The emitter only builds tag evidence after deriving the owning resource identity and fingerprinting the tag key. |
-| `ImageReference` | `FullResourceName`, `AssetType`, `ImageReference`, `TagDigestConfidence` | The emitter requires the owning resource, image reference, and bounded confidence class used by downstream image correlation. |
+| `TagObservation` | `FullResourceName`, `AssetType`, `TagValueFingerprints` | The emitter only builds tag evidence after deriving the owning resource identity and fingerprinting the tag values. |
+| `ImageReference` | `OwningFullResourceName`, `TagDigestConfidence` | The emitter requires the owning resource and the bounded confidence class used by downstream image correlation; the image reference or digest is optional, but the emitter rejects an observation with neither. |
 
 Missing a required identity field dead-letters as `input_invalid` rather than
 forming an empty-string graph identity — this is the accuracy fix this
@@ -94,6 +94,25 @@ still passing decode plus schema conformance. The decode seam validates key
 decodes (the emitter never produces one), but an absent or null `members` key
 dead-letters. That is the meaningful contract boundary here — the key must be
 present.
+
+## Plaintext structural fields (eshu-hq/eshu-sdk#111)
+
+These optional fields are additive; every existing fingerprint field keeps its
+required or optional status, so a producer that emits only fingerprints
+decodes unchanged.
+
+| Struct | Added optional fields |
+| --- | --- |
+| `DNSRecord` | `record_name`, `targets` (plaintext record name and targets next to `record_name_fingerprint` and `target_fingerprints`) |
+| `IAMPolicyObservation` | `member_principals` |
+| `ImageReference` | `source_kind` (for example `gke`, `gce`, `cloud_run`, `cloud_functions`; open value set), `workload_name` |
+
+`member_principals` carries non-personal principals only: service accounts
+(`serviceAccount:...`), structural principal sets and workload identity pools
+(`principalSet://...`), and special groups such as `allUsers`. A `user:` or
+`group:` member, or any value that names a person or a personal email address,
+stays fingerprint-only in the required `members` field. DNS records with
+free-text targets (for example TXT verification values) stay fingerprint-only.
 
 ## The Attributes pass-through boundary (Resource and Relationship only)
 

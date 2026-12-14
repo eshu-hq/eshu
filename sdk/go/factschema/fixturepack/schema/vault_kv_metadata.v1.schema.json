@@ -3,15 +3,66 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "cas_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "current_version": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "custom_metadata_keys": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "kv_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "kv_path_fingerprint": {
       "type": "string"
+    },
+    "max_versions": {
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "mount_join_key": {
       "type": "string"
     },
+    "mount_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "path_depth": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "vault_cluster_id": {
+      "type": [
+        "string",
         "null"
       ]
     }

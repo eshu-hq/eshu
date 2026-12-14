@@ -17,6 +17,12 @@
 // struct. Optional fields are pointers, slices, or maps carrying omitempty,
 // so an absent value decodes to nil and stays distinct from an observed zero.
 //
+// DNSRecord, IAMPolicyObservation, and ImageReference carry optional
+// plaintext structural fields next to their fingerprints
+// (eshu-hq/eshu-sdk#111). IAMPolicyObservation.MemberPrincipals admits only
+// non-personal principals (service accounts, principal sets, special groups);
+// user and group members stay fingerprint-only in Members.
+//
 // Resource and Relationship are polymorphic generic envelopes mirroring
 // awsv1.Resource / awsv1.Relationship: one fact kind carries every GCP asset
 // type or relationship type, so each struct types and validates only the

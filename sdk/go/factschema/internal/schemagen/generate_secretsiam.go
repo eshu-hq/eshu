@@ -237,6 +237,16 @@ func VaultIdentityAliasSchema() ([]byte, error) {
 	return reflectSchema(VaultIdentityAliasSchemaID, "Eshu vault_identity_alias Payload (schema version 1)", &secretsiamv1.VaultIdentityAlias{})
 }
 
+// VaultIdentityGroupSchemaID is the checked-in JSON Schema $id for the
+// schema-version-1 "vault_identity_group" payload.
+const VaultIdentityGroupSchemaID = schemaBaseID + "secretsiam/v1/vault_identity_group.schema.json"
+
+// VaultIdentityGroupSchema returns the JSON Schema bytes for
+// secretsiamv1.VaultIdentityGroup.
+func VaultIdentityGroupSchema() ([]byte, error) {
+	return reflectSchema(VaultIdentityGroupSchemaID, "Eshu vault_identity_group Payload (schema version 1)", &secretsiamv1.VaultIdentityGroup{})
+}
+
 // VaultSecretEngineMountSchemaID is the checked-in JSON Schema $id for the
 // schema-version-1 "vault_secret_engine_mount" payload.
 const VaultSecretEngineMountSchemaID = schemaBaseID + "secretsiam/v1/vault_secret_engine_mount.schema.json"

@@ -27,6 +27,15 @@
     "full_resource_name": {
       "type": "string"
     },
+    "member_principals": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "members": {
       "items": {
         "additionalProperties": {

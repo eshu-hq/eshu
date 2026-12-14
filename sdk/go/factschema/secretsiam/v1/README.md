@@ -30,6 +30,7 @@ These secrets_iam fact kinds decode through this package:
 | `vault_auth_mount` | `VaultAuthMount` | `factschema.DecodeVaultAuthMount` |
 | `vault_identity_entity` | `VaultIdentityEntity` | `factschema.DecodeVaultIdentityEntity` |
 | `vault_identity_alias` | `VaultIdentityAlias` | `factschema.DecodeVaultIdentityAlias` |
+| `vault_identity_group` | `VaultIdentityGroup` | `factschema.DecodeVaultIdentityGroup` |
 | `vault_secret_engine_mount` | `VaultSecretEngineMount` | `factschema.DecodeVaultSecretEngineMount` |
 | `k8s_service_account` | `KubernetesServiceAccount` | `factschema.DecodeKubernetesServiceAccount` |
 | `k8s_workload_identity_use` | `KubernetesWorkloadIdentityUse` | `factschema.DecodeKubernetesWorkloadIdentityUse` |
@@ -65,7 +66,8 @@ the decoded structs but lives outside this module.
 `AWSIAMAccessAnalyzerFinding`, `GCPIAMPrincipal`, `GCPIAMTrustPolicy`,
 `GCPIAMPermissionPolicy`, `VaultAuthRole`, `VaultACLPolicy` (with nested
 `VaultACLPolicyRule`), `VaultKVMetadata`, `VaultAuthMount`,
-`VaultIdentityEntity`, `VaultIdentityAlias`, `VaultSecretEngineMount`,
+`VaultIdentityEntity`, `VaultIdentityAlias`, `VaultIdentityGroup`,
+`VaultSecretEngineMount`,
 `KubernetesServiceAccount`, `KubernetesWorkloadIdentityUse`,
 `EKSIRSAAnnotation`, `EKSPodIdentityAssociation`,
 `KubernetesGCPWorkloadIdentityBinding`, `KubernetesRBACRole`,
@@ -98,6 +100,7 @@ Field mutability encodes the contract, per Contract System v1 §3.1:
 | `VaultAuthMount` | `VaultClusterID`, `Provider`, `CollectorInstanceID`, `RedactionPolicyVersion`, `AuthMethod`, `MountJoinKey` | Auth-mount facts are keyed by the redacted mount join key and method. |
 | `VaultIdentityEntity` | `VaultClusterID`, `Provider`, `CollectorInstanceID`, `RedactionPolicyVersion`, `EntityJoinKey` | Entity facts use the redacted entity join key. |
 | `VaultIdentityAlias` | `VaultClusterID`, `Provider`, `CollectorInstanceID`, `RedactionPolicyVersion`, `AliasIDFingerprint`, `EntityJoinKey`, `MountJoinKey` | Alias facts join a redacted alias to an entity and auth mount. |
+| `VaultIdentityGroup` | `GroupJoinKey` | The group's stable join key is its only anchor; every other field, including the boundary fields, is optional. |
 | `VaultSecretEngineMount` | `VaultClusterID`, `Provider`, `CollectorInstanceID`, `RedactionPolicyVersion`, `MountJoinKey`, `MountType` | Secret-engine facts are keyed by mount join key and mount type. |
 | `KubernetesServiceAccount` | `ServiceAccountJoinKey` | The collector emitter always derives it; it is the reducer's sole index key for a Kubernetes ServiceAccount. |
 | `KubernetesWorkloadIdentityUse` | `ServiceAccountJoinKey` | Always derived; the reducer's join key from a workload back to its ServiceAccount. |
@@ -123,6 +126,41 @@ shape. Every field on `VaultACLPolicyRule` is optional (pointer/slice with
 `omitempty`) — a malformed rule entry in a heterogeneous array degrades to
 "this rule matches nothing" on the reducer's read side rather than failing
 the whole `VaultACLPolicy` decode.
+
+## Vault plaintext structural fields
+
+eshu-hq/eshu-sdk#111 adds optional plaintext structural fields to every Vault
+kind and adds `vault_identity_group` at schema `1.0.0`. The existing
+fingerprint and join-key fields keep their required or optional status, so a
+producer that emits only fingerprints decodes unchanged.
+
+| Struct | Added optional fields |
+| --- | --- |
+| `VaultAuthMount` | `mount_path`, `namespace`, `accessor`, `description` |
+| `VaultAuthRole` | `mount_path`, `role_name`, `auth_method`, `namespace`, `vault_cluster_id`, `policy_names`, `bound_service_accounts`, `bound_namespaces`, `bound_aws_arns`, `bound_gcp_service_accounts`, `bound_audiences`, `bound_claims_keys`, `alias_name_source` |
+| `VaultACLPolicy` | `policy_name`, `namespace`, `vault_cluster_id`, `rule_count` |
+| `VaultACLPolicyRule` | `path`, `denied_parameters_present`, `allowed_parameters_keys` |
+| `VaultSecretEngineMount` | `mount_path`, `engine_type`, `engine_version`, `namespace`, `accessor`, `description`, `configured_roles` |
+| `VaultKVMetadata` | `mount_path`, `kv_path`, `namespace`, `vault_cluster_id`, `current_version`, `max_versions`, `cas_required`, `custom_metadata_keys` |
+| `VaultIdentityEntity` | `entity_id`, `entity_name`, `namespace`, `policy_names`, `group_ids` |
+| `VaultIdentityAlias` | `alias_name`, `mount_accessor`, `mount_path`, `namespace` |
+
+The fields are metadata about where secrets live and who may reach them. No
+Vault struct carries a secret value, a secret ID, an AppRole role ID, a token,
+a lease, a key, a certificate, a bound-claim value, an allowed-parameter
+value, or a custom-metadata value; the key-name fields
+(`bound_claims_keys`, `allowed_parameters_keys`, `custom_metadata_keys`)
+carry names only. `role_id` is deliberately absent: with `bind_secret_id`
+disabled, an AppRole role ID alone can log in, so it is a credential.
+`TestVaultStructsDeclareNoSecretValueFields` locks the forbidden key
+fragments. No added key name matches the collector's sensitive-key heuristic;
+the collector module's `TestPlaintextStructuralSchemaKeysAreShareSafe` proves
+it against `IsSensitiveKeyName`, so the fields need no collector allowlist
+entry.
+
+`vault_identity_group` has no in-tree core wire constant yet. The core
+`facts.*FactKind` constant and its fact-kind registry entry must land with the
+producer that emits it.
 
 ## Changing a struct
 
@@ -160,6 +198,10 @@ emission path.
   shims live in the parent package's `decodeLatestMajor`, never here.
 - `VaultACLPolicyRule` stays a nested typed struct, never a raw map, even
   though every one of its fields is optional.
+- Never add a Vault field that carries a secret value, token, lease, or other
+  credential, even as an optional field.
+  `TestVaultStructsDeclareNoSecretValueFields` fails the build on the known
+  fragments.
 
 ## Related docs
 

@@ -82,6 +82,11 @@ const (
 	VaultIdentityEntityFactKind = "vault_identity_entity"
 	// VaultIdentityAliasFactKind identifies one Vault identity alias source fact.
 	VaultIdentityAliasFactKind = "vault_identity_alias"
+	// VaultIdentityGroupFactKind identifies one Vault identity group source
+	// fact (eshu-hq/eshu-sdk#111, schema 1.0.0). It carries group names, policy
+	// names and join keys, and member entity and group IDs; never a secret
+	// value or credential.
+	VaultIdentityGroupFactKind = "vault_identity_group"
 	// VaultKVMetadataFactKind identifies one Vault KV v2 metadata path source
 	// fact.
 	VaultKVMetadataFactKind = "vault_kv_metadata"
@@ -121,6 +126,7 @@ var secretsIAMFactKinds = []string{
 	VaultACLPolicyFactKind,
 	VaultIdentityEntityFactKind,
 	VaultIdentityAliasFactKind,
+	VaultIdentityGroupFactKind,
 	VaultKVMetadataFactKind,
 	VaultSecretEngineMountFactKind,
 	SecretsIAMCoverageWarningFactKind,
@@ -150,6 +156,7 @@ var secretsIAMSchemaVersions = map[string]string{
 	VaultACLPolicyFactKind:                       SecretsIAMSchemaVersionV1,
 	VaultIdentityEntityFactKind:                  SecretsIAMSchemaVersionV1,
 	VaultIdentityAliasFactKind:                   SecretsIAMSchemaVersionV1,
+	VaultIdentityGroupFactKind:                   SecretsIAMSchemaVersionV1,
 	VaultKVMetadataFactKind:                      SecretsIAMSchemaVersionV1,
 	VaultSecretEngineMountFactKind:               SecretsIAMSchemaVersionV1,
 	SecretsIAMCoverageWarningFactKind:            SecretsIAMSchemaVersionV1,
@@ -205,14 +212,15 @@ var SecretsIAMFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "k8s_workload_identity_use", PayloadSchema: "sdk/go/factschema/schema/k8s_workload_identity_use.v1.schema.json"},
 		{Kind: "secrets_iam_coverage_warning", PayloadSchema: "sdk/go/factschema/schema/secrets_iam_coverage_warning.v1.schema.json"},
 		{Kind: "vault_acl_policy", PayloadSchema: "sdk/go/factschema/schema/vault_acl_policy.v1.schema.json"},
-		{Kind: "vault_auth_mount", PayloadSchema: "sdk/go/factschema/schema/vault_auth_mount.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "vault_auth_mount", PayloadSchema: "sdk/go/factschema/schema/vault_auth_mount.v1.schema.json"},
 		{Kind: "vault_auth_role", PayloadSchema: "sdk/go/factschema/schema/vault_auth_role.v1.schema.json"},
-		{Kind: "vault_identity_alias", PayloadSchema: "sdk/go/factschema/schema/vault_identity_alias.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
-		{Kind: "vault_identity_entity", PayloadSchema: "sdk/go/factschema/schema/vault_identity_entity.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "vault_identity_alias", PayloadSchema: "sdk/go/factschema/schema/vault_identity_alias.v1.schema.json"},
+		{Kind: "vault_identity_entity", PayloadSchema: "sdk/go/factschema/schema/vault_identity_entity.v1.schema.json"},
+		{Kind: "vault_identity_group", PayloadSchema: "sdk/go/factschema/schema/vault_identity_group.v1.schema.json"},
 		{Kind: "vault_kv_metadata", PayloadSchema: "sdk/go/factschema/schema/vault_kv_metadata.v1.schema.json"},
-		{Kind: "vault_secret_engine_mount", PayloadSchema: "sdk/go/factschema/schema/vault_secret_engine_mount.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "vault_secret_engine_mount", PayloadSchema: "sdk/go/factschema/schema/vault_secret_engine_mount.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "secrets-iam-posture", Repository: "eshu-hq/eshu", Path: "go/internal/collector/access/posture", AuthorityMode: "core_issued_grant", Kinds: []string{"aws_iam_access_analyzer_finding", "aws_iam_instance_profile", "aws_iam_permission_boundary", "aws_iam_permission_policy", "aws_iam_policy_attachment", "aws_iam_principal", "aws_iam_trust_policy", "eks_irsa_annotation", "eks_pod_identity_association", "gcp_iam_permission_policy", "gcp_iam_principal", "gcp_iam_trust_policy", "k8s_gcp_workload_identity_binding", "k8s_rbac_binding", "k8s_rbac_role", "k8s_service_account", "k8s_service_account_token_posture", "k8s_workload_identity_use", "secrets_iam_coverage_warning", "vault_acl_policy", "vault_auth_mount", "vault_auth_role", "vault_identity_alias", "vault_identity_entity", "vault_kv_metadata", "vault_secret_engine_mount"}},
+		{ID: "secrets-iam-posture", Repository: "eshu-hq/eshu", Path: "go/internal/collector/access/posture", AuthorityMode: "core_issued_grant", Kinds: []string{"aws_iam_access_analyzer_finding", "aws_iam_instance_profile", "aws_iam_permission_boundary", "aws_iam_permission_policy", "aws_iam_policy_attachment", "aws_iam_principal", "aws_iam_trust_policy", "eks_irsa_annotation", "eks_pod_identity_association", "gcp_iam_permission_policy", "gcp_iam_principal", "gcp_iam_trust_policy", "k8s_gcp_workload_identity_binding", "k8s_rbac_binding", "k8s_rbac_role", "k8s_service_account", "k8s_service_account_token_posture", "k8s_workload_identity_use", "secrets_iam_coverage_warning", "vault_acl_policy", "vault_auth_mount", "vault_auth_role", "vault_identity_alias", "vault_identity_entity", "vault_identity_group", "vault_kv_metadata", "vault_secret_engine_mount"}},
 	},
 })

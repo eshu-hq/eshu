@@ -117,6 +117,18 @@ kind has one fixed field set across the documentation collector paths — none
 is a polymorphic multi-shape envelope, so a flat struct with named fields
 covers the full payload.
 
+## Plaintext structural fields (eshu-hq/eshu-sdk#111)
+
+Additive optional fields, all nullable and outside `required`:
+
+| Struct | Added optional fields |
+| --- | --- |
+| `Document` | `document_class` (documented values `runbook`, `adr`, `architecture`, `general`; not schema-enforced, so a new class is additive), `ancestors` (ordered root to direct parent), `space_key`, `version_author_id` (an opaque source account ID, never an email address) |
+| `Section` | `heading_level` |
+| `Link` | `macro_type`, `anchor_text` (plaintext next to `anchor_text_hash`) |
+
+Payloads without these keys decode unchanged.
+
 ## Changing a struct
 
 Any field change here is a payload-schema change.

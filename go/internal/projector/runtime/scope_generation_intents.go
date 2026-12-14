@@ -32,6 +32,7 @@ import (
 	taint "github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence"
 	containerimageidentity "github.com/eshu-hq/eshu/go/internal/projector/container/image/identity"
 	projectorcrossplanesatisfaction "github.com/eshu-hq/eshu/go/internal/projector/crossplane/satisfaction"
+	docintent "github.com/eshu-hq/eshu/go/internal/projector/documentation"
 	incidentcorrelation "github.com/eshu-hq/eshu/go/internal/projector/incident/correlation"
 	"github.com/eshu-hq/eshu/go/internal/projector/incident/routing"
 	projectorkubernetes "github.com/eshu-hq/eshu/go/internal/projector/kubernetes"
@@ -43,6 +44,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/service/catalog"
 	"github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
 	projectortfcatalog "github.com/eshu-hq/eshu/go/internal/projector/terraform/catalog"
+	projectorworkitem "github.com/eshu-hq/eshu/go/internal/projector/workitem"
 	workload "github.com/eshu-hq/eshu/go/internal/projector/workload/cloud"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -57,7 +59,7 @@ import (
 //
 // It builds one shared reducerIntentFactIndex over inputFacts and passes it to
 // every builder below instead of the raw slice (issue #4875): inputFacts is
-// immutable once a scope generation is claimed for projection, so all 55
+// immutable once a scope generation is claimed for projection, so all 58
 // builders can safely share the same read-only lookup. intent.NewFactLookup
 // builds that lookup in two O(N) passes, first counting facts per kind and then
 // filling exact-capacity position slices. Root builds it once so each builder
@@ -81,6 +83,7 @@ func appendScopeGenerationReducerIntents(
 	add(resource.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorgcp.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorgcp.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorgcp.BuildIAMBindingReadModelReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorazure.BuildResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorazure.BuildRelationshipMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(inventory.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
@@ -93,6 +96,8 @@ func appendScopeGenerationReducerIntents(
 	add(projectordns.BuildDNSRecordMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectortfcatalog.BuildTerraformCatalogProjectionReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorcloudflare.BuildCloudflareResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(docintent.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
+	add(projectorworkitem.BuildReadModelReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}

@@ -3,7 +3,7 @@
 # Fact family: secrets_iam
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/identity` (declared at go/internal/facts/identity/iam.go:175)
+- Fact definitions: `go/internal/facts/identity` (declared at go/internal/facts/identity/iam.go:182)
 - Reducer domain: `secrets_iam_trust_chain`
 - Read surface: `GET /api/v0/secrets-iam/posture-summary`
 
@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `secrets-iam-posture` | `eshu-hq/eshu` | `go/internal/collector/access/posture` | `` | `core_issued_grant` | `aws_iam_access_analyzer_finding, aws_iam_instance_profile, aws_iam_permission_boundary, aws_iam_permission_policy, aws_iam_policy_attachment, aws_iam_principal, aws_iam_trust_policy, eks_irsa_annotation, eks_pod_identity_association, gcp_iam_permission_policy, gcp_iam_principal, gcp_iam_trust_policy, k8s_gcp_workload_identity_binding, k8s_rbac_binding, k8s_rbac_role, k8s_service_account, k8s_service_account_token_posture, k8s_workload_identity_use, secrets_iam_coverage_warning, vault_acl_policy, vault_auth_mount, vault_auth_role, vault_identity_alias, vault_identity_entity, vault_kv_metadata, vault_secret_engine_mount` |
+| `secrets-iam-posture` | `eshu-hq/eshu` | `go/internal/collector/access/posture` | `` | `core_issued_grant` | `aws_iam_access_analyzer_finding, aws_iam_instance_profile, aws_iam_permission_boundary, aws_iam_permission_policy, aws_iam_policy_attachment, aws_iam_principal, aws_iam_trust_policy, eks_irsa_annotation, eks_pod_identity_association, gcp_iam_permission_policy, gcp_iam_principal, gcp_iam_trust_policy, k8s_gcp_workload_identity_binding, k8s_rbac_binding, k8s_rbac_role, k8s_service_account, k8s_service_account_token_posture, k8s_workload_identity_use, secrets_iam_coverage_warning, vault_acl_policy, vault_auth_mount, vault_auth_role, vault_identity_alias, vault_identity_entity, vault_identity_group, vault_kv_metadata, vault_secret_engine_mount` |
 
 ## Kinds
 
@@ -36,10 +36,11 @@
 | `k8s_service_account_token_posture` | `secrets-iam-posture` | `none (read_only)` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/k8s_service_account_token_posture.v1.schema.json` |
 | `k8s_workload_identity_use` | `secrets-iam-posture` | `secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/k8s_workload_identity_use.v1.schema.json` |
 | `secrets_iam_coverage_warning` | `secrets-iam-posture` | `secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/secrets_iam_coverage_warning.v1.schema.json` |
-| `vault_acl_policy` | `secrets-iam-posture` | `secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_acl_policy.v1.schema.json` |
-| `vault_auth_mount` | `secrets-iam-posture` | `none (unconsumed)` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_auth_mount.v1.schema.json` |
-| `vault_auth_role` | `secrets-iam-posture` | `secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_auth_role.v1.schema.json` |
-| `vault_identity_alias` | `secrets-iam-posture` | `none (unconsumed)` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_identity_alias.v1.schema.json` |
-| `vault_identity_entity` | `secrets-iam-posture` | `none (unconsumed)` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_identity_entity.v1.schema.json` |
-| `vault_kv_metadata` | `secrets-iam-posture` | `secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_kv_metadata.v1.schema.json` |
-| `vault_secret_engine_mount` | `secrets-iam-posture` | `none (unconsumed)` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_secret_engine_mount.v1.schema.json` |
+| `vault_acl_policy` | `secrets-iam-posture` | `inventory/inventory_project_vault, secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_acl_policy.v1.schema.json` |
+| `vault_auth_mount` | `secrets-iam-posture` | `inventory/inventory_project_vault` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_auth_mount.v1.schema.json` |
+| `vault_auth_role` | `secrets-iam-posture` | `inventory/inventory_project_vault, secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_auth_role.v1.schema.json` |
+| `vault_identity_alias` | `secrets-iam-posture` | `inventory/inventory_project_vault` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_identity_alias.v1.schema.json` |
+| `vault_identity_entity` | `secrets-iam-posture` | `inventory/inventory_project_vault` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_identity_entity.v1.schema.json` |
+| `vault_identity_group` | `secrets-iam-posture` | `inventory/inventory_project_vault` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_identity_group.v1.schema.json` |
+| `vault_kv_metadata` | `secrets-iam-posture` | `inventory/inventory_project_vault, secretsiam/secretsiam_build_secrets_i_a_m_trust_chain_read_models` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_kv_metadata.v1.schema.json` |
+| `vault_secret_engine_mount` | `secrets-iam-posture` | `inventory/inventory_project_vault` | `GET /api/v0/secrets-iam/posture-summary` | `sdk/go/factschema/schema/vault_secret_engine_mount.v1.schema.json` |

@@ -35,9 +35,9 @@ type WorkItemRecord struct {
 	// work-item payload. Optional: boundary metadata, not graph identity.
 	RedactionPolicyVersion *string `json:"redaction_policy_version,omitempty"`
 
-	// Summary is always redacted to the empty string by the collector.
-	// Optional and kept for round-trip parity with the emitted shape; see
-	// SummaryPresent for the presence signal.
+	// Summary is the issue summary. Optional. Collectors before
+	// eshu-hq/eshu-sdk#111 redact it to the empty string; a collector may now
+	// carry the plaintext summary. See SummaryPresent for the presence signal.
 	Summary *string `json:"summary,omitempty"`
 
 	// SummaryPresent reports whether the source issue carried a non-blank
@@ -63,8 +63,10 @@ type WorkItemRecord struct {
 	// ProjectKey is the provider project key. Optional.
 	ProjectKey *string `json:"project_key,omitempty"`
 
-	// ProjectName is always redacted to the empty string by the collector.
-	// Optional; see ProjectNamePresent for the presence signal.
+	// ProjectName is the project display name. Optional. Collectors before
+	// eshu-hq/eshu-sdk#111 redact it to the empty string; a collector may now
+	// carry the plaintext name. See ProjectNamePresent for the presence
+	// signal.
 	ProjectName *string `json:"project_name,omitempty"`
 
 	// ProjectNamePresent reports whether the source project carried a
@@ -112,8 +114,11 @@ type WorkItemRecord struct {
 	// self URL. Optional: empty when the source self URL was blank.
 	SelfURLFingerprint *string `json:"self_url_fingerprint,omitempty"`
 
-	// SourceURL is always redacted to the empty string by the collector.
-	// Optional; see SourceURLFingerprint for the derived fingerprint.
+	// SourceURL is the issue's browse URL. Optional. Collectors before
+	// eshu-hq/eshu-sdk#111 redact it to the empty string; a collector may now
+	// carry a sanitized URL: scheme, host, and path only, with the query
+	// string, fragment, and any userinfo stripped so no credential survives.
+	// See SourceURLFingerprint for the derived fingerprint.
 	SourceURL *string `json:"source_url,omitempty"`
 
 	// SourceURLFingerprint is a normalized sha256 fingerprint of the
@@ -123,6 +128,45 @@ type WorkItemRecord struct {
 	// CollectorInstanceID is the collector boundary token the emitter stamps
 	// on every payload. Optional: boundary metadata, not graph identity.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// The fields below are optional structural issue metadata
+	// (eshu-hq/eshu-sdk#111). None of them names a person; assignee and
+	// reporter identity stays redacted, and no field carries an email
+	// address.
+
+	// Priority is the issue priority display name (for example "High").
+	Priority *string `json:"priority,omitempty"`
+
+	// Resolution is the issue resolution display name (for example "Done").
+	Resolution *string `json:"resolution,omitempty"`
+
+	// Labels are the issue labels.
+	Labels []string `json:"labels,omitempty"`
+
+	// Components are the issue component names.
+	Components []string `json:"components,omitempty"`
+
+	// FixVersions are the issue fix-version names.
+	FixVersions []string `json:"fix_versions,omitempty"`
+
+	// ParentKey is the parent issue key, for a subtask or child issue.
+	ParentKey *string `json:"parent_key,omitempty"`
+
+	// EpicKey is the epic issue key the issue belongs to.
+	EpicKey *string `json:"epic_key,omitempty"`
+
+	// SprintName is the name of the issue's current or latest sprint.
+	SprintName *string `json:"sprint_name,omitempty"`
+
+	// SprintState is that sprint's state (for example "active", "closed",
+	// "future").
+	SprintState *string `json:"sprint_state,omitempty"`
+
+	// SubtaskKeys are the keys of the issue's subtasks.
+	SubtaskKeys []string `json:"subtask_keys,omitempty"`
+
+	// IssueLinks are the issue's links to other work items.
+	IssueLinks []WorkItemIssueLink `json:"issue_links,omitempty"`
 }
 
 // WorkItemTransition is the schema-version-1 typed payload for the
@@ -232,8 +276,10 @@ type WorkItemExternalLink struct {
 	// Relationship is the provider-reported link relationship. Optional.
 	Relationship *string `json:"relationship,omitempty"`
 
-	// URL is always redacted to the empty string by the collector. Optional;
-	// see URLFingerprint for the derived fingerprint.
+	// URL is the link URL. Optional. Collectors before eshu-hq/eshu-sdk#111
+	// redact it to the empty string; a collector may now carry a sanitized
+	// URL with the query string, fragment, and any userinfo stripped. See
+	// URLFingerprint for the derived fingerprint.
 	URL *string `json:"url,omitempty"`
 
 	// URLPresent reports whether the source link carried a non-blank URL
@@ -248,8 +294,9 @@ type WorkItemExternalLink struct {
 	// URLRedacted reports whether the link URL was redacted. Optional.
 	URLRedacted *bool `json:"url_redacted,omitempty"`
 
-	// Title is always redacted to the empty string by the collector.
-	// Optional.
+	// Title is the link title. Optional. Collectors before
+	// eshu-hq/eshu-sdk#111 redact it to the empty string; a collector may now
+	// carry the plaintext title.
 	Title *string `json:"title,omitempty"`
 
 	// TitlePresent reports whether the source link carried a non-blank title
@@ -281,4 +328,28 @@ type WorkItemExternalLink struct {
 
 	// CollectorInstanceID is the collector boundary token. Optional.
 	CollectorInstanceID *string `json:"collector_instance_id,omitempty"`
+
+	// The fields below are optional structural link metadata
+	// (eshu-hq/eshu-sdk#111). Every URL field is sanitized: scheme, host, and
+	// path only, with the query string, fragment, and any userinfo stripped.
+
+	// CommitSHA is the linked commit SHA, for a development-status link.
+	CommitSHA *string `json:"commit_sha,omitempty"`
+
+	// BranchName is the linked branch name.
+	BranchName *string `json:"branch_name,omitempty"`
+
+	// PullRequestURL is the sanitized URL of the linked pull or merge
+	// request.
+	PullRequestURL *string `json:"pull_request_url,omitempty"`
+
+	// SanitizedURL is the sanitized form of the link URL.
+	SanitizedURL *string `json:"sanitized_url,omitempty"`
+
+	// RepositoryURL is the sanitized URL of the linked repository.
+	RepositoryURL *string `json:"repository_url,omitempty"`
+
+	// LinkSource names where the link came from (for example "remote_link"
+	// or "dev_status").
+	LinkSource *string `json:"link_source,omitempty"`
 }

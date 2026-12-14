@@ -7,7 +7,6 @@ payload_schema: sdk/go/factschema/schema/work_item.external_link.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-jira
-disposition: read_only
-no_reducer_reason: Consumed by read surfaces only; no reducer domain decodes it.
-no_reducer_evidence: read consumption in go/internal/query/decode/workitem, go/internal/query/workitem
+reducer_bindings:
+    - workitem/workitem_handle
 declaration: go/internal/facts/work_item.go:99

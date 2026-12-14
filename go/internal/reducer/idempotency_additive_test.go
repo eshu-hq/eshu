@@ -186,4 +186,6 @@ var idempotencyAdditiveExemptDomains = map[reducercontract.Domain]string{
 	DomainIncidentRoutingMaterialization: "additive, gated on IncidentRouting evidence loader+writer with prior-generation check; idempotency proven by routing_materialization_test.go",
 	DomainIncidentRepositoryCorrelation:  "additive, gated on PagerDuty routing loader+repo resolver+IncidentRepositoryCorrelationWriter; cross-source fan-in, idempotency proven by repository_correlation_test.go",
 	DomainDeployableUnitCorrelation:      "additive, gated on DeployableUnitCorrelationHandler; cross-source/cross-scope candidate correlation with graph read-back, idempotency proven by deployable_unit_correlation_*_test.go",
+	DomainWorkItemReadModel:              "additive, gated on FactLoader+WorkItemReadModelWriter; fenced Postgres upsert (equal fence converges), idempotency proven by workitem/handler_replay_test.go and storage/postgres/workitem/readmodel/store_test.go",
+	DomainGCPIAMBindingReadModel:         "additive, gated on FactLoader+GCPIAMBindingReadModelWriter; fenced Postgres upsert and strict-fence prune (equal fence converges), idempotency proven by gcp/iam/handler_test.go TestHandleReplayBuildsIdenticalWrite and storage/postgres/gcp/iam/readmodel/store_test.go",
 }

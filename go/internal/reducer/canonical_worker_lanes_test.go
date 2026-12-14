@@ -24,8 +24,8 @@ func TestCanonicalWorkerLanesPartitionKnownDomains(t *testing.T) {
 	wantCounts := map[string]int{
 		WorkerLaneVulnImpact:  2,
 		WorkerLaneCodeSearch:  16,
-		WorkerLaneCloudInfra:  43,
-		WorkerLaneCorrelation: 20,
+		WorkerLaneCloudInfra:  44,
+		WorkerLaneCorrelation: 21,
 	}
 	if len(lanes) != len(wantNames) {
 		t.Fatalf("len(CanonicalWorkerLanes()) = %d, want %d", len(lanes), len(wantNames))
@@ -61,8 +61,8 @@ func TestCanonicalWorkerLanesPartitionKnownDomains(t *testing.T) {
 	if !slices.Equal(union, known) {
 		t.Fatalf("union(CanonicalWorkerLanes()) (%d domains) != reducercontract.KnownDomains() (%d domains)", len(union), len(known))
 	}
-	if len(known) != 81 {
-		t.Fatalf("expected 81 known reducer domains, got %d; update CanonicalWorkerLanes when domains change", len(known))
+	if len(known) != 83 {
+		t.Fatalf("expected 83 known reducer domains, got %d; update CanonicalWorkerLanes when domains change", len(known))
 	}
 }
 

@@ -2597,6 +2597,7 @@
           "vault_auth_role",
           "vault_identity_alias",
           "vault_identity_entity",
+          "vault_identity_group",
           "vault_kv_metadata",
           "vault_secret_engine_mount"
         ],
@@ -4389,6 +4390,11 @@
     },
     {
       "category": "reducer_domain",
+      "name": "gcp_iam_binding_read_model",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
       "name": "gcp_relationship_materialization",
       "readiness": "implemented"
     },
@@ -4645,6 +4651,11 @@
     {
       "category": "reducer_domain",
       "name": "terraform_state_cloud_materialization",
+      "readiness": "implemented"
+    },
+    {
+      "category": "reducer_domain",
+      "name": "work_item_read_model",
       "readiness": "implemented"
     },
     {

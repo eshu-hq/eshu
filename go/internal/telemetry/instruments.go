@@ -2443,6 +2443,12 @@ type Instruments struct {
 	// cicd_deployments_current) and outcome (projected, stale_skipped,
 	// deleted, pruned, quarantined, superseded).
 	SupplyChainReadModelRows metric.Int64Counter
+	// CurrentStateReadModelRows counts Goal 5 current-state read model row
+	// outcomes (#12262) by bounded table (work_items_current,
+	// vault_inventory_current, gcp_iam_bindings_current) and outcome
+	// (projected, stale_skipped, deleted, pruned, quarantined, superseded,
+	// skipped, principal_filtered).
+	CurrentStateReadModelRows metric.Int64Counter
 	// ObservabilityAssetRows counts observability_assets_current row outcomes
 	// (#12235) per scope generation projection by bounded outcome
 	// (projected, stale_skipped, deleted, pruned, quarantined).
@@ -7125,6 +7131,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register SupplyChainReadModelRows counter: %w", err)
 	}
 
+	inst.CurrentStateReadModelRows, err = meter.Int64Counter(
+		"eshu_dp_current_state_read_model_rows_total",
+		metric.WithDescription("Total current-state read model row outcomes by table (work_items_current, vault_inventory_current, gcp_iam_bindings_current) and outcome (projected, stale_skipped, deleted, pruned, quarantined, superseded, skipped, principal_filtered)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register CurrentStateReadModelRows counter: %w", err)
+	}
+
 	inst.ObservabilityAssetRows, err = meter.Int64Counter(
 		"eshu_dp_observability_assets_rows_total",
 		metric.WithDescription("Total observability_assets_current row outcomes by outcome (projected, stale_skipped, deleted, pruned, quarantined)"),
@@ -11613,6 +11627,16 @@ func (i *Instruments) RecordSupplyChainReadModelRows(ctx context.Context, table,
 		return
 	}
 	i.SupplyChainReadModelRows.Add(ctx, count, metric.WithAttributes(AttrTable(table), AttrOutcome(outcome)))
+}
+
+// RecordCurrentStateReadModelRows adds count to CurrentStateReadModelRows for
+// a bounded table and outcome (projected, stale_skipped, deleted, pruned,
+// quarantined, superseded, skipped, principal_filtered).
+func (i *Instruments) RecordCurrentStateReadModelRows(ctx context.Context, table, outcome string, count int64) {
+	if i == nil || i.CurrentStateReadModelRows == nil || count <= 0 {
+		return
+	}
+	i.CurrentStateReadModelRows.Add(ctx, count, metric.WithAttributes(AttrTable(table), AttrOutcome(outcome)))
 }
 
 // RecordObservabilityAssetRows adds count to ObservabilityAssetRows for a

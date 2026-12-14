@@ -30,6 +30,12 @@
         "null"
       ]
     },
+    "heading_level": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "heading_text": {
       "type": [
         "string",

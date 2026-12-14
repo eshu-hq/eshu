@@ -97,7 +97,7 @@ re-open it when they finish: `workload_materialization`,
 | `code_value_flow_refresh` | One shared run, seeded by migration 115 | Re-opened when any of five producers finishes: `workload_materialization`, `workload_cloud_relationship_materialization`, `iam_can_perform_materialization`, `aws_resource_materialization`, `code_function_summary`. Each producer announces only when its affected-repository gate passes | `reducer/crossscope/dependencies.go`<br>`storage/postgres/migrations/115_value_flow_refresh_global_seed.sql`<br>`storage/postgres/value_flow_refresh_ack.go` |
 | `codeowners_ownership` | A repository snapshot's follow-up marker for this correlation | None found | `collector/repo/git/followup_facts.go` |
 | `data_lineage` | NONE. No producer and no handler registration found; alias only | None found | `reducer/intent.go` |
-| `documentation_materialization` | NO projector or payload producer found. Handler registered | None found. The handler checks intent.Domain | `reducer/registry.go`<br>`reducer/documentation_edge_materialization.go`<br>`projector/runtime/scope_generation_intents.go` |
+| `documentation_materialization` | A new snapshot holding a documentation document, section, link, or entity-mention fact (#12262) | None found. The handler checks intent.Domain | `projector/documentation/materialization_intents.go`<br>`reducer/documentation_edge_materialization.go`<br>`projector/runtime/scope_generation_intents.go` |
 | `eshu_search_document` | Periodic sweep of pending scopes | Timed sweep (sweep re-enqueues pending) | `projector/eshu_search_document_sweeper.go` |
 | `inheritance_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `inheritance_edges` | `collector/repo/git/followup_facts.go`<br>`reducer/inheritance/materialization.go` |
 | `rationale_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `rationale_edges` | `collector/repo/git/followup_facts.go`<br>`reducer/rationale_edge_materialization.go` |
@@ -110,9 +110,6 @@ re-open it when they finish: `workload_materialization`,
 
 ## Not found
 
-- `documentation_materialization`: no production trigger. Its records carry no
-  payload field that names the correlation. Searched: the projector builders,
-  the git follow-up markers, and the Confluence collector repository.
 - `data_lineage`: a reserved name with no handler.
 - `search_vector_build`: a polling sweep, not a queued run.
 - The record kinds `content`, `content_entity`, `shared_followup`, and the code

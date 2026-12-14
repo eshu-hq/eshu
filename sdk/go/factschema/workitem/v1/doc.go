@@ -21,6 +21,12 @@
 //   - WorkItemFieldMetadata (work_item.field_metadata)
 //   - WorkItemMetadataWarning (work_item.metadata_warning)
 //
+// WorkItemRecord and WorkItemExternalLink also carry optional plaintext
+// structural metadata (eshu-hq/eshu-sdk#111): summaries, titles, priority,
+// labels, sprint, parent, subtask, and issue-link structure, and sanitized
+// URLs with query credentials stripped. No struct declares an email address,
+// and person identity fields keep their redacted contract.
+//
 // These are DOTTED fact kinds, matching the incident/kubernetes_live/
 // oci_registry/package_registry/sbom_attestation convention: the wire strings
 // carry namespace dots (for example "work_item.record") because that is what

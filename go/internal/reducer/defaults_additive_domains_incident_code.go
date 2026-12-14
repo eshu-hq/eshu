@@ -8,13 +8,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/refresh"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
 	"github.com/eshu-hq/eshu/go/internal/truth"
 )
 
 // appendIncidentAndCodeEvidenceAdditiveDomains registers the incident-routing,
 // code-evidence, and deployable-unit correlation domains: incident routing,
 // code taint evidence, code interprocedural evidence, code function summaries,
-// incident-repository correlation, and deployable-unit correlation. Each
+// incident-repository correlation, the work item read model (#12262), and
+// deployable-unit correlation. Each
 // registration is gated on its explicit evidence loader / writer (or handler)
 // so the runtime never registers a domain without a durable publication path.
 // Append order matches the original monolithic appendAdditiveDomainDefinitions;
@@ -89,6 +91,15 @@ func appendIncidentAndCodeEvidenceAdditiveDomains(definitions []DomainDefinition
 			Instruments:    handlers.Instruments,
 		}
 		definitions = append(definitions, codeValueFlowRefresh)
+	}
+	if handlers.FactLoader != nil && handlers.WorkItemReadModelWriter != nil {
+		workItems := workitem.DomainDefinition()
+		workItems.Handler = workitem.Handler{
+			FactLoader:  handlers.FactLoader,
+			Writer:      handlers.WorkItemReadModelWriter,
+			Instruments: handlers.Instruments,
+		}
+		definitions = append(definitions, workItems)
 	}
 	if handlers.DeployableUnitCorrelationHandler != nil {
 		definitions = append(definitions, DomainDefinition{

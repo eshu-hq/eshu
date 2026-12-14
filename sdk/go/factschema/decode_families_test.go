@@ -575,6 +575,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 	case FactKindVaultIdentityAlias:
 		_, err := DecodeVaultIdentityAlias(env)
 		return err
+	case FactKindVaultIdentityGroup:
+		_, err := DecodeVaultIdentityGroup(env)
+		return err
 	case FactKindVaultSecretEngineMount:
 		_, err := DecodeVaultSecretEngineMount(env)
 		return err
@@ -960,6 +963,7 @@ var allDecodedKinds = []string{
 	FactKindVaultAuthMount,
 	FactKindVaultIdentityEntity,
 	FactKindVaultIdentityAlias,
+	FactKindVaultIdentityGroup,
 	FactKindVaultSecretEngineMount,
 	FactKindSecretsIAMCoverageWarning,
 	FactKindWorkItemRecord,
@@ -1450,6 +1454,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeVaultIdentityEntity(env)
 			case FactKindVaultIdentityAlias:
 				_, err = DecodeVaultIdentityAlias(env)
+			case FactKindVaultIdentityGroup:
+				_, err = DecodeVaultIdentityGroup(env)
 			case FactKindVaultSecretEngineMount:
 				_, err = DecodeVaultSecretEngineMount(env)
 			case FactKindSecretsIAMCoverageWarning:

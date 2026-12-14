@@ -1,0 +1,6 @@
+{
+  "group_id": "5c6d7e8f-0000-4000-8000-000000000002",
+  "group_name": "payments-operators",
+  "group_type": "internal",
+  "vault_cluster_id": "vault-prod"
+}

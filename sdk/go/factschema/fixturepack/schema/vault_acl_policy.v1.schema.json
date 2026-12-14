@@ -3,19 +3,58 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "policy_join_key": {
       "type": "string"
+    },
+    "policy_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule_count": {
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "rules": {
       "items": {
         "additionalProperties": true,
         "properties": {
+          "allowed_parameters_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "capabilities": {
             "items": {
               "type": "string"
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "denied_parameters_present": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -36,6 +75,12 @@
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "vault_cluster_id": {
+      "type": [
+        "string",
         "null"
       ]
     }

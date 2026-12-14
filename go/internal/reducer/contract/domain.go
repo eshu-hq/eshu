@@ -185,6 +185,12 @@ const (
 	// materialization of (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource)
 	// edges (#12219).
 	DomainTerraformStateCloudMaterialization Domain = "terraform_state_cloud_materialization"
+	// DomainGCPIAMBindingReadModel owns the gcp_iam_bindings_current read
+	// model of GCP IAM policy bindings (eshu-hq/eshu#12262).
+	DomainGCPIAMBindingReadModel Domain = "gcp_iam_binding_read_model"
+	// DomainWorkItemReadModel owns the work_items_current read model
+	// (eshu-hq/eshu#12262).
+	DomainWorkItemReadModel Domain = "work_item_read_model"
 	// DomainWorkloadCloudRelationshipMaterialization owns workload-cloud edges.
 	DomainWorkloadCloudRelationshipMaterialization Domain = "workload_cloud_relationship_materialization"
 	// DomainWorkloadIdentity owns workload identity resolution.
@@ -338,6 +344,8 @@ var knownDomains = map[Domain]struct{}{
 	DomainIAMCanPerformMaterialization:             {},
 	DomainIncidentRoutingMaterialization:           {},
 	DomainIncidentRepositoryCorrelation:            {},
+	DomainWorkItemReadModel:                        {},
+	DomainGCPIAMBindingReadModel:                   {},
 	DomainSecretsIAMGraphProjection:                {},
 	DomainCloudInventoryAdmission:                  {},
 	DomainCloudResourceOwnershipCorrelation:        {},

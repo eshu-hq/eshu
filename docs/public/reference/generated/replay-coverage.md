@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 530/531 surfaces satisfied (99.81%)** — mode: blocking.
+**Overall: 531/532 surfaces satisfied (99.81%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -16,19 +16,19 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
-| Projections (cost/ordering) | 35 | 35 | 100.00% | 0 | 0 | 1 |
+| Projections (cost/ordering) | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
 | Retractable edge types (delta) | 90 | 91 | 98.90% | 1 | 0 | 0 |
 | Retractable node types (delta) | 114 | 114 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **530** | **531** | **99.81%** | **1** | **0** | **13** |
+| **Total** | **531** | **532** | **99.81%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | baseline | 278 | 278 | 100.00% | 0 | 0 | 3 |
-| cost | 34 | 34 | 100.00% | 0 | 0 | 1 |
+| cost | 35 | 35 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 205 | 206 | 99.51% | 1 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
@@ -50,7 +50,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (530)
+## Covered surfaces (531)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -341,6 +341,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `projection:dns_record_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/dns_record_materialization_cost_test.go` |
 | `projection:documentation_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/documentation_edges_cost_test.go` |
 | `projection:ec2_instance_node_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/ec2_instance_node_cost_test.go` |
+| `projection:gcp_iam_binding_read_model` | cost | go_test | go-test-race | `go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go` |
 | `projection:gcp_resource_materialization` | cost | go_test | go-test-race | `go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go` |
 | `projection:incident_repository_correlation` | ordering | go_test | go-test-race | `go/internal/replay/schedulereplay/projection_ordering_scenario_test.go` |
 | `projection:incident_repository_correlation` | cost | go_test | go-test-race | `go/internal/replay/costcounting/incident_repository_correlation_cost_test.go` |

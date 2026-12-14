@@ -232,6 +232,7 @@ func run() error {
 		{name: "vault_auth_mount.v1.schema.json", generate: schemagen.VaultAuthMountSchema},
 		{name: "vault_identity_entity.v1.schema.json", generate: schemagen.VaultIdentityEntitySchema},
 		{name: "vault_identity_alias.v1.schema.json", generate: schemagen.VaultIdentityAliasSchema},
+		{name: "vault_identity_group.v1.schema.json", generate: schemagen.VaultIdentityGroupSchema},
 		{name: "vault_secret_engine_mount.v1.schema.json", generate: schemagen.VaultSecretEngineMountSchema},
 		{name: "secrets_iam_coverage_warning.v1.schema.json", generate: schemagen.SecretsIAMCoverageWarningSchema},
 		// The work_item family fact kinds are DOTTED (like the incident

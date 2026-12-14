@@ -38,6 +38,7 @@ func TestSecretsIAMFamilyHasSchemaForEverySourceKind(t *testing.T) {
 		"vault_acl_policy.v1.schema.json",
 		"vault_identity_entity.v1.schema.json",
 		"vault_identity_alias.v1.schema.json",
+		"vault_identity_group.v1.schema.json",
 		"vault_kv_metadata.v1.schema.json",
 		"vault_secret_engine_mount.v1.schema.json",
 		"secrets_iam_coverage_warning.v1.schema.json",

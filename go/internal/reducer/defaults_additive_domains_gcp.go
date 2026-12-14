@@ -3,6 +3,8 @@
 
 package reducer
 
+import gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
+
 // appendGCPResourceMaterializationDomain registers the GCP cloud-resource node
 // materialization domain when its handler dependencies are wired. It reuses the
 // provider-neutral CloudResourceNodeWriter the AWS path already wires, so GCP
@@ -53,4 +55,24 @@ func appendGCPRelationshipMaterializationDomain(
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, gcpRelationships)
+}
+
+// appendGCPIAMBindingReadModelDomain registers the gcp_iam_binding_read_model
+// domain when the fact loader and the gcp_iam_bindings_current store are both
+// wired (#12262). The registration is gated (additive) so a deployment
+// without the store never enqueues intents that would silently drop.
+func appendGCPIAMBindingReadModelDomain(
+	definitions []DomainDefinition,
+	handlers DefaultHandlers,
+) []DomainDefinition {
+	if handlers.FactLoader == nil || handlers.GCPIAMBindingReadModelWriter == nil {
+		return definitions
+	}
+	bindings := gcpiam.DomainDefinition()
+	bindings.Handler = gcpiam.Handler{
+		FactLoader:  handlers.FactLoader,
+		Writer:      handlers.GCPIAMBindingReadModelWriter,
+		Instruments: handlers.Instruments,
+	}
+	return append(definitions, bindings)
 }

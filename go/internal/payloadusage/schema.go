@@ -75,6 +75,9 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindGCPCloudRelationship": "gcp_cloud_relationship.v1.schema.json",
 	"FactKindGCPTagObservation":    "gcp_tag_observation.v1.schema.json",
 	"FactKindGCPDNSRecord":         "gcp_dns_record.v1.schema.json",
+	// #12262: the GCP resource materialization folds each IAM policy
+	// observation onto its CloudResource node.
+	"FactKindGCPIAMPolicyObservation": "gcp_iam_policy_observation.v1.schema.json",
 	// Azure family: the two cloud kinds the reducer decodes, plus
 	// azure_tag_observation, decoded the same way as gcp_tag_observation above
 	// (#4686). azure_image_reference is already mapped above under the
@@ -249,9 +252,17 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// W2c (#4796) owns the loader-side second-decode path; mapping those
 	// source-only kinds here before a reducer/query decode seam exists would
 	// assert a hollow usage contract.
-	"FactKindVaultAuthRole":                        "vault_auth_role.v1.schema.json",
-	"FactKindVaultACLPolicy":                       "vault_acl_policy.v1.schema.json",
-	"FactKindVaultKVMetadata":                      "vault_kv_metadata.v1.schema.json",
+	"FactKindVaultAuthRole":   "vault_auth_role.v1.schema.json",
+	"FactKindVaultACLPolicy":  "vault_acl_policy.v1.schema.json",
+	"FactKindVaultKVMetadata": "vault_kv_metadata.v1.schema.json",
+	// #12262: the vault_inventory_current projector decodes the remaining
+	// Vault kinds through their schemadecode wrappers
+	// (factschema_decode_inventory.go). None carries a secret value.
+	"FactKindVaultAuthMount":                       "vault_auth_mount.v1.schema.json",
+	"FactKindVaultSecretEngineMount":               "vault_secret_engine_mount.v1.schema.json",
+	"FactKindVaultIdentityEntity":                  "vault_identity_entity.v1.schema.json",
+	"FactKindVaultIdentityAlias":                   "vault_identity_alias.v1.schema.json",
+	"FactKindVaultIdentityGroup":                   "vault_identity_group.v1.schema.json",
 	"FactKindKubernetesServiceAccount":             "k8s_service_account.v1.schema.json",
 	"FactKindKubernetesWorkloadIdentityUse":        "k8s_workload_identity_use.v1.schema.json",
 	"FactKindEKSIRSAAnnotation":                    "eks_irsa_annotation.v1.schema.json",

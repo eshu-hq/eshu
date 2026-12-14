@@ -842,6 +842,8 @@ var migrationShippedChecksums = map[string]string{
 	// #12776: Permanent setup_completed_at seal on identity_bootstrap_credentials (DDL + #7961 DML backfill split).
 	"500_identity_bootstrap_setup_completed_at.sql":           "0ffc6cabaa8048fe2122cc4f2d5e447ea18389220868c4719c18325a6255a494",
 	"500b_identity_bootstrap_setup_completed_at_backfill.sql": "89786d8aa4bb91e987a7f5fd6e00f4bd370efe0702d6bc2baf0402c86342c91c",
+	"501_goal5_work_items_and_vault_inventory_current.sql":    "6aea1e8c3887026e1fac6d3b758d11969678c28761e6b29f1343a6f027eba339",
+	"502_goal5_gcp_iam_bindings_current.sql":                  "7d7cdb3b6aea25babd27bdad79c7410b1fedfc109660aabec5983fd0d9b82d48",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

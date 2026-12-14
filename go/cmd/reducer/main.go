@@ -504,6 +504,9 @@ func buildReducerServiceWithLSNReader(
 		ContainerImageDerivedFromEdgeWriter: graphWriters.provenanceEdge,
 		CICDRunCorrelationWriter:            newCICDRunCorrelationWriter(database),
 		SupplyChainReadModelProjector:       newSupplyChainReadModelProjector(database, instruments),
+		WorkItemReadModelWriter:             newWorkItemReadModelWriter(database),
+		GCPIAMBindingReadModelWriter:        newGCPIAMBindingReadModelWriter(database),
+		VaultInventoryProjector:             newVaultInventoryProjector(database, factStore, instruments),
 		SupplyChainGraphProjector:           newSupplyChainGraphProjector(graphWriters, instruments),
 		AdvisoryGroupImpactWriter:           graphWriters.supplyChain,
 		ServiceCatalogCorrelationWriter: servicecatalog.PostgresServiceCatalogCorrelationWriter{

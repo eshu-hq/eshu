@@ -108,9 +108,10 @@ See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
 
 ## Not found
 
-- A collector record that queues `incident_repository_correlation`,
-  `documentation_materialization`, or `cloud_asset_resolution`. No collector
-  repository sets the payload field that routes a record to a correlation.
+- A collector record that queues `incident_repository_correlation` or
+  `cloud_asset_resolution`. No collector repository sets the payload field that
+  routes a record to a correlation. `documentation_materialization` is queued
+  by the projector since #12262 (see [Code](code.md)).
 - Which process runs AWS, GCP, and CI/CD collection in a given deployment. The
   code exists in both places and the choice is deployment configuration.
 - How deleted resources are represented by the cloud collectors.

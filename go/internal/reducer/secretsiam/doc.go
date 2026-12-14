@@ -67,7 +67,11 @@
 // telemetry.SpanReducerSecretsIAMGraphProjection span. The trust-chain
 // handler likewise wraps its work in telemetry.SpanReducerSecretsIAMTrustChain
 // when a Tracer is set (production wires one), with one duration event per
-// phase (load, build, write, follow-up). Facts rejected for a
+// phase (load, build, write, vault_inventory, follow-up). When
+// VaultInventory is set (#12262), the handler projects the generation's
+// Vault structural facts into vault_inventory_current after the trust-chain
+// write and before the follow-up; a projection error fails the intent.
+// Facts rejected for a
 // malformed payload increment the shared
 // eshu_dp_reducer_input_invalid_facts_total counter instead, and the reducer
 // executions that run either handler stay covered by

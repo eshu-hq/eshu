@@ -12,9 +12,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -561,6 +564,22 @@ type DefaultHandlers struct {
 	// ci_cd_run_correlation also project their facts into the #12257
 	// supply-chain read models. Nil leaves those domains unchanged.
 	SupplyChainReadModelProjector *supplyreadmodel.Projector
+
+	// WorkItemReadModelWriter, when non-nil with FactLoader, registers the
+	// work_item_read_model domain, which projects committed Jira work items
+	// into work_items_current (#12262). Nil leaves the domain unregistered.
+	WorkItemReadModelWriter workitem.Writer
+
+	// GCPIAMBindingReadModelWriter, when non-nil with FactLoader, registers
+	// the gcp_iam_binding_read_model domain, which projects committed GCP IAM
+	// policy observations into gcp_iam_bindings_current (#12262). Nil leaves
+	// the domain unregistered.
+	GCPIAMBindingReadModelWriter gcpiam.Writer
+
+	// VaultInventoryProjector, when non-nil, makes secrets_iam_trust_chain
+	// also project the generation's Vault structural facts into
+	// vault_inventory_current (#12262). Nil leaves that domain unchanged.
+	VaultInventoryProjector secretsiam.VaultInventoryProjector
 
 	// SupplyChainGraphProjector, when non-nil, makes the same three domains
 	// also project their facts into the #12258 Neo4j supply-chain graph. Nil

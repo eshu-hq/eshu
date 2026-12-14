@@ -18,6 +18,12 @@
         "null"
       ]
     },
+    "entity_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "entity_id_fingerprint": {
       "type": [
         "string",
@@ -26,6 +32,12 @@
     },
     "entity_join_key": {
       "type": "string"
+    },
+    "entity_name": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "entity_name_fingerprint": {
       "type": [
@@ -39,9 +51,33 @@
         "null"
       ]
     },
+    "group_ids": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "namespace_fingerprint": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "policy_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
