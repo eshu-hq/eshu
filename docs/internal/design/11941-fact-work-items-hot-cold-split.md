@@ -259,14 +259,14 @@ lock root:**
 
 #### Atomic reopen/replay promotion and query-surface contracts
 
-Repo-wide census (`rg -n --glob '!**/*_test.go' 'UPDATE\s+fact_work_items\b' go/`
-and `DELETE\s+FROM\s+fact_work_items\b`, verified at HEAD `527a1f832f` with zero
-unlisted terminal `UPDATE fact_work_items` sites): every reopen or replay
-promotion locks and deletes matching rows from `fact_work_items_history` in
-ascending `work_item_id COLLATE "C"` order (Lock-Order Rule L1) and upserts them
-into `fact_work_items` via `INSERT INTO fact_work_items ... ON CONFLICT (work_item_id) DO UPDATE`
-in a single statement (also updating any matching unarchived terminal rows still
-in `fact_work_items`), preserving Read Committed `EvalPlanQual` status rechecks.
+Repo-wide census (`rg -n --glob '!**/*_test.go' '(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+fact_work_items\b' go/`,
+verified at HEAD `527a1f832f` with zero unlisted terminal `fact_work_items`
+write sites): every reopen or replay promotion locks and deletes matching rows
+from `fact_work_items_history` in ascending `work_item_id COLLATE "C"` order
+(Lock-Order Rule L1) and upserts them into `fact_work_items` via
+`INSERT INTO fact_work_items ... ON CONFLICT (work_item_id) DO UPDATE` in a
+single statement (also updating any matching unarchived terminal rows still in
+`fact_work_items`), preserving Read Committed `EvalPlanQual` status rechecks.
 Every terminal-row read probe unions active + history (deduplicated on
 `work_item_id`):
 
@@ -276,9 +276,9 @@ Every terminal-row read probe unions active + history (deduplicated on
 | Cross-scope fanout, holder reopen, catalog retrigger, digest replay, retouch | `scope/completion/fanout.go` (`FanoutCrossScopeCompletionQuery`), `supply_chain_impact_fanout_reopen.go`, `service_catalog_runtime_retrigger.go`, `reducer_queue_digest_replay.go`, `reducer_queue_retouch.go` | Atomic `COLLATE "C"` promote of archived `succeeded` (plus eligible `dead_letter`/`failed` for supply-chain fanout and retouch) rows alongside in-place active updates. |
 | Completion wake, resolved-edge wake, drift trigger, projector recovery replay | `relationship_store_completion_wake.go`, `relationship_store_resolved.go`, `drift_runtime_trigger.go`, `projector_queue_recovery_replay.go` | Atomic promote of archived `succeeded`/`dead_letter`/`failed` rows while preserving `ScopeReplayFloorCTE` and recovery guards. |
 | `scheduleWorkloadMaterializationFencedReplayQuery` | `go/internal/storage/postgres/reducer_queue_ack.go` | Locks active row first; if absent, checks `fact_work_items_history` and promotes only when `repo_dependency_readiness_fence` differs (`#10972`). |
-| `recoverWedgedActiveGenerationsQuery` | `go/internal/storage/postgres/generation_liveness_sql.go` | Backlog `NOT EXISTS` checks active + archived `dead_letter`/`failed`; re-drive budget `MAX(payload->>'liveness_recovery_attempts')` reads active + history; promotion carries `liveness_recovery_attempts` from the archived payload into the upserted active row (mirroring refinalize `#11185`) so sweeps slower than archival grace cannot reset the poison-scope cap. |
+| `recoverWedgedActiveGenerationsQuery`, zombie heal, and freshness reproject | `generation_liveness_sql.go`, `projector_queue_zombie_heal.go`, `generation_freshness_reproject.go` | Backlog `NOT EXISTS` and budget `MAX` reads cover active + history; all three canonical-projector `ON CONFLICT (work_item_id) DO UPDATE` upserts atomically delete any archived row from `fact_work_items_history` and carry `attempt_count`, `replay_attempt_baseline`, `liveness_recovery_attempts`, and monotonic reopen counters into the promoted active row (mirroring refinalize `#11185`), preventing duplicate history rows and budget resets across the archival grace window. |
 | `RecoveryStore.ReplayFailedWorkItems`, `poison.RecoverDeadLettersQuery` | `recovery.go`, `poison/liveness_sql.go` | Bounded `COLLATE "C"` promote of `dead_letter`/`failed` across active + history; preserves `#7130` fence, `ExcludeFailureClasses`, `Limit`, `poison_recovery_attempts`, `container_image_identity_v2/v3` latch, projector `GREATEST(attempt_count, 1)`, and `#11615` telemetry. |
-| Generation-supersede, retention sweep, and rebuild reset | `projector_queue_marker_fence_sql.go`, `projector_queue_claim_sql.go`, `projector_queue_delta_baseline.go`, `reducer_generation_filter_sql.go`, `generation_retention_chunk_query.go`, `rebuild/reset/reset.go` | Mark archived `dead_letter`/`failed` rows `superseded` on stale-generation retirement (and clear archived rows on full rebuild reset) so stale failures never leak into status or admin lists. |
+| Generation-supersede, retention sweep, and rebuild reset | `projector_queue_marker_fence_sql.go`, `projector_queue_claim_sql.go`, `reducer_generation_filter_sql.go`, `generation_retention_chunk_query.go`, `rebuild/reset/reset.go` | Mark archived `dead_letter`/`failed` rows `superseded` on stale-generation retirement (and clear archived rows on full rebuild reset) so stale failures never leak into status or admin lists. |
 | Terminal read probes, floored listings, and admin pre-reads | `backfill/reopen_sql.go`, `reducer_waiting_store.go`, `generation_lifecycle_sql.go`, `reducer_queue_claim_query.go`, `query/admin/store/unsafe_replay.go` | Read active + history (deduplicated by `work_item_id`) for floored reopen listings, producer-terminal probes, lifecycle counts, `projector_done` gates, and unsafe-target eligibility pre-reads. |
 | `QueueObserverStore` | `go/internal/storage/postgres/queue_observer.go` | Reads **only** hot `fact_work_items` (every depth/age query filters within the active status set). |
 | `StatusStore`, `activeWorkSummaryQuery` | `go/internal/storage/postgres/status.go`, `status_active_work_summary.go` | Active `backlog`/`blockage`/live counts stay on hot `fact_work_items`; `fact_work_history_counts`, `succeeded_count`, `total_count`, and `latestQueueFailureSelect` (`dead_letter`/`failed`) fold active + active-generation history (matching `#7009`'s two-half split). |
@@ -343,9 +343,13 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
      (Lock-Order Rule L1 `COLLATE "C"` verification), plus floored reopen
      listings (`backfill/reopen_sql.go`) and unsafe-target eligibility pre-reads
      (`query/admin/store/unsafe_replay.go`) across active + history overlap;
-   - `recoverWedgedActiveGenerationsQuery` sweep running slower than the
-     archival grace window, verifying `liveness_recovery_attempts` carries from
-     `fact_work_items_history` and still hits the re-drive cap;
+   - `recoverWedgedActiveGenerationsQuery`, zombie heal
+     (`projector_queue_zombie_heal.go`), and freshness reproject
+     (`generation_freshness_reproject.go`) running after archival of the
+     canonical active-generation projector row, verifying atomic history delete,
+     zero duplicate active+history rows, and preserved `attempt_count`,
+     `replay_attempt_baseline`, `liveness_recovery_attempts`, and monotonic
+     reopen counters;
    - Migration-188 single-FK `DROP CONSTRAINT` under concurrent `fact_work_items`
      claims/writes and child fingerprint inserts, proving bounded `lock_timeout`,
      `55P03` `NOWAIT` retry, zero `40P01` deadlocks, and zero-lock catalog
@@ -433,10 +437,9 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
   indexes = `2.75x` heap, `405 MB` TOAST/relation overhead), `1,592` autovacuum
   runs, `1h` claim `p95` `104–865 ms`, `pg_stat_statements` `stats_reset`
   `2026-11-26`.
-- Terminal `UPDATE`/`DELETE` census verified against HEAD `527a1f832f` via
-  `rg -n --glob '!**/*_test.go' 'UPDATE\s+fact_work_items\b' go/` and
-  `rg -n --glob '!**/*_test.go' 'DELETE\s+FROM\s+fact_work_items\b' go/` (zero
-  unlisted terminal `fact_work_items` write sites).
+- Terminal `UPDATE`/`INSERT`/`DELETE` census verified against HEAD `527a1f832f`
+  via `rg -n --glob '!**/*_test.go' '(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+fact_work_items\b' go/`
+  (zero unlisted terminal `fact_work_items` write sites).
 - Inbound FK inventory (`7` `ON DELETE CASCADE` FKs) verified against HEAD
   `527a1f832f` via `rg "REFERENCES fact_work_items" go/internal/storage/postgres/migrations/`
   across `006`, `193`, `317`, `318`, `321` (2 tables), and `322`.
