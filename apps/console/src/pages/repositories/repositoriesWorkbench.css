@@ -1,0 +1,266 @@
+/* pages/repositories/repositoriesWorkbench.css
+ * Styles for the /repositories workbench tabs, server-paged panels, the
+ * repository inspector, and the /repositories/:id/source browser (#12804).
+ * Real tokens from styles.css only.
+ */
+
+.repo-workbench-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.repo-workbench-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.repo-workbench-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.repo-workbench-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.repo-workbench-tab:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.repo-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.repo-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  padding: 12px 14px;
+}
+
+.repo-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.repo-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.repo-filter-field input[type="text"],
+.repo-filter-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.repo-filter-check {
+  align-items: center;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.repo-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.repo-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+}
+
+@media (max-width: 1080px) {
+  .repo-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.repo-row-btn {
+  background: transparent;
+  border: none;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  text-align: left;
+}
+
+.repo-row-btn:hover {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.repo-subcell {
+  font-size: 12px;
+}
+
+.repo-error-pad {
+  padding: 12px 14px 0;
+}
+
+.repo-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.repo-pager-label {
+  font-size: 12px;
+  margin-right: auto;
+}
+
+.repo-inspector-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.repo-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 150px minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+
+.repo-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.repo-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.repo-chip-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Source browser layout (moved out of inline styles). */
+.repo-source-page {
+  max-width: none;
+}
+
+.repo-source-title {
+  margin-top: 8px;
+}
+
+.repo-source-title-sub {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.repo-source-slug {
+  font-size: 0.8rem;
+}
+
+.repo-source-ref-row {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.repo-source-ref-select {
+  margin-left: 6px;
+}
+
+.repo-source-crumbs {
+  gap: 4px;
+}
+
+.repo-source-grid {
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.repo-source-loading {
+  padding: 32px;
+}
+
+.repo-source-tree-error {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+}
+
+.repo-source-tree-search {
+  padding: 8px 12px;
+}
+
+.repo-source-lang-label {
+  font-size: 0.72rem;
+}
+
+.repo-source-row {
+  cursor: pointer;
+}
+
+.repo-source-size {
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+/* WCAG AA (>= 4.5:1) contrast for critical and violet badges on dark surfaces. */
+:root:not([data-theme="light"]) .repositories-page .badge-crit,
+:root:not([data-theme="light"]) .repo-source-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .repositories-page .badge-violet,
+:root:not([data-theme="light"]) .repo-source-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

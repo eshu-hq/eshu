@@ -79,7 +79,7 @@ export async function installMockApi(page: Page): Promise<void> {
     }
 
     // ── Boot: repositories ──
-    if (await handleRepositoriesRoute(route, path, method)) return;
+    if (await handleRepositoriesRoute(route, path, method, params)) return;
 
     // ── Boot: catalog ──
     if (method === "GET" && path === "/api/v0/catalog") {
@@ -236,24 +236,6 @@ export async function installMockApi(page: Page): Promise<void> {
               },
             ],
             "status.ingesters",
-          ),
-        ),
-      });
-    }
-
-    // ── Boot: language inventory ──
-    if (method === "GET" && path === "/api/v0/repositories/language-inventory") {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            [
-              { language: "TypeScript", count: 3 },
-              { language: "Go", count: 2 },
-              { language: "Python", count: 1 },
-            ],
-            "repositories.language_inventory",
           ),
         ),
       });

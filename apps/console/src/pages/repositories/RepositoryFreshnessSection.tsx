@@ -13,7 +13,7 @@
 // "behind", "not_selected", or "unknown", or when the read degrades to
 // unavailable, so an
 // idle or broken repo does not keep the network busy.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import type { EshuApiClient } from "../../api/client";
 import {
@@ -28,6 +28,7 @@ import {
 } from "../../api/repositoryFreshnessSelection";
 import { Badge, Panel } from "../../components/atoms";
 import { FreshnessChip } from "../../components/FreshnessChip";
+import { usePolledResource } from "../../hooks/usePolledResource";
 
 const defaultPollMs = 12000;
 
@@ -47,6 +48,12 @@ const STAGE_ROWS: readonly {
 // only change on
 // the next push/webhook, so re-polling them on a timer would waste cycles for
 // no visible change.
+interface ScopedFreshness {
+  readonly client: EshuApiClient;
+  readonly repoId: string;
+  readonly freshness: RepositoryFreshness;
+}
+
 function shouldKeepPolling(freshness: RepositoryFreshness | null): boolean {
   if (freshness === null || freshness.provenance === "unavailable") return false;
   return freshness.verdict === "building" || freshness.verdict === "unobserved";
@@ -61,13 +68,6 @@ export function RepositoryFreshnessSection({
   readonly repoId: string;
   readonly pollMs?: number;
 }): React.JSX.Element | null {
-  const [freshness, setFreshness] = useState<RepositoryFreshness | null>(null);
-  // checking is true while a fetch triggered by this effect (initial load,
-  // Check/Clear submit, or a repoId/client/pollMs change) is in flight. It is
-  // intentionally separate from `freshness === null`: a same-scope refetch
-  // must not blank prior freshness back to the "Loading freshness…" panel,
-  // since that unmounts the form and drops focus from the input mid-submit.
-  const [checking, setChecking] = useState(false);
   // expectedCommitInput is the raw, uncommitted text in the field.
   // appliedExpectedCommit is the value that actually drives the fetch --
   // it only changes on submit or clear, so typing does not refetch on every
@@ -99,48 +99,40 @@ export function RepositoryFreshnessSection({
     setAppliedExpectedCommit("");
   }
 
-  // scopeRef tracks the (client, repoId) pair the currently rendered
-  // freshness belongs to. Only a scope change should blank the panel back to
-  // "Loading freshness…" -- a refetch within the same scope (Check/Clear
-  // submit, poll tick, pollMs change) keeps the prior freshness and form on
-  // screen with `checking` as an inline indicator instead.
-  const scopeRef = useRef<{ client: EshuApiClient | undefined; repoId: string }>({
-    client: undefined,
-    repoId: "",
-  });
-
-  useEffect(() => {
-    const scopeChanged = scopeRef.current.client !== client || scopeRef.current.repoId !== repoId;
-    scopeRef.current = { client, repoId };
-    if (scopeChanged) {
-      setFreshness(null);
-    }
-    if (!client || repoId === "") {
-      setChecking(false);
-      return;
-    }
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    setChecking(true);
-
-    const refresh = (): void => {
-      void loadRepositoryFreshness(client, repoId, {
-        expectedCommit: appliedExpectedCommit,
-      }).then((next) => {
-        if (cancelled) return;
-        setFreshness(next);
-        setChecking(false);
-        if (shouldKeepPolling(next)) {
-          timer = setTimeout(refresh, pollMs > 0 ? pollMs : defaultPollMs);
-        }
-      });
-    };
-    refresh();
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [client, repoId, pollMs, appliedExpectedCommit, submitNonce]);
+  // usePolledResource owns the fetch, the AbortSignal, and the re-poll timer
+  // (#12804), so this component holds no raw effect or timer. Prior data stays
+  // on screen across a same-scope refetch (Check/Clear submit, poll tick,
+  // pollMs change) with `checking` as an inline indicator; the result is
+  // tagged with the (client, repoId) scope it was read for, so only a scope
+  // change blanks the panel back to "Loading freshness…".
+  const res = usePolledResource<ScopedFreshness | null>(
+    async (signal) =>
+      client
+        ? {
+            client,
+            repoId,
+            freshness: await loadRepositoryFreshness(client, repoId, {
+              expectedCommit: appliedExpectedCommit,
+              signal,
+            }),
+          }
+        : null,
+    [client, repoId, appliedExpectedCommit, submitNonce],
+    {
+      enabled: client !== undefined && repoId !== "",
+      intervalMs: pollMs > 0 ? pollMs : defaultPollMs,
+      shouldPoll: (value) => shouldKeepPolling(value?.freshness ?? null),
+      fallbackError: "Failed to load repository freshness.",
+    },
+  );
+  const freshness =
+    res.data !== null && res.data.client === client && res.data.repoId === repoId
+      ? res.data.freshness
+      : null;
+  // checking is true while a foreground fetch (initial load, Check/Clear
+  // submit, or a repoId/client/pollMs change) is in flight. Background poll
+  // ticks stay silent so the Check button never flickers mid-poll.
+  const checking = res.loading;
 
   if (!client || repoId === "") return null;
 

@@ -27,6 +27,12 @@ export const HOME_ROUTE_PATHS: ReadonlySet<string> = new Set([
   "/api/v0/catalog",
 ]);
 
+// REPOSITORY_WORKBENCH_PATH mirrors demoRepositoryWorkbench.isRepositoryWorkbenchPath
+// (demoRepositoryWorkbench.test pins them equal) so the router can decide
+// without importing the responder module.
+export const REPOSITORY_WORKBENCH_PATH =
+  /^\/api\/v0\/(?:repositories(?:\/language-inventory|\/by-language(?:\/count)?|\/[^/]+\/(?:tree|content|branches|coverage|context|deployed-infrastructure))?|repository\/manifest-dependencies)$/;
+
 export interface DemoResult {
   readonly capability: string;
   readonly data: unknown;
@@ -49,13 +55,23 @@ export async function demoResponse(
     const { demoHomeResponse } = await import("./demoHomeFixtures");
     return demoHomeResponse(method, path, params);
   }
-  if (method === "GET" && path === "/api/v0/repositories") {
-    return {
-      capability: "repositories.list",
-      data: {
-        repositories: demoRepositoriesWire(),
-      },
-    };
+  // Repository workbench reads (#12804): the list, language inventory,
+  // by-language, manifest dependencies, and per-repository tree/content/
+  // branches/coverage/context/deployed-infrastructure. Checked before the
+  // broad /stats and /story suffix matchers below; the responder honours each
+  // route's Go paging contract and loads only when one of these paths is hit.
+  if (method === "GET" && REPOSITORY_WORKBENCH_PATH.test(path)) {
+    const { repositoryWorkbenchResponse } = await import("./demoRepositoryWorkbench");
+    const result = repositoryWorkbenchResponse(path, params, demoRepositoriesWire());
+    if (result !== null) {
+      return result.status === 200
+        ? { capability: result.capability, data: result.data }
+        : {
+            capability: result.capability,
+            data: null,
+            error: { code: result.code, message: result.message },
+          };
+    }
   }
   const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
   if (method === "GET" && serviceRead !== null) {

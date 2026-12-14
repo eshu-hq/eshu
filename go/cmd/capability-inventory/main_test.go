@@ -452,6 +452,54 @@ func TestEnumerateConsolePagesAcrossSplitRouter(t *testing.T) {
 	}
 }
 
+// TestEnumerateConsolePagesFromLazyPageTable verifies that a page whose lazy()
+// declaration lives in the extracted appLazyPages.ts table, and whose <Route>
+// lives in appRoutes.tsx, is still detected. Regression guard for #12804, where
+// moving the lazy page table out of appRoutes.tsx (file-size limit) silently
+// dropped fourteen routed pages from the surface inventory.
+func TestEnumerateConsolePagesFromLazyPageTable(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	pagesDir := filepath.Join(root, "apps", "console", "src", "pages")
+	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "appLazyPages.ts"), `
+		import { lazy } from "react";
+		export const ExplorerPage = lazy(() => import("./pages/ExplorerPage"));
+		export const RepositoriesPage = lazy(() =>
+			import("./pages/RepositoriesPage").then((m) => ({ default: m.RepositoriesPage })),
+		);
+		export const OrphanPage = lazy(() => import("./pages/OrphanPage"));
+	`)
+	writeTestFile(t, filepath.Join(root, "apps", "console", "src", "appRoutes.tsx"), `
+		import { DashboardPage } from "./pages/DashboardPage";
+		import { ExplorerPage, RepositoriesPage } from "./appLazyPages";
+		export function AppRoutes(): React.JSX.Element {
+			return (
+				<Routes>
+					<Route path="/dashboard" element={<DashboardPage />} />
+					<Route path="/explorer" element={<Suspense fallback={null}><ExplorerPage /></Suspense>} />
+					<Route path="/repositories" element={<Suspense fallback={null}><RepositoriesPage /></Suspense>} />
+				</Routes>
+			);
+		}
+	`)
+	for _, name := range []string{"DashboardPage", "ExplorerPage", "RepositoriesPage", "OrphanPage"} {
+		writeTestFile(t, filepath.Join(pagesDir, name+".tsx"), "export function "+name+"(): React.JSX.Element { return <div />; }")
+	}
+
+	pages, err := enumerateConsolePages(root)
+	if err != nil {
+		t.Fatalf("enumerateConsolePages: %v", err)
+	}
+	// OrphanPage is declared lazily but never routed, so it is not a surface.
+	if got, want := strings.Join(pages, ","), "DashboardPage,ExplorerPage,RepositoriesPage"; got != want {
+		t.Fatalf("pages = %q, want %q", got, want)
+	}
+}
+
 // TestSurfaceInventoryGateCatchesSilentDrift is the CI fixture required by
 // #3145: a command/collector/API/MCP surface added or removed in code without
 // regenerating the committed artifact must fail the gate. It exercises both the

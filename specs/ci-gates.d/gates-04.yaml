@@ -228,6 +228,7 @@ gates:
       # this verify in the pre-push floor, not first in CI.
       - "apps/console/src/App.tsx"
       - "apps/console/src/appRoutes.tsx"
+      - "apps/console/src/appLazyPages.ts"
       - "apps/console/src/pages/**"
       - "scripts/lib/capability-stub-satellite.sh"
       - "go/cmd/capability-inventory/stub_satellite.go"
@@ -636,7 +637,7 @@ gates:
     # fails when no trigger matches one. Each class names where the generator
     # reads it (go/cmd/capability-inventory/surfaces.go): command binaries
     # from go/cmd dir names; MCP tools from mcp.ReadOnlyTools; console pages
-    # from the App.tsx/appRoutes.tsx router (pages/ entries are stat-checked
+    # from the App.tsx/appRoutes.tsx/appLazyPages.ts router (pages/ entries are stat-checked
     # against the router, so deleting a routed page also alters output);
     # collector kinds from scope.AllCollectorKinds (the kind registry lives in
     # go/internal/scope/collector_kind.go — the generator never imports
@@ -661,6 +662,7 @@ gates:
       - "go/internal/mcp/**"
       - "apps/console/src/App.tsx"
       - "apps/console/src/appRoutes.tsx"
+      - "apps/console/src/appLazyPages.ts"
       - "apps/console/src/pages/**"
       - "go/internal/scope/**"
       - "go/internal/reducer/**"

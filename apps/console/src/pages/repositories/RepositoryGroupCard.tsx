@@ -3,9 +3,9 @@
 // repositories show by default; larger groups expose a toggle so every
 // repository stays reachable instead of being silently cut off.
 import { useState } from "react";
-import { Link } from "react-router";
 
 import { groupEvidenceNote, type RepoGroup } from "./repositoryGrouping";
+import { RouterSafeLink } from "./RouterSafeLink";
 import { repoPlatforms, repoRole, type RepoListItem } from "../../api/repoCatalog";
 import { Badge } from "../../components/atoms";
 
@@ -54,7 +54,7 @@ export function RepositoryGroupCard({
         {visible.map((repo) => {
           const subtitle = repoTileSubtitle(repo);
           return (
-            <Link key={repo.id} className="repo-chip" to={repositorySourcePath(repo.id)}>
+            <RouterSafeLink key={repo.id} className="repo-chip" to={repositorySourcePath(repo.id)}>
               <span className="repo-chip-main">
                 <span>{repo.name}</span>
                 {subtitle !== "" ? <span className="repo-chip-sub">{subtitle}</span> : null}
@@ -62,7 +62,7 @@ export function RepositoryGroupCard({
               <Badge tone={repo.isDependency ? "neutral" : "teal"}>
                 {repo.isDependency ? "dep" : "src"}
               </Badge>
-            </Link>
+            </RouterSafeLink>
           );
         })}
       </div>

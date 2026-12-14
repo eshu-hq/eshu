@@ -4,8 +4,7 @@
 // ships in its own chunk instead of growing the eagerly loaded main bundle.
 // Everything shown comes from RepoDetail (GET .../stats and .../story); empty
 // sections are omitted and a failed or partial story read is called out.
-import { Link } from "react-router";
-
+import { RouterSafeLink } from "./RouterSafeLink";
 import type { RepoDetail } from "../../api/repoCatalog";
 import { Badge, StatTile } from "../../components/atoms";
 
@@ -136,18 +135,21 @@ export function RepositoryDetailPanel({
         </>
       ) : null}
       <div className="row" style={{ marginTop: 14, gap: 8, flexWrap: "wrap" }}>
-        <Link
+        <RouterSafeLink
           to={`/repositories/${encodeURIComponent(detail.id)}/source`}
           className="btn-ghost active"
         >
           Browse source →
-        </Link>
-        <Link to={`/dependencies?repo=${encodeURIComponent(detail.id)}`} className="btn-ghost">
+        </RouterSafeLink>
+        <RouterSafeLink
+          to={`/dependencies?repo=${encodeURIComponent(detail.id)}`}
+          className="btn-ghost"
+        >
           Dependency chains →
-        </Link>
-        <Link to="/code-graph" className="btn-ghost">
+        </RouterSafeLink>
+        <RouterSafeLink to="/code-graph" className="btn-ghost">
           Code graph →
-        </Link>
+        </RouterSafeLink>
         {remote ? (
           <a href={remote} className="btn-ghost" target="_blank" rel="noopener noreferrer">
             Remote repository ↗
