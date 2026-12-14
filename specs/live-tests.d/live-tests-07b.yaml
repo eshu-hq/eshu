@@ -358,7 +358,7 @@ tests:
   - file: go/internal/storage/postgres/vault/readmodel/plans_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12262: postgres-scheduled vault_readmodel group; proves the shipped upsert arbiter, tombstone delete, and snapshot prune use vault_inventory_current_pkey with no sequential scan over 20000 rows across 40 scopes, and that each of the six secondary indexes can serve its filter shape with sequential scans disabled (usability, not planner preference; reader proofs land with #12264) (1 test), on live PostgreSQL"
+    reason: "#12262, #12264: postgres-scheduled vault_readmodel group; proves write statements use vault_inventory_current_pkey, all six secondary indexes serve their filter shapes, and all seven Wave 3 reader query shapes (scope keyset, cluster/namespace/kind, role_name, policy_name, kv_path, capabilities GIN, and scope-bound join PK lookup) use their target indexes with sequential scans enabled over 20000 rows across 40 scopes on live PostgreSQL"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/workitem/readmodel/store_live_test.go
     tag: ~
@@ -368,5 +368,5 @@ tests:
   - file: go/internal/storage/postgres/workitem/readmodel/plans_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12262: postgres-scheduled workitem_readmodel group; proves the shipped upsert arbiter and tombstone delete use work_items_current_pkey with no sequential scan over 20000 rows across 40 scopes, and that each of the ten secondary indexes can serve its filter shape with sequential scans disabled (usability, not planner preference; reader proofs land with #12264) (1 test), on live PostgreSQL"
+    reason: "#12262, #12263, #12264: postgres-scheduled workitem_readmodel group; proves write statements use work_items_current_pkey, all eleven secondary indexes (including 503 external_links GIN) serve their filter shapes, and all seven Wave 3 reader query shapes (detail by key, scoped detail, project/status, epic_key, labels GIN, scoped linked_repository_ids overlap GIN, and FTS websearch_to_tsquery) use their target indexes with sequential scans enabled over 20000 rows across 40 scopes on live PostgreSQL"
     runner: postgres-scheduled

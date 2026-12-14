@@ -107,4 +107,75 @@ func TestLiveVaultInventoryPlans(t *testing.T) {
 	if !slices.Contains(indexes, pkey) || seq {
 		t.Fatalf("snapshot prune indexes = %v seqScan = %v, want %s and no seq scan", indexes, seq, pkey)
 	}
+
+	// #12264 Wave 3 reader plan proofs with sequential scans ENABLED (proving
+	// real planner preference at 20,000 rows across 40 scopes).
+	readerCases := []struct {
+		name      string
+		query     string
+		args      []any
+		wantIndex string
+	}{
+		{
+			name: "reader scope keyset page",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE scope_id = $1 AND (scope_id, entity_kind, entity_key) > ($2, $3, $4)
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $5`,
+			args:      []any{scope, scope, "auth_mount", "key-10", 51},
+			wantIndex: pkey,
+		},
+		{
+			name: "reader cluster namespace kind",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE vault_cluster_id = $1 AND namespace = $2 AND entity_kind = $3
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $4`,
+			args:      []any{"cluster-3", "ns-3", "secret_engine_mount", 51},
+			wantIndex: "vault_inventory_current_cluster_namespace_kind_idx",
+		},
+		{
+			name: "reader role_name",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE role_name <> '' AND role_name = $1
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $2`,
+			args:      []any{"role-9", 51},
+			wantIndex: "vault_inventory_current_role_name_idx",
+		},
+		{
+			name: "reader policy_name",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE policy_name <> '' AND policy_name = $1
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $2`,
+			args:      []any{"policy-10", 51},
+			wantIndex: "vault_inventory_current_policy_name_idx",
+		},
+		{
+			name: "reader kv_path",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE kv_path <> '' AND kv_path = $1
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $2`,
+			args:      []any{"kv/path-12", 51},
+			wantIndex: "vault_inventory_current_kv_path_idx",
+		},
+		{
+			name: "reader capabilities gin",
+			query: `SELECT scope_id, entity_kind, entity_key FROM vault_inventory_current
+WHERE capabilities @> ARRAY[$1]::text[]
+ORDER BY scope_id ASC, entity_kind ASC, entity_key ASC LIMIT $2`,
+			args:      []any{"sudo", 51},
+			wantIndex: "vault_inventory_current_capabilities_gin_idx",
+		},
+		{
+			name: "reader scope-bound join key lookup",
+			query: `SELECT role_name, mount_path, policy_name, kv_path FROM vault_inventory_current
+WHERE scope_id = $1 AND entity_kind = $2 AND entity_key = $3`,
+			args:      []any{scope, "auth_role", "key-9"},
+			wantIndex: pkey,
+		},
+	}
+	for _, tc := range readerCases {
+		gotIndexes, _, gotSeq := explainPlan(ctx, t, db, tc.name, tc.query, tc.args...)
+		if gotSeq || !slices.Contains(gotIndexes, tc.wantIndex) {
+			t.Errorf("%s: indexes=%v seqScan=%v, want %s with no seq scan", tc.name, gotIndexes, gotSeq, tc.wantIndex)
+		}
+	}
 }

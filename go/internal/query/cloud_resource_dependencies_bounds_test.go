@@ -174,6 +174,10 @@ func TestMaterializedCloudResourceDependenciesBindExactRepository(t *testing.T) 
 func TestMaterializedCloudResourceDependenciesOmitUnownedEvidenceForScopedTokens(t *testing.T) {
 	t.Parallel()
 
+	// Fork 2b (#12264): scoped tokens with a repository grant query materialized
+	// cloud resources with BOTH repo.id AND instance.repo_id bound inside WHERE
+	// before LIMIT; empty-grant scoped tokens make zero graph calls.
+	var capturedCypher string
 	calls := 0
 	ctx := ContextWithAuthContext(t.Context(), AuthContext{
 		Mode:                 AuthModeScoped,
@@ -181,9 +185,10 @@ func TestMaterializedCloudResourceDependenciesOmitUnownedEvidenceForScopedTokens
 	})
 	got, err := loadMaterializedServiceCloudResourceDependencies(
 		ctx,
-		graph.FakeGraphReader{RunFn: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+		graph.FakeGraphReader{RunFn: func(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 			calls++
-			return []map[string]any{{"id": "cloud:unowned"}}, nil
+			capturedCypher = cypher
+			return []map[string]any{{"id": "cloud:gcp-run-owned", "provider": "gcp"}}, nil
 		}},
 		"repository:allowed",
 		"workload:orders",
@@ -192,10 +197,29 @@ func TestMaterializedCloudResourceDependenciesOmitUnownedEvidenceForScopedTokens
 	if err != nil {
 		t.Fatalf("loadMaterializedServiceCloudResourceDependencies() error = %v", err)
 	}
-	if len(got) != 0 {
-		t.Fatalf("resources = %#v, want no repository-unowned cloud evidence", got)
+	if calls != 1 || len(got) != 1 {
+		t.Fatalf("calls=%d resources=%#v, want 1 scoped repo-owned resource", calls, got)
 	}
-	if calls != 0 {
-		t.Fatalf("graph calls = %d, want zero for scoped token", calls)
+	whereIdx := strings.Index(capturedCypher, "WHERE")
+	limitIdx := strings.Index(capturedCypher, "LIMIT $limit")
+	instIdx := strings.Index(capturedCypher, "instance.repo_id IN $allowed_repository_ids")
+	if whereIdx < 0 || instIdx <= whereIdx || limitIdx <= instIdx {
+		t.Fatalf("expected instance.repo_id grant predicate inside WHERE before LIMIT, got:\n%s", capturedCypher)
+	}
+
+	emptyCalls := 0
+	emptyCtx := ContextWithAuthContext(t.Context(), AuthContext{Mode: AuthModeScoped})
+	emptyGot, err := loadMaterializedServiceCloudResourceDependencies(
+		emptyCtx,
+		graph.FakeGraphReader{RunFn: func(_ context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+			emptyCalls++
+			return []map[string]any{{"id": "cloud:unowned"}}, nil
+		}},
+		"repository:allowed",
+		"workload:orders",
+		2,
+	)
+	if err != nil || len(emptyGot) != 0 || emptyCalls != 0 {
+		t.Fatalf("empty grant: err=%v got=%#v calls=%d, want nil/empty/0", err, emptyGot, emptyCalls)
 	}
 }

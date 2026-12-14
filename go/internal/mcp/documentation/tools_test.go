@@ -39,7 +39,7 @@ func TestToolsPreserveDocumentationRegistrationContract(t *testing.T) {
 	}
 	// Re-pinned for #7128: list_documentation_facts now documents that a call
 	// without generation_id reads the scope's active generation.
-	const wantDefinitionsHash = "2d1925a9c2459764c9d535c54e9786c2a4509a7ddc472d5a77ac4ca3085c7717"
+	const wantDefinitionsHash = "c62c6c07e600882e9ea0deb1eb2335a42f99dfa5ca973eb62bed53ea4292b56f"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("documentation tool definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}

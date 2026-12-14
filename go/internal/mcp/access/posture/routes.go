@@ -23,6 +23,8 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 		return postureGapsRequest(args), true
 	case "count_secrets_iam_posture":
 		return postureSummaryRequest(args), true
+	case "list_vault_inventory":
+		return vaultInventoryRequest(args), true
 	default:
 		return routecontract.Request{}, false
 	}
@@ -32,7 +34,7 @@ func Route(toolName string, args routecontract.Arguments) (routecontract.Request
 // tool call to the bounded read-only HTTP route. The limit defaults to 50 and
 // the handler enforces the 1-200 bound and the required scope anchor.
 func identityTrustChainsRequest(args routecontract.Arguments) routecontract.Request {
-	return routecontract.Request{Method: "GET", Path: "/api/v0/secrets-iam/identity-trust-chains", Query: map[string]string{
+	q := map[string]string{
 		"after_chain_id":           args.String("after_chain_id"),
 		"chain_id":                 args.String("chain_id"),
 		"iam_role_fingerprint":     args.String("iam_role_fingerprint"),
@@ -41,7 +43,13 @@ func identityTrustChainsRequest(args routecontract.Arguments) routecontract.Requ
 		"service_account_join_key": args.String("service_account_join_key"),
 		"state":                    args.String("state"),
 		"workload_object_id":       args.String("workload_object_id"),
-	}}
+	}
+	for _, key := range []string{"vault_role", "vault_mount", "vault_policy", "kv_path", "capability"} {
+		if v := args.String(key); v != "" {
+			q[key] = v
+		}
+	}
+	return routecontract.Request{Method: "GET", Path: "/api/v0/secrets-iam/identity-trust-chains", Query: q}
 }
 
 // privilegePostureObservationsRequest maps the
@@ -61,7 +69,7 @@ func privilegePostureObservationsRequest(args routecontract.Arguments) routecont
 // secretAccessPathsRequest maps the list_secrets_iam_secret_access_paths tool
 // to its bounded route.
 func secretAccessPathsRequest(args routecontract.Arguments) routecontract.Request {
-	return routecontract.Request{Method: "GET", Path: "/api/v0/secrets-iam/secret-access-paths", Query: map[string]string{
+	q := map[string]string{
 		"after_path_id":        args.String("after_path_id"),
 		"chain_id":             args.String("chain_id"),
 		"limit":                strconv.Itoa(args.IntOr("limit", 50)),
@@ -69,7 +77,13 @@ func secretAccessPathsRequest(args routecontract.Arguments) routecontract.Reques
 		"scope_id":             args.String("scope_id"),
 		"state":                args.String("state"),
 		"vault_mount_join_key": args.String("vault_mount_join_key"),
-	}}
+	}
+	for _, key := range []string{"vault_role", "vault_mount", "vault_policy", "kv_path", "capability"} {
+		if v := args.String(key); v != "" {
+			q[key] = v
+		}
+	}
+	return routecontract.Request{Method: "GET", Path: "/api/v0/secrets-iam/secret-access-paths", Query: q}
 }
 
 // postureGapsRequest maps the list_secrets_iam_posture_gaps tool to its
@@ -99,4 +113,19 @@ func postureSummaryRequest(args routecontract.Arguments) routecontract.Request {
 	return routecontract.Request{Method: "GET", Path: "/api/v0/secrets-iam/posture-summary", Query: map[string]string{
 		"scope_id": args.String("scope_id"),
 	}}
+}
+
+func vaultInventoryRequest(args routecontract.Arguments) routecontract.Request {
+	q := map[string]string{
+		"limit": strconv.Itoa(args.IntOr("limit", 50)),
+	}
+	for _, key := range []string{
+		"scope_id", "vault_cluster_id", "namespace", "entity_kind",
+		"mount_path", "role_name", "policy_name", "kv_path", "capability", "cursor",
+	} {
+		if v := args.String(key); v != "" {
+			q[key] = v
+		}
+	}
+	return routecontract.Request{Method: "GET", Path: "/api/v0/vault/inventory", Query: q}
 }

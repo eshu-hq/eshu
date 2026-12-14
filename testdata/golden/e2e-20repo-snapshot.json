@@ -8462,6 +8462,52 @@
           "limit": 10
         }
       },
+      "list_vault_inventory": {
+        "description": "MCP tool coverage shape for list_vault_inventory backed by GET /api/v0/vault/inventory; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "items",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "list_work_items": {
+        "description": "MCP tool coverage shape for list_work_items backed by GET /api/v0/work-items; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "items",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "limit": 10
+        }
+      },
+      "get_work_item_detail": {
+        "description": "MCP tool coverage shape for get_work_item_detail backed by GET /api/v0/work-items/{work_item_key}; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "work_item"
+        ],
+        "sample_arguments": {
+          "work_item_key": "PLAT-1"
+        }
+      },
+      "search_documentation": {
+        "description": "MCP tool coverage shape for search_documentation backed by GET /api/v0/documentation/search; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
+        "required_response_fields": [
+          "results",
+          "count",
+          "limit",
+          "truncated"
+        ],
+        "sample_arguments": {
+          "q": "runbook",
+          "limit": 10
+        }
+      },
       "list_escalation_policies": {
         "description": "MCP tool coverage shape for list_escalation_policies backed by GET /api/v0/incidents/escalation-policies; asserted live through the MCP tool layer and kept in lockstep with ReadOnlyTools().",
         "required_response_fields": [

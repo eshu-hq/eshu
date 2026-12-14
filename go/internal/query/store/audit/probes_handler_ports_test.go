@@ -128,6 +128,9 @@ var probedHandlerPorts = map[reflect.Type]handlerPorts{
 	reflect.TypeFor[query.SecretsIAMHandler](): {literal: "SecretsIAMHandler", omitted: map[string]string{
 		"Profile": profileNotAStore,
 	}},
+	reflect.TypeFor[query.WorkItemHandler](): {literal: "WorkItemHandler", omitted: map[string]string{
+		"Profile": profileNotAStore,
+	}},
 	reflect.TypeFor[query.StatusHandler]():           {literal: "StatusHandler", omitted: map[string]string{"Profile": profileNotAStore, "Governance": statusGovernanceNotAStore, "NarrationPosture": statusNarrationPostureUnset}},
 	reflect.TypeFor[query.TagHistoryHandler]():       graphLaneTagHistoryPorts,
 	reflect.TypeFor[runtimedeclaration.Handler]():    graphLaneRuntimeDeclarationPorts,

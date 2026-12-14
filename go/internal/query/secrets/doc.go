@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package secrets implements the secrets/IAM read routes behind
-// /api/v0/secrets-iam/* (#6642, Part A of the query-root family moves):
-// Handler, its Mount method, the five list/summary route handlers, the
+// Package secrets implements the secrets/IAM and Vault inventory read routes
+// behind /api/v0/secrets-iam/* and /api/v0/vault/inventory (#6642, #12264):
+// Handler, its Mount method, the six list/summary route handlers, the
 // Postgres-backed identity-trust-chain, privilege-posture-observation,
-// secret-access-path, and posture-gap stores, the Postgres-backed posture
-// summary rollup, and the graph-backed S3 external-principal grant-posture
-// store.
+// secret-access-path, posture-gap, and vault-inventory stores, the
+// Postgres-backed posture summary rollup, and the graph-backed S3
+// external-principal grant-posture store.
 //
 // Handler gates every read on its own per-route capability
 // (querycontract.CapabilityUnsupported) before touching a store, requires a
-// scope or entity anchor before issuing any query, and enforces the caller's
-// scoped-token grant (querycontract.RepositoryAccessFilterFromContext) before
-// dispatching to a store. Every list route over-fetches its bounded limit by
-// one to report truncation, next_cursor, and canonical pagination.Metadata
-// deterministically. Rows carry
-// fingerprints, join keys, states, and evidence IDs only -- no secret value,
-// raw IAM role ARN, ServiceAccount name, Vault role name, or path crosses the
-// wire.
+// scope or entity anchor on /api/v0/secrets-iam/* before issuing any query,
+// and enforces the caller's scoped-token grant
+// (querycontract.RepositoryAccessFilterFromContext) before dispatching to a
+// store. Every list route over-fetches its bounded limit by one to report
+// truncation, next_cursor, and canonical pagination.Metadata deterministically.
+// Trust-chain and secret-access-path rows carry fingerprints, join keys,
+// states, evidence IDs, and optional additive structural Vault names
+// (cluster ID, namespace, mount path, role name, policy names, KV metadata
+// path) resolved via a scope-bound join to vault_inventory_current. Raw IAM
+// ARNs, ServiceAccount names, secret values, tokens, leases, and credentials
+// never cross the wire. posture-summary stays counts-only.
 //
 // A failed store read answers a fixed message per route step and records the
 // backend error on the handler span; the error text never reaches the

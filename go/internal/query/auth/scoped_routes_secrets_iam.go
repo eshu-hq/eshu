@@ -14,7 +14,8 @@ func scopedSecretsIAMRoute(r *http.Request) bool {
 		"/api/v0/secrets-iam/privilege-posture-observations",
 		"/api/v0/secrets-iam/secret-access-paths",
 		"/api/v0/secrets-iam/posture-gaps",
-		"/api/v0/secrets-iam/posture-summary":
+		"/api/v0/secrets-iam/posture-summary",
+		"/api/v0/vault/inventory":
 		return true
 	default:
 		return false

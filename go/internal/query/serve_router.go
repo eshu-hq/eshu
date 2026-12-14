@@ -414,6 +414,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		SecretAccessPaths:            secrets.NewPostgresIAMSecretAccessPathStoreWithReadStore(reader),
 		PostureGaps:                  secrets.NewPostgresIAMPostureGapStoreWithReadStore(reader),
 		Summary:                      secrets.NewPostgresIAMPostureSummaryStoreWithReadStore(reader),
+		VaultInventory:               secrets.NewPostgresVaultInventoryStoreWithReadStore(reader),
 		GrantPosture:                 NewGraphSecretsIAMGrantPostureStore(graphReader),
 		Profile:                      profile,
 	}
@@ -452,7 +453,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		Logger:        logger,
 		Profile:       profile,
 	}
-	router.WorkItems = &WorkItemHandler{Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader), Profile: profile}
+	router.WorkItems = &WorkItemHandler{Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader), ReadModel: workitem.NewPostgresReadModelStoreWithReadStore(reader), Profile: profile}
 	router.Visualization = &VisualizationHandler{}
 	router.Freshness = newCoreFreshnessHandler(reader, profile, deps.Getenv)
 }
@@ -473,11 +474,7 @@ func completeCoreStatusRouter(deps CoreServeDeps, stores *coreRouterStores, rout
 		Governance:      deps.Governance,
 		LiveActivity:    pgstatus.NewInstrumentedLiveActivityStore(stores.reader, instruments),
 	}
-	router.ComponentExtensions = &ComponentExtensionsHandler{
-		ComponentHome: deps.ComponentHome,
-		Policy:        deps.ComponentPolicy,
-		Profile:       profile,
-	}
+	router.ComponentExtensions = &ComponentExtensionsHandler{ComponentHome: deps.ComponentHome, Policy: deps.ComponentPolicy, Profile: profile}
 	router.ExtractionReadiness = &CollectorExtractionReadinessHandler{Profile: profile}
 	router.FactSchemaVersions = &FactSchemaVersionHandler{Profile: profile}
 	router.Playbooks = &QueryPlaybookHandler{Profile: profile}

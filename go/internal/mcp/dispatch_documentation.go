@@ -20,6 +20,8 @@ func documentationRoute(toolName string, args map[string]any) (*routecontract.Re
 		return documentationFindingAggregateInventoryRoute(args), true
 	case "list_documentation_facts":
 		return &routecontract.Request{Method: "GET", Path: "/api/v0/documentation/facts", Query: documentationFactsQuery(args)}, true
+	case "search_documentation":
+		return &routecontract.Request{Method: "GET", Path: "/api/v0/documentation/search", Query: documentationFactsQuery(args)}, true
 	case "get_documentation_evidence_packet":
 		return &routecontract.Request{
 			Method: "GET",
@@ -53,6 +55,9 @@ func documentationFactsQuery(args map[string]any) map[string]string {
 		"source_id",
 		"document_id",
 		"section_id",
+		"source_system",
+		"space_key",
+		"document_class",
 		"q",
 		"updated_since",
 		"cursor",
@@ -82,6 +87,9 @@ func documentationFindingsQuery(args map[string]any) map[string]string {
 		"status",
 		"truth_level",
 		"freshness_state",
+		"source_system",
+		"space_key",
+		"document_class",
 		"updated_since",
 		"cursor",
 	} {

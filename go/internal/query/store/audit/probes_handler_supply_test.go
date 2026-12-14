@@ -141,6 +141,9 @@ func secretsIAMHandlerProbes() []handlerProbe {
 	mount := func(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 		return wiredSecretsIAMHandler(sql, graph)
 	}
+	mountWorkItem := func(sql *audit.Recorder, _ *audit.GraphRecorder) mounter {
+		return wiredWorkItemHandler(sql)
+	}
 	const scope = "scope_id=scope:r"
 	return []handlerProbe{
 		getHandlerProbe("secrets_iam.identity_trust_chains.list", "scope", iamRoot+"identity-trust-chains?limit=10&"+scope, mount),
@@ -148,6 +151,9 @@ func secretsIAMHandlerProbes() []handlerProbe {
 		getHandlerProbe("secrets_iam.secret_access_paths.list", "scope", iamRoot+"secret-access-paths?limit=10&"+scope, mount),
 		getHandlerProbe("secrets_iam.posture_gaps.list", "scope", iamRoot+"posture-gaps?limit=10&"+scope, mount),
 		getHandlerProbe("secrets_iam.posture_summary.read", "scope", iamRoot+"posture-summary?"+scope, mount),
+		getHandlerProbe("vault.inventory.list", "scope", "/api/v0/vault/inventory?limit=10&"+scope, mount),
+		getHandlerProbe("work_items.list", "project", "/api/v0/work-items?limit=10&project_key=PLAT", mountWorkItem),
+		getHandlerProbe("work_items.detail", "key", "/api/v0/work-items/PLAT-1", mountWorkItem),
 	}
 }
 

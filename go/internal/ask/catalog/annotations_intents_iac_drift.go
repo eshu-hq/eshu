@@ -73,6 +73,8 @@ func iacDriftToolIntents() map[string]toolIntent {
 		"list_escalation_policies": intents("list pagerduty escalation policies", "escalation policy for service", "who does this service escalate to", "pagerduty escalation chains"),
 		"get_oncall_schedule":      intents("get on call schedule", "who is currently on call", "active on call responders for service", "pagerduty schedule rotation roster"),
 		"list_work_item_evidence":  intents("jira work item evidence", "tickets for service", "work items by project", "issue evidence by key"),
+		"list_work_items":          intents("list jira work items", "search jira tickets", "work items by epic or sprint", "issues linked to repository"),
+		"get_work_item_detail":     intents("get jira work item detail", "inspect jira issue by key", "jira ticket links and subtasks", "work item hierarchy"),
 		// supply-chain read models & parity tools (#12259)
 		"list_container_images":                 intents("list container images", "oci container images in graph", "images by digest or tag"),
 		"list_advisories":                       intents("list vulnerability advisories", "browse cve catalog", "kev advisories by severity or ecosystem"),

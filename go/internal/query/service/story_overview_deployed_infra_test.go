@@ -3,7 +3,15 @@
 
 package service
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/impact/deployment"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+)
 
 func TestBuildServiceStoryResponsePreservesDeployedInfrastructureAndSection(t *testing.T) {
 	t.Parallel()
@@ -61,4 +69,106 @@ func TestBuildServiceStoryResponsePreservesDeployedInfrastructureAndSection(t *t
 			}
 		}
 	})
+}
+
+type goal5StoryStubGraph struct {
+	queries []string
+	rowsFn  func(cypher string) []map[string]any
+}
+
+func (g *goal5StoryStubGraph) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
+	g.queries = append(g.queries, cypher)
+	if g.rowsFn != nil {
+		return g.rowsFn(cypher), nil
+	}
+	return nil, nil
+}
+
+func (g *goal5StoryStubGraph) RunSingle(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
+	g.queries = append(g.queries, cypher)
+	return nil, nil
+}
+
+func TestFork2bScopedServiceStoryGCPCloudResourcesAndVaultWithhold(t *testing.T) {
+	t.Parallel()
+
+	// 1. Scoped LoadMaterializedServiceCloudResourceDependencies runs (no stale
+	// early return) and binds instance.repo_id BEFORE LIMIT.
+	scopedNoScopeCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-checkout"},
+	})
+	g := &goal5StoryStubGraph{
+		rowsFn: func(cypher string) []map[string]any {
+			if strings.Contains(cypher, "INSTANCE_OF") && strings.Contains(cypher, "CloudResource") {
+				return []map[string]any{{
+					"id": "gcp:run:checkout", "name": "checkout",
+					"resource_type": "gcp_cloud_run_service", "provider": "gcp",
+				}}
+			}
+			return nil
+		},
+	}
+	cloudRows, err := deployment.LoadMaterializedServiceCloudResourceDependencies(scopedNoScopeCtx, g, "repo-checkout", "workload:checkout", 10)
+	if err != nil {
+		t.Fatalf("LoadMaterializedServiceCloudResourceDependencies: %v", err)
+	}
+	if len(cloudRows) != 1 || cloudRows[0]["provider"] != "gcp" {
+		t.Fatalf("scoped GCP cloud resources = %+v, want 1 gcp row", cloudRows)
+	}
+	if len(g.queries) != 1 || !strings.Contains(g.queries[0], "instance.repo_id IN") {
+		t.Fatalf("cypher missing instance.repo_id predicate: %v", g.queries)
+	}
+
+	// 2. Scoped caller without scope_id grant withholds Vault access paths with
+	// Fork 2b limitation token, while still returning Jira work items & Confluence docs.
+	g2 := &goal5StoryStubGraph{
+		rowsFn: func(cypher string) []map[string]any {
+			switch {
+			case strings.Contains(cypher, "LINKED_TO_REPO"):
+				return []map[string]any{{"uid": "wi:1", "work_item_key": "PLAT-101", "issue_type": "Epic"}}
+			case strings.Contains(cypher, "DOCUMENTS_REPO"):
+				return []map[string]any{{"uid": "doc:1", "document_id": "d1", "title": "Checkout Runbook", "document_class": "runbook", "source_system": "confluence"}}
+			default:
+				return nil
+			}
+		},
+	}
+	wlCtx := map[string]any{"id": "workload:checkout", "name": "checkout", "repo_id": "repo-checkout"}
+	enrichServiceStoryGoal5Context(scopedNoScopeCtx, g2, wlCtx, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
+	if _, hasVault := wlCtx["vault_access_paths"]; hasVault {
+		t.Fatalf("vault_access_paths should be withheld when scoped without scope_id grant")
+	}
+	lims := querycontract.StringSliceVal(wlCtx, "limitations")
+	if !querycontract.ContainsString(lims, LimitationVaultAccessPathsRequireUnscopedOrScopeGrant) {
+		t.Fatalf("limitations = %v, want %q", lims, LimitationVaultAccessPathsRequireUnscopedOrScopeGrant)
+	}
+	if len(querycontract.MapSliceValue(wlCtx, "work_items")) != 1 || len(querycontract.MapSliceValue(wlCtx, "documentation_documents")) != 1 {
+		t.Fatalf("expected work_items and documentation_documents on story context: %+v", wlCtx)
+	}
+
+	// 3. Unscoped (or scope-granted) caller receives Vault access paths (metadata-only)
+	// and BuildServiceStoryResponse surfaces all three Goal 5 sections.
+	g3 := &goal5StoryStubGraph{
+		rowsFn: func(cypher string) []map[string]any {
+			switch {
+			case strings.Contains(cypher, "SECRETS_IAM_GRANTS_SECRET_READ"):
+				return []map[string]any{{"vault_auth_role_uid": "vr:1", "vault_policy_uid": "vp:1", "secret_path_uid": "sp:1", "kv_path_fingerprint": "sha256:kv-1"}}
+			case strings.Contains(cypher, "LINKED_TO_REPO"):
+				return []map[string]any{{"uid": "wi:1", "work_item_key": "PLAT-101"}}
+			case strings.Contains(cypher, "DOCUMENTS_REPO"):
+				return []map[string]any{{"uid": "doc:1", "title": "Checkout Runbook", "document_class": "runbook"}}
+			default:
+				return nil
+			}
+		},
+	}
+	wlCtx3 := map[string]any{"id": "workload:checkout", "name": "checkout", "repo_id": "repo-checkout"}
+	enrichServiceStoryGoal5Context(context.Background(), g3, wlCtx3, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
+	story := BuildServiceStoryResponse("checkout", wlCtx3)
+	for _, key := range []string{"vault_access_paths", "work_items", "documentation_documents"} {
+		if len(querycontract.MapSliceValue(story, key)) != 1 {
+			t.Fatalf("story[%q] missing or wrong length: %+v", key, story[key])
+		}
+	}
 }

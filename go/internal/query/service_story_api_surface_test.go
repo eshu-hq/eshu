@@ -70,6 +70,9 @@ func TestGetServiceStoryReadbackAlignsSupportOverviewSpecCountWithAPISurface(t *
 					strings.Contains(cypher, "WHERE infra:K8sResource"),
 					strings.Contains(cypher, "HAS_DEPLOYMENT_EVIDENCE"),
 					strings.Contains(cypher, "CloudResource"),
+					strings.Contains(cypher, "WorkItem"),
+					strings.Contains(cypher, "DocumentationDocument"),
+					strings.Contains(cypher, "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE"),
 					strings.Contains(cypher, "fn.name IN"):
 					return nil, nil
 				default:

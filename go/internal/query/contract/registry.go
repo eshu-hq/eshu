@@ -65,8 +65,11 @@ const (
 	secretsIAMPostureSummaryCapability               = secrets.IAMPostureSummaryCapability
 	secretsIAMPrivilegePostureObservationsCapability = secrets.IAMPrivilegePostureObservationsCapability
 	secretsIAMSecretAccessPathsCapability            = secrets.IAMSecretAccessPathsCapability
+	vaultInventoryCapability                         = secrets.VaultInventoryCapability
 	semanticSearchCapability                         = semanticsearch.Capability
 	workItemEvidenceCapability                       = workitem.EvidenceCapability
+	workItemsListCapability                          = workitem.ListCapability
+	workItemsDetailCapability                        = workitem.DetailCapability
 )
 
 const (

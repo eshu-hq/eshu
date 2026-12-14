@@ -240,8 +240,8 @@ permission_families:
     scope_levels: [tenant, workspace, repository, source_scope]
     default_roles: [security_analyst, owner]
   - family: secrets_iam
-    description: Secrets/IAM trust-chain, privilege posture, secret access path, posture gap, and posture summary reads.
-    capability_prefixes: [secrets_iam.]
+    description: Secrets/IAM trust-chain, privilege posture, secret access path, posture gap, posture summary, and Vault structural inventory reads.
+    capability_prefixes: [secrets_iam., vault.]
     action: secrets.iam.read
     data_classes: [secret_iam_risk]
     scope_levels: [tenant, workspace, repository, source_scope]
@@ -254,8 +254,8 @@ permission_families:
     scope_levels: [tenant, workspace, repository, source_scope]
     default_roles: [security_analyst, owner]
   - family: docs_semantic
-    description: Documentation facts/findings, semantic evidence, semantic extraction status, and semantic observation reads.
-    capability_prefixes: [documentation_, semantic_evidence., semantic_extraction.]
+    description: Documentation facts/findings/search, semantic evidence, semantic extraction status, and semantic observation reads.
+    capability_prefixes: [documentation_, documentation., semantic_evidence., semantic_extraction.]
     action: docs.semantic.read
     data_classes: [documentation_semantic]
     scope_levels: [tenant, workspace, repository, source_scope]
@@ -282,8 +282,8 @@ permission_families:
     scope_levels: [tenant, workspace, repository, source_scope]
     default_roles: [operator, owner]
   - family: audit_export
-    description: Audit, export, admission decision, work-item evidence, denied-decision inspection, governance audit event and summary, and incident/audit report reads.
-    capability_prefixes: [admission_decisions., work_item., audit.]
+    description: Audit, export, admission decision, work-item reads and evidence, denied-decision inspection, governance audit event and summary, and incident/audit report reads.
+    capability_prefixes: [admission_decisions., work_item., work_items., audit.]
     action: audit.export.read
     data_classes: [audit_sensitive]
     scope_levels: [tenant, workspace, repository, source_scope]

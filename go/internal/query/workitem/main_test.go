@@ -37,6 +37,8 @@ import (
 func TestMain(m *testing.M) {
 	querycontract.RegisterCapabilities(
 		querycontract.CapabilityRegistration{Capability: EvidenceCapability, Support: EvidenceSupport()},
+		querycontract.CapabilityRegistration{Capability: ListCapability, Support: ReadModelSupport()},
+		querycontract.CapabilityRegistration{Capability: DetailCapability, Support: ReadModelSupport()},
 	)
 	os.Exit(m.Run())
 }

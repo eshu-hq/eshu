@@ -8,9 +8,13 @@ import (
 )
 
 // Tools returns the read-only MCP tool definitions over reducer-owned
-// secrets/IAM trust-chain facts (issue #25). The tools are bounded, scoped,
-// and provenance-only; they never promote graph edges and never expose secret
-// values, raw paths, or token claims.
+// secrets/IAM trust-chain facts and the vault_inventory_current structural
+// inventory (issues #25, #12264). The tools are bounded, scoped, and
+// provenance-only; they never promote graph edges. Trust-chain, access-path,
+// and Vault inventory rows may carry additive structural Vault names (cluster
+// ID, namespace, mount path, role name, policy names, KV metadata path) while
+// explicitly forbidding raw IAM ARNs, ServiceAccount names, secret values,
+// tokens, leases, or credentials. count_secrets_iam_posture stays counts-only.
 func Tools() []toolcontract.ToolDefinition {
 	return []toolcontract.ToolDefinition{
 		{
@@ -43,6 +47,26 @@ func Tools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Optional trust-chain state filter.",
 						"enum":        []string{"exact", "partial", "unresolved", "stale", "permission_hidden", "unsupported"},
+					},
+					"vault_role": map[string]any{
+						"type":        "string",
+						"description": "Optional structural Vault auth role name filter.",
+					},
+					"vault_mount": map[string]any{
+						"type":        "string",
+						"description": "Optional structural Vault auth mount path filter.",
+					},
+					"vault_policy": map[string]any{
+						"type":        "string",
+						"description": "Optional structural Vault ACL policy name filter.",
+					},
+					"kv_path": map[string]any{
+						"type":        "string",
+						"description": "Optional structural Vault KV metadata path filter.",
+					},
+					"capability": map[string]any{
+						"type":        "string",
+						"description": "Optional Vault ACL capability filter (for example read, list).",
 					},
 					"after_chain_id": map[string]any{
 						"type":        "string",
@@ -84,6 +108,11 @@ func Tools() []toolcontract.ToolDefinition {
 					"chain_id":             map[string]any{"type": "string", "description": "Parent identity trust-chain ID to anchor lookup."},
 					"vault_mount_join_key": map[string]any{"type": "string", "description": "Vault mount join-key fingerprint to anchor lookup."},
 					"state":                map[string]any{"type": "string", "enum": []string{"exact", "partial", "unresolved", "stale", "permission_hidden", "unsupported"}},
+					"vault_role":           map[string]any{"type": "string", "description": "Optional structural Vault auth role name filter."},
+					"vault_mount":          map[string]any{"type": "string", "description": "Optional structural Vault secret engine mount path filter."},
+					"vault_policy":         map[string]any{"type": "string", "description": "Optional structural Vault ACL policy name filter."},
+					"kv_path":              map[string]any{"type": "string", "description": "Optional structural Vault KV metadata path filter."},
+					"capability":           map[string]any{"type": "string", "description": "Optional Vault ACL capability filter (for example read, list)."},
 					"after_path_id":        map[string]any{"type": "string", "description": "Pagination cursor from a previous truncated page."},
 					"limit":                map[string]any{"type": "integer", "description": "Maximum rows to return (1-200).", "minimum": 1, "maximum": 200},
 				},
@@ -113,6 +142,38 @@ func Tools() []toolcontract.ToolDefinition {
 				"required": []string{"scope_id"},
 				"properties": map[string]any{
 					"scope_id": map[string]any{"type": "string", "description": "Reducer scope ID to summarize."},
+				},
+			},
+		},
+	}
+}
+
+// VaultInventoryTools returns the read-only MCP tool definition for
+// GET /api/v0/vault/inventory (list_vault_inventory). Appended at the tail of
+// ReadOnlyTools so earlier registration positions stay stable.
+func VaultInventoryTools() []toolcontract.ToolDefinition {
+	return []toolcontract.ToolDefinition{
+		{
+			Name:        "list_vault_inventory",
+			Description: "List bounded, cursor-paged HashiCorp Vault structural inventory objects (auth mounts, auth roles, ACL policies, secret engine mounts, KV metadata paths, and identity entities/aliases/groups) from vault_inventory_current. Never exposes secret values, tokens, leases, credentials, raw IAM ARNs, or ServiceAccount names.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"scope_id":         map[string]any{"type": "string", "description": "Vault collector scope ID (required for scoped tokens)."},
+					"vault_cluster_id": map[string]any{"type": "string", "description": "Optional Vault cluster identifier filter."},
+					"namespace":        map[string]any{"type": "string", "description": "Optional Vault namespace filter."},
+					"entity_kind": map[string]any{
+						"type":        "string",
+						"description": "Optional Vault structural entity kind filter.",
+						"enum":        []string{"auth_mount", "auth_role", "acl_policy", "secret_engine_mount", "kv_metadata", "identity_entity", "identity_alias", "identity_group"},
+					},
+					"mount_path":  map[string]any{"type": "string", "description": "Optional Vault mount path filter."},
+					"role_name":   map[string]any{"type": "string", "description": "Optional Vault auth role name filter."},
+					"policy_name": map[string]any{"type": "string", "description": "Optional Vault ACL policy name filter."},
+					"kv_path":     map[string]any{"type": "string", "description": "Optional Vault KV metadata path filter."},
+					"capability":  map[string]any{"type": "string", "description": "Optional Vault ACL capability filter (for example read, list)."},
+					"cursor":      map[string]any{"type": "string", "description": "Opaque continuation cursor from the previous page's next_cursor."},
+					"limit":       map[string]any{"type": "integer", "description": "Maximum rows to return (1-200).", "default": 50, "minimum": 1, "maximum": 200},
 				},
 			},
 		},

@@ -40,3 +40,17 @@ func EvidenceSupport() querycontract.CapabilitySupport {
 		ProductionMax:         &productionMax,
 	}
 }
+
+// ReadModelSupport returns the profile matrix entry shared by the
+// work_items_current list and detail routes (requires the Postgres reducer
+// read model).
+func ReadModelSupport() querycontract.CapabilitySupport {
+	exact := querycontract.TruthLevelExact
+	return querycontract.CapabilitySupport{
+		LocalLightweightMax:   nil,
+		LocalAuthoritativeMax: &exact,
+		LocalFullStackMax:     &exact,
+		ProductionMax:         &exact,
+		RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+	}
+}

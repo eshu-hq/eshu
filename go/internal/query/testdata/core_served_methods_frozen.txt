@@ -68,6 +68,7 @@ GET /api/v0/component-extensions/{component_id}/diagnostics
 GET /api/v0/dependencies
 GET /api/v0/documentation/evidence-packets/{packet_id}/freshness
 GET /api/v0/documentation/facts
+GET /api/v0/documentation/search
 GET /api/v0/documentation/findings
 GET /api/v0/documentation/findings/count
 GET /api/v0/documentation/findings/inventory
@@ -141,6 +142,7 @@ GET /api/v0/secrets-iam/posture-gaps
 GET /api/v0/secrets-iam/posture-summary
 GET /api/v0/secrets-iam/privilege-posture-observations
 GET /api/v0/secrets-iam/secret-access-paths
+GET /api/v0/vault/inventory
 GET /api/v0/security/compute-posture
 GET /api/v0/security/compute-posture/summary
 GET /api/v0/security/cve/{cve_id}/correlation
@@ -200,7 +202,9 @@ GET /api/v0/supply-chain/vulnerability-scanner/contract
 GET /api/v0/surface-inventory
 GET /api/v0/terraform/modules
 GET /api/v0/terraform/providers
+GET /api/v0/work-items
 GET /api/v0/work-items/evidence
+GET /api/v0/work-items/{work_item_key}
 GET /api/v0/workloads/{workload_id}/context
 GET /api/v0/workloads/{workload_id}/story
 GET /health

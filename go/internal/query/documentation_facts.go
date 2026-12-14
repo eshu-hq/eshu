@@ -88,6 +88,9 @@ func documentationFactBindingForm(filter documentationFactFilter) string {
 		strings.TrimSpace(filter.SourceID) == "" &&
 		strings.TrimSpace(filter.DocumentID) == "" &&
 		strings.TrimSpace(filter.SectionID) == "" &&
+		strings.TrimSpace(filter.SourceSystem) == "" &&
+		strings.TrimSpace(filter.SpaceKey) == "" &&
+		strings.TrimSpace(filter.DocumentClass) == "" &&
 		strings.TrimSpace(filter.Query) == "" &&
 		!documentationAuthorizationApplies(filter.AllowedRepositoryIDs, filter.AllowedScopeIDs):
 		return documentationFactBindingActiveProbe
@@ -307,21 +310,24 @@ func documentationFactRequestFilter(
 		return documentationFactFilter{}, false
 	}
 	filter := documentationFactFilter{
-		FactKind:     factKind,
-		ScopeID:      QueryParam(r, "scope_id"),
-		GenerationID: QueryParam(r, "generation_id"),
-		Repository:   QueryParam(r, "repo"),
-		TargetKind:   QueryParam(r, "target_kind"),
-		TargetID:     QueryParam(r, "target_id"),
-		ServiceID:    QueryParam(r, "service_id"),
-		SourceID:     QueryParam(r, "source_id"),
-		DocumentID:   QueryParam(r, "document_id"),
-		SectionID:    QueryParam(r, "section_id"),
-		Query:        QueryParam(r, "q"),
-		UpdatedSince: updatedSince,
-		Limit:        page.limit,
-		Cursor:       page.cursor,
-		Offset:       page.offset,
+		FactKind:      factKind,
+		ScopeID:       QueryParam(r, "scope_id"),
+		GenerationID:  QueryParam(r, "generation_id"),
+		Repository:    QueryParam(r, "repo"),
+		TargetKind:    QueryParam(r, "target_kind"),
+		TargetID:      QueryParam(r, "target_id"),
+		ServiceID:     QueryParam(r, "service_id"),
+		SourceID:      QueryParam(r, "source_id"),
+		DocumentID:    QueryParam(r, "document_id"),
+		SectionID:     QueryParam(r, "section_id"),
+		SourceSystem:  QueryParam(r, "source_system"),
+		SpaceKey:      QueryParam(r, "space_key"),
+		DocumentClass: QueryParam(r, "document_class"),
+		Query:         QueryParam(r, "q"),
+		UpdatedSince:  updatedSince,
+		Limit:         page.limit,
+		Cursor:        page.cursor,
+		Offset:        page.offset,
 	}
 	if !documentationFactFilterHasScopeOrAnchor(filter) {
 		writeDocumentationError(
@@ -353,7 +359,10 @@ func documentationFactFilterHasScopeOrAnchor(f documentationFactFilter) bool {
 		strings.TrimSpace(f.ServiceID) != "" ||
 		strings.TrimSpace(f.SourceID) != "" ||
 		strings.TrimSpace(f.DocumentID) != "" ||
-		strings.TrimSpace(f.SectionID) != ""
+		strings.TrimSpace(f.SectionID) != "" ||
+		strings.TrimSpace(f.SourceSystem) != "" ||
+		strings.TrimSpace(f.SpaceKey) != "" ||
+		strings.TrimSpace(f.DocumentClass) != ""
 }
 
 func normalizeDocumentationFactKind(raw string) (string, bool) {

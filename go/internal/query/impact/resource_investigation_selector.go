@@ -66,6 +66,11 @@ var resourceInvestigationDefaultLabels = []string{
 	"Package",
 	"SBOMDocument",
 	"AdvisoryGroup",
+	"WorkItem",
+	"DocumentationDocument",
+	"SecretsIAMVaultAuthRole",
+	"SecretsIAMVaultPolicy",
+	"SecretsIAMSecretMetadataPath",
 }
 
 func (h *Handler) resolveResourceInvestigationTarget(
@@ -233,6 +238,9 @@ func ResourceInvestigationSelectorLabelCypher(
 	} else if reverse.IsSupplyChainAnchorLabel(label) {
 		accessClause = reverse.SupplyChainSelectorAccessClause(label, access)
 		predList = reverse.SupplyChainSelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
+	} else if reverse.IsGoal5AnchorLabel(label) {
+		accessClause = reverse.Goal5SelectorAccessClause(label, access)
+		predList = reverse.Goal5SelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
 	}
 	return fmt.Sprintf(`MATCH (n:%s)
 WHERE true%s
@@ -285,6 +293,12 @@ func ResourceInvestigationSelectorLabels(resourceType string) []string {
 		return []string{"SBOMDocument"}
 	case "advisory", "advisory_group":
 		return []string{"AdvisoryGroup"}
+	case "work_item", "jira":
+		return []string{"WorkItem"}
+	case "documentation", "runbook", "confluence":
+		return []string{"DocumentationDocument"}
+	case "vault", "vault_role", "vault_policy", "secret_path":
+		return []string{"SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"}
 	default:
 		return resourceInvestigationDefaultLabels
 	}
@@ -313,7 +327,7 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 			})
 			continue
 		}
-		if reverse.IsSupplyChainAnchorLabel(anchorLbl) {
+		if reverse.IsSupplyChainAnchorLabel(anchorLbl) || reverse.IsGoal5AnchorLabel(anchorLbl) {
 			supplyCands = append(supplyCands, cand)
 			continue
 		}
@@ -328,7 +342,15 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 		}
 		admitted := map[string]map[string]struct{}{}
 		for lbl, keys := range keysByLabel {
-			set, err := reverse.AdmittedSupplyChainAnchorKeys(ctx, h.Neo4j, access, lbl, keys)
+			var (
+				set map[string]struct{}
+				err error
+			)
+			if reverse.IsGoal5AnchorLabel(lbl) {
+				set, err = reverse.AdmittedGoal5AnchorKeys(ctx, h.Neo4j, access, lbl, keys)
+			} else {
+				set, err = reverse.AdmittedSupplyChainAnchorKeys(ctx, h.Neo4j, access, lbl, keys)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -440,11 +462,8 @@ func resourceInvestigationCandidateKey(candidate ResourceInvestigationCandidate)
 // the response limit, and returns the no_match, resolved, or ambiguous outcome
 // determined by the untruncated candidate count.
 func resourceInvestigationSelectorResolution(
-	ctx context.Context,
-	req ResourceInvestigationRequest,
-	candidates []ResourceInvestigationCandidate,
-	phase string,
-	duration time.Duration,
+	ctx context.Context, req ResourceInvestigationRequest,
+	candidates []ResourceInvestigationCandidate, phase string, duration time.Duration,
 ) (*ResourceInvestigationCandidate, map[string]any, error) {
 	totalCandidates := len(candidates)
 	truncated := totalCandidates > req.Limit

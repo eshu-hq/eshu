@@ -561,10 +561,11 @@
       },
       {
         "family": "audit_export",
-        "description": "Audit, export, admission decision, work-item evidence, denied-decision inspection, governance audit event and summary, and incident/audit report reads.",
+        "description": "Audit, export, admission decision, work-item reads and evidence, denied-decision inspection, governance audit event and summary, and incident/audit report reads.",
         "capability_prefixes": [
           "admission_decisions.",
           "work_item.",
+          "work_items.",
           "audit."
         ],
         "action": "audit.export.read",
@@ -627,9 +628,10 @@
       },
       {
         "family": "docs_semantic",
-        "description": "Documentation facts/findings, semantic evidence, semantic extraction status, and semantic observation reads.",
+        "description": "Documentation facts/findings/search, semantic evidence, semantic extraction status, and semantic observation reads.",
         "capability_prefixes": [
           "documentation_",
+          "documentation.",
           "semantic_evidence.",
           "semantic_extraction."
         ],
@@ -784,9 +786,10 @@
       },
       {
         "family": "secrets_iam",
-        "description": "Secrets/IAM trust-chain, privilege posture, secret access path, posture gap, and posture summary reads.",
+        "description": "Secrets/IAM trust-chain, privilege posture, secret access path, posture gap, posture summary, and Vault structural inventory reads.",
         "capability_prefixes": [
-          "secrets_iam."
+          "secrets_iam.",
+          "vault."
         ],
         "action": "secrets.iam.read",
         "data_classes": [
@@ -4402,6 +4405,79 @@
           "tenant",
           "workspace",
           "repository"
+        ],
+        "default_roles": [
+          "developer",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "documentation.search",
+      "answering_stores": [
+        "fact_records_collector"
+      ],
+      "display_name": "Documentation Search",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "search_documentation",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "active_documentation_scope"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "indexed_documentation_scope"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "bounded_documentation_scope"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-documentation-search"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "docs_semantic",
+        "action": "docs.semantic.read",
+        "data_classes": [
+          "documentation_semantic"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
         ],
         "default_roles": [
           "developer",
@@ -12356,7 +12432,8 @@
     {
       "capability": "secrets_iam.identity_trust_chains.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:vault_inventory_current"
       ],
       "display_name": "Secrets Iam Identity Trust Chains List",
       "maturity": "general_availability",
@@ -12665,7 +12742,8 @@
     {
       "capability": "secrets_iam.secret_access_paths.list",
       "answering_stores": [
-        "fact_records_reducer"
+        "fact_records_reducer",
+        "read_table:vault_inventory_current"
       ],
       "display_name": "Secrets Iam Secret Access Paths List",
       "maturity": "general_availability",
@@ -16437,6 +16515,75 @@
       }
     },
     {
+      "capability": "vault.inventory.list",
+      "answering_stores": [
+        "read_table:vault_inventory_current"
+      ],
+      "display_name": "Vault Inventory List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_vault_inventory",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "bounded_vault_inventory_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "bounded_vault_inventory_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "bounded_vault_inventory_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/secrets"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "secrets_iam",
+        "action": "secrets.iam.read",
+        "data_classes": [
+          "secret_iam_risk"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
       "capability": "visualization.graph_query",
       "answering_stores": [
         "graph"
@@ -16635,6 +16782,146 @@
         {
           "kind": "remote_validation",
           "ref": "prod-work-item-evidence"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "audit_export",
+        "action": "audit.export.read",
+        "data_classes": [
+          "audit_sensitive"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "auditor",
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "work_items.detail",
+      "answering_stores": [
+        "read_table:work_items_current"
+      ],
+      "display_name": "Work Items Detail",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "get_work_item_detail",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "single_work_item"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "single_work_item"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "single_work_item"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/workitem"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "audit_export",
+        "action": "audit.export.read",
+        "data_classes": [
+          "audit_sensitive"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "auditor",
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "work_items.list",
+      "answering_stores": [
+        "read_table:work_items_current"
+      ],
+      "display_name": "Work Items List",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [
+        {
+          "tool": "list_work_items",
+          "kind": "mcp"
+        }
+      ],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "bounded_work_items_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 1000,
+          "max_scope_size": "bounded_work_items_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "active_monofolder"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "exact",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 1500,
+          "max_scope_size": "bounded_work_items_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/workitem"
         }
       ],
       "console": false,

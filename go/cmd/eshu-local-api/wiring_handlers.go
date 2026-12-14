@@ -214,6 +214,7 @@ func newSecretsIAMHandler(
 		SecretAccessPaths:            secrets.NewPostgresIAMSecretAccessPathStoreWithReadStore(reader),
 		PostureGaps:                  secrets.NewPostgresIAMPostureGapStoreWithReadStore(reader),
 		Summary:                      secrets.NewPostgresIAMPostureSummaryStoreWithReadStore(reader),
+		VaultInventory:               secrets.NewPostgresVaultInventoryStoreWithReadStore(reader),
 		GrantPosture:                 query.NewGraphSecretsIAMGrantPostureStore(neo4jReader),
 		Profile:                      profile,
 	}
@@ -339,8 +340,9 @@ func newIncidentHandlerWithGraph(reader db.ReadStore, graph query.GraphQuery, lo
 // work-item evidence store.
 func newWorkItemHandler(reader db.ReadStore, profile query.QueryProfile) *query.WorkItemHandler {
 	return &query.WorkItemHandler{
-		Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader),
-		Profile:  profile,
+		Evidence:  workitem.NewPostgresEvidenceStoreWithReadStore(reader),
+		ReadModel: workitem.NewPostgresReadModelStoreWithReadStore(reader),
+		Profile:   profile,
 	}
 }
 

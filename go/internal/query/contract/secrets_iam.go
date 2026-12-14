@@ -14,6 +14,7 @@ func init() {
 		secretsIAMSecretAccessPathsCapability,
 		secretsIAMPostureGapsCapability,
 		secretsIAMPostureSummaryCapability,
+		vaultInventoryCapability,
 	} {
 		register(capability, capabilitySupport{
 			LocalLightweightMax:   nil,

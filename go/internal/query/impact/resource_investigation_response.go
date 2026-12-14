@@ -5,9 +5,11 @@ package impact
 
 import (
 	"fmt"
+	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/reverse"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/query/tracing"
 )
 
 func resourceInvestigationResponse(
@@ -300,4 +302,35 @@ func attachInvestigationReverseExtras(
 	if len(prov.ConsumingWorkloads) > 0 {
 		resp["consuming_workloads"] = prov.ConsumingWorkloads
 	}
+}
+
+func (h *Handler) serveGoal5ResourceInvestigation(
+	w http.ResponseWriter,
+	r *http.Request,
+	req ResourceInvestigationRequest,
+	resolution map[string]any,
+	selected *ResourceInvestigationCandidate,
+	access querycontract.RepositoryAccessFilter,
+	anchorLabel string,
+) {
+	anchorKey := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
+	g5, err := reverse.LoadGoal5TraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.sectionRead().Limit)
+	if err != nil {
+		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
+			return
+		}
+		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
+		return
+	}
+	page := pageResourceInvestigationSections(req, g5.Workloads, nil, g5.Paths, g5.Truncated, false, g5.Truncated)
+	resp := page.response(req, resolution, selected)
+	if g5.ContextKey != "" && len(g5.Context) > 0 {
+		resp[g5.ContextKey] = g5.Context
+	}
+	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, nil, page.outgoing, access)
+	attachInvestigationReverseExtras(resp, nil, nil, prov)
+	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
+		h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
+		"resolved from bounded Goal 5 resource resolution, workload usage, and repository provenance paths",
+	))
 }

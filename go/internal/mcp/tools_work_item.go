@@ -3,6 +3,13 @@
 
 package mcp
 
+import (
+	"net/url"
+	"strconv"
+
+	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
+)
+
 func workItemTools() []ToolDefinition {
 	return []ToolDefinition{
 		{
@@ -53,5 +60,78 @@ func workItemTools() []ToolDefinition {
 				},
 			},
 		},
+	}
+}
+
+func workItemReadModelTools() []ToolDefinition {
+	return []ToolDefinition{
+		{
+			Name:        "list_work_items",
+			Description: "List bounded, cursor-paged Jira work items from the indexed work_items_current read model by project, status, issue type, priority, epic, sprint, label, component, linked repository, or full-text search query. Assignee and reporter identity are never returned.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"scope_id":             map[string]any{"type": "string", "description": "Optional Jira collector scope id."},
+					"provider":             map[string]any{"type": "string", "description": "Optional work-item provider filter (for example jira)."},
+					"project_key":          map[string]any{"type": "string", "description": "Optional Jira project key filter."},
+					"status":               map[string]any{"type": "string", "description": "Optional workflow status filter."},
+					"issue_type":           map[string]any{"type": "string", "description": "Optional issue type filter (for example Epic, Story, Bug)."},
+					"priority":             map[string]any{"type": "string", "description": "Optional priority filter."},
+					"epic_key":             map[string]any{"type": "string", "description": "Optional parent epic work-item key filter."},
+					"sprint_name":          map[string]any{"type": "string", "description": "Optional sprint name filter."},
+					"sprint_state":         map[string]any{"type": "string", "description": "Optional sprint state filter (for example active, closed)."},
+					"label":                map[string]any{"type": "string", "description": "Optional exact label filter."},
+					"component":            map[string]any{"type": "string", "description": "Optional exact component filter."},
+					"linked_repository_id": map[string]any{"type": "string", "description": "Optional canonical linked repository id filter."},
+					"q":                    map[string]any{"type": "string", "description": "Optional full-text search over summary and work_item_key."},
+					"cursor":               map[string]any{"type": "string", "description": "Opaque continuation cursor from the previous page's next_cursor."},
+					"limit":                map[string]any{"type": "integer", "description": "Maximum work items to return (1-200).", "default": 50, "minimum": 1, "maximum": 200},
+				},
+			},
+		},
+		{
+			Name:        "get_work_item_detail",
+			Description: "Get one Jira work item detail record from work_items_current by work_item_key (including linked repositories, sanitized external links, issue links, subtasks, labels, components, and epic/parent hierarchy). Assignee and reporter identity are never returned.",
+			InputSchema: map[string]any{
+				"type":     "object",
+				"required": []string{"work_item_key"},
+				"properties": map[string]any{
+					"work_item_key": map[string]any{"type": "string", "description": "Work-item key such as PLAT-101."},
+					"scope_id":      map[string]any{"type": "string", "description": "Optional scope qualifier when the same key exists in multiple scopes."},
+					"provider":      map[string]any{"type": "string", "description": "Optional provider qualifier (for example jira)."},
+				},
+			},
+		},
+	}
+}
+
+func workItemsListRequest(args map[string]any) *routecontract.Request {
+	q := map[string]string{}
+	for _, key := range []string{
+		"scope_id", "provider", "project_key", "status", "issue_type", "priority",
+		"epic_key", "sprint_name", "sprint_state", "label", "component",
+		"linked_repository_id", "q", "cursor",
+	} {
+		if v := str(args, key); v != "" {
+			q[key] = v
+		}
+	}
+	if limit := intOr(args, "limit", 50); limit > 0 {
+		q["limit"] = strconv.Itoa(limit)
+	}
+	return &routecontract.Request{Method: "GET", Path: "/api/v0/work-items", Query: q}
+}
+
+func workItemDetailRequest(args map[string]any) *routecontract.Request {
+	q := map[string]string{}
+	for _, key := range []string{"scope_id", "provider"} {
+		if v := str(args, key); v != "" {
+			q[key] = v
+		}
+	}
+	return &routecontract.Request{
+		Method: "GET",
+		Path:   "/api/v0/work-items/" + url.PathEscape(str(args, "work_item_key")),
+		Query:  q,
 	}
 }

@@ -32,6 +32,14 @@ func ResourceTools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Cloud account, project, or subscription identifier filter.",
 					},
+					"project_id": map[string]any{
+						"type":        "string",
+						"description": "GCP project ID filter (binds provider=gcp and account_id=project_id).",
+					},
+					"subscription_id": map[string]any{
+						"type":        "string",
+						"description": "Azure subscription ID filter (binds provider=azure and account_id=subscription_id).",
+					},
 					"service_kind": map[string]any{
 						"type":        "string",
 						"description": "Collector service kind filter (for example ec2, rds, s3, ecs, lambda).",
@@ -100,6 +108,14 @@ func ResourceTools() []toolcontract.ToolDefinition {
 					"account_id": map[string]any{
 						"type":        "string",
 						"description": "Cloud account, project, or subscription identifier filter.",
+					},
+					"project_id": map[string]any{
+						"type":        "string",
+						"description": "GCP project ID filter (binds provider=gcp and account_id=project_id).",
+					},
+					"subscription_id": map[string]any{
+						"type":        "string",
+						"description": "Azure subscription ID filter (binds provider=azure and account_id=subscription_id).",
 					},
 					"service_kind": map[string]any{
 						"type":        "string",

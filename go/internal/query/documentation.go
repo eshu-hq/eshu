@@ -18,6 +18,7 @@ import (
 const (
 	documentationFindingsCapability        = "documentation_findings.list"
 	documentationFactsCapability           = "documentation_facts.list"
+	documentationSearchCapability          = "documentation.search"
 	documentationEvidencePacketCapability  = "documentation_evidence_packet.read"
 	documentationPacketFreshnessCapability = "documentation_evidence_packet.freshness"
 )
@@ -62,6 +63,7 @@ type documentationReadModelStore interface {
 func (h *DocumentationHandler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/documentation/findings", h.listDocumentationFindings)
 	mux.HandleFunc("GET /api/v0/documentation/facts", h.listFacts)
+	mux.HandleFunc("GET /api/v0/documentation/search", h.searchDocumentation)
 	mux.HandleFunc("GET /api/v0/documentation/findings/{finding_id}/evidence-packet", h.getEvidencePacket)
 	mux.HandleFunc("GET /api/v0/documentation/evidence-packets/{packet_id}/freshness", h.getPacketFreshness)
 	h.documentationFindingAggregateRoutes(mux)
@@ -111,6 +113,9 @@ func (h *DocumentationHandler) listDocumentationFindings(w http.ResponseWriter, 
 		Status:         QueryParam(r, "status"),
 		TruthLevel:     QueryParam(r, "truth_level"),
 		FreshnessState: QueryParam(r, "freshness_state"),
+		SourceSystem:   QueryParam(r, "source_system"),
+		SpaceKey:       QueryParam(r, "space_key"),
+		DocumentClass:  QueryParam(r, "document_class"),
 		UpdatedSince:   updatedSince,
 		Limit:          page.limit,
 		Cursor:         page.cursor,

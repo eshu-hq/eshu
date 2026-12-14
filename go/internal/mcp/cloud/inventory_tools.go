@@ -45,6 +45,18 @@ func InventoryTools() []toolcontract.ToolDefinition {
 						"description": "Strongest contributing evidence layer: declared, applied, or observed",
 						"enum":        []string{"declared", "applied", "observed"},
 					},
+					"resource_type": map[string]any{
+						"type":        "string",
+						"description": "Optional canonical cloud resource type filter (for example gcp_cloud_run_service, aws_s3_bucket).",
+					},
+					"region": map[string]any{
+						"type":        "string",
+						"description": "Optional cloud region or GCP location filter (for example us-central1, us-east-1).",
+					},
+					"q": map[string]any{
+						"type":        "string",
+						"description": "Optional case-insensitive substring search over cloud_resource_uid, resource_type, provider, account_id, region/location, and name.",
+					},
 					"limit": map[string]any{
 						"type":    "integer",
 						"default": 50,

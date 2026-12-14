@@ -35,8 +35,16 @@ filtering (`querycontract`), or the handler-span seam construction helper
 - `posture_handlers.go` -- the privilege-posture-observation,
   secret-access-path, and posture-gap route handlers, their capabilities, and
   result types.
-- `posture_stores.go` -- the three corresponding Postgres-backed stores,
-  filters, rows, and their SELECT templates.
+- `posture_stores.go` -- the privilege-posture-observation and posture-gap
+  Postgres-backed stores, filters, rows, and SELECT templates.
+- `access_paths.go` -- `IAMSecretAccessPathStore`,
+  `PostgresIAMSecretAccessPathStore`, scope-bound `vault_inventory_current`
+  enrichment join, and Vault structural filters.
+- `vault_inventory.go` -- `VaultInventoryCapability`, closed wire structs
+  (`VaultInventoryItem`, `VaultInventoryRule`, `VaultInventoryMetadata`),
+  cursor codec, and `GET /api/v0/vault/inventory` handler.
+- `vault_inventory_store.go` -- `PostgresVaultInventoryStore` bounded keyset
+  queries over `vault_inventory_current`.
 - `summary.go` -- `IAMPostureSummary`, `IAMBucketCount`,
   `PostgresIAMPostureSummaryStore`, its GROUP BY template, and the
   posture-summary route handler (which blends in the grant-posture store's

@@ -294,6 +294,7 @@ func buildDocumentationFindingsSQL(filter documentationFindingFilter) (string, [
 	addPayloadFilter("status", filter.Status)
 	addPayloadFilter("truth_level", filter.TruthLevel)
 	addPayloadFilter("freshness_state", filter.FreshnessState)
+	clauses, args = appendDocumentationMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass, true)
 	if filter.UpdatedSince != nil {
 		args = append(args, *filter.UpdatedSince)
 		clauses = append(clauses, fmt.Sprintf("fact_records.observed_at >= $%d", len(args)))
@@ -426,6 +427,7 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 	addPayloadFilter("source_id", filter.SourceID)
 	addPayloadFilter("document_id", filter.DocumentID)
 	addPayloadFilter("section_id", filter.SectionID)
+	clauses, args = appendDocumentationMetadataFilters(clauses, args, filter.SourceSystem, filter.SpaceKey, filter.DocumentClass, false)
 	if strings.TrimSpace(filter.Query) != "" {
 		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Query))+"%")
 		clauses = append(clauses, fmt.Sprintf(`LOWER(

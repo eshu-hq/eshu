@@ -54,7 +54,7 @@ FROM generate_series(1, 20000) AS g JOIN s ON s.n = g % 40`)
 		"work_items_current_sprint_idx":                    `SELECT work_item_key FROM work_items_current WHERE sprint_name = 'Sprint 4' AND sprint_state = 'closed'`,
 		"work_items_current_labels_gin_idx":                `SELECT work_item_key FROM work_items_current WHERE labels @> ARRAY['label-3']::text[]`,
 		"work_items_current_linked_repository_ids_gin_idx": `SELECT work_item_key FROM work_items_current WHERE linked_repository_ids @> ARRAY['repository:r_3']::text[]`,
-		"work_items_current_external_links_gin":            `SELECT work_item_key FROM work_items_current WHERE external_links @> jsonb_build_array(jsonb_build_object('url_fingerprint', 'fp-3'))`,
+		"work_items_current_external_links_gin":            `SELECT work_item_key FROM work_items_current WHERE external_links @> '[{"url_fingerprint":"fp-1"}]'::jsonb`,
 		"work_items_current_summary_fts_idx":               `SELECT work_item_key FROM work_items_current WHERE to_tsvector('english'::regconfig, summary || ' ' || work_item_key) @@ plainto_tsquery('english', 'alpha5')`,
 	}
 	rows, err := db.QueryContext(ctx, `SELECT indexname FROM pg_indexes WHERE tablename = $1 ORDER BY indexname`, readmodel.Table)
@@ -99,5 +99,84 @@ FROM generate_series(1, 20000) AS g JOIN s ON s.n = g % 40`)
 	indexes, _, seq := explainPlan(ctx, t, db, "tombstone delete", readmodel.DeleteSQLForTest(), delArgs...)
 	if !slices.Contains(indexes, pkey) || seq {
 		t.Fatalf("tombstone delete indexes = %v seqScan = %v, want %s and no seq scan", indexes, seq, pkey)
+	}
+
+	// #12264 Wave 3 reader plan proofs with sequential scans ENABLED (proving
+	// real planner preference at 20,000 rows across 40 scopes).
+	readerCases := []struct {
+		name      string
+		query     string
+		args      []any
+		wantIndex string
+	}{
+		{
+			name: "reader detail by work_item_key",
+			query: `SELECT scope_id, work_item_key FROM work_items_current
+WHERE work_item_key = $1
+ORDER BY updated_at DESC NULLS LAST, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT 1`,
+			args:      []any{"P5-205"},
+			wantIndex: "work_items_current_work_item_key_idx",
+		},
+		{
+			name: "reader scoped detail by work_item_key",
+			query: `SELECT scope_id, work_item_key FROM work_items_current
+WHERE work_item_key = $1 AND linked_repository_ids && $2::text[]
+ORDER BY updated_at DESC NULLS LAST, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT 1`,
+			args:      []any{"P5-205", `{"repository:r_205"}`},
+			wantIndex: "work_items_current_work_item_key_idx",
+		},
+		{
+			name: "reader project and status",
+			query: `SELECT work_item_key FROM work_items_current
+WHERE project_key <> '' AND project_key = $1 AND status = $2
+ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT $3`,
+			args:      []any{"P7", "In Review", 51},
+			wantIndex: "work_items_current_project_status_idx",
+		},
+		{
+			name: "reader epic_key",
+			query: `SELECT work_item_key FROM work_items_current
+WHERE epic_key <> '' AND epic_key = $1
+ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT $2`,
+			args:      []any{"EPIC-3", 51},
+			wantIndex: "work_items_current_epic_key_idx",
+		},
+		{
+			name: "reader labels gin",
+			query: `SELECT work_item_key FROM work_items_current
+WHERE labels @> ARRAY[$1]::text[]
+ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT $2`,
+			args:      []any{"label-3", 51},
+			wantIndex: "work_items_current_labels_gin_idx",
+		},
+		{
+			name: "reader scoped linked_repository_ids overlap gin",
+			query: `SELECT work_item_key FROM work_items_current
+WHERE linked_repository_ids && $1::text[]
+ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT $2`,
+			args:      []any{`{"repository:r_3"}`, 51},
+			wantIndex: "work_items_current_linked_repository_ids_gin_idx",
+		},
+		{
+			name: "reader full-text search websearch_to_tsquery",
+			query: `SELECT work_item_key FROM work_items_current
+WHERE to_tsvector('english'::regconfig, summary || ' ' || work_item_key) @@ websearch_to_tsquery('english'::regconfig, $1)
+ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+LIMIT $2`,
+			args:      []any{"alpha5", 51},
+			wantIndex: "work_items_current_summary_fts_idx",
+		},
+	}
+	for _, tc := range readerCases {
+		gotIndexes, _, gotSeq := explainPlan(ctx, t, db, tc.name, tc.query, tc.args...)
+		if gotSeq || !slices.Contains(gotIndexes, tc.wantIndex) {
+			t.Errorf("%s: indexes=%v seqScan=%v, want %s with no seq scan", tc.name, gotIndexes, gotSeq, tc.wantIndex)
+		}
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/auth"
 )
 
 // stubCloudGraphQuery returns a fixed row set and records the last Cypher and
@@ -303,5 +305,56 @@ func TestListCloudResourcesQueryError(t *testing.T) {
 
 	if got, want := w.Code, http.StatusInternalServerError; got != want {
 		t.Fatalf("status = %d, want %d; body = %s", got, want, w.Body.String())
+	}
+}
+
+func TestListCloudResourcesProjectAndSubscriptionAliases(t *testing.T) {
+	t.Parallel()
+
+	store := &stubCloudResourceListStore{}
+	mux := newPagedCloudHandler(&stubCloudGraphQuery{}, store)
+
+	// project_id binds provider=gcp and account_id=proj-1 while preserving scoped grants (Fork 2a).
+	req := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v0/cloud/resources?project_id=proj-1&resource_type=gcp_cloud_run_service&region=us-central1&q=checkout",
+		nil,
+	)
+	req = req.WithContext(auth.ContextWithAuthContext(req.Context(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-1"},
+		AllowedScopeIDs:      []string{"scope-gcp-1"},
+	}))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("project_id status = %d, want 200; body = %s", w.Code, w.Body.String())
+	}
+	if store.filter.Provider != "gcp" || store.filter.AccountID != "proj-1" ||
+		store.filter.ResourceType != "gcp_cloud_run_service" || store.filter.Region != "us-central1" ||
+		store.filter.Query != "checkout" || store.filter.AllScopes ||
+		len(store.filter.AllowedScopeIDs) != 1 || store.filter.AllowedScopeIDs[0] != "scope-gcp-1" {
+		t.Fatalf("unexpected filter with scoped grant: %+v", store.filter)
+	}
+
+	// subscription_id binds provider=azure and account_id=sub-1.
+	wSub := httptest.NewRecorder()
+	mux.ServeHTTP(wSub, httptest.NewRequest(http.MethodGet, "/api/v0/cloud/resources?subscription_id=sub-1", nil))
+	if wSub.Code != http.StatusOK || store.filter.Provider != "azure" || store.filter.AccountID != "sub-1" {
+		t.Fatalf("subscription_id code=%d filter=%+v", wSub.Code, store.filter)
+	}
+
+	// Conflicting aliases/providers fail closed with 400.
+	for _, target := range []string{
+		"/api/v0/cloud/resources?provider=aws&project_id=proj-1",
+		"/api/v0/cloud/resources?provider=gcp&subscription_id=sub-1",
+		"/api/v0/cloud/resources?project_id=proj-1&subscription_id=sub-1",
+		"/api/v0/cloud/resources?account_id=other&project_id=proj-1",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400; body = %s", target, rec.Code, rec.Body.String())
+		}
 	}
 }

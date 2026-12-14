@@ -137,6 +137,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/dependencies` | Dependencies | paths/repository/dependencies.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/evidence-packets/{packet_id}/freshness` | Documentation | paths/evidence/documentation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/facts` | Documentation | paths/evidence/documentation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/documentation/search` | Documentation | paths/evidence/documentation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/findings` | Documentation | paths/evidence/documentation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/findings/count` | Documentation | paths/evidence/documentation_finding_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/documentation/findings/inventory` | Documentation | paths/evidence/documentation_finding_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -210,6 +211,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/secrets-iam/posture-summary` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/privilege-posture-observations` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/secret-access-paths` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/vault/inventory` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/compute-posture` | ComputePosture | paths/security/compute_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/compute-posture/summary` | ComputePosture | paths/security/compute_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/cve/{cve_id}/correlation` | Security | paths/security/cve_correlation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
@@ -269,7 +271,9 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/surface-inventory` | SurfaceInventory | paths/catalog/surface_inventory.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/terraform/modules` | TerraformCatalog | paths/iac/terraform_catalog.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/terraform/providers` | TerraformCatalog | paths/iac/terraform_catalog.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/work-items` | WorkItems | paths/evidence/work_item.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/work-items/evidence` | WorkItems | paths/evidence/work_item.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/work-items/{work_item_key}` | WorkItems | paths/evidence/work_item.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/workloads/{workload_id}/context` | Entities | paths/search/entities.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/workloads/{workload_id}/story` | Entities | paths/search/entities.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /health` | APIRouter | <mux-health> | read | n/a (mux-level) | newRouter |

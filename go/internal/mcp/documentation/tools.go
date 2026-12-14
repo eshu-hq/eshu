@@ -30,6 +30,18 @@ func Tools() []toolcontract.ToolDefinition {
 						"type":        "string",
 						"description": "Freshness state filter such as fresh or stale",
 					},
+					"source_system": map[string]any{
+						"type":        "string",
+						"description": "Optional documentation source system filter (for example confluence or git).",
+					},
+					"space_key": map[string]any{
+						"type":        "string",
+						"description": "Optional Confluence space or documentation project key filter.",
+					},
+					"document_class": map[string]any{
+						"type":        "string",
+						"description": "Optional document class filter (for example runbook, adr, architecture, general).",
+					},
 					"updated_since": map[string]any{
 						"type":        "string",
 						"description": "Only return findings updated at or after this RFC3339 timestamp",
@@ -67,6 +79,18 @@ func Tools() []toolcontract.ToolDefinition {
 					"source_id":   map[string]any{"type": "string"},
 					"document_id": map[string]any{"type": "string"},
 					"section_id":  map[string]any{"type": "string"},
+					"source_system": map[string]any{
+						"type":        "string",
+						"description": "Optional documentation source system filter (for example confluence or git).",
+					},
+					"space_key": map[string]any{
+						"type":        "string",
+						"description": "Optional Confluence space or documentation project key filter.",
+					},
+					"document_class": map[string]any{
+						"type":        "string",
+						"description": "Optional document class filter (for example runbook, adr, architecture, general).",
+					},
 					"q": map[string]any{
 						"type":        "string",
 						"description": "Case-insensitive search over source display name, document title, section heading, section content, and link target URI",
@@ -116,6 +140,64 @@ func Tools() []toolcontract.ToolDefinition {
 					},
 				},
 				"required": []string{"packet_id"},
+			},
+		},
+	}
+}
+
+// SearchTools returns the read-only MCP tool definition for
+// GET /api/v0/documentation/search (search_documentation). Appended at the
+// tail of ReadOnlyTools so earlier registration positions stay stable.
+func SearchTools() []toolcontract.ToolDefinition {
+	return []toolcontract.ToolDefinition{
+		{
+			Name:        "search_documentation",
+			Description: "Search collected documentation documents and sections (Confluence runbooks, ADRs, architecture docs, git docs) with bounded pagination and optional source_system, space_key, document_class, repository, or service filters.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"q": map[string]any{
+						"type":        "string",
+						"description": "Case-insensitive search text over document title, section heading, section content, source display name, and target URI.",
+					},
+					"source_system": map[string]any{
+						"type":        "string",
+						"description": "Optional documentation source system filter (for example confluence or git).",
+					},
+					"space_key": map[string]any{
+						"type":        "string",
+						"description": "Optional Confluence space or documentation project key filter.",
+					},
+					"document_class": map[string]any{
+						"type":        "string",
+						"description": "Optional document class filter (for example runbook, adr, architecture, general).",
+					},
+					"fact_kind": map[string]any{
+						"type":        "string",
+						"description": "Optional documentation fact kind or shorthand (source, document, section, link, entity_mention, claim_candidate).",
+					},
+					"scope_id":      map[string]any{"type": "string"},
+					"generation_id": map[string]any{"type": "string"},
+					"repo":          map[string]any{"type": "string"},
+					"target_kind":   map[string]any{"type": "string"},
+					"target_id":     map[string]any{"type": "string"},
+					"service_id":    map[string]any{"type": "string"},
+					"source_id":     map[string]any{"type": "string"},
+					"document_id":   map[string]any{"type": "string"},
+					"section_id":    map[string]any{"type": "string"},
+					"updated_since": map[string]any{
+						"type":        "string",
+						"description": "Only return documentation observed at or after this RFC3339 timestamp.",
+					},
+					"limit": map[string]any{
+						"type":    "integer",
+						"default": 50,
+						"minimum": 1,
+						"maximum": 200,
+					},
+					"cursor": map[string]any{"type": "string"},
+				},
+				"required": []string{},
 			},
 		},
 	}
