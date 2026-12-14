@@ -50,6 +50,12 @@ struct, routes, and tests stay in root until that lane lands.
   API-token create/revoke/rotate (issue #5164):
   `authorizeTokenMutation`, `selfServiceTokenOwner`,
   `writeSelfServiceTokenNotFound`, `enforceSelfServiceTokenCreateScope`.
+- `api_tokens_external_identity.go` -- the optional `ExternalIdentityProvisioner`
+  store extension and its handler glue (issue #12783). A GitHub or OIDC browser
+  session (never SAML, never a bearer) makes its subject a durable user on
+  token create and rotate, so no local password account is needed; a refused
+  identity (`ErrExternalIdentityInactive`, `ErrExternalIdentityNoDurableRoles`)
+  answers 403. List and revoke never write identity rows.
 - `totp.go` -- `mountTOTPRoutes` and the two self-service TOTP enrollment
   route bodies (issue #4986), their request/response types.
 - `profile.go` -- `IdentityAPITokenListItem`, `IdentityMFAStatus`, and the

@@ -211,6 +211,9 @@ func (h *IdentityHandler) handleCreateAPIToken(w http.ResponseWriter, r *http.Re
 		// user_id on a personal token resolves to the admin's own identity, and
 		// an explicit user_id mints a token for another user.
 		if err := h.resolveSelfServiceAPITokenUserID(r, &req); err != nil {
+			if h.writeExternalIdentityDenied(w, r, err) {
+				return
+			}
 			slog.ErrorContext(r.Context(), "resolve self-service api token user id failed", "err", err)
 			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, apiAccessKeyCreateFailedMessage)
 			return
@@ -315,6 +318,9 @@ func (h *IdentityHandler) handleRotateAPIToken(w http.ResponseWriter, r *http.Re
 		querycontract.WriteError(w, http.StatusBadRequest, "invalid local identity api token rotation request"+querycontract.UnknownFieldSuffix(err))
 		return
 	}
+	if !h.resyncExternalIdentityForRotation(w, r, authCtx) {
+		return
+	}
 	now := h.now()
 	tokenID, apiToken := h.newID(), ""
 	var err error
@@ -383,7 +389,7 @@ func (h *IdentityHandler) resolveSelfServiceAPITokenUserID(
 	if !ok || authCtx.SubjectIDHash == "" {
 		return nil
 	}
-	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
+	userID, found, err := h.resolveSelfServiceUserID(r.Context(), authCtx)
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,13 @@
 // disablement, break-glass recovery, generated API-token create/list/revoke/
 // rotate, and self-service TOTP enrollment.
 //
+// A GitHub or OIDC browser session can own personal API tokens without a local
+// password account (#12783): when the store implements
+// ExternalIdentityProvisioner, token create and rotate first make the session
+// subject a durable credential-less user, mirroring its roles from the
+// session. SAML subjects are already durable and bearer contexts never
+// provision.
+//
 // Every mutating route that needs an authenticated admin caller checks
 // AllScopes through auth.AuthContextFromContext before touching the
 // store, and every route that gates on a permission-catalog feature calls

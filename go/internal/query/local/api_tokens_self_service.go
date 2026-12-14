@@ -109,8 +109,11 @@ func (h *IdentityHandler) enforceSelfServiceTokenCreateScope(
 		querycontract.WriteError(w, http.StatusForbidden, "self-service api token creation is limited to your own personal token")
 		return false
 	}
-	userID, found, err := h.Store.ResolveLocalIdentityUserID(r.Context(), authCtx.SubjectIDHash)
+	userID, found, err := h.resolveSelfServiceUserID(r.Context(), authCtx)
 	if err != nil {
+		if h.writeExternalIdentityDenied(w, r, err) {
+			return false
+		}
 		slog.ErrorContext(r.Context(), "resolve self-service api token user id failed", "err", err)
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, apiAccessKeyCreateFailedMessage)
 		return false
