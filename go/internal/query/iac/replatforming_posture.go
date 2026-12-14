@@ -235,7 +235,7 @@ func buildReplatformingPosture(
 
 func replatformingPostureLimitations(includeEphemeral, truncated bool) []string {
 	limits := []string{
-		"crossplane management is read from CloudResource.managed_by; the graph has no Crossplane claim-to-CloudResource edge",
+		"crossplane management is read from CloudResource.managed_by, which no collector writes today, so managed_by_crossplane is 0 until one does; the graph has no Crossplane claim-to-CloudResource edge",
 		"kubernetes management covers BACKED_BY, EXPOSED_VIA, and READS_REMOTE_SECRET edges from Kubernetes nodes, PVCs, ingresses, gateway routes, and external secrets",
 		"portability tiers come from a static resource-type catalog; unknown types default to managed_equivalent with medium effort",
 	}
@@ -357,11 +357,16 @@ func replatformingRogueResponse(
 		"limit":             limit,
 		"offset":            offset,
 		"truncated":         truncated,
-		"pagination":        pagination.OffsetExact(len(items), limit, offset, totalCount, truncated, ""),
 	}
-	if truncated {
+	pageMeta := pagination.OffsetExact(len(items), limit, offset, totalCount, truncated, "")
+	// A continuation past the offset cap would be rejected with 400, so it is
+	// never offered.
+	if truncated && len(items) > 0 && offset+len(items) <= replatformingRogueMaxOffset {
 		resp["next_offset"] = offset + len(items)
+	} else {
+		pageMeta.NextArgs = nil
 	}
+	resp["pagination"] = pageMeta
 	return resp
 }
 

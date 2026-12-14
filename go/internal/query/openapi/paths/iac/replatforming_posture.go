@@ -162,7 +162,7 @@ const ReplatformingPosture = `
                     "limit": {"type": "integer", "description": "Echo of the page size, emitted by the iac rogue-resources handler."},
                     "offset": {"type": "integer", "minimum": 0, "description": "Echo of the offset, emitted by the iac rogue-resources handler."},
                     "truncated": {"type": "boolean", "description": "True when more resources follow this page, emitted by the iac rogue-resources handler from the lookahead row."},
-                    "next_offset": {"type": "integer", "minimum": 0, "description": "Offset of the next page when truncated, emitted by the iac rogue-resources handler."},
+                    "next_offset": {"type": "integer", "minimum": 0, "description": "Offset of the next page when truncated and within the 10000 offset cap, emitted by the iac rogue-resources handler."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata emitted by the iac rogue-resources handler."}
                   },
                   "required": ["target_cloud", "include_ephemeral", "resources", "count", "total_count", "limit", "offset", "truncated", "pagination"]

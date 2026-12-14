@@ -362,3 +362,32 @@ func TestReplatformingRogueResourcesPagesAndClassifies(t *testing.T) {
 		t.Fatalf("include_ephemeral=true must not filter ephemeral types:\n%s", g2.cyphers[0])
 	}
 }
+
+// TestReplatformingRogueResourcesNextOffsetRespectsCap proves a truncated page
+// at the offset cap omits next_offset and next_args, since the follow-up
+// request would be rejected with 400.
+func TestReplatformingRogueResourcesNextOffsetRespectsCap(t *testing.T) {
+	t.Parallel()
+
+	rows := make([]map[string]any, 10300)
+	for i := range rows {
+		rows[i] = map[string]any{"uid": "u", "resource_type": "aws_s3_bucket"}
+	}
+	h := &Handler{Graph: &postureGraph{rogueRows: rows, rogueTot: len(rows)}, Profile: querycontract.ProfileProduction}
+	_, env := serveReplatforming(t, h, "/api/v0/replatforming/rogue-resources?offset=10000&limit=200", nil)
+	data := dataMap(t, env)
+	if data["truncated"] != true {
+		t.Fatalf("truncated = %v, want true", data["truncated"])
+	}
+	if _, ok := data["next_offset"]; ok {
+		t.Fatalf("next_offset = %v, want omitted past the offset cap", data["next_offset"])
+	}
+	if next := data["pagination"].(map[string]any)["next_args"]; next != nil {
+		t.Fatalf("pagination.next_args = %v, want omitted past the offset cap", next)
+	}
+
+	_, env = serveReplatforming(t, h, "/api/v0/replatforming/rogue-resources?offset=9800&limit=200", nil)
+	if got := dataMap(t, env)["next_offset"]; got != float64(10000) {
+		t.Fatalf("next_offset at the cap = %v, want 10000", got)
+	}
+}
