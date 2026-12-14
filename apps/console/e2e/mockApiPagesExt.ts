@@ -241,6 +241,46 @@ export async function handlePageRouteExt(
     });
     return true;
   }
+  if (method === "POST" && path === "/api/v0/entities/resolve") {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const query = typeof body.name === "string" ? body.name.trim() : "";
+    const catalog = [
+      { id: "workload:checkout-service", name: "checkout-service", repo_name: "checkout-service" },
+      { id: "workload:payments-api", name: "payments-api", repo_name: "payments-api" },
+      { id: "workload:ledger-service", name: "ledger-service", repo_name: "ledger-service" },
+    ];
+    const qLower = query.toLowerCase();
+    const entities = catalog
+      .filter(
+        (item) =>
+          qLower.length > 0 &&
+          (item.id.toLowerCase() === qLower ||
+            item.name.toLowerCase() === qLower ||
+            item.name.toLowerCase().includes(qLower)),
+      )
+      .map((item) => ({
+        id: item.id,
+        labels: ["Workload"],
+        name: item.name,
+        repo_name: item.repo_name,
+      }));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        count: entities.length,
+        entities,
+        limit: 10,
+        truncated: false,
+      }),
+    });
+    return true;
+  }
 
   // ── Page-level: semantic search ──
   if (method === "POST" && path.includes("/search/semantic")) {

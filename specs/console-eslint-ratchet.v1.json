@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 86,
+      "useEffect": 84,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -54,9 +54,6 @@
       },
       "apps/console/src/pages/ExplorerPage.tsx": {
         "useEffect": 3
-      },
-      "apps/console/src/pages/ExposurePathPage.tsx": {
-        "useEffect": 2
       },
       "apps/console/src/pages/FreshnessCausalityPage.tsx": {
         "useEffect": 1

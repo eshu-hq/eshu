@@ -10,6 +10,7 @@ import { handleBootRouteExt } from "./mockApiBootExt.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
+import { handleExposureRoute } from "./mockApiExposure.ts";
 import { handleFindingsRoute } from "./mockApiFindings.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
@@ -359,6 +360,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Findings & Scanning Alerts workbench (cloud summary/list, code & secret alerts) ──
     if (await handleFindingsRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Exposure & Attack Surface workbench (compute posture, security groups, Cloudflare edge) ──
+    if (await handleExposureRoute(route, path, method, params)) {
       return;
     }
 

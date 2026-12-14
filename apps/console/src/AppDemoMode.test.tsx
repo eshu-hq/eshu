@@ -133,6 +133,14 @@ describe("App demo mode", () => {
       true,
     );
   });
+
+  it("lazy-loads /exposure?tab=compute with demo compute posture fixtures and zero network fetches", async () => {
+    renderDemoRoute("/exposure?tab=compute");
+
+    expect(await screen.findByTestId("exposure-compute-tab")).toBeInTheDocument();
+    expect(await screen.findByText("i-0a1b2c3d4e5f0001")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): void {

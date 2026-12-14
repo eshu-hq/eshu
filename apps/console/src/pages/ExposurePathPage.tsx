@@ -1,186 +1,115 @@
 // pages/ExposurePathPage.tsx
-// Entrypoint-first Exposure Path surface (#3403). An operator picks an
-// internet-facing service entrypoint and the view renders the proven ingress
-// chain (Internet -> entrypoint -> edge/runtime) as clickable hops, each opening
-// its evidence + truth level inline, with WAF/TLS/hop posture tiles. The chain
-// and posture come from the bounded service context at
-// GET /api/v0/services/{name}/context (entrypoints, network_paths,
-// ingress_posture). The original handler-trace form is kept as advanced mode.
-//
-// It never fabricates a chain: the synthetic "Internet" origin hop is drawn only
-// for an observed-public entrypoint, and WAF/TLS tiles render the honest
-// three-valued posture (protected/unprotected/unproven) returned by the backend.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+// Exposure Path & Attack Surface Workbench (#3403, #12795).
+// Zero-useEffect 4-tab console surface:
+//   - Tab 1 (default): Service Ingress Path (entrypoint-first ingress chain + Advanced handler trace)
+//   - Tab 2 (lazy): Compute Exposure Posture (summary rollup + resource posture list)
+//   - Tab 3 (lazy): Security Groups (AWS EC2 security group risk flags, rules, and ENI attachments)
+//   - Tab 4 (lazy): Cloudflare Edge (DNS origin-bypass risks, zones, WAF rulesets, and Access apps)
 
-import { ExposureIngressView, NoExposureChainNotice } from "./ExposureIngressView";
-import { ExposurePathAdvanced } from "./ExposurePathAdvanced";
-import { ExposureServiceSelector } from "./ExposureServiceSelector";
-import type { EshuApiClient } from "../api/client";
-import { loadExposureIngress, type ExposureIngress, type IngressHop } from "../api/exposureIngress";
+import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
+
+import { ExposureIngressTab } from "./exposure/ExposureIngressTab";
 import {
-  exposureServiceOptions,
-  resolveExposureServiceSelection,
-  type ExposureServiceSelectionResult,
-} from "../api/exposureServiceSelection";
-import { Badge } from "../components/atoms";
-import type { ServiceRow } from "../console/types";
+  buildExposureTabSearch,
+  EXPOSURE_TABS,
+  parseExposureTab,
+  type ExposureTabId,
+} from "./exposure/exposureTabState";
+import "./exposure/exposureWorkbench.css";
 import "./exposurePathPage.css";
+import type { EshuApiClient } from "../api/client";
+import { Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
+import type { ServiceRow } from "../console/types";
 
-export function ExposurePathPage({
-  catalogTruncated = false,
-  client,
-  services = [],
-}: {
+const ExposureComputeTab = lazy(() =>
+  import("./exposure/ExposureComputeTab").then((m) => ({ default: m.ExposureComputeTab })),
+);
+const ExposureSecurityGroupsTab = lazy(() =>
+  import("./exposure/ExposureSecurityGroupsTab").then((m) => ({
+    default: m.ExposureSecurityGroupsTab,
+  })),
+);
+const ExposureCloudflareEdgeTab = lazy(() =>
+  import("./exposure/ExposureCloudflareEdgeTab").then((m) => ({
+    default: m.ExposureCloudflareEdgeTab,
+  })),
+);
+
+export interface ExposurePathPageProps {
   readonly catalogTruncated?: boolean;
   readonly client?: EshuApiClient;
   readonly services?: readonly ServiceRow[];
-}): React.JSX.Element {
+}
+
+export function ExposurePathPage(props: ExposurePathPageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <ExposurePathPageRouted {...props} />
+  ) : (
+    <ExposurePathPageStandalone {...props} />
+  );
+}
+
+function ExposurePathPageRouted(props: ExposurePathPageProps): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [service, setService] = useState(() => searchParams.get("service") ?? "");
-  const [ingress, setIngress] = useState<ExposureIngress | null>(null);
-  const [selectedChain, setSelectedChain] = useState(0);
-  const [selectedHop, setSelectedHop] = useState<IngressHop | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const deepLinkRef = useRef("");
-  const urlSelectorRef = useRef("");
-  const selectedCanonicalRef = useRef("");
-  const requestVersionRef = useRef(0);
+  return (
+    <ExposureWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next, opts) => setSearchParams(next, opts)}
+    />
+  );
+}
+
+function ExposurePathPageStandalone(props: ExposurePathPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <ExposureWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function ExposureWorkbenchShell({
+  catalogTruncated = false,
+  client,
+  searchParams,
+  services = [],
+  setSearchParams,
+}: ExposurePathPageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: (
+    next: URLSearchParams,
+    options?: { readonly replace?: boolean },
+  ) => void;
+}): React.JSX.Element {
   const canLoad = client !== undefined;
-  const options = useMemo(() => exposureServiceOptions(services), [services]);
+  const activeTab = parseExposureTab(searchParams.get("tab"));
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const clearDeepLink = useCallback(() => {
-    deepLinkRef.current = "";
-    urlSelectorRef.current = "";
-    if (!searchParams.has("service")) {
-      return;
-    }
-    const params = new URLSearchParams(searchParams);
-    params.delete("service");
-    setSearchParams(params, { replace: true });
-  }, [searchParams, setSearchParams]);
-
-  const invalidateActiveRequest = useCallback(() => {
-    requestVersionRef.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setBusy(false);
-    setError("");
-    setIngress(null);
-    setSelectedChain(0);
-    setSelectedHop(null);
-  }, []);
-
-  const runSelection = useCallback(
-    async (query: string) => {
-      const trimmed = query.trim();
-      if (!client || trimmed.length === 0) {
-        return;
-      }
-      const version = requestVersionRef.current + 1;
-      requestVersionRef.current = version;
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setBusy(true);
-      setError("");
-      setIngress(null);
-      setSelectedChain(0);
-      setSelectedHop(null);
-
-      const resolution = await resolveExposureServiceSelection({
-        client,
-        options,
-        query: trimmed,
-        signal: controller.signal,
-      });
-      if (version !== requestVersionRef.current) {
-        return;
-      }
-      if (resolution.status !== "resolved") {
-        setError(selectionError(resolution));
-        abortRef.current = null;
-        setBusy(false);
-        return;
-      }
-
-      const canonicalID = resolution.option.canonicalId;
-      selectedCanonicalRef.current = canonicalID;
-      setService(resolution.option.displayName);
-      deepLinkRef.current = canonicalID;
-      urlSelectorRef.current = canonicalID;
-      const params = new URLSearchParams(searchParams);
-      params.set("service", canonicalID);
-      setSearchParams(params, { replace: true });
-
-      const loaded = await loadExposureIngress(client, canonicalID, controller.signal);
-      if (version !== requestVersionRef.current) {
-        return;
-      }
-      setIngress(loaded);
-      if (loaded.provenance === "unavailable") {
-        setError(loaded.error ?? "Service resolution or ingress tracing is unavailable.");
-      }
-      abortRef.current = null;
-      setBusy(false);
-    },
-    [client, options, searchParams, setSearchParams],
-  );
-
-  useEffect(() => {
-    const initial = searchParams.get("service")?.trim() ?? "";
-    if (initial.length === 0) {
-      if (urlSelectorRef.current.length > 0 || deepLinkRef.current.length > 0) {
-        urlSelectorRef.current = "";
-        deepLinkRef.current = "";
-        selectedCanonicalRef.current = "";
-        invalidateActiveRequest();
-        setService("");
-      }
-      return;
-    }
-    if (urlSelectorRef.current !== initial) {
-      urlSelectorRef.current = initial;
-      deepLinkRef.current = "";
-      selectedCanonicalRef.current = "";
-      invalidateActiveRequest();
-      setService(initial);
-    }
-    if (!canLoad) {
-      return;
-    }
-    if (deepLinkRef.current === initial) {
-      return;
-    }
-    deepLinkRef.current = initial;
-    void runSelection(initial);
-  }, [canLoad, invalidateActiveRequest, runSelection, searchParams]);
-
-  useEffect(
-    () => () => {
-      urlSelectorRef.current = "";
-      deepLinkRef.current = "";
-      requestVersionRef.current += 1;
-      abortRef.current?.abort();
-    },
-    [],
-  );
-
-  function submit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const name = service.trim();
-    if (name.length === 0) {
-      setError("Choose an authorized service or paste a canonical workload:… handle.");
-      return;
-    }
-    void runSelection(selectedCanonicalRef.current || name);
+  function selectTab(nextTab: ExposureTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildExposureTabSearch(searchParams, nextTab), { replace: true });
   }
 
-  const chains = ingress?.chains ?? [];
-  const active = chains[selectedChain] ?? chains[0];
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = EXPOSURE_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = EXPOSURE_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
 
   return (
     <div className="page exposure-page">
@@ -188,97 +117,96 @@ export function ExposurePathPage({
         <div>
           <h2>Exposure Path</h2>
           <p>
-            Pick an internet-facing entrypoint and follow its proven ingress chain to the runtime —
-            each hop opens its evidence and truth level. Posture tiles summarize public entrypoints,
-            hops, WAF coverage, and TLS termination.
+            Follow proven service ingress chains, triage internet-exposed compute posture, inspect
+            AWS security group rules, and verify Cloudflare origin-bypass and WAF controls.
           </p>
         </div>
         <Badge tone={canLoad ? "teal" : "warn"}>{canLoad ? "live API" : "connect live API"}</Badge>
       </div>
 
-      <form className="exposure-entry-form" onSubmit={submit}>
-        <ExposureServiceSelector
-          busy={busy}
-          catalogTruncated={catalogTruncated}
-          onChoose={(option) => {
-            invalidateActiveRequest();
-            clearDeepLink();
-            selectedCanonicalRef.current = option.canonicalId;
-            setService(option.displayName);
-          }}
-          onValueChange={(value) => {
-            invalidateActiveRequest();
-            clearDeepLink();
-            selectedCanonicalRef.current = "";
-            setService(value);
-          }}
-          options={options}
-          value={service}
-        />
-        <button className="btn-ghost active" disabled={!canLoad || busy} type="submit">
-          {busy ? "Resolving…" : "Trace ingress"}
-        </button>
-      </form>
+      <div aria-label="Exposure workbench views" className="exposure-tabs" role="tablist">
+        {EXPOSURE_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
+            <button
+              aria-controls={`exposure-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "exposure-tab active" : "exposure-tab"}
+              id={`exposure-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-      {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
-      {error ? (
-        <p className="src-err" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {busy ? (
-        <div className="conn-state compact mt">
-          <div aria-hidden className="conn-spinner" />
-          <p>Resolving service and tracing ingress chain…</p>
-        </div>
-      ) : ingress !== null && ingress.provenance === "live" ? (
-        <ExposureIngressView
-          active={active}
-          ingress={ingress}
-          onSelectChain={(index) => {
-            setSelectedChain(index);
-            setSelectedHop(null);
-          }}
-          onSelectHop={setSelectedHop}
-          selectedChain={selectedChain}
-          selectedHop={selectedHop}
-        />
-      ) : ingress !== null && ingress.provenance === "empty" && !error ? (
-        <NoExposureChainNotice ingress={ingress} />
-      ) : ingress === null && !error ? (
-        <p className="empty mt">Enter an internet-facing service to trace its ingress chain.</p>
-      ) : null}
-
-      <details
-        className="exposure-advanced-disclosure"
-        onToggle={(e) => setAdvancedOpen((e.target as HTMLDetailsElement).open)}
+      <div
+        aria-labelledby={`exposure-tab-${activeTab}`}
+        id={`exposure-panel-${activeTab}`}
+        role="tabpanel"
       >
-        <summary>Advanced: handler trace</summary>
-        {advancedOpen ? <ExposurePathAdvanced client={client} /> : null}
-      </details>
+        {activeTab === "ingress" ? (
+          <ExposureIngressTab
+            catalogTruncated={catalogTruncated}
+            client={client}
+            searchParams={searchParams}
+            services={services}
+            setSearchParams={setSearchParams}
+          />
+        ) : activeTab === "compute" ? (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading compute exposure posture."
+                title="Loading Compute Exposure Posture"
+              />
+            }
+          >
+            <ExposureComputeTab
+              client={client}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        ) : activeTab === "security-groups" ? (
+          <Suspense
+            fallback={
+              <PageLoading message="Loading AWS security groups." title="Loading Security Groups" />
+            }
+          >
+            <ExposureSecurityGroupsTab
+              client={client}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading Cloudflare edge posture."
+                title="Loading Cloudflare Edge"
+              />
+            }
+          >
+            <ExposureCloudflareEdgeTab
+              client={client}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
-}
-
-function selectionError(
-  result: Exclude<ExposureServiceSelectionResult, { status: "resolved" }>,
-): string {
-  switch (result.status) {
-    case "ambiguous":
-      if (result.truncated) {
-        return `The bounded resolver found ${result.candidates.length} authorized candidate${
-          result.candidates.length === 1 ? "" : "s"
-        } for “${result.query}”, but more may exist. Keep typing or choose a canonical workload:… handle.`;
-      }
-      return `Multiple authorized services match “${result.query}”. Choose one canonical service: ${result.candidates
-        .map((candidate) => `${candidate.displayName} (${candidate.canonicalId})`)
-        .join(", ")}.`;
-    case "not_authorized":
-      return "Your active session is not authorized to use service resolution.";
-    case "not_found":
-      return `No authorized service matches “${result.query}”. Choose an available service or paste a canonical workload:… handle.`;
-    case "unavailable":
-      return "Service resolution is temporarily unavailable. The prior ingress result was cleared.";
-  }
 }
