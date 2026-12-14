@@ -54,6 +54,59 @@ type VaultAuthRole struct {
 	// key (even as an empty slice when the role has zero token policies), so
 	// an absent value and an empty slice both mean "no token policies."
 	TokenPolicyJoinKeys []string `json:"token_policy_join_keys,omitempty"`
+
+	// The fields below are optional plaintext structural metadata
+	// (eshu-hq/eshu-sdk#111). They name mounts, roles, policies, and binding
+	// selectors; none of them carries a secret ID, an AppRole role ID, a
+	// token, a lease, or any other value that could authenticate. A producer
+	// that emits only the join keys above keeps decoding unchanged.
+
+	// MountPath is the auth mount path (for example "auth/kubernetes/").
+	MountPath *string `json:"mount_path,omitempty"`
+
+	// RoleName is the auth role name.
+	RoleName *string `json:"role_name,omitempty"`
+
+	// AuthMethod is the auth method type (for example "kubernetes", "jwt",
+	// "aws", "gcp", "approle").
+	AuthMethod *string `json:"auth_method,omitempty"`
+
+	// Namespace is the Vault Enterprise namespace path. Empty or absent means
+	// the root namespace.
+	Namespace *string `json:"namespace,omitempty"`
+
+	// VaultClusterID identifies the Vault cluster the role was read from.
+	VaultClusterID *string `json:"vault_cluster_id,omitempty"`
+
+	// PolicyNames are the ACL policy names attached to tokens this role
+	// issues, in the same order as TokenPolicyJoinKeys.
+	PolicyNames []string `json:"policy_names,omitempty"`
+
+	// BoundServiceAccounts are the Kubernetes service-account names the role
+	// binds (bound_service_account_names). May contain "*".
+	BoundServiceAccounts []string `json:"bound_service_accounts,omitempty"`
+
+	// BoundNamespaces are the Kubernetes namespaces the role binds
+	// (bound_service_account_namespaces). May contain "*".
+	BoundNamespaces []string `json:"bound_namespaces,omitempty"`
+
+	// BoundAWSARNs are the IAM principal or role ARNs an AWS auth role binds.
+	BoundAWSARNs []string `json:"bound_aws_arns,omitempty"`
+
+	// BoundGCPServiceAccounts are the GCP service-account emails a GCP auth
+	// role binds. These are workload identities, not personal addresses.
+	BoundGCPServiceAccounts []string `json:"bound_gcp_service_accounts,omitempty"`
+
+	// BoundAudiences are the audiences a JWT/OIDC or Kubernetes role accepts.
+	BoundAudiences []string `json:"bound_audiences,omitempty"`
+
+	// BoundClaimsKeys are the claim NAMES a JWT/OIDC role's bound_claims
+	// constrains. Claim values are never carried.
+	BoundClaimsKeys []string `json:"bound_claims_keys,omitempty"`
+
+	// AliasNameSource is the Kubernetes auth alias_name_source setting (for
+	// example "serviceaccount_uid" or "serviceaccount_name").
+	AliasNameSource *string `json:"alias_name_source,omitempty"`
 }
 
 // VaultACLPolicyRule is the schema-version-1 typed payload for one rule
@@ -80,6 +133,22 @@ type VaultACLPolicyRule struct {
 	// example "read", "list"). Optional: the collector always emits a
 	// (possibly empty) slice.
 	Capabilities []string `json:"capabilities,omitempty"`
+
+	// Path is the plaintext Vault policy path pattern this rule governs (for
+	// example "secret/data/app/*"). Optional and additive
+	// (eshu-hq/eshu-sdk#111): a path pattern is structural metadata, never a
+	// secret value. PathFingerprint stays the join anchor to
+	// vault_kv_metadata.
+	Path *string `json:"path,omitempty"`
+
+	// DeniedParametersPresent reports whether the rule declares any
+	// denied_parameters. Optional; the parameter values are never carried.
+	DeniedParametersPresent *bool `json:"denied_parameters_present,omitempty"`
+
+	// AllowedParametersKeys are the parameter NAMES the rule's
+	// allowed_parameters block lists. Optional; allowed values are never
+	// carried.
+	AllowedParametersKeys []string `json:"allowed_parameters_keys,omitempty"`
 }
 
 // VaultACLPolicy is the schema-version-1 typed payload for the
@@ -106,11 +175,28 @@ type VaultACLPolicy struct {
 	// failure -- the reducer's vaultPolicyRules already treats a missing
 	// "rules" key as zero rules.
 	Rules []VaultACLPolicyRule `json:"rules,omitempty"`
+
+	// PolicyName is the plaintext ACL policy name. Optional and additive
+	// (eshu-hq/eshu-sdk#111); the raw policy body is never carried.
+	PolicyName *string `json:"policy_name,omitempty"`
+
+	// Namespace is the Vault Enterprise namespace path. Optional.
+	Namespace *string `json:"namespace,omitempty"`
+
+	// VaultClusterID identifies the Vault cluster the policy was read from.
+	// Optional.
+	VaultClusterID *string `json:"vault_cluster_id,omitempty"`
+
+	// RuleCount is the number of path rules in the policy. Optional: the
+	// collector already emits it, and it can exceed len(Rules) when a
+	// producer bounds the rule list.
+	RuleCount *int `json:"rule_count,omitempty"`
 }
 
 // VaultKVMetadata is the schema-version-1 typed payload for the
-// "vault_kv_metadata" fact kind: one Vault KV v2 metadata path, without
-// carrying key names, path text, or secret data.
+// "vault_kv_metadata" fact kind: one Vault KV v2 metadata path. It never
+// carries secret data; the optional plaintext path and metadata key names
+// added in eshu-hq/eshu-sdk#111 are structural only.
 //
 // MountJoinKey and KVPathFingerprint are both required: the collector
 // emitter (secretsiam.NewVaultKVMetadataEnvelope) always derives both, and
@@ -134,4 +220,35 @@ type VaultKVMetadata struct {
 	// PathDepth is the KV path's segment depth. Optional: emitted by the
 	// collector but not read by any reducer trust-chain logic today.
 	PathDepth *int `json:"path_depth,omitempty"`
+
+	// The fields below are optional plaintext KV v2 metadata
+	// (eshu-hq/eshu-sdk#111). They describe where a secret lives and how it
+	// is versioned; secret data, data keys, and custom metadata values are
+	// never carried.
+
+	// MountPath is the KV v2 mount path (for example "secret/").
+	MountPath *string `json:"mount_path,omitempty"`
+
+	// KVPath is the plaintext secret path under the mount (for example
+	// "app/api"), with no data.
+	KVPath *string `json:"kv_path,omitempty"`
+
+	// Namespace is the Vault Enterprise namespace path.
+	Namespace *string `json:"namespace,omitempty"`
+
+	// VaultClusterID identifies the Vault cluster the metadata was read from.
+	VaultClusterID *string `json:"vault_cluster_id,omitempty"`
+
+	// CurrentVersion is the current secret version number.
+	CurrentVersion *int64 `json:"current_version,omitempty"`
+
+	// MaxVersions is the configured max_versions setting.
+	MaxVersions *int64 `json:"max_versions,omitempty"`
+
+	// CASRequired reports the cas_required setting.
+	CASRequired *bool `json:"cas_required,omitempty"`
+
+	// CustomMetadataKeys are the custom_metadata key NAMES. Values are never
+	// carried.
+	CustomMetadataKeys []string `json:"custom_metadata_keys,omitempty"`
 }

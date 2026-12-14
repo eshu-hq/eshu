@@ -6,6 +6,12 @@
     "alias_id_fingerprint": {
       "type": "string"
     },
+    "alias_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "alias_name_fingerprint": {
       "type": [
         "string",
@@ -18,6 +24,12 @@
     "entity_join_key": {
       "type": "string"
     },
+    "mount_accessor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "mount_accessor_fingerprint": {
       "type": [
         "string",
@@ -26,6 +38,18 @@
     },
     "mount_join_key": {
       "type": "string"
+    },
+    "mount_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "namespace_fingerprint": {
       "type": [

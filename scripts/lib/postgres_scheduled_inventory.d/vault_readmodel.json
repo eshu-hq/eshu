@@ -1,0 +1,18 @@
+{
+  "go/internal/storage/postgres/vault/readmodel/plans_live_test.go": {
+    "group": "vault_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
+    "tests": [
+      "TestLiveVaultInventoryPlans"
+    ]
+  },
+  "go/internal/storage/postgres/vault/readmodel/store_live_test.go": {
+    "group": "vault_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
+    "tests": [
+      "TestLiveVaultInventoryConcurrentSameScopeWriters",
+      "TestLiveVaultInventoryPartialTombstoneAndStaleToken",
+      "TestLiveVaultInventoryReplayPruneAndSupersede"
+    ]
+  }
+}

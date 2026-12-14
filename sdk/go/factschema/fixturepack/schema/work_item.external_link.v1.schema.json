@@ -15,7 +15,19 @@
         "null"
       ]
     },
+    "branch_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commit_sha": {
       "type": [
         "string",
         "null"
@@ -28,6 +40,12 @@
       ]
     },
     "global_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "link_source": {
       "type": [
         "string",
         "null"
@@ -60,6 +78,12 @@
         "null"
       ]
     },
+    "pull_request_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "redaction_policy_version": {
       "type": [
         "string",
@@ -67,6 +91,18 @@
       ]
     },
     "relationship": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_url": {
       "type": [
         "string",
         "null"

@@ -38,6 +38,9 @@ PACKAGES = {
     "pagerduty_entities": "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities",
     "cloud_posture": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture",
     "supply_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
+    "gcp_iam_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel",
+    "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
+    "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
     "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
@@ -116,6 +119,21 @@ DSNS = {
     "pagerduty_entities": "ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DSN",
     "cloud_posture": "ESHU_CLOUD_POSTURE_STORE_PROOF_DSN",
     "supply_readmodel": "ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DSN",
+    "gcp_iam_readmodel": "ESHU_GCP_IAM_BINDINGS_READ_MODEL_PROOF_DSN",
+    "vault_readmodel": "ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DSN",
+    "workitem_readmodel": "ESHU_WORK_ITEMS_READ_MODEL_PROOF_DSN",
+}
+
+# #12262: the goal 5 current-state read model proof groups in the bulk leg.
+# Each opts in to its disposable clone with the DISPOSABLE twin of its DSN env.
+READ_MODEL_PROOF_GROUPS = ("gcp_iam_readmodel", "vault_readmodel", "workitem_readmodel")
+READ_MODEL_PROOF_STEPS = tuple(
+    step for group in READ_MODEL_PROOF_GROUPS
+    for step in (f"Create fresh {group} database", f"Run {group} proofs")
+)
+READ_MODEL_PROOF_ENVS = {
+    group: ((DSNS[group].removesuffix("_DSN") + "_DISPOSABLE", "'1'"),)
+    for group in READ_MODEL_PROOF_GROUPS
 }
 
 DATABASES = {
@@ -153,6 +171,9 @@ DATABASES = {
     "pagerduty_entities": "eshu_pagerduty_entities_scheduled",
     "cloud_posture": "eshu_cloud_posture_scheduled",
     "supply_readmodel": "eshu_supply_readmodel_scheduled",
+    "gcp_iam_readmodel": "eshu_gcp_iam_readmodel_scheduled",
+    "vault_readmodel": "eshu_vault_readmodel_scheduled",
+    "workitem_readmodel": "eshu_workitem_readmodel_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -222,6 +243,9 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "pagerduty_entities": (1, 2),
     "cloud_posture": (1, 2),
     "supply_readmodel": (2, 5),
+    "gcp_iam_readmodel": (2, 4),
+    "vault_readmodel": (2, 4),
+    "workitem_readmodel": (2, 4),
     "reducer_lock_session": (1, 1),
     "coordinator": (1, 2),
 }
@@ -426,6 +450,9 @@ PR_PATHS = {
     "go/internal/storage/postgres/status_aws_freshness.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/supply/readmodel/*.go",
+    "go/internal/storage/postgres/gcp/iam/readmodel/*.go",
+    "go/internal/storage/postgres/vault/readmodel/*.go",
+    "go/internal/storage/postgres/workitem/readmodel/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/tfstate/backend_canonical.go",

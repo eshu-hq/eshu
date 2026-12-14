@@ -212,6 +212,10 @@ at most once a minute per model and reason per process, with `model_key`, `sourc
 Repository ids appear only in the `infra_inventory.reconcile.drift` and
 `infra_inventory.reconcile.failed` logs, never as metric labels.
 
+## Current-State Read Models
+
+- Work item, Vault inventory, and GCP IAM binding read models (#12262): `eshu_dp_current_state_read_model_rows_total` (`table` = `work_items_current` \| `vault_inventory_current` \| `gcp_iam_bindings_current`, `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined` \| `superseded` \| `skipped` \| `principal_filtered`) counts current-state row outcomes per scope generation. `superseded` counts every row of a write whose generation was no longer active. `pruned` moves only for `vault_inventory_current` and `gcp_iam_bindings_current`, and only for a complete snapshot: no coverage or collection warning and no quarantined fact (for GCP IAM, also no skipped observation). `skipped` and `principal_filtered` move only for `gcp_iam_bindings_current`: `skipped` counts IAM observations with a blank identity or no fingerprinted member, and `principal_filtered` counts dropped personal `user:` or `group:` principals. `work_items_current` never prunes, because the Jira collector is incremental. Each completion log carries `fence_rejection_reason` (`superseded_generation` \| `stale_fence` \| `none`) and logs at WARN on `stale_fence`.
+
 ## Generation Liveness
 
 | Metric | Type | Use |

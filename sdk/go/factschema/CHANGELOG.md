@@ -22,6 +22,31 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `secretsiam/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.25`
+  (eshu-hq/eshu-sdk#111, core eshu-hq/eshu#12262): adds
+  `vault_identity_group` (`VaultIdentityGroup`, `FactKindVaultIdentityGroup`,
+  `DecodeVaultIdentityGroup`, `EncodeVaultIdentityGroup`) at schema `1.0.0`.
+  `group_join_key` is required; group ID, name, type, namespace, cluster,
+  policy names and join keys, member entity and group IDs, and external alias
+  fields are optional.
+- Optional plaintext structural fields mirrored from eshu-hq/eshu-sdk#111,
+  next to the existing fingerprints: `gcp_dns_record` (`record_name`,
+  `targets`); `gcp_iam_policy_observation` (`member_principals`);
+  `gcp_image_reference` (`source_kind`, `workload_name`); every Vault kind
+  (mount paths, role and policy names, bound service accounts and namespaces,
+  configured roles, KV paths, identity names, and structural ACL rule fields);
+  `work_item.record` (`priority`, `resolution`, `labels`, `components`,
+  `fix_versions`, `parent_key`, `epic_key`, `sprint_name`, `sprint_state`,
+  `subtask_keys`, `issue_links` of `WorkItemIssueLink`);
+  `work_item.external_link` (`commit_sha`, `branch_name`,
+  `pull_request_url`, `sanitized_url`, `repository_url`, `link_source`);
+  `documentation_document` (`document_class`, `ancestors`, `space_key`,
+  `version_author_id`); `documentation_section` (`heading_level`);
+  `documentation_link` (`macro_type`, `anchor_text`). No Vault struct
+  declares a secret value, token, lease, or credential field
+  (`TestVaultStructsDeclareNoSecretValueFields`), and no work-item struct
+  declares an email field.
+
 - `securityalert/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.24`
   (eshu-hq/eshu-sdk#110, core eshu-hq/eshu#12257): adds
   `security_alert.code_scanning_alert` (`CodeScanningAlert`,

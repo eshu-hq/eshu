@@ -3,7 +3,7 @@
 
 import re
 
-from postgres_scheduled_contract import EXPECTED_POSTGRES_SERVICE, GROUP_PREAMBLES, readiness_envs
+from postgres_scheduled_contract import EXPECTED_POSTGRES_SERVICE, GROUP_PREAMBLES, READ_MODEL_PROOF_ENVS, READ_MODEL_PROOF_STEPS, readiness_envs
 
 ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
 JOB_KEYS = frozenset({"if", "runs-on", "timeout-minutes", "services", "steps", "needs"})
@@ -98,7 +98,7 @@ JOB_STEPS = {
         "Create fresh observability_assets database", "Run observability_assets proofs",
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
         "Create fresh cloud_posture database", "Run cloud_posture proofs",
-        "Create fresh supply_readmodel database", "Run supply_readmodel proofs",
+        "Create fresh supply_readmodel database", "Run supply_readmodel proofs", *READ_MODEL_PROOF_STEPS,
         "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
     ),
     "scheduled-storage": (
@@ -416,7 +416,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "observability_assets": (("ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "pagerduty_entities": (("ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DISPOSABLE", "'1'"),),
     "cloud_posture": (("ESHU_CLOUD_POSTURE_STORE_PROOF_DISPOSABLE", "'1'"),),
-    "supply_readmodel": (("ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "supply_readmodel": (("ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE", "'1'"),), **READ_MODEL_PROOF_ENVS,
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
         ("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),  # #12593

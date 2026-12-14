@@ -115,6 +115,21 @@ type VaultAuthMount struct {
 	Local                    *bool   `json:"local,omitempty"`
 	DefaultLeaseTTLSeconds   *int    `json:"default_lease_ttl_seconds,omitempty"`
 	MaxLeaseTTLSeconds       *int    `json:"max_lease_ttl_seconds,omitempty"`
+
+	// The fields below are optional plaintext structural metadata
+	// (eshu-hq/eshu-sdk#111). AuthMethod above already carries the method
+	// type.
+
+	// MountPath is the auth mount path (for example "auth/kubernetes/").
+	MountPath *string `json:"mount_path,omitempty"`
+	// Namespace is the Vault Enterprise namespace path.
+	Namespace *string `json:"namespace,omitempty"`
+	// Accessor is the mount accessor (for example "auth_kubernetes_1a2b3c4d"),
+	// a non-secret identifier that aliases reference.
+	Accessor *string `json:"accessor,omitempty"`
+	// Description is the operator-written mount description. Producers must
+	// not copy secret material into it.
+	Description *string `json:"description,omitempty"`
 }
 
 // VaultIdentityEntity is the schema-version-1 payload for a
@@ -131,6 +146,22 @@ type VaultIdentityEntity struct {
 	AliasCount             *int    `json:"alias_count,omitempty"`
 	GroupCount             *int    `json:"group_count,omitempty"`
 	Disabled               *bool   `json:"disabled,omitempty"`
+
+	// The fields below are optional plaintext structural metadata
+	// (eshu-hq/eshu-sdk#111). Entity metadata values are never carried.
+
+	// EntityID is the Vault entity ID (a UUID), the value
+	// vault_identity_group.member_entity_ids references.
+	EntityID *string `json:"entity_id,omitempty"`
+	// EntityName is the entity name. Producers must omit names that are a
+	// person's email address.
+	EntityName *string `json:"entity_name,omitempty"`
+	// Namespace is the Vault Enterprise namespace path.
+	Namespace *string `json:"namespace,omitempty"`
+	// PolicyNames are the ACL policy names attached directly to the entity.
+	PolicyNames []string `json:"policy_names,omitempty"`
+	// GroupIDs are the IDs of the identity groups the entity belongs to.
+	GroupIDs []string `json:"group_ids,omitempty"`
 }
 
 // VaultIdentityAlias is the schema-version-1 payload for a
@@ -146,6 +177,20 @@ type VaultIdentityAlias struct {
 	NamespaceFingerprint     *string `json:"namespace_fingerprint,omitempty"`
 	AliasNameFingerprint     *string `json:"alias_name_fingerprint,omitempty"`
 	MountAccessorFingerprint *string `json:"mount_accessor_fingerprint,omitempty"`
+
+	// The fields below are optional plaintext structural metadata
+	// (eshu-hq/eshu-sdk#111).
+
+	// AliasName is the alias name the auth method reports (for example a
+	// service-account UID or role name). Producers must omit alias names that
+	// are a person's email address or username.
+	AliasName *string `json:"alias_name,omitempty"`
+	// MountAccessor is the accessor of the auth mount the alias belongs to.
+	MountAccessor *string `json:"mount_accessor,omitempty"`
+	// MountPath is the path of the auth mount the alias belongs to.
+	MountPath *string `json:"mount_path,omitempty"`
+	// Namespace is the Vault Enterprise namespace path.
+	Namespace *string `json:"namespace,omitempty"`
 }
 
 // VaultSecretEngineMount is the schema-version-1 payload for a
@@ -165,6 +210,29 @@ type VaultSecretEngineMount struct {
 	Local                    *bool   `json:"local,omitempty"`
 	DefaultLeaseTTLSeconds   *int    `json:"default_lease_ttl_seconds,omitempty"`
 	MaxLeaseTTLSeconds       *int    `json:"max_lease_ttl_seconds,omitempty"`
+
+	// The fields below are optional plaintext engine configuration metadata
+	// (eshu-hq/eshu-sdk#111). No key material, certificate, or connection
+	// string is ever carried.
+
+	// MountPath is the secrets engine mount path (for example "pki/").
+	MountPath *string `json:"mount_path,omitempty"`
+	// EngineType is the engine plugin type (for example "kv", "pki",
+	// "transit", "database"). Producers set it to the same value as MountType.
+	EngineType *string `json:"engine_type,omitempty"`
+	// EngineVersion is the running plugin version the mount reports.
+	EngineVersion *string `json:"engine_version,omitempty"`
+	// Namespace is the Vault Enterprise namespace path.
+	Namespace *string `json:"namespace,omitempty"`
+	// Accessor is the mount accessor, a non-secret identifier.
+	Accessor *string `json:"accessor,omitempty"`
+	// Description is the operator-written mount description. Producers must
+	// not copy secret material into it.
+	Description *string `json:"description,omitempty"`
+	// ConfiguredRoles are the role or key NAMES configured on the engine (PKI
+	// roles, Transit key names, database roles). Names only: never keys,
+	// certificates, or passwords.
+	ConfiguredRoles []string `json:"configured_roles,omitempty"`
 }
 
 // CoverageWarning is the schema-version-1 payload for a

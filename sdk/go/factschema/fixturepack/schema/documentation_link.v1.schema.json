@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "anchor_text": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "anchor_text_hash": {
       "type": [
         "string",
@@ -14,6 +20,12 @@
     },
     "link_id": {
       "type": "string"
+    },
+    "macro_type": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "revision_id": {
       "type": [

@@ -130,6 +130,25 @@ type Document struct {
 	// DocumentUpdatedAt is the document's last-updated timestamp,
 	// source-native string form. Optional.
 	DocumentUpdatedAt *string `json:"document_updated_at,omitempty"`
+
+	// DocumentClass is the document's coarse class. Documented values are
+	// "runbook", "adr", "architecture", and "general". Optional and additive
+	// (eshu-hq/eshu-sdk#111). The value set is not schema-enforced, so a new
+	// class is an additive change.
+	DocumentClass *string `json:"document_class,omitempty"`
+
+	// Ancestors are the document's ancestor page identifiers, ordered from
+	// the root to the direct parent. Optional and additive.
+	Ancestors []string `json:"ancestors,omitempty"`
+
+	// SpaceKey is the source space or project key (for example a Confluence
+	// space key). Optional and additive.
+	SpaceKey *string `json:"space_key,omitempty"`
+
+	// VersionAuthorID is the source-system account ID of the current
+	// version's author: an opaque ID, never an email address. Optional and
+	// additive.
+	VersionAuthorID *string `json:"version_author_id,omitempty"`
 }
 
 // Section is the schema-version-1 typed payload for the
@@ -212,6 +231,10 @@ type Section struct {
 	// ContainsWarnings reports whether the section carries collector
 	// warnings. Optional.
 	ContainsWarnings *bool `json:"contains_warnings,omitempty"`
+
+	// HeadingLevel is the section heading's level (1 for a top-level
+	// heading). Optional and additive (eshu-hq/eshu-sdk#111).
+	HeadingLevel *int `json:"heading_level,omitempty"`
 }
 
 // Link is the schema-version-1 typed payload for the "documentation_link"
@@ -256,4 +279,13 @@ type Link struct {
 	// SourceMetadata carries source-native metadata as a flat string map.
 	// Optional.
 	SourceMetadata map[string]string `json:"source_metadata,omitempty"`
+
+	// MacroType is the source macro that produced the link (for example a
+	// Confluence "jira" or "include" macro). Optional and additive
+	// (eshu-hq/eshu-sdk#111).
+	MacroType *string `json:"macro_type,omitempty"`
+
+	// AnchorText is the link's plaintext anchor text. Optional and additive;
+	// AnchorTextHash remains its fingerprint.
+	AnchorText *string `json:"anchor_text,omitempty"`
 }

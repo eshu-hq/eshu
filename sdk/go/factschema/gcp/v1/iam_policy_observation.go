@@ -62,4 +62,15 @@ type IAMPolicyObservation struct {
 	// EtagFingerprint is a keyed fingerprint of the policy etag, when the
 	// collector observed one. Optional: absent when no etag was observed.
 	EtagFingerprint *string `json:"etag_fingerprint,omitempty"`
+
+	// MemberPrincipals are plaintext IAM member strings for non-personal
+	// principals only: service accounts ("serviceAccount:..."), structural
+	// principal sets ("principalSet://...", workload identity pools), and
+	// special groups ("allUsers", "allAuthenticatedUsers",
+	// "projectOwner:..."). Optional and additive (eshu-hq/eshu-sdk#111).
+	// Producers must never place a "user:" or "group:" member, or any other
+	// value that names a person or a personal email address, here; those
+	// members stay fingerprint-only in Members, which remains the required
+	// principal evidence.
+	MemberPrincipals []string `json:"member_principals,omitempty"`
 }

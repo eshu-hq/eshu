@@ -27,9 +27,69 @@
         "null"
       ]
     },
+    "components": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "created_at": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "epic_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fix_versions": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "issue_links": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "direction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_work_item_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },
@@ -40,6 +100,27 @@
       ]
     },
     "issue_type_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "parent_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "priority": {
       "type": [
         "string",
         "null"
@@ -99,6 +180,12 @@
         "null"
       ]
     },
+    "resolution": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "resolved_at": {
       "type": [
         "string",
@@ -129,6 +216,18 @@
         "null"
       ]
     },
+    "sprint_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sprint_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "status_id": {
       "type": [
         "string",
@@ -138,6 +237,15 @@
     "status_name": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "subtask_keys": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },

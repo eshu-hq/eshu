@@ -17,12 +17,12 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `work_item.external_link` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.external_link.v1.schema.json` |
+| `work_item.external_link` | `collector-jira` | `workitem/workitem_handle` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.external_link.v1.schema.json` |
 | `work_item.field_metadata` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.field_metadata.v1.schema.json` |
 | `work_item.issue_type_metadata` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.issue_type_metadata.v1.schema.json` |
 | `work_item.metadata_warning` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.metadata_warning.v1.schema.json` |
 | `work_item.project_metadata` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.project_metadata.v1.schema.json` |
-| `work_item.record` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.record.v1.schema.json` |
+| `work_item.record` | `collector-jira` | `workitem/workitem_handle` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.record.v1.schema.json` |
 | `work_item.status_metadata` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.status_metadata.v1.schema.json` |
 | `work_item.transition` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.transition.v1.schema.json` |
 | `work_item.workflow_metadata` | `collector-jira` | `none (read_only)` | `GET /api/v0/work-items/evidence` | `sdk/go/factschema/schema/work_item.workflow_metadata.v1.schema.json` |

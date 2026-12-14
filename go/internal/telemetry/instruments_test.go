@@ -279,6 +279,7 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.DNSRecordMaterializationRecords, "DNSRecordMaterializationRecords counter should be registered")
 	assert.NotNil(t, inst.KubernetesLiveObjectRows, "KubernetesLiveObjectRows counter should be registered")
 	assert.NotNil(t, inst.SupplyChainReadModelRows, "SupplyChainReadModelRows counter should be registered")
+	assert.NotNil(t, inst.CurrentStateReadModelRows, "CurrentStateReadModelRows counter should be registered")
 	assert.NotNil(t, inst.ObservabilityAssetRows, "ObservabilityAssetRows counter should be registered")
 	assert.NotNil(t, inst.PagerDutyEntityRows, "PagerDutyEntityRows counter should be registered")
 	assert.NotNil(t, inst.IncidentsCurrentRows, "IncidentsCurrentRows counter should be registered")

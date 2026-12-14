@@ -593,6 +593,78 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh gcp_iam_readmodel database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_gcp_iam_readmodel_scheduled'
+    - name: Run gcp_iam_readmodel proofs
+      working-directory: go
+      env:
+        ESHU_GCP_IAM_BINDINGS_READ_MODEL_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_gcp_iam_readmodel_scheduled?sslmode=disable
+        ESHU_GCP_IAM_BINDINGS_READ_MODEL_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group gcp_iam_readmodel)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/gcp/iam/readmodel -run "${selector}" | tee "${RUNNER_TEMP}/gcp_iam_readmodel.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/gcp_iam_readmodel.jsonl" --group gcp_iam_readmodel
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh vault_readmodel database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_vault_readmodel_scheduled'
+    - name: Run vault_readmodel proofs
+      working-directory: go
+      env:
+        ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_vault_readmodel_scheduled?sslmode=disable
+        ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group vault_readmodel)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/vault/readmodel -run "${selector}" | tee "${RUNNER_TEMP}/vault_readmodel.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/vault_readmodel.jsonl" --group vault_readmodel
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh workitem_readmodel database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_workitem_readmodel_scheduled'
+    - name: Run workitem_readmodel proofs
+      working-directory: go
+      env:
+        ESHU_WORK_ITEMS_READ_MODEL_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_workitem_readmodel_scheduled?sslmode=disable
+        ESHU_WORK_ITEMS_READ_MODEL_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group workitem_readmodel)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/workitem/readmodel -run "${selector}" | tee "${RUNNER_TEMP}/workitem_readmodel.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/workitem_readmodel.jsonl" --group workitem_readmodel
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run reducer_lock_session proofs
       working-directory: go
       env:
@@ -666,6 +738,9 @@ runs:
           ${{ runner.temp }}/pagerduty_entities.jsonl
           ${{ runner.temp }}/cloud_posture.jsonl
           ${{ runner.temp }}/supply_readmodel.jsonl
+          ${{ runner.temp }}/gcp_iam_readmodel.jsonl
+          ${{ runner.temp }}/vault_readmodel.jsonl
+          ${{ runner.temp }}/workitem_readmodel.jsonl
           ${{ runner.temp }}/reducer_lock_session.jsonl
           ${{ runner.temp }}/coordinator.jsonl
         if-no-files-found: error

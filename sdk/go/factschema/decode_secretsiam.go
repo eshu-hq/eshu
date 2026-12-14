@@ -27,6 +27,19 @@ func EncodeVaultAuthRole(role secretsiamv1.VaultAuthRole) (map[string]any, error
 	addStringSlice(payload, "bound_service_account_join_keys", role.BoundServiceAccountJoinKeys)
 	addBoolPtr(payload, "bound_service_account_selector_wildcard", role.BoundServiceAccountSelectorWildcard)
 	addStringSlice(payload, "token_policy_join_keys", role.TokenPolicyJoinKeys)
+	addStringPtr(payload, "mount_path", role.MountPath)
+	addStringPtr(payload, "role_name", role.RoleName)
+	addStringPtr(payload, "auth_method", role.AuthMethod)
+	addStringPtr(payload, "namespace", role.Namespace)
+	addStringPtr(payload, "vault_cluster_id", role.VaultClusterID)
+	addStringSlice(payload, "policy_names", role.PolicyNames)
+	addStringSlice(payload, "bound_service_accounts", role.BoundServiceAccounts)
+	addStringSlice(payload, "bound_namespaces", role.BoundNamespaces)
+	addStringSlice(payload, "bound_aws_arns", role.BoundAWSARNs)
+	addStringSlice(payload, "bound_gcp_service_accounts", role.BoundGCPServiceAccounts)
+	addStringSlice(payload, "bound_audiences", role.BoundAudiences)
+	addStringSlice(payload, "bound_claims_keys", role.BoundClaimsKeys)
+	addStringPtr(payload, "alias_name_source", role.AliasNameSource)
 	return payload, nil
 }
 
@@ -45,6 +58,10 @@ func EncodeVaultACLPolicy(policy secretsiamv1.VaultACLPolicy) (map[string]any, e
 	if policy.Rules != nil {
 		payload["rules"] = encodeVaultACLPolicyRules(policy.Rules)
 	}
+	addStringPtr(payload, "policy_name", policy.PolicyName)
+	addStringPtr(payload, "namespace", policy.Namespace)
+	addStringPtr(payload, "vault_cluster_id", policy.VaultClusterID)
+	addIntPtr(payload, "rule_count", policy.RuleCount)
 	return payload, nil
 }
 
@@ -64,6 +81,14 @@ func EncodeVaultKVMetadata(metadata secretsiamv1.VaultKVMetadata) (map[string]an
 		"kv_path_fingerprint": metadata.KVPathFingerprint,
 	}
 	addIntPtr(payload, "path_depth", metadata.PathDepth)
+	addStringPtr(payload, "mount_path", metadata.MountPath)
+	addStringPtr(payload, "kv_path", metadata.KVPath)
+	addStringPtr(payload, "namespace", metadata.Namespace)
+	addStringPtr(payload, "vault_cluster_id", metadata.VaultClusterID)
+	addInt64Ptr(payload, "current_version", metadata.CurrentVersion)
+	addInt64Ptr(payload, "max_versions", metadata.MaxVersions)
+	addBoolPtr(payload, "cas_required", metadata.CASRequired)
+	addStringSlice(payload, "custom_metadata_keys", metadata.CustomMetadataKeys)
 	return payload, nil
 }
 
@@ -163,6 +188,21 @@ func EncodeKubernetesGCPWorkloadIdentityBinding(binding secretsiamv1.KubernetesG
 	}, nil
 }
 
+// DecodeVaultIdentityGroup decodes env.Payload into the latest
+// secretsiamv1.VaultIdentityGroup struct for the "vault_identity_group" fact
+// kind. A payload missing group_join_key dead-letters as input_invalid. See
+// DecodeVaultAuthRole for the dispatch and error contract.
+func DecodeVaultIdentityGroup(env Envelope) (secretsiamv1.VaultIdentityGroup, error) {
+	return decodeLatestMajor[secretsiamv1.VaultIdentityGroup](FactKindVaultIdentityGroup, env)
+}
+
+// EncodeVaultIdentityGroup marshals a secretsiamv1.VaultIdentityGroup into the
+// map[string]any payload shape an Envelope carries. It is the inverse of
+// DecodeVaultIdentityGroup for schema-version-1 payloads.
+func EncodeVaultIdentityGroup(group secretsiamv1.VaultIdentityGroup) (map[string]any, error) {
+	return encodeDirectPayload(group)
+}
+
 func encodeVaultACLPolicyRules(rules []secretsiamv1.VaultACLPolicyRule) []map[string]any {
 	output := make([]map[string]any, 0, len(rules))
 	for _, rule := range rules {
@@ -170,6 +210,9 @@ func encodeVaultACLPolicyRules(rules []secretsiamv1.VaultACLPolicyRule) []map[st
 		addStringPtr(item, "path_fingerprint", rule.PathFingerprint)
 		addIntPtr(item, "path_depth", rule.PathDepth)
 		addStringSlice(item, "capabilities", rule.Capabilities)
+		addStringPtr(item, "path", rule.Path)
+		addBoolPtr(item, "denied_parameters_present", rule.DeniedParametersPresent)
+		addStringSlice(item, "allowed_parameters_keys", rule.AllowedParametersKeys)
 		output = append(output, item)
 	}
 	return output

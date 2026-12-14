@@ -48,4 +48,17 @@ type DNSRecord struct {
 	// TTLSeconds is the record TTL in seconds. Optional pointer so nil stays
 	// distinct from an observed zero TTL.
 	TTLSeconds *int64 `json:"ttl_seconds,omitempty"`
+
+	// RecordName is the plaintext DNS record name (for example
+	// "api.example.internal."). Optional and additive (eshu-hq/eshu-sdk#111):
+	// a record name is structural infrastructure metadata, not a credential.
+	// RecordNameFingerprint stays required, so a producer that emits only the
+	// fingerprint keeps decoding and joins keep their existing anchor.
+	RecordName *string `json:"record_name,omitempty"`
+
+	// Targets are the plaintext record targets (addresses or host names), in
+	// the same order as TargetFingerprints. Optional and additive
+	// (eshu-hq/eshu-sdk#111); TXT-style free text that could carry a
+	// verification value must stay fingerprint-only.
+	Targets []string `json:"targets,omitempty"`
 }

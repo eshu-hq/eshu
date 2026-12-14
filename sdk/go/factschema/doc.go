@@ -32,6 +32,9 @@
 // when an upstream source supplies one. Its score_date remains optional for
 // legacy facts; reducer selection validates dates before projection.
 //
+// Optional plaintext structural fields (eshu-hq/eshu-sdk#111) are additive on
+// schema major 1; payloads that carry only fingerprints decode unchanged.
+//
 // SchemaBytes embeds schema/*.json directly in this package and returns the
 // raw bytes for one fact kind, so a caller (for example a runtime
 // conformance test outside this module) can load a committed schema without

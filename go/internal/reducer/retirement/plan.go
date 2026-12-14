@@ -136,6 +136,8 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainIAMEscalationMaterialization:             {Class: RetireDomainNotRepositoryScoped, Reason: "edges between ARN-keyed role nodes; cross-scope, no repo key"},
 	reducercontract.DomainIAMInstanceProfileRoleMaterialization:    {Class: RetireDomainNotRepositoryScoped, Reason: "edges between ARN-keyed role nodes; cross-scope, no repo key"},
 	reducercontract.DomainIncidentRepositoryCorrelation:            {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres correlation fact rows only (PostgresIncidentRepositoryCorrelationWriter); no graph writes"},
+	reducercontract.DomainWorkItemReadModel:                        {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres work_items_current rows only (scope FK cascade, migration 501); no graph writes"},
+	reducercontract.DomainGCPIAMBindingReadModel:                   {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres gcp_iam_bindings_current rows only (scope FK cascade, migration 502); no graph writes"},
 	reducercontract.DomainKubernetesCorrelation:                    {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes; cross-scope, no repo key"},
 	reducercontract.DomainKubernetesCorrelationMaterialization:     {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes and edges; cross-scope, no repo key"},
 	reducercontract.DomainKubernetesNamespaceMaterialization:       {Class: RetireDomainNotRepositoryScoped, Reason: "(cluster_id, namespace)-keyed MERGE nodes plus kubernetes_live_objects_current rows keyed by (cluster_id, object_id) that cascade with the scope at phase 3; cross-scope, no repo key"},

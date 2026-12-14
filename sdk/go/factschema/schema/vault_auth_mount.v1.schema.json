@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "accessor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "auth_method": {
       "type": "string"
     },
@@ -12,6 +18,12 @@
     "default_lease_ttl_seconds": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "description": {
+      "type": [
+        "string",
         "null"
       ]
     },
@@ -36,6 +48,12 @@
     "mount_join_key": {
       "type": "string"
     },
+    "mount_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "mount_path_depth": {
       "type": [
         "integer",
@@ -43,6 +61,12 @@
       ]
     },
     "mount_path_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
       "type": [
         "string",
         "null"

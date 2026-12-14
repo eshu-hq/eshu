@@ -106,6 +106,27 @@ repository; the in-tree `go/internal/collector/jira` guard tests are deleted
 with the #8858 extraction. The structs and required sets here are unchanged,
 so the contract the satellite emits against is unchanged.
 
+## Plaintext structural fields (eshu-hq/eshu-sdk#111)
+
+The schema now allows a collector to carry the plaintext issue `summary`,
+`project_name`, and external-link `title`, and sanitized URLs in `source_url`
+and the external link's `url`. A sanitized URL keeps scheme, host, and path
+only: the query string, fragment, and any userinfo are stripped, so no query
+credential survives. Collectors that still emit the redacted empty string
+decode unchanged; the presence booleans and fingerprints stay.
+
+Additive optional fields:
+
+| Struct | Added optional fields |
+| --- | --- |
+| `WorkItemRecord` | `priority`, `resolution`, `labels`, `components`, `fix_versions`, `parent_key`, `epic_key`, `sprint_name`, `sprint_state`, `subtask_keys`, `issue_links` (`[]WorkItemIssueLink`) |
+| `WorkItemIssueLink` (nested) | `link_type`, `direction` (`inward` or `outward`), `target_work_item_key`, `target_summary`; all optional, like `VaultACLPolicyRule` |
+| `WorkItemExternalLink` | `commit_sha`, `branch_name`, `pull_request_url`, `sanitized_url`, `repository_url`, `link_source` (for example `remote_link`, `dev_status`) |
+
+Person identity stays redacted: assignee, reporter, and author account IDs
+and display names keep their redacted-empty contract, and no work-item struct
+declares an email field. `TestWorkItemStructsDeclareNoEmailFields` locks that.
+
 ## Manifest-gate blind spot
 
 Some work-item payload fields are read only by raw-SQL-JSONB queries in

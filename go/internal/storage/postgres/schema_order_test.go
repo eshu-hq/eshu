@@ -350,6 +350,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// pre-existing consumed rows (DML only per #7961).
 	"identity_bootstrap_setup_completed_at",
 	"identity_bootstrap_setup_completed_at_backfill",
+	// Migration 501 (#12262) adds the work_items_current and
+	// vault_inventory_current read models.
+	"goal5_work_items_and_vault_inventory_current",
+	// Migration 502 (#12262) adds the gcp_iam_bindings_current read model.
+	"goal5_gcp_iam_bindings_current",
 }
 
 var orderedBootstrapDefinitionNames = append(

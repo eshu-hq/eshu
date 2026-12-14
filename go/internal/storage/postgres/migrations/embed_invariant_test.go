@@ -591,9 +591,12 @@ import (
 // to identity_provider_configs (524 = 523 + 1).
 // 500-500b (#12776) add setup_completed_at on identity_bootstrap_credentials
 // and idempotently backfill pre-existing consumed rows (526 = 524 + 2).
+// 501 (#12262) adds the work_items_current and vault_inventory_current read
+// models (527 = 526 + 1).
+// 502 (#12262) adds the gcp_iam_bindings_current read model (528 = 527 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e7e98f4f40ae26f0f703239d7ccea8eca80d6ee7a379cfe18c383dd4db8b7c61"
-	goldenBootstrapDefinitionsCount  = 526
+	goldenBootstrapDefinitionsDigest = "ebf2827eac392ecb2e2ddde1b45ccadbe3656d625d48cd939b2848189fa9437a"
+	goldenBootstrapDefinitionsCount  = 528
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

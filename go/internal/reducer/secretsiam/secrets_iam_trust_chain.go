@@ -188,6 +188,10 @@ type SecretsIAMTrustChainHandler struct {
 	// once this handler's read-model writes commit. Nil skips the enqueue:
 	// without a registered projection domain the row would sit unclaimed.
 	GraphProjectionFollowUp GraphProjectionFollowUpWriter
+	// VaultInventory, when set, projects the generation's Vault structural
+	// facts into vault_inventory_current after the trust-chain write commits
+	// and before the graph follow-up (#12262). Nil skips the projection.
+	VaultInventory VaultInventoryProjector
 	// Clock measures phase durations for structured completion logs. Nil falls
 	// back to clock.System() so replay and tests can inject a deterministic clock.
 	Clock clock.Clock
@@ -233,13 +237,13 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		)
 		defer span.End()
 	}
-	var loadDuration, buildDuration, writeDuration, followUpDuration time.Duration
+	var loadDuration, buildDuration, writeDuration, vaultDuration, followUpDuration time.Duration
 	failedPhase := ""
 	var failureErr error
 	defer func() {
 		if failedPhase != "" {
 			logTrustChainFailure(ctx, intent, failedPhase, failureErr,
-				loadDuration, buildDuration, writeDuration, followUpDuration, h.now().Sub(totalStart))
+				loadDuration, buildDuration, writeDuration, vaultDuration, followUpDuration, h.now().Sub(totalStart))
 		}
 	}()
 	loadStart := h.now()
@@ -281,7 +285,6 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain, intent.ScopeID, intent.GenerationID, quarantined)
 	writeStart := h.now()
 	writeResult, err := h.Writer.WriteSecretsIAMTrustChainReadModels(ctx, SecretsIAMTrustChainWrite{
 		IntentID:     intent.IntentID,
@@ -300,6 +303,20 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		recordTrustChainSpanError(span, err)
 		return reducercontract.Result{}, err
 	}
+	vaultStart := h.now()
+	vaultQuarantined, err := h.projectVaultInventory(ctx, intent.ScopeID, intent.GenerationID)
+	vaultDuration = h.now().Sub(vaultStart)
+	recordTrustChainPhase(span, "secrets_iam_trust_chain.vault_inventory", vaultDuration)
+	if err != nil {
+		failedPhase, failureErr = "vault_inventory", err
+		recordTrustChainSpanError(span, err)
+		return reducercontract.Result{}, err
+	}
+	// The Vault inventory projector decodes the same vault_auth_role,
+	// vault_acl_policy, and vault_kv_metadata facts as the build above, so a
+	// malformed one is quarantined by both; dedupe by fact id and record once.
+	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainSecretsIAMTrustChain,
+		intent.ScopeID, intent.GenerationID, factdecode.DedupeQuarantined(quarantined, vaultQuarantined))
 	// The graph-projection intent exists only from here: the projection
 	// handler loads the read models this write just committed, and no other
 	// producer enqueues it. Enqueueing before the write would let the
@@ -334,6 +351,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 		slog.Float64("load_seconds", loadDuration.Seconds()),
 		slog.Float64("build_seconds", buildDuration.Seconds()),
 		slog.Float64("write_seconds", writeDuration.Seconds()),
+		slog.Float64("vault_inventory_seconds", vaultDuration.Seconds()),
 		slog.Float64("follow_up_seconds", followUpDuration.Seconds()),
 		slog.Float64("total_seconds", h.now().Sub(totalStart).Seconds()),
 	)
@@ -350,10 +368,12 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 // logTrustChainFailure emits the phase durations measured so far on a
 // failed intent, with the same keys as the completion log plus
 // failed_phase, so an operator without traces sees which phase burned the
-// handler bound (#12614). Phases not yet reached report zero.
+// handler bound (#12614). Phases not yet reached report zero; a
+// vault_inventory or follow_up failure carries the measured
+// vault_inventory_seconds.
 func logTrustChainFailure(
 	ctx context.Context, intent reducercontract.Intent, phase string, err error,
-	load, build, write, followUp, total time.Duration,
+	load, build, write, vault, followUp, total time.Duration,
 ) {
 	slog.WarnContext(
 		ctx, "secrets/IAM trust-chain failed",
@@ -364,6 +384,7 @@ func logTrustChainFailure(
 		slog.Float64("load_seconds", load.Seconds()),
 		slog.Float64("build_seconds", build.Seconds()),
 		slog.Float64("write_seconds", write.Seconds()),
+		slog.Float64("vault_inventory_seconds", vault.Seconds()),
 		slog.Float64("follow_up_seconds", followUp.Seconds()),
 		slog.Float64("total_seconds", total.Seconds()),
 	)

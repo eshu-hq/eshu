@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 531,
-    "covered": 517,
+    "total": 533,
+    "covered": 519,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -73,8 +73,8 @@
     },
     {
       "registry": "projection",
-      "total": 35,
-      "covered": 34,
+      "total": 37,
+      "covered": 36,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -135,8 +135,8 @@
     },
     {
       "scenario_type": "cost",
-      "total": 34,
-      "covered": 33,
+      "total": 36,
+      "covered": 35,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -3054,6 +3054,16 @@
     },
     {
       "registry": "projection",
+      "key": "projection:gcp_iam_binding_read_model",
+      "scenario_type": "cost",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go"
+    },
+    {
+      "registry": "projection",
       "key": "projection:gcp_resource_materialization",
       "scenario_type": "cost",
       "status": "covered",
@@ -3268,6 +3278,16 @@
       "ref": "go/internal/replay/costcounting/supply_chain_impact_cost_test.go",
       "proof_gate": "go-test-race",
       "detail": "artifact present: go/internal/replay/costcounting/supply_chain_impact_cost_test.go"
+    },
+    {
+      "registry": "projection",
+      "key": "projection:work_item_read_model",
+      "scenario_type": "cost",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/costcounting/work_item_read_model_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/internal/replay/costcounting/work_item_read_model_cost_test.go"
     },
     {
       "registry": "reducer_drain",

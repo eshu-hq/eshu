@@ -78,6 +78,15 @@
         "null"
       ]
     },
+    "ancestors": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "canonical_uri": {
       "type": [
         "string",
@@ -85,6 +94,12 @@
       ]
     },
     "content_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "document_class": {
       "type": [
         "string",
         "null"
@@ -201,7 +216,19 @@
         "null"
       ]
     },
+    "space_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version_author_id": {
       "type": [
         "string",
         "null"

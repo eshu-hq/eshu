@@ -106,6 +106,8 @@ func EncodeGCPDNSRecord(record gcpv1.DNSRecord) (map[string]any, error) {
 	addInt64Ptr(payload, "target_count", record.TargetCount)
 	addBoolPtr(payload, "target_truncated", record.TargetTruncated)
 	addInt64Ptr(payload, "ttl_seconds", record.TTLSeconds)
+	addStringPtr(payload, "record_name", record.RecordName)
+	addStringSlice(payload, "targets", record.Targets)
 	return payload, nil
 }
 
@@ -130,6 +132,7 @@ func EncodeGCPIAMPolicyObservation(observation gcpv1.IAMPolicyObservation) (map[
 	addBoolPtr(payload, "condition_present", observation.ConditionPresent)
 	addStringPtr(payload, "condition_fingerprint", observation.ConditionFingerprint)
 	addStringPtr(payload, "etag_fingerprint", observation.EtagFingerprint)
+	addStringSlice(payload, "member_principals", observation.MemberPrincipals)
 	return payload, nil
 }
 
@@ -169,6 +172,8 @@ func EncodeGCPImageReference(reference gcpv1.ImageReference) (map[string]any, er
 	addStringPtr(payload, "image_digest", reference.ImageDigest)
 	addStringPtr(payload, "container_name_fingerprint", reference.ContainerNameFingerprint)
 	addStringPtr(payload, "redaction_policy_version", reference.RedactionPolicyVersion)
+	addStringPtr(payload, "source_kind", reference.SourceKind)
+	addStringPtr(payload, "workload_name", reference.WorkloadName)
 	return payload, nil
 }
 

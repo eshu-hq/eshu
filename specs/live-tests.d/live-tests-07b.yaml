@@ -340,3 +340,33 @@ tests:
     class: verified_scheduled
     reason: "#12610: postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN); sends BEGIN and an advisory lock in a pipeline without Sync over a direct connection to the server's own address, drops every packet to the client without a reset, and proves the dead-client bound releases the lock and counts the session abandoned, that without the bound the lock stays held despite a 2s idle_in_transaction_session_timeout, and that a service pool's session reports the settings (1 test, 3 subtests, about 12s; Linux only)"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled gcp_iam_readmodel group; proves migration 502 gcp_iam_bindings_current fenced upserts, identical-replay convergence, complete-generation prune of bindings the snapshot no longer lists, a superseded late retry, a partial generation that never prunes, a stale-token skip, a fenced tombstone delete, and two concurrent same-scope writers serialized on the scope advisory lock converging on the higher token (3 tests), on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled gcp_iam_readmodel group; proves the shipped fenced upsert's conflict arbiter, tombstone delete, and snapshot prune are served by gcp_iam_bindings_current_pkey with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows across 40 scopes, and that the primary key is the table's only index (1 test), on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/vault/readmodel/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled vault_readmodel group; proves migration 501 vault_inventory_current fenced upserts, identical-replay convergence, complete-snapshot prune, a superseded late retry, a partial generation that never prunes, a stale-token skip, a fenced tombstone delete, and two concurrent same-scope writers converging on the higher token (3 tests), on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/vault/readmodel/plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled vault_readmodel group; proves the shipped upsert arbiter, tombstone delete, and snapshot prune use vault_inventory_current_pkey with no sequential scan over 20000 rows across 40 scopes, and that each of the six secondary indexes can serve its filter shape with sequential scans disabled (usability, not planner preference; reader proofs land with #12264) (1 test), on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/workitem/readmodel/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled workitem_readmodel group; proves migration 501 work_items_current fenced upserts, identical-replay convergence, a newer generation replacing a row without pruning issues it did not carry, a superseded late retry, a stale-token skip, a fenced tombstone delete, and two concurrent same-scope writers converging on the higher token (3 tests), on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/workitem/readmodel/plans_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12262: postgres-scheduled workitem_readmodel group; proves the shipped upsert arbiter and tombstone delete use work_items_current_pkey with no sequential scan over 20000 rows across 40 scopes, and that each of the ten secondary indexes can serve its filter shape with sequential scans disabled (usability, not planner preference; reader proofs land with #12264) (1 test), on live PostgreSQL"
+    runner: postgres-scheduled

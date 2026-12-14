@@ -251,6 +251,9 @@ workflows:
   - go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh
   - go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql
   - go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py
+  - go/internal/storage/postgres/gcp/iam/readmodel/*.go
+  - go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go
+  - go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
   - go/internal/storage/postgres/generation_lifecycle.go
   - go/internal/storage/postgres/generation_lifecycle_sql.go
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
@@ -465,10 +468,16 @@ workflows:
   - go/internal/storage/postgres/transient_carry_ssm_host_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
+  - go/internal/storage/postgres/vault/readmodel/*.go
+  - go/internal/storage/postgres/vault/readmodel/plans_live_test.go
+  - go/internal/storage/postgres/vault/readmodel/store_live_test.go
   - go/internal/storage/postgres/workflow_control.go
   - go/internal/storage/postgres/workflow_control_open_targets.go
   - go/internal/storage/postgres/workflow_control_schema_sql.go
   - go/internal/storage/postgres/workflow_coordinator_state.go
+  - go/internal/storage/postgres/workitem/readmodel/*.go
+  - go/internal/storage/postgres/workitem/readmodel/plans_live_test.go
+  - go/internal/storage/postgres/workitem/readmodel/store_live_test.go
   - go/internal/storage/postgres/workload_candidate_precondition.go
   - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
   - go/internal/storage/postgres/workload_candidate_precondition_live_test.go

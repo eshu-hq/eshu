@@ -111,11 +111,11 @@ usable. It also emits `gcp_dns_record` from parsed CAI
 managed-zone identity are usable. Opt-in direct/effective Resource Manager tag
 API collection emits tag-key/value-fingerprint evidence and inheritance state.
 The completed #1997/#2644 security smoke does not promote those facts beyond
-their stated reducer/read-model contracts. Raw
-`gcp_iam_policy_observation`,
-`gcp_dns_record`, and `gcp_collection_warning` facts are intentionally
-provenance-only or audit evidence until separate reducer/read-model contracts
-admit them.
+their stated reducer/read-model contracts. `gcp_iam_policy_observation`
+facts feed only the `gcp_iam_bindings_current` read model, `gcp_dns_record`
+facts feed only `dns_record_materialization`, and `gcp_collection_warning`
+facts only mark an IAM binding generation partial; none of them mint graph,
+service, or routing truth by themselves.
 
 Command Runtime Evidence: `go test ./internal/collector/gcpcloud/... -count=1` proves fixture mode remains available and tests build the `gcpruntime.LiveClient` runner without live Google Cloud credentials. Claimed-live collection runs from the satellite, whose own gates prove claim binding, generation echo, and source-URI stamping.
 
@@ -187,7 +187,7 @@ unless the schema PR deliberately migrates AWS, GCP, and Azure together.
 | `gcp_iam_trust_policy` | ServiceAccount impersonation trust evidence derived from IAM bindings on `iam.googleapis.com/ServiceAccount` resources. | target service-account principal fingerprint, target email digest, target cloud-resource uid, trusted member fingerprint/class, impersonation role/mode, optional Workload Identity subject fingerprint, condition presence/fingerprint, read time. |
 | `gcp_iam_permission_policy` | Secrets/IAM mirror permission evidence for GCP service-account grants. | principal fingerprint, role, resource uid/anchor, provider, read time, bounded capability classification. |
 | `gcp_cloud_relationship` | Provider relationship evidence, including relationship type and related asset. | source full resource name, source asset type, relationship type, target full resource name, target asset type, read/update time, support state. |
-| `gcp_dns_record` | DNS record metadata where Cloud Asset Inventory or safe service APIs expose it. | managed zone identity, record type, record name fingerprint, target fingerprints or bounded values, TTL, read time. |
+| `gcp_dns_record` | DNS record metadata where Cloud Asset Inventory or safe service APIs expose it. | managed zone identity, record type, record name fingerprint, target fingerprints, optional plaintext record name and targets, TTL, read time. |
 | `gcp_image_reference` | Runtime image reference evidence from GKE, Cloud Run, Compute, or other safe resource metadata. | owning resource identity, image reference or digest when present, tag/digest confidence, container name fingerprint, read time. |
 | `gcp_collection_warning` | Explicit partial, unsupported, stale, permission-hidden, quota, or redaction outcomes. | parent scope, asset family, content family, reason, outcome, retryability, read time. |
 
@@ -1569,14 +1569,14 @@ design and a matching test update.
 | Fact kind | Decision | Consumer or owner |
 | --- | --- | --- |
 | `gcp_cloud_resource` | consumed | Cloud inventory, runtime drift, and `gcp_resource_materialization` reducers. |
-| `gcp_collection_warning` | provenance/audit only | Fact-store audit evidence plus collector telemetry counters. |
+| `gcp_collection_warning` | consumed (coverage only) | `gcp_iam_binding_read_model` reducer: any warning in a generation marks it partial so the read model never prunes on incomplete evidence. Collector telemetry counters also count warnings. |
 | `gcp_cloud_relationship` | consumed | `gcp_relationship_materialization` reducer after both endpoints resolve exactly; cross-repo relationship resolver only when supported source and target full resource names each match one distinct repository catalog entry. |
 | `gcp_tag_observation` | consumed | Cloud tag evidence loader and cloud inventory readback; tags never admit resources by themselves. |
-| `gcp_iam_policy_observation` | provenance/audit only | Raw IAM snapshot evidence; secrets/IAM reducers consume derived GCP IAM source facts. |
+| `gcp_iam_policy_observation` | consumed | `gcp_iam_binding_read_model` reducer projects one `gcp_iam_bindings_current` row per resource, asset type, role, and condition variant. Secrets/IAM reducers still consume the derived GCP IAM source facts, not this raw observation. |
 | `gcp_iam_principal` | consumed | `secrets_iam_trust_chain` reducer. |
 | `gcp_iam_trust_policy` | consumed | `secrets_iam_trust_chain` reducer. |
 | `gcp_iam_permission_policy` | consumed | `secrets_iam_trust_chain` reducer. |
-| `gcp_dns_record` | provenance/audit only | Redaction-safe DNS evidence until a DNS read model or resolver admits it. |
+| `gcp_dns_record` | consumed | `dns_record_materialization` reducer. Plaintext record names and targets are used when the collector emits them; otherwise the record stays fingerprinted. No routing edge is derived from GCP DNS records. |
 | `gcp_image_reference` | consumed | `container_image_identity` reducer with digest-first or explicit tag-confidence behavior. |
 
 ## Payload Boundaries
@@ -1591,6 +1591,10 @@ data-plane content:
   boundary; otherwise store label keys and value fingerprints.
 - Represent user, group, domain, and service-account members by class and
   deterministic fingerprint. Do not persist raw user emails or group emails.
+  The `gcp_iam_bindings_current` read model stores member class and
+  fingerprint pairs plus non-personal `member_principals`; it filters any
+  `user:` or `group:` principal (also behind `deleted:`), counts it under the
+  `principal_filtered` outcome, and never logs the value.
 - For ServiceAccount impersonation trust facts, do not persist the raw target
   service-account email, workload pool, namespace, Kubernetes ServiceAccount
   name, or IAM member string. Use the shared email digest, member fingerprint,
@@ -1621,10 +1625,13 @@ GCP facts stay provenance until reducers admit them:
    decide ownership.
 3. Tag reducers compare direct labels, direct tags, and effective inherited tags
    without making tag value text a graph hot-path key.
-4. IAM reducers treat `gcp_iam_policy_observation` as provenance-only policy
-   evidence. Principal fingerprints do not become user nodes unless a later
-   identity design admits them. Secrets/IAM correlation consumes the derived
-   `gcp_iam_principal`, `gcp_iam_permission_policy`, and
+4. The `gcp_iam_binding_read_model` reducer projects
+   `gcp_iam_policy_observation` into the `gcp_iam_bindings_current` Postgres
+   read model, one row per scope and binding key (a hash of full resource
+   name, asset type, role, and condition fingerprint). It writes no graph
+   node or edge. Principal fingerprints do not become user nodes unless a
+   later identity design admits them. Secrets/IAM correlation consumes the
+   derived `gcp_iam_principal`, `gcp_iam_permission_policy`, and
    `gcp_iam_trust_policy` source facts instead of the raw IAM snapshot.
 5. Relationship reducers materialize graph edges only when both endpoints
    resolve exactly in the current allowed scope. Cross-project, cross-folder,
@@ -1633,11 +1640,13 @@ GCP facts stay provenance until reducers admit them:
 6. Image-reference reducers require digest-first or otherwise explicit
    tag-confidence behavior before using GCP image evidence in deployment or
    vulnerability paths.
-7. `gcp_dns_record` remains redaction-safe DNS provenance until a DNS read model
-   or resolver contract is implemented. It must not mint graph, service, or
-   routing truth by itself.
-8. `gcp_collection_warning` remains coverage/audit evidence. Warning facts can
-   explain partial collection and telemetry counts, but they do not admit
+7. `dns_record_materialization` reads `gcp_dns_record`. It keeps the record
+   identity anchored on the record-name fingerprint, so a collector that starts
+   sending plaintext names replaces its earlier rows instead of duplicating
+   them. It must not mint service or routing truth by itself.
+8. `gcp_collection_warning` remains coverage evidence. The
+   `gcp_iam_binding_read_model` reducer treats any warning in a generation as
+   partial collection and skips its stale-row prune. Warnings never admit
    inventory, DNS, IAM, or relationship truth.
 
 Query output must preserve the source state: `exact`, `derived`, `partial`,

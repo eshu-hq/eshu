@@ -25,6 +25,7 @@ func appendSecretsAndDriftAdditiveDomains(definitions []DomainDefinition, handle
 			EvidenceLoader:          handlers.SecretsIAMTrustChainEvidenceLoader,
 			Writer:                  handlers.SecretsIAMTrustChainWriter,
 			GraphProjectionFollowUp: handlers.SecretsIAMGraphProjectionFollowUp,
+			VaultInventory:          handlers.VaultInventoryProjector,
 			Tracer:                  handlers.Tracer,
 			Instruments:             handlers.Instruments,
 		}

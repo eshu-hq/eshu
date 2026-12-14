@@ -12,6 +12,12 @@
         "null"
       ]
     },
+    "record_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "record_name_fingerprint": {
       "type": "string"
     },
@@ -36,6 +42,15 @@
     "target_truncated": {
       "type": [
         "boolean",
+        "null"
+      ]
+    },
+    "targets": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
         "null"
       ]
     },

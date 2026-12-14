@@ -3,6 +3,63 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
+    "alias_name_source": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "auth_method": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "bound_audiences": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "bound_aws_arns": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "bound_claims_keys": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "bound_gcp_service_accounts": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "bound_namespaces": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "bound_service_account_join_keys": {
       "items": {
         "type": "string"
@@ -18,14 +75,50 @@
         "null"
       ]
     },
+    "bound_service_accounts": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "mount_join_key": {
       "type": [
         "string",
         "null"
       ]
     },
+    "mount_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "policy_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
     "role_join_key": {
       "type": "string"
+    },
+    "role_name": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "token_policy_join_keys": {
       "items": {
@@ -33,6 +126,12 @@
       },
       "type": [
         "array",
+        "null"
+      ]
+    },
+    "vault_cluster_id": {
+      "type": [
+        "string",
         "null"
       ]
     }

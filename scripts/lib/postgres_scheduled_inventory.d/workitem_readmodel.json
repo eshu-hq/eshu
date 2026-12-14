@@ -1,0 +1,18 @@
+{
+  "go/internal/storage/postgres/workitem/readmodel/plans_live_test.go": {
+    "group": "workitem_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
+    "tests": [
+      "TestLiveWorkItemsPlans"
+    ]
+  },
+  "go/internal/storage/postgres/workitem/readmodel/store_live_test.go": {
+    "group": "workitem_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
+    "tests": [
+      "TestLiveWorkItemsConcurrentSameScopeWriters",
+      "TestLiveWorkItemsReplayNewerGenerationAndSupersede",
+      "TestLiveWorkItemsTombstoneAndStaleToken"
+    ]
+  }
+}

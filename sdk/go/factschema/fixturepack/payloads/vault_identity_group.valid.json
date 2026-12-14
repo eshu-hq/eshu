@@ -1,0 +1,15 @@
+{
+  "group_join_key": "vault-group:payments-operators",
+  "group_id": "5c6d7e8f-0000-4000-8000-000000000002",
+  "group_name": "payments-operators",
+  "group_type": "internal",
+  "namespace": "platform/",
+  "vault_cluster_id": "vault-prod",
+  "policy_names": ["payments-read"],
+  "policy_join_keys": ["vault-policy:payments-read"],
+  "member_entity_ids": ["7d2e3f4a-0000-4000-8000-000000000001"],
+  "member_group_ids": [],
+  "provider": "vault",
+  "collector_instance_id": "vault-live",
+  "redaction_policy_version": "v1"
+}

@@ -35,6 +35,7 @@ func appendCloudResourceNodeAdditiveDomains(definitions []DomainDefinition, hand
 	}
 	definitions = appendGCPResourceMaterializationDomain(definitions, handlers)
 	definitions = appendGCPRelationshipMaterializationDomain(definitions, handlers)
+	definitions = appendGCPIAMBindingReadModelDomain(definitions, handlers)
 	definitions = appendAzureResourceMaterializationDomain(definitions, handlers)
 	definitions = appendAzureRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.EC2InstanceNodeWriter != nil {

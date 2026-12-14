@@ -95,8 +95,8 @@ the [Shared projections](shared-projections.md) page.
   other sources after) is intended.
 - Whether results from the last full repository snapshot stay valid after a
   delta snapshot, for the correlations that a delta does not raise.
-- Whether `documentation_materialization`, `cloud_asset_resolution`, and
-  `incident_repository_correlation` have a producer the scans did not find.
+- Whether `cloud_asset_resolution` and `incident_repository_correlation` have
+  a producer the scans did not find.
 - Whether the collectors that send a constant freshness value are meant to be
   skipped after their first snapshot. See
   [Collectors](collectors.md#unchanged-snapshots).

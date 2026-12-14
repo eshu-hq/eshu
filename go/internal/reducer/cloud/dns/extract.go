@@ -373,13 +373,28 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	})
 	zoneUID := idx.resolveGCPZoneUID(projectID, zoneFullName)
 	zoneName := payloadcore.FirstNonBlank(idx.gcpZoneNames[zoneUID], gcpManagedZoneNameFromFullName(zoneFullName))
+	// rc.25 producers add plaintext record_name and targets beside the
+	// required fingerprints (eshu-hq/eshu-sdk#111). The record UID above stays
+	// anchored on the fingerprint so an upgraded producer replaces its legacy
+	// row. IsFingerprinted describes the targets, as for redacted Cloudflare
+	// records: a plaintext name with fingerprint-only targets (TXT-style free
+	// text) keeps IsFingerprinted=true, and plaintext targets beside a blank
+	// record_name stay fingerprints so a fingerprint-named row stays true.
+	plaintextName := strings.TrimSpace(payloadcore.DerefString(rec.RecordName))
+	displayName := payloadcore.FirstNonBlank(plaintextName, recordName)
+	targets := payloadcore.CleanFactFilterValues(rec.TargetFingerprints)
+	fingerprinted := true
+	if plaintextTargets := payloadcore.CleanFactFilterValues(rec.Targets); plaintextName != "" && len(plaintextTargets) > 0 {
+		targets = clouddns.NormalizeUnfingerprintedTargets(recordType, plaintextTargets)
+		fingerprinted = false
+	}
 	return extractedDNSItem{
 		record: clouddns.Record{
 			RecordUID: uid, Provider: providerGCP, ScopeID: intent.ScopeID, GenerationID: intent.GenerationID,
 			AccountID: projectID, Region: "global", HostedZoneID: zoneFullName, HostedZoneName: zoneName,
-			RecordName: recordName, NormalizedRecordName: clouddns.NormalizeDNSName(recordName), RecordType: recordType,
-			TTL: rec.TTLSeconds, Targets: payloadcore.CleanFactFilterValues(rec.TargetFingerprints),
-			ZoneCloudResourceUID: zoneUID, IsFingerprinted: true,
+			RecordName: displayName, NormalizedRecordName: clouddns.NormalizeDNSName(displayName), RecordType: recordType,
+			TTL: rec.TTLSeconds, Targets: targets,
+			ZoneCloudResourceUID: zoneUID, IsFingerprinted: fingerprinted,
 		},
 		orderKey:       payloadcore.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",

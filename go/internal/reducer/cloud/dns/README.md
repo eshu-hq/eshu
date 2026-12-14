@@ -1,6 +1,6 @@
 # Multi-cloud DNS record materialization (`reducer/cloud/dns`)
 
-`cloud/dns` implements `DomainDNSRecordMaterialization`, resolving `aws_dns_record` (raw), `gcp_dns_record` (fingerprinted), `azure_dns_record` (fingerprinted), and `cloudflare_dns_record` (raw or redacted) against same-generation and active sibling cloud resources into the `dns_records_current` Postgres read model and canonical `:DNSRecord`, `IN_ZONE`, and exact-only `ROUTES_TO` Neo4j graph truth.
+`cloud/dns` implements `DomainDNSRecordMaterialization`, resolving `aws_dns_record` (raw), `gcp_dns_record` (plaintext name and targets when the producer sends them, else fingerprinted), `azure_dns_record` (fingerprinted), and `cloudflare_dns_record` (raw or redacted) against same-generation and active sibling cloud resources into the `dns_records_current` Postgres read model and canonical `:DNSRecord`, `IN_ZONE`, and exact-only `ROUTES_TO` Neo4j graph truth.
 
 ## Purpose and ownership boundary
 
@@ -23,7 +23,8 @@ Emits `eshu_dp_dns_record_materialization_records_total{provider,outcome}` (`mat
 
 ## Gotchas and invariants
 
-- **Exact-only promotion**: zero `ROUTES_TO` edges are emitted when multiple AWS targets share the normalized hostname or multiple record values resolve to distinct resources. GCP and Azure fingerprinted records materialize `:DNSRecord` + `IN_ZONE` without fabricating `ROUTES_TO`.
+- **Exact-only promotion**: zero `ROUTES_TO` edges are emitted when multiple AWS targets share the normalized hostname or multiple record values resolve to distinct resources. GCP and Azure fingerprinted records materialize `:DNSRecord` + `IN_ZONE` without fabricating `ROUTES_TO`. GCP plaintext records (rc.25 `record_name` and `targets`, #12262) also materialize without `ROUTES_TO`: no GCP target join index exists yet.
+- **GCP plaintext stays fingerprint-anchored**: the GCP record UID is derived from the required `record_name_fingerprint`, so a producer that starts sending plaintext replaces its legacy row instead of adding a duplicate. `is_fingerprinted` describes the targets, as for redacted Cloudflare records: a plaintext name with fingerprint-only targets (TXT-style free text) stays `is_fingerprinted=true`.
 - **Cross-scope sibling readiness (no Postgres/Neo4j split-brain)**: `LoadActiveAccountResources` reads only sibling scopes whose active generation has published `canonical_nodes_committed` for `<provider>_resource_materialization:<scope_id>`, and `ListAccountSiblingScopes` defers via `dns_record_nodes_not_ready` (`ReadinessWaits`) while active/pending sibling DNS-join scopes remain uncommitted.
 - **Same-scope stale exclusion**: when joining `LoadActiveAccountResources` across scopes, rows whose `scope_id` matches the current intent are skipped so a prior active generation in the same scope never creates false ambiguity against the new generation.
 - **No fabricated endpoints**: edge projection delegates to `DNSRecordGraphWriter` (`storage/cypher/cloud/dns.Writer` using `MATCH-MATCH-MERGE`), gating first on same-scope `<provider>_resource_materialization:<scope>` canonical-nodes phases when resource facts co-occur in the current generation.

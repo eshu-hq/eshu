@@ -119,6 +119,10 @@ func EncodeVaultAuthMount(mount secretsiamv1.VaultAuthMount) (map[string]any, er
 	addBoolPtr(payload, "local", mount.Local)
 	addIntPtr(payload, "default_lease_ttl_seconds", mount.DefaultLeaseTTLSeconds)
 	addIntPtr(payload, "max_lease_ttl_seconds", mount.MaxLeaseTTLSeconds)
+	addStringPtr(payload, "mount_path", mount.MountPath)
+	addStringPtr(payload, "namespace", mount.Namespace)
+	addStringPtr(payload, "accessor", mount.Accessor)
+	addStringPtr(payload, "description", mount.Description)
 	return payload, nil
 }
 
@@ -143,6 +147,11 @@ func EncodeVaultIdentityEntity(entity secretsiamv1.VaultIdentityEntity) (map[str
 	addIntPtr(payload, "alias_count", entity.AliasCount)
 	addIntPtr(payload, "group_count", entity.GroupCount)
 	addBoolPtr(payload, "disabled", entity.Disabled)
+	addStringPtr(payload, "entity_id", entity.EntityID)
+	addStringPtr(payload, "entity_name", entity.EntityName)
+	addStringPtr(payload, "namespace", entity.Namespace)
+	addStringSlice(payload, "policy_names", entity.PolicyNames)
+	addStringSlice(payload, "group_ids", entity.GroupIDs)
 	return payload, nil
 }
 
@@ -166,6 +175,10 @@ func EncodeVaultIdentityAlias(alias secretsiamv1.VaultIdentityAlias) (map[string
 	payload["mount_join_key"] = alias.MountJoinKey
 	addStringPtr(payload, "alias_name_fingerprint", alias.AliasNameFingerprint)
 	addStringPtr(payload, "mount_accessor_fingerprint", alias.MountAccessorFingerprint)
+	addStringPtr(payload, "alias_name", alias.AliasName)
+	addStringPtr(payload, "mount_accessor", alias.MountAccessor)
+	addStringPtr(payload, "mount_path", alias.MountPath)
+	addStringPtr(payload, "namespace", alias.Namespace)
 	return payload, nil
 }
 
@@ -193,6 +206,13 @@ func EncodeVaultSecretEngineMount(mount secretsiamv1.VaultSecretEngineMount) (ma
 	addBoolPtr(payload, "local", mount.Local)
 	addIntPtr(payload, "default_lease_ttl_seconds", mount.DefaultLeaseTTLSeconds)
 	addIntPtr(payload, "max_lease_ttl_seconds", mount.MaxLeaseTTLSeconds)
+	addStringPtr(payload, "mount_path", mount.MountPath)
+	addStringPtr(payload, "engine_type", mount.EngineType)
+	addStringPtr(payload, "engine_version", mount.EngineVersion)
+	addStringPtr(payload, "namespace", mount.Namespace)
+	addStringPtr(payload, "accessor", mount.Accessor)
+	addStringPtr(payload, "description", mount.Description)
+	addStringSlice(payload, "configured_roles", mount.ConfiguredRoles)
 	return payload, nil
 }
 

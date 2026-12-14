@@ -29,4 +29,15 @@ type ImageReference struct {
 
 	// RedactionPolicyVersion identifies the policy used for fingerprints.
 	RedactionPolicyVersion *string `json:"redaction_policy_version,omitempty"`
+
+	// SourceKind names the GCP runtime that reported the image, for example
+	// "gke", "gce", "cloud_run", or "cloud_functions". Optional and additive
+	// (eshu-hq/eshu-sdk#111). The value set stays open so a new runtime is an
+	// additive change, not a schema break.
+	SourceKind *string `json:"source_kind,omitempty"`
+
+	// WorkloadName is the plaintext name of the workload running the image
+	// (a Cloud Run service, a GKE workload, a function, or an instance).
+	// Optional and additive (eshu-hq/eshu-sdk#111).
+	WorkloadName *string `json:"workload_name,omitempty"`
 }

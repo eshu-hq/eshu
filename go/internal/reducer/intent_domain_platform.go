@@ -195,6 +195,18 @@ const (
 	// incident-context reads (#2161, blocking #2144) and never lets a PagerDuty
 	// service name create repository truth.
 	DomainIncidentRepositoryCorrelation = reducercontract.DomainIncidentRepositoryCorrelation
+	// DomainWorkItemReadModel projects one scope generation's Jira
+	// work_item.record facts, joined to the same generation's
+	// work_item.external_link facts, into the work_items_current Postgres read
+	// model under the generation-aware fence (eshu-hq/eshu#12262). It writes no
+	// graph truth; person identity stays redacted.
+	DomainWorkItemReadModel = reducercontract.DomainWorkItemReadModel
+	// DomainGCPIAMBindingReadModel projects one scope generation's
+	// gcp_iam_policy_observation facts into the gcp_iam_bindings_current
+	// Postgres read model under the generation-aware fence
+	// (eshu-hq/eshu#12262). It writes no graph truth; members stay
+	// fingerprinted and only non-personal principals are stored in plaintext.
+	DomainGCPIAMBindingReadModel = reducercontract.DomainGCPIAMBindingReadModel
 	// DomainSecretsIAMGraphProjection projects exact reducer secrets/IAM
 	// trust-chain read-model rows into the SecretsIAM* graph nodes and the five
 	// resolvable SECRETS_IAM_* edges. Only exact rows promote; non-exact states,

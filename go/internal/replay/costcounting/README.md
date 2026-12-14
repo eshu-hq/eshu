@@ -31,6 +31,8 @@ graph writer:
 | `incident_routing_materialization` | `incident_routing_evidence_cost_test.go` | `storage/cypher.IncidentRoutingEvidenceWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `container_image_identity` | `container_image_identity_cost_test.go` | `containerimage.PostgresContainerImageIdentityWriter` | `eshu_dp_postgres_query_duration_seconds` (observation count) |
 | `ci_cd_run_correlation` | `ci_cd_run_correlation_cost_test.go` | `reducer.PostgresCICDRunCorrelationWriter` | `eshu_dp_postgres_query_duration_seconds` (observation count) |
+| `gcp_iam_binding_read_model` | `gcp_iam_binding_read_model_cost_test.go` | `storage/postgres/gcp/iam/readmodel.Store` over the transactional `fenced/fake` double (one scope transaction) | `eshu_dp_postgres_query_duration_seconds` (observation count) |
+| `work_item_read_model` | `work_item_read_model_cost_test.go` | `storage/postgres/workitem/readmodel.Store` over the transactional `fenced/fake` double (one scope transaction) | `eshu_dp_postgres_query_duration_seconds` (observation count) |
 | `sbom_attestation_attachment` | `sbom_attestation_attachment_cost_test.go` | `sbomattest.PostgresSBOMAttestationAttachmentWriter` | `eshu_dp_postgres_query_duration_seconds` (observation count) |
 | `cloud_asset_resolution` | `cloud_asset_resolution_cost_test.go` | `reducer/cloudasset.PostgresCloudAssetResolutionWriter` | `eshu_dp_postgres_query_duration_seconds` (observation count) |
 | `service_catalog_correlation` | `service_catalog_correlation_cost_test.go` | `servicecatalog.PostgresServiceCatalogCorrelationWriter` (per-row, exact budget) | `eshu_dp_postgres_query_duration_seconds` (observation count) |

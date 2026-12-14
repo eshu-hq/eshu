@@ -36,8 +36,20 @@
         "null"
       ]
     },
+    "source_kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "tag_digest_confidence": {
       "type": "string"
+    },
+    "workload_name": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [
