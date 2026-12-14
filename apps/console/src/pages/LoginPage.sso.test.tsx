@@ -236,4 +236,81 @@ describe("LoginPage SSO provider discovery (#3682)", () => {
       await screen.findByRole("button", { name: /Continue with Single sign-on \(SAML\)/i }),
     ).toBeInTheDocument();
   });
+
+  it("renders branded SVG icons per icon_hint and avoids doubling Continue/Sign in prefixes (#12778)", async () => {
+    const client = makeClient({
+      getJson: vi.fn(async () => ({
+        providers: [
+          {
+            provider_config_id: "gh-1",
+            display_label: "GitHub",
+            provider_kind: "github",
+            icon_hint: "github",
+          },
+          {
+            provider_config_id: "okta-1",
+            display_label: "Continue with Okta",
+            provider_kind: "oidc",
+            icon_hint: "okta",
+          },
+          {
+            provider_config_id: "saml-1",
+            display_label: "Sign in with Corp SAML",
+            provider_kind: "saml",
+            icon_hint: "saml",
+          },
+        ],
+      })) as unknown as EshuApiClient["getJson"],
+    });
+    renderLogin(client);
+
+    const ghBtn = await screen.findByRole("button", { name: /^Continue with GitHub$/i });
+    const oktaBtn = await screen.findByRole("button", { name: /^Continue with Okta$/i });
+    const samlBtn = await screen.findByRole("button", { name: /^Sign in with Corp SAML$/i });
+
+    expect(ghBtn.querySelector('[data-brand-icon="github"]')).not.toBeNull();
+    expect(oktaBtn.querySelector('[data-brand-icon="okta"]')).not.toBeNull();
+    expect(samlBtn.querySelector('[data-brand-icon="saml"]')).not.toBeNull();
+  });
+
+  it("omits tenant_id from OIDC and GitHub redirect URLs when no ?tenant_id is in the URL", async () => {
+    const redirectFn = vi.fn();
+    const client = makeClient({
+      getJson: vi.fn(async () => ({
+        providers: [
+          {
+            provider_config_id: "gh-default",
+            display_label: "GitHub",
+            provider_kind: "github",
+            icon_hint: "github",
+          },
+          {
+            provider_config_id: "okta-default",
+            display_label: "Okta",
+            provider_kind: "oidc",
+            icon_hint: "okta",
+          },
+        ],
+      })) as unknown as EshuApiClient["getJson"],
+    });
+    render(
+      <MemoryRouter>
+        <LoginPage
+          client={client}
+          onSuccess={vi.fn()}
+          baseUrl="http://localhost:8080"
+          redirectFn={redirectFn}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Continue with GitHub/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Continue with Okta/i }));
+
+    expect(redirectFn).toHaveBeenCalledTimes(2);
+    const ghUrl = new URL(redirectFn.mock.calls[0][0] as string);
+    const oktaUrl = new URL(redirectFn.mock.calls[1][0] as string);
+    expect(ghUrl.searchParams.has("tenant_id")).toBe(false);
+    expect(oktaUrl.searchParams.has("tenant_id")).toBe(false);
+  });
 });

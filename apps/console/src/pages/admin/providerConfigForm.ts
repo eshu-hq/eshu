@@ -12,11 +12,18 @@ import {
 import type {
   AdminProviderConfigItem,
   OIDCProviderConfigInput,
+  ProviderBrandPresetWrite,
+  ProviderConfigFormKind,
   SAMLProviderConfigInput,
   GitHubProviderConfigInput,
 } from "../../api/adminProviderConfig";
 
-export interface OidcFormState {
+export interface ProviderBrandingFields {
+  readonly displayLabel: string;
+  readonly brandPreset: ProviderBrandPresetWrite;
+}
+
+export interface OidcFormState extends ProviderBrandingFields {
   readonly issuer: string;
   readonly clientId: string;
   readonly clientSecret: string;
@@ -24,7 +31,7 @@ export interface OidcFormState {
   readonly groupClaim: string;
 }
 
-export interface SamlFormState {
+export interface SamlFormState extends ProviderBrandingFields {
   readonly metadataUrl: string;
   readonly metadataXml: string;
   readonly entityId: string;
@@ -37,7 +44,7 @@ export interface SamlFormState {
 // allowedOrgsText is a comma-separated list; the backend lowercases and
 // dedupes it. baseUrl/apiBaseUrl are blank for github.com and set only for a
 // GitHub Enterprise Server host.
-export interface GithubFormState {
+export interface GithubFormState extends ProviderBrandingFields {
   readonly clientId: string;
   readonly clientSecret: string;
   readonly baseUrl: string;
@@ -47,6 +54,8 @@ export interface GithubFormState {
 }
 
 export const emptyOidcForm: OidcFormState = {
+  displayLabel: "",
+  brandPreset: "",
   issuer: "",
   clientId: "",
   clientSecret: "",
@@ -55,6 +64,8 @@ export const emptyOidcForm: OidcFormState = {
 };
 
 export const emptyGithubForm: GithubFormState = {
+  displayLabel: "",
+  brandPreset: "",
   clientId: "",
   clientSecret: "",
   baseUrl: "",
@@ -64,6 +75,8 @@ export const emptyGithubForm: GithubFormState = {
 };
 
 export const emptySamlForm: SamlFormState = {
+  displayLabel: "",
+  brandPreset: "",
   metadataUrl: "",
   metadataXml: "",
   entityId: "",
@@ -72,12 +85,39 @@ export const emptySamlForm: SamlFormState = {
   spCertificate: "",
 };
 
+// brandPresetCompatible mirrors go/internal/authbrand/brand.go presetAllowed.
+export function brandPresetCompatible(
+  kind: ProviderConfigFormKind,
+  preset: ProviderBrandPresetWrite,
+): boolean {
+  if (preset === "") return true;
+  if (preset === "github") return kind === "github";
+  if (preset === "oidc") return kind === "oidc";
+  if (preset === "saml") return kind === "saml";
+  if (preset === "okta") return kind === "oidc" || kind === "saml";
+  return false;
+}
+
+// defaultDisplayLabelPlaceholder mirrors go/internal/authbrand DisplayLabel
+// fallbacks, factoring in the chosen brand preset when set.
+export function defaultDisplayLabelPlaceholder(
+  kind: ProviderConfigFormKind,
+  preset: ProviderBrandPresetWrite,
+): string {
+  if (preset === "okta") return "Okta";
+  if (preset === "github" || kind === "github") return "GitHub";
+  if (kind === "saml") return "Single sign-on (SAML)";
+  return "Single sign-on (OIDC)";
+}
+
 // oidcFormFromExisting seeds the editable fields from an existing provider's
 // non-secret configuration. clientSecret is intentionally NEVER seeded — it
 // is write-only and the backend requires it be resupplied on every update.
 export function oidcFormFromExisting(item: AdminProviderConfigItem): OidcFormState {
   const cfg = item.configuration;
   return {
+    displayLabel: item.display_label ?? "",
+    brandPreset: item.brand_preset ?? "",
     issuer: cfg.issuer ?? "",
     clientId: cfg.client_id ?? "",
     clientSecret: "",
@@ -92,6 +132,8 @@ export function oidcFormFromExisting(item: AdminProviderConfigItem): OidcFormSta
 export function samlFormFromExisting(item: AdminProviderConfigItem): SamlFormState {
   const cfg = item.configuration;
   return {
+    displayLabel: item.display_label ?? "",
+    brandPreset: item.brand_preset ?? "",
     metadataUrl: cfg.metadata_url ?? "",
     metadataXml: cfg.metadata_xml ?? "",
     entityId: cfg.entity_id ?? "",
@@ -107,6 +149,8 @@ export function samlFormFromExisting(item: AdminProviderConfigItem): SamlFormSta
 export function githubFormFromExisting(item: AdminProviderConfigItem): GithubFormState {
   const cfg = item.configuration;
   return {
+    displayLabel: item.display_label ?? "",
+    brandPreset: item.brand_preset ?? "",
     clientId: cfg.client_id ?? "",
     clientSecret: "",
     baseUrl: cfg.base_url ?? "",
@@ -143,6 +187,8 @@ export function buildOidcInput(
   return {
     kind: "oidc",
     providerConfigId,
+    displayLabel: form.displayLabel.trim(),
+    brandPreset: form.brandPreset,
     issuer: form.issuer.trim(),
     clientId: form.clientId.trim(),
     clientSecret: form.clientSecret,
@@ -163,6 +209,8 @@ export function buildSamlInput(
   return {
     kind: "saml",
     providerConfigId,
+    displayLabel: form.displayLabel.trim(),
+    brandPreset: form.brandPreset,
     metadataUrl: form.metadataUrl.trim(),
     metadataXml: form.metadataXml.trim(),
     entityId: form.entityId.trim(),
@@ -187,6 +235,8 @@ export function buildGithubInput(
   return {
     kind: "github",
     providerConfigId,
+    displayLabel: form.displayLabel.trim(),
+    brandPreset: form.brandPreset,
     clientId: form.clientId.trim(),
     clientSecret: form.clientSecret,
     baseUrl: form.baseUrl.trim(),

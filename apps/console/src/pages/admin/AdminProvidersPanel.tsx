@@ -39,11 +39,13 @@ import {
   disableProviderConfig,
   testProviderConfigConnection,
   deriveProviderLabel,
+  toFormKind,
 } from "../../api/adminProviderConfig";
 import type { AdminProviderConfigItem } from "../../api/adminProviderConfig";
 import type { EshuApiClient } from "../../api/client";
 import { Panel, Badge } from "../../components/atoms";
 import { useConfirm } from "../../components/useConfirm";
+import { ProviderBrandIcon } from "../ProviderBrandIcon";
 
 const ProviderConfigDrawer = lazy(() =>
   import("./ProviderConfigDrawer").then((m) => ({ default: m.ProviderConfigDrawer })),
@@ -254,13 +256,15 @@ export function AdminProvidersPanel({
               return (
                 <tr key={item.provider_config_id}>
                   <td>
-                    {deriveProviderLabel(item)}
-                    {envManaged ? (
-                      <>
-                        {" "}
-                        <Badge tone="violet">env-managed</Badge>
-                      </>
-                    ) : null}
+                    <span className="provider-label-cell">
+                      <ProviderBrandIcon
+                        iconHint={item.brand_preset ?? toFormKind(item.provider_kind)}
+                        size={15}
+                      />
+                      <span>{deriveProviderLabel(item)}</span>
+                      {item.brand_preset ? <Badge tone="neutral">{item.brand_preset}</Badge> : null}
+                      {envManaged ? <Badge tone="violet">env-managed</Badge> : null}
+                    </span>
                   </td>
                   <td>{kindLabel(item.provider_kind)}</td>
                   <td>{statusBadge(item.status)}</td>

@@ -4,10 +4,12 @@ import { loadCurrentSession } from "./api/authSession";
 import type { BrowserSessionResponse } from "./api/client";
 import { EshuApiClient } from "./api/client";
 import { loadConsoleSnapshot } from "./api/eshuConsoleLive";
+import { getSetupState } from "./api/setupSession";
 import { saveConsoleEnvironment } from "./config/environment";
-import { modelFromSnapshot } from "./console/liveModel";
+import { emptyConsoleModel, modelFromSnapshot } from "./console/liveModel";
 import type { ConsoleModel } from "./console/types";
 import {
+  loadingRepositoryCatalog,
   loadRepositoryCatalogState,
   type RepositoryCatalogState,
 } from "./repositoryCatalogLifecycle";
@@ -17,16 +19,55 @@ export interface BootResult {
   readonly model: ConsoleModel;
   readonly repositoryCatalog: Promise<RepositoryCatalogState>;
   readonly session: BrowserSessionResponse | null;
+  readonly needsSetupSeal?: boolean;
+}
+
+export interface BootFromSessionOptions {
+  readonly checkSetupState?: boolean;
+}
+
+async function isSetupSealPending(
+  client: EshuApiClient,
+  session: BrowserSessionResponse,
+): Promise<boolean> {
+  if (session.auth.all_scopes !== true) {
+    return false;
+  }
+  try {
+    const state = await getSetupState(client);
+    return state.needs_setup === true;
+  } catch (err: unknown) {
+    console.warn(
+      "[eshu] GET /api/v0/auth/setup-state failed during boot — skipping seal resume",
+      err,
+    );
+    return false;
+  }
 }
 
 // bootFromSession attempts to load live data using the existing browser session
 // cookie (no API key). Used on page load when a session cookie may already
-// exist. Returns null if no session cookie is present.
-export async function bootFromSession(baseUrl: string): Promise<BootResult | null> {
+// exist. Returns null if no session cookie is present. When an owner session
+// exists while setup has not yet been sealed (needs_setup=true), returns
+// needsSetupSeal: true so the app resumes wizard step 4 instead of entering
+// the console unsealed.
+export async function bootFromSession(
+  baseUrl: string,
+  options: BootFromSessionOptions = {},
+): Promise<BootResult | null> {
   const client = new EshuApiClient({ baseUrl });
   const session = await loadCurrentSession(client);
   if (session === null) {
     return null;
+  }
+  if (options.checkSetupState !== false && (await isSetupSealPending(client, session))) {
+    return {
+      client,
+      model: emptyConsoleModel(),
+      repositoryCatalog: Promise.resolve(loadingRepositoryCatalog),
+      session,
+      needsSetupSeal: true,
+    };
   }
   const repositoryCatalog = loadRepositoryCatalogState(client);
   const snap = await loadConsoleSnapshot(client);

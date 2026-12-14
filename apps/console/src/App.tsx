@@ -83,6 +83,9 @@ function AppShell(): React.JSX.Element {
     hasDemoEnv ? readyRepositoryCatalog(demoRepositories) : loadingRepositoryCatalog,
   );
   const [session, setSession] = useState<BrowserSessionResponse | null>(null);
+  const [pendingSetupSession, setPendingSetupSession] = useState<BrowserSessionResponse | null>(
+    null,
+  );
   const [drawer, setDrawer] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -114,11 +117,12 @@ function AppShell(): React.JSX.Element {
   });
 
   function handleLoginSuccess(resp: BrowserSessionResponse): void {
+    setPendingSetupSession(null);
     setSession(resp);
     const base = source.base;
     setSource((s) => ({ ...s, status: "connecting", msg: "" }));
     setModel(emptyConsoleModel("loading"));
-    bootFromSession(base)
+    bootFromSession(base, { checkSetupState: false })
       .then((result) => {
         if (result !== null) {
           setClient(result.client);
@@ -200,7 +204,10 @@ function AppShell(): React.JSX.Element {
       setSource((s) => ({ ...s, status: "connecting", msg: "" }));
       bootFromSession(base)
         .then((result) => {
-          if (result !== null) {
+          if (result !== null && result.needsSetupSeal && result.session !== null) {
+            setPendingSetupSession(result.session);
+            setSource((s) => ({ ...s, status: "needs-connection", msg: "" }));
+          } else if (result !== null) {
             setClient(result.client);
             setModel(result.model);
             activateRepositoryCatalog(result.client, result.repositoryCatalog);
@@ -388,6 +395,7 @@ function AppShell(): React.JSX.Element {
             client={new EshuApiClient({ baseUrl: source.base })}
             onSuccess={handleLoginSuccess}
             baseUrl={source.base}
+            pendingSetupSession={pendingSetupSession}
           />
         ) : source.status === "connected" ? (
           <div className="page-shell">

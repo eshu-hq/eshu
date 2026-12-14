@@ -35,10 +35,16 @@ import {
   oidcFormValid,
   samlFormValid,
   githubFormValid,
+  brandPresetCompatible,
+  defaultDisplayLabelPlaceholder,
 } from "./providerConfigForm";
 import type { OidcFormState, SamlFormState, GithubFormState } from "./providerConfigForm";
 import { SamlProviderFields } from "./SamlProviderFields";
-import type { AdminProviderConfigItem, ProviderConfigInput } from "../../api/adminProviderConfig";
+import type {
+  AdminProviderConfigItem,
+  ProviderBrandPresetWrite,
+  ProviderConfigInput,
+} from "../../api/adminProviderConfig";
 import {
   createProviderConfig,
   updateProviderConfig,
@@ -124,7 +130,7 @@ export function ProviderConfigDrawer({
       return;
     }
     const focusables = root.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     );
     if (focusables.length === 0) {
       return;
@@ -229,6 +235,27 @@ export function ProviderConfigDrawer({
   const spEntityId = samlServiceProviderEntityId(baseUrl, providerConfigId);
   const busy = saving || testing;
 
+  const activeBranding =
+    kind === "oidc"
+      ? { displayLabel: oidcForm.displayLabel, brandPreset: oidcForm.brandPreset }
+      : kind === "github"
+        ? { displayLabel: githubForm.displayLabel, brandPreset: githubForm.brandPreset }
+        : { displayLabel: samlForm.displayLabel, brandPreset: samlForm.brandPreset };
+
+  function updateBranding(patch: {
+    displayLabel?: string;
+    brandPreset?: ProviderBrandPresetWrite;
+  }): void {
+    if (kind === "oidc") {
+      setOidcForm((prev) => ({ ...prev, ...patch }));
+    } else if (kind === "github") {
+      setGithubForm((prev) => ({ ...prev, ...patch }));
+    } else {
+      setSamlForm((prev) => ({ ...prev, ...patch }));
+    }
+    setTestResult(null);
+  }
+
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} />
@@ -292,6 +319,50 @@ export function ProviderConfigDrawer({
               </button>
             </div>
           )}
+
+          <div className="provider-form-fields">
+            <div className="section-label">Login button branding</div>
+            <div className="provider-field">
+              <span>Display label</span>
+              <input
+                aria-label="Display label"
+                maxLength={64}
+                value={activeBranding.displayLabel}
+                disabled={busy}
+                placeholder={defaultDisplayLabelPlaceholder(kind, activeBranding.brandPreset)}
+                onChange={(e) => updateBranding({ displayLabel: e.target.value })}
+              />
+              <small>
+                Shown on the sign-in button (up to 64 characters). Leave blank for default.
+              </small>
+            </div>
+            <div className="provider-field">
+              <span>Brand preset</span>
+              <select
+                aria-label="Brand preset"
+                value={activeBranding.brandPreset}
+                disabled={busy}
+                onChange={(e) =>
+                  updateBranding({ brandPreset: e.target.value as ProviderBrandPresetWrite })
+                }
+              >
+                <option value="">Default / Auto</option>
+                <option value="github" disabled={!brandPresetCompatible(kind, "github")}>
+                  GitHub
+                </option>
+                <option value="okta" disabled={!brandPresetCompatible(kind, "okta")}>
+                  Okta
+                </option>
+                <option value="oidc" disabled={!brandPresetCompatible(kind, "oidc")}>
+                  OIDC
+                </option>
+                <option value="saml" disabled={!brandPresetCompatible(kind, "saml")}>
+                  SAML
+                </option>
+              </select>
+              <small>Selects the brand icon displayed on the login page.</small>
+            </div>
+          </div>
 
           {kind === "oidc" ? (
             <OidcProviderFields

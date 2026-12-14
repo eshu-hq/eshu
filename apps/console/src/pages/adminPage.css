@@ -67,6 +67,7 @@
 }
 
 .provider-field input,
+.provider-field select,
 .provider-field textarea {
   font: inherit;
   color: var(--bone);
@@ -78,9 +79,17 @@
 }
 
 .provider-field input:focus,
+.provider-field select:focus,
 .provider-field textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.provider-label-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .provider-field small {

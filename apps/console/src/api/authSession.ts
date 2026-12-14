@@ -46,32 +46,45 @@ const SIX_DIGIT_CODE = /^\d{6}$/;
 // outcome. The backend always returns a JSON body even on 4xx (confirmed from
 // go/internal/query/local/helpers.go:writeLocalIdentityUnauthenticated).
 // HTTP status codes map as follows:
-//   200 → { status: "ok", session }    — full BrowserSessionResponse in body
-//   202 → { status: "mfa_required" }   — password accepted, MFA proof needed
+//   200 → { status: "ok", session }         — full BrowserSessionResponse in body
+//   202 → { status: "mfa_required" }        — password accepted, MFA proof needed
+//   202 → { status: "must_change_password" } — password + MFA accepted, forced rotation needed
 //   423 → { status: "locked", lockedUntil? } — EshuApiHttpError status=423
-//   403 → { status: "disabled" }       — EshuApiHttpError status=403
-//   401 → { status: "invalid" }        — EshuApiHttpError status=401
+//   403 → { status: "disabled" }            — EshuApiHttpError status=403
+//   401 → { status: "invalid" }             — EshuApiHttpError status=401
 // Any other error (5xx, network, timeout) is rethrown — never swallowed.
 export type LocalLoginResult =
   | { readonly status: "ok"; readonly session: BrowserSessionResponse }
   | { readonly status: "mfa_required" }
+  | { readonly status: "must_change_password" }
   | { readonly status: "locked"; readonly lockedUntil?: string }
   | { readonly status: "disabled" }
   | { readonly status: "invalid" };
 
 // LocalLoginRawResponse is the union of shapes the backend can return on
-// POST /api/v0/auth/local/login for any 2xx status. Status 202 carries only
-// the status marker; status 200 carries the full BrowserSessionResponse under
-// `session`. Keeping the union narrow (instead of `any`) keeps downstream
-// access typed and ESLint happy.
+// POST /api/v0/auth/local/login (and /password/rotate) for any 2xx status.
+// Status 202 carries only the status marker; status 200 carries the full
+// BrowserSessionResponse under `session`. Keeping the union narrow (instead of
+// `any`) keeps downstream access typed and ESLint happy.
 export type LocalLoginRawResponse =
   | { readonly status: "mfa_required" }
+  | { readonly status: "must_change_password" }
   | ({ readonly status: "ok" } & BrowserSessionResponse);
+
+function appendMfaProof(body: Record<string, string>, rawMfaCode: string | undefined): void {
+  const mfaCode = rawMfaCode?.trim() ?? "";
+  if (mfaCode.length === 0) return;
+  if (SIX_DIGIT_CODE.test(mfaCode)) {
+    body["totp_code"] = mfaCode;
+  } else {
+    body["recovery_code"] = mfaCode;
+  }
+}
 
 // loginLocal POSTs credentials to /api/v0/auth/local/login and returns a
 // discriminated LocalLoginResult. Non-auth errors (5xx, network) are rethrown.
 // Exact backend field names from go/internal/query/local/requests.go:
-//   login_id, password, recovery_code
+//   login_id, password, totp_code / recovery_code
 export async function loginLocal(
   client: EshuApiClient,
   opts: LoginLocalOptions,
@@ -80,22 +93,16 @@ export async function loginLocal(
     login_id: opts.login,
     password: opts.password,
   };
-  const mfaCode = opts.mfaCode?.trim() ?? "";
-  if (mfaCode.length > 0) {
-    if (SIX_DIGIT_CODE.test(mfaCode)) {
-      body["totp_code"] = mfaCode;
-    } else {
-      body["recovery_code"] = mfaCode;
-    }
-  }
+  appendMfaProof(body, opts.mfaCode);
   try {
-    // postJson resolves for 2xx. 202 (mfa_required) is 2xx, so it resolves
-    // with the body {status:"mfa_required"} — not a BrowserSessionResponse.
-    // The narrow `LocalLoginRawResponse` keeps the status field typed while
-    // letting us cast to BrowserSessionResponse in the success branch.
+    // postJson resolves for 2xx. 202 (mfa_required / must_change_password) is
+    // 2xx, so it resolves with {status:"..."} — not a BrowserSessionResponse.
     const raw = await client.postJson<LocalLoginRawResponse>("/api/v0/auth/local/login", body);
     if (raw.status === "mfa_required") {
       return { status: "mfa_required" };
+    }
+    if (raw.status === "must_change_password") {
+      return { status: "must_change_password" };
     }
     // 200 authenticated — body is the BrowserSessionResponse itself; wrap it
     // for the discriminated result.
@@ -103,8 +110,6 @@ export async function loginLocal(
   } catch (e) {
     if (e instanceof EshuApiHttpError) {
       if (e.status === 423) {
-        // Body carries locked_until as ISO string but postJson threw — we cannot
-        // read the response body here. Callers display generic locked message.
         return { status: "locked" };
       }
       if (e.status === 403) {
@@ -117,6 +122,69 @@ export async function loginLocal(
       throw e;
     }
     // Network/timeout errors — rethrow.
+    throw e;
+  }
+}
+
+// RotateLocalPasswordOptions carries the public pre-session password rotation
+// request (go/internal/query/local/requests.go localIdentityPasswordRotationRequest):
+//   login_id, current_password, new_password, totp_code / recovery_code
+export interface RotateLocalPasswordOptions {
+  readonly login: string;
+  readonly currentPassword: string;
+  readonly newPassword: string;
+  readonly mfaCode?: string;
+}
+
+export type RotateLocalPasswordResult =
+  | { readonly status: "ok"; readonly session: BrowserSessionResponse }
+  | { readonly status: "mfa_required" }
+  | { readonly status: "invalid_password"; readonly message?: string }
+  | { readonly status: "locked"; readonly lockedUntil?: string }
+  | { readonly status: "disabled" }
+  | { readonly status: "invalid" };
+
+// rotateLocalPassword POSTs to /api/v0/auth/local/password/rotate to clear a
+// must_change_password requirement and obtain a browser session. Non-auth
+// errors (5xx, network) are rethrown — never swallowed.
+export async function rotateLocalPassword(
+  client: EshuApiClient,
+  opts: RotateLocalPasswordOptions,
+): Promise<RotateLocalPasswordResult> {
+  const body: Record<string, string> = {
+    login_id: opts.login,
+    current_password: opts.currentPassword,
+    new_password: opts.newPassword,
+  };
+  appendMfaProof(body, opts.mfaCode);
+  try {
+    const raw = await client.postJson<LocalLoginRawResponse>(
+      "/api/v0/auth/local/password/rotate",
+      body,
+    );
+    if (raw.status === "mfa_required") {
+      return { status: "mfa_required" };
+    }
+    if (raw.status === "must_change_password") {
+      return { status: "invalid" };
+    }
+    return { status: "ok", session: raw };
+  } catch (e) {
+    if (e instanceof EshuApiHttpError) {
+      if (e.status === 400) {
+        return { status: "invalid_password", message: e.error?.message };
+      }
+      if (e.status === 423) {
+        return { status: "locked" };
+      }
+      if (e.status === 403) {
+        return { status: "disabled" };
+      }
+      if (e.status === 401) {
+        return { status: "invalid" };
+      }
+      throw e;
+    }
     throw e;
   }
 }
@@ -228,7 +296,7 @@ export interface AuthLoginProvider {
   readonly provider_config_id: string;
   readonly display_label: string;
   readonly provider_kind: "oidc" | "saml" | "github";
-  readonly icon_hint: "oidc" | "saml" | "github";
+  readonly icon_hint: "oidc" | "saml" | "github" | "okta";
 }
 
 // AuthPosture is the tenant's derived pre-auth sign-in posture (issue #5165,
@@ -268,11 +336,11 @@ interface PartialAuthPostureWire {
 
 // listAuthPosture fetches the tenant's derived sign-in posture from GET
 // /api/v0/auth/providers (one discovery call, replacing the console's former
-// separate listAuthProviders + loadPublicRequireSSO fetches). tenantId must
-// be non-empty to receive anything but the safe zero-configuration default;
-// when tenantId is absent the endpoint returns that default (no global
-// cross-tenant scan). On any fetch failure this returns FAIL_OPEN_POSTURE so
-// the login page always falls back to local-only rather than breaking.
+// separate listAuthProviders + loadPublicRequireSSO fetches). When tenantId is
+// absent the backend resolves ESHU_DEFAULT_TENANT_ID (default "default",
+// #12774); when tenantId is explicitly supplied it overrides the default
+// tenant. On any fetch failure this returns FAIL_OPEN_POSTURE so the login
+// page always falls back to local-only rather than breaking.
 export async function listAuthPosture(
   client: EshuApiClient,
   tenantId?: string,
