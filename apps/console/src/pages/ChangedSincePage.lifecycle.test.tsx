@@ -91,7 +91,7 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
     expect(requestSignals[1]?.aborted).toBe(false);
   });
 
-  it("caps discovery at five concurrent and 25 total probes per active mount", async () => {
+  it("caps StrictMode discovery at five concurrent and 25 repository probes (5 aborted replay + 25 surviving)", async () => {
     const repositories: readonly RepoListItem[] = Array.from({ length: 30 }, (_, index) => ({
       ...repository,
       id: `acme/repository-${index}`,
@@ -99,12 +99,18 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
     }));
     let active = 0;
     let maximumActive = 0;
+    let aborted = 0;
+    let completed = 0;
     let total = 0;
+    const probedRepositories = new Set<string>();
     const get = vi.fn(
-      (_path: string, options?: { readonly signal?: AbortSignal }) =>
+      (path: string, options?: { readonly signal?: AbortSignal }) =>
         new Promise((resolve, reject) => {
           const signal = options?.signal;
+          const repoParam = new URL(path, "http://localhost").searchParams.get("repository");
+          if (repoParam) probedRepositories.add(repoParam);
           if (signal?.aborted) {
+            aborted += 1;
             reject(new DOMException("aborted", "AbortError"));
             return;
           }
@@ -113,6 +119,7 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
           maximumActive = Math.max(maximumActive, active);
           const onAbort = () => {
             active -= 1;
+            aborted += 1;
             reject(new DOMException("aborted", "AbortError"));
           };
           signal?.addEventListener("abort", onAbort, { once: true });
@@ -120,6 +127,7 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
             if (signal?.aborted) return;
             signal?.removeEventListener("abort", onAbort);
             active -= 1;
+            completed += 1;
             resolve({
               data: { count: 0, generations: [], limit: 3, truncated: false },
               error: null,
@@ -136,16 +144,25 @@ describe("ChangedSincePage lifecycle discovery ownership", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/changed-since"]}>
-        <ChangedSincePage
-          client={{ get } as unknown as EshuApiClient}
-          repositories={repositories}
-        />
-      </MemoryRouter>,
+      <StrictMode>
+        <MemoryRouter initialEntries={["/changed-since"]}>
+          <ChangedSincePage
+            client={{ get } as unknown as EshuApiClient}
+            repositories={repositories}
+          />
+        </MemoryRouter>
+      </StrictMode>,
     );
 
-    await waitFor(() => expect(total).toBe(25));
+    await waitFor(() => expect(completed).toBe(25));
     expect(maximumActive).toBeLessThanOrEqual(5);
-    expect(total).toBe(25);
+    expect(active).toBe(0);
+    // StrictMode's simulated unmount aborts only the initial 5-probe batch; the
+    // surviving mount runs the exact 25-repository cap without touching repos 25..29.
+    expect(aborted).toBe(5);
+    expect(completed).toBe(25);
+    expect(total).toBe(30);
+    expect(probedRepositories.size).toBe(25);
+    expect(probedRepositories.has("acme/repository-25")).toBe(false);
   });
 });

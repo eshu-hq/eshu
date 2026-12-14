@@ -44,12 +44,10 @@ export async function discoverDefaultChangedSinceParams(
     .filter((id, index, ids) => id !== "" && ids.indexOf(id) === index)
     .slice(0, MAX_DEFAULT_REPOSITORY_PROBES);
 
-  const controller = new AbortController();
-  const abortFromCaller = (): void => controller.abort(abortReason(options.signal));
-  if (options.signal?.aborted) {
-    abortFromCaller();
-  } else {
-    options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  if (typeof AbortSignal.timeout !== "function") {
+    throw new Error(
+      "changed-since discovery requires AbortSignal.timeout to enforce the discovery deadline",
+    );
   }
 
   const budgetMs = positiveInteger(options.budgetMs, DEFAULT_DISCOVERY_BUDGET_MS);
@@ -58,19 +56,26 @@ export async function discoverDefaultChangedSinceParams(
     positiveInteger(options.maxConcurrency, DEFAULT_DISCOVERY_CONCURRENCY),
   );
 
+  const controller = new AbortController();
+  const abortFromCaller = (): void => controller.abort(abortReason(options.signal));
+  if (options.signal?.aborted) {
+    abortFromCaller();
+  } else {
+    options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  }
+
   // Forward AbortSignal.timeout onto the ambient AbortController so fetch and
   // Request receive a same-realm AbortSignal with zero raw setTimeout usage.
-  const timeoutSignal =
-    typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(budgetMs) : undefined;
+  const timeoutSignal = AbortSignal.timeout(budgetMs);
   const abortFromTimeout = (): void => {
     controller.abort(
       new DOMException(`changed-since discovery exceeded ${budgetMs}ms`, "TimeoutError"),
     );
   };
-  if (timeoutSignal?.aborted) {
+  if (timeoutSignal.aborted) {
     abortFromTimeout();
   } else {
-    timeoutSignal?.addEventListener("abort", abortFromTimeout, { once: true });
+    timeoutSignal.addEventListener("abort", abortFromTimeout, { once: true });
   }
 
   try {
@@ -101,7 +106,7 @@ export async function discoverDefaultChangedSinceParams(
     }
     return null;
   } finally {
-    timeoutSignal?.removeEventListener("abort", abortFromTimeout);
+    timeoutSignal.removeEventListener("abort", abortFromTimeout);
     options.signal?.removeEventListener("abort", abortFromCaller);
   }
 }

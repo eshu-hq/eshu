@@ -19,7 +19,6 @@ import type { EshuApiClient } from "../api/client";
 import type { RepoListItem } from "../api/repoCatalog";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
-import type { ServiceRow } from "../console/types";
 import "./changedSincePage.css";
 
 const ChangedSinceServiceTab = lazy(() =>
@@ -37,7 +36,6 @@ const ChangedSincePacketTab = lazy(() =>
 export interface ChangedSincePageProps {
   readonly client?: EshuApiClient;
   readonly repositories?: readonly RepoListItem[];
-  readonly services?: readonly ServiceRow[];
 }
 
 export function ChangedSincePage(props: ChangedSincePageProps): React.JSX.Element {
@@ -75,7 +73,6 @@ function ChangedSinceWorkbenchShell({
   client,
   repositories = [],
   searchParams,
-  services = [],
   setSearchParams,
 }: ChangedSincePageProps & {
   readonly searchParams: URLSearchParams;
@@ -167,7 +164,6 @@ function ChangedSinceWorkbenchShell({
               onSwitchTab={selectTab}
               repositories={repositories}
               searchParams={searchParams}
-              services={services}
               setSearchParams={setSearchParams}
             />
           </Suspense>
@@ -184,7 +180,6 @@ function ChangedSinceWorkbenchShell({
               client={client}
               repositories={repositories}
               searchParams={searchParams}
-              services={services}
               setSearchParams={setSearchParams}
             />
           </Suspense>

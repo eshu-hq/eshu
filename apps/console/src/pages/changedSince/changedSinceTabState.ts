@@ -63,6 +63,11 @@ export function parseChangedSinceTab(searchParams: URLSearchParams): ChangedSinc
   return "delta";
 }
 
+export interface AmbiguousScopeDisambiguation {
+  readonly scopeIds: readonly string[];
+  readonly truncated: boolean;
+}
+
 export function buildChangedSinceTabSearch(
   current: URLSearchParams,
   nextTab: ChangedSinceTabId,
@@ -74,17 +79,34 @@ export function buildChangedSinceTabSearch(
   if (nextTab === "delta") {
     next.delete("tab");
     if (next.get("mode") === "service") {
-      next.set("mode", "repository");
       next.delete("service_id");
       next.delete("since_generation_id");
+      next.delete("scope_id");
+      if ((next.get("repository") ?? "").trim() === "") {
+        next.delete("mode");
+      } else {
+        next.set("mode", "repository");
+      }
+    } else if (
+      (next.get("repository") ?? "").trim() === "" &&
+      (next.get("scope_id") ?? "").trim() === "" &&
+      (next.get("since_generation_id") ?? "").trim() === "" &&
+      (next.get("since_observed_at") ?? "").trim() === ""
+    ) {
+      next.delete("mode");
     }
   } else if (nextTab === "service") {
+    const wasRepository = (current.get("mode") ?? "").trim().toLowerCase() !== "service";
     next.set("tab", "service");
     next.set("mode", "service");
     next.delete("repository");
     next.delete("since_observed_at");
     next.delete("gen_limit");
     next.delete("gen_status");
+    if (wasRepository) {
+      next.delete("since_generation_id");
+      next.delete("scope_id");
+    }
   } else {
     next.set("tab", "packet");
     next.delete("gen_limit");
@@ -94,12 +116,10 @@ export function buildChangedSinceTabSearch(
 }
 
 export function parseBoundedSampleLimit(raw: string | null): number {
-  return parseBoundedInt(
-    raw,
-    CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT,
-    1,
-    CHANGED_SINCE_MAX_SAMPLE_LIMIT,
-  );
+  if (raw === null || raw.trim() === "") return CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT;
+  const parsed = Number.parseInt(raw.trim(), 10);
+  if (!Number.isFinite(parsed)) return CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT;
+  return Math.min(CHANGED_SINCE_MAX_SAMPLE_LIMIT, Math.max(1, parsed));
 }
 
 export function parseBoundedDeltaOffset(raw: string | null): number {
@@ -128,7 +148,7 @@ export function parseGenerationStatus(raw: string | null): string {
   }
 }
 
-export function extractAmbiguousScopeIds(error: unknown): readonly string[] {
+export function extractAmbiguousScopeDisambiguation(error: unknown): AmbiguousScopeDisambiguation {
   let details: Record<string, unknown> | undefined;
   if (error instanceof EshuEnvelopeError) {
     details = error.error.details;
@@ -136,8 +156,17 @@ export function extractAmbiguousScopeIds(error: unknown): readonly string[] {
     details = error.error?.details;
   }
   const raw = details?.scope_ids;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  const scopeIds = Array.isArray(raw)
+    ? raw.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+  return {
+    scopeIds,
+    truncated: scopeIds.length > 0 && details?.truncated === true,
+  };
+}
+
+export function extractAmbiguousScopeIds(error: unknown): readonly string[] {
+  return extractAmbiguousScopeDisambiguation(error).scopeIds;
 }
 
 function parseBoundedInt(raw: string | null, fallback: number, min: number, max: number): number {

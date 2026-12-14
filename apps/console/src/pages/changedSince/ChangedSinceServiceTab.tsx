@@ -5,16 +5,22 @@
 import { useState } from "react";
 
 import {
-  extractAmbiguousScopeIds,
+  extractAmbiguousScopeDisambiguation,
   parseBoundedDeltaOffset,
+  parseBoundedSampleLimit,
+  type AmbiguousScopeDisambiguation,
   type ChangedSinceTabId,
 } from "./changedSinceTabState";
 import { RouterSafeLink } from "./RouterSafeLink";
-import { loadServiceChangedSince, type ChangedSincePageData } from "../../api/changedSince";
+import {
+  CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT,
+  loadServiceChangedSince,
+  type ChangedSincePageData,
+} from "../../api/changedSince";
 import type { EshuApiClient } from "../../api/client";
 import type { RepoListItem } from "../../api/repoCatalog";
 import { FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
-import { fmt, uiFresh, uiTruth, type ServiceRow } from "../../console/types";
+import { fmt, uiFresh, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import {
   ChangedSinceCategoryRows,
@@ -25,21 +31,23 @@ import {
 } from "../ChangedSincePresentation";
 import {
   addChangedSinceParam,
-  changedSinceDefaultLimit,
   changedSinceFormFromSearch,
   isBoundedChangedSince,
   optionalChangedSinceValue,
-  parseChangedSinceLimit,
   type ChangedSinceFormState,
 } from "../changedSinceQuery";
 import { ChangedSinceQueryForm } from "../ChangedSinceQueryForm";
+
+const EMPTY_AMBIGUOUS_SCOPES: AmbiguousScopeDisambiguation = {
+  scopeIds: [],
+  truncated: false,
+};
 
 export interface ChangedSinceServiceTabProps {
   readonly client?: EshuApiClient;
   readonly onSwitchTab: (tab: ChangedSinceTabId) => void;
   readonly repositories: readonly RepoListItem[];
   readonly searchParams: URLSearchParams;
-  readonly services: readonly ServiceRow[];
   readonly setSearchParams: (
     next: URLSearchParams,
     options?: { readonly replace?: boolean },
@@ -56,11 +64,11 @@ export function ChangedSinceServiceTab({
   onSwitchTab,
   repositories,
   searchParams,
-  services,
   setSearchParams,
 }: ChangedSinceServiceTabProps): React.JSX.Element {
   const baseRequest = changedSinceFormFromSearch(searchParams);
   const request: ChangedSinceFormState = { ...baseRequest, mode: "service" };
+  const sampleLimit = parseBoundedSampleLimit(searchParams.get("sample_limit"));
   const offset = parseBoundedDeltaOffset(searchParams.get("offset"));
 
   const requestSig = [
@@ -74,14 +82,15 @@ export function ChangedSinceServiceTab({
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [offsetHistory, setOffsetHistory] = useState<readonly number[]>([]);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [ambiguousScopeIds, setAmbiguousScopeIds] = useState<readonly string[]>([]);
+  const [ambiguousScopes, setAmbiguousScopes] =
+    useState<AmbiguousScopeDisambiguation>(EMPTY_AMBIGUOUS_SCOPES);
 
   if (prevRequestSig !== requestSig) {
     setPrevRequestSig(requestSig);
     setForm(request);
     setSelectedCategory("all");
     setOffsetHistory([]);
-    setAmbiguousScopeIds([]);
+    setAmbiguousScopes(EMPTY_AMBIGUOUS_SCOPES);
   }
 
   const hasLiveClient = client !== undefined;
@@ -90,7 +99,7 @@ export function ChangedSinceServiceTab({
     request.serviceId.trim(),
     request.scopeId.trim(),
     request.sinceGenerationId.trim(),
-    request.sampleLimit.trim(),
+    String(sampleLimit),
     String(offset),
     String(reloadNonce),
   ].join("|");
@@ -103,17 +112,21 @@ export function ChangedSinceServiceTab({
           client,
           {
             offset: offset > 0 ? offset : undefined,
-            sampleLimit: parseChangedSinceLimit(request.sampleLimit),
+            sampleLimit,
             scopeId: optionalChangedSinceValue(request.scopeId),
             serviceId: request.serviceId.trim(),
             sinceGenerationId: request.sinceGenerationId.trim(),
           },
           { signal },
         );
-        setAmbiguousScopeIds([]);
+        if (!signal.aborted) {
+          setAmbiguousScopes(EMPTY_AMBIGUOUS_SCOPES);
+        }
         return { key: serviceRequestKey, page: loaded };
       } catch (err: unknown) {
-        setAmbiguousScopeIds(extractAmbiguousScopeIds(err));
+        if (!signal.aborted) {
+          setAmbiguousScopes(extractAmbiguousScopeDisambiguation(err));
+        }
         throw err;
       }
     },
@@ -136,11 +149,12 @@ export function ChangedSinceServiceTab({
     addChangedSinceParam(params, "service_id", form.serviceId);
     addChangedSinceParam(params, "scope_id", scopeOverride ?? form.scopeId);
     addChangedSinceParam(params, "since_generation_id", form.sinceGenerationId);
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
+    const boundedSampleLimit = parseBoundedSampleLimit(form.sampleLimit);
+    if (boundedSampleLimit !== CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT) {
+      params.set("sample_limit", String(boundedSampleLimit));
     }
     setOffsetHistory([]);
-    setAmbiguousScopeIds([]);
+    setAmbiguousScopes(EMPTY_AMBIGUOUS_SCOPES);
     setReloadNonce((n) => n + 1);
     setSearchParams(params);
   }
@@ -162,7 +176,7 @@ export function ChangedSinceServiceTab({
       setPageOffset(prevOffset);
       return;
     }
-    const step = page?.sampleLimit || parseChangedSinceLimit(request.sampleLimit) || 25;
+    const step = page?.sampleLimit || sampleLimit;
     setPageOffset(Math.max(0, offset - step));
   }
 
@@ -199,7 +213,6 @@ export function ChangedSinceServiceTab({
         onSubmit={() => submit()}
         repositories={repositories}
         selectedRepositoryId=""
-        services={services}
         showScopeIdInput
       />
 
@@ -208,7 +221,8 @@ export function ChangedSinceServiceTab({
       ) : null}
       {!isBoundedChangedSince(request) ? (
         <p className="inline-state">
-          Enter a service ID and prior service generation ID to load service evidence changes.
+          Enter an admitted service-catalog lineage service_id and prior service generation ID to
+          load service evidence changes.
         </p>
       ) : null}
 
@@ -270,14 +284,20 @@ export function ChangedSinceServiceTab({
                 Retry
               </button>
             </div>
-            {ambiguousScopeIds.length > 0 ? (
+            {ambiguousScopes.scopeIds.length > 0 ? (
               <div
                 className="changed-since-ambiguous-scopes"
                 aria-label="Admitted ingestion scopes"
               >
                 <span className="t-mut">Select an ingestion scope to disambiguate:</span>
+                {ambiguousScopes.truncated ? (
+                  <span className="t-mut">
+                    Showing a capped list of admitted scopes; enter an exact scope_id above if your
+                    scope is not listed.
+                  </span>
+                ) : null}
                 <div className="changed-since-filter-pills">
-                  {ambiguousScopeIds.map((scopeId) => (
+                  {ambiguousScopes.scopeIds.map((scopeId) => (
                     <button
                       className="btn-ghost mono"
                       key={scopeId}
@@ -299,7 +319,11 @@ export function ChangedSinceServiceTab({
         {page?.unavailable ? (
           <div className="changed-since-unavailable">
             <strong>Changed-since data unavailable</strong>
-            <span className="mono">{page.unavailableReason || "no_active_generation"}</span>
+            <span>
+              {page.truth.freshness.detail?.trim() ||
+                page.unavailableReason ||
+                "Service changed-since diff is currently unavailable."}
+            </span>
           </div>
         ) : null}
 

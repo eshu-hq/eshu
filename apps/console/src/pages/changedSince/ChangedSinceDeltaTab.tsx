@@ -11,10 +11,12 @@ import {
   parseBoundedDeltaOffset,
   parseBoundedGenerationLimit,
   parseBoundedGenerationOffset,
+  parseBoundedSampleLimit,
   parseGenerationStatus,
   type ChangedSinceTabId,
 } from "./changedSinceTabState";
 import {
+  CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT,
   GENERATION_LIFECYCLE_DEFAULT_LIMIT,
   loadGenerationLifecycle,
   loadRepositoryChangedSince,
@@ -34,14 +36,12 @@ import {
 import { sampleTotal } from "../ChangedSincePresentation";
 import {
   addChangedSinceParam,
-  changedSinceDefaultLimit,
   changedSinceFormFromSearch,
   hasChangedSincePriorReference,
   hasChangedSinceRepositoryScope,
   hasChangedSinceUserScope,
   isBoundedChangedSince,
   optionalChangedSinceValue,
-  parseChangedSinceLimit,
   type ChangedSinceFormState,
 } from "../changedSinceQuery";
 import { ChangedSinceQueryForm } from "../ChangedSinceQueryForm";
@@ -80,6 +80,7 @@ export function ChangedSinceDeltaTab({
   const request: ChangedSinceFormState =
     baseRequest.mode === "repository" ? baseRequest : { ...baseRequest, mode: "repository" };
   const userScoped = hasChangedSinceUserScope(searchParams);
+  const sampleLimit = parseBoundedSampleLimit(searchParams.get("sample_limit"));
   const deltaOffset = parseBoundedDeltaOffset(searchParams.get("offset"));
   const genLimit = parseBoundedGenerationLimit(searchParams.get("gen_limit"));
   const genOffset = parseBoundedGenerationOffset(searchParams.get("gen_offset"));
@@ -142,7 +143,7 @@ export function ChangedSinceDeltaTab({
     request.scopeId.trim(),
     request.sinceGenerationId.trim(),
     request.sinceObservedAt.trim(),
-    request.sampleLimit.trim(),
+    String(sampleLimit),
     String(deltaOffset),
     String(deltaReloadNonce),
   ].join("|");
@@ -155,7 +156,7 @@ export function ChangedSinceDeltaTab({
         {
           offset: deltaOffset > 0 ? deltaOffset : undefined,
           repository: optionalChangedSinceValue(request.repository),
-          sampleLimit: parseChangedSinceLimit(request.sampleLimit),
+          sampleLimit,
           scopeId: optionalChangedSinceValue(request.scopeId),
           sinceGenerationId: optionalChangedSinceValue(request.sinceGenerationId),
           sinceObservedAt: optionalChangedSinceValue(request.sinceObservedAt),
@@ -178,7 +179,6 @@ export function ChangedSinceDeltaTab({
     genStatus,
     String(genLimit),
     String(genOffset),
-    hasPrior ? "has-prior" : "needs-prior",
     String(genReloadNonce),
   ].join("|");
 
@@ -220,11 +220,8 @@ export function ChangedSinceDeltaTab({
           params.set("scope_id", loaded.baseline.scopeId);
         }
         params.set("since_generation_id", loaded.baseline.sinceGenerationId);
-        if (
-          request.sampleLimit.trim() !== "" &&
-          request.sampleLimit.trim() !== changedSinceDefaultLimit
-        ) {
-          params.set("sample_limit", request.sampleLimit.trim());
+        if (sampleLimit !== CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT) {
+          params.set("sample_limit", String(sampleLimit));
         }
         if (genLimit !== GENERATION_LIFECYCLE_DEFAULT_LIMIT) {
           params.set("gen_limit", String(genLimit));
@@ -264,8 +261,9 @@ export function ChangedSinceDeltaTab({
     addChangedSinceParam(params, "scope_id", form.scopeId);
     addChangedSinceParam(params, "since_generation_id", form.sinceGenerationId);
     addChangedSinceParam(params, "since_observed_at", form.sinceObservedAt);
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
+    const boundedSampleLimit = parseBoundedSampleLimit(form.sampleLimit);
+    if (boundedSampleLimit !== CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT) {
+      params.set("sample_limit", String(boundedSampleLimit));
     }
     if (genLimit !== GENERATION_LIFECYCLE_DEFAULT_LIMIT) {
       params.set("gen_limit", String(genLimit));
@@ -282,8 +280,9 @@ export function ChangedSinceDeltaTab({
     const params = new URLSearchParams();
     params.set("mode", "repository");
     addChangedSinceParam(params, "repository", repository);
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
+    const boundedSampleLimit = parseBoundedSampleLimit(form.sampleLimit);
+    if (boundedSampleLimit !== CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT) {
+      params.set("sample_limit", String(boundedSampleLimit));
     }
     if (genLimit !== GENERATION_LIFECYCLE_DEFAULT_LIMIT) {
       params.set("gen_limit", String(genLimit));
@@ -318,7 +317,7 @@ export function ChangedSinceDeltaTab({
       setDeltaOffset(prevOffset);
       return;
     }
-    const step = page?.sampleLimit || parseChangedSinceLimit(request.sampleLimit) || 25;
+    const step = page?.sampleLimit || sampleLimit;
     setDeltaOffset(Math.max(0, deltaOffset - step));
   }
 

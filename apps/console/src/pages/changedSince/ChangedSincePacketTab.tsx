@@ -5,9 +5,10 @@
 
 import { useMemo, useState } from "react";
 
-import { parseBoundedDeltaOffset } from "./changedSinceTabState";
+import { parseBoundedDeltaOffset, parseBoundedSampleLimit } from "./changedSinceTabState";
 import { RouterSafeLink } from "./RouterSafeLink";
 import {
+  CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT,
   loadRepositoryChangedSince,
   loadServiceChangedSince,
   type ChangedSincePageData,
@@ -20,7 +21,7 @@ import {
 } from "../../api/evidencePacketDelta";
 import type { RepoListItem } from "../../api/repoCatalog";
 import { FreshDot, Panel, TruthChip } from "../../components/atoms";
-import { fmt, uiFresh, uiTruth, type ServiceRow } from "../../console/types";
+import { fmt, uiFresh, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { discoverDefaultChangedSinceParams } from "../changedSinceDefault";
 import { ChangedSincePacketComparison } from "../ChangedSincePacketComparison";
@@ -31,12 +32,10 @@ import {
 } from "../ChangedSincePresentation";
 import {
   addChangedSinceParam,
-  changedSinceDefaultLimit,
   changedSinceFormFromSearch,
   hasChangedSinceUserScope,
   isBoundedChangedSince,
   optionalChangedSinceValue,
-  parseChangedSinceLimit,
   type ChangedSinceFormState,
 } from "../changedSinceQuery";
 import { ChangedSinceQueryForm } from "../ChangedSinceQueryForm";
@@ -46,7 +45,6 @@ export interface ChangedSincePacketTabProps {
   readonly client?: EshuApiClient;
   readonly repositories: readonly RepoListItem[];
   readonly searchParams: URLSearchParams;
-  readonly services: readonly ServiceRow[];
   readonly setSearchParams: (
     next: URLSearchParams,
     options?: { readonly replace?: boolean },
@@ -74,11 +72,11 @@ export function ChangedSincePacketTab({
   client,
   repositories,
   searchParams,
-  services,
   setSearchParams,
 }: ChangedSincePacketTabProps): React.JSX.Element {
   const request = changedSinceFormFromSearch(searchParams);
   const userScoped = hasChangedSinceUserScope(searchParams);
+  const sampleLimit = parseBoundedSampleLimit(searchParams.get("sample_limit"));
   const offset = parseBoundedDeltaOffset(searchParams.get("offset"));
 
   const requestSig = [
@@ -108,7 +106,8 @@ export function ChangedSincePacketTab({
   );
 
   const hasLiveClient = client !== undefined;
-  const canDiscover = hasLiveClient && !userScoped && repositories.length > 0;
+  const canDiscover =
+    hasLiveClient && request.mode === "repository" && !userScoped && repositories.length > 0;
   const canLoad = hasLiveClient && isBoundedChangedSince(request);
 
   useAsyncResource(
@@ -133,7 +132,17 @@ export function ChangedSincePacketTab({
     },
   );
 
-  const packetRequestKey = [requestSig, String(offset), String(reloadNonce)].join("|");
+  const packetRequestKey = [
+    request.mode,
+    request.repository.trim(),
+    request.scopeId.trim(),
+    request.serviceId.trim(),
+    request.sinceGenerationId.trim(),
+    request.sinceObservedAt.trim(),
+    String(sampleLimit),
+    String(offset),
+    String(reloadNonce),
+  ].join("|");
 
   const resource = useAsyncResource<LoadedPacketDelta>(
     async (signal) => {
@@ -144,7 +153,7 @@ export function ChangedSincePacketTab({
               client,
               {
                 offset: offset > 0 ? offset : undefined,
-                sampleLimit: parseChangedSinceLimit(request.sampleLimit),
+                sampleLimit,
                 scopeId: optionalChangedSinceValue(request.scopeId),
                 serviceId: request.serviceId.trim(),
                 sinceGenerationId: request.sinceGenerationId.trim(),
@@ -156,7 +165,7 @@ export function ChangedSincePacketTab({
               {
                 offset: offset > 0 ? offset : undefined,
                 repository: optionalChangedSinceValue(request.repository),
-                sampleLimit: parseChangedSinceLimit(request.sampleLimit),
+                sampleLimit,
                 scopeId: optionalChangedSinceValue(request.scopeId),
                 sinceGenerationId: optionalChangedSinceValue(request.sinceGenerationId),
                 sinceObservedAt: optionalChangedSinceValue(request.sinceObservedAt),
@@ -191,8 +200,9 @@ export function ChangedSincePacketTab({
       addChangedSinceParam(params, "since_generation_id", form.sinceGenerationId);
       addChangedSinceParam(params, "since_observed_at", form.sinceObservedAt);
     }
-    if (form.sampleLimit.trim() !== "" && form.sampleLimit.trim() !== changedSinceDefaultLimit) {
-      params.set("sample_limit", form.sampleLimit.trim());
+    const boundedSampleLimit = parseBoundedSampleLimit(form.sampleLimit);
+    if (boundedSampleLimit !== CHANGED_SINCE_DEFAULT_SAMPLE_LIMIT) {
+      params.set("sample_limit", String(boundedSampleLimit));
     }
     setOffsetHistory([]);
     setReloadNonce((n) => n + 1);
@@ -219,7 +229,7 @@ export function ChangedSincePacketTab({
       setPageOffset(prevOffset);
       return;
     }
-    const step = page?.sampleLimit || parseChangedSinceLimit(request.sampleLimit) || 25;
+    const step = page?.sampleLimit || sampleLimit;
     setPageOffset(Math.max(0, offset - step));
   }
 
@@ -257,7 +267,6 @@ export function ChangedSincePacketTab({
         onSubmit={submit}
         repositories={repositories}
         selectedRepositoryId={selectedRepositoryId}
-        services={services}
         showScopeIdInput={form.mode === "service"}
         submitLabel="Compare packet"
       />
@@ -300,7 +309,9 @@ export function ChangedSincePacketTab({
         {page?.unavailable ? (
           <div className="changed-since-unavailable">
             <strong>Changed-since data unavailable</strong>
-            <span className="mono">{page.unavailableReason || "unavailable"}</span>
+            <span className={page.unavailableReason ? "mono" : undefined}>
+              {page.unavailableReason || page.truth.freshness.detail?.trim() || "unavailable"}
+            </span>
           </div>
         ) : null}
 

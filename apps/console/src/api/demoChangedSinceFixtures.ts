@@ -7,7 +7,9 @@
 
 import type { ChangeClassification } from "./changedSince";
 import {
+  AMBIGUOUS_DEMO_SERVICE_SCOPES,
   DEMO_GENERATIONS,
+  KNOWN_DEMO_SERVICE_IDS,
   repoCategorySeeds,
   serviceCategorySeeds,
   type DemoCategorySeed,
@@ -40,6 +42,7 @@ export type ChangedSinceFixtureVerdict =
       readonly capability: string;
       readonly code: string;
       readonly detail: string;
+      readonly details?: Readonly<Record<string, unknown>>;
       readonly ok: false;
       readonly status: number;
     };
@@ -92,6 +95,18 @@ export function buildDemoGenerationLifecycleResponse(
     return true;
   });
 
+  const hasScopeSelector = repository !== "" || scopeId !== "" || generationId !== "";
+  if (matching.length === 0 && hasScopeSelector) {
+    const code = repository !== "" || scopeId !== "" ? "scope_not_found" : "not_found";
+    const detail =
+      generationId !== ""
+        ? `no generation lifecycle record for generation_id "${generationId}"`
+        : scopeId !== ""
+          ? `no generation lifecycle records for scope_id "${scopeId}"`
+          : `no generation lifecycle records for repository "${repository}"`;
+    return { capability, code, detail, ok: false, status: 404 };
+  }
+
   const limit = limitResult.value;
   const offset = offsetResult.value;
   const page = matching.slice(offset, offset + limit);
@@ -100,8 +115,25 @@ export function buildDemoGenerationLifecycleResponse(
     truncated && page.length > 0 && offset + page.length <= MAX_LIFECYCLE_OFFSET
       ? offset + page.length
       : undefined;
-  const totalLowerBound = truncated ? offset + page.length + 1 : offset + page.length;
-  const totalPages = limit > 0 && totalLowerBound > 0 ? Math.ceil(totalLowerBound / limit) : 0;
+
+  // Match Go pagination.OffsetLowerBound (go/internal/query/pagination/pagination.go:152-166):
+  // exact when not truncated and (offset == 0 || returned > 0), lower_bound otherwise.
+  let totalCount = 0;
+  let totalCountAccuracy: "exact" | "lower_bound" = "lower_bound";
+  if (truncated && page.length > 0) {
+    totalCount = offset + page.length + 1;
+    totalCountAccuracy = "lower_bound";
+  } else if (truncated) {
+    totalCount = 0;
+    totalCountAccuracy = "lower_bound";
+  } else if (offset === 0 || page.length > 0) {
+    totalCount = offset + page.length;
+    totalCountAccuracy = "exact";
+  } else {
+    totalCount = 0;
+    totalCountAccuracy = "lower_bound";
+  }
+  const totalPages = limit > 0 && totalCount > 0 ? Math.ceil(totalCount / limit) : 0;
 
   return {
     capability,
@@ -118,8 +150,8 @@ export function buildDemoGenerationLifecycleResponse(
         mode: "offset",
         ...(nextOffset !== undefined ? { next_args: { offset: nextOffset } } : {}),
         returned: page.length,
-        total_count: totalLowerBound,
-        total_count_accuracy: "lower_bound",
+        total_count: totalCount,
+        total_count_accuracy: totalCountAccuracy,
         total_pages: totalPages,
       },
       truncated,
@@ -163,17 +195,28 @@ export function buildDemoRepositoryChangedSinceResponse(
   );
   if (!offsetResult.ok) return invalidArg(capability, offsetResult.detail);
 
-  const resolvedRepo =
-    repository ||
-    (scopeId.includes("payments-api") ? "repository:payments-api" : "repository:checkout-service");
-  const resolvedScope =
-    scopeId ||
-    (resolvedRepo.includes("payments-api")
-      ? "git-repository-scope:sample/payments-api"
-      : "git-repository-scope:sample/checkout-service");
-  const currentGen = resolvedRepo.includes("payments-api")
-    ? "gen-payments-004"
-    : "gen-checkout-012";
+  const matchedRow = DEMO_GENERATIONS.find((row) => {
+    if (repository !== "") {
+      return row.repository === repository || row.repository === `repository:${repository}`;
+    }
+    return row.scope_id === scopeId;
+  });
+  if (!matchedRow) {
+    return {
+      capability,
+      code: "scope_not_found",
+      detail:
+        scopeId !== ""
+          ? `no scope found for scope_id "${scopeId}"`
+          : `no repository scope found for repository "${repository}"`,
+      ok: false,
+      status: 404,
+    };
+  }
+
+  const resolvedRepo = matchedRow.repository;
+  const resolvedScope = matchedRow.scope_id;
+  const currentGen = matchedRow.current_active_generation_id;
   const resolvedSince =
     sinceGenerationId ||
     (resolvedRepo.includes("payments-api") ? "gen-payments-003" : "gen-checkout-011");
@@ -253,8 +296,44 @@ export function buildDemoServiceChangedSinceResponse(
   );
   if (!offsetResult.ok) return invalidArg(capability, offsetResult.detail);
 
-  const scopeId =
-    (params.get("scope_id") ?? "").trim() || `git-repository-scope:sample/${serviceId}`;
+  if (!KNOWN_DEMO_SERVICE_IDS.has(serviceId)) {
+    return {
+      capability,
+      code: "service_not_found",
+      detail: `no service materialization lineage found for service_id "${serviceId}"`,
+      ok: false,
+      status: 404,
+    };
+  }
+
+  const requestedScopeId = (params.get("scope_id") ?? "").trim();
+  const ambiguousScopes = AMBIGUOUS_DEMO_SERVICE_SCOPES[serviceId];
+  if (ambiguousScopes && requestedScopeId === "") {
+    return {
+      capability,
+      code: "ambiguous",
+      detail: `service_id "${serviceId}" has a materialization lineage in more than one ingestion scope; retry with scope_id set to one of details.scope_ids`,
+      details: {
+        scope_ids: ambiguousScopes,
+        service_id: serviceId,
+        status: "ambiguous",
+        truncated: false,
+      },
+      ok: false,
+      status: 409,
+    };
+  }
+  if (ambiguousScopes && !ambiguousScopes.includes(requestedScopeId)) {
+    return {
+      capability,
+      code: "service_not_found",
+      detail: `no service materialization lineage found for service_id "${serviceId}"`,
+      ok: false,
+      status: 404,
+    };
+  }
+
+  const scopeId = requestedScopeId || `git-repository-scope:sample/${serviceId}`;
   const paged = paginateCategories(
     serviceCategorySeeds(serviceId),
     limitResult.value,
@@ -323,7 +402,8 @@ function paginateCategories(
       if (count > maxBucketCount) maxBucketCount = count;
       const slice = full.slice(offset, offset + sampleLimit);
       if (slice.length > maxBucketReturned) maxBucketReturned = slice.length;
-      const isTrunc = offset + slice.length < full.length;
+      const effectiveTotal = Math.max(full.length, count);
+      const isTrunc = offset + slice.length < effectiveTotal;
       if (isTrunc) anyTruncated = true;
       samples[classification] = slice;
       truncated[classification] = isTrunc;

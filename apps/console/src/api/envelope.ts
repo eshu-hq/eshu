@@ -10,6 +10,7 @@ export type RuntimeProfile =
   | "demo_fixture";
 
 export interface EshuFreshness {
+  readonly detail?: string;
   readonly state: FreshnessState;
 }
 

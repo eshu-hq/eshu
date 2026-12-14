@@ -177,11 +177,7 @@ export function AppRoutes({
               <PageLoading title="Loading changed-since workbench" message="Loading live data." />
             }
           >
-            <ChangedSincePage
-              client={client}
-              repositories={repositories}
-              services={model.services}
-            />
+            <ChangedSincePage client={client} repositories={repositories} />
           </Suspense>
         }
       />

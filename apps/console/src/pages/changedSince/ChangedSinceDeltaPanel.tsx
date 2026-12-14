@@ -62,7 +62,9 @@ export function ChangedSinceDeltaPanel({
       {page?.unavailable ? (
         <div className="changed-since-unavailable">
           <strong>Changed-since data unavailable</strong>
-          <span className="mono">{page.unavailableReason || "unavailable"}</span>
+          <span className={page.unavailableReason ? "mono" : undefined}>
+            {page.unavailableReason || page.truth.freshness.detail?.trim() || "unavailable"}
+          </span>
         </div>
       ) : null}
       {page && !page.unavailable ? (

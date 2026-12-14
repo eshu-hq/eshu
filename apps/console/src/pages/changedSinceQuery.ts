@@ -13,7 +13,6 @@ export interface ChangedSinceFormState {
 export const changedSinceDefaultLimit = "25";
 
 const scopeParams = [
-  "mode",
   "repository",
   "scope_id",
   "service_id",

@@ -37,6 +37,31 @@ export interface DemoCategorySeed {
   readonly samples: Record<ChangeClassification, readonly DemoSample[]>;
 }
 
+export const KNOWN_DEMO_SERVICE_IDS: ReadonlySet<string> = new Set([
+  "checkout-service",
+  "service:checkout-service",
+  "component:default/checkout-service",
+  "payments-api",
+  "service:payments-api",
+  "component:default/payments-api",
+  "service:checkout-worker",
+  "component:default/checkout-worker",
+  "ledger-service",
+  "search-api",
+  "listing-indexer",
+  "notifications",
+  "auth-gateway",
+  "reporting-jobs",
+  "service:ambiguous-checkout",
+]);
+
+export const AMBIGUOUS_DEMO_SERVICE_SCOPES: Readonly<Record<string, readonly string[]>> = {
+  "service:ambiguous-checkout": [
+    "git-repository-scope:sample/checkout-service",
+    "git-repository-scope:sample/checkout-legacy",
+  ],
+};
+
 export const DEMO_GENERATIONS: readonly DemoGenerationRow[] = buildDemoGenerations();
 
 function buildDemoGenerations(): readonly DemoGenerationRow[] {
@@ -108,7 +133,7 @@ export function repoCategorySeeds(repositoryId: string): readonly DemoCategorySe
   return [
     {
       category: "files",
-      counts: { added: 30, retired: 2, superseded: 1, unchanged: 42, updated: 4 },
+      counts: { added: 30, retired: 2, superseded: 1, unchanged: 3, updated: 4 },
       samples: {
         added: addedFiles,
         retired: [
@@ -116,7 +141,11 @@ export function repoCategorySeeds(repositoryId: string): readonly DemoCategorySe
           { fact_kind: "file", stable_fact_key: `file:${repositoryId}:legacy/v1_routes.ts` },
         ],
         superseded: [{ fact_kind: "service_owner", stable_fact_key: "owner:team-legacy-checkout" }],
-        unchanged: [{ fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/server.ts` }],
+        unchanged: [
+          { fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/server.ts` },
+          { fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/config.ts` },
+          { fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/health.ts` },
+        ],
         updated: [
           { fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/checkout/cart.ts` },
           { fact_kind: "file", stable_fact_key: `file:${repositoryId}:src/checkout/pricing.ts` },
@@ -126,8 +155,42 @@ export function repoCategorySeeds(repositoryId: string): readonly DemoCategorySe
       },
     },
     {
+      category: "content_entities",
+      counts: { added: 2, retired: 0, superseded: 0, unchanged: 2, updated: 1 },
+      samples: {
+        added: [
+          {
+            fact_kind: "content_entity",
+            stable_fact_key: `fn:${repositoryId}:src/handlers/delta_01.ts#handleDelta`,
+          },
+          {
+            fact_kind: "content_entity",
+            stable_fact_key: `fn:${repositoryId}:src/handlers/delta_02.ts#verifyWindow`,
+          },
+        ],
+        retired: [],
+        superseded: [],
+        unchanged: [
+          {
+            fact_kind: "content_entity",
+            stable_fact_key: `fn:${repositoryId}:src/server.ts#startServer`,
+          },
+          {
+            fact_kind: "content_entity",
+            stable_fact_key: `fn:${repositoryId}:src/health.ts#healthz`,
+          },
+        ],
+        updated: [
+          {
+            fact_kind: "content_entity",
+            stable_fact_key: `fn:${repositoryId}:src/checkout/pricing.ts#computeTotal`,
+          },
+        ],
+      },
+    },
+    {
       category: "facts",
-      counts: { added: 3, retired: 1, superseded: 1, unchanged: 18, updated: 2 },
+      counts: { added: 3, retired: 1, superseded: 1, unchanged: 2, updated: 2 },
       samples: {
         added: [
           { fact_kind: "terraform_resource", stable_fact_key: "aws_sqs_queue.checkout_events" },
@@ -140,6 +203,7 @@ export function repoCategorySeeds(repositoryId: string): readonly DemoCategorySe
         ],
         unchanged: [
           { fact_kind: "terraform_resource", stable_fact_key: "aws_iam_role.checkout_task" },
+          { fact_kind: "terraform_resource", stable_fact_key: "aws_cloudwatch_log_group.checkout" },
         ],
         updated: [
           { fact_kind: "terraform_resource", stable_fact_key: "aws_ecs_service.checkout_service" },
@@ -158,7 +222,7 @@ export function serviceCategorySeeds(serviceId: string): readonly DemoCategorySe
   return [
     {
       category: "ownership",
-      counts: { added: 1, retired: 0, superseded: 1, unchanged: 2, updated: 1 },
+      counts: { added: 1, retired: 0, superseded: 1, unchanged: 1, updated: 1 },
       samples: {
         added: [
           { fact_kind: "service_owner", stable_fact_key: `owner:${serviceId}:team-commerce` },
@@ -175,7 +239,7 @@ export function serviceCategorySeeds(serviceId: string): readonly DemoCategorySe
     },
     {
       category: "deployment",
-      counts: { added: 30, retired: 1, superseded: 0, unchanged: 6, updated: 2 },
+      counts: { added: 30, retired: 1, superseded: 0, unchanged: 1, updated: 2 },
       samples: {
         added: addedRuntime,
         retired: [
@@ -190,8 +254,23 @@ export function serviceCategorySeeds(serviceId: string): readonly DemoCategorySe
       },
     },
     {
+      category: "runtime",
+      counts: { added: 1, retired: 0, superseded: 0, unchanged: 1, updated: 1 },
+      samples: {
+        added: [{ fact_kind: "runtime_region", stable_fact_key: `runtime:${serviceId}:us-east-1` }],
+        retired: [],
+        superseded: [],
+        unchanged: [
+          { fact_kind: "runtime_version", stable_fact_key: `runtime:${serviceId}:node-22` },
+        ],
+        updated: [
+          { fact_kind: "telemetry_exporter", stable_fact_key: `runtime:${serviceId}:otel-v2` },
+        ],
+      },
+    },
+    {
       category: "dependencies",
-      counts: { added: 2, retired: 1, superseded: 0, unchanged: 9, updated: 0 },
+      counts: { added: 2, retired: 1, superseded: 0, unchanged: 1, updated: 0 },
       samples: {
         added: [
           { fact_kind: "service_dependency", stable_fact_key: `${serviceId}->payments-api` },
@@ -201,7 +280,54 @@ export function serviceCategorySeeds(serviceId: string): readonly DemoCategorySe
           { fact_kind: "service_dependency", stable_fact_key: `${serviceId}->legacy-quote-svc` },
         ],
         superseded: [],
-        unchanged: [],
+        unchanged: [
+          { fact_kind: "service_dependency", stable_fact_key: `${serviceId}->auth-gateway` },
+        ],
+        updated: [],
+      },
+    },
+    {
+      category: "docs",
+      counts: { added: 1, retired: 0, superseded: 0, unchanged: 1, updated: 0 },
+      samples: {
+        added: [{ fact_kind: "service_doc", stable_fact_key: `doc:${serviceId}:runbook/failover` }],
+        retired: [],
+        superseded: [],
+        unchanged: [{ fact_kind: "service_doc", stable_fact_key: `doc:${serviceId}:README.md` }],
+        updated: [],
+      },
+    },
+    {
+      category: "incidents",
+      counts: { added: 0, retired: 0, superseded: 0, unchanged: 1, updated: 0 },
+      samples: {
+        added: [],
+        retired: [],
+        superseded: [],
+        unchanged: [
+          { fact_kind: "incident_review", stable_fact_key: `incident:${serviceId}:postmortem-01` },
+        ],
+        updated: [],
+      },
+    },
+    {
+      category: "vulnerabilities",
+      counts: { added: 1, retired: 0, superseded: 0, unchanged: 1, updated: 0 },
+      samples: {
+        added: [
+          {
+            fact_kind: "vulnerability_finding",
+            stable_fact_key: `vuln:${serviceId}:CVE-2025-55182`,
+          },
+        ],
+        retired: [],
+        superseded: [],
+        unchanged: [
+          {
+            fact_kind: "vulnerability_finding",
+            stable_fact_key: `vuln:${serviceId}:CVE-2024-0001`,
+          },
+        ],
         updated: [],
       },
     },

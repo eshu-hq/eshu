@@ -5,7 +5,6 @@ import { isBoundedChangedSince, type ChangedSinceFormState } from "./changedSinc
 import { ChangedSinceRepositorySelector } from "./ChangedSinceRepositorySelector";
 import type { ChangedSinceMode } from "../api/changedSince";
 import type { RepoListItem } from "../api/repoCatalog";
-import type { ServiceRow } from "../console/types";
 
 export function ChangedSinceQueryForm({
   busy,
@@ -17,7 +16,6 @@ export function ChangedSinceQueryForm({
   onSubmit,
   repositories,
   selectedRepositoryId,
-  services = [],
   showScopeIdInput = false,
   submitLabel = "Load changes",
 }: {
@@ -30,7 +28,6 @@ export function ChangedSinceQueryForm({
   readonly onSubmit: () => void;
   readonly repositories: readonly RepoListItem[];
   readonly selectedRepositoryId: string;
-  readonly services?: readonly ServiceRow[];
   readonly showScopeIdInput?: boolean;
   readonly submitLabel?: string;
 }): React.JSX.Element {
@@ -65,18 +62,11 @@ export function ChangedSinceQueryForm({
         <>
           <FilterInput
             label="Service ID"
-            list={services.length > 0 ? "changed-since-service-options" : undefined}
-            placeholder="e.g. checkout-service"
+            placeholder="Admitted lineage service_id (e.g. service:checkout-service)"
+            title="Admitted service-catalog lineage service_id"
             value={form.serviceId}
             onChange={(value) => onChange((current) => ({ ...current, serviceId: value }))}
           />
-          {services.length > 0 ? (
-            <datalist id="changed-since-service-options">
-              {services.map((service) => (
-                <option key={service.id} value={service.name} />
-              ))}
-            </datalist>
-          ) : null}
           {showScopeIdInput ? (
             <FilterInput
               label="Scope ID"

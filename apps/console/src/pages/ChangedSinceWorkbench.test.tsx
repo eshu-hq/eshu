@@ -2,8 +2,8 @@
 // Workbench, pagination, recovery, lazy-tab isolation, keyboard navigation,
 // and standalone router-free rendering tests for /changed-since (#12821).
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { ChangedSincePage } from "./ChangedSincePage";
@@ -327,5 +327,248 @@ describe("ChangedSincePage workbench invariants", () => {
 
     fireEvent.keyDown(serviceTab, { key: "Home" });
     await waitFor(() => expect(deltaTab).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("re-discovers and loads Generation Delta after a delta -> service -> delta round trip", async () => {
+    const calls: string[] = [];
+    render(
+      <MemoryRouter initialEntries={["/changed-since"]}>
+        <ChangedSincePage client={wireFixtureClient(calls)} repositories={repositories} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("src/handlers/delta_01.ts")).toBeInTheDocument();
+
+    // Switch delta -> service: repository since_generation_id must not leak into Service Changes.
+    fireEvent.click(screen.getByRole("tab", { name: "Service Changes" }));
+    expect(await screen.findByTestId("changed-since-service-tab")).toBeInTheDocument();
+    expect(screen.getByLabelText<HTMLInputElement>("Since generation").value).toBe("");
+    // No misleading catalog workload datalist on Service ID input.
+    expect(screen.getByLabelText("Service ID").getAttribute("list")).toBeNull();
+    expect(document.getElementById("changed-since-service-options")).toBeNull();
+
+    // Return service -> delta: Generation Delta must reload data rather than landing empty.
+    fireEvent.click(screen.getByRole("tab", { name: "Generation Delta" }));
+    expect(await screen.findByTestId("changed-since-delta-tab")).toBeInTheDocument();
+    expect(await screen.findByText("src/handlers/delta_01.ts")).toBeInTheDocument();
+  });
+
+  it("clamps out-of-range sample_limit query params to [1, 200] across all three tabs", async () => {
+    const deltaCalls: string[] = [];
+    const deltaView = render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?mode=repository&repository=repository%3Acheckout-service&since_generation_id=gen-checkout-011&sample_limit=500",
+        ]}
+      >
+        <ChangedSincePage client={wireFixtureClient(deltaCalls)} repositories={repositories} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(
+        deltaCalls.some(
+          (path) =>
+            path.startsWith("/api/v0/freshness/changed-since") && path.includes("sample_limit=200"),
+        ),
+      ).toBe(true),
+    );
+    deltaView.unmount();
+
+    const serviceCalls: string[] = [];
+    const serviceView = render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?tab=service&mode=service&service_id=checkout-service&since_generation_id=svc-gen-checkout-001&sample_limit=0",
+        ]}
+      >
+        <ChangedSincePage client={wireFixtureClient(serviceCalls)} repositories={repositories} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(
+        serviceCalls.some(
+          (path) =>
+            path.startsWith("/api/v0/freshness/services/changed-since") &&
+            path.includes("sample_limit=1"),
+        ),
+      ).toBe(true),
+    );
+    serviceView.unmount();
+
+    const packetCalls: string[] = [];
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?tab=packet&mode=repository&repository=repository%3Acheckout-service&since_generation_id=gen-checkout-011&sample_limit=500",
+        ]}
+      >
+        <ChangedSincePage client={wireFixtureClient(packetCalls)} repositories={repositories} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(
+        packetCalls.some(
+          (path) =>
+            path.startsWith("/api/v0/freshness/changed-since") && path.includes("sample_limit=200"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("discloses capped scope_ids when 409 ambiguous service error sets details.truncated", async () => {
+    const get = vi.fn(async () => {
+      throw new EshuEnvelopeError({
+        code: "ambiguous",
+        details: {
+          scope_ids: [
+            "git-repository-scope:sample/checkout-service",
+            "git-repository-scope:sample/checkout-legacy",
+          ],
+          truncated: true,
+        },
+        message: "service_id has lineage in more than one ingestion scope",
+      });
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?tab=service&mode=service&service_id=checkout-service&since_generation_id=svc-gen-checkout-001",
+        ]}
+      >
+        <ChangedSincePage client={{ get } as unknown as EshuApiClient} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/capped list of admitted scopes/i)).toBeInTheDocument();
+  });
+
+  it("ignores ambiguous scope updates from a superseded aborted service request", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    let callCount = 0;
+    const get = vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      throw new Error("second request timeout");
+    });
+
+    function ServiceSwitchHarness(): React.JSX.Element {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button
+            onClick={() => {
+              void navigate(
+                "/changed-since?tab=service&mode=service&service_id=checkout-service&since_generation_id=svc-gen-checkout-002",
+              );
+            }}
+            type="button"
+          >
+            Supersede service query
+          </button>
+          <ChangedSincePage client={{ get } as unknown as EshuApiClient} />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?tab=service&mode=service&service_id=checkout-service&since_generation_id=svc-gen-checkout-001",
+        ]}
+      >
+        <ServiceSwitchHarness />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+
+    // Supersede the first request with a second query that fails with a plain non-ambiguous error,
+    // keeping the error block mounted so any leaked ambiguous scope buttons would render.
+    fireEvent.click(screen.getByRole("button", { name: "Supersede service query" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("second request timeout");
+
+    // Reject the aborted first request with a 409 ambiguous error; it must be ignored.
+    await act(async () => {
+      rejectFirst(
+        new EshuEnvelopeError({
+          code: "ambiguous",
+          details: { scope_ids: ["stale-scope:1"], truncated: true },
+          message: "stale ambiguous error",
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("button", { name: "stale-scope:1" })).not.toBeInTheDocument();
+  });
+
+  it("shows truth freshness detail on unavailable service delta without invented reason codes", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        categories: [],
+        current_active_generation_id: "",
+        offset: 0,
+        sample_limit: 25,
+        scope_id: "git-repository-scope:sample/checkout-service",
+        service_id: "checkout-service",
+        since_generation_id: "svc-gen-checkout-001",
+        unattributed: false,
+        unavailable: true,
+      },
+      error: null,
+      truth: {
+        basis: "semantic_facts",
+        capability: "freshness.service_changed_since",
+        freshness: {
+          detail:
+            "the service has no current active materialization generation, so a changed-since diff cannot be computed yet",
+          state: "unavailable",
+        },
+        level: "exact",
+        profile: "production",
+      },
+    }));
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/changed-since?tab=service&mode=service&service_id=checkout-service&since_generation_id=svc-gen-checkout-001",
+        ]}
+      >
+        <ChangedSincePage client={{ get } as unknown as EshuApiClient} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(
+        "the service has no current active materialization generation, so a changed-since diff cannot be computed yet",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("no_active_generation")).not.toBeInTheDocument();
+  });
+
+  it("does not refetch /generations when baseline auto-selection sets since_generation_id", async () => {
+    const calls: string[] = [];
+    render(
+      <MemoryRouter
+        initialEntries={["/changed-since?mode=repository&repository=repository%3Acheckout-service"]}
+      >
+        <ChangedSincePage client={wireFixtureClient(calls)} repositories={repositories} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("src/handlers/delta_01.ts")).toBeInTheDocument();
+    const generationCalls = calls.filter((path) =>
+      path.startsWith("/api/v0/freshness/generations"),
+    );
+    expect(generationCalls).toHaveLength(1);
+    expect(generationCalls[0]).toBe(
+      "/api/v0/freshness/generations?repository=repository%3Acheckout-service&limit=10",
+    );
   });
 });

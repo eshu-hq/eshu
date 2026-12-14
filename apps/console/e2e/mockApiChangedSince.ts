@@ -36,10 +36,22 @@ export async function handleChangedSinceRoute(
   if (verdict === null) return false;
 
   if (!verdict.ok) {
+    if (verdict.status === 400) {
+      await route.fulfill({
+        body: JSON.stringify({ detail: verdict.detail, error: "Bad Request" }),
+        contentType: "application/json",
+        status: 400,
+      });
+      return true;
+    }
     await route.fulfill({
       body: JSON.stringify({
         data: null,
-        error: { code: verdict.code, message: verdict.detail },
+        error: {
+          code: verdict.code,
+          ...(verdict.details ? { details: verdict.details } : {}),
+          message: verdict.detail,
+        },
         truth: null,
       }),
       contentType: "application/json",

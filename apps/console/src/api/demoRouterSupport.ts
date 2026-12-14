@@ -79,7 +79,19 @@ export async function workbenchTailDemoResponse(
   ) {
     const { demoChangedSinceResponse } = await import("./demoChangedSinceFixtures");
     const result = demoChangedSinceResponse(path, params);
-    return result === null ? null : invalidOr(result.capability, result);
+    if (result === null) return null;
+    if (!result.ok) {
+      return {
+        capability: result.capability,
+        data: null,
+        error: {
+          code: result.code,
+          ...(result.details ? { details: result.details } : {}),
+          message: result.detail,
+        },
+      };
+    }
+    return { capability: result.capability, data: result.data };
   }
   return null;
 }

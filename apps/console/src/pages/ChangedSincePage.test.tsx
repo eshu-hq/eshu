@@ -387,7 +387,11 @@ describe("ChangedSincePage", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(discoverySignals.length).toBeGreaterThanOrEqual(1);
+    expect(calls.filter((path) => path.startsWith("/api/v0/freshness/generations"))).toEqual([
+      "/api/v0/freshness/generations?repository=acme%2Fapp&limit=3",
+      "/api/v0/freshness/generations?repository=acme%2Fapp&limit=10",
+    ]);
+    expect(discoverySignals).toHaveLength(2);
     expect(discoverySignals[0]?.aborted).toBe(false);
     view.unmount();
     expect(discoverySignals[0]?.aborted).toBe(false);

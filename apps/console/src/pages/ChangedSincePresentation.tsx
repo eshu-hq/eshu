@@ -17,15 +17,15 @@ const classifications: readonly ChangeClassification[] = [
 
 export function FilterInput({
   label,
-  list,
   onChange,
   placeholder,
+  title,
   value,
 }: {
   readonly label: string;
-  readonly list?: string;
   readonly onChange: (value: string) => void;
   readonly placeholder?: string;
+  readonly title?: string;
   readonly value: string;
 }): React.JSX.Element {
   return (
@@ -34,9 +34,9 @@ export function FilterInput({
       <input
         aria-label={label}
         className="popover-input mono"
-        list={list}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
+        title={title}
         value={value}
       />
     </label>

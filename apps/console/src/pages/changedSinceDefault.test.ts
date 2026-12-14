@@ -326,4 +326,26 @@ describe("discoverDefaultChangedSinceParams", () => {
     });
     expect(get).toHaveBeenCalledTimes(1);
   });
+
+  it("throws explicitly instead of dropping the discovery deadline when AbortSignal.timeout is unavailable", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", {
+      configurable: true,
+      value: undefined,
+      writable: true,
+    });
+    const get = vi.fn();
+    try {
+      await expect(
+        discoverDefaultChangedSinceParams({ get } as unknown as EshuApiClient, [
+          repository("repo-one"),
+        ]),
+      ).rejects.toThrow("AbortSignal.timeout");
+      expect(get).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(AbortSignal, "timeout", descriptor);
+      }
+    }
+  });
 });
