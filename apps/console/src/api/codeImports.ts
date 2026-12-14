@@ -74,6 +74,7 @@ export function loadCodeImportCycles(
   client: EshuApiClient,
   repoId: string,
   limit = 6,
+  signal?: AbortSignal,
 ): Promise<CodeImportCyclesPage> {
   let requests = pendingImportCycleLoads.get(client);
   if (!requests) {
@@ -84,7 +85,7 @@ export function loadCodeImportCycles(
   const pending = requests.get(key);
   if (pending) return pending;
 
-  const request = fetchCodeImportCycles(client, repoId, limit);
+  const request = fetchCodeImportCycles(client, repoId, limit, signal);
   requests.set(key, request);
   const removeSettledRequest = (): void => {
     if (requests.get(key) !== request) return;
@@ -99,12 +100,15 @@ async function fetchCodeImportCycles(
   client: EshuApiClient,
   repoId: string,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<CodeImportCyclesPage> {
-  const env = await client.post<CodeImportCyclesResponse>("/api/v0/code/imports/investigate", {
-    query_type: "file_import_cycles",
-    repo_id: repoId,
-    limit,
-  });
+  const body = { query_type: "file_import_cycles", repo_id: repoId, limit };
+  const env =
+    signal !== undefined
+      ? await client.post<CodeImportCyclesResponse>("/api/v0/code/imports/investigate", body, {
+          signal,
+        })
+      : await client.post<CodeImportCyclesResponse>("/api/v0/code/imports/investigate", body);
   if (env.error) throw new EshuEnvelopeError(env.error);
   const data = env.data ?? {};
   const cycles = (data.cycles ?? []).map(normalizeCycleRecord);

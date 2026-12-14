@@ -134,6 +134,18 @@ describe("App demo mode", () => {
     );
   });
 
+  it("lazy-loads /code-graph?tab=flow with demo code-flow fixtures and zero network fetches", async () => {
+    renderDemoRoute("/code-graph?tab=flow");
+
+    expect(await screen.findByTestId("codegraph-flow")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Flow symbol" }), {
+      target: { value: "flowFn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Load flow" }));
+    expect(await screen.findByText("flowFn1")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("lazy-loads /exposure?tab=compute with demo compute posture fixtures and zero network fetches", async () => {
     renderDemoRoute("/exposure?tab=compute");
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { symbolFromFinding } from "./CodeGraphPageSupport";
 import type { RepoListItem } from "../api/repoCatalog";
@@ -22,8 +22,14 @@ export function CodeGraphSelectors({
   readonly symbols: readonly FindingRow[];
 }): React.JSX.Element {
   const [repositoryQuery, setRepositoryQuery] = useState("");
-  const [symbolQuery, setSymbolQuery] = useState("");
-  useEffect(() => setSymbolQuery(""), [selectedRepositoryId]);
+  const [symbolQueryState, setSymbolQueryState] = useState({
+    repoId: selectedRepositoryId,
+    value: "",
+  });
+  const symbolQuery =
+    symbolQueryState.repoId === selectedRepositoryId ? symbolQueryState.value : "";
+  const setSymbolQuery = (value: string): void =>
+    setSymbolQueryState({ repoId: selectedRepositoryId, value });
   const visibleRepositories = useMemo(
     () =>
       filterWithSelection(

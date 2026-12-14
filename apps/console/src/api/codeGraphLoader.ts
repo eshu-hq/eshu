@@ -64,6 +64,7 @@ export interface CodeGraphInventory {
 export function loadCodeGraph(
   client: EshuApiClient,
   target: CodeGraphTarget,
+  signal?: AbortSignal,
 ): Promise<LoadedCodeGraph> {
   let requests = pendingGraphLoads.get(client);
   if (!requests) {
@@ -74,7 +75,7 @@ export function loadCodeGraph(
   const pending = requests.get(key);
   if (pending) return pending;
 
-  const request = fetchCodeGraph(client, target);
+  const request = fetchCodeGraph(client, target, signal);
   requests.set(key, request);
   const removeSettledRequest = (): void => {
     if (requests.get(key) !== request) return;
@@ -88,6 +89,7 @@ export function loadCodeGraph(
 async function fetchCodeGraph(
   client: EshuApiClient,
   target: CodeGraphTarget,
+  signal?: AbortSignal,
 ): Promise<LoadedCodeGraph> {
   const body = {
     direction: "both",
@@ -96,10 +98,12 @@ async function fetchCodeGraph(
     relationship_types: [...CODE_RELATIONSHIP_TYPES],
     ...(target.repoId ? { repo_id: target.repoId } : {}),
   };
-  const storyPromise = client.post<CodeGraphRelationshipStory>(
-    "/api/v0/code/relationships/story",
-    body,
-  );
+  const storyPromise =
+    signal !== undefined
+      ? client.post<CodeGraphRelationshipStory>("/api/v0/code/relationships/story", body, {
+          signal,
+        })
+      : client.post<CodeGraphRelationshipStory>("/api/v0/code/relationships/story", body);
   const storyEnvelope = await storyPromise;
   if (storyEnvelope.error) throw new EshuEnvelopeError(storyEnvelope.error);
   const story = validatedRelationshipStory(storyEnvelope.data ?? {}, target);
@@ -141,11 +145,20 @@ export async function loadCodeGraphInventory(
   client: EshuApiClient,
   repoId: string,
   repoName: string,
+  signal?: AbortSignal,
 ): Promise<CodeGraphInventory> {
-  const envelope = await client.post<CodeStructureInventoryResponse>(
-    "/api/v0/code/structure/inventory",
-    { inventory_kind: "entity", limit: 100, repo_id: repoId },
-  );
+  const envelope =
+    signal !== undefined
+      ? await client.post<CodeStructureInventoryResponse>(
+          "/api/v0/code/structure/inventory",
+          { inventory_kind: "entity", limit: 100, repo_id: repoId },
+          { signal },
+        )
+      : await client.post<CodeStructureInventoryResponse>("/api/v0/code/structure/inventory", {
+          inventory_kind: "entity",
+          limit: 100,
+          repo_id: repoId,
+        });
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const truthLevel = envelope.truth?.level ?? "derived";
   const seenEntityIds = new Set<string>();

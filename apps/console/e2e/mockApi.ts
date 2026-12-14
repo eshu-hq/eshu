@@ -12,6 +12,7 @@ import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDeadCodeRoute } from "./mockApiDeadCode.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
+import { handleCodeWorkbenchRoute } from "./mockApiCodeWorkbench.ts";
 import { handleExposureRoute } from "./mockApiExposure.ts";
 import { handleFindingsRoute } from "./mockApiFindings.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
@@ -374,6 +375,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Service Catalog & Ownership workbench (correlations, CODEOWNERS) ──
     if (await handleCatalogWorkbenchRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Code Graph workbench (call-chain, divergence, flow, hints) ──
+    if (await handleCodeWorkbenchRoute(route, path, method, params)) {
       return;
     }
 
