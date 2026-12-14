@@ -275,13 +275,16 @@ export async function demoResponse(
     const { operationsBoardWire } = await import("./demoOperationsFixture");
     return { capability: "operations.status", data: operationsBoardWire() };
   }
-  if (method === "GET" && path === "/api/v0/security/findings/summary") {
-    const { demoSecurityFindingsSummary } = await import("./demoSecurityCommandFixtures");
-    return { capability: "security.findings.summary", data: demoSecurityFindingsSummary };
-  }
-  if (method === "GET" && path === "/api/v0/security/findings") {
-    const { demoSecurityFindings } = await import("./demoSecurityCommandFixtures");
-    return { capability: "security.findings.list", data: demoSecurityFindings };
+  if (
+    method === "GET" &&
+    (path === "/api/v0/security/findings" ||
+      path === "/api/v0/security/findings/summary" ||
+      path === "/api/v0/supply-chain/code-scanning/alerts" ||
+      path === "/api/v0/supply-chain/secret-scanning/alerts")
+  ) {
+    const { demoFindingsResponse } = await import("./demoFindingsFixtures");
+    const result = demoFindingsResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
   }
   if (method === "GET" && path === "/api/v0/security/toxic-combinations") {
     const { demoToxicCombinations } = await import("./demoSecurityCommandFixtures");

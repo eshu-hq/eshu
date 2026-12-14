@@ -1,0 +1,139 @@
+// pages/findings/FindingsSecretScanningFilters.tsx
+// Filter bar for Tab 4 (Secret Scanning) over
+// GET /api/v0/supply-chain/secret-scanning/alerts (#12791).
+
+import type { FormEvent } from "react";
+
+export interface SecretScanDraft {
+  readonly limit: string;
+  readonly provider: string;
+  readonly repositoryId: string;
+  readonly resolution: string;
+  readonly scopeId: string;
+  readonly secretType: string;
+  readonly state: string;
+  readonly syncedKey: string;
+  readonly validity: string;
+}
+
+interface FindingsSecretScanningFiltersProps {
+  readonly draft: SecretScanDraft;
+  readonly onChange: (next: SecretScanDraft) => void;
+  readonly onReset: () => void;
+  readonly onSubmit: (event: FormEvent) => void;
+}
+
+export function FindingsSecretScanningFilters({
+  draft,
+  onChange,
+  onReset,
+  onSubmit,
+}: FindingsSecretScanningFiltersProps): React.JSX.Element {
+  return (
+    <form className="findings-filter-bar" onSubmit={onSubmit}>
+      <label>
+        <span>Repository</span>
+        <input
+          aria-label="Secret scanning repository"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, repositoryId: e.target.value })}
+          placeholder="repository:checkout-service"
+          type="text"
+          value={draft.repositoryId}
+        />
+      </label>
+      <label>
+        <span>State</span>
+        <select
+          aria-label="Secret scanning state"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, state: e.target.value })}
+          value={draft.state}
+        >
+          <option value="">All states</option>
+          <option value="open">open</option>
+          <option value="resolved">resolved</option>
+        </select>
+      </label>
+      <label>
+        <span>Secret type</span>
+        <input
+          aria-label="Secret scanning secret type"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, secretType: e.target.value })}
+          placeholder="aws_access_key_id"
+          type="text"
+          value={draft.secretType}
+        />
+      </label>
+      <label>
+        <span>Validity</span>
+        <select
+          aria-label="Secret scanning validity"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, validity: e.target.value })}
+          value={draft.validity}
+        >
+          <option value="">All validities</option>
+          <option value="active">active</option>
+          <option value="inactive">inactive</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </label>
+      <label>
+        <span>Resolution</span>
+        <input
+          aria-label="Secret scanning resolution"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, resolution: e.target.value })}
+          placeholder="revoked, false_positive"
+          type="text"
+          value={draft.resolution}
+        />
+      </label>
+      <label>
+        <span>Provider</span>
+        <input
+          aria-label="Secret scanning provider"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, provider: e.target.value })}
+          placeholder="github"
+          type="text"
+          value={draft.provider}
+        />
+      </label>
+      <label>
+        <span>Scope ID</span>
+        <input
+          aria-label="Secret scanning scope ID"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, scopeId: e.target.value })}
+          placeholder="scope:..."
+          type="text"
+          value={draft.scopeId}
+        />
+      </label>
+      <label>
+        <span>Page size</span>
+        <select
+          aria-label="Secret scanning page size"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, limit: e.target.value })}
+          value={draft.limit}
+        >
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <div className="findings-filter-actions">
+        <button className="btn-ghost active" type="submit">
+          Apply
+        </button>
+        <button className="btn-ghost" onClick={onReset} type="button">
+          Reset
+        </button>
+      </div>
+    </form>
+  );
+}

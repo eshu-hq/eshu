@@ -24,7 +24,6 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DeadCodePage } from "./pages/DeadCodePage";
 import { DependenciesPage } from "./pages/DependenciesPage";
 import { ExposurePathPage } from "./pages/ExposurePathPage";
-import { FindingsPage } from "./pages/FindingsPage";
 import { FreshnessCausalityPage } from "./pages/FreshnessCausalityPage";
 import { IacPage } from "./pages/IacPage";
 import { ImagesPage } from "./pages/ImagesPage";
@@ -65,6 +64,10 @@ const SemanticSearchPage = lazy(() =>
 
 const SbomPage = lazy(() =>
   import("./pages/SbomPage").then((module) => ({ default: module.SbomPage })),
+);
+
+const FindingsPage = lazy(() =>
+  import("./pages/FindingsPage").then((module) => ({ default: module.FindingsPage })),
 );
 
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
@@ -375,7 +378,14 @@ export function AppRoutes({
           </Suspense>
         }
       />
-      <Route path={APP_ROUTE_PATHS.findings} element={<FindingsPage model={model} />} />
+      <Route
+        path={APP_ROUTE_PATHS.findings}
+        element={
+          <Suspense fallback={<PageLoading title="Loading findings workbench" />}>
+            <FindingsPage client={client} model={model} />
+          </Suspense>
+        }
+      />
       <Route
         path={APP_ROUTE_PATHS.deadCode}
         element={

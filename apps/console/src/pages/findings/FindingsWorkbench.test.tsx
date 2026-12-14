@@ -1,0 +1,92 @@
+// pages/findings/FindingsWorkbench.test.tsx
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import { createDemoApiClient } from "../../api/demoClient";
+import { demoModel } from "../../console/demoModel";
+import { FindingsPage } from "../FindingsPage";
+
+describe("FindingsPage 4-tab workbench (demo client)", () => {
+  it("loads Cloud Security Findings summary, pivots via bucket click, and opens the inspector", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=cloud"]}>
+        <FindingsPage client={client} model={demoModel} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Unprotected port probed on checkout-edge-01");
+    expect(screen.getByText("111111111111")).toBeInTheDocument();
+    expect(screen.getByText("222222222222")).toBeInTheDocument();
+
+    // Switch summary grouping to source_service and click a bucket to filter.
+    fireEvent.click(screen.getByRole("button", { name: "Source service" }));
+    const gdBucket = await screen.findByRole("button", { name: "guardduty" });
+    fireEvent.click(gdBucket);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("RDS DB instance should prohibit public access"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Unprotected port probed on checkout-edge-01")).toBeInTheDocument();
+
+    // Inspect the finding row.
+    fireEvent.click(screen.getAllByRole("button", { name: "Inspect" })[0]!);
+    const inspector = await screen.findByTestId("cloud-finding-inspector");
+    expect(inspector).toHaveTextContent("gd-demo-1");
+    expect(inspector).toHaveTextContent("198.51.100.42");
+    expect(screen.getByRole("link", { name: "Cloud console" })).toHaveAttribute(
+      "href",
+      "https://console.aws.amazon.com/guardduty/home?region=us-east-1",
+    );
+  });
+
+  it("loads Code Scanning alerts, filters by severity, and opens the alert inspector", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=code"]}>
+        <FindingsPage client={client} model={demoModel} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("js/sql-injection");
+    expect(screen.getByText("go/ssrf")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Code scanning severity"), {
+      target: { value: "high" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("js/sql-injection")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("go/ssrf")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Inspect" }));
+    const inspector = await screen.findByTestId("code-scanning-inspector");
+    expect(inspector).toHaveTextContent("internal/webhooks/dispatch.go:L142-L150");
+    expect(inspector).toHaveTextContent("CWE-918");
+  });
+
+  it("loads Secret Scanning alerts with metadata-only banner, risk badges, and inspector", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=secrets"]}>
+        <FindingsPage client={client} model={demoModel} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("AWS Access Key ID");
+    expect(screen.getByRole("note")).toHaveTextContent("Metadata-only secret scanning");
+    expect(screen.getByText("Publicly leaked")).toBeInTheDocument();
+    expect(screen.getByText("Push protection bypassed")).toBeInTheDocument();
+    expect(screen.getByText("Multi-repo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Inspect" })[0]!);
+    const inspector = await screen.findByTestId("secret-scanning-inspector");
+    expect(inspector).toHaveTextContent("aws_access_key_id");
+    expect(inspector).toHaveTextContent("scripts/deploy-stage.sh:L19");
+  });
+});

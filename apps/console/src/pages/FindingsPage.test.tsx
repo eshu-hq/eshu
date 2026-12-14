@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { FindingsPage } from "./FindingsPage";
@@ -210,6 +210,45 @@ describe("FindingsPage", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByText(/Findings data unavailable/i)).toBeInTheDocument();
     expect(screen.queryByText("No findings from this source.")).not.toBeInTheDocument();
+  });
+
+  it("exposes 4 workbench tabs with roving tabindex keyboard navigation and preserves worklist sibling contract", () => {
+    renderFindings(demoModel);
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Unified Worklist",
+      "Cloud Security Findings",
+      "Code Scanning",
+      "Secret Scanning",
+    ]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveAttribute("tabindex", "0");
+    expect(tabs[1]).toHaveAttribute("tabindex", "-1");
+
+    // Verify exact route-catalog general sibling selector still matches.
+    expect(
+      document.querySelectorAll(
+        '.findings-summary[data-source-ready="true"] ~ .panel [data-finding-row]',
+      ),
+    ).toHaveLength(3);
+
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tabs[1]!, { key: "End" });
+    expect(tabs[3]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tabs[3]!, { key: "Home" });
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("filters the worklist without marking filtered-empty as authoritative source empty", () => {
+    renderFindings(demoModel);
+
+    const searchInput = screen.getByLabelText("Filter worklist findings");
+    fireEvent.change(searchInput, { target: { value: "no-match-xyz" } });
+
+    const emptyCell = screen.getByText("No worklist findings matched the active filter.");
+    expect(emptyCell).toHaveAttribute("data-authoritative-empty", "false");
   });
 });
 

@@ -10,6 +10,7 @@ import { handleBootRouteExt } from "./mockApiBootExt.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
+import { handleFindingsRoute } from "./mockApiFindings.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
@@ -266,15 +267,18 @@ export async function installMockApi(page: Page): Promise<void> {
         contentType: "application/json",
         body: JSON.stringify(
           envelope(
-            [
-              {
-                symbol: "legacyDiscount",
-                file: "src/discounts.ts",
-                kind: "function",
-                repo: "sample/checkout-service",
-                lines: 12,
-              },
-            ],
+            {
+              results: [
+                {
+                  entity_id: "content-entity:legacy-discount",
+                  name: "legacyDiscount",
+                  file_path: "src/discounts.ts",
+                  classification: "unused",
+                  repo_id: "repository:checkout-service",
+                  repo_name: "sample/checkout-service",
+                },
+              ],
+            },
             "code.dead_code",
           ),
         ),
@@ -292,30 +296,32 @@ export async function installMockApi(page: Page): Promise<void> {
         params.get("impact_status") === "affected_derived"
           ? [
               {
-                id: "GHSA-yyyy",
-                package: "axios",
+                finding_id: "finding:ghsa-yyyy",
+                advisory_id: "GHSA-yyyy",
+                package_name: "axios",
                 severity: "medium",
-                cvss: 5.3,
+                cvss_score: 5.3,
                 kev: false,
                 fixed_version: "1.7.0",
-                services: ["checkout-service"],
+                repository_id: "repository:checkout-service",
               },
             ]
           : [
               {
-                id: "CVE-2024-0001",
-                package: "sample-lib",
+                finding_id: "finding:cve-2024-0001",
+                advisory_id: "CVE-2024-0001",
+                package_name: "sample-lib",
                 severity: "high",
-                cvss: 8.1,
+                cvss_score: 8.1,
                 kev: false,
                 fixed_version: "2.0.1",
-                services: ["checkout-service"],
+                repository_id: "repository:checkout-service",
               },
             ];
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(envelope(items, "supply_chain.findings")),
+        body: JSON.stringify(envelope({ findings: items }, "supply_chain.findings")),
       });
     }
 
@@ -348,6 +354,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Secrets & IAM workbench (summary, chains, paths, privileges, gaps) ──
     if (await handleSecretsIamRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Findings & Scanning Alerts workbench (cloud summary/list, code & secret alerts) ──
+    if (await handleFindingsRoute(route, path, method, params)) {
       return;
     }
 
