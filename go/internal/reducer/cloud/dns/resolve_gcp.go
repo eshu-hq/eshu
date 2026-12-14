@@ -98,7 +98,10 @@ func (idx *resourceJoinIndex) gcpLookupProjectKeys(projectID, zoneUID string) []
 // the record's project. Two or more distinct matches are ambiguous and
 // resolve to none.
 func (idx *resourceJoinIndex) resolveGCPTargetUID(projectKeys []string, recordName string, hosts []string) (string, bool) {
-	if len(projectKeys) == 0 || len(hosts) == 0 {
+	if len(projectKeys) == 0 {
+		return "", false
+	}
+	if len(hosts) == 0 {
 		return "", false
 	}
 	matched := make(map[string]struct{})

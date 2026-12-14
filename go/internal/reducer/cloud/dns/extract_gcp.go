@@ -53,8 +53,11 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	}
 	// Only plaintext A, AAAA, and CNAME targets can name a resource exactly.
 	var candidates []string
-	if !fingerprinted && (recordType == "A" || recordType == "AAAA" || recordType == "CNAME") {
-		candidates = targets
+	if !fingerprinted {
+		switch recordType {
+		case "A", "AAAA", "CNAME":
+			candidates = targets
+		}
 	}
 	projectKeys := idx.gcpLookupProjectKeys(projectID, zoneUID)
 	targetUID, targetAmbig := idx.resolveGCPTargetUID(projectKeys, clouddns.NormalizeDNSName(plaintextName), candidates)
