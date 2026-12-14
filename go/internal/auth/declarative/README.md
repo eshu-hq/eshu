@@ -15,7 +15,7 @@ and operations.
 | Surface | Owner |
 | --- | --- |
 | File parsing, validation, desired-state build | This package (`file.go`, `build.go`) |
-| Convergence, mapping sync, audit emission | This package (`reconcile.go`) |
+| Convergence, disable lifecycle, mapping sync, audit emission | This package (`reconcile.go`, `disable.go`) |
 | Sealing, row locks, revision storage | `go/internal/storage/postgres` (`IdentitySubjectStore`) |
 | Login-button branding rules | `go/internal/authbrand` |
 | Startup ordering | `go/cmd/core-api`, `go/cmd/eshu-local-api` wiring |
@@ -45,8 +45,9 @@ providers:
         role_id: owner
 ```
 
-At each boot the reconciler first validates every enabled entry, ensures
-each declared tenant slot exists with its built-in role catalog (the
+At each boot the reconciler first applies `enabled: false` entries (see
+[Disabling a provider](#disabling-a-provider-enabled-false)), then validates
+every enabled entry, ensures each declared tenant slot exists with its built-in role catalog (the
 `tenants`/`workspaces` rows the provider FK needs may be missing on a fresh
 database in `sso-only` or `disabled` bootstrap mode), then creates missing
 providers, moves changed ones to a new revision, enables the desired
@@ -59,8 +60,30 @@ re-upserted, so their timestamps and admin-set expirations survive. For a
 declared provider the file is authoritative for mappings: a mapping that
 leaves the file is tombstoned at the next boot, including one an admin added
 for that provider. Providers the file does not declare are never touched,
-and removing a provider from the file does not delete it; disable or remove
-it through the Admin UI.
+and removing a provider from the file does not delete it; set
+`enabled: false` or use the Admin UI to turn it off.
+
+## Disabling a provider (`enabled: false`)
+
+An entry with an explicit `enabled: false` is the incident kill switch
+(#12793). It runs first, before any enabled entry is validated, so a broken
+sibling entry or a missing data-encryption key cannot hold it back. The
+reconciler reads the row by `(tenant_id, provider_config_id)`:
+
+| Row state | Result | Summary | Audit event |
+| --- | --- | --- | --- |
+| `active` | `DisableProviderConfig` moves it to draft | `Disabled` | `declarative_provider_disabled` |
+| draft, tombstoned, or any other status | nothing written | `Skipped` | none |
+| absent | nothing written | `Skipped` | none |
+
+The entry needs only `provider_config_id` and `provider_kind`: no `*_file`,
+endpoint, or client fields, so the operator can unmount a compromised secret
+in the same change. The declared kind is ignored when matching the row, and a
+disable never creates a row or a tenant slot. The stored revision, sealed
+secret, and mappings stay untouched. Setting the entry back to enabled
+reactivates the revision and re-applies branding and mappings. Replicas that
+boot at the same moment can each write one audit event, because the store's
+disable reports a change on every call; the row state converges either way.
 
 `group_role_mappings` is accepted for `github` and `oidc` entries only. SAML
 login resolves access through linked external subjects and tenant
@@ -74,11 +97,14 @@ in non-default deployments.
 ## Telemetry
 
 Each wiring site opens an `auth.declarative_reconcile` span. The reconciler
-logs a completion line with created, updated, unchanged, skipped, and
-mapping counts, and writes `idp_config_change` governance audit events for
-each provider it created or changed and for mapping creates and revokes
+logs a completion line with created, updated, unchanged, disabled, skipped,
+and mapping counts, and writes `idp_config_change` governance audit events for
+each provider it created, changed, or disabled and for mapping creates and revokes
 (including mappings-only edits against an unchanged revision). Secret
 values, file contents, and raw group names never appear in either signal.
+A disable logs `auth.declarative.provider_disabled`; a no-op logs
+`auth.declarative.disable_skipped` with `reason` `not_found` or
+`already_inactive`.
 
 ## Failure behavior
 
