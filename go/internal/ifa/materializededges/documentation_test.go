@@ -36,7 +36,7 @@ func TestDocumentationFamilyOduResolvesItsExpectedEdgeSet(t *testing.T) {
 	if !ok {
 		t.Fatalf("documentation family Odù does not resolve: %s", detail)
 	}
-	if !strings.Contains(detail, "reproduces the expected 3-edge set exactly") {
+	if !strings.Contains(detail, "reproduces the expected 5-edge set exactly") {
 		t.Errorf("detail = %q, want it to name the exact edge count it proved", detail)
 	}
 	t.Logf("%s", detail)
@@ -162,7 +162,8 @@ func writeDocumentationExpectedEdgesFixture(t *testing.T, edges []ExpectedEdge) 
 // TestDocumentationFamilyOduExercisesEveryExclusion pins the cataloged Odù's
 // negative cases.
 //
-// The Odù's value is that its eight mentions produce exactly three edges. If a
+// The Odù's value is that its nine mentions produce exactly four edges (three
+// DOCUMENTS and one DOCUMENTS_REPO). If a
 // later edit trims the fixture to the three happy-path mentions, every other
 // test here still passes while the fixture stops proving the extractor
 // EXCLUDES anything — the exclusions are the part most likely to regress
@@ -179,7 +180,7 @@ func TestDocumentationFamilyOduExercisesEveryExclusion(t *testing.T) {
 			mentions = append(mentions, env)
 		}
 	}
-	if got, want := len(mentions), 8; got != want {
+	if got, want := len(mentions), 9; got != want {
 		t.Fatalf("fixture carries %d mention(s), want %d; the exclusion cases are the proof, not padding", got, want)
 	}
 

@@ -32,7 +32,9 @@ The reducer root reaches ninety-eight of them through unexported forwarders of
 their original lowercase names, in the decode_seam stanzas of `compat_decode.go`. Two more are reached
 only from reducer tests. Read the compat files for the authoritative list rather
 than relying on a count here — this package is being drained family by family and
-any number written down goes stale.
+any number written down goes stale. `DecodeDocumentationLink` (#12263) is the
+exception that has no root forwarder: `reducer/documentation/graphmodel` calls
+it directly.
 
 ## Dependencies
 

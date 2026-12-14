@@ -48,6 +48,8 @@ type resourceJoinIndex struct {
 	awsRepoByUID        map[string]string
 	gcpZones            map[string]map[string]struct{}
 	gcpZoneNames        map[string]string
+	gcpTargets          map[string]map[string]struct{}
+	gcpBuckets          map[string]map[string]struct{}
 	azureZones          map[string]map[string]struct{}
 	azureZoneNames      map[string]string
 	cloudflareZones     map[string]map[string]struct{}
@@ -63,6 +65,8 @@ func newResourceJoinIndex() *resourceJoinIndex {
 		awsRepoByUID:        make(map[string]string),
 		gcpZones:            make(map[string]map[string]struct{}),
 		gcpZoneNames:        make(map[string]string),
+		gcpTargets:          make(map[string]map[string]struct{}),
+		gcpBuckets:          make(map[string]map[string]struct{}),
 		azureZones:          make(map[string]map[string]struct{}),
 		azureZoneNames:      make(map[string]string),
 		cloudflareZones:     make(map[string]map[string]struct{}),
@@ -205,6 +209,7 @@ func (idx *resourceJoinIndex) addAWSHostVariant(accountID, host, uid string, inc
 
 func (idx *resourceJoinIndex) indexGCPResource(resource gcpv1.Resource) {
 	if resource.AssetType != gcpDNSAssetPrefix+gcpDNSManagedZoneKind {
+		idx.indexGCPTarget(resource)
 		return
 	}
 	fullName := strings.TrimSpace(resource.FullResourceName)

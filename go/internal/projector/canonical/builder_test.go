@@ -1287,6 +1287,12 @@ func TestEntityTypeLabelMapCoversAllSchemaLabels(t *testing.T) {
 		"EscalationPolicy":               {},
 		"OnCallSchedule":                 {},
 		"Incident":                       {},
+		// #12263 reducer-owned graph bridge nodes: the work item graph and
+		// documentation projections MERGE them on uid; the canonical
+		// projector never emits them as content entities.
+		"WorkItem":              {},
+		"DocumentationDocument": {},
+		"DocumentationSection":  {},
 	}
 	var missing []string
 	for _, label := range schemaLabels {

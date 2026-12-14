@@ -15,8 +15,7 @@ This package is the single source of truth for all `eshu_dp_*` metric names, spa
 It does not own queue workers, graph writers, or HTTP handlers — it only defines the naming contract and the bootstrapping seams those packages call at startup.
 Pipeline stage, graph-backend, and failure-class labels stay here so runtime packages do not invent local observability vocabularies.
 
-See `docs/public/reference/telemetry/index.md` for the project-wide rules that
-flow from this package.
+See `docs/public/reference/telemetry/index.md` for the project-wide rules that flow from this package.
 
 ## Package layout
 
@@ -324,6 +323,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `SupplyChainReadModelRows` | `eshu_dp_supply_chain_read_model_rows_total` (labels: `table` = `sbom_components_current` \| `security_scanning_alerts_current` \| `cicd_runs_current` \| `cicd_deployments_current`, `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined` \| `superseded`; #12257) |
 | `CurrentStateReadModelRows` | `eshu_dp_current_state_read_model_rows_total` (labels: `table` = `work_items_current` \| `vault_inventory_current` \| `gcp_iam_bindings_current`, `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined` \| `superseded` \| `skipped` \| `principal_filtered`; #12262) |
 | `SupplyChainGraphWrites` | `eshu_dp_supply_chain_graph_writes_total` (labels: `family` = `sbom_attestation_graph` \| `cicd_graph` \| `security_alert_graph`, `outcome` = `edges_desired` \| `ambiguous_skipped` \| `undecodable_skipped` \| `unresolved_skipped` \| `nodes_created` \| `nodes_deleted` \| `edges_created` \| `edges_deleted` \| `fence_rejected` \| `failed`; #12258, #12769) |
+| `GraphBridgeWrites` | `eshu_dp_graph_bridge_writes_total` (labels: `family` = `work_item_graph` \| `incident_work_item_tracking` \| `documentation_document_graph`, `outcome` = the `SupplyChainGraphWrites` outcome set; #12263); record through `RecordGraphBridgeWrites` |
 | `ObservabilityAssetRows` | `eshu_dp_observability_assets_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `PagerDutyEntityRows` | `eshu_dp_pagerduty_entities_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |
 | `IncidentsCurrentRows` | `eshu_dp_incidents_current_rows_total` (labels: `outcome` = `projected` \| `stale_skipped` \| `deleted` \| `pruned` \| `quarantined`; #12235) |

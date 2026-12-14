@@ -90,7 +90,7 @@ type usesServiceAccountFamilyChainFixture struct {
 	Tombstone bool
 }
 
-// usesServiceAccountFamilyChains are the chains: two exact producers and
+// usesServiceAccountFamilyChains are the chains: three exact producers and
 // three deliberate non-producers covering the non-exact-state,
 // missing-workload, and tombstone branches.
 //
@@ -117,11 +117,22 @@ var usesServiceAccountFamilyChains = []usesServiceAccountFamilyChainFixture{
 		State:                 "exact",
 	},
 	{
+		// EDGE: exact chain binding the stale workload to its service
+		// account. The cassette's stale lane has a fingerprint-only IRSA
+		// annotation, so its AWS chain is partial, but its Vault auth role
+		// binds the service account exactly. That Vault Kubernetes chain is
+		// exact on its own, so the read model this Odù stands for carries
+		// an exact chain and the edge materializes.
+		ServiceAccountJoinKey: "sha256:stale-service-account",
+		WorkloadObjectID:      "workload-stale-api",
+		State:                 "exact",
+	},
+	{
 		// NO EDGE: partial chain — some source evidence exists but a
 		// required hop is missing, so the projection counts the skip and
 		// emits nothing.
-		ServiceAccountJoinKey: "sha256:stale-service-account",
-		WorkloadObjectID:      "workload-stale-api",
+		ServiceAccountJoinKey: "sha256:partial-service-account",
+		WorkloadObjectID:      "workload-partial-api",
 		State:                 "partial",
 	},
 	{
@@ -183,6 +194,6 @@ func UsesServiceAccountFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: UsesServiceAccountFamilyOduName, Facts: factsForOdu},
-		Detail: "five reducer read-model facts for the direct-materialization uses_service_account family: two exact identity chains binding distinct workloads to distinct service accounts and three deliberate non-producers covering the non-exact-state, missing-workload, and tombstone branches, so the SECRETS_IAM_USES_SERVICE_ACCOUNT expected set proves exact-only admission and restraint",
+		Detail: "six reducer read-model facts for the direct-materialization uses_service_account family: three exact identity chains binding distinct workloads to distinct service accounts and three deliberate non-producers covering the non-exact-state, missing-workload, and tombstone branches, so the SECRETS_IAM_USES_SERVICE_ACCOUNT expected set proves exact-only admission and restraint",
 	}
 }

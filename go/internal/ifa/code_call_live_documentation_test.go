@@ -34,7 +34,7 @@ func TestMaterializedEdgeLiveProofDocumentationMatchesWiring(t *testing.T) {
 				"workload_materialization and deployment_mapping scheduling followups",
 				"Together the two live gates prove all seven\nrepo-dependency writer-registry types",
 				"`materialized_edges:documentation_edges`",
-				"Both live matrices drive the documentation cassette and\n  exact-assert its three DOCUMENTS edges",
+				"Both live matrices\n  drive the documentation cassette and exact-assert the five edges",
 				"Both live matrices drive the rationale cassette\n  and exact-assert its full EXPLAINS records",
 			},
 			prohibited: []string{
@@ -87,7 +87,7 @@ func TestMaterializedEdgeLiveProofDocumentationMatchesWiring(t *testing.T) {
 			path: filepath.Join("go", "cmd", "ifa", "README.md"),
 			required: []string{
 				"`sql_relationships`, `code_calls`,\n  `documentation_edges`, `rationale_edges`, and `repo_dependency`",
-				"nine SQL edges, five code-call edges, three documentation edges, three full\n  rationale records, and seven repository-dependency edges exactly",
+				"nine SQL edges, five code-call edges, five documentation edges, three full\n  rationale records, and seven repository-dependency edges exactly",
 				"seven unique repository scopes and 18 facts",
 				"six target-only scopes first and the evidence-bearing source scope last",
 				"workload_materialization and deployment_mapping scheduling followups",
@@ -103,7 +103,7 @@ func TestMaterializedEdgeLiveProofDocumentationMatchesWiring(t *testing.T) {
 				"SQL kill/reclaim cell compares its graph with the baseline digest",
 				"SQL write-retry cell repeats the exact nine-edge assertion",
 				"Both code-call recovery cells repeat the exact five-edge assertion",
-				"Both documentation recovery cells repeat the exact three-edge assertion",
+				"Both documentation recovery cells repeat the exact five-edge assertion",
 				"The rationale recovery cells repeat the exact three-record assertion",
 				"generation-2 SQL assertion runs first",
 				"post-delta code-call and one-record rationale assertions follow before the\n  collateral comparison; that full-record comparison keeps documentation graph\n  records exact",
@@ -159,7 +159,7 @@ func TestMaterializedEdgeLiveProofDocumentationMatchesWiring(t *testing.T) {
 			// documents these families.
 			path: filepath.Join("go", "internal", "ifa", "materializededges", "doc.go"),
 			required: []string{
-				"Documentation edges require baseline and fault dimensions. Both live matrices\n// exact-assert their three DOCUMENTS edges",
+				"Documentation edges require baseline and fault dimensions. Both live matrices\n// exact-assert their five edges (three DOCUMENTS and two DOCUMENTS_REPO, #12263)",
 				"Rationale edges require baseline and fault dimensions. Both live matrices\n// exact-assert full EXPLAINS records",
 				"Repository dependencies require baseline and fault dimensions",
 			},

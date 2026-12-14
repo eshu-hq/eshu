@@ -15,6 +15,22 @@
       "relationship_type": "DOCUMENTS",
       "source_entity_id": "docsection:doc-platform-guide|sec-overview",
       "target_entity_id": "content-entity:sql-tbl-payments"
+    },
+    {
+      "relationship_type": "DOCUMENTS_REPO",
+      "source_entity_id": "docsection:doc-platform-guide|sec-deploy",
+      "target_entity_id": "repo-ifa-documentation-family",
+      "properties": {
+        "match_basis": "remote_url"
+      }
+    },
+    {
+      "relationship_type": "DOCUMENTS_REPO",
+      "source_entity_id": "docsection:doc-platform-guide|sec-overview",
+      "target_entity_id": "repo-ifa-documentation-family",
+      "properties": {
+        "match_basis": "repository_id"
+      }
     }
   ]
 }

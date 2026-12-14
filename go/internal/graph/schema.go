@@ -54,6 +54,17 @@ func nornicDBUIDLookupIndexDrops() []string {
 	return drops
 }
 
+// neo4jRetiredUIDIndexDrops guards the #12263 upgrade on Neo4j: a store
+// bootstrapped before #12263 carries the #7057 documentation_section_uid RANGE
+// index, and Neo4j refuses a uniqueness constraint on the same (label,
+// property) while an index on it exists. The drop runs immediately before the
+// uid constraints (IF EXISTS keeps it idempotent on a fresh store); the
+// documentation_section_uid_unique constraint's own backing index is the only
+// DocumentationSection uid index afterwards.
+var neo4jRetiredUIDIndexDrops = []string{
+	"DROP INDEX documentation_section_uid IF EXISTS",
+}
+
 // EnsureSchema creates all constraints and indexes required by the platform
 // context graph. Each statement is executed individually; failures are logged
 // as warnings but do not abort the remaining statements. Each backend runs
@@ -100,6 +111,10 @@ type schemaDialect struct {
 	// constraints. One flag gates the statement list, the executor, and the
 	// statement count together so the three cannot drift.
 	dropUIDLookupIndexes bool
+	// retiredUIDIndexDrops are DROP INDEX guards for plain uid indexes a uid
+	// uniqueness constraint now replaces (#12263). They run immediately
+	// before the uid constraints.
+	retiredUIDIndexDrops []string
 	// retiredConstraintPathIndexes are the non-unique path indexes that keep the
 	// reads the retired constraints served. Empty when no read needs one.
 	retiredConstraintPathIndexes []string
@@ -120,6 +135,7 @@ func schemaDialectForBackend(backend SchemaBackend) (schemaDialect, error) {
 			includeRetirementLookupIndexes: true,
 			retiredConstraints:             neo4jRetiredUniqueConstraints,
 			retiredConstraintPathIndexes:   neo4jRetiredConstraintPathIndexes,
+			retiredUIDIndexDrops:           neo4jRetiredUIDIndexDrops,
 		}, nil
 	case SchemaBackendNornicDB:
 		return schemaDialect{

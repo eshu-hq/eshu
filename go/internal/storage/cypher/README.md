@@ -47,6 +47,16 @@ set (the union of the per-domain retract sets) as a stable, sorted slice. It is
 the lockstep source the replay depth-coverage gate (C-13, #4366) mirrors so every
 retractable node type is required to have a delta/tombstone replay scenario;
 adding a label to a retract set makes that gate demand a new scenario for it.
+The set includes `WorkItem` and `DocumentationDocument` (#12263). The canonical
+retract phase does not delete them: the work item and document edge writers
+(`edge/writer/workitem`, `edge/writer/document`) DETACH DELETE each node with
+their own fenced statements. `DOCUMENTS_REPO` joins `DOCUMENTS` in the
+retractable edge types, because the three documentation retracts delete both.
+
+The repository phase also sets `Repository.normalized_remote_url` (#12263), the
+canonical HTTPS form of the remote from `repositoryidentity.NormalizeRemoteURL`.
+It passes `nil` when the remote is empty, so a re-projection removes a stale
+value. URL bridges match on it; `repository_normalized_remote_url` indexes it.
 
 `node.RetractInfraEntityLabels` retains `CrossplaneClaim` even though
 no writer has emitted that label since #5347 (a Crossplane Claim is edge-only:

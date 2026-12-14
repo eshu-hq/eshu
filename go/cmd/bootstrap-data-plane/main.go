@@ -282,6 +282,9 @@ func run(
 		if err = migrateModuleImportKeys(ctx, keyRunner, logger); err != nil {
 			return err
 		}
+		if err = backfillRepositoryNormalizedRemoteURLs(ctx, keyRunner, logger); err != nil {
+			return err
+		}
 	}
 	if err = markGraphSchemaApplied(ctx, database, schemaApplication); err != nil {
 		return err

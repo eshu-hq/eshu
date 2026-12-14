@@ -22,10 +22,28 @@ the issue's external links aggregated from the same generation.
 - `updated_at`, `created_at`, `resolved_at` are provider times;
   `row_updated_at` is Eshu's write time.
 
+## Read contract (#12263)
+
+The work item graph projection reads the stored winners back, so it writes the
+row that won the fence and not the write's own payload.
+
+- `ListCurrent(ctx, scopeID, keys)` returns the stored rows of one scope for
+  `(provider, provider_work_item_id)` keys, one primary-key seek per key. Keys
+  with no row are absent.
+- `ListByLinkFingerprints(ctx, fingerprints)` returns every stored row, in any
+  scope, that holds an external link with one of the `url_fingerprint` values.
+  Blank and repeated values are dropped first. Each value is one containment
+  probe of the `work_items_current_external_links_gin` index (migration 503).
+- Both return `CurrentItem`: the `WorkItem` with its `ScopeID` and its own
+  stored fence.
+- `ExternalLink.URLFingerprint` is the link's tracking fingerprint, a one-way
+  hash of the sanitized URL. The reducer sets it when it builds the write.
+
 ## Privacy
 
 `WorkItem` has no assignee or reporter field. `ExternalLink` keeps only the
-collector's sanitized URL, repository URL, and pull request URL.
+collector's sanitized URL, repository URL, and pull request URL, plus the
+one-way `URLFingerprint` of the sanitized URL.
 
 ## Proof
 

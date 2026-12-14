@@ -83,6 +83,15 @@ flowchart TB
    EC2 `CloudResource` nodes only; the service-scoped incident evidence loader
    resolves PagerDuty provider service ids to catalog service ids through active
    exact/derived reducer correlations for the incidents service-evidence family;
+   the work item graph projector (`WorkItemGraphProjector`, built in
+   `read_models_wiring.go`) reads `work_items_current` winners and active
+   incident URLs from Postgres and writes `WorkItem` nodes, their edges, and
+   the incident `TRACKED_BY` bridge through the canonical work item edge
+   writer; the documentation graph projector (`DocumentGraphProjector`) writes
+   `DocumentationDocument` nodes and the `AlertRule` `DOCUMENTED_IN` bridge
+   through the canonical document edge writer, after the documentation
+   handler writes its `DOCUMENTS` edges (both writers are built in
+   `canonical_graph_writers.go`);
    and the S3 internet-exposure writer derives
    bounded exposed / not_exposed / unknown properties from `s3_bucket_posture`
    onto existing S3 `CloudResource` nodes only; the value-flow fixpoint projector

@@ -203,6 +203,20 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteSecurityAlertGraph":           "security_alert_graph",
 	"ReconcileAdvisoryGroupImpactEdges": "advisory_group_impact",
 
+	// Wave 2 graph bridges (#12263). The work item writer in
+	// edge/writer/workitem MERGEs WorkItem nodes and their LINKED_TO_REPO
+	// edges, and TRACKED_BY from Incident nodes; the document writer in
+	// edge/writer/document MERGEs DocumentationDocument nodes and the
+	// AlertRule DOCUMENTED_IN edge. The secrets/IAM cloud bridge MERGEs
+	// SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE from an AWS or GCP
+	// CloudResource principal, a distinct family from the service-account
+	// authenticates_vault_role edge because its source label, evidence, and
+	// endpoint readiness differ.
+	"WriteWorkItemGraph":                    "work_item_graph",
+	"WriteIncidentTracking":                 "incident_tracking",
+	"WriteDocumentGraph":                    "documentation_document_graph",
+	"WriteCloudAuthenticatesVaultRoleEdges": "cloud_authenticates_vault_role",
+
 	// The six ports whose names do not carry their family. Each is a real
 	// production write site, not a dead port; each MERGEs the relationship
 	// named beside it.
@@ -274,6 +288,9 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	// One port, eight labels: the live topology labels in
 	// storage/cypher/kubernetes/topology.NodeLabels (#12231).
 	"WriteKubernetesTopologyNodes": "KubernetesTopology (8 labels)",
+	// Stamps tracking_claim on existing WorkItem nodes under the row's exact
+	// fence before WriteIncidentTracking merges TRACKED_BY (#12263 F1).
+	"ClaimIncidentTracking": "WorkItem",
 }
 
 // sharedProjectionEdgeWritePort is the one graph-write port that belongs to

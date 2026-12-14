@@ -104,6 +104,13 @@ type secretsIAMIndex struct {
 	iamTrusts     map[string][]facts.Envelope
 	vaultPolicies map[string][]secretsIAMVaultPolicy
 	vaultKV       map[string][]secretsIAMVaultKV
+	// vaultKVByCluster holds the KV entries that carry plaintext mount and
+	// secret paths, keyed by Vault cluster, for the ACL glob matcher
+	// (secrets_iam_vault_policy_match.go).
+	vaultKVByCluster map[string][]vaultKVPlain
+	// vaultGrants memoizes each Vault auth role's resolved grants; every
+	// workload chain reaching the same role reuses one resolution.
+	vaultGrants map[string]vaultGrantSet
 	// gcpPrincipals, gcpTrusts, and gcpPermissions stay on raw envelopes for
 	// the gcp_iam_principal/gcp_iam_trust_policy/gcp_iam_permission_policy
 	// kinds: deferred: gcp_iam lane, Wave 4d types vault/k8s only.
@@ -168,6 +175,10 @@ func BuildSecretsIAMTrustChainReadModels(envelopes []facts.Envelope) (SecretsIAM
 	models.IdentityTrustChains = append(models.IdentityTrustChains, chains...)
 	models.SecretAccessPaths = append(models.SecretAccessPaths, paths...)
 	models.PostureGaps = append(models.PostureGaps, gaps...)
+	bridges, bridgePaths, bridgeGaps := secretsIAMVaultCloudBridges(index)
+	models.VaultCloudBridges = append(models.VaultCloudBridges, bridges...)
+	models.SecretAccessPaths = append(models.SecretAccessPaths, bridgePaths...)
+	models.PostureGaps = append(models.PostureGaps, bridgeGaps...)
 	sortSecretsIAMReadModels(&models)
 	return models, quarantined, nil
 }
@@ -228,18 +239,20 @@ func SecretsIAMTrustChainBuildFactKinds() []string {
 
 func buildSecretsIAMIndex(envelopes []facts.Envelope) (secretsIAMIndex, []factdecode.QuarantinedFact, error) {
 	index := secretsIAMIndex{
-		serviceAccounts: map[string][]secretsIAMServiceAccount{},
-		workloads:       map[string][]secretsIAMWorkload{},
-		irsa:            map[string][]secretsIAMIRSA{},
-		vaultRoles:      map[string][]secretsIAMVaultRole{},
-		iamPrincipals:   map[string][]secretsIAMPrincipal{},
-		iamTrusts:       map[string][]facts.Envelope{},
-		vaultPolicies:   map[string][]secretsIAMVaultPolicy{},
-		vaultKV:         map[string][]secretsIAMVaultKV{},
-		gcpPrincipals:   map[string][]facts.Envelope{},
-		gcpTrusts:       map[string][]facts.Envelope{},
-		gcpK8sBindings:  map[string][]secretsIAMGCPBinding{},
-		gcpPermissions:  map[string][]facts.Envelope{},
+		serviceAccounts:  map[string][]secretsIAMServiceAccount{},
+		workloads:        map[string][]secretsIAMWorkload{},
+		irsa:             map[string][]secretsIAMIRSA{},
+		vaultRoles:       map[string][]secretsIAMVaultRole{},
+		iamPrincipals:    map[string][]secretsIAMPrincipal{},
+		iamTrusts:        map[string][]facts.Envelope{},
+		vaultPolicies:    map[string][]secretsIAMVaultPolicy{},
+		vaultKV:          map[string][]secretsIAMVaultKV{},
+		vaultKVByCluster: map[string][]vaultKVPlain{},
+		vaultGrants:      map[string]vaultGrantSet{},
+		gcpPrincipals:    map[string][]facts.Envelope{},
+		gcpTrusts:        map[string][]facts.Envelope{},
+		gcpK8sBindings:   map[string][]secretsIAMGCPBinding{},
+		gcpPermissions:   map[string][]facts.Envelope{},
 	}
 	var quarantined []factdecode.QuarantinedFact
 	for _, envelope := range envelopes {
@@ -432,7 +445,9 @@ func indexVaultKVMetadata(index *secretsIAMIndex, envelope facts.Envelope, quara
 			return fatal
 		}
 	}
-	addVaultKVByKey(index.vaultKV, decoded.KVPathFingerprint, secretsIAMVaultKV{env: envelope, decoded: decoded})
+	kv := secretsIAMVaultKV{env: envelope, decoded: decoded}
+	addVaultKVByKey(index.vaultKV, decoded.KVPathFingerprint, kv)
+	indexVaultKVByCluster(index, kv)
 	return nil
 }
 

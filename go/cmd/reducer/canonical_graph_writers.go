@@ -43,7 +43,9 @@ import (
 	tfstatecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
+	workitemwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
@@ -91,6 +93,8 @@ type canonicalGraphWriters struct {
 	runtimeDeclaration              *edgewriter.RuntimeDeclarationWriter
 	advisoryGroup                   *edgewriter.AdvisoryGroupWriter
 	supplyChain                     *supplychainwriter.Writer
+	workItemGraph                   *workitemwriter.Writer
+	documentGraph                   *documentwriter.Writer
 	codeInterprocEvidence           *edgewriter.CodeInterprocEvidenceWriter
 	iamCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	s3LogsToEdge                    *s3.S3LogsToEdgeWriter
@@ -212,6 +216,8 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		runtimeDeclaration:              edgewriter.NewRuntimeDeclarationWriter(exec, batchSize),
 		advisoryGroup:                   edgewriter.NewAdvisoryGroupWriter(exec, batchSize),
 		supplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
+		workItemGraph:                   workitemwriter.NewWorkItemGraphWriter(exec, batchSize),
+		documentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
 		codeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		iamCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		s3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),

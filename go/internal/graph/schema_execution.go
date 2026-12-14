@@ -118,6 +118,11 @@ func ensureSchemaWithBackend(
 		}
 	}
 
+	if err := apply(string(dialect.backend)+"_retired_uid_index_drops",
+		dialect.retiredUIDIndexDrops); err != nil {
+		return err
+	}
+
 	for _, label := range uidConstraintLabels {
 		cypher := fmt.Sprintf(
 			"CREATE CONSTRAINT %s_uid_unique IF NOT EXISTS FOR (n:%s) REQUIRE n.uid IS UNIQUE",
@@ -251,6 +256,7 @@ func schemaStatementTotal(dialect schemaDialect) int {
 	if dialect.dropUIDLookupIndexes {
 		total += len(nornicDBUIDLookupIndexDrops())
 	}
+	total += len(dialect.retiredUIDIndexDrops)
 	total += len(uidConstraintLabels)
 	for _, ft := range schemaFulltextIndexes {
 		total += len(dialect.fulltextForms(ft))

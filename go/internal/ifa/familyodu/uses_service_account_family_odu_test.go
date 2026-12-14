@@ -20,8 +20,8 @@ import "testing"
 func TestUsesServiceAccountFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := UsesServiceAccountFamilyOdu().Odu
-	if len(odu.Facts) != 5 {
-		t.Fatalf("uses_service_account Odù carries %d facts, want 5", len(odu.Facts))
+	if len(odu.Facts) != 6 {
+		t.Fatalf("uses_service_account Odù carries %d facts, want 6", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

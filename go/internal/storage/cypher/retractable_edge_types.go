@@ -34,6 +34,9 @@ var retractableGraphEdgeTypes = []edgetype.EdgeType{
 	edgetype.DerivedOwnedBy,
 	edgetype.DiscoversConfigIn,
 	edgetype.Documents,
+	// Documentation repository edges (#12263), deleted by the same three
+	// documentation retracts as DOCUMENTS.
+	edgetype.DocumentsRepo,
 	edgetype.EvidencesRepositoryRelationship,
 	edgetype.Executes,
 	edgetype.ExecutesShell,

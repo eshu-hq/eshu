@@ -71,8 +71,8 @@ IFA_FAMILY_EXPECTED_VAR[authenticates_vault_role]="authenticates_vault_role_expe
 # The shared N-cell also holds the uses-vault-policy, grants,
 # assumes_iam_role, and uses_service_account scopes, whose exact chains take
 # the Vault hop and write this same edge type: the loop must assert the
-# thirteen-edge combined file here while fault cells (fresh per-family DB)
-# keep the two-edge EXPECTED_VAR above.
+# twenty-one-edge combined file here while fault cells (fresh per-family DB)
+# keep the three-edge EXPECTED_VAR above.
 IFA_FAMILY_SHARED_EXPECTED_VAR[authenticates_vault_role]="authenticates_vault_role_live_expected_edges"
 
 # go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go:97, which

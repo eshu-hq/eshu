@@ -44,3 +44,18 @@ func DecodeDocumentationEntityMention(env facts.Envelope) (documentationv1.Entit
 	}
 	return mention, nil
 }
+
+// DecodeDocumentationLink decodes one documentation_link envelope into the
+// typed documentationv1.Link struct through the contracts seam, returning a
+// self-classifying *factDecodeError when the payload is missing its required
+// document_id, link_id, or target_uri field, or is otherwise malformed. It is
+// the single reducer-side decode site for the documentation_link kind: the
+// documentation graph model's link rows (#12263) decode through here, so a
+// malformed link dead-letters as a per-fact input_invalid quarantine.
+func DecodeDocumentationLink(env facts.Envelope) (documentationv1.Link, error) {
+	link, err := factschema.DecodeDocumentationLink(FactschemaEnvelope(env))
+	if err != nil {
+		return documentationv1.Link{}, factdecode.NewFactDecodeError(factschema.FactKindDocumentationLink, err)
+	}
+	return link, nil
+}

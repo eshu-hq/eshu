@@ -13,7 +13,12 @@
 // record becomes a fenced deletion. The Jira collector is incremental, so a
 // generation carries only the issues that changed and nothing is pruned. A
 // malformed fact is quarantined as input_invalid while the rest still
-// project; a load or write error fails the intent.
+// project; a load or write error fails the intent. Each stored link also
+// carries a tracking url_fingerprint for the incident bridge (#12263).
+//
+// When [Handler] has a [GraphProjector], a committed, non-superseded write is
+// then projected into the Neo4j work item graph by the graphmodel subpackage
+// (#12263). A projection error fails the intent so the queue retries it.
 //
 // The handler records eshu_dp_current_state_read_model_rows_total
 // {table="work_items_current"}, span attributes

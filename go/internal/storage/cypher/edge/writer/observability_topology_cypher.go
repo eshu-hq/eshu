@@ -237,7 +237,7 @@ func topologyMatchPredicates(variable string, kind topologyMatchKind) string {
 		return variable + ".name = row.target_key AND " +
 			variable + ".repo_id = row.repo_id"
 	case topologyMatchRemoteURL:
-		return variable + ".remote_url = row.target_key"
+		return variable + ".normalized_remote_url = row.target_key"
 	default:
 		return "false"
 	}
@@ -247,14 +247,16 @@ func topologyMatchPredicates(variable string, kind topologyMatchKind) string {
 // source whose keep_key the current generation no longer supports. Like the
 // generation sweeps it runs only for a complete generation: a delta
 // generation does not enumerate a source's full fact set, so a keep_key
-// absent from the delta is not evidence the edge is gone.
+// absent from the delta is not evidence the edge is gone. Both retracts name
+// the source's vocabulary target labels, so they never reach another
+// writer's edge of the same type (#12263).
 func topologyDesiredSetRetractCypher(label string) string {
 	return fmt.Sprintf(`UNWIND $rows AS row
-MATCH (source:%s {uid: row.source_uid})-[rel:%s]->()
+MATCH (source:%s {uid: row.source_uid})-[rel:%s]->(:%s)
 WHERE rel.scope_id = $scope_id
   AND rel.evidence_source = $evidence_source
   AND NOT rel.keep_key IN row.keep_keys
-DELETE rel`, label, topologyAlternationForSource(label))
+DELETE rel`, label, topologyAlternationForSource(label), topologyTargetLabelsForSource(label))
 }
 
 // topologyStaleEdgeSweepCypher deletes this writer's prior-generation edges
@@ -262,11 +264,11 @@ DELETE rel`, label, topologyAlternationForSource(label))
 // generation: a delta generation does not enumerate the full source set, so
 // a missing edge there is not evidence the edge is gone.
 func topologyStaleEdgeSweepCypher(label string) string {
-	return fmt.Sprintf(`MATCH (source:%s)-[rel:%s]->()
+	return fmt.Sprintf(`MATCH (source:%s)-[rel:%s]->(:%s)
 WHERE rel.scope_id = $scope_id
   AND rel.evidence_source = $evidence_source
   AND coalesce(rel.generation_id, '') <> $generation_id
-DELETE rel`, label, topologyAlternationForSource(label))
+DELETE rel`, label, topologyAlternationForSource(label), topologyTargetLabelsForSource(label))
 }
 
 // topologyStaleNodeSweepCypher removes this writer's prior-generation nodes

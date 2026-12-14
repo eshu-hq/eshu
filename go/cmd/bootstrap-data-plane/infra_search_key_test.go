@@ -33,10 +33,16 @@ type fakeGraphRunner struct {
 	// moduleNonImports is what the Module import_key collapse step reports
 	// for non-IMPORTS relationships on deleted duplicates.
 	moduleNonImports int64
+	// repoURLErr makes the Repository normalized_remote_url backfill read
+	// fail; the read otherwise returns no candidates.
+	repoURLErr error
 }
 
 func (r *fakeGraphRunner) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
 	switch {
+	case cypher == repositoryNormalizedRemoteURLReadCypher:
+		*r.events = append(*r.events, "repo_url_read")
+		return nil, r.repoURLErr
 	case cypher == moduleImportKeyCollapseCypher:
 		*r.events = append(*r.events, "module_collapse")
 		return []map[string]any{{"keyed": int64(0), "on_duplicates": int64(0), "deleted": int64(0), "non_imports": r.moduleNonImports}}, r.moduleErr
@@ -115,7 +121,7 @@ func TestRunProbesBeforeDDLAndBackfillsBeforeTheMarker(t *testing.T) {
 	for range graph.InfraSearchKeyLabels() {
 		want = append(want, "backfill")
 	}
-	want = append(want, "await_index", "index_state", "module_collapse", "module_repoint", "module_verify")
+	want = append(want, "await_index", "index_state", "module_collapse", "module_repoint", "module_verify", "repo_url_read")
 	if strings.Join(events, ",") != strings.Join(want, ",") {
 		t.Fatalf("events = %v, want %v", events, want)
 	}

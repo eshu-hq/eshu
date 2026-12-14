@@ -408,7 +408,7 @@ for n in "${worker_counts[@]}"; do
 	ifa_code_call_assert "post-delta N=${n}" "${bin_dir}" "${code_call_expected_edges}" \
 		|| die "N=${n}: SQL generation 2 changed the code-call family's five-edge exact set"
 	ifa_documentation_assert "post-delta N=${n}" "${bin_dir}" "${documentation_expected_edges}" \
-		|| die "N=${n}: SQL generation 2 changed the documentation family's three-edge exact set"
+		|| die "N=${n}: SQL generation 2 changed the documentation family's five-edge exact set"
 	ifa_codeowners_assert "post-delta N=${n}" "${bin_dir}" "${codeowners_expected_edges}" \
 		|| die "N=${n}: SQL generation 2 changed the codeowners family's five-edge exact set"
 	ifa_rationale_assert_delta_truth "post-delta N=${n}" "${bin_dir}" \

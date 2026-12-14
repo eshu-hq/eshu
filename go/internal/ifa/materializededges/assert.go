@@ -287,7 +287,8 @@ func slotToTypeSet(slotTypes map[string]string) map[string]string {
 // several templates and files, or live in the multi-type direct table whose
 // default single-type lookup must not silently absorb them: sql_relationships,
 // code_calls (CALLS, REFERENCES, USES_METACLASS, INSTANTIATES),
-// inheritance_edges (INHERITS, OVERRIDES, ALIASES, IMPLEMENTS), repo_dependency
+// inheritance_edges (INHERITS, OVERRIDES, ALIASES, IMPLEMENTS),
+// documentation_edges (DOCUMENTS, DOCUMENTS_REPO), repo_dependency
 // (six repo-to-repo types plus RUNS_ON), and the three multi-type direct
 // families incident_routing_evidence, observability_coverage, and
 // security_group_sg_rule (#6228 retract-registry contract). The remaining
@@ -306,6 +307,8 @@ func MaterializedEdgeDomainEdgeTypes(domain string) (map[string]struct{}, error)
 		return edgeTypeSet(node.CodeCallMaterializedEdgeTypes()), nil
 	case "inheritance_edges":
 		return edgeTypeSet(inheritance.MaterializedEdgeTypes()), nil
+	case "documentation_edges":
+		return edgeTypeSet(node.DocumentationMaterializedEdgeTypes()), nil
 	case "repo_dependency":
 		return edgeTypeSet(materialized.RepoDependencyMaterializedEdgeTypes()), nil
 	case "incident_routing_evidence":

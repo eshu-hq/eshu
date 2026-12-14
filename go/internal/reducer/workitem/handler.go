@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -28,11 +29,21 @@ type Writer interface {
 	Upsert(ctx context.Context, write pgworkitem.Write) (pgworkitem.Result, error)
 }
 
+// GraphProjector projects a committed read-model write into the work item
+// graph (#12263). *graphmodel.Projector implements it.
+type GraphProjector interface {
+	ProjectWorkItems(ctx context.Context, write pgworkitem.Write) (graphmodel.WriteStats, error)
+}
+
 // Handler executes work_item_read_model intents.
 type Handler struct {
-	FactLoader  factload.FactLoader
-	Writer      Writer
-	Instruments *telemetry.Instruments
+	FactLoader factload.FactLoader
+	Writer     Writer
+	// GraphProjector, when set, projects every committed, non-superseded
+	// write into the graph after the read-model upsert. Its error fails the
+	// intent, so the queue retries the whole idempotent projection.
+	GraphProjector GraphProjector
+	Instruments    *telemetry.Instruments
 	// Clock times each projection for the completion log. Nil falls back to
 	// clock.System().
 	Clock clock.Clock
@@ -71,6 +82,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	result, err := h.Writer.Upsert(ctx, b.write)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("write %s: %w", pgworkitem.Table, err)
+	}
+	if h.GraphProjector != nil && !result.Superseded && len(b.write.Items)+len(b.write.Deletions) > 0 {
+		if _, err := h.GraphProjector.ProjectWorkItems(ctx, b.write); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("project work item graph: %w", err)
+		}
 	}
 	h.record(ctx, intent, b, inputInvalid, result, h.now().Sub(start))
 	return reducercontract.Result{

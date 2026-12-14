@@ -32,16 +32,17 @@ ifa_authenticates_vault_role_drive() {
 }
 
 # ifa_authenticates_vault_role_assert pins the exact set named by its third
-# argument: the two-edge file in per-cell (fault) consumers, the eight-edge
-# combined live file in the shared N-cell loop (see
+# argument: the three-edge file in per-cell (fault) consumers, the
+# twenty-one-edge combined live file in the shared N-cell loop (see
 # IFA_FAMILY_SHARED_EXPECTED_VAR in rows/21). Called twice per cell for the
 # reason recorded on the namespace assert in ifa_direct_family_live.sh:
 # post-delta is the only place an identical-across-N generation-2 mutation
 # shows up.
 #
-# The scope-local two edges are the exact-digest resolutions: the IRSA
-# web-identity service account authenticating to its Vault role, and the EKS
-# Pod Identity service account authenticating to its Vault role -- checked in
+# The scope-local three edges are the exact-digest resolutions: the IRSA
+# web-identity service account authenticating to its Vault role, the EKS Pod
+# Identity service account authenticating to its Vault role, and lane F's
+# exact Vault Kubernetes binding (#12263), which needs no AWS trust -- checked in
 # both the pre-delta and post-delta phase of each N cell, so a generation-2
 # SQL delta that touched an unrelated family's Vault-adjacent rows would
 # still have to preserve this family's set to stay green.
@@ -123,7 +124,7 @@ ifa_uses_service_account_drive() {
 }
 
 # ifa_assumes_iam_role_assert pins the exact set named by its third
-# argument: the two-edge file in per-cell (fault) consumers, the ten-edge
+# argument: the two-edge file in per-cell (fault) consumers, the twelve-edge
 # combined live file in the shared N-cell loop (see
 # IFA_FAMILY_SHARED_EXPECTED_VAR in rows/31). Called twice per cell for the
 # reason recorded on the namespace assert in ifa_direct_family_live.sh:
@@ -145,18 +146,19 @@ ifa_assumes_iam_role_assert() {
 }
 
 # ifa_uses_service_account_assert pins the exact set named by its third
-# argument: the two-edge file in per-cell (fault) consumers, the combined
-# twelve-edge live file in the shared N-cell loop (the ten sibling-scope
+# argument: the three-edge file in per-cell (fault) consumers, the combined
+# twenty-edge live file in the shared N-cell loop (the seventeen sibling-scope
 # edges spill because every exact identity chain with a workload id
 # materializes its own USES_SERVICE_ACCOUNT edge). Called twice per cell
 # for the reason recorded on the
 # namespace assert in ifa_direct_family_live.sh: post-delta is the only
 # place an identical-across-N generation-2 mutation shows up.
 #
-# The scope-local two edges are the exact-digest resolutions: the orders
-# workload attached to its service account (IRSA web-identity lane), and
-# the billing workload attached to its service account (EKS Pod Identity
-# lane) -- checked in both the pre-delta and post-delta phase of each cell,
+# The scope-local three edges are the exact-digest resolutions: the orders
+# workload attached to its service account (IRSA web-identity lane), the
+# billing workload attached to its service account (EKS Pod Identity lane),
+# and the stale workload, whose partial AWS chain is exact through its Vault
+# Kubernetes binding (#12263) -- checked in both the pre-delta and post-delta phase of each cell,
 # so a generation-2 SQL delta that touched an unrelated family's
 # secrets/IAM-adjacent rows would still have to preserve this family's set
 # to stay green.

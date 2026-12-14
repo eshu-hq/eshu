@@ -91,8 +91,11 @@ func appendGrantsPrincipal(factsForOdu *[]facts.Envelope, oduName, scopeID, gene
 // produces uses_service_account and assumes_iam_role rows, so the
 // readiness gate looks their workload and cloud endpoints up uid-exactly:
 // all four lanes need observations, not just the two that yield grants
-// edges. The chain-negative lanes (c through f) resolve no identity chain
-// and reference no endpoint, so they carry none.
+// edges. Lane f resolves a Vault Kubernetes chain, which produces a
+// uses_service_account row but no assumes_iam_role row, so its workload
+// needs a pod template and its IAM role needs nothing. The other
+// chain-negative lanes (c through e) resolve no identity chain and
+// reference no endpoint, so they carry none.
 func appendGrantsEndpointObservations(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-grants", grantsSecretReadFamilyWorkloadID("a"), "a", "grants-app-a")
@@ -102,6 +105,8 @@ func appendGrantsEndpointObservations(factsForOdu *[]facts.Envelope, oduName, sc
 		"eshu-fixture-grants", grantsSecretReadFamilyWorkloadID("7"), "7", "grants-app-7")
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-grants", grantsSecretReadFamilyWorkloadID("8"), "8", "grants-app-8")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-grants", grantsSecretReadFamilyWorkloadID("f"), "f", "grants-app-f")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, grantsFamilyRoleARNA, "grants-app-a")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, grantsFamilyRoleARNB, "grants-app-b")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, grantsFamilyRoleARNG, "grants-app-7")
@@ -330,7 +335,7 @@ func GrantsSecretReadFamilyOdu() CatalogOdu {
 	const oduName = GrantsSecretReadFamilyOduName
 	const scopeID = grantsSecretReadFamilyScopeID
 	const generationID = grantsSecretReadFamilyGenerationID
-	factsForOdu := make([]facts.Envelope, 0, 64)
+	factsForOdu := make([]facts.Envelope, 0, 65)
 
 	addServiceAccount := func(joinKey string) {
 		appendGrantsServiceAccount(&factsForOdu, oduName, scopeID, generationID, joinKey)
@@ -383,8 +388,10 @@ func GrantsSecretReadFamilyOdu() CatalogOdu {
 	appendGrantsVaultRole(&factsForOdu, oduName, scopeID, generationID,
 		grantsFamilyVaultRole7, []string{"sha256:sa-grants-ghost"}, false, nil)
 
-	// Lane D, NO EDGE: wildcard web-identity subject trust never matches
-	// exactly, so the role's trust cannot anchor a chain.
+	// Lane D, NO EDGE: the lane binds no Vault role at all, so neither the
+	// AWS chain nor the Vault Kubernetes chain has a Vault hop to take. Its
+	// wildcard web-identity subject trust also never matches exactly, so the
+	// role's trust cannot anchor an AWS chain.
 	addServiceAccount(grantsFamilyServiceAccountD)
 	addWorkloadUse(grantsFamilyServiceAccountD, "d")
 	addIRSA(grantsFamilyServiceAccountD, grantsFamilyRoleARND, grantsFamilySubjectD)
@@ -401,7 +408,11 @@ func GrantsSecretReadFamilyOdu() CatalogOdu {
 	appendGrantsVaultRole(&factsForOdu, oduName, scopeID, generationID,
 		grantsFamilyVaultRole5, []string{grantsFamilyServiceAccountE}, true, nil)
 
-	// Lane F, NO EDGE: a Deny trust statement grants nothing.
+	// Lane F, NO GRANTS_SECRET_READ EDGE: the Deny trust statement blocks the AWS
+	// chain and the lane's Vault role carries no policy. Its exact Vault
+	// Kubernetes binding still produces the AUTHENTICATES_TO_VAULT_ROLE and
+	// USES_SERVICE_ACCOUNT edges, because Vault Kubernetes auth does not
+	// depend on the AWS trust, so its workload carries a pod template.
 	addServiceAccount(grantsFamilyServiceAccountF)
 	addWorkloadUse(grantsFamilyServiceAccountF, "f")
 	addIRSA(grantsFamilyServiceAccountF, grantsFamilyRoleARNF, grantsFamilySubjectF)
@@ -469,6 +480,6 @@ func GrantsSecretReadFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: GrantsSecretReadFamilyOduName, Facts: factsForOdu},
-		Detail: "sixty-four facts for the direct-materialization grants_secret_read family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose policies carry three read rules resolving to three edges, four deliberate chain non-producers covering the missing-Vault-hop, ghost-bound-role, wildcard-trust, wildcard-Vault-selector, and Deny branches, two grants-specific non-producers covering the list-only capability and the missing-KV-metadata branches, and eight endpoint observations (pod templates and aws_resource facts for every exact chain's workload and IAM role) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both secret-read grants and restraint",
+		Detail: "sixty-five facts for the direct-materialization grants_secret_read family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose policies carry three read rules resolving to three edges, four deliberate chain non-producers covering the missing-Vault-hop, ghost-bound-role, no-Vault-role, wildcard-Vault-selector, and policy-less Vault Kubernetes branches, two grants-specific non-producers covering the list-only capability and the missing-KV-metadata branches, and nine endpoint observations (pod templates for every producing chain's workload and aws_resource facts for every exact AWS chain's IAM role) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both secret-read grants and restraint",
 	}
 }

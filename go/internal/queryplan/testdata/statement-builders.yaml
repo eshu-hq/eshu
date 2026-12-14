@@ -601,21 +601,21 @@ builders:
           count: 1
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS]->() WHERE section.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
+            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS|DOCUMENTS_REPO]->() WHERE section.scope_id IN $scope_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 2942a7bca04a06296eaed147e7c08ff437b38e566d149f4b43e64d76b0deea9d
           exempt: B-7 captures contain zero Documentation writes on either backend, so no retract scope exists for this builder
         - symbol: BuildRetractDocumentationEdgesByDocumentID
           count: 1
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS]->() WHERE section.scope_id IN $scope_ids AND section.document_id IN $document_ids AND rel.evidence_source = $evidence_source DELETE rel
+            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS|DOCUMENTS_REPO]->() WHERE section.scope_id IN $scope_ids AND section.document_id IN $document_ids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 433f9cb6b33a2050e84448bae8233fcde1bb587ae8a9ca36326636afe8c791d9
           exempt: B-7 captures contain zero Documentation writes on either backend, so no retract scope exists for this builder
         - symbol: BuildRetractDocumentationEdgesBySectionUID
           count: 1
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS]->() WHERE section.scope_id IN $scope_ids AND section.uid IN $section_uids AND rel.evidence_source = $evidence_source DELETE rel
+            - template: MATCH (section:DocumentationSection)-[rel:DOCUMENTS|DOCUMENTS_REPO]->() WHERE section.scope_id IN $scope_ids AND section.uid IN $section_uids AND rel.evidence_source = $evidence_source DELETE rel
           source_sha256: 8d00858a92e6df12673635ce1d93574c8b98622dad955176f13e384cca432e0d
           exempt: B-7 captures contain zero Documentation writes on either backend, so no retract scope exists for this builder
     - file: internal/storage/cypher/edge/writer/incident_routing_evidence.go

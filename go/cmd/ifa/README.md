@@ -150,7 +150,7 @@ session.
   coverage manifest (`specs/ifa-materialized-edge-coverage.v1.yaml`) for the
   current, complete set. The live matrices invoke this verb for `sql_relationships`, `code_calls`,
   `documentation_edges`, `rationale_edges`, and `repo_dependency`. They require
-  nine SQL edges, five code-call edges, three documentation edges, three full
+  nine SQL edges, five code-call edges, five documentation edges, three full
   rationale records, and seven repository-dependency edges exactly in every
   applicable baseline or recovery cell.
   Families sharing a relationship type with another family are
@@ -187,7 +187,7 @@ session.
   The SQL kill/reclaim cell compares its graph with the baseline digest; the
   SQL write-retry cell repeats the exact nine-edge assertion.
   Both code-call recovery cells repeat the exact five-edge assertion.
-  Both documentation recovery cells repeat the exact three-edge assertion.
+  Both documentation recovery cells repeat the exact five-edge assertion.
   The rationale recovery cells repeat the exact three-record assertion and
   require zero dead letters.
   `repo_dependency` runs once as a standalone determinism cell after the worker

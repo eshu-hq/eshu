@@ -271,10 +271,16 @@ func appendAssumesLaneB(factsForOdu *[]facts.Envelope, oduName, scopeID, generat
 	appendAssumesVaultRole(factsForOdu, oduName, scopeID, generationID, assumesFamilyVaultRole3, []string{assumesFamilyServiceAccountB})
 }
 
-// appendAssumesLaneC appends lane C, NO EDGE: fingerprint-only. The IRSA
-// annotation carries the role reference but no web-identity subject, so no
-// trust statement can match it exactly even though the role's own Allow
-// trust is present.
+// appendAssumesLaneC appends lane C, NO ASSUMES_IAM_ROLE EDGE:
+// fingerprint-only. The IRSA annotation carries the role reference but no
+// web-identity subject, so no trust statement can match it exactly even
+// though the role's own Allow trust is present.
+//
+// The lane's Vault auth role binds the service account exactly through the
+// Kubernetes auth selector, and Vault Kubernetes auth does not depend on
+// the AWS trust, so the Vault Kubernetes chain still produces the
+// AUTHENTICATES_TO_VAULT_ROLE and USES_SERVICE_ACCOUNT edges. Its workload
+// therefore carries a pod template; its IAM role needs no aws_resource.
 func appendAssumesLaneC(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAssumesServiceAccount(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountC)
 	appendAssumesWorkloadUse(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountC, "c")
@@ -284,9 +290,15 @@ func appendAssumesLaneC(factsForOdu *[]facts.Envelope, oduName, scopeID, generat
 	appendAssumesVaultRole(factsForOdu, oduName, scopeID, generationID, assumesFamilyVaultRole4, []string{assumesFamilyServiceAccountC})
 }
 
-// appendAssumesLaneD appends lane D, NO EDGE: partial chain. The annotation
-// subject matches nothing the role's trust allows, so the trust resolves to
-// a partial gap rather than an exact match.
+// appendAssumesLaneD appends lane D, NO ASSUMES_IAM_ROLE EDGE: partial
+// chain. The annotation subject matches nothing the role's trust allows, so
+// the trust resolves to a partial gap rather than an exact match.
+//
+// The lane's Vault auth role binds the service account exactly through the
+// Kubernetes auth selector, and Vault Kubernetes auth does not depend on
+// the AWS trust, so the Vault Kubernetes chain still produces the
+// AUTHENTICATES_TO_VAULT_ROLE and USES_SERVICE_ACCOUNT edges. Its workload
+// therefore carries a pod template; its IAM role needs no aws_resource.
 func appendAssumesLaneD(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAssumesServiceAccount(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountD)
 	appendAssumesWorkloadUse(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountD, "d")
@@ -296,8 +308,14 @@ func appendAssumesLaneD(factsForOdu *[]facts.Envelope, oduName, scopeID, generat
 	appendAssumesVaultRole(factsForOdu, oduName, scopeID, generationID, assumesFamilyVaultRole5, []string{assumesFamilyServiceAccountD})
 }
 
-// appendAssumesLaneE appends lane E, NO EDGE: a Deny trust statement
-// grants nothing.
+// appendAssumesLaneE appends lane E, NO ASSUMES_IAM_ROLE EDGE: a Deny
+// trust statement grants no AWS role assumption.
+//
+// The lane's Vault auth role binds the service account exactly through the
+// Kubernetes auth selector, and Vault Kubernetes auth does not depend on
+// the AWS trust, so the Vault Kubernetes chain still produces the
+// AUTHENTICATES_TO_VAULT_ROLE and USES_SERVICE_ACCOUNT edges. Its workload
+// therefore carries a pod template; its IAM role needs no aws_resource.
 func appendAssumesLaneE(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAssumesServiceAccount(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountE)
 	appendAssumesWorkloadUse(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountE, "e")
@@ -307,9 +325,15 @@ func appendAssumesLaneE(factsForOdu *[]facts.Envelope, oduName, scopeID, generat
 	appendAssumesVaultRole(factsForOdu, oduName, scopeID, generationID, assumesFamilyVaultRole6, []string{assumesFamilyServiceAccountE})
 }
 
-// appendAssumesLaneF appends lane F, NO EDGE: wildcard web-identity
-// subject trust never matches exactly, so the role's trust cannot anchor a
-// chain.
+// appendAssumesLaneF appends lane F, NO ASSUMES_IAM_ROLE EDGE: wildcard
+// web-identity subject trust never matches exactly, so the role's trust
+// cannot anchor an AWS chain.
+//
+// The lane's Vault auth role binds the service account exactly through the
+// Kubernetes auth selector, and Vault Kubernetes auth does not depend on
+// the AWS trust, so the Vault Kubernetes chain still produces the
+// AUTHENTICATES_TO_VAULT_ROLE and USES_SERVICE_ACCOUNT edges. Its workload
+// therefore carries a pod template; its IAM role needs no aws_resource.
 func appendAssumesLaneF(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAssumesServiceAccount(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountF)
 	appendAssumesWorkloadUse(factsForOdu, oduName, scopeID, generationID, assumesFamilyServiceAccountF, "f")
@@ -327,14 +351,19 @@ func appendAssumesLaneF(factsForOdu *[]facts.Envelope, oduName, scopeID, generat
 // materialization). Both endpoints are fixture-local -- no other scope in
 // any gate corpus commits them -- so the family carries its own
 // observations, the same self-contained posture the iam_can_assume family
-// uses for its bucket resource. Only exact-chain lanes need them: no other
-// lane emits a USES_SERVICE_ACCOUNT or ASSUMES_IAM_ROLE edge, so no other
-// lane's endpoints are ever looked up.
+// uses for its bucket resource. Only producing lanes need them. Lanes C
+// through F resolve Vault Kubernetes chains, which emit USES_SERVICE_ACCOUNT
+// edges but no ASSUMES_IAM_ROLE edge, so their workloads need pod templates
+// and their IAM roles need nothing.
 func appendAssumesEndpointObservations(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendAssumesWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-assumes", assumesIAMRoleFamilyWorkloadID("a"), "a", "assumes-app-a")
 	appendAssumesWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-assumes", assumesIAMRoleFamilyWorkloadID("b"), "b", "assumes-app-b")
+	for _, lane := range []string{"c", "d", "e", "f"} {
+		appendAssumesWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+			"eshu-fixture-assumes", assumesIAMRoleFamilyWorkloadID(lane), lane, "assumes-app-"+lane)
+	}
 	appendAssumesIAMRoleResource(factsForOdu, oduName, scopeID, generationID, assumesFamilyRoleARNA, "assumes-app-a")
 	appendAssumesIAMRoleResource(factsForOdu, oduName, scopeID, generationID, assumesFamilyRoleARNB, "assumes-app-b")
 }
@@ -430,7 +459,7 @@ func AssumesIAMRoleFamilyOdu() CatalogOdu {
 	const oduName = AssumesIAMRoleFamilyOduName
 	const scopeID = assumesIAMRoleFamilyScopeID
 	const generationID = assumesIAMRoleFamilyGenerationID
-	factsForOdu := make([]facts.Envelope, 0, 41)
+	factsForOdu := make([]facts.Envelope, 0, 45)
 
 	appendAssumesLaneA(&factsForOdu, oduName, scopeID, generationID)
 	appendAssumesLaneB(&factsForOdu, oduName, scopeID, generationID)
@@ -442,6 +471,6 @@ func AssumesIAMRoleFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: AssumesIAMRoleFamilyOduName, Facts: factsForOdu},
-		Detail: "forty-one facts for the direct-materialization assumes_iam_role family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) producing two edges, four deliberate non-producers covering the fingerprint-only, partial-chain, Deny, and wildcard-trust branches, lane A's second bound Vault role proving duplicate delivery converges on one edge, and four endpoint observations (pod templates for the exact lanes' workloads and aws_resource facts for the exact lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both IAM assumption and restraint",
+		Detail: "forty-five facts for the direct-materialization assumes_iam_role family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) producing two edges, four deliberate ASSUMES_IAM_ROLE non-producers covering the fingerprint-only, partial-chain, Deny, and wildcard-trust branches whose exact Vault Kubernetes bindings still resolve Vault-only chains, lane A's second bound Vault role proving duplicate delivery converges on one edge, and eight endpoint observations (pod templates for every producing lane's workload and aws_resource facts for the exact AWS lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both IAM assumption and restraint",
 	}
 }

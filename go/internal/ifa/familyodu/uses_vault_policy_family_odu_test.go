@@ -22,8 +22,8 @@ import "testing"
 func TestUsesVaultPolicyFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := UsesVaultPolicyFamilyOdu().Odu
-	if len(odu.Facts) != 39 {
-		t.Fatalf("uses_vault_policy Odù carries %d facts, want 39 (two exact lanes plus five non-producing controls plus four endpoint observations)", len(odu.Facts))
+	if len(odu.Facts) != 40 {
+		t.Fatalf("uses_vault_policy Odù carries %d facts, want 40 (two exact lanes plus five non-producing controls plus five endpoint observations, lane F's Vault Kubernetes chain adding a pod template)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

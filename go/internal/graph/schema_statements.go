@@ -62,6 +62,7 @@ func SchemaStatementsForBackend(backend SchemaBackend) ([]string, error) {
 	if dialect.dropUIDLookupIndexes {
 		stmts = append(stmts, nornicDBUIDLookupIndexDrops()...)
 	}
+	stmts = append(stmts, dialect.retiredUIDIndexDrops...)
 	for _, label := range uidConstraintLabels {
 		stmts = append(stmts, fmt.Sprintf(
 			"CREATE CONSTRAINT %s_uid_unique IF NOT EXISTS FOR (n:%s) REQUIRE n.uid IS UNIQUE",

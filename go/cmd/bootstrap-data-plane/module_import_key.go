@@ -184,9 +184,10 @@ func migrateModuleImportKeys(ctx context.Context, runner search.Runner, logger *
 }
 
 // neo4jAdoptionGate returns the step adoption runs before it writes the schema
-// marker on Neo4j: the infra search key gate, then the Module import_key
-// migration, exactly as the DDL path runs them. Adoption skips the DDL, never
-// the data migrations the marker vouches for. It returns nil for NornicDB.
+// marker on Neo4j: the infra search key gate, the Module import_key migration,
+// then the Repository normalized_remote_url backfill, exactly as the DDL path
+// runs them. Adoption skips the DDL, never the data migrations the marker
+// vouches for. It returns nil for NornicDB.
 func neo4jAdoptionGate(ctx context.Context, backend graph.SchemaBackend, runner search.Runner, logger *slog.Logger, awaitSeconds int) func() error {
 	infraGate := infraSearchKeyAdoptionGate(ctx, backend, runner, logger, awaitSeconds)
 	if infraGate == nil {
@@ -196,7 +197,10 @@ func neo4jAdoptionGate(ctx context.Context, backend graph.SchemaBackend, runner 
 		if err := infraGate(); err != nil {
 			return err
 		}
-		return migrateModuleImportKeys(ctx, runner, logger)
+		if err := migrateModuleImportKeys(ctx, runner, logger); err != nil {
+			return err
+		}
+		return backfillRepositoryNormalizedRemoteURLs(ctx, runner, logger)
 	}
 }
 

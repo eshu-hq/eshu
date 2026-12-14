@@ -20,6 +20,16 @@ resolves to leaf-local `Part` values (`parts.go`); the parent `cypher`
 package wraps them into executable statements in the family's thin root
 seam, preserving operation, parameters, family order, and Drain flags.
 
+`documentation_edges.go` is a multi-type family since #12263: it owns the
+`DOCUMENTS` and `DOCUMENTS_REPO` edge types, returned by
+`DocumentationMaterializedEdgeTypes()`. Its templates cover code entity,
+workload, and `CloudResource` targets (`DOCUMENTS`), and `Repository` targets
+(`DOCUMENTS_REPO`), matched either by canonical repository id or by
+`Repository.normalized_remote_url`. A repository id match keeps its
+`match_basis` over a URL match for the same section and repository. The three
+documentation retracts delete both edge types. `RepositoryUpsertCypher` in
+`templates.go` sets `normalized_remote_url`.
+
 The graph writer itself stays in the parent `cypher` package
 (`CanonicalNodeWriter.Write` and its phase builders). The parent qualifies
 every symbol it uses (`node.RetractFilesCypher`, `node.EntityMetadataProperties`,

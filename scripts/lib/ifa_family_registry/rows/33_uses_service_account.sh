@@ -93,9 +93,9 @@ IFA_FAMILY_CASSETTE_VAR[uses_service_account]="uses_service_account_cassette"
 IFA_FAMILY_EXPECTED_VAR[uses_service_account]="uses_service_account_expected_edges"
 # The shared N-cell also holds the authenticates, uses, grants, and assumes
 # scopes, whose exact chains carry workload ids and therefore materialize
-# ten more SECRETS_IAM_USES_SERVICE_ACCOUNT edges: the loop must assert the
-# twelve-edge combined file here while fault cells (fresh per-family DB)
-# keep the two-edge EXPECTED_VAR above.
+# seventeen more SECRETS_IAM_USES_SERVICE_ACCOUNT edges: the loop must assert
+# the twenty-edge combined file here while fault cells (fresh per-family DB)
+# keep the three-edge EXPECTED_VAR above.
 IFA_FAMILY_SHARED_EXPECTED_VAR[uses_service_account]="uses_service_account_live_expected_edges"
 
 # go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go:74, which

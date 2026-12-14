@@ -67,7 +67,7 @@ run_ifa_documentation_live_static_cases() {
 		|| fail "verifier does not invoke cell_failgraphwrite_documentation via ifa_fault_shard_run on its own line -- missing entirely, or dispatched WITHOUT the wrapper"
 	require_documentation_lib "documentation drive command" 'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"'
 	require_documentation_lib "documentation exact assertion domain" "-domain documentation_edges"
-	require_documentation_lib "documentation non-vacuity framing" "three-edge exact set"
+	require_documentation_lib "documentation non-vacuity framing" "five-edge exact set"
 	# Two code occurrences, both load-bearing: the claimed-row wait at the top of
 	# the kill cell, and an argument to the retry assertion at the bottom. One
 	# -ge 1 pin on the bare operation name is satisfied by either survivor, so the
@@ -88,8 +88,8 @@ run_ifa_documentation_live_static_cases() {
 	# precondition below left it green -- a guard pinned to the explanation of a
 	# thing rather than the thing.
 	require_documentation_cells "graph-write cell probes fresh DOCUMENTS edges" 'ifa_documentation_require_fresh_documents_edges "fail-graph-write-once-then-succeed-documentation"'
-	require_documentation_cells "blocked kill cell exact-asserts three edges" 'ifa_documentation_assert "killworkerdocumentation-blocked"'
-	require_documentation_cells "kill cell exact-asserts three edges" 'ifa_documentation_assert "killworkerdocumentation"'
+	require_documentation_cells "blocked kill cell exact-asserts five edges" 'ifa_documentation_assert "killworkerdocumentation-blocked"'
+	require_documentation_cells "kill cell exact-asserts five edges" 'ifa_documentation_assert "killworkerdocumentation"'
 	require_framing "documentation retry baseline is captured by the shared baseline cell" "baseline_documentation_retried is captured by cell_baseline" "${documentation_cells_lib}"
 	require_documentation_cells "kill cell joins and untracks its owned reducer" 'ifa_det_stop_join_untrack_bg_pid "${reducer_pid_before}" KILL'
 	require_documentation_cells "documentation kill cell installs its ACK barrier" "ifa_documentation_start_ack_barrier"
@@ -440,7 +440,7 @@ run_ifa_fault_injection_documentation_registry_cases() {
 	require_framing "documentation cells header bounds what the pre-adoption probe did not cover" "not the real" "${documentation_cells_lib}"
 	require_documentation_lib "documentation drive command" 'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"'
 	require_documentation_lib "documentation exact assertion domain" "-domain documentation_edges"
-	require_documentation_lib "documentation non-vacuity framing" "three-edge exact set"
+	require_documentation_lib "documentation non-vacuity framing" "five-edge exact set"
 	require_documentation_cells "graph-write cell selects queue-retry" '"queue-retry"'
 	require_documentation_cells "graph-write cell targets durable documentation marker" "ifa_fault_assert_once_fault_marker"
 	# #6149 precedent (deployable_unit_edges): documentationEdgeMaterializationHandler
@@ -469,7 +469,7 @@ run_ifa_fault_injection_documentation_registry_cases() {
 	# and its "both cells" sibling below were each satisfied by whichever cell
 	# still had one -- and an exact-edge-set assertion deleted from a cell is
 	# that cell proving nothing (#6161).
-	require_documentation_cells "graph-write cell exact-asserts three edges" 'ifa_documentation_assert "failgraphwritedocumentation"'
+	require_documentation_cells "graph-write cell exact-asserts five edges" 'ifa_documentation_assert "failgraphwritedocumentation"'
 	# #6149 follow-up item 9: the fail-graph-write cell used to also print a
 	# documentation_edges shared_projection_intents "intent window" that
 	# always read total=0 (the same vacuous table this family never writes --

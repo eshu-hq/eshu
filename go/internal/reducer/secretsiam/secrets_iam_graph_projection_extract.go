@@ -51,6 +51,10 @@ const (
 	// (iam_role_cloud_resource_uid). When that joinable uid is present the edge
 	// promotes instead (ADR #1314 §5.1).
 	secretsIAMSkipIAMRoleUnresolved = "iam_role_endpoint_unresolved_pending_read_model" // #nosec G101 -- skip-reason label string, not a credential
+	// secretsIAMSkipMetadataAccess counts a secret access path whose winning
+	// ACL rule governs only the KV v2 metadata endpoint. Metadata access never
+	// reads secret data, so it never projects GRANTS_SECRET_READ (#12263).
+	secretsIAMSkipMetadataAccess = "metadata_access_segment"
 )
 
 // Bounded assume-mode enum for the ASSUMES_IAM_ROLE edge. The reducer derives it
@@ -60,6 +64,10 @@ const (
 const (
 	secretsIAMAssumeModeWebIdentity = "web_identity"
 	secretsIAMAssumeModePodIdentity = "pod_identity"
+	// secretsIAMAssumeModeWorkloadIdentity marks a GCP Workload Identity
+	// chain: the Kubernetes ServiceAccount impersonates a GCP service account
+	// through roles/iam.workloadIdentityUser (#12263).
+	secretsIAMAssumeModeWorkloadIdentity = "workload_identity"
 )
 
 // SecretsIAMGraphTally is the bounded-enum projection accounting used for
@@ -93,6 +101,9 @@ type SecretsIAMGraphRows struct {
 	AuthenticatesVaultRoleEdges []map[string]any
 	UsesVaultPolicyEdges        []map[string]any
 	GrantsSecretReadEdges       []map[string]any
+	// CloudAuthenticatesVaultRoleEdges are CloudResource -> VaultAuthRole
+	// AUTHENTICATES_TO_VAULT_ROLE edges from exact Vault cloud bridges.
+	CloudAuthenticatesVaultRoleEdges []map[string]any
 
 	Tally SecretsIAMGraphTally
 }
@@ -114,6 +125,8 @@ func ExtractSecretsIAMGraphRows(envelopes []facts.Envelope) SecretsIAMGraphRows 
 			b.addIdentityTrustChain(envelope)
 		case secretsIAMSecretAccessPathFactKind:
 			b.addSecretAccessPath(envelope)
+		case secretsIAMVaultCloudBridgeFactKind:
+			b.addVaultCloudBridge(envelope)
 		}
 	}
 	return b.finish()
@@ -130,6 +143,7 @@ type secretsIAMGraphRowBuilder struct {
 	authenticatesVaultRole map[string]map[string]any
 	usesVaultPolicy        map[string]map[string]any
 	grantsSecretRead       map[string]map[string]any
+	cloudAuthenticates     map[string]map[string]any
 
 	tally SecretsIAMGraphTally
 }
@@ -145,6 +159,7 @@ func newSecretsIAMGraphRowBuilder() *secretsIAMGraphRowBuilder {
 		authenticatesVaultRole: map[string]map[string]any{},
 		usesVaultPolicy:        map[string]map[string]any{},
 		grantsSecretRead:       map[string]map[string]any{},
+		cloudAuthenticates:     map[string]map[string]any{},
 		tally:                  newSecretsIAMGraphTally(),
 	}
 }
@@ -199,7 +214,19 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
 			"evidence_fact_ids": evidence,
 		})
-	} else if payloadcore.PayloadString(envelope.Payload, "iam_role_fingerprint") != "" {
+	} else if gcpUID := payloadcore.PayloadString(envelope.Payload, "gcp_service_account_cloud_resource_uid"); gcpUID != "" {
+		// GCP Workload Identity: the target is the GCP service account
+		// CloudResource; the collector derives its uid exactly as the GCP
+		// resource materialization does.
+		b.putEdge(b.assumesIAMRole, secretsIAMRelAssumesIAMRole, saKey, gcpUID, map[string]any{
+			"service_account_uid": saKey, "cloud_resource_uid": gcpUID,
+			"assume_mode": secretsIAMAssumeModeWorkloadIdentity,
+			"scope_id":    scopeID, "generation_id": generationID,
+			"evidence_source": SecretsIAMGraphEvidenceSource, "confidence": confidence,
+			"evidence_fact_ids": evidence,
+		})
+	} else if payloadcore.PayloadString(envelope.Payload, "iam_role_fingerprint") != "" ||
+		payloadcore.PayloadString(envelope.Payload, "gcp_service_account_fingerprint") != "" {
 		b.tally.SkippedByReason[secretsIAMSkipIAMRoleUnresolved]++
 	}
 
@@ -238,6 +265,10 @@ func (b *secretsIAMGraphRowBuilder) addIdentityTrustChain(envelope facts.Envelop
 func (b *secretsIAMGraphRowBuilder) addSecretAccessPath(envelope facts.Envelope) {
 	if payloadcore.PayloadString(envelope.Payload, "state") != string(SecretsIAMTrustChainStateExact) {
 		b.tally.SkippedByReason[secretsIAMSkipNonExactState]++
+		return
+	}
+	if payloadcore.PayloadString(envelope.Payload, "access_segment") == secretsIAMVaultAccessMetadata {
+		b.tally.SkippedByReason[secretsIAMSkipMetadataAccess]++
 		return
 	}
 	policyKey := payloadcore.PayloadString(envelope.Payload, "vault_policy_join_key")
@@ -328,6 +359,8 @@ func (b *secretsIAMGraphRowBuilder) finish() SecretsIAMGraphRows {
 		AuthenticatesVaultRoleEdges: sortedEdgeRows(b.authenticatesVaultRole),
 		UsesVaultPolicyEdges:        sortedEdgeRows(b.usesVaultPolicy),
 		GrantsSecretReadEdges:       sortedEdgeRows(b.grantsSecretRead),
+
+		CloudAuthenticatesVaultRoleEdges: sortedEdgeRows(b.cloudAuthenticates),
 
 		Tally: b.tally,
 	}

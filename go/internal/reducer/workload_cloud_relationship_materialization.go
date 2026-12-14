@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	gcpworkload "github.com/eshu-hq/eshu/go/internal/reducer/workload/cloud/gcp"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -164,7 +165,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 	}
 
 	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID,
-		intent.GenerationID, []string{cloud.AWSResourceFactKind})
+		intent.GenerationID, []string{cloud.AWSResourceFactKind, cloud.GCPCloudResourceFactKind})
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for workload cloud relationship materialization: %w", err)
 	}
@@ -377,7 +378,8 @@ func (t workloadCloudRelationshipTally) totalSkipped() int {
 // aws_resource fact is decoded through the factschema seam, so a payload missing
 // a required identity field dead-letters (input_invalid); the workload anchor and
 // environment (service-specific fields) are read from the decoded struct's
-// untyped Attributes pass-through.
+// untyped Attributes pass-through. gcp_cloud_resource facts add rows from
+// their eshu-workload and eshu-environment labels (#12263, workload/cloud/gcp).
 func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
 	if len(envelopes) == 0 {
@@ -475,6 +477,14 @@ func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[str
 		}
 		rows = append(rows, row)
 	}
+	gcpRows, gcpSkipped, gcpQuarantined, err := gcpworkload.ExtractRows(envelopes)
+	if err != nil {
+		return nil, tally, nil, err
+	}
+	for reason, count := range gcpSkipped {
+		tally.skipped[reason] += count
+	}
+	rows, quarantined = append(rows, gcpRows...), append(quarantined, gcpQuarantined...)
 	if len(rows) == 0 {
 		return nil, tally, quarantined, nil
 	}

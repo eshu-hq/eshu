@@ -355,6 +355,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	"goal5_work_items_and_vault_inventory_current",
 	// Migration 502 (#12262) adds the gcp_iam_bindings_current read model.
 	"goal5_gcp_iam_bindings_current",
+	// Migration 503 (#12263) adds the work_items_current external_links
+	// containment index for the TRACKED_BY incident bridge.
+	"work_items_current_external_links_gin",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -104,6 +104,26 @@ SET rel.scope_id = row.scope_id,
     rel.confidence = row.confidence,
     rel.evidence_fact_ids = row.evidence_fact_ids`
 
+	// SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher links a cloud
+	// principal CloudResource (AWS IAM role/user or GCP service account) to the
+	// Vault auth role that binds it exactly (#12263). Both endpoints are
+	// uid-constrained and MATCH-only: a missing CloudResource is a no-op and is
+	// never created. The VaultAuthRole is reducer-owned, so its scoped DETACH
+	// DELETE retract removes this edge too.
+	// #nosec G101 -- Cypher template; const name contains "Secret"/"Vault" but the value is a parameterized graph-write query, not a credential literal
+	SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher = `UNWIND $rows AS row
+MATCH (c:CloudResource {uid: row.cloud_resource_uid})
+MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
+MERGE (c)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)
+SET rel.principal_kind = row.principal_kind,
+    rel.auth_method = row.auth_method,
+    rel.match_basis = row.match_basis,
+    rel.scope_id = row.scope_id,
+    rel.generation_id = row.generation_id,
+    rel.evidence_source = row.evidence_source,
+    rel.confidence = row.confidence,
+    rel.evidence_fact_ids = row.evidence_fact_ids`
+
 	// #nosec G101 -- Cypher template; const name contains "Secret"/"Policy" but the value is a parameterized graph-write query, not a credential literal
 	SecretsIAMUsesVaultPolicyEdgeUpsertCypher = `UNWIND $rows AS row
 MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
@@ -247,6 +267,13 @@ func (w *SecretsIAMGraphWriter) WriteAssumesIAMRoleEdges(ctx context.Context, ro
 // WriteAuthenticatesVaultRoleEdges upserts ServiceAccount->VaultAuthRole edges.
 func (w *SecretsIAMGraphWriter) WriteAuthenticatesVaultRoleEdges(ctx context.Context, rows []map[string]any) error {
 	return w.writeBatched(ctx, SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher, "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", rows)
+}
+
+// WriteCloudAuthenticatesVaultRoleEdges upserts CloudResource->VaultAuthRole
+// edges for exact Vault cloud bridges. The CloudResource endpoint is MATCHed,
+// never created.
+func (w *SecretsIAMGraphWriter) WriteCloudAuthenticatesVaultRoleEdges(ctx context.Context, rows []map[string]any) error {
+	return w.writeBatched(ctx, SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher, "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", rows)
 }
 
 // WriteUsesVaultPolicyEdges upserts VaultAuthRole->VaultPolicy edges.

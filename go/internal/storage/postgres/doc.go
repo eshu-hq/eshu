@@ -131,10 +131,10 @@
 // Streaming commit-time relationship discovery remains repository-scope only.
 // LoadSecretsIAMTrustChainEvidence expands active facts frontier-only through
 // explicit redaction-safe anchors only (Kubernetes service-account joins, AWS
-// and GCP identity fingerprints, Vault policy/path joins), driving from the
-// partial index fact_records_secrets_iam_trust_chain_idx (migration 495) over
-// the consumed kinds only. New hops must update the SQL predicate, that index
-// predicate, and the anchor extractor in lockstep, never broad-scan facts.
+// and GCP identity fingerprints, Vault policy/path joins, and the ARN or email a Vault
+// cloud auth role binds exactly, #12263), driving from the partial index
+// fact_records_secrets_iam_trust_chain_idx (migration 495) over the consumed kinds only.
+// New hops update the SQL predicate, index predicate, and extractor in lockstep, never broad-scan.
 // PackageRegistryIdentityLocker uses transaction-scoped advisory locks to
 // coordinate package UID graph writes across projector processes; callers must
 // acquire sorted, de-duplicated keys and keep the protected callback bounded to

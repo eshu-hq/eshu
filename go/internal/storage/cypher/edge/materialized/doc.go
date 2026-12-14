@@ -4,11 +4,14 @@
 // Package materialized owns the materialized-edge family registries that the
 // Ifá exhaustiveness gates read: single-type families (codeowners,
 // submodule-pin, invokes-cloud-action, handles-route, runs-in, shell-exec,
-// deployable-unit, documentation, code-call, inheritance, plus the nine
+// deployable-unit, code-call, inheritance, plus the nine
 // DIRECT-materialization families and the node-scoped code_taint_evidence
 // family) expose their edge types, endpoint labels, and identity properties;
 // the repo-dependency multi-type family exposes its DEPENDS_ON alternation
-// plus the split retract builder the live retract path executes; and the
+// plus the split retract builder the live retract path executes; the
+// documentation_edges family is multi-type since #12263 (DOCUMENTS and
+// DOCUMENTS_REPO) and keeps its type registry beside its writer templates in
+// canonical/node, with an empty identity property set in this package; and the
 // multi-type DIRECT families (incident_routing_evidence,
 // observability_coverage, security_group_sg_rule in direct_families.go) expose
 // their closed vocabularies with a RetractKind (relAlternation or

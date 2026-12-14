@@ -240,7 +240,7 @@ cell_killworker_documentation() {
 	claim_before="$(ifa_documentation_claim_snapshot "killworkerdocumentation")" \
 		|| die "kill-worker-after-claim-documentation: exact attempt-1 documentation claim was not retained"
 	ifa_documentation_assert "killworkerdocumentation-blocked" "${bin_dir}" "${documentation_expected_edges}" \
-		|| die "kill-worker-after-claim-documentation: graph did not reach the exact three-edge set before ACK blocking"
+		|| die "kill-worker-after-claim-documentation: graph did not reach the exact five-edge set before ACK blocking"
 	printf 'kill-worker-after-claim-documentation: non-vacuous: %s claimed row; ACK backend %s blocked by holder %s after exact graph write\n' \
 		"${claimed_before}" "${waiter_pid}" "${holder_backend_pid}"
 	ifa_det_stop_join_untrack_bg_pid "${reducer_pid_before}" KILL \
@@ -259,7 +259,7 @@ cell_killworker_documentation() {
 	run_drain_gate killworkerdocumentation
 	assert_no_dead_letters killworkerdocumentation
 	ifa_documentation_assert "killworkerdocumentation" "${bin_dir}" "${documentation_expected_edges}" \
-		|| die "kill-worker-after-claim-documentation: recovered graph does not match the three-edge exact set"
+		|| die "kill-worker-after-claim-documentation: recovered graph does not match the five-edge exact set"
 	ifa_fault_assert_retried_above "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" \
 		"${baseline_documentation_retried}" 15 "documentation_materialization" \
 		|| die "kill-worker-after-claim-documentation: documentation_materialization did not re-execute above its fault-free retry baseline"

@@ -295,7 +295,7 @@ func RetirementNestedRootsQuery(repoID, rootPrefix string) (string, map[string]a
 
 // RetirementResidueCheck is one anchored arm of the 2z runtime graph
 // census. Every arm seeks an index (P10'): the node arms seek their
-// label's repo_id or repository_id index, the Parameter arm seeks the path range index,
+// label's repo_id, repository_id, or scope_id index, the Parameter arm seeks the path range index,
 // and the edge arm seeks the Repository id constraint. A zero count on
 // every arm lets the finalizer run; any residue fails closed.
 //
@@ -315,16 +315,24 @@ type RetirementResidueCheck struct {
 }
 
 // BuildRetirementResidueCensus builds the anchored 2z graph census arms for
-// one retired repository. includeParameters is false exactly when the
-// shared-root check hit: the live repository's Parameters survive the
-// skip, so the census must not count them as residue.
+// one retired repository. scopeIDs are the tombstone's captured scope ids
+// (the G5s cascade's input); a blank or empty list fails closed. The census
+// covers them so DocumentationDocument and WorkItem residue fails the
+// finalizer. includeParameters is false exactly when the shared-root check
+// hit: the live repository's Parameters survive the skip, so the census must
+// not count them as residue.
 func BuildRetirementResidueCensus(
 	repoID, root string,
 	nestedRootPrefixes []string,
+	scopeIDs []string,
 	includeParameters bool,
 ) ([]RetirementResidueCheck, error) {
 	if strings.TrimSpace(repoID) == "" {
 		return nil, fmt.Errorf("retirement residue census: empty repo id")
+	}
+	scopes, err := normalizeRetirementScopeIDs(scopeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("retirement residue census: %w", err)
 	}
 	// retirementResidueParams builds one arm's parameter map. Every arm
 	// gets its own instance: sharing one map would let a mutating consumer
@@ -366,6 +374,18 @@ RETURN count(rel) AS count`,
 WHERE %s.%s = $repo_id
 RETURN count(%s) AS count`, node.variable, node.label, node.variable, node.property, node.variable),
 			Parameters: retirementResidueParams(),
+		})
+	}
+	for _, node := range retirementScopeOwnedNodes {
+		checks = append(checks, RetirementResidueCheck{
+			Name: node.residue,
+			Cypher: fmt.Sprintf(`MATCH (%s:%s)
+WHERE %s.scope_id IN $scope_ids AND %s.evidence_source = $evidence_source
+RETURN count(%s) AS count`, node.variable, node.label, node.variable, node.variable, node.variable),
+			Parameters: map[string]any{
+				"scope_ids":       append([]string(nil), scopes...),
+				"evidence_source": node.evidenceSource,
+			},
 		})
 	}
 	if includeParameters {

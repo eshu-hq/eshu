@@ -175,6 +175,26 @@
 // GCP ServiceAccount trust, GCP principal evidence, and a Secret Manager
 // version-access grant all agree; metadata-only Secret Manager roles remain
 // posture evidence and never become exact secret access paths.
+// A Vault Kubernetes auth role that binds a ServiceAccount exactly adds a
+// Vault chain with no AWS hop, and a Vault AWS or GCP auth role that binds one
+// principal exactly adds a CloudResource AUTHENTICATES_TO_VAULT_ROLE bridge
+// (secretsiam README, #12263). Work item graph projection (#12263) runs inside
+// work_item_read_model: after the fenced read-model write it projects WorkItem
+// nodes, LINKED_TO_REPO, CHILD_OF, BLOCKS, and RELATES_TO edges, and the
+// incident TRACKED_BY bridge, through DefaultHandlers.WorkItemGraphProjector.
+// incident_routing_materialization re-resolves TRACKED_BY after each
+// non-superseded generation through the same projector. Documentation
+// materialization writes DocumentationDocument nodes and the AlertRule
+// DOCUMENTED_IN bridge through DefaultHandlers.DocumentGraphProjector, and adds
+// DOCUMENTS_REPO edges from documentation_link facts that resolve to a
+// Repository by normalized remote URL. Workload cloud relationship
+// materialization also reads gcp_cloud_resource facts and writes USES rows
+// from their eshu-workload and eshu-environment labels. The work item,
+// incident tracking, documentation document, and cloud authenticates bridge
+// writer ports map to the direct materialized-edge families work_item_graph,
+// incident_tracking, documentation_document_graph, and
+// cloud_authenticates_vault_role in directMaterializedEdgeFamilyByPort
+// (materialized_edge_families.go).
 // Azure relationship materialization admits fixture/offline azure_cloud_resource
 // facts into CloudResource nodes only so managed_by azure_cloud_relationship
 // facts can readiness-gate on those endpoints, then writes edges only when both

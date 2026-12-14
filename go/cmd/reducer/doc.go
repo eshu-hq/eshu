@@ -34,7 +34,10 @@
 // drift durable fact writer is wired for issue #39, the SBOM/attestation
 // attachment writer publishes digest-subject attachment facts, and the
 // supply-chain impact writer publishes reducer-owned vulnerability impact
-// facts without graph writes, the EC2 internet-exposure writer sets
+// facts without graph writes, the work item graph projector writes WorkItem
+// nodes, their edges, and the incident TRACKED_BY bridge, the documentation
+// graph projector writes DocumentationDocument nodes and the AlertRule
+// DOCUMENTED_IN bridge, the EC2 internet-exposure writer sets
 // reducer-owned exposed/not_exposed/unknown properties on existing EC2
 // CloudResource nodes, and the S3 internet-exposure writer sets the same
 // bounded property family on existing S3 CloudResource nodes, while the Azure

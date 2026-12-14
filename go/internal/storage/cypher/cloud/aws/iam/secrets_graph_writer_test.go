@@ -93,6 +93,9 @@ func TestSecretsIAMGraphWriterEdgeCypherMatchesEndpoints(t *testing.T) {
 		{"authenticates_vault_role", func(w *SecretsIAMGraphWriter) error {
 			return w.WriteAuthenticatesVaultRoleEdges(context.Background(), []map[string]any{{"service_account_uid": "sha256:sa1", "vault_auth_role_uid": "sha256:vr", "scope_id": "scope-1"}})
 		}, []string{"MATCH (s:SecretsIAMServiceAccount {uid: row.service_account_uid})", "MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})", "MERGE (s)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)"}},
+		{"cloud_authenticates_vault_role", func(w *SecretsIAMGraphWriter) error {
+			return w.WriteCloudAuthenticatesVaultRoleEdges(context.Background(), []map[string]any{{"cloud_resource_uid": "cr-uid", "vault_auth_role_uid": "sha256:vr", "principal_kind": "aws_iam_principal", "auth_method": "aws", "match_basis": "exact_bound_principal", "scope_id": "scope-1"}})
+		}, []string{"MATCH (c:CloudResource {uid: row.cloud_resource_uid})", "MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})", "MERGE (c)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)", "rel.principal_kind = row.principal_kind", "rel.auth_method = row.auth_method", "rel.match_basis = row.match_basis"}},
 		{"uses_vault_policy", func(w *SecretsIAMGraphWriter) error {
 			return w.WriteUsesVaultPolicyEdges(context.Background(), []map[string]any{{"vault_auth_role_uid": "sha256:vr", "vault_policy_uid": "sha256:pol", "scope_id": "scope-1"}})
 		}, []string{"MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})", "MATCH (p:SecretsIAMVaultPolicy {uid: row.vault_policy_uid})", "MERGE (v)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(p)"}},
@@ -114,6 +117,19 @@ func TestSecretsIAMGraphWriterEdgeCypherMatchesEndpoints(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestSecretsIAMCloudAuthenticatesVaultRoleNeverCreatesCloudResource proves
+// the bridge edge only MATCHes the CloudResource endpoint: no MERGE or CREATE
+// ever names CloudResource, so a missing node makes the row a no-op.
+func TestSecretsIAMCloudAuthenticatesVaultRoleNeverCreatesCloudResource(t *testing.T) {
+	t.Parallel()
+	c := SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher
+	for _, banned := range []string{"MERGE (c:CloudResource", "CREATE (c", "MERGE (v:SecretsIAMVaultAuthRole"} {
+		if strings.Contains(c, banned) {
+			t.Fatalf("cloud bridge cypher contains %q:\n%s", banned, c)
+		}
 	}
 }
 

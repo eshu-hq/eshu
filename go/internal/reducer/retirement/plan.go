@@ -15,8 +15,9 @@ type RetireDomainClass string
 const (
 	// RetireDomainRetractByRepo marks a domain the runner retracts through
 	// the domain's own repo-keyed (or tombstone-scope-keyed) retract path:
-	// an EdgeWriter RetractEdges branch, a dedicated runner retract, or a
-	// scope-keyed evidence retract over the tombstone's captured scope ids.
+	// an EdgeWriter RetractEdges branch, a dedicated runner retract, a
+	// scope-keyed evidence retract over the tombstone's captured scope ids,
+	// or the G5s scope-owned node cascade over those scope ids.
 	RetireDomainRetractByRepo RetireDomainClass = "retract_by_repo"
 	// RetireDomainRemovedByNodeRetract marks a domain whose graph edges are
 	// only incident to nodes the G5/G5w node retracts delete: File,
@@ -55,7 +56,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainSQLRelationships:         {Class: RetireDomainRetractByRepo, Reason: "repo-keyed delta scope (sqlrelationship/sql_relationship_delta_scope.go RepositoryIDs), G1"},
 	reducercontract.DomainShellExec:                {Class: RetireDomainRetractByRepo, Reason: "repo-keyed whole-scope retract (code/shell/intents.go), G1"},
 	reducercontract.DomainInheritanceEdges:         {Class: RetireDomainRetractByRepo, Reason: "repo-keyed delta scope (inheritance/delta_scope.go RepositoryIDs), G1"},
-	reducercontract.DomainDocumentationEdges:       {Class: RetireDomainRetractByRepo, Reason: "scope-keyed DOCUMENTS retract over the tombstone scopes (documentation_edge_delta_scope.go buildDocumentationScopeRetractRows), G3"},
+	reducercontract.DomainDocumentationEdges:       {Class: RetireDomainRetractByRepo, Reason: "scope-keyed DOCUMENTS and DOCUMENTS_REPO retract over the tombstone scopes (documentation_edge_delta_scope.go buildDocumentationScopeRetractRows), G3"},
 	reducercontract.DomainRationaleEdges:           {Class: RetireDomainRetractByRepo, Reason: "repo-keyed rationale retract (rationale_delta_scope.go buildRationaleRepoRetractRows), G2"},
 	reducercontract.DomainDeployableUnitEdges:      {Class: RetireDomainRetractByRepo, Reason: "repo-keyed deployable-unit edge retract (deployable_unit_correlation_edges.go retractDeployableUnitEdges), G1"},
 	reducercontract.DomainHandlesRoute:             {Class: RetireDomainRetractByRepo, Reason: "EdgeWriter handles-route retract branch (edge/writer/retract.go), G1"},
@@ -70,7 +71,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainSQLRelationshipMaterialization: {Class: RetireDomainRetractByRepo, Reason: "repo-keyed delta scope through sql_relationships (sqlrelationship/sql_relationship_delta_scope.go RepositoryIDs)"},
 	reducercontract.DomainShellExecMaterialization:       {Class: RetireDomainRetractByRepo, Reason: "repo-keyed whole-scope retract through shell_exec (code/shell/intents.go)"},
 	reducercontract.DomainInheritanceMaterialization:     {Class: RetireDomainRetractByRepo, Reason: "repo-keyed delta scope through inheritance_edges (inheritance/delta_scope.go RepositoryIDs)"},
-	reducercontract.DomainDocumentationMaterialization:   {Class: RetireDomainRetractByRepo, Reason: "scope-keyed DOCUMENTS retract through documentation_edges over the tombstone scopes, G3"},
+	reducercontract.DomainDocumentationMaterialization:   {Class: RetireDomainRetractByRepo, Reason: "scope-keyed DOCUMENTS and DOCUMENTS_REPO retract through documentation_edges over the tombstone scopes, G3; the #12263 DocumentationDocument nodes carry the owning scope_id and the G5s scope-owned cascade DETACH DELETEs them per tombstone scope with their DOCUMENTED_IN edges (storage/cypher/retractable_node_labels.go BuildRetirementScopeNodeRetractStatements, documentation_document_scope_id index); the document writer's NodeSweepCypher needs a later complete generation, which a purged scope never gets"},
 	reducercontract.DomainRationaleMaterialization:       {Class: RetireDomainRetractByRepo, Reason: "repo-keyed rationale retract through rationale_edges (rationale_delta_scope.go), G2"},
 	// Dedicated repo-keyed writers outside the shared worker.
 	reducercontract.DomainCodeImportRepoEdge:             {Class: RetireDomainRetractByRepo, Reason: "repo-keyed projection/code-imports DEPENDS_ON edges per consumer repo, retracted through the repo-dependency lane refresh-first reconstruction (code_import_repo_edge_retract.go)"},
@@ -136,7 +137,7 @@ var retirementDomainPlans = map[reducercontract.Domain]RetireDomainPlan{
 	reducercontract.DomainIAMEscalationMaterialization:             {Class: RetireDomainNotRepositoryScoped, Reason: "edges between ARN-keyed role nodes; cross-scope, no repo key"},
 	reducercontract.DomainIAMInstanceProfileRoleMaterialization:    {Class: RetireDomainNotRepositoryScoped, Reason: "edges between ARN-keyed role nodes; cross-scope, no repo key"},
 	reducercontract.DomainIncidentRepositoryCorrelation:            {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres correlation fact rows only (PostgresIncidentRepositoryCorrelationWriter); no graph writes"},
-	reducercontract.DomainWorkItemReadModel:                        {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres work_items_current rows only (scope FK cascade, migration 501); no graph writes"},
+	reducercontract.DomainWorkItemReadModel:                        {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres work_items_current rows (scope FK cascade, migration 501) plus #12263 WorkItem nodes keyed by a (scope, provider, provider_work_item_id) uid and stamped with their Jira site scope_id; that scope's partition_key is jira:<scope> (collector/extensionhost commit admission, the jira planner fairness key), so it never matches retirementScopesOfRepoSQL and a repository tombstone never captures it; the G5s scope-owned cascade still names WorkItem per tombstone scope (storage/cypher/retractable_node_labels.go BuildRetirementScopeNodeRetractStatements, work_item_scope_id index) so no WorkItem can outlive a purged scope; inside its live Jira scope each WorkItem goes with its own fenced tombstone (storage/cypher/edge/writer/workitem NodeDeleteCypher), and its LINKED_TO_REPO edges into a Repository are retracted only by the WorkItem's own evidence_source-scoped keep-list retract; no repo key"},
 	reducercontract.DomainGCPIAMBindingReadModel:                   {Class: RetireDomainNotRepositoryScoped, Reason: "Postgres gcp_iam_bindings_current rows only (scope FK cascade, migration 502); no graph writes"},
 	reducercontract.DomainKubernetesCorrelation:                    {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes; cross-scope, no repo key"},
 	reducercontract.DomainKubernetesCorrelationMaterialization:     {Class: RetireDomainNotRepositoryScoped, Reason: "cluster-keyed Kubernetes nodes and edges; cross-scope, no repo key"},

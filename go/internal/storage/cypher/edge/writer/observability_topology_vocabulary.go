@@ -113,7 +113,9 @@ const (
 	topologyMatchK8sNamespace topologyMatchKind = "k8s_namespace"
 	// topologyMatchWorkloadNameRepo resolves Workload by exact name+repo_id.
 	topologyMatchWorkloadNameRepo topologyMatchKind = "workload_name_repo"
-	// topologyMatchRemoteURL resolves Repository by exact remote_url.
+	// topologyMatchRemoteURL resolves Repository by exact
+	// normalized_remote_url: the bridge's target key is a normalized HTTPS
+	// URL, while the raw remote_url keeps the collector's .git or SCP form.
 	topologyMatchRemoteURL topologyMatchKind = "remote_url"
 )
 
@@ -231,4 +233,26 @@ func topologyAlternationForSource(label string) string {
 	}
 	sort.Strings(types)
 	return strings.Join(types, "|")
+}
+
+// topologyTargetLabelsForSource returns the sorted label disjunction of every
+// target the vocabulary allows from label. The retracts name it so they can
+// only reach this writer's own target labels: an AlertRule's
+// DOCUMENTED_IN edge to a DocumentationDocument belongs to the documentation
+// writer and is never in this set (#12263).
+func topologyTargetLabelsForSource(label string) string {
+	set := map[string]struct{}{}
+	for _, shapes := range topologyEdgeVocabulary {
+		for _, shape := range shapes {
+			if shape.source == label {
+				set[shape.target] = struct{}{}
+			}
+		}
+	}
+	labels := make([]string, 0, len(set))
+	for target := range set {
+		labels = append(labels, target)
+	}
+	sort.Strings(labels)
+	return strings.Join(labels, "|")
 }

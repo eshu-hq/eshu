@@ -7,6 +7,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
+	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 )
 
 func topologyNodeRow(label, uid string) map[string]any {
@@ -272,6 +275,18 @@ func TestObservabilityTopologyWriterDeltaNeverRetracts(t *testing.T) {
 		t.Fatalf("delta write: %v", err)
 	}
 	for _, call := range delta.calls {
+		// The documentation bridge's rule-side retract (#12263 ruling F2a)
+		// is not an absence retract: it compares the runbook_url this very
+		// upsert stored with the document's source_url, and it deletes only
+		// edges stamped with the documentation bridge's evidence source.
+		if call.Cypher == documentwriter.AlertRuleSourceRetractCypher {
+			for _, row := range call.Parameters["rows"].([]map[string]any) {
+				if row["evidence_source"] != docgraph.EvidenceSourceAlertRule {
+					t.Fatalf("documentation bridge retract carries evidence_source %#v", row["evidence_source"])
+				}
+			}
+			continue
+		}
 		if strings.Contains(call.Cypher, "_DELETE") || strings.Contains(call.Cypher, "DELETE ") {
 			t.Fatalf("delta generation must never retract:\n%s", call.Cypher)
 		}

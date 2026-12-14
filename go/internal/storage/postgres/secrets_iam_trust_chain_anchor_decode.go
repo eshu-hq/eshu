@@ -6,10 +6,12 @@ package postgres
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 )
 
 // postgresFactDecodeError wraps a classified factschema decode failure for
@@ -248,6 +250,20 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 		}
 		a.serviceAccountJoinKeys.addAll(role.BoundServiceAccountJoinKeys)
 		a.vaultPolicyJoinKeys.addAll(role.TokenPolicyJoinKeys)
+		// Vault AWS/GCP auth roles bridge to the exact cloud principal they
+		// bind (#12263): expand to that ARN's aws_iam_principal and that
+		// email's gcp_iam_trust_policy. Wildcards never bridge, so they add
+		// no anchor.
+		for _, arn := range role.BoundAWSARNs {
+			if !strings.Contains(arn, "*") {
+				a.roleARNs.add(arn)
+			}
+		}
+		for _, email := range role.BoundGCPServiceAccounts {
+			if !strings.Contains(email, "*") {
+				a.gcpServiceAccountEmailDigests.add(secretsiam.GCPServiceAccountEmailDigest(email))
+			}
+		}
 	case factsidentity.VaultACLPolicyFactKind:
 		policy, err := factschema.DecodeVaultACLPolicy(schemaEnv)
 		if err != nil {

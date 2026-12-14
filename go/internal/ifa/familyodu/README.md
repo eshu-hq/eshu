@@ -24,3 +24,10 @@ landed here beside their siblings; the last one arrived with #10466.
 - New family files follow the existing shape: cassette path const, `OduName`
   const, `Load<Family>Odu` projector, `<Family>Odu()` catalog constructor,
   cassette-path helper, all with doc comments (no identifier-only repeats).
+- The secrets/IAM Vault families (`authenticates_vault_role`,
+  `uses_vault_policy`, `grants_secret_read`, `assumes_iam_role`,
+  `uses_service_account`) include lanes whose Vault auth role binds the
+  service account exactly through the Kubernetes auth selector (#12263). Those
+  lanes still resolve a Vault Kubernetes chain when the AWS trust fails, so
+  their workloads carry pod-template observations. Changing a lane changes the
+  expected edge counts pinned in `go/internal/ifa/materializededges`.

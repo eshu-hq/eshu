@@ -4,15 +4,18 @@
 package writer
 
 import (
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
 // buildDocumentationRowMap routes a documentation DOCUMENTS edge row (issue
 // #2231) to the template for its resolved target. An exact entity mention
-// resolves to a code entity (matched by uid) or a workload (matched by id); a
-// mention whose candidate is a service is dropped because no Service graph node
-// exists yet — provenance is never allowed to fabricate a node.
+// resolves to a code entity (matched by uid), a workload (matched by id), a
+// CloudResource (matched by uid), or a Repository (matched by id); a mention
+// whose candidate is a service is dropped because no Service graph node exists
+// yet — provenance is never allowed to fabricate a node. A documentation link
+// row resolves to a Repository by unique normalized remote URL (#12263).
 func buildDocumentationRowMap(
 	payload map[string]any,
 	evidenceSource string,
@@ -33,6 +36,7 @@ func buildDocumentationRowMap(
 		"section_anchor":   sourcecypher.PayloadString(payload, "section_anchor"),
 		"excerpt_hash":     sourcecypher.PayloadString(payload, "excerpt_hash"),
 		"mention_kind":     sourcecypher.PayloadString(payload, "mention_kind"),
+		"link_id":          sourcecypher.PayloadString(payload, "link_id"),
 		"evidence_source":  evidenceSource,
 	}
 
@@ -42,6 +46,12 @@ func buildDocumentationRowMap(
 	case "service":
 		// No Service graph node exists; never fabricate one.
 		return "", nil, false
+	case "cloud_resource":
+		return node.BatchCanonicalDocumentationCloudResourceEdgeCypher, rowMap, true
+	case "repository":
+		return node.BatchCanonicalDocumentationRepositoryEdgeCypher, rowMap, true
+	case docgraph.TargetKindRepositoryRemoteURL:
+		return node.BatchCanonicalDocumentationRepositoryURLEdgeCypher, rowMap, true
 	default:
 		return node.BatchCanonicalDocumentationEntityEdgeCypher, rowMap, true
 	}

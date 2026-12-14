@@ -14,6 +14,23 @@ the package contract.
   repository (full generation) or per repository and file (delta). The
   path-scoped retract binds each path list to its own repository, because pin
   file paths repeat across repositories.
+- Documentation rows route by target kind (`documentation_labels.go`, #12263):
+  code entities and workloads to `DOCUMENTS` templates, `cloud_resource`
+  (matched by uid) to `DOCUMENTS`, an exact `repository` mention (matched by
+  id) to `DOCUMENTS_REPO` with `match_basis=repository_id`, and a
+  documentation link's normalized remote URL to `DOCUMENTS_REPO` with
+  `match_basis=remote_url`. A `service` target writes nothing. The URL template
+  matches `Repository.normalized_remote_url` and requires exactly one match.
+- The observability topology writer matches a runbook bridge's Repository by
+  `normalized_remote_url`, not the raw `remote_url` (#12263). Its desired-set
+  retract and stale-edge sweep now name the vocabulary's target labels, so
+  they never delete another writer's edge of the same type, such as an
+  AlertRule `DOCUMENTED_IN` edge to a `DocumentationDocument`.
+- Two sub-packages own the Neo4j writes for the #12263 graph bridges, each with
+  its own README: `workitem/` (`WorkItem` nodes, `LINKED_TO_REPO`, `CHILD_OF`,
+  `BLOCKS`, `RELATES_TO`, and the Incident `TRACKED_BY` bridge) and
+  `document/` (`DocumentationDocument` nodes and the AlertRule `DOCUMENTED_IN`
+  bridge). `supplychain/` holds the #12258 writer.
 - Inputs: reducer projection rows, `sourcecypher.Executor` (group-capable).
 - Outputs: Cypher `MERGE`/`MATCH+DELETE` batches against NornicDB/Neo4j.
 

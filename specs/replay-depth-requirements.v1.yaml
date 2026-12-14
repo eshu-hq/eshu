@@ -160,6 +160,9 @@ retractable_node_types:
   - ToxicCombinationFinding
   # normalized cloud security findings (eshu-hq/eshu#12405)
   - CloudSecurityFinding
+  # jira work items and documentation documents (eshu-hq/eshu#12263)
+  - DocumentationDocument
+  - WorkItem
   # live kubernetes topology nodes (eshu-hq/eshu#12231)
   - KubernetesExternalSecret
   - KubernetesGatewayRoute
@@ -247,6 +250,7 @@ retractable_edge_types:
   - USES_PROFILE
   # documentation, rationale, SQL, and shell relationships.
   - DOCUMENTS
+  - DOCUMENTS_REPO
   - EXECUTES
   - EXECUTES_SHELL
   - EXPLAINS

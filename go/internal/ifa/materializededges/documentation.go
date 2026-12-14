@@ -9,9 +9,12 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
 // documentationExpectedEdgesRelPath is the repo-root-relative path to the
@@ -99,33 +102,113 @@ func resolveDocumentationEdgeMaterializedEdges(odu ifa.Odu, expectedEdgesPath st
 			odu.Name, len(quarantined))
 	}
 
-	mentionCount := 0
+	linkRows, linkQuarantined, linkErr := docgraph.LinkEdgeRows(odu.Facts, ifa.DocumentationFamilyScopeID)
+	if linkErr != nil {
+		return false, fmt.Sprintf("odù %q: LinkEdgeRows failed: %v", odu.Name, linkErr)
+	}
+	if len(linkQuarantined) > 0 {
+		return false, fmt.Sprintf("odù %q: %d documentation_link fact(s) quarantined by the decoder; the fixture no longer validates against the documentation contract",
+			odu.Name, len(linkQuarantined))
+	}
+
+	mentionCount, linkCount := 0, 0
 	for _, env := range odu.Facts {
-		if env.FactKind == docs.EntityMentionFactKind {
+		switch env.FactKind {
+		case docs.EntityMentionFactKind:
 			mentionCount++
+		case docs.LinkFactKind:
+			linkCount++
 		}
 	}
 
-	actual := make([]ExpectedEdge, 0, len(rows))
-	for _, row := range rows {
-		actual = append(actual, ExpectedEdge{
-			RelationshipType: "DOCUMENTS",
-			SourceEntityID:   anyToStringValue(row["section_uid"]),
-			TargetEntityID:   anyToStringValue(row["target_entity_id"]),
-		})
-	}
+	actual := documentationActualEdges(rows, linkRows, documentationRepositoriesByRemoteURL(odu.Facts))
 	if mismatch := compareDocumentationExpectedEdges(odu.Name, expected, actual); mismatch != "" {
 		return false, mismatch
 	}
-	return true, fmt.Sprintf("odù %q: ExtractDocumentationEdgeRowsWithQuarantine reproduces the expected %d-edge set exactly, with %d of %d mention(s) correctly deriving no edge",
-		odu.Name, len(expected), mentionCount-len(rows), mentionCount)
+	return true, fmt.Sprintf("odù %q: ExtractDocumentationEdgeRowsWithQuarantine plus LinkEdgeRows reproduces the expected %d-edge set exactly from %d mention(s) and %d link(s), the rest correctly deriving no edge",
+		odu.Name, len(expected), mentionCount, linkCount)
 }
 
-// missingDocumentationExpectedTypes reports any registry-owned DOCUMENTS
-// relationship type the expected-edge fixture never exercises. Single-type
-// today (only "DOCUMENTS"), but registry-derived rather than hand-checked so a
-// second documentation writer relationship type cannot go silently unasserted
-// the way #5994's review found this guard had no such check at all.
+// documentationActualEdges maps the production rows onto the graph edges the
+// writer (edge/writer/documentation_labels.go) would MERGE. A repository
+// mention is a DOCUMENTS_REPO edge to the Repository id it names, with the
+// repository_id basis. A repository link row carries a normalized URL, so it
+// resolves to the one Repository whose normalized remote URL matches, or to
+// nothing when none or several do, as the template's size(candidates) = 1
+// guard does. When a mention and a link land on the same edge, the
+// repository_id basis wins, as the URL template's CASE keeps it. Every other
+// mention row is a DOCUMENTS edge.
+func documentationActualEdges(mentionRows, linkRows []map[string]any, repositoriesByURL map[string][]string) []ExpectedEdge {
+	repoBasis := map[string]string{}
+	var repoOrder []string
+	addRepo := func(section, repoID, basis string) {
+		key := section + "\x00" + repoID
+		current, seen := repoBasis[key]
+		if !seen {
+			repoOrder = append(repoOrder, key)
+		}
+		if !seen || current != "repository_id" {
+			repoBasis[key] = basis
+		}
+	}
+
+	actual := make([]ExpectedEdge, 0, len(mentionRows)+len(linkRows))
+	for _, row := range mentionRows {
+		section := anyToStringValue(row["section_uid"])
+		target := anyToStringValue(row["target_entity_id"])
+		if anyToStringValue(row["target_kind"]) == "repository" {
+			addRepo(section, target, "repository_id")
+			continue
+		}
+		actual = append(actual, ExpectedEdge{RelationshipType: "DOCUMENTS", SourceEntityID: section, TargetEntityID: target})
+	}
+	for _, row := range linkRows {
+		if anyToStringValue(row["target_kind"]) != docgraph.TargetKindRepositoryRemoteURL {
+			continue
+		}
+		candidates := repositoriesByURL[anyToStringValue(row["target_entity_id"])]
+		if len(candidates) != 1 {
+			continue
+		}
+		addRepo(anyToStringValue(row["section_uid"]), candidates[0], "remote_url")
+	}
+	for _, key := range repoOrder {
+		section, repoID, _ := strings.Cut(key, "\x00")
+		actual = append(actual, ExpectedEdge{
+			RelationshipType: "DOCUMENTS_REPO",
+			SourceEntityID:   section,
+			TargetEntityID:   repoID,
+			Properties:       map[string]string{"match_basis": repoBasis[key]},
+		})
+	}
+	return actual
+}
+
+// documentationRepositoriesByRemoteURL indexes the Odù's repository facts by
+// the normalized remote URL the projector writes to
+// Repository.normalized_remote_url, through the same production normalizer.
+func documentationRepositoriesByRemoteURL(envelopes []facts.Envelope) map[string][]string {
+	out := map[string][]string{}
+	for _, env := range envelopes {
+		if env.FactKind != "repository" || env.IsTombstone {
+			continue
+		}
+		repoID := anyToStringValue(env.Payload["repo_id"])
+		normalized := repositoryidentity.NormalizeRemoteURL(anyToStringValue(env.Payload["remote_url"]))
+		if repoID == "" || normalized == "" {
+			continue
+		}
+		out[normalized] = append(out[normalized], repoID)
+	}
+	return out
+}
+
+// missingDocumentationExpectedTypes reports any registry-owned documentation
+// relationship type (DOCUMENTS and, since #12263, DOCUMENTS_REPO) the
+// expected-edge fixture never exercises. It is registry-derived rather than
+// hand-checked so a new documentation writer relationship type cannot go
+// silently unasserted the way #5994's review found this guard had no such
+// check at all.
 func missingDocumentationExpectedTypes(expected []ExpectedEdge, registry map[string]struct{}) []string {
 	present := make(map[string]struct{}, len(expected))
 	for _, edge := range expected {

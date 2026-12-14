@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -25,8 +26,10 @@ import (
 const documentationEvidenceSource = "reducer/documentation"
 
 // DocumentationEdgeMaterializationHandler projects DOCUMENTS edges from exact
-// documentation entity mentions to the code entities or workloads they resolve
-// to (issue #2231). It owns identity-only DocumentationSection nodes; section
+// documentation entity mentions to the code entities, workloads, cloud
+// resources, or repositories they resolve to (issue #2231), plus
+// DOCUMENTS_REPO edges from structured documentation repository links
+// (#12263). It owns identity-only DocumentationSection nodes; section
 // bodies stay in the Postgres content/fact store (design 430).
 type DocumentationEdgeMaterializationHandler struct {
 	FactLoader           factload.FactLoader
@@ -40,6 +43,11 @@ type DocumentationEdgeMaterializationHandler struct {
 	Instruments    *telemetry.Instruments
 	ScopeRepos     handle.ScopeRepos     // Nil resolves graph-wide (#5385).
 	WorkloadLookup WorkloadSiblingLookup // Nil keeps legacy rows (#5385).
+	// DocumentGraph writes the generation's DocumentationDocument nodes and
+	// their AlertRule DOCUMENTED_IN bridge after the DOCUMENTS edges (#12263).
+	// cmd/reducer always wires it; nil, in handler tests only, writes no
+	// document nodes.
+	DocumentGraph *docgraph.Projector
 }
 
 // Handle executes the documentation edge materialization path.
@@ -81,7 +89,12 @@ func (h DocumentationEdgeMaterializationHandler) Handle(ctx context.Context, int
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	quarantined := append(deltaQuarantined, mentionQuarantined...)
+	linkRows, linkQuarantined, err := docgraph.LinkEdgeRows(envelopes, intent.ScopeID)
+	if err != nil {
+		return reducercontract.Result{}, fmt.Errorf("extract documentation link rows: %w", err)
+	}
+	rows = append(rows, linkRows...)
+	quarantined := append(append(deltaQuarantined, mentionQuarantined...), linkQuarantined...)
 	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, DomainDocumentationMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 
 	skipRetract, err := h.shouldSkipDocumentationRetract(ctx, intent)
@@ -108,6 +121,14 @@ func (h DocumentationEdgeMaterializationHandler) Handle(ctx context.Context, int
 			documentationEvidenceSource,
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("write canonical documentation edges: %w", err)
+		}
+	}
+	if h.DocumentGraph != nil {
+		if _, err := h.DocumentGraph.Project(ctx, envelopes, intent.ScopeID, intent.GenerationID, docgraph.DeltaDocuments{
+			Delta:       deltaScope.hasDelta,
+			DocumentIDs: deltaScope.documentIDs,
+		}); err != nil {
+			return reducercontract.Result{}, err
 		}
 	}
 
@@ -272,7 +293,7 @@ func evidenceRefString(value *string) string {
 // re-projected section MERGEs the same node across generations and content
 // revisions.
 func documentationSectionNodeUID(documentID string, sectionID string) string {
-	return "docsection:" + documentID + "|" + sectionID
+	return docgraph.SectionUID(documentID, sectionID)
 }
 
 func buildDocumentationIntentRows(rows []map[string]any, scopeID string) []sharedintent.Row {

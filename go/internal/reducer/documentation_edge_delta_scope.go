@@ -32,6 +32,7 @@ var documentationMaterializationFactKinds = []string{
 	factload.FactKindRepository,
 	docs.DocumentFactKind,
 	docs.EntityMentionFactKind,
+	docs.LinkFactKind,
 }
 
 func loadDocumentationMaterializationFacts(
@@ -290,6 +291,14 @@ func buildDocumentationRetractRows(
 	return buildDocumentationScopeRetractRows(scopeIDs)
 }
 
+// buildDocumentationScopeRetractRows builds one whole-scope DOCUMENTS and
+// DOCUMENTS_REPO retract row per non-blank scope id. Repository retirement
+// reuses it over the tombstone scopes (G3), and so does every non-delta
+// documentation refresh. That shared use is why it retracts edges only: a
+// DocumentationDocument node delete here would also delete live documents and
+// their DOCUMENTED_IN bridge on each full refresh. Retired-scope
+// DocumentationDocument and WorkItem nodes go through the retirement-only G5s
+// cascade (storage/cypher BuildRetirementScopeNodeRetractStatements).
 func buildDocumentationScopeRetractRows(scopeIDs []string) []sharedintent.Row {
 	rows := make([]sharedintent.Row, 0, len(scopeIDs))
 	for _, scopeID := range scopeIDs {

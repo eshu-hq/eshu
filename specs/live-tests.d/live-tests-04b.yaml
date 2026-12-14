@@ -69,6 +69,26 @@ tests:
     class: ci
     reason: "#12769 seeded Neo4j proof of generation-aware supply-chain graph fencing: newer generation on attempt 1 (token 1) supersedes older retried generation (token 2) across alerts, SBOMs and CI/CD; stale older-generation retry (token 2) and same-generation stale lease (token 1) are rejected and counted in WriteStats.FenceRejected for both updates and deletes; replay converges with zero stats; two generations at an identical (observed_at, token) resolve to the greater generation_id in either arrival order; run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend"
     backends: neo4j
+  - file: go/internal/storage/cypher/edge/writer/observability_topology_document_bridge_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12263 F2a seeded Neo4j proof that the AlertRule-to-DocumentationDocument DOCUMENTED_IN bridge converges regardless of write order (document first or rule first), drops the old edge and binds the new document when the rule's runbook_url changes without re-projecting the document, leaves no edge when two documents share the URL, and stays isolated from the observability writer's own evidence; Neo4j-only matching canonical graph backend support; not run in the authoring lane (compile-checked only), first CI run is the measurement"
+    backends: neo4j
+  - file: go/internal/storage/cypher/edge/writer/workitem/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12263 seeded Neo4j proof of the production work item graph writer tombstone: an older-fence tombstone leaves the WorkItem and its LINKED_TO_REPO and BLOCKS edges in place and is counted in WriteStats.FenceRejected, a not-older tombstone DETACH DELETEs the node with both edges, the unrelated WorkItem and the Repository anchor survive, replay writes nothing; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
+    backends: neo4j
+  - file: go/internal/storage/cypher/edge/writer/workitem/writer_tracking_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12263 F1 seeded Neo4j proof of the ClaimIncidentTracking / WriteIncidentTracking fencing and claim protocol: a write carrying a superseded or wrong claim writes no TRACKED_BY edge and keeps the holder's claim, a stale-fence claim writes nothing, a held-claim write lands and releases its claim token, and 250 concurrent W/R race iterations converge on the exact active incident set with zero leftover claim tokens; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
+    backends: neo4j
+  - file: go/internal/storage/cypher/edge/writer/document/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12263 seeded Neo4j proof of the production documentation document graph writer: an older-fence Deletion and an older-fence complete-generation Sweep leave the DocumentationDocument and its AlertRule DOCUMENTED_IN edge in place and are counted in WriteStats.FenceRejected, a not-older Deletion or Sweep DETACH DELETEs only the dropped document and its bridge edge, kept documents, another scope's document, a document stamped by another writer and the AlertRule survive, replay writes nothing; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
+    backends: neo4j
   - file: go/internal/reducer/advisory/group/parity_live_test.go
     tag: live_nornicdb_answer_truth
     class: scheduled

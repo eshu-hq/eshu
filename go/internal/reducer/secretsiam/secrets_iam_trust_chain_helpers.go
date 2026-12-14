@@ -24,6 +24,9 @@ func sortSecretsIAMReadModels(models *SecretsIAMTrustChainReadModels) {
 	sort.Slice(models.PostureGaps, func(i, j int) bool {
 		return models.PostureGaps[i].GapID < models.PostureGaps[j].GapID
 	})
+	sort.Slice(models.VaultCloudBridges, func(i, j int) bool {
+		return models.VaultCloudBridges[i].BridgeID < models.VaultCloudBridges[j].BridgeID
+	})
 }
 
 func secretsIAMID(kind string, parts ...string) string {

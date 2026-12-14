@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 )
 
 // WriteObservabilityTopology materializes one generation of observability
@@ -47,11 +48,17 @@ func (w *IncidentRoutingEvidenceWriter) WritePagerDutyTopology(
 }
 
 // writeTopology runs one topology batch in a fixed order: node upserts,
-// then — only for a complete generation — the per-source desired-set edge
+// then the AlertRule side of the documentation DOCUMENTED_IN bridge
+// (retract, then merge; #12263 ruling F2a), then — only for a complete
+// generation — the per-source desired-set edge
 // retract, then edge upserts, then — also complete-only — the stale edge
 // and node sweeps. A delta generation deletes nothing. A retry of the same
 // batch converges on the same graph: every write is a MERGE on a stable
-// identity and every retract is scoped to this evidence_source.
+// identity and every retract is scoped to this evidence_source. The
+// documentation bridge runs for delta and complete generations alike: it
+// compares the upserted runbook_url with the document's source_url rather
+// than inferring absence from the generation, so a delta that re-points a
+// rule converges too.
 func writeTopology(
 	ctx context.Context,
 	executor sourcecypher.Executor,
@@ -61,7 +68,7 @@ func writeTopology(
 	scopeID, generationID, evidenceSource string,
 	complete bool,
 ) error {
-	nodeStmts, err := topologyNodeStatements(nodes, batchSize, phase, entityLabel, scopeID, generationID, evidenceSource)
+	nodeStmts, alertRuleUIDs, err := topologyNodeStatements(nodes, batchSize, phase, entityLabel, scopeID, generationID, evidenceSource)
 	if err != nil {
 		return err
 	}
@@ -70,6 +77,9 @@ func writeTopology(
 		return err
 	}
 	if err := dispatchTopology(ctx, executor, nodeStmts); err != nil {
+		return err
+	}
+	if err := dispatchTopology(ctx, executor, documentwriter.AlertRuleBridgeStatements(alertRuleUIDs, batchSize)); err != nil {
 		return err
 	}
 	// Every retract is complete-only: a delta generation does not
@@ -92,17 +102,22 @@ func writeTopology(
 }
 
 // topologyNodeStatements screens node rows against the closed label/property
-// vocabulary and builds one batched upsert per label.
+// vocabulary and builds one batched upsert per label. It also returns the
+// upserted AlertRule uids, which drive the documentation bridge.
 func topologyNodeStatements(
 	nodes []map[string]any, batchSize int, phase, entityLabel, scopeID, generationID, evidenceSource string,
-) ([]sourcecypher.Statement, error) {
+) ([]sourcecypher.Statement, []string, error) {
 	grouped := map[string][]map[string]any{}
+	var alertRuleUIDs []string
 	for _, node := range nodes {
 		label, row, err := screenTopologyNode(node, scopeID, generationID, evidenceSource)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		grouped[label] = append(grouped[label], row)
+		if label == AlertRuleLabel {
+			alertRuleUIDs = append(alertRuleUIDs, stringField(row, "uid"))
+		}
 	}
 	labels := make([]string, 0, len(grouped))
 	for label := range grouped {
@@ -114,7 +129,7 @@ func topologyNodeStatements(
 		cypher := topologyNodeUpsertCypher(label)
 		stmts = append(stmts, stampTopologyBatches(cypher, grouped[label], batchSize, phase, entityLabel, label)...)
 	}
-	return stmts, nil
+	return stmts, alertRuleUIDs, nil
 }
 
 // screenTopologyNode validates one node row and returns its label plus a

@@ -12,6 +12,7 @@ Jira collector -> work_item.* facts -> projector/workitem intent builder
   -> factload.LoadFactsForKinds(scope, generation, record + external_link)
   -> buildWrite (decode via schemadecode, own generation only)
   -> pgworkitem.Store.Upsert (fenced, see storage/postgres/workitem/readmodel)
+  -> GraphProjector.ProjectWorkItems (optional, #12263, see graphmodel/)
 ```
 
 - Trigger: `projector/workitem.BuildReadModelReducerIntent` queues one intent
@@ -24,6 +25,18 @@ Jira collector -> work_item.* facts -> projector/workitem intent builder
   greater fact id) before links attach, so the winning item keeps every link.
   Identical links, including one reported both by id and by key, are stored
   once.
+- Each stored external link carries a tracking `url_fingerprint`:
+  `graphmodel.TrackingFingerprint` of the link's sanitized URL, else the
+  collector's own fingerprint when it has the `sha256:` form. `collectLink`
+  sets it.
+- When `Handler.GraphProjector` is set, a committed, non-superseded write that
+  has items or deletions is projected into the Neo4j work item graph after the
+  upsert (`WorkItem` nodes, `LINKED_TO_REPO`, `CHILD_OF`, `BLOCKS`,
+  `RELATES_TO`, and the incident `TRACKED_BY` bridge; see `graphmodel/`).
+  A projection error fails the intent, and the queue retries the whole
+  idempotent projection. The projector reads the stored winning rows, not the
+  write's payload. A nil `GraphProjector` leaves the domain Postgres-only;
+  `cmd/reducer` always wires it.
 - No prune: the collector is incremental (JQL updated-since windows).
 - Malformed facts (missing identity, non-RFC 3339 times) are quarantined as
   `input_invalid`; the rest still project.
@@ -38,6 +51,9 @@ Jira collector -> work_item.* facts -> projector/workitem intent builder
   `read_model.fence_rejection_reason`, `read_model.orphan_links`.
 - Log `work item read model projection completed` (INFO; WARN when
   `fence_rejection_reason=stale_fence`).
+- The graph projection emits `eshu_dp_graph_bridge_writes_total{family,outcome}`
+  under `work_item_graph` and `incident_work_item_tracking`, and its own
+  completion log. See `graphmodel/README.md`.
 
 ## Contract
 

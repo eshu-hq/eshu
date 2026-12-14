@@ -64,6 +64,10 @@ observability for the domain.
 - `BackendRepositoryResolverAdapter` maps `ErrNoConfigRepoOwnsBackend` to a
   blank (unresolved) resolution and `ErrAmbiguousBackendOwner` to
   `Ambiguous: true`; any other resolver error propagates.
+- `PostgresActiveIncidentURLLoader` (#12263) returns the id and URL
+  (`sanitized_html_url`, else `source_url`) of every active, non-tombstoned
+  `incident.record` fact, for the work item `TRACKED_BY` bridge. Rows without
+  an id or URL are dropped; they cannot anchor an edge.
 - Do not import the parent `postgres` package: that is an import cycle.
   `internal/storage/postgres/incident_routing_sql_schema_lockstep_test.go`
   exercises `ListAppliedPagerDutyServiceRoutingQuery` through this exported

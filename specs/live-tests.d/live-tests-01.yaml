@@ -68,6 +68,11 @@ tests:
     class: ci
     reason: "#8168 seeded Neo4j proof of the bootstrap Module import_key migration on a fresh backend: canonical duplicates, a lang-less node, an adopted semantic node, a same-key semantic node, and a keyed-plus-unkeyed pair; asserts one keyed node per key with IMPORTS counts and properties kept, semantic nodes and CONTAINS untouched, the constraint present, and zero writes on a second run; Neo4j-only (NornicDB gets no populated-store migration); local run 0.7 s"
     backends: neo4j
+  - file: go/cmd/bootstrap-data-plane/repository_normalized_remote_url_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12263 seeded Neo4j proof of the bootstrap Repository normalized_remote_url backfill on a fresh backend: HTTPS .git and SCP remotes get the writer's normalized form, a whitespace remote and a remote-less node stay null, an already-set value is kept, a stale compare-and-set row writes nothing, and a second run with page size 2 writes nothing; Neo4j-only; compiled, not yet run locally"
+    backends: neo4j
   - file: go/cmd/bootstrap-data-plane/postgres_schema_tracking_live_test.go
     tag: integration
     class: scheduled

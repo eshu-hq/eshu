@@ -20,16 +20,17 @@ func (l fakeFactLoader) ListFacts(context.Context, string, string) ([]facts.Enve
 
 // recordingGraphWriter records every write/retract call.
 type recordingGraphWriter struct {
-	serviceAccountNodes [][]map[string]any
-	vaultAuthRoleNodes  [][]map[string]any
-	vaultPolicyNodes    [][]map[string]any
-	secretPathNodes     [][]map[string]any
-	usesSAEdges         [][]map[string]any
-	assumesIAMRoleEdges [][]map[string]any
-	authVaultRoleEdges  [][]map[string]any
-	usesVaultPolicyEdge [][]map[string]any
-	grantsSecretEdges   [][]map[string]any
-	retracts            [][]string
+	cloudAuthenticatesEdges [][]map[string]any
+	serviceAccountNodes     [][]map[string]any
+	vaultAuthRoleNodes      [][]map[string]any
+	vaultPolicyNodes        [][]map[string]any
+	secretPathNodes         [][]map[string]any
+	usesSAEdges             [][]map[string]any
+	assumesIAMRoleEdges     [][]map[string]any
+	authVaultRoleEdges      [][]map[string]any
+	usesVaultPolicyEdge     [][]map[string]any
+	grantsSecretEdges       [][]map[string]any
+	retracts                [][]string
 }
 
 func (w *recordingGraphWriter) WriteServiceAccountNodes(_ context.Context, r []map[string]any) error {
@@ -84,6 +85,13 @@ func (w *recordingGraphWriter) WriteAuthenticatesVaultRoleEdges(_ context.Contex
 func (w *recordingGraphWriter) WriteUsesVaultPolicyEdges(_ context.Context, r []map[string]any) error {
 	if len(r) > 0 {
 		w.usesVaultPolicyEdge = append(w.usesVaultPolicyEdge, r)
+	}
+	return nil
+}
+
+func (w *recordingGraphWriter) WriteCloudAuthenticatesVaultRoleEdges(_ context.Context, r []map[string]any) error {
+	if len(r) > 0 {
+		w.cloudAuthenticatesEdges = append(w.cloudAuthenticatesEdges, r)
 	}
 	return nil
 }

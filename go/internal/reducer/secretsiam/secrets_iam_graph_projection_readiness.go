@@ -32,7 +32,8 @@ func (h SecretsIAMGraphProjectionHandler) checkEndpointReadiness(
 	}
 
 	workloadUIDs := distinctEdgeEndpointUIDs(rows.UsesServiceAccountEdges, "workload_uid")
-	cloudResourceUIDs := distinctEdgeEndpointUIDs(rows.AssumesIAMRoleEdges, "cloud_resource_uid")
+	cloudResourceUIDs := distinctEdgeEndpointUIDs(append(append([]map[string]any{}, rows.AssumesIAMRoleEdges...),
+		rows.CloudAuthenticatesVaultRoleEdges...), "cloud_resource_uid")
 
 	for _, check := range []struct {
 		keyspace gpphase.Keyspace

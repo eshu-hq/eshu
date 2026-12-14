@@ -45,8 +45,8 @@ rationale_delta_cassette="${repo_root}/testdata/cassettes/rationale/ifa-rational
 rationale_delta_expected_records="${repo_root}/go/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json"
 
 # documentation_edges family cassette (#5994): a committed cassette exercising
-# the reducer's DOCUMENTS edge materialization, including the SqlTable-target
-# case (batchCanonicalDocumentationEntityEdgeCypher's MATCH label alternation).
+# the reducer's DOCUMENTS and DOCUMENTS_REPO (#12263) edge materialization,
+# including the SqlTable-target case (the entity template's label alternation).
 # Driven into every cell alongside the SQL + code-call families; on the
 # fault-injection gate cell_killworker_documentation and
 # cell_failgraphwrite_documentation back its manifest row's proof_gate claim.

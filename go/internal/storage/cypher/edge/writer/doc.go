@@ -20,6 +20,12 @@
 // template lives beside the writer that emits it and moves byte-identically
 // with it.
 //
+// Documentation edge rows route by resolved target kind: code entity,
+// workload, CloudResource, Repository by id, and Repository by unique
+// normalized remote URL (#12263). The observability topology writer matches
+// Repository bridge targets by normalized_remote_url. The work item and
+// document graph writers live in the workitem and document subpackages.
+//
 // VerifyDeployableUnitEdges reads admitted CORRELATES_DEPLOYABLE_UNIT edges
 // back after WriteEdges (#8283) with one single-pattern probe per distinct
 // pair, and classifies a miss as an absent endpoint (non-counting
