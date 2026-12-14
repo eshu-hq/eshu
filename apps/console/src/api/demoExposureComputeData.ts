@@ -1,0 +1,261 @@
+// api/demoExposureComputeData.ts
+// Synthetic compute vulnerability posture fixtures for demo mode (#12795).
+// All account IDs, ARNs, digests, and hostnames are fictional.
+
+export interface DemoComputePostureRow {
+  readonly account_alias: string;
+  readonly account_id: string;
+  readonly critical_count: number;
+  readonly critical_with_exploit_and_fix_count: number;
+  readonly env: string;
+  readonly eol_status: string;
+  readonly exposure_source: string;
+  readonly exposure_tier: string;
+  readonly fix_app_dep: number;
+  readonly fix_kernel_reboot: number;
+  readonly fix_os_update: number;
+  readonly high_count: number;
+  readonly image_digest: string;
+  readonly image_tags: readonly string[];
+  readonly informational_count: number;
+  readonly last_scanned_at: string;
+  readonly low_count: number;
+  readonly medium_count: number;
+  readonly no_fix_yet: number;
+  readonly observed_at: string;
+  readonly open_internet_ports: readonly number[];
+  readonly platform: string;
+  readonly provider: string;
+  readonly public_exploit_count: number;
+  readonly region: string;
+  readonly repository_name: string;
+  readonly resource_arn: string;
+  readonly resource_id: string;
+  readonly resource_type: string;
+  readonly scan_status: string;
+  readonly scan_status_reason: string;
+  readonly source_service: string;
+  readonly total_findings_count: number;
+  readonly truncated: boolean;
+}
+
+export const DEMO_COMPUTE_POSTURE_ROWS: readonly DemoComputePostureRow[] = [
+  {
+    account_alias: "prod-us",
+    account_id: "111122223333",
+    critical_count: 4,
+    critical_with_exploit_and_fix_count: 2,
+    env: "PROD",
+    eol_status: "EOL",
+    exposure_source: "internet_sg_ingress",
+    exposure_tier: "PUBLIC_DIRECT",
+    fix_app_dep: 3,
+    fix_kernel_reboot: 2,
+    fix_os_update: 5,
+    high_count: 9,
+    image_digest: "",
+    image_tags: [],
+    informational_count: 1,
+    last_scanned_at: "2026-04-12T10:15:00Z",
+    low_count: 4,
+    medium_count: 7,
+    no_fix_yet: 2,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [22, 443, 8443],
+    platform: "AMAZON_LINUX_2",
+    provider: "aws",
+    public_exploit_count: 3,
+    region: "us-east-1",
+    repository_name: "",
+    resource_arn: "arn:aws:ec2:us-east-1:111122223333:instance/i-0a1b2c3d4e5f0001",
+    resource_id: "i-0a1b2c3d4e5f0001",
+    resource_type: "AWS_EC2_INSTANCE",
+    scan_status: "ACTIVE",
+    scan_status_reason: "SUCCESSFUL",
+    source_service: "inspector2",
+    total_findings_count: 25,
+    truncated: false,
+  },
+  {
+    account_alias: "prod-us",
+    account_id: "111122223333",
+    critical_count: 3,
+    critical_with_exploit_and_fix_count: 2,
+    env: "PROD",
+    eol_status: "ACTIVE",
+    exposure_source: "cloudflare_edge_origin",
+    exposure_tier: "PUBLIC_VIA_EDGE",
+    fix_app_dep: 6,
+    fix_kernel_reboot: 0,
+    fix_os_update: 4,
+    high_count: 6,
+    image_digest: "sha256:4a5b6c7d8e9f000111222333444555666777888999aaabbbcccdddeeefff0001",
+    image_tags: ["v2.14.0", "prod-live"],
+    informational_count: 0,
+    last_scanned_at: "2026-04-12T10:12:00Z",
+    low_count: 2,
+    medium_count: 5,
+    no_fix_yet: 1,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [443],
+    platform: "ALPINE_3_19",
+    provider: "aws",
+    public_exploit_count: 2,
+    region: "us-east-1",
+    repository_name: "eshu/checkout-api",
+    resource_arn:
+      "arn:aws:ecr:us-east-1:111122223333:repository/eshu/checkout-api/sha256:4a5b6c7d8e9f0001",
+    resource_id: "ecr-checkout-api-0001",
+    resource_type: "AWS_ECR_CONTAINER_IMAGE",
+    scan_status: "ACTIVE",
+    scan_status_reason: "SUCCESSFUL",
+    source_service: "inspector2",
+    total_findings_count: 16,
+    truncated: false,
+  },
+  {
+    account_alias: "prod-us",
+    account_id: "111122223333",
+    critical_count: 2,
+    critical_with_exploit_and_fix_count: 1,
+    env: "PROD",
+    eol_status: "APPROACHING_EOL",
+    exposure_source: "alb_ingress",
+    exposure_tier: "PUBLIC_VIA_EDGE",
+    fix_app_dep: 2,
+    fix_kernel_reboot: 1,
+    fix_os_update: 3,
+    high_count: 5,
+    image_digest: "",
+    image_tags: [],
+    informational_count: 0,
+    last_scanned_at: "2026-04-12T09:50:00Z",
+    low_count: 3,
+    medium_count: 4,
+    no_fix_yet: 1,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [443],
+    platform: "UBUNTU_20_04",
+    provider: "aws",
+    public_exploit_count: 1,
+    region: "us-west-2",
+    repository_name: "",
+    resource_arn: "arn:aws:ec2:us-west-2:111122223333:instance/i-0a1b2c3d4e5f0002",
+    resource_id: "i-0a1b2c3d4e5f0002",
+    resource_type: "AWS_EC2_INSTANCE",
+    scan_status: "ACTIVE",
+    scan_status_reason: "SUCCESSFUL",
+    source_service: "inspector2",
+    total_findings_count: 14,
+    truncated: false,
+  },
+  {
+    account_alias: "staging-us",
+    account_id: "444455556666",
+    critical_count: 1,
+    critical_with_exploit_and_fix_count: 0,
+    env: "NON-PROD",
+    eol_status: "ACTIVE",
+    exposure_source: "private_vpc_only",
+    exposure_tier: "PRIVATE",
+    fix_app_dep: 4,
+    fix_kernel_reboot: 0,
+    fix_os_update: 0,
+    high_count: 4,
+    image_digest: "",
+    image_tags: [],
+    informational_count: 1,
+    last_scanned_at: "2026-04-12T09:30:00Z",
+    low_count: 2,
+    medium_count: 3,
+    no_fix_yet: 0,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [],
+    platform: "NODEJS_20",
+    provider: "aws",
+    public_exploit_count: 0,
+    region: "us-east-1",
+    repository_name: "",
+    resource_arn: "arn:aws:lambda:us-east-1:444455556666:function:billing-reconcile",
+    resource_id: "billing-reconcile",
+    resource_type: "AWS_LAMBDA_FUNCTION",
+    scan_status: "ACTIVE",
+    scan_status_reason: "SUCCESSFUL",
+    source_service: "inspector2",
+    total_findings_count: 11,
+    truncated: false,
+  },
+  {
+    account_alias: "staging-us",
+    account_id: "444455556666",
+    critical_count: 1,
+    critical_with_exploit_and_fix_count: 1,
+    env: "NON-PROD",
+    eol_status: "EOL",
+    exposure_source: "internet_sg_ingress",
+    exposure_tier: "PUBLIC_DIRECT",
+    fix_app_dep: 1,
+    fix_kernel_reboot: 1,
+    fix_os_update: 2,
+    high_count: 2,
+    image_digest: "sha256:9f8e7d6c5b4a000211222333444555666777888999aaabbbcccdddeeefff0002",
+    image_tags: ["legacy-worker"],
+    informational_count: 0,
+    last_scanned_at: "2026-04-12T08:40:00Z",
+    low_count: 1,
+    medium_count: 2,
+    no_fix_yet: 2,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [8080],
+    platform: "DEBIAN_10",
+    provider: "aws",
+    public_exploit_count: 1,
+    region: "us-west-2",
+    repository_name: "eshu/legacy-worker",
+    resource_arn:
+      "arn:aws:ecr:us-west-2:444455556666:repository/eshu/legacy-worker/sha256:9f8e7d6c5b4a0002",
+    resource_id: "ecr-legacy-worker-0002",
+    resource_type: "AWS_ECR_CONTAINER_IMAGE",
+    scan_status: "ACTIVE",
+    scan_status_reason: "SUCCESSFUL",
+    source_service: "inspector2",
+    total_findings_count: 6,
+    truncated: false,
+  },
+  {
+    account_alias: "sandbox-eu",
+    account_id: "777788889999",
+    critical_count: 0,
+    critical_with_exploit_and_fix_count: 0,
+    env: "UNKNOWN",
+    eol_status: "UNKNOWN",
+    exposure_source: "",
+    exposure_tier: "UNKNOWN",
+    fix_app_dep: 0,
+    fix_kernel_reboot: 0,
+    fix_os_update: 0,
+    high_count: 1,
+    image_digest: "",
+    image_tags: [],
+    informational_count: 0,
+    last_scanned_at: "2026-04-11T22:00:00Z",
+    low_count: 1,
+    medium_count: 0,
+    no_fix_yet: 2,
+    observed_at: "2026-04-12T10:20:00Z",
+    open_internet_ports: [],
+    platform: "",
+    provider: "aws",
+    public_exploit_count: 0,
+    region: "eu-west-1",
+    repository_name: "",
+    resource_arn: "arn:aws:ec2:eu-west-1:777788889999:instance/i-0a1b2c3d4e5f0006",
+    resource_id: "i-0a1b2c3d4e5f0006",
+    resource_type: "AWS_EC2_INSTANCE",
+    scan_status: "INACTIVE",
+    scan_status_reason: "EC2_INSTANCE_STOPPED",
+    source_service: "inspector2",
+    total_findings_count: 2,
+    truncated: false,
+  },
+];

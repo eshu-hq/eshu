@@ -286,6 +286,17 @@ export async function demoResponse(
     const result = demoFindingsResponse(path, params);
     return result === null ? null : invalidOr(result.capability, result);
   }
+  if (
+    method === "GET" &&
+    (path === "/api/v0/security/compute-posture/summary" ||
+      path === "/api/v0/security/compute-posture" ||
+      path === "/api/v0/security/network/security-groups" ||
+      path === "/api/v0/security/edge/cloudflare")
+  ) {
+    const { demoExposureResponse } = await import("./demoExposureFixtures");
+    const result = demoExposureResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
+  }
   if (method === "GET" && path === "/api/v0/security/toxic-combinations") {
     const { demoToxicCombinations } = await import("./demoSecurityCommandFixtures");
     return { capability: "security.toxic_combinations.list", data: demoToxicCombinations };

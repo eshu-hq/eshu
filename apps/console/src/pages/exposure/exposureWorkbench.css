@@ -1,0 +1,248 @@
+/* pages/exposure/exposureWorkbench.css
+ * Styles for the 4-tab /exposure workbench (Compute Exposure Posture,
+ * Security Groups, Cloudflare Edge, and shared tab strip) (#12795).
+ */
+
+.exposure-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.exposure-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.exposure-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.exposure-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.exposure-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exposure-summary-section,
+.exposure-edge-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.exposure-chip-row,
+.exposure-badge-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exposure-section-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.exposure-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  padding: 12px 14px;
+}
+
+.exposure-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.exposure-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.exposure-filter-field input[type="text"],
+.exposure-filter-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.exposure-checkbox-field {
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.exposure-checkbox-field input[type="checkbox"] {
+  height: 18px;
+  margin-top: 4px;
+  width: 18px;
+}
+
+.exposure-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.exposure-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+}
+
+@media (max-width: 1080px) {
+  .exposure-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exposure-row-btn,
+.exposure-bucket-btn {
+  background: transparent;
+  border: none;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  text-align: left;
+}
+
+.exposure-row-btn:hover,
+.exposure-bucket-btn:hover {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.exposure-subcell {
+  font-size: 12px;
+}
+
+.exposure-table .truth-chip {
+  white-space: nowrap;
+}
+
+.exposure-table tr.selected {
+  background: color-mix(in oklab, var(--ember) 10%, transparent);
+}
+
+.exposure-error-pad {
+  padding: 12px 14px 0;
+}
+
+.exposure-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.exposure-inspector-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.exposure-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 140px minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+
+.exposure-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.exposure-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.exposure-subsec {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.exposure-subsec h4 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.exposure-mini-table {
+  font-size: 12px;
+}
+
+.exposure-attach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exposure-inspector-links {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+/* Ensure WCAG AA (>= 4.5:1) contrast for critical and violet badges on dark surfaces */
+:root:not([data-theme="light"]) .exposure-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .exposure-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

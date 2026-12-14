@@ -204,21 +204,53 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: topology ──
+  // ── Page-level: topology & exposure ingress service context ──
   if (method === "GET" && path.includes("/services/") && path.includes("/context")) {
+    const rawName = decodeURIComponent(
+      path.slice(path.indexOf("/services/") + "/services/".length, path.indexOf("/context")),
+    );
+    const shortName = rawName.replace(/^(workload|service):/, "") || "checkout-service";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify(
         envelope(
           {
-            name: "checkout-service",
-            repo_name: "checkout-service",
+            name: shortName,
+            repo_name: shortName,
             environments: ["prod-us-east-1"],
             entities: [
-              { id: "service:checkout-service", kind: "service", name: "checkout-service" },
-              { id: "deployment:checkout", kind: "deployment", name: "checkout" },
+              { id: `service:${shortName}`, kind: "service", name: shortName },
+              { id: `deployment:${shortName}`, kind: "deployment", name: shortName },
             ],
+            entrypoints: [
+              {
+                type: "hostname",
+                target: `${shortName}.example.test`,
+                visibility: "public",
+              },
+            ],
+            network_paths: [
+              {
+                path_type: "hostname_to_runtime",
+                from_type: "hostname",
+                from: `${shortName}.example.test`,
+                to_type: "runtime_platform",
+                to: `${shortName}-eks`,
+                platform_kind: "eks",
+                environment: "prod-us-east-1",
+                visibility: "public",
+                reason: "ingress host maps to the EKS runtime via Cloudflare edge",
+              },
+            ],
+            ingress_posture: {
+              waf_coverage: "protected",
+              tls_termination: "terminated",
+              edge_count: 1,
+              waf_protected: 1,
+              tls_terminated: 1,
+              reason: "observed across 1 internet-facing edge resource",
+            },
           },
           "services.context",
         ),

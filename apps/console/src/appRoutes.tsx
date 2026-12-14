@@ -23,7 +23,6 @@ import { CollectorReadinessPage } from "./pages/CollectorReadinessPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeadCodePage } from "./pages/DeadCodePage";
 import { DependenciesPage } from "./pages/DependenciesPage";
-import { ExposurePathPage } from "./pages/ExposurePathPage";
 import { FreshnessCausalityPage } from "./pages/FreshnessCausalityPage";
 import { IacPage } from "./pages/IacPage";
 import { ImagesPage } from "./pages/ImagesPage";
@@ -68,6 +67,10 @@ const SbomPage = lazy(() =>
 
 const FindingsPage = lazy(() =>
   import("./pages/FindingsPage").then((module) => ({ default: module.FindingsPage })),
+);
+
+const ExposurePathPage = lazy(() =>
+  import("./pages/ExposurePathPage").then((module) => ({ default: module.ExposurePathPage })),
 );
 
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
@@ -224,11 +227,17 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.exposure}
         element={
-          <ExposurePathPage
-            catalogTruncated={model.serviceCatalogSummary?.truncated}
-            client={client}
-            services={model.services}
-          />
+          <Suspense
+            fallback={
+              <PageLoading title="Loading exposure workbench" message="Loading live data." />
+            }
+          >
+            <ExposurePathPage
+              catalogTruncated={model.serviceCatalogSummary?.truncated}
+              client={client}
+              services={model.services}
+            />
+          </Suspense>
         }
       />
       <Route

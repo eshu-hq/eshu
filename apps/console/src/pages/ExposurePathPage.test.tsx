@@ -375,6 +375,60 @@ describe("ExposurePathPage", () => {
     expect(await screen.findByRole("button", { name: "Trace exposure" })).toBeInTheDocument();
     expect(screen.getByLabelText("Source handler name")).toBeInTheDocument();
   });
+
+  it("supports keyboard navigation across all four Exposure workbench tabs and standalone rendering", async () => {
+    const client = {
+      get: async () => ({
+        data: {
+          access_apps: [],
+          count: 0,
+          dns_records: [],
+          group_by: "exposure_tier",
+          groups: [],
+          items: [],
+          limit: 25,
+          offset: 0,
+          section_pagination: {},
+          security_groups: [],
+          summary: {},
+          total_matched: 0,
+          totals: {},
+          truncated: false,
+          waf_rulesets: [],
+          zones: [],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/exposure"]}>
+        <ExposurePathPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(4);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(await screen.findByTestId("exposure-compute-tab")).toBeInTheDocument();
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[1]!, { key: "End" });
+    expect(await screen.findByTestId("exposure-edge-tab")).toBeInTheDocument();
+    expect(tabs[3]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(tabs[3]!, { key: "Home" });
+    expect(await screen.findByTestId("exposure-ingress-tab")).toBeInTheDocument();
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    unmount();
+
+    // Renders safely without a surrounding Router
+    render(<ExposurePathPage client={undefined} />);
+    expect(screen.getByRole("tablist", { name: "Exposure workbench views" })).toBeInTheDocument();
+  });
 });
 
 function LocationSearch(): React.JSX.Element {
