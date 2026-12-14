@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -26,7 +25,6 @@ import (
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/scopedtoken"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	"github.com/eshu-hq/eshu/go/internal/semanticpolicy"
 	"github.com/eshu-hq/eshu/go/internal/semanticprofile"
 	"github.com/eshu-hq/eshu/go/internal/serviceintelhttp"
@@ -278,26 +276,17 @@ func wireAPI(
 	if err := startInfraSearchKeyRead(ctx, getenv, router.Infra, router.Entities, graphBackend, driver != nil, graphReader, logger, instruments); err != nil {
 		return nil, nil, nil, err
 	}
-	// Provider-config secret keyring (#4966, epic #4962). ErrKeyNotConfigured
-	// is non-fatal at boot: a deployment that never creates a DB-backed
-	// provider config with a secret does not need a DEK. Any OTHER error
-	// (malformed key, wrong length) is fatal — a misconfigured DEK must not
-	// silently degrade to "no encryption" for a feature that seals secrets.
-	// See secretcrypto/README.md's "Behavior when unset: FAIL CLOSED" section.
-	// Built before newOIDCLoginHandler because the OIDC login runtime needs it
-	// to open DB-backed provider secrets at token-exchange time.
-	providerSecretKeyring, err := secretcrypto.KeyringFromEnv(getenv)
-	if err != nil && !errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
-		return nil, nil, nil, fmt.Errorf("configure provider secret keyring: %w", err)
+	providerSecretKeyring, err := providerSecretKeyringFromEnv(getenv, logger)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	if errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
-		providerSecretKeyring = nil
-		if logger != nil {
-			logger.Info(
-				"provider config secret encryption key not configured; provider-config secret writes will fail closed until ESHU_AUTH_SECRET_ENC_KEY(_FILE) is set",
-				telemetry.EventAttr("auth.provider_config.keyring_unconfigured"),
-			)
-		}
+
+	// Declarative identity providers (#12777): converge any
+	// ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE entries now that the catalog,
+	// bootstrap admin, and keyring exist and before the login handlers
+	// below serve traffic. A clean no-op when unset (local-user mode).
+	if err := reconcileDeclarativeProviders(ctx, seedIdentityDB, getenv, providerSecretKeyring, logger, adminRecoveryAuditAppender(governanceAudit)); err != nil {
+		return nil, nil, nil, err
 	}
 
 	// TOTP MFA secret keyring (#4986). Reuses providerSecretKeyring — same

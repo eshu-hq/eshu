@@ -18,8 +18,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -117,10 +115,11 @@ func serveHTTPDisabled(ctx context.Context, getenv func(string) string, logger *
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
 	appender := query.CoreGovernanceAuditAppender(auditStore)
 
-	if err := SeedCoreAdminBootstrap(
-		ctx, db.ExecQueryer(pgstatus.SQLDB{DB: rawDB}), getenv, instruments, logger, appender,
-	); err != nil {
-		return fmt.Errorf("seed initial admin: %w", err)
+	// Identity seeding and declarative provider reconciliation (#12777) run
+	// in headless mode too: provider rows must exist before a satellite
+	// serves the login page against this core's database.
+	if err := seedCoreIdentities(ctx, rawDB, getenv, instruments, logger, appender); err != nil {
+		return err
 	}
 
 	listenerCtx, stopListener := context.WithCancel(ctx)

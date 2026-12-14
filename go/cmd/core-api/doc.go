@@ -19,6 +19,11 @@
 // ping), and /metrics on :8080 while keeping admin bootstrap seeding,
 // OIDC session refresh, and the :8089 CommitClaimFacts listener running.
 //
+// When ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE is set, startup also
+// reconciles the declared identity providers into active DB-backed
+// provider configs after bootstrap seeding (see
+// go/internal/auth/declarative); unset keeps local-user mode.
+//
 // One-way no-loop invariant: this binary takes no --core-base-url flag and
 // never dials any API backend. Traffic flows one way, satellite into this
 // Service. The satellite keeps its own --core-base-url flag.

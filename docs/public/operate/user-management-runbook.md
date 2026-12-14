@@ -160,6 +160,62 @@ NameID policy class, mapped role names, aggregate login counts, denied-access
 counts, and certificate rotation pass/fail. Keep assertions, attributes,
 certificates, metadata bodies, tenant domains, and provider responses private.
 
+### Declarative provider provisioning (GitOps)
+
+Operators who deploy through Helm, ECS, or another infrastructure-as-code
+flow can declare login providers in a file instead of using the Admin UI
+after every fresh bring-up. Set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a
+JSON or YAML document; both API binaries reconcile it into active DB-backed
+provider configs at startup, after catalog and bootstrap admin seeding.
+Secrets are never inline: entries name secret files sealed under the
+`ESHU_AUTH_SECRET_ENC_KEY` data-encryption key.
+
+```yaml
+providers:
+  - provider_config_id: pc_okta_oidc
+    provider_kind: oidc
+    display_label: Okta
+    brand_preset: okta
+    issuer: https://idp.example.com/oauth2/default
+    client_id: <client-id>
+    client_secret_file: /run/secrets/okta_client_secret
+    group_claim: groups
+    group_role_mappings:
+      - external_group: Eshu Admins
+        role_id: admin
+```
+
+Supported kinds are `github` (with `allowed_orgs` and team handles such as
+`example-org/platform` as mapping groups), `oidc` (including Okta OIDC), and
+`saml` (including Okta SAML; fields `entity_id`, `metadata_url` or
+`metadata_xml_file`, `service_provider_entity_id`,
+`service_provider_acs_url`, `sp_private_key_file`, `sp_certificate_file`).
+`tenant_id` and `workspace_id` default to `default`; `enabled: false` skips
+an entry entirely.
+
+Operator rules:
+
+1. Re-running startup with an unchanged document and secret files is a
+   no-op. Changing a non-secret field or rotating a secret file activates a
+   new provider revision at the next boot; existing sessions are untouched.
+2. For a declared provider the document is authoritative for group
+   mappings: a mapping that leaves the document is removed at the next boot.
+   Undeclared providers are never touched, and removing a provider from the
+   document does not delete it; disable it in the Admin UI instead.
+3. Unset, or zero enabled providers, is a clean no-op: the deployment runs
+   in local-user mode with the usual bootstrap and invitation flow.
+4. Startup fails closed when the configured document or a secret file is
+   unreadable, when enabled providers exist without a configured
+   data-encryption key, when a mapping names a role that is not active in
+   the tenant, or when an existing provider row conflicts with the declared
+   kind or identity. The error names the field or role to fix and never
+   includes secret contents.
+5. Boot-time enable runs no live IdP connection probe, so a fresh cluster
+   does not depend on IdP reachability. A wrong issuer or secret still fails
+   closed at sign-in; prove the connection with a real login after deploy.
+
+Public proof may list kinds, config ids, mapped roles, and outcome counts.
+
 ### Okta Test Flows
 
 Okta is the first live proof target for both OIDC and SAML. Use a dedicated

@@ -1,0 +1,73 @@
+# Declarative identity providers
+
+This package reconciles operator-declared identity providers into DB-backed
+provider configs at API startup. It exists so a GitOps or
+infrastructure-as-code deployment can bring GitHub OAuth or Okta (OIDC or
+SAML) up on the login page with no Admin UI step, while an unconfigured
+deployment stays in local-user mode.
+
+`doc.go` in this directory owns the contract: file format entry points,
+fail-closed behavior, and the concurrency domain. This page covers ownership
+and operations.
+
+## Ownership and boundaries
+
+| Surface | Owner |
+| --- | --- |
+| File parsing, validation, desired-state build | This package (`file.go`, `build.go`) |
+| Convergence, mapping sync, audit emission | This package (`reconcile.go`) |
+| Sealing, row locks, revision storage | `go/internal/storage/postgres` (`IdentitySubjectStore`) |
+| Login-button branding rules | `go/internal/authbrand` |
+| Startup ordering | `go/cmd/core-api`, `go/cmd/eshu-local-api` wiring |
+
+The package never opens a sealed secret and never imports the HTTP query
+tree. The configuration and secret JSON it stores mirror the Admin API write
+path exactly, because the login resolvers decode those shapes at sign-in.
+
+## Operations
+
+Set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a JSON or YAML document and
+`ESHU_AUTH_SECRET_ENC_KEY` (or its `_FILE` form) to the deployment
+data-encryption key. Secrets live only in the files each entry names, never
+inline in the document:
+
+```yaml
+providers:
+  - provider_config_id: pc_okta_oidc
+    provider_kind: oidc
+    display_label: Okta
+    brand_preset: okta
+    issuer: https://idp.example.com/oauth2/default
+    client_id: okta-client-id
+    client_secret_file: /run/secrets/okta_client_secret
+    group_role_mappings:
+      - external_group: Eshu Admins
+        role_id: admin
+```
+
+At each boot the reconciler creates missing providers, moves changed ones to
+a new revision, enables the desired revision, and converges that provider's
+group mappings. For a declared provider the file is authoritative for
+mappings: a mapping that leaves the file is tombstoned at the next boot,
+including one an admin added for that provider. Providers the file does not
+declare are never touched, and removing a provider from the file does not
+delete it; disable or remove it through the Admin UI.
+
+## Telemetry
+
+Each wiring site opens an `auth.declarative_reconcile` span. The reconciler
+logs a completion line with created, updated, unchanged, skipped, and
+mapping counts, and writes one `idp_config_change` governance audit event per
+provider it created or changed. Secret values, file contents, and raw group
+names never appear in either signal.
+
+## Failure behavior
+
+Startup fails closed, with the field or role to fix named in the error, when:
+
+- the configured file is missing, unparseable, or carries unknown fields;
+- a secret or metadata file is missing or empty;
+- enabled providers exist but no data-encryption key is configured;
+- a mapping names a `role_id` that is not active in the tenant;
+- an existing row uses the same `provider_config_id` for a different
+  provider kind, or a different id already owns the same provider identity.
