@@ -27,9 +27,9 @@ Measured QA environment telemetry from `2026-12-14` quantifies the pressure:
 - **Row and storage skew:** `fact_work_items` holds `133,585` rows, of which
   `95.0%` are terminal (`111,677` `succeeded`, `14,868` `superseded`, `360`
   `dead_letter`) and only `5.0%` are active (`pending`, `claimed`, `running`,
-  `retrying`). Total relation size is `2,882 MB` (`660 MB` heap + `1,817 MB`
-  indexes, a `2.75x` index-to-heap ratio) despite `1,592` healthy autovacuum
-  runs.
+  `retrying`). Total relation size is `2,882 MB` (`660 MB` heap, `1,817 MB`
+  indexes — a `2.75x` index-to-heap ratio — and `405 MB` TOAST and relation
+  overhead) despite `1,592` healthy autovacuum runs.
 - **Claim tail latency:** Observed `1h` claim `p95` sits at `104–865 ms` across
   lanes (`7–58x` above the `< 15 ms` claim target).
 - **Bar #1 soak gate:** Stage 1 shipped materialized `domain_readiness_gates`
@@ -92,10 +92,14 @@ paths clear lease mirror rows atomically on terminal transition).
 Leaving any of the 6 non-lease `ON DELETE CASCADE` FKs attached when archival
 deletes a terminal row from `fact_work_items` would silently cascade-delete
 replay audit history (`fact_replay_events`) and changed-evidence reopen
-fingerprints (causing fleet-wide false reopens). Dropping all 6 in one
-transaction would also hold `SHARE ROW EXCLUSIVE` on `fact_work_items` alongside
-`ACCESS EXCLUSIVE` on 6 child tables and invite `40P01` deadlocks against live
-writers. Decoupling therefore executes in three phases:
+fingerprints (causing fleet-wide false reopens). Unlike FK creation (which takes
+`SHARE ROW EXCLUSIVE` on `fact_work_items`), `ALTER TABLE <child> DROP CONSTRAINT`
+acquires `ACCESS EXCLUSIVE` on **both** the child table and `fact_work_items`. A
+plain `ALTER` locks the child table first and waits on `fact_work_items`,
+deadlocking live writers (`40P01`, non-retried) or queuing `ACCESS EXCLUSIVE`
+behind long writers and stalling claims (documented by migration
+`188_relationship_reference_candidate_keys_drop_fact_fk.sql`). Decoupling
+therefore executes in three phases:
 
 1. **Phase A (App-level lifecycle + orphan census):** Deploy explicit cleanup of
    the 5 fingerprint tables on scope retirement and generation deletion (never
@@ -103,11 +107,16 @@ writers. Decoupling therefore executes in three phases:
    `work_item_id` appears in neither `fact_work_items` nor
    `fact_work_items_history` (and verifying `fact_replay_events` against
    `scope_generations`).
-2. **Phase B (Lock-bounded single-FK drops):** Drop the 6 `work_item_id` FK
-   constraints in isolated, short lock-bounded migrations (under `lock_timeout`
-   with retry, one `ALTER TABLE ... DROP CONSTRAINT IF EXISTS` per step, never
-   mixed with bulk DML). Archival stays disabled behind a feature gate until all
-   6 FKs are absent on the target database.
+2. **Phase B (Migration-188 lock-order single-FK drops):** Drop the 6
+   `work_item_id` FK constraints in 6 separate migrations (one constraint per
+   migration, never mixed with bulk DML), adopting the migration `188` pattern:
+   query `pg_constraint` first so re-runs take zero locks; acquire
+   `LOCK TABLE fact_work_items IN ACCESS EXCLUSIVE MODE` first (bounded by the
+   runner's `lock_timeout`); acquire `LOCK TABLE <child> IN ACCESS EXCLUSIVE MODE NOWAIT`
+   second (failing fast with `55P03` for runner retry instead of holding
+   `fact_work_items` while waiting); then execute
+   `ALTER TABLE <child> DROP CONSTRAINT IF EXISTS <conname>`. Archival stays
+   disabled behind a feature gate until all 6 FKs are absent on the target DB.
 3. **Phase C (`scope_generations` / `generation_retention` + partition drop):**
    - Active `fact_work_items` keeps `REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE`,
      `REFERENCES scope_generations(generation_id) ON DELETE CASCADE`
@@ -250,31 +259,37 @@ lock root:**
 
 #### Atomic reopen/replay promotion and query-surface contracts
 
-Every reopen or replay promotion locks and deletes matching rows from
-`fact_work_items_history` in ascending `work_item_id COLLATE "C"` order
-(Lock-Order Rule L1) and upserts them into `fact_work_items` via
-`INSERT INTO fact_work_items ... ON CONFLICT (work_item_id) DO UPDATE` in a
-single statement (also updating any matching unarchived terminal rows still in
-`fact_work_items`), preserving Read Committed `EvalPlanQual` status rechecks:
+Repo-wide census (`rg -n --glob '!**/*_test.go' 'UPDATE\s+fact_work_items\b' go/`
+and `DELETE\s+FROM\s+fact_work_items\b`, verified at HEAD `527a1f832f` with zero
+unlisted terminal `UPDATE fact_work_items` sites): every reopen or replay
+promotion locks and deletes matching rows from `fact_work_items_history` in
+ascending `work_item_id COLLATE "C"` order (Lock-Order Rule L1) and upserts them
+into `fact_work_items` via `INSERT INTO fact_work_items ... ON CONFLICT (work_item_id) DO UPDATE`
+in a single statement (also updating any matching unarchived terminal rows still
+in `fact_work_items`), preserving Read Committed `EvalPlanQual` status rechecks.
+Every terminal-row read probe unions active + history (deduplicated on
+`work_item_id`):
 
 | Caller / surface | Verified file anchor | Stage 2 cross-table behavior |
 | --- | --- | --- |
-| `ReopenSucceeded`, `ReplayDomain` | `go/internal/storage/postgres/reducer_queue_replay_schedule.go` | Atomic promote from history or in-place reopen on active; fires `wake.NotifyReducerDomains`. |
-| `ReopenSucceededBatch`, `ReopenSucceededReducerWorkItems` | `go/internal/storage/postgres/reducer_queue_replay.go`, `ingestion_reopen_correlation.go` | Ordered `COLLATE "C"` batch promote + `ReopenSucceededReducerSetClause` + `EvalPlanQual` recheck. |
+| `ReopenSucceeded`, `ReplayDomain`, `ReopenSucceededBatch`, `ReopenSucceededReducerWorkItems` | `reducer_queue_replay_schedule.go`, `reducer_queue_replay.go`, `ingestion_reopen_correlation.go` | Ordered `COLLATE "C"` promote from history or in-place reopen on active (`ReopenSucceededReducerSetClause`, `EvalPlanQual` recheck, `wake.NotifyReducerDomains`). |
+| Cross-scope fanout, holder reopen, catalog retrigger, digest replay, retouch | `scope/completion/fanout.go` (`FanoutCrossScopeCompletionQuery`), `supply_chain_impact_fanout_reopen.go`, `service_catalog_runtime_retrigger.go`, `reducer_queue_digest_replay.go`, `reducer_queue_retouch.go` | Atomic `COLLATE "C"` promote of archived `succeeded` (plus eligible `dead_letter`/`failed` for supply-chain fanout and retouch) rows alongside in-place active updates. |
+| Completion wake, resolved-edge wake, drift trigger, projector recovery replay | `relationship_store_completion_wake.go`, `relationship_store_resolved.go`, `drift_runtime_trigger.go`, `projector_queue_recovery_replay.go` | Atomic promote of archived `succeeded`/`dead_letter`/`failed` rows while preserving `ScopeReplayFloorCTE` and recovery guards. |
 | `scheduleWorkloadMaterializationFencedReplayQuery` | `go/internal/storage/postgres/reducer_queue_ack.go` | Locks active row first; if absent, checks `fact_work_items_history` and promotes only when `repo_dependency_readiness_fence` differs (`#10972`). |
-| `recoverWedgedActiveGenerationsQuery` | `go/internal/storage/postgres/generation_liveness_sql.go` | Reducer backlog `NOT EXISTS` checks active + archived `dead_letter`/`failed`; projector re-drive deletes any archived terminal projector row before `ON CONFLICT DO UPDATE`. |
-| `RecoveryStore.ReplayFailedWorkItems` | `go/internal/storage/postgres/recovery.go` | Replays `dead_letter`/`failed` across active + history; preserves `#7130` superseded-projector fence, `ExcludeFailureClasses`, `Limit`, and `#11615` `recovery_redrive` telemetry. |
-| `poison.RecoverDeadLettersQuery` | `go/internal/storage/postgres/poison/liveness_sql.go` | Bounded `COLLATE "C"` promote from history + active; preserves `poison_recovery_attempts`, `container_image_identity_v2/v3` capability latch, and projector `GREATEST(attempt_count, 1)`. |
-| `QueueObserverStore` | `go/internal/storage/postgres/queue_observer.go` | Reads **only** hot `fact_work_items` (every depth/age query filters `pending`/`claimed`/`running`/`retrying`). |
+| `recoverWedgedActiveGenerationsQuery` | `go/internal/storage/postgres/generation_liveness_sql.go` | Backlog `NOT EXISTS` checks active + archived `dead_letter`/`failed`; re-drive budget `MAX(payload->>'liveness_recovery_attempts')` reads active + history; promotion carries `liveness_recovery_attempts` from the archived payload into the upserted active row (mirroring refinalize `#11185`) so sweeps slower than archival grace cannot reset the poison-scope cap. |
+| `RecoveryStore.ReplayFailedWorkItems`, `poison.RecoverDeadLettersQuery` | `recovery.go`, `poison/liveness_sql.go` | Bounded `COLLATE "C"` promote of `dead_letter`/`failed` across active + history; preserves `#7130` fence, `ExcludeFailureClasses`, `Limit`, `poison_recovery_attempts`, `container_image_identity_v2/v3` latch, projector `GREATEST(attempt_count, 1)`, and `#11615` telemetry. |
+| Generation-supersede, retention sweep, and rebuild reset | `projector_queue_marker_fence_sql.go`, `projector_queue_claim_sql.go`, `projector_queue_delta_baseline.go`, `reducer_generation_filter_sql.go`, `generation_retention_chunk_query.go`, `rebuild/reset/reset.go` | Mark archived `dead_letter`/`failed` rows `superseded` on stale-generation retirement (and clear archived rows on full rebuild reset) so stale failures never leak into status or admin lists. |
+| Terminal read probes, floored listings, and admin pre-reads | `backfill/reopen_sql.go`, `reducer_waiting_store.go`, `generation_lifecycle_sql.go`, `reducer_queue_claim_query.go`, `query/admin/store/unsafe_replay.go` | Read active + history (deduplicated by `work_item_id`) for floored reopen listings, producer-terminal probes, lifecycle counts, `projector_done` gates, and unsafe-target eligibility pre-reads. |
+| `QueueObserverStore` | `go/internal/storage/postgres/queue_observer.go` | Reads **only** hot `fact_work_items` (every depth/age query filters within the active status set). |
 | `StatusStore`, `activeWorkSummaryQuery` | `go/internal/storage/postgres/status.go`, `status_active_work_summary.go` | Active `backlog`/`blockage`/live counts stay on hot `fact_work_items`; `fact_work_history_counts`, `succeeded_count`, `total_count`, and `latestQueueFailureSelect` (`dead_letter`/`failed`) fold active + active-generation history (matching `#7009`'s two-half split). |
 
 #### `eshu-api` / `go/coreserve` admin manifest alignment (`eshu-hq/eshu-api#69`)
 
 Admin routes in `go/internal/query/admin/store/` (`queries.go`, `reader.go`,
-`replay.go`, `reopen.go`, `deadletters.go`) execute under least-privilege roles
-defined in `go/internal/core/admin/mutation/` and re-exported by `go/coreserve/`
-(`mutation.go`, `reader.go`). Every affected operation updates its SQL and grant
-manifest in lockstep:
+`replay.go`, `reopen.go`, `deadletters.go`, `unsafe_replay.go`) execute under
+least-privilege roles defined in `go/internal/core/admin/mutation/` and
+re-exported by `go/coreserve/` (`mutation.go`, `reader.go`). Every affected
+operation updates its SQL and grant manifest in lockstep:
 
 - `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): adds column
   `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter`
@@ -319,11 +334,22 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
    - Concurrent `Enqueue` / `EnqueueBatch` vs two-phase archival (Phase 1 copy
      and Phase 2 prune across active-snapshot overlap);
    - Concurrent `ClaimBatch` and expired-lease reclaim vs terminal archival;
-   - Concurrent `ReopenSucceeded` / `ReopenSucceededBatch` vs Phase 1/Phase 2
-     archival (`EvalPlanQual` status recheck on active and history);
+   - Concurrent `ReopenSucceeded`, `ReopenSucceededBatch`,
+     `FanoutCrossScopeCompletionQuery`, holder reopen, catalog retrigger,
+     digest replay, retouch, and completion wake vs Phase 1/Phase 2 archival
+     (`EvalPlanQual` status recheck on active and history);
    - Concurrent `RecoveryStore.ReplayFailedWorkItems`,
      `poison.RecoverDeadLettersQuery`, and admin `replay` vs archival
-     (Lock-Order Rule L1 `COLLATE "C"` verification);
+     (Lock-Order Rule L1 `COLLATE "C"` verification), plus floored reopen
+     listings (`backfill/reopen_sql.go`) and unsafe-target eligibility pre-reads
+     (`query/admin/store/unsafe_replay.go`) across active + history overlap;
+   - `recoverWedgedActiveGenerationsQuery` sweep running slower than the
+     archival grace window, verifying `liveness_recovery_attempts` carries from
+     `fact_work_items_history` and still hits the re-drive cap;
+   - Migration-188 single-FK `DROP CONSTRAINT` under concurrent `fact_work_items`
+     claims/writes and child fingerprint inserts, proving bounded `lock_timeout`,
+     `55P03` `NOWAIT` retry, zero `40P01` deadlocks, and zero-lock catalog
+     no-op on re-run;
    - Concurrent `scheduleWorkloadMaterializationFencedReplayQuery` vs in-flight
      ACK and archival;
    - Concurrent `repository_retirements` fence
@@ -365,7 +391,7 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
   an isolated post-Stage-1 soak, and confirm whether claim `p95` and buffer hits
   still require Stage 2.
 - **Pre-gate (Bar #4):** Build and run the PG18 theory shim (`EXPLAIN (ANALYZE, BUFFERS)`
-  + `-race` 8-case contention matrix).
+  + `-race` 10-case contention matrix).
 - **Migrations & schema (`go/internal/storage/postgres/migrations/`):** Ship
   `fact_work_items_history` partitioned parent + monthly partition manager,
   app-level fingerprint cleanup + orphan census, and 6 isolated lock-bounded
@@ -386,7 +412,7 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
       `pg_stat_statements` reset.
 - [ ] Bar #4 PG18 `EXPLAIN (ANALYZE, BUFFERS)` proof demonstrates `< 15 ms`
       claim `p95` and `> 90%` buffer-hit reduction on a `95%` terminal corpus.
-- [ ] Bar #4 PG18 `-race` contention matrix passes all 8 concurrent scenarios
+- [ ] Bar #4 PG18 `-race` contention matrix passes all 10 concurrent scenarios
       with zero `40P01` deadlocks, zero duplicate work executions, and zero
       orphaned leases.
 - [ ] All 6 non-lease FKs decouple via lock-bounded migrations with zero
@@ -404,8 +430,13 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
 - QA environment measurements (`2026-12-14`): `fact_work_items` `133,585` rows
   (`111,677` `succeeded`, `14,868` `superseded`, `360` `dead_letter` = `95.0%`
   terminal; `5.0%` active), `2,882 MB` total (`660 MB` heap, `1,817 MB`
-  indexes = `2.75x` heap), `1,592` autovacuum runs, `1h` claim `p95`
-  `104–865 ms`, `pg_stat_statements` `stats_reset` `2026-11-26`.
+  indexes = `2.75x` heap, `405 MB` TOAST/relation overhead), `1,592` autovacuum
+  runs, `1h` claim `p95` `104–865 ms`, `pg_stat_statements` `stats_reset`
+  `2026-11-26`.
+- Terminal `UPDATE`/`DELETE` census verified against HEAD `527a1f832f` via
+  `rg -n --glob '!**/*_test.go' 'UPDATE\s+fact_work_items\b' go/` and
+  `rg -n --glob '!**/*_test.go' 'DELETE\s+FROM\s+fact_work_items\b' go/` (zero
+  unlisted terminal `fact_work_items` write sites).
 - Inbound FK inventory (`7` `ON DELETE CASCADE` FKs) verified against HEAD
   `527a1f832f` via `rg "REFERENCES fact_work_items" go/internal/storage/postgres/migrations/`
   across `006`, `193`, `317`, `318`, `321` (2 tables), and `322`.
