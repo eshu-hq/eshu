@@ -122,7 +122,33 @@ function buildDemoGenerations(): readonly DemoGenerationRow[] {
     };
   });
 
-  return [...checkoutRows, ...paymentsRows];
+  const secondaryRepos = ["ledger-service", "frontend-app", "lib-common", "infra-config"] as const;
+  const secondaryRows: DemoGenerationRow[] = secondaryRepos.flatMap((repo, repoIdx) =>
+    [2, 1].map((seq) => ({
+      collector_kind: "git",
+      current_active_generation_id: `gen-${repo}-002`,
+      generation_id: `gen-${repo}-00${seq}`,
+      is_active: seq === 2,
+      observed_at: `2026-06-${String(10 + seq - repoIdx).padStart(2, "0")}T15:00:00Z`,
+      queue_status: {
+        dead_letter: 0,
+        failed: 0,
+        in_flight: 0,
+        outstanding: 0,
+        retrying: 0,
+        succeeded: 6,
+        total: 6,
+      },
+      repository: `repository:${repo}`,
+      scope_id: `git-repository-scope:sample/${repo}`,
+      scope_kind: "repository",
+      source_system: "github",
+      status: seq === 2 ? "active" : "superseded",
+      trigger_kind: "scheduled",
+    })),
+  );
+
+  return [...checkoutRows, ...paymentsRows, ...secondaryRows];
 }
 
 export function repoCategorySeeds(repositoryId: string): readonly DemoCategorySeed[] {
