@@ -50,6 +50,7 @@ export function CatalogCodeownersTab({
   const canLoad = client !== undefined;
   const applied = draftFromParams(searchParams);
   const appliedRepoIds = parseRepoIds(applied.repositoryIdsText);
+  const tooManyAppliedRepoIds = appliedRepoIds.length > 100;
   const filterSig = [applied.ownerRef, appliedRepoIds.join(","), String(applied.limit)].join("|");
 
   const [prevSig, setPrevSig] = useState(filterSig);
@@ -88,9 +89,9 @@ export function CatalogCodeownersTab({
     },
     [client, filterSig, activeCursor, retryNonce],
     {
-      enabled: canLoad,
+      enabled: canLoad && !tooManyAppliedRepoIds,
       fallbackError: "Failed to load CODEOWNERS repository summaries.",
-      initialLoading: canLoad,
+      initialLoading: canLoad && !tooManyAppliedRepoIds,
       resetDataOnReload: true,
     },
   );
@@ -137,6 +138,10 @@ export function CatalogCodeownersTab({
   const rulesTotal = repos.reduce((sum, r) => sum + r.ruleCount, 0);
   const truthLevel = uiTruth(res.data?.truth?.level);
   const pageCountLabel = data ? (data.truncated ? `${repos.length}+` : repos.length) : "—";
+
+  const activeValidationHint =
+    validationHint ??
+    (tooManyAppliedRepoIds ? "repository_ids must contain at most 100 repositories" : null);
 
   return (
     <div className="catalog-wb-body" data-testid="catalog-codeowners-tab">
@@ -226,10 +231,10 @@ export function CatalogCodeownersTab({
         </div>
       </form>
 
-      {validationHint ? (
+      {activeValidationHint ? (
         <div className="catalog-wb-notice" role="status">
           <strong>Filter limit</strong>
-          <span>{validationHint}</span>
+          <span>{activeValidationHint}</span>
         </div>
       ) : null}
 

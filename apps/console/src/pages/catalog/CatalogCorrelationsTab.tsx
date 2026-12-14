@@ -198,7 +198,10 @@ export function CatalogCorrelationsTab({
   const data = res.data?.data ?? null;
   const rows = data?.correlations ?? [];
   const selected = rows.find((r) => r.correlationId === selectedId) ?? rows[0] ?? null;
-  const driftedCount = rows.filter((r) => r.driftStatus.toLowerCase() === "drifted").length;
+  const driftFlaggedCount = rows.filter((r) => {
+    const status = r.driftStatus.trim().toLowerCase();
+    return status !== "" && status !== "matches";
+  }).length;
   const localEv = data?.evidenceSummary?.localDescriptors ?? null;
   const extEv = data?.evidenceSummary?.externalCatalogConfirmation ?? null;
   const truthLevel = uiTruth(res.data?.truth?.level);
@@ -228,9 +231,9 @@ export function CatalogCorrelationsTab({
         />
         <StatTile
           color="var(--crit)"
-          label="Drifted on page"
-          sub="rows with drift_status=drifted"
-          value={data ? driftedCount : "—"}
+          label="Drift flagged"
+          sub="rows with drift_status != matches"
+          value={data ? driftFlaggedCount : "—"}
         />
         <StatTile
           color="var(--teal)"

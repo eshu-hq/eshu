@@ -25,10 +25,34 @@ describe("mockApiCatalogWorkbench", () => {
     );
     expect(ok.status).toBe(200);
     if (ok.status !== 200) return;
-    expect(ok.data.count).toBe(2);
+    expect(ok.data.count).toBe(3);
     expect((ok.data.pagination as Record<string, unknown>).total_count_accuracy).toBe(
       "lower_bound",
     );
+    expect(
+      (ok.data.evidence_summary as Record<string, Record<string, unknown>>)
+        .external_catalog_confirmation?.state,
+    ).toBe("present");
+
+    const unresolved = buildCatalogCorrelationsResponse(
+      new URLSearchParams({
+        limit: "10",
+        outcome: "unresolved",
+        repository_id: "repository:checkout-service",
+      }),
+    );
+    expect(unresolved.status).toBe(200);
+    if (unresolved.status === 200) expect(unresolved.data.count).toBe(1);
+
+    const matches = buildCatalogCorrelationsResponse(
+      new URLSearchParams({
+        drift_status: "matches",
+        limit: "10",
+        repository_id: "repository:checkout-service",
+      }),
+    );
+    expect(matches.status).toBe(200);
+    if (matches.status === 200) expect(matches.data.count).toBe(1);
   });
 
   it("enforces Go-exact bulk/single-repo CODEOWNERS mode separation and cursors", () => {

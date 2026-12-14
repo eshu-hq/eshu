@@ -56,16 +56,20 @@ export const CORRELATION_OUTCOME_OPTIONS: readonly {
   { id: "exact", label: "Exact" },
   { id: "derived", label: "Derived" },
   { id: "ambiguous", label: "Ambiguous" },
-  { id: "unmatched", label: "Unmatched" },
+  { id: "unresolved", label: "Unresolved" },
+  { id: "stale", label: "Stale" },
+  { id: "rejected", label: "Rejected" },
 ];
 
 export const CORRELATION_DRIFT_OPTIONS: readonly {
   readonly id: string;
   readonly label: string;
 }[] = [
-  { id: "aligned", label: "Aligned" },
-  { id: "drifted", label: "Drifted" },
+  { id: "matches", label: "Matches" },
+  { id: "ambiguous", label: "Ambiguous" },
   { id: "missing", label: "Missing" },
+  { id: "stale", label: "Stale" },
+  { id: "rejected", label: "Rejected" },
 ];
 
 export const CATALOG_LIMIT_OPTIONS: readonly number[] = [10, 25, 50, 100, 200];
@@ -120,8 +124,11 @@ export function outcomeTone(outcome: string): CatalogBadgeTone {
     case "derived":
       return "violet";
     case "ambiguous":
+    case "stale":
       return "warn";
-    case "unmatched":
+    case "unresolved":
+      return "ember";
+    case "rejected":
       return "crit";
     default:
       return "neutral";
@@ -130,12 +137,15 @@ export function outcomeTone(outcome: string): CatalogBadgeTone {
 
 export function driftTone(status: string): CatalogBadgeTone {
   switch (status.trim().toLowerCase()) {
-    case "aligned":
+    case "matches":
       return "teal";
-    case "drifted":
-      return "ember";
-    case "missing":
+    case "ambiguous":
+    case "stale":
       return "warn";
+    case "missing":
+      return "ember";
+    case "rejected":
+      return "crit";
     default:
       return "neutral";
   }
@@ -143,7 +153,6 @@ export function driftTone(status: string): CatalogBadgeTone {
 
 export function evidenceStateTone(state: string): CatalogBadgeTone {
   switch (state.trim().toLowerCase()) {
-    case "confirmed":
     case "present":
       return "teal";
     case "missing":

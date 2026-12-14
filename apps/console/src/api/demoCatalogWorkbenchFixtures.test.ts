@@ -67,6 +67,60 @@ describe("demoCatalogWorkbenchFixtures", () => {
       repoScoped.data.evidence_summary as Record<string, Record<string, unknown>>
     ).local_descriptors;
     expect(repoLocalEv?.state).toBe("present");
+    const repoExtEv = (repoScoped.data.evidence_summary as Record<string, Record<string, unknown>>)
+      .external_catalog_confirmation;
+    expect(repoExtEv?.state).toBe("present");
+
+    // Go-exact outcome=unresolved & drift_status=matches filters + missing_evidence suppression
+    const unresolved = demoCatalogCorrelationsResponse(
+      new URLSearchParams({
+        limit: "10",
+        outcome: "unresolved",
+        repository_id: "repository:checkout-service",
+      }),
+    );
+    expect(unresolved.ok).toBe(true);
+    if (unresolved.ok) {
+      expect(unresolved.data.count).toBe(1);
+    }
+
+    const matchesOnly = demoCatalogCorrelationsResponse(
+      new URLSearchParams({
+        drift_status: "matches",
+        limit: "10",
+        repository_id: "repository:checkout-service",
+      }),
+    );
+    expect(matchesOnly.ok).toBe(true);
+    if (matchesOnly.ok) {
+      expect(matchesOnly.data.count).toBe(1);
+    }
+
+    const emptyFiltered = demoCatalogCorrelationsResponse(
+      new URLSearchParams({
+        drift_status: "rejected",
+        limit: "10",
+        repository_id: "repository:checkout-service",
+      }),
+    );
+    expect(emptyFiltered.ok).toBe(true);
+    if (emptyFiltered.ok) {
+      expect(emptyFiltered.data.missing_evidence).toBeUndefined();
+    }
+
+    const emptyUnfiltered = demoCatalogCorrelationsResponse(
+      new URLSearchParams({ limit: "10", repository_id: "repository:no-such-repo" }),
+    );
+    expect(emptyUnfiltered.ok).toBe(true);
+    if (emptyUnfiltered.ok) {
+      expect(emptyUnfiltered.data.missing_evidence).toEqual([
+        {
+          class: "repository_service_catalog_correlation",
+          reason:
+            "repository-scoped service catalog correlation evidence missing after repository selector resolution",
+        },
+      ]);
+    }
   });
 
   it("enforces Go-exact validation errors for /api/v0/codeowners/ownership bulk and single-repo modes", () => {

@@ -292,15 +292,15 @@ export function demoHomeResponse(
   if (path === "/api/v0/catalog" && params && (params.has("limit") || params.has("offset"))) {
     const rawLimit = (params.get("limit") ?? "").trim();
     const rawOffset = (params.get("offset") ?? "").trim();
-    const limit = /^\d+$/.test(rawLimit)
-      ? Math.max(1, Math.min(5000, Number.parseInt(rawLimit, 10)))
-      : 50;
-    const offset = /^\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+    const parsedLimit = /^-?\d+$/.test(rawLimit) ? Number.parseInt(rawLimit, 10) : 2000;
+    const limit = parsedLimit <= 0 ? 2000 : Math.min(5000, parsedLimit);
+    const parsedOffset = /^-?\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+    const offset = parsedOffset < 0 ? 0 : parsedOffset;
     if (offset > 10000) {
       return {
         capability: "catalog.list",
         data: null,
-        error: { code: "INVALID_REQUEST", message: "offset must be between 0 and 10000" },
+        error: { code: "INVALID_REQUEST", message: "offset exceeds maximum of 10000" },
       };
     }
     const page = demoWorkloads.slice(offset, offset + limit);

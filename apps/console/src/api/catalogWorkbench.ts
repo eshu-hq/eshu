@@ -316,10 +316,11 @@ export function normalizeCatalogInventoryPage(
   const services = mapCatalogRecordsToServiceRows(source, lvl, fresh);
   const limit = num(c.limit, 50);
   const offset = num(c.offset, 0);
-  const workloadsTruncated = c.workloads_truncated === true;
+  const workloadsTruncated =
+    c.workloads_truncated !== undefined ? c.workloads_truncated === true : c.truncated === true;
   const truncated = c.truncated === true || workloadsTruncated;
   const nextOffset =
-    truncated && typeof c.next_offset === "number" && Number.isFinite(c.next_offset)
+    workloadsTruncated && typeof c.next_offset === "number" && Number.isFinite(c.next_offset)
       ? Math.trunc(c.next_offset)
       : null;
   return {
@@ -395,10 +396,7 @@ export async function loadCodeownersBulkPage(
   params.set("limit", String(clampInt(query.limit, 50, 1, 200)));
   appendParam(params, "owner_ref", query.ownerRef);
   appendParam(params, "after_repository_id", query.afterRepositoryId);
-  const cleanedIds = (query.repositoryIds ?? [])
-    .map((id) => id.trim())
-    .filter(Boolean)
-    .slice(0, 100);
+  const cleanedIds = (query.repositoryIds ?? []).map((id) => id.trim()).filter(Boolean);
   if (cleanedIds.length > 0) params.set("repository_ids", cleanedIds.join(","));
   return fetchSingle(
     client,

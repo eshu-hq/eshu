@@ -28,12 +28,34 @@ describe("Catalog 3-tab workbench", () => {
     expect(within(inspector).getByText("component:default/checkout-service")).toBeInTheDocument();
     expect(within(inspector).getAllByText("catalog-info.yaml").length).toBeGreaterThan(0);
 
-    // Select the drifted worker row and verify drift diagnostics in inspector
+    // Select the stale worker row and verify drift diagnostics in inspector
     fireEvent.click(screen.getByRole("button", { name: /Checkout Async Worker/i }));
     expect(within(inspector).getByText("owner_mismatch")).toBeInTheDocument();
     expect(
       within(inspector).getByText(/CODEOWNERS declares @example-org\/checkout-ops/i),
     ).toBeInTheDocument();
+
+    // Filter by Go-canonical outcome=unresolved and drift_status=matches
+    fireEvent.change(screen.getByLabelText("Correlation outcome"), {
+      target: { value: "unresolved" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(
+      await screen.findByRole("button", { name: /Checkout Billing Cron/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Checkout Service/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Correlation outcome"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Correlation drift status"), {
+      target: { value: "matches" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Checkout Billing Cron/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows explicit scope prompt instead of firing 400 when user clears all scope fields", async () => {

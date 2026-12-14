@@ -150,7 +150,11 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
       const singleRepo = url.searchParams.get("repository_id");
       if (singleRepo) {
         const afterOrder = url.searchParams.get("after_order_index");
-        ruleCursors.push(afterOrder);
+        const afterPattern = url.searchParams.get("after_pattern");
+        const afterRef = url.searchParams.get("after_ref");
+        ruleCursors.push(
+          afterOrder ? `${afterOrder}|${afterPattern ?? ""}|${afterRef ?? ""}` : null,
+        );
         if (afterOrder === "0" && failRulesPage2Once) {
           failRulesPage2Once = false;
           throw new Error("rules page 2 failed");
@@ -269,6 +273,7 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
     fireEvent.click(within(inspector).getByRole("button", { name: "Next rules page" }));
     expect(await within(inspector).findByRole("alert")).toHaveTextContent("rules page 2 failed");
     expect(within(inspector).queryByText("*")).not.toBeInTheDocument();
+    expect(within(inspector).getByRole("button", { name: "Previous rules page" })).toBeEnabled();
 
     fireEvent.click(within(inspector).getByRole("button", { name: "Retry" }));
     expect(await within(inspector).findByText("/a/**")).toBeInTheDocument();
@@ -281,7 +286,14 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
 
     fireEvent.click(within(inspector).getByRole("button", { name: "Previous rules page" }));
     expect(await within(inspector).findByText("*")).toBeInTheDocument();
-    expect(ruleCursors).toEqual([null, "0", "0", "1", "0", null]);
+    expect(ruleCursors).toEqual([
+      null,
+      "0|*|@org/a",
+      "0|*|@org/a",
+      "1|/a/**|@org/b",
+      "0|*|@org/a",
+      null,
+    ]);
 
     // Now exercise 2-hop cursor stack + error recovery on Bulk CODEOWNERS table
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -375,6 +387,7 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
     render(
       <MemoryRouter initialEntries={["/catalog?limit=2&offset=0"]}>
         <CatalogPage client={client} model={demoModel} />
+        <LocationProbe />
       </MemoryRouter>,
     );
 
@@ -391,5 +404,33 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(await screen.findByText("svc-page-1a")).toBeInTheDocument();
     expect(requestedOffsets).toEqual(["0", "2", "2", "0"]);
+
+    // Selecting "All loaded" clears limit/offset and returns cleanly to the snapshot view
+    fireEvent.change(screen.getByLabelText("Catalog page size"), { target: { value: "" } });
+    expect(screen.getByTestId("location-search")).toHaveTextContent("");
+    expect(screen.getByText("checkout-service")).toBeInTheDocument();
+    expect(screen.queryByText("svc-page-1a")).not.toBeInTheDocument();
+  });
+
+  it("blocks deep-linked CODEOWNERS queries with >100 repository_ids instead of truncating silently", () => {
+    const get = vi.fn();
+    const client = {
+      baseUrl: "/eshu-api/",
+      get,
+      post: vi.fn(),
+      request: vi.fn(),
+    } as unknown as EshuApiClient;
+    const ids101 = Array.from({ length: 101 }, (_, i) => `repository:r-${i}`).join(",");
+
+    render(
+      <MemoryRouter initialEntries={[`/catalog?tab=codeowners&repository_ids=${ids101}`]}>
+        <CatalogPage client={client} model={demoModel} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText("repository_ids must contain at most 100 repositories"),
+    ).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
   });
 });

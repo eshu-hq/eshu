@@ -45,7 +45,7 @@ describe("catalogWorkbench API loaders", () => {
             correlation_id: "corr:1",
             display_name: "Ledger Settlement",
             drift_kind: "ambiguous_repository",
-            drift_status: "drifted",
+            drift_status: "ambiguous",
             entity_ref: "component:default/ledger-settlement",
             entity_type: "service",
             evidence_fact_ids: ["fact:1"],
@@ -93,7 +93,7 @@ describe("catalogWorkbench API loaders", () => {
       makeClient(get),
       {
         afterCorrelationId: "corr:0",
-        driftStatus: "drifted",
+        driftStatus: "ambiguous",
         entityRef: "component:default/ledger-settlement",
         limit: 999,
         outcome: "ambiguous",
@@ -113,7 +113,7 @@ describe("catalogWorkbench API loaders", () => {
     expect(url.searchParams.get("limit")).toBe("200");
     expect(url.searchParams.get("repository_id")).toBe("repository:ledger-service");
     expect(url.searchParams.get("after_correlation_id")).toBe("corr:0");
-    expect(url.searchParams.get("drift_status")).toBe("drifted");
+    expect(url.searchParams.get("drift_status")).toBe("ambiguous");
     expect(get.mock.calls[0]?.[1]).toEqual({ signal: ac.signal });
 
     expect(res.data.correlations).toHaveLength(1);
@@ -127,7 +127,7 @@ describe("catalogWorkbench API loaders", () => {
     expect(res.data.missingEvidence).toEqual([{ class: "external_catalog", reason: "not synced" }]);
   });
 
-  it("loads bulk GET /api/v0/codeowners/ownership and caps repository_ids at 100", async () => {
+  it("loads bulk GET /api/v0/codeowners/ownership and forwards all repository_ids without silent truncation", async () => {
     const get = vi.fn().mockResolvedValue(
       okEnvelope({
         count: 1,
@@ -154,7 +154,7 @@ describe("catalogWorkbench API loaders", () => {
       }),
     );
 
-    const ids = Array.from({ length: 120 }, (_, i) => `repository:r-${i}`);
+    const ids = Array.from({ length: 101 }, (_, i) => `repository:r-${i}`);
     const res = await loadCodeownersBulkPage(makeClient(get), {
       afterRepositoryId: "repository:a",
       limit: 0,
@@ -167,7 +167,7 @@ describe("catalogWorkbench API loaders", () => {
     expect(url.searchParams.get("limit")).toBe("1");
     expect(url.searchParams.get("owner_ref")).toBe("@example-org/payments-core");
     expect(url.searchParams.get("after_repository_id")).toBe("repository:a");
-    expect(url.searchParams.get("repository_ids")?.split(",")).toHaveLength(100);
+    expect(url.searchParams.get("repository_ids")?.split(",")).toHaveLength(101);
 
     expect(res.data.repositories[0]?.pathOverrideOwners).toHaveLength(1);
     expect(res.data.nextAfterRepositoryId).toBe("repository:checkout-service");

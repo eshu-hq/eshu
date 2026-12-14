@@ -136,10 +136,17 @@ export async function installMockApi(page: Page): Promise<void> {
       ];
       const rawLimit = (params.get("limit") ?? "").trim();
       const rawOffset = (params.get("offset") ?? "").trim();
-      const limit = /^\d+$/.test(rawLimit)
-        ? Math.max(1, Math.min(5000, Number.parseInt(rawLimit, 10)))
-        : 2000;
-      const offset = /^\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+      const parsedLimit = /^-?\d+$/.test(rawLimit) ? Number.parseInt(rawLimit, 10) : 2000;
+      const limit = parsedLimit <= 0 ? 2000 : Math.min(5000, parsedLimit);
+      const parsedOffset = /^-?\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+      const offset = parsedOffset < 0 ? 0 : parsedOffset;
+      if (offset > 10000) {
+        return route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Bad Request", detail: "offset exceeds maximum of 10000" }),
+        });
+      }
       const page = allServices.slice(offset, offset + limit);
       const truncated = offset + page.length < allServices.length;
       return route.fulfill({

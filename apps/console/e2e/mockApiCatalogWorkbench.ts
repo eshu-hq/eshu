@@ -97,6 +97,20 @@ export function buildCatalogCorrelationsResponse(
   const nextCursor =
     truncated && lastRow ? { after_correlation_id: lastRow.correlation_id } : undefined;
 
+  const missingEvidence = buildMockMissingEvidence(
+    {
+      afterId,
+      driftStatus,
+      entityRef,
+      outcome,
+      ownerRef,
+      repositoryId,
+      scopeId,
+      serviceId,
+      workloadId,
+    },
+    page.length,
+  );
   return {
     capability,
     data: {
@@ -105,7 +119,7 @@ export function buildCatalogCorrelationsResponse(
       evidence_summary: {
         external_catalog_confirmation: {
           count: page.filter((r) => !r.provenance_only).length,
-          state: page.some((r) => !r.provenance_only) ? "confirmed" : "missing",
+          state: page.some((r) => !r.provenance_only) ? "present" : "missing",
           truncated,
         },
         local_descriptors: repositoryId
@@ -125,16 +139,7 @@ export function buildCatalogCorrelationsResponse(
           : { count: 0, reason: "repository_scope_required", state: "not_checked" },
       },
       limit,
-      ...(page.length === 0
-        ? {
-            missing_evidence: [
-              {
-                class: "service_catalog_correlation",
-                reason: "no reducer service-catalog correlation rows matched the active scope",
-              },
-            ],
-          }
-        : {}),
+      ...(missingEvidence.length > 0 ? { missing_evidence: missingEvidence } : {}),
       ...(nextCursor ? { next_cursor: nextCursor } : {}),
       pagination: {
         has_more: truncated,
@@ -148,6 +153,64 @@ export function buildCatalogCorrelationsResponse(
     },
     status: 200,
   };
+}
+
+function buildMockMissingEvidence(
+  filter: {
+    readonly afterId: string;
+    readonly driftStatus: string;
+    readonly entityRef: string;
+    readonly outcome: string;
+    readonly ownerRef: string;
+    readonly repositoryId: string;
+    readonly scopeId: string;
+    readonly serviceId: string;
+    readonly workloadId: string;
+  },
+  resultCount: number,
+): readonly { readonly class: string; readonly reason: string }[] {
+  if (resultCount > 0 || filter.afterId || filter.outcome || filter.driftStatus) return [];
+  const missing: { readonly class: string; readonly reason: string }[] = [];
+  if (filter.repositoryId) {
+    missing.push({
+      class: "repository_service_catalog_correlation",
+      reason:
+        "repository-scoped service catalog correlation evidence missing after repository selector resolution",
+    });
+  }
+  if (filter.serviceId) {
+    missing.push({
+      class: "service_catalog_correlation",
+      reason: "service-scoped service catalog correlation evidence missing",
+    });
+  }
+  if (filter.workloadId) {
+    missing.push({
+      class: "workload_service_catalog_correlation",
+      reason: "workload-scoped service catalog correlation evidence missing",
+    });
+  }
+  if (missing.length > 0) return missing;
+  if (filter.entityRef) {
+    missing.push({
+      class: "entity_service_catalog_correlation",
+      reason: "catalog entity correlation evidence missing",
+    });
+  }
+  if (filter.ownerRef) {
+    missing.push({
+      class: "owner_service_catalog_correlation",
+      reason: "catalog owner correlation evidence missing",
+    });
+  }
+  if (missing.length > 0) return missing;
+  if (filter.scopeId) {
+    missing.push({
+      class: "scope_service_catalog_correlation",
+      reason: "scope-scoped service catalog correlation evidence missing",
+    });
+  }
+  return missing;
 }
 
 export function buildCodeownersOwnershipResponse(
@@ -348,9 +411,7 @@ export async function handleCatalogWorkbenchRoute(
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      body: JSON.stringify(
-        envelope(null, res.capability, { code: "INVALID_REQUEST", message: res.error }),
-      ),
+      body: JSON.stringify({ error: "Bad Request", detail: res.error }),
     });
     return true;
   }

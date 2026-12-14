@@ -192,42 +192,42 @@ export function CatalogCodeownersInspector({
               </div>
             </div>
 
-            {cursorStack.length > 1 || Boolean(data.nextCursor) ? (
-              <div className="catalog-wb-pager" style={{ paddingInline: 0 }}>
-                <span className="t-mut">{`Rules page ${pageNumber}`}</span>
-                <div className="catalog-wb-pager-actions">
-                  <button
-                    aria-label="Previous rules page"
-                    className="btn ghost"
-                    disabled={cursorStack.length <= 1 || res.loading}
-                    onClick={() =>
-                      setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))
-                    }
-                    type="button"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    aria-label="Next rules page"
-                    className="btn ghost"
-                    disabled={!data.nextCursor || res.loading}
-                    onClick={() => {
-                      const nextCursor = data.nextCursor;
-                      if (!nextCursor) return;
-                      setCursorStack((prev) => [...prev, nextCursor]);
-                    }}
-                    type="button"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
             <div className="catalog-wb-links">
               <SafeLink className="btn ghost" label="Open repository source" to={repoHref} />
             </div>
           </>
+        ) : null}
+
+        {cursorStack.length > 1 || Boolean(data?.nextCursor) ? (
+          <div className="catalog-wb-pager" style={{ paddingInline: 0 }}>
+            <span className="t-mut">{`Rules page ${pageNumber}`}</span>
+            <div className="catalog-wb-pager-actions">
+              <button
+                aria-label="Previous rules page"
+                className="btn ghost"
+                disabled={cursorStack.length <= 1 || res.loading}
+                onClick={() =>
+                  setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))
+                }
+                type="button"
+              >
+                Previous
+              </button>
+              <button
+                aria-label="Next rules page"
+                className="btn ghost"
+                disabled={!data?.nextCursor || res.loading}
+                onClick={() => {
+                  const nextCursor = data?.nextCursor;
+                  if (!nextCursor) return;
+                  setCursorStack((prev) => [...prev, nextCursor]);
+                }}
+                type="button"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         ) : null}
       </Panel>
     </div>

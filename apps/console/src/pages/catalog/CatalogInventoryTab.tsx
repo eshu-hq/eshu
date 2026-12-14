@@ -196,6 +196,14 @@ export function CatalogInventoryTab({
     setSearchParams(next, { replace: true });
   }
 
+  function clearPaging(): void {
+    if (!setSearchParams) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("limit");
+    next.delete("offset");
+    setSearchParams(next, { replace: true });
+  }
+
   const pageData = useServerPaging ? (pageRes.data?.data ?? null) : null;
   const sourceServices = useServerPaging ? (pageData?.services ?? []) : model.services;
 
@@ -217,10 +225,10 @@ export function CatalogInventoryTab({
   const pageNumber = Math.floor(offset / limit) + 1;
   const snapshotTruncated = !useServerPaging && model.serviceCatalogSummary?.truncated === true;
   const hasMore = useServerPaging
-    ? pageData?.truncated === true && pageData.nextOffset !== null
+    ? pageData?.workloadsTruncated === true && pageData.nextOffset !== null
     : snapshotTruncated && canServerPage;
   const titleText =
-    (useServerPaging && pageData?.truncated) || snapshotTruncated
+    (useServerPaging && pageData?.workloadsTruncated) || snapshotTruncated
       ? `${rows.length}+ entries`
       : `${rows.length} entries`;
   const subText = useServerPaging
@@ -379,7 +387,10 @@ export function CatalogInventoryTab({
             <select
               aria-label="Catalog page size"
               className="catalog-page-size"
-              onChange={(e) => commitPaging(parsePositiveLimit(e.target.value, 50, 5000), 0)}
+              onChange={(e) => {
+                if (e.target.value === "") clearPaging();
+                else commitPaging(parsePositiveLimit(e.target.value, 50, 5000), 0);
+              }}
               value={hasExplicitPageParams ? String(limit) : ""}
             >
               <option value="">All loaded</option>
