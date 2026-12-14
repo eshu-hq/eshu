@@ -11,7 +11,9 @@
 // booted with (ESHU_E2E_DECLARATIVE_FILE), parses it here, and asserts the live
 // admin and pre-auth surfaces match; with no file it asserts the local-user
 // fallback. apps/console/e2e/fixtures/declarative-providers.json is the
-// document shape a compose overlay mounts for the declared run.
+// document shape a compose overlay mounts for the declared run. Its GitHub
+// entry (pc_declared_github) only surfaces on GET /api/v0/auth/providers when
+// the stack also sets ESHU_AUTH_GITHUB_ENABLED=true.
 import { readFile } from "node:fs/promises";
 
 import type { BrandedButtonExpectation, BrandKey } from "./authE2EBranding.ts";
@@ -39,6 +41,11 @@ export interface DeclarativeFile {
 const kinds: readonly string[] = ["github", "oidc", "saml"];
 const brands: readonly string[] = ["github", "okta", "oidc", "saml"];
 
+// providerConfigIdPattern mirrors declarative validProviderConfigID: 1-87
+// lowercase ASCII characters from [a-z0-9_-], enforced for every entry,
+// enabled or not.
+const providerConfigIdPattern = /^[a-z0-9_-]{1,87}$/;
+
 // inlineSecretKey matches a key that would carry secret material INLINE. The
 // real document names secret FILES (client_secret_file, sp_private_key_file,
 // sp_certificate_file, metadata_xml_file), and the server rejects unknown
@@ -48,8 +55,12 @@ const inlineSecretKey = /(secret|private_key|certificate|password|token)/i;
 // parseDeclarativeFile validates a JSON declarative document the way the
 // harness needs it: provider ids unique, kind/brand from the closed sets, no
 // inline secret fields, GitHub entries carry a non-empty allowed_orgs, every
-// mapping names an external group and a role. YAML documents are not parsed
-// here; the harness fixture is JSON.
+// mapping names an external group and a role. It also mirrors the Go loader's
+// startup rules (go/internal/auth/declarative file.go and build.go): the id
+// pattern for every entry, and for ENABLED entries no SAML group_role_mappings,
+// github mappings shaped org/team with the org in allowed_orgs, and https
+// endpoint URLs. YAML documents are not parsed here; the harness fixture is
+// JSON.
 export function parseDeclarativeFile(text: string): DeclarativeFile {
   let parsed: unknown;
   try {
@@ -78,6 +89,11 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
     if (typeof id !== "string" || id.trim() === "") {
       throw new Error(`${where} has no provider_config_id`);
     }
+    if (!providerConfigIdPattern.test(id.trim())) {
+      throw new Error(
+        `${where} provider_config_id must be 1-87 lowercase ASCII characters matching [a-z0-9_-]`,
+      );
+    }
     if (seen.has(id)) {
       throw new Error(`${where} repeats provider_config_id ${id}`);
     }
@@ -95,6 +111,9 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
       }
     }
     const mappings = parseMappings(entry.group_role_mappings, where);
+    if (entry.enabled !== false) {
+      validateEnabledEntry(entry, kind as DeclarativeKind, mappings, where);
+    }
     return {
       provider_config_id: id,
       provider_kind: kind as DeclarativeKind,
@@ -105,6 +124,73 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
     };
   });
   return { providers };
+}
+
+// validateEnabledEntry applies the kind-specific startup rules the Go loader
+// enforces only for enabled entries (a disabled entry may stay incomplete).
+function validateEnabledEntry(
+  entry: Record<string, unknown>,
+  kind: DeclarativeKind,
+  mappings: readonly DeclarativeMapping[],
+  where: string,
+): void {
+  const urlFields: Record<DeclarativeKind, readonly string[]> = {
+    oidc: ["issuer"],
+    github: ["base_url", "api_base_url"],
+    saml: ["metadata_url"],
+  };
+  for (const field of urlFields[kind]) {
+    const raw = entry[field];
+    if (typeof raw === "string" && raw.trim() !== "" && !isHttpsEndpoint(raw.trim())) {
+      throw new Error(
+        `${where} ${field} must be an https URL with a host and no userinfo or fragment`,
+      );
+    }
+  }
+  if (kind === "saml" && mappings.length > 0) {
+    throw new Error(`${where} group_role_mappings is not supported for saml providers`);
+  }
+  if (kind === "github") {
+    const orgs = new Set(
+      (Array.isArray(entry.allowed_orgs) ? entry.allowed_orgs : [])
+        .filter((org): org is string => typeof org === "string")
+        .map((org) => org.trim().toLowerCase()),
+    );
+    mappings.forEach((mapping, index) => {
+      const group = mapping.external_group.trim().toLowerCase();
+      const slash = group.indexOf("/");
+      const org = slash < 0 ? "" : group.slice(0, slash);
+      const team = slash < 0 ? "" : group.slice(slash + 1);
+      if (org === "" || team === "" || team.includes("/")) {
+        throw new Error(
+          `${where}.group_role_mappings[${index}] github external_group must be an org/team handle`,
+        );
+      }
+      if (!orgs.has(org)) {
+        throw new Error(
+          `${where}.group_role_mappings[${index}] github org "${org}" is not in allowed_orgs`,
+        );
+      }
+    });
+  }
+}
+
+// isHttpsEndpoint mirrors validateProviderEndpointURL: https, a host, no
+// userinfo, no fragment.
+function isHttpsEndpoint(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.protocol === "https:" &&
+      url.hostname !== "" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.hash === "" &&
+      !raw.includes("#")
+    );
+  } catch {
+    return false;
+  }
 }
 
 function parseMappings(raw: unknown, where: string): DeclarativeMapping[] {
@@ -221,7 +307,9 @@ export function assertDeclarativeReconciled(
         `${provider.provider_config_id}: status ${String(row.status)}, expected active`,
       );
     }
-    if (row.provider_kind !== provider.provider_kind) {
+    // The Admin API reports the stored long-form kind (external_github,
+    // external_oidc, external_saml); the declarative file uses the short kind.
+    if (row.provider_kind !== `external_${provider.provider_kind}`) {
       problems.push(`${provider.provider_config_id}: kind ${String(row.provider_kind)}`);
     }
     if (row.managed_by === "environment") {

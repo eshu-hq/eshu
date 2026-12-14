@@ -11,6 +11,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { authE2EComposeArgs } from "./authE2EComposeArgs";
+import { validatePaginationBlock } from "./authE2EPagination";
 import type { Page } from "playwright";
 
 const execFileAsync = promisify(execFile);
@@ -259,6 +260,12 @@ const authPostureKeys = [
   "providers",
   "local_login_offered",
   "self_service_tokens_offered",
+  "count",
+  "limit",
+  "offset",
+  "truncated",
+  "next_offset",
+  "pagination",
 ] as const;
 const setupStateKeys = ["needs_setup", "bootstrap_mode", "claim_mode"] as const;
 const iconHints: readonly string[] = ["oidc", "saml", "github", "okta"];
@@ -292,7 +299,8 @@ function probeProblems(name: string, text: string, probes: readonly SecretProbe[
 }
 
 // validateAuthPostureBody checks a pre-auth GET /api/v0/auth/providers body:
-// only the three posture fields at the top level, only the four login-button
+// only the posture and pagination fields the handler always emits at the top
+// level (a closed pagination block included), only the four login-button
 // fields per provider, an icon_hint from the closed brand set, and none of the
 // forbidden values (issuer hosts, org names, client secrets, ...) anywhere.
 export function validateAuthPostureBody(text: string, probes: readonly SecretProbe[]): string[] {
@@ -307,6 +315,18 @@ export function validateAuthPostureBody(text: string, probes: readonly SecretPro
       problems.push(`${name}: "${key}" is not a boolean`);
     }
   }
+  for (const key of ["count", "limit", "offset"] as const) {
+    if (typeof parsed[key] !== "number") {
+      problems.push(`${name}: "${key}" is not a number`);
+    }
+  }
+  if (typeof parsed.truncated !== "boolean") {
+    problems.push(`${name}: "truncated" is not a boolean`);
+  }
+  if (parsed.next_offset !== null && typeof parsed.next_offset !== "number") {
+    problems.push(`${name}: "next_offset" is not a number or null`);
+  }
+  problems.push(...validatePaginationBlock(name, parsed.pagination));
   const providers = parsed.providers;
   if (!Array.isArray(providers)) {
     problems.push(`${name}: "providers" is not an array`);

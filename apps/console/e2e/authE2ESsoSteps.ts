@@ -114,7 +114,11 @@ export async function runProviderSetup(
 
   let memberProviderId = "";
   await step("item3_member_group_mapped_to_developer_role", async () => {
-    memberProviderId = await findProviderConfigIdByIssuer(page, memberOidcIssuer);
+    memberProviderId = await findProviderConfigIdByIssuer(
+      page,
+      memberOidcIssuer,
+      memberBranding.label,
+    );
     await createMemberGroupRoleMapping(page, memberProviderId, memberOidcGroup, "developer");
     return `mapped group "${memberOidcGroup}" on provider ${memberProviderId} to the non-admin role "developer"`;
   });
@@ -135,7 +139,11 @@ export async function runProviderSetup(
 
   let ownerProviderId = "";
   await step("item3_owner_group_mapped_to_owner_role", async () => {
-    ownerProviderId = await findProviderConfigIdByIssuer(page, ownerOidcIssuer);
+    ownerProviderId = await findProviderConfigIdByIssuer(
+      page,
+      ownerOidcIssuer,
+      ownerBranding.label,
+    );
     await createMemberGroupRoleMapping(page, ownerProviderId, ownerOidcGroup, "owner");
     return `mapped group "${ownerOidcGroup}" on provider ${ownerProviderId} to role "owner"`;
   });

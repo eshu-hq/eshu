@@ -160,9 +160,11 @@ Back in the Console tab, the wizard has four steps:
    generated `admin` is only a default) and a password of at least 12
    characters. This replaces the generated one-time password. A default tenant
    and workspace are auto-created and assigned to this account.
-3. **Secure** — scan the QR code with an authenticator app and enter a code to
-   activate TOTP. The wizard then generates 10 one-time recovery codes and shows
-   them once, with **Copy all** and **Download .txt** controls. Confirm you
+3. **Secure** — entering this step generates 10 one-time recovery codes and
+   shows them once, with **Copy all** and **Download .txt** controls, and issues
+   your owner session with `defer_seal: true`. Alongside them you can
+   optionally scan the QR code with an authenticator app and enter a code to
+   activate TOTP. Confirm you
    saved them (the checkbox enables **Continue**); losing them before your
    first login can lock you out.
 4. **Sign-in** — choose **Local users only**, **Connect GitHub OAuth**, or

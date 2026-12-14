@@ -274,11 +274,12 @@ export async function assertProviderRowActive(
   await page.waitForSelector('table[aria-label="Providers"]', { timeout: navTimeoutMs });
   // The row shows the operator's display_label when one is set (deriveProviderLabel),
   // so callers pass the label for branded providers and the issuer otherwise.
-  // .first() keeps a substring label (for example "Okta" vs "Declared Okta") from
-  // tripping Playwright's strict-mode multiple-match error.
-  const row = page
-    .locator('table[aria-label="Providers"] tr', { hasText: issuerOrLabelText })
-    .first();
+  // The label cell is matched by EXACT text so "Okta" cannot select the
+  // "Declared Okta" row a declarative-file run adds, and a duplicate exact
+  // label fails loudly on Playwright's strict mode instead of picking one.
+  const row = page.locator('table[aria-label="Providers"] tbody tr', {
+    has: page.locator(".provider-label-cell").getByText(issuerOrLabelText, { exact: true }),
+  });
   await row.waitFor({ state: "visible", timeout: navTimeoutMs });
   const activeBadgeCount = await row.getByText("active", { exact: true }).count();
   if (activeBadgeCount === 0) {
@@ -302,7 +303,16 @@ export async function assertProviderRowActive(
 // surfaces it, so the group-mapping step below looks it up the same way an
 // operator would (reading the admin provider list) rather than threading a
 // pre-chosen id through the UI flow.
-export async function findProviderConfigIdByIssuer(page: Page, issuer: string): Promise<string> {
+//
+// displayLabel optionally narrows the match to one operator label. A run with
+// ESHU_E2E_DECLARATIVE_FILE adds a declared provider that can share an issuer
+// with a UI-added one, so label-aware callers pass their own label ("Okta",
+// "Owner SSO") and the declared row cannot shadow it.
+export async function findProviderConfigIdByIssuer(
+  page: Page,
+  issuer: string,
+  displayLabel?: string,
+): Promise<string> {
   const result = await apiFetchInPage(page, "GET", "/api/v0/auth/admin/provider-configs");
   if (result.status >= 300) {
     throw new Error(`list provider configs failed (${result.status}): ${result.text}`);
@@ -312,16 +322,24 @@ export async function findProviderConfigIdByIssuer(page: Page, issuer: string): 
       provider_config_id: string;
       status?: string;
       managed_by?: string;
+      display_label?: string;
       configuration?: { issuer?: string };
     }[];
   } = JSON.parse(result.text || "{}");
   // Env-registered providers (managed_by "environment") are listed too and can
   // share an issuer with a DB-backed one; only a DB row can take a group mapping.
   const match = (parsed.provider_configs ?? []).find(
-    (item) => item.configuration?.issuer === issuer && item.managed_by !== "environment",
+    (item) =>
+      item.configuration?.issuer === issuer &&
+      item.managed_by !== "environment" &&
+      (displayLabel === undefined || item.display_label === displayLabel),
   );
   if (!match) {
-    throw new Error(`no provider config found with issuer ${issuer}`);
+    throw new Error(
+      `no provider config found with issuer ${issuer}${
+        displayLabel === undefined ? "" : ` and display_label ${displayLabel}`
+      }`,
+    );
   }
   if (match.status !== "active") {
     throw new Error(

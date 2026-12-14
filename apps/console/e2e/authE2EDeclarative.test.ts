@@ -122,6 +122,89 @@ describe("parseDeclarativeFile", () => {
   });
 });
 
+describe("parseDeclarativeFile Go startup rules", () => {
+  const one = (entry: Record<string, unknown>): string =>
+    JSON.stringify({ providers: [{ provider_kind: "oidc", ...entry }] });
+
+  it("rejects a provider_config_id outside [a-z0-9_-]{1,87}, even when disabled", () => {
+    for (const id of ["Okta", "pc okta", "pc.okta", "a".repeat(88)]) {
+      expect(() => parseDeclarativeFile(one({ provider_config_id: id, enabled: false }))).toThrow(
+        "provider_config_id must be 1-87 lowercase ASCII characters",
+      );
+    }
+    expect(() => parseDeclarativeFile(one({ provider_config_id: "a".repeat(87) }))).not.toThrow();
+  });
+
+  it("rejects group_role_mappings on an enabled saml provider but not a disabled one", () => {
+    const saml = {
+      provider_config_id: "pc_saml",
+      provider_kind: "saml",
+      group_role_mappings: [{ external_group: "admins", role_id: "owner" }],
+    };
+    expect(() => parseDeclarativeFile(one(saml))).toThrow(
+      "group_role_mappings is not supported for saml providers",
+    );
+    expect(() => parseDeclarativeFile(one({ ...saml, enabled: false }))).not.toThrow();
+  });
+
+  it("rejects github mappings that are not org/team or whose org is not allowed", () => {
+    const github = (external_group: string, orgs: string[] = ["Example-Org"]): string =>
+      one({
+        provider_config_id: "pc_gh",
+        provider_kind: "github",
+        allowed_orgs: orgs,
+        group_role_mappings: [{ external_group, role_id: "owner" }],
+      });
+    for (const group of ["platform", "example-org/", "/team", "example-org/a/b"]) {
+      expect(() => parseDeclarativeFile(github(group))).toThrow("must be an org/team handle");
+    }
+    expect(() => parseDeclarativeFile(github("other-org/team"))).toThrow(
+      'github org "other-org" is not in allowed_orgs',
+    );
+    expect(() => parseDeclarativeFile(github("EXAMPLE-org/Team"))).not.toThrow();
+  });
+
+  it("rejects non-https, userinfo, fragment and hostless endpoint URLs on enabled entries", () => {
+    const bad = [
+      "http://idp.example.test",
+      "https://user:pw@idp.example.test",
+      "https://idp.example.test/#frag",
+      "https://",
+      "not a url",
+    ];
+    for (const issuer of bad) {
+      expect(() => parseDeclarativeFile(one({ provider_config_id: "pc_o", issuer }))).toThrow(
+        "issuer must be an https URL with a host and no userinfo or fragment",
+      );
+    }
+    expect(() =>
+      parseDeclarativeFile(
+        one({
+          provider_config_id: "pc_g",
+          provider_kind: "github",
+          allowed_orgs: ["o"],
+          base_url: "https://ok.example.test",
+          api_base_url: "http://api.example.test",
+        }),
+      ),
+    ).toThrow("api_base_url must be an https URL");
+    expect(() =>
+      parseDeclarativeFile(
+        one({
+          provider_config_id: "pc_s",
+          provider_kind: "saml",
+          metadata_url: "http://idp.example.test/metadata",
+        }),
+      ),
+    ).toThrow("metadata_url must be an https URL");
+    expect(() =>
+      parseDeclarativeFile(
+        one({ provider_config_id: "pc_o", issuer: "http://idp.example.test", enabled: false }),
+      ),
+    ).not.toThrow();
+  });
+});
+
 describe("expectedBranding", () => {
   it("uses the operator label and brand, else the protocol default", () => {
     const file = parseDeclarativeFile(doc);
@@ -140,7 +223,7 @@ const activeRows = JSON.stringify({
   provider_configs: [
     {
       provider_config_id: "pc_gh",
-      provider_kind: "github",
+      provider_kind: "external_github",
       status: "active",
       display_label: "GitHub",
       brand_preset: "github",
@@ -148,7 +231,7 @@ const activeRows = JSON.stringify({
     },
     {
       provider_config_id: "pc_okta",
-      provider_kind: "oidc",
+      provider_kind: "external_oidc",
       status: "active",
       display_label: "Okta",
       brand_preset: "okta",
@@ -176,7 +259,7 @@ describe("assertDeclarativeReconciled", () => {
       provider_configs: [
         {
           provider_config_id: "pc_gh",
-          provider_kind: "github",
+          provider_kind: "external_github",
           status: "draft",
           display_label: "Other",
           brand_preset: "oidc",
@@ -187,6 +270,13 @@ describe("assertDeclarativeReconciled", () => {
     const empty = JSON.stringify({ group_mappings: [] });
     expect(() => assertDeclarativeReconciled(rows, empty, file)).toThrow(
       /pc_gh: status draft.*pc_gh: display_label Other.*pc_gh: brand_preset oidc.*pc_gh: 0\/1 active mappings to owner.*pc_okta: no reconciled row/,
+    );
+  });
+
+  it("names a row stored with the wrong provider kind", () => {
+    const rows = activeRows.replace('"external_oidc"', '"external_saml"');
+    expect(() => assertDeclarativeReconciled(rows, mappingRows, parseDeclarativeFile(doc))).toThrow(
+      "pc_okta: kind external_saml",
     );
   });
 

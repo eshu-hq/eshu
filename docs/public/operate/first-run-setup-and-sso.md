@@ -31,7 +31,7 @@ form.
 | --- | --- | --- |
 | 1 | Claim | Prove you own the deployment with the generated one-time bootstrap credential or with a pre-shared setup token. |
 | 2 | Super-user | Choose the super-user username (editable, not fixed) and a password of at least 12 characters. |
-| 3 | Secure | Scan the TOTP QR code with an authenticator app, enter a code to activate it, and save 10 one-time recovery codes (**Copy all** or **Download .txt**). A confirmation checkbox enables **Continue**. |
+| 3 | Secure | Entering this step generates 10 one-time recovery codes and shows them once (**Copy all** or **Download .txt**); the owner session is issued with `defer_seal: true`. You can also scan a TOTP QR code with an authenticator app and enter a code to activate it, but that part is optional. A confirmation checkbox enables **Continue**. |
 | 4 | Sign-in | Pick **Local users only**, **Connect GitHub OAuth**, or **Connect Okta**, then click **Finish setup**, which calls `POST /api/v0/auth/setup/complete`. |
 
 The setup-state response also reports `claim_mode`, which tells the Console
@@ -43,9 +43,11 @@ which Step 1 form to show:
 | `setup_token` | A setup token is configured; claim with it. |
 | `sealed` | Setup is permanently complete; see [the seal](#the-permanent-setup-seal). |
 
-Step 3 enrolls MFA and consumes the bootstrap credential, but it does not seal
-setup. Steps 1 to 3 then return `410 Gone`, while `setup-state` keeps reporting
-`needs_setup: true` until Step 4 completes. If you reload the Console after
+Step 3 generates the recovery codes and consumes the bootstrap credential, but
+it does not seal setup. Steps 1 to 3 then return `409 Conflict`, while
+`setup-state` keeps reporting `needs_setup: true` until Step 4 completes. Once
+Step 4 seals setup (`setup_completed_at` is recorded), those routes return
+`410 Gone`. If you reload the Console after
 Step 3 while still signed in as the new super-user, it resumes at Step 4.
 
 ### Claim with a setup token
@@ -89,7 +91,7 @@ That stamp is a permanent seal:
   `needs_setup: false` and the routes still return 410. Use the printed
   credential to sign in at `/login`, not to re-run the wizard.
 - `POST /api/v0/auth/setup/complete` needs an owner (all-scope) session. It
-  returns 401 or 403 for other callers, 409 if setup is not ready to seal, and
+  returns 401 or 403 for other callers, 409 on a concurrent completion race, and
   410 once sealed.
 
 The pre-auth endpoints `GET /api/v0/auth/setup-state` and
@@ -163,7 +165,7 @@ to mount the GitHub OAuth route.
 ## SSO super-user through DB-backed role mappings
 
 Eshu seeds these built-in roles: `owner`, `tenant_admin`, `developer`,
-`operator`, `auditor`, and `security_analyst`. A DB-backed mapping from a GitHub
+`operator`, `auditor`, `security_analyst`, and `sensitive_data_reader`. A DB-backed mapping from a GitHub
 team (`example-org/platform-team`) or an OIDC group (`Eshu Admins`) to the
 `owner` role gives the signed-in session `AllScopes: true`. That user sees the
 **Admin** navigation, and the admin APIs return 200. A mapping to a non-owner

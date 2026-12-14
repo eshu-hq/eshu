@@ -167,7 +167,30 @@ const preAuthProbes = [
   { label: "client secret", value: "unused-provider-secret-e2e" },
 ];
 
+// pageEnvelope is the pagination fields GET /api/v0/auth/providers always emits
+// beside "providers" (auth_providers_handler.go authPosturePageJSON).
+function pageEnvelope(count: number): Record<string, unknown> {
+  return {
+    count,
+    limit: 50,
+    offset: 0,
+    truncated: false,
+    next_offset: null,
+    pagination: {
+      mode: "offset",
+      returned: count,
+      limit: 50,
+      total_count: count,
+      total_count_accuracy: "exact",
+      total_pages: 1,
+      current_page: 1,
+      has_more: false,
+    },
+  };
+}
+
 const brandedPosture = JSON.stringify({
+  ...pageEnvelope(2),
   providers: [
     {
       provider_config_id: "pc_okta",
@@ -193,6 +216,7 @@ describe("validateAuthPostureBody", () => {
 
   it("accepts the empty local-fallback posture", () => {
     const body = JSON.stringify({
+      ...pageEnvelope(0),
       providers: [],
       local_login_offered: true,
       self_service_tokens_offered: true,
@@ -200,8 +224,77 @@ describe("validateAuthPostureBody", () => {
     expect(validateAuthPostureBody(body, preAuthProbes)).toEqual([]);
   });
 
+  it("accepts a truncated page that carries next_offset and next_args", () => {
+    const envelope = pageEnvelope(1) as { pagination: Record<string, unknown> };
+    const body = JSON.stringify({
+      ...envelope,
+      truncated: true,
+      next_offset: 1,
+      pagination: {
+        ...envelope.pagination,
+        total_count: 2,
+        total_count_accuracy: "lower_bound",
+        total_pages: 2,
+        has_more: true,
+        next_args: { offset: 1 },
+      },
+      providers: [
+        { provider_config_id: "pc", display_label: "X", provider_kind: "oidc", icon_hint: "oidc" },
+      ],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+    });
+    expect(validateAuthPostureBody(body, preAuthProbes)).toEqual([]);
+  });
+
+  it("rejects an unexpected key inside the pagination block or its next_args", () => {
+    const envelope = pageEnvelope(0) as { pagination: Record<string, unknown> };
+    const body = JSON.stringify({
+      ...envelope,
+      pagination: {
+        ...envelope.pagination,
+        issuer: "https://idp.example.com",
+        next_args: { offset: 1, org: "example-org" },
+      },
+      providers: [],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+    });
+    const problems = validateAuthPostureBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/providers pagination: unexpected field "issuer"');
+    expect(problems).toContain(
+      'GET /api/v0/auth/providers pagination next_args: unexpected field "org"',
+    );
+  });
+
+  it("flags a missing or malformed pagination envelope", () => {
+    const body = JSON.stringify({
+      providers: [],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+      count: "0",
+      limit: 50,
+      offset: 0,
+      truncated: false,
+      next_offset: "1",
+      pagination: { mode: "cursor" },
+    });
+    const problems = validateAuthPostureBody(body, preAuthProbes);
+    expect(problems).toContain('GET /api/v0/auth/providers: "count" is not a number');
+    expect(problems).toContain('GET /api/v0/auth/providers: "next_offset" is not a number or null');
+    expect(problems).toContain('GET /api/v0/auth/providers pagination: "total_count" is missing');
+    expect(problems).toContain('GET /api/v0/auth/providers pagination: "mode" is not "offset"');
+    expect(
+      validateAuthPostureBody(
+        '{"providers":[],"local_login_offered":true,"self_service_tokens_offered":true}',
+        preAuthProbes,
+      ),
+    ).toContain('GET /api/v0/auth/providers: "pagination" is not an object');
+  });
+
   it("names an extra provider field such as an issuer or org leak", () => {
     const body = JSON.stringify({
+      ...pageEnvelope(1),
       providers: [
         {
           provider_config_id: "pc_okta",
@@ -230,6 +323,7 @@ describe("validateAuthPostureBody", () => {
 
   it("flags an unexpected top-level field and an icon hint outside the brand set", () => {
     const body = JSON.stringify({
+      ...pageEnvelope(1),
       providers: [
         { provider_config_id: "pc", display_label: "X", provider_kind: "oidc", icon_hint: "ldap" },
       ],
@@ -246,6 +340,7 @@ describe("validateAuthPostureBody", () => {
 
   it("flags non-boolean posture flags and a non-array provider list", () => {
     const body = JSON.stringify({
+      ...pageEnvelope(0),
       providers: "none",
       local_login_offered: "yes",
       self_service_tokens_offered: true,

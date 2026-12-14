@@ -135,7 +135,8 @@ export async function runShapeB(
   await step("shapeB_browser_login_succeeds", async () => {
     memberContext = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
     const memberPage = await memberContext.newPage();
-    await driveOidcLogin(memberPage);
+    // Name the button: Shape C leaves a GitHub button active, so .btn-sso.first() is ambiguous.
+    await driveOidcLogin(memberPage, "Continue with Single sign-on (OIDC)");
     return "member identity completed OIDC redirect -> mock IdP -> callback -> dashboard";
   });
   if (memberContext) await memberContext.close();

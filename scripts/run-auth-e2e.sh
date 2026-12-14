@@ -30,7 +30,11 @@
 #                                  providers.json shape). Set: the runner asserts
 #                                  the providers were reconciled active with their
 #                                  branding and mappings. Unset: it asserts the
-#                                  clean local-user fallback.
+#                                  clean local-user fallback. The loader requires
+#                                  https:// endpoint URLs, and the fixture's
+#                                  pc_declared_github entry only appears on
+#                                  GET /api/v0/auth/providers when the stack also
+#                                  sets ESHU_AUTH_GITHUB_ENABLED=true.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
