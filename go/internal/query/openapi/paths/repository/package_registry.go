@@ -51,7 +51,35 @@ const PackageRegistry = `
                           "source_specific_id": {"type": "string", "description": "Source-specific identity emitted by the registry package row."},
                           "visibility": {"type": "string", "description": "Package visibility emitted by the registry package row (forced public for scoped callers)."},
                           "source_confidence": {"type": "string", "description": "Source confidence emitted by the registry package row."},
-                          "version_count": {"type": "integer", "description": "Version count emitted by the registry package row."}
+                          "version_count": {"type": "integer", "description": "Version count emitted by the registry package row."},
+                          "vulnerability_hints": {
+                            "type": "array",
+                            "maxItems": 50,
+                            "description": "Registry-reported advisory hints from active package_registry.vulnerability_hint facts, deduplicated by advisory_id, advisory_source, version_id, and version, sorted by that key, and capped at 50 per package. Provenance metadata only: these are never supply_chain_impact findings. Omitted when the package has none.",
+                            "items": {
+                              "type": "object",
+                              "description": "One registry advisory hint. Owner: registry handler vulnerability hint read model.",
+                              "properties": {
+                                "advisory_id": {"type": "string", "description": "Registry- or source-specific advisory identifier."},
+                                "advisory_source": {"type": "string", "description": "Advisory source reported by the registry, such as osv or a registry name."},
+                                "source_classification": {"type": "string", "enum": ["osv_backed_registry_hint", "registry_native_hint"], "description": "osv_backed_registry_hint when advisory_source is osv or starts with osv: or osv_ (case-insensitive), else registry_native_hint."},
+                                "independent_of_osv": {"type": "boolean", "description": "False for an OSV-backed hint, which repeats evidence the vulnerability_intelligence family already holds; true for a registry-native hint."},
+                                "canonical_impact_authority": {"type": "string", "enum": ["vulnerability_intelligence"], "description": "The family that owns canonical vulnerability impact. Always vulnerability_intelligence."},
+                                "vulnerability_id": {"type": "string", "description": "Cross-referenced vulnerability identifier such as a CVE or GHSA id, when reported."},
+                                "version_id": {"type": "string", "description": "PackageVersion identity the hint is scoped to, when reported."},
+                                "version": {"type": "string", "description": "Raw version string the hint is scoped to, when reported."},
+                                "source_severity": {"type": "string", "description": "Severity label or score from the advisory source, when reported. Eshu assigns no severity policy here."},
+                                "affected_range": {"type": "string", "description": "Declared affected version range, when reported."},
+                                "fixed_version": {"type": "string", "description": "Version the advisory reports as fixed, when reported."},
+                                "url": {"type": "string", "description": "Advisory reference URL, when reported."},
+                                "summary": {"type": "string", "description": "Advisory summary, when reported."},
+                                "published_at": {"type": "string", "description": "Advisory publish timestamp as reported by the source."},
+                                "modified_at": {"type": "string", "description": "Advisory last-modified timestamp as reported by the source."}
+                              },
+                              "required": ["advisory_id", "advisory_source", "source_classification", "independent_of_osv", "canonical_impact_authority"]
+                            }
+                          },
+                          "vulnerability_hints_truncated": {"type": "boolean", "description": "True when the package has more active vulnerability hint facts than the 50-hint cap examined. Omitted when false."}
                         },
                         "required": ["package_id", "version_count"]
                       }

@@ -34,6 +34,10 @@ own tests get the same registrations from `main_test.go`'s `TestMain` instead
   depends on, plus their production implementations
   `PostgresCorrelationStore` and `GraphAggregateStore` and their `New*`
   constructors.
+- `VulnerabilityHintStore`, `VulnerabilityHintFilter`, `VulnerabilityHintPage`,
+  `VulnerabilityHintRow`, `VulnerabilityHintResult`, and the three
+  `VulnerabilityHint*` classification constants -- the registry advisory hint
+  read model the packages route attaches (#12729; see Gotchas below).
 - `CorrelationRow`, `CorrelationFilter`, `CorrelationPage`, and the
   aggregate/inventory result types (`AggregateFilter`, `AggregateCount`,
   `InventoryDimension`, `InventoryRow`).
@@ -207,6 +211,38 @@ read-retry policy and has no leaf package this family could import without
 cycling back through root; extracting it is a larger, cross-family change out
 of scope for this move. The two `AuthMiddlewareWithScopedTokens` route-allowlist
 tests exercise root's middleware directly and never call `Handler`.
+
+**Registry vulnerability hints are provenance, not impact (#12729).**
+`GET /api/v0/package-registry/packages` attaches active
+`package_registry.vulnerability_hint` facts to each authorized package row
+after the version-count read (`vulnerability_hints.go`). The store method
+(`vulnerability_hints_store.go`) sits on `PostgresCorrelationStore`, so every
+caller wiring `NewPostgresCorrelationStoreWithReadStore` gets hints with no
+wiring change; the handler has no separate hint field.
+
+The read is one `unnest` plus `LATERAL` statement that probes
+`fact_records_supply_chain_impact_package_id_idx` once per package. It keeps
+facts in the scope's active generation whose `scope_generations.status` is
+`active`, drops tombstones, and limits a scoped caller to its
+`AllowedScopeIDs` (a scoped caller with none reads nothing). It reads only
+columns the API read role already holds.
+
+Each hint carries `source_classification` (`osv_backed_registry_hint` when
+`advisory_source` is `osv`, `osv:*`, or `osv_*`, ignoring case; otherwise
+`registry_native_hint`), `independent_of_osv`, and
+`canonical_impact_authority: vulnerability_intelligence`. Hints never feed
+`supply_chain_impact` findings. An OSV-backed hint repeats evidence that
+family already holds, so it is not an independent finding.
+
+Hints are deduplicated per package by normalized
+`(advisory_id, advisory_source, version_id, version)`; the lowest `fact_id`
+wins. They are sorted by that key and capped at 50. The store reads 51 raw
+facts per package, so `vulnerability_hints_truncated` comes from the raw
+fetch. A malformed payload is skipped, logged at warn with its `fact_id`, and
+counted on the handler span as `pkgreg.vulnerability_hints.malformed`. A
+database error fails the route with
+`package registry package vulnerability hint query failed`. The live proof is
+`vulnerability_hints_postgres_live_test.go`.
 
 ## Failed reads (#7674)
 

@@ -65,10 +65,11 @@ const projectorDecodeSeamDir = "go/internal/projector/decode"
 // and the API router actually return data through). go/internal/storage/postgres
 // also contains many `fact_kind = '...'` predicates, but most of them are
 // join-key/filter-only lookups feeding ingestion control-flow or status
-// reporting, not read-surface data (e.g. package_registry.vulnerability_hint's
-// own disclosure reason: "join-key-only ... no decode, no query read-model
-// consumer" — a storage/postgres WHERE-clause touch is explicitly NOT
-// consumption by that precedent). Restricting the raw-SQL signal to the
+// reporting, not read-surface data (e.g. package_registry.vulnerability_hint
+// was disclosed as unconsumed while its only touch was the storage/postgres
+// supply-chain-impact WHERE clause; it counted as consumed only once the
+// query layer read it in #12729 — a storage/postgres WHERE-clause touch is
+// explicitly NOT consumption by that precedent). Restricting the raw-SQL signal to the
 // query layer keeps it from re-introducing the same false-green class this
 // gate exists to close: a storage/postgres filter touching
 // terraform_state_candidate for backend-path resolution

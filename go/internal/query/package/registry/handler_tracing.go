@@ -20,6 +20,7 @@ import (
 const (
 	packageRegistryPackagesQueryFailedMessage             = "package registry package query failed"
 	packageRegistryPackageVersionCountsFailedMessage      = "package registry package version count query failed"
+	packageRegistryPackageVulnerabilityHintsFailedMessage = "package registry package vulnerability hint query failed"
 	packageRegistryPackagesNameLookupFailedMessage        = "package registry package name lookup failed"
 	packageRegistryPackagesAccessCheckFailedMessage       = "package registry package access check failed"
 	packageRegistryVersionsQueryFailedMessage             = "package registry version query failed"

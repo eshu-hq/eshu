@@ -136,17 +136,19 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// package_artifact (#5458, decodePackageRegistryPackageArtifact wired into
 	// package_registry_canonical_artifact.go) and registry_event (#5458,
 	// decodePackageRegistryRegistryEvent wired into
-	// package_registry_canonical_event.go). The four remaining
-	// typed-but-not-yet-consumed kinds (source_hint, vulnerability_hint,
-	// repository_hosting, warning) carry a schema but no decode-seam call from
-	// the reducer or projector, so they are intentionally absent here —
-	// mapping them would assert a gate contract for a kind no decode site
-	// reads.
+	// package_registry_canonical_event.go), plus vulnerability_hint, which the
+	// package-registry query read model decodes (#12729,
+	// go/internal/query/package/registry/factschema_decode_package_vulnerability_hint.go).
+	// The three remaining typed-but-not-yet-consumed kinds (source_hint,
+	// repository_hosting, warning) carry a schema but no typed decode-seam
+	// call, so they are intentionally absent here — mapping them would
+	// assert a gate contract for a kind no decode site reads.
 	"FactKindPackageRegistryPackage":           "package_registry.package.v1.schema.json",
 	"FactKindPackageRegistryPackageVersion":    "package_registry.package_version.v1.schema.json",
 	"FactKindPackageRegistryPackageDependency": "package_registry.package_dependency.v1.schema.json",
 	"FactKindPackageRegistryPackageArtifact":   "package_registry.package_artifact.v1.schema.json",
 	"FactKindPackageRegistryRegistryEvent":     "package_registry.registry_event.v1.schema.json",
+	"FactKindPackageRegistryVulnerabilityHint": "package_registry.vulnerability_hint.v1.schema.json",
 	// sbom_attestation family: only the kinds a reducer decode seam wrapper
 	// actually decodes (factschema_decode_sbom.go) are mapped, so the gate
 	// covers exactly what the reducer reads through the typed seam. Every

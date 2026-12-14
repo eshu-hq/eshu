@@ -8918,6 +8918,7 @@
       "answering_stores": [
         "graph",
         "fact_records_reducer",
+        "fact_records_collector",
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Packages List",

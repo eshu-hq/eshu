@@ -322,8 +322,9 @@ of these:
    serving layer only — a `storage/postgres` filter, such as
    `tfstate_backend_queries.go`'s backend-path-resolution join on
    `terraform_state_candidate`, does NOT count; that precedent comes from
-   `package_registry.vulnerability_hint`'s own disclosure reason,
-   "join-key-only ... no decode, no query read-model consumer").
+   `package_registry.vulnerability_hint`, which stayed disclosed while its
+   only touch was a `storage/postgres` join key and counted as consumed only
+   once the package-registry query read model read it in #12729).
 4. **Reducer dispatch** — a `case facts.<Kind>:`, `== facts.<Kind>`, or
    `!= facts.<Kind>` (round 2: the `!=`/"skip-unless-this-kind" idiom,
    `if envelope.FactKind != facts.<Kind>FactKind { continue }`, is extremely
@@ -390,8 +391,8 @@ Seed entries (from #5475):
 - `terraform_state_candidate`, `_provider_binding`, `_warning` — intentionally
   not consumed by the reducer decode seam
   (`projector/tfstate_canonical.go:104-106`).
-- `package_registry.vulnerability_hint` — join-key-only evidence; no reducer
-  decode seam or query read-model consumer.
+- `package_registry.vulnerability_hint` — removed in #12729 once the
+  package-registry packages route gained a query read-model consumer.
 - Five `service_catalog` kinds (`api_link`, `dependency`, `scorecard_definition`,
   `scorecard_result`, `warning`) — no decode-side consumer today.
 - Three `ci_cd_run` kinds (`ci.job`, `ci.pipeline_definition`, `ci.warning`) —
