@@ -484,16 +484,9 @@ export async function demoResponse(
     method === "POST" &&
     (path === "/api/v0/relationships/catalog" || path === "/api/v0/relationships/edges")
   ) {
-    const { relationshipsWorkbenchResponse } = await import("./demoRelationshipsWorkbench");
-    const result = relationshipsWorkbenchResponse(path, body);
-    if (result === null) return null;
-    return result.status === 200
-      ? { capability: result.capability, data: result.data }
-      : {
-          capability: result.capability,
-          data: null,
-          error: { code: result.code, message: result.message },
-        };
+    const { demoRelationshipsResult } = await import("./demoRelationshipsWorkbench");
+    const result = demoRelationshipsResult(path, body);
+    return result === null ? null : invalidOr(result.capability, result);
   }
   return null;
 }

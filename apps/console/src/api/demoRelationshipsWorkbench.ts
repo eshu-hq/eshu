@@ -80,19 +80,24 @@ function bad(capability: string, message: string): RelationshipsDoubleResult {
 function parseBodyObject(
   body: unknown,
   allowedFields: ReadonlySet<string>,
+  requireBody: boolean,
 ):
   | { readonly ok: true; readonly req: Readonly<Record<string, unknown>> }
   | { readonly ok: false; readonly message: string } {
   if (body === undefined || body === null) {
+    if (requireBody) {
+      return { ok: false, message: "invalid JSON: EOF" };
+    }
     return { ok: true, req: {} };
   }
   if (typeof body !== "object" || Array.isArray(body)) {
-    return { ok: false, message: "request body must be a JSON object" };
+    const kind = Array.isArray(body) ? "array" : typeof body;
+    return { ok: false, message: `invalid JSON: json: cannot unmarshal ${kind} into Go value` };
   }
   const req = body as Readonly<Record<string, unknown>>;
   for (const key of Object.keys(req)) {
     if (!allowedFields.has(key)) {
-      return { ok: false, message: `json: unknown field "${key}"` };
+      return { ok: false, message: `invalid JSON: json: unknown field "${key}"` };
     }
   }
   return { ok: true, req };
@@ -100,18 +105,19 @@ function parseBodyObject(
 
 function handleCatalogRequest(body: unknown): RelationshipsDoubleResult {
   const capability = "platform_impact.relationships_catalog";
-  const parsed = parseBodyObject(body, CATALOG_ALLOWED_FIELDS);
+  const parsed = parseBodyObject(body, CATALOG_ALLOWED_FIELDS, false);
   if (!parsed.ok) return bad(capability, parsed.message);
   const { req } = parsed;
 
   let limit = CATALOG_DEFAULT_LIMIT;
   if (req.limit !== undefined && req.limit !== null) {
-    if (
-      typeof req.limit !== "number" ||
-      !Number.isInteger(req.limit) ||
-      req.limit < 1 ||
-      req.limit > CATALOG_MAX_LIMIT
-    ) {
+    if (typeof req.limit !== "number" || !Number.isInteger(req.limit)) {
+      return bad(
+        capability,
+        `invalid JSON: json: cannot unmarshal ${typeof req.limit} ${JSON.stringify(req.limit)} into Go struct field .limit of type int`,
+      );
+    }
+    if (req.limit < 1 || req.limit > CATALOG_MAX_LIMIT) {
       return bad(capability, `limit must be between 1 and ${CATALOG_MAX_LIMIT}`);
     }
     limit = req.limit;
@@ -119,12 +125,13 @@ function handleCatalogRequest(body: unknown): RelationshipsDoubleResult {
 
   let offset = 0;
   if (req.offset !== undefined && req.offset !== null) {
-    if (
-      typeof req.offset !== "number" ||
-      !Number.isInteger(req.offset) ||
-      req.offset < 0 ||
-      req.offset > CATALOG_MAX_OFFSET
-    ) {
+    if (typeof req.offset !== "number" || !Number.isInteger(req.offset)) {
+      return bad(
+        capability,
+        `invalid JSON: json: cannot unmarshal ${typeof req.offset} ${JSON.stringify(req.offset)} into Go struct field .offset of type int`,
+      );
+    }
+    if (req.offset < 0 || req.offset > CATALOG_MAX_OFFSET) {
       return bad(capability, `offset must be between 0 and ${CATALOG_MAX_OFFSET}`);
     }
     offset = req.offset;
@@ -288,12 +295,15 @@ function isAfterCursor(row: DemoRelationshipEdgeRow, cursor: DecodedEdgeCursor):
 
 function handleEdgesRequest(body: unknown): RelationshipsDoubleResult {
   const capability = "platform_impact.relationships_catalog";
-  const parsed = parseBodyObject(body, EDGES_ALLOWED_FIELDS);
+  const parsed = parseBodyObject(body, EDGES_ALLOWED_FIELDS, true);
   if (!parsed.ok) return bad(capability, parsed.message);
   const { req } = parsed;
 
   if (req.verb !== undefined && req.verb !== null && typeof req.verb !== "string") {
-    return bad(capability, "verb must be a string");
+    return bad(
+      capability,
+      `invalid JSON: json: cannot unmarshal ${typeof req.verb} into Go struct field .verb of type string`,
+    );
   }
   const verbInput = typeof req.verb === "string" ? req.verb.trim().toUpperCase() : "";
   if (verbInput === "") {
@@ -309,7 +319,10 @@ function handleEdgesRequest(body: unknown): RelationshipsDoubleResult {
     req.source_tool !== null &&
     typeof req.source_tool !== "string"
   ) {
-    return bad(capability, "source_tool must be a string");
+    return bad(
+      capability,
+      `invalid JSON: json: cannot unmarshal ${typeof req.source_tool} into Go struct field .source_tool of type string`,
+    );
   }
   const tool = typeof req.source_tool === "string" ? req.source_tool.trim().toLowerCase() : "";
   if (tool !== "" && !CANONICAL_SOURCE_TOOL_SET.has(tool)) {
@@ -319,7 +332,10 @@ function handleEdgesRequest(body: unknown): RelationshipsDoubleResult {
   let limit = EDGES_DEFAULT_LIMIT;
   if (req.limit !== undefined && req.limit !== null) {
     if (typeof req.limit !== "number" || !Number.isInteger(req.limit)) {
-      return bad(capability, "limit must be an integer");
+      return bad(
+        capability,
+        `invalid JSON: json: cannot unmarshal ${typeof req.limit} ${JSON.stringify(req.limit)} into Go struct field .limit of type int`,
+      );
     }
     limit = Math.max(1, Math.min(EDGES_MAX_LIMIT, req.limit));
   }
@@ -327,7 +343,10 @@ function handleEdgesRequest(body: unknown): RelationshipsDoubleResult {
   let cursor: DecodedEdgeCursor | null = null;
   if (req.cursor !== undefined && req.cursor !== null) {
     if (typeof req.cursor !== "string") {
-      return bad(capability, INVALID_CURSOR_MSG);
+      return bad(
+        capability,
+        `invalid JSON: json: cannot unmarshal ${typeof req.cursor} into Go struct field .cursor of type string`,
+      );
     }
     cursor = decodeEdgeCursor(req.cursor, entry, tool);
     if (!cursor) {
@@ -417,4 +436,20 @@ function handleEdgesRequest(body: unknown): RelationshipsDoubleResult {
   }
 
   return ok(capability, resp);
+}
+
+// demoRelationshipsResult formats the shared responder output into the shape
+// expected by demoRouter.ts invalidOr(...) so demoRouter stays compact.
+export function demoRelationshipsResult(
+  path: string,
+  body: unknown,
+):
+  | { readonly ok: true; readonly capability: string; readonly data: unknown }
+  | { readonly ok: false; readonly capability: string; readonly detail: string }
+  | null {
+  const result = relationshipsWorkbenchResponse(path, body);
+  if (result === null) return null;
+  return result.status === 200
+    ? { capability: result.capability, data: result.data, ok: true }
+    : { capability: result.capability, detail: result.message, ok: false };
 }

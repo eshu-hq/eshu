@@ -68,12 +68,18 @@ describe("handleRelationshipsRoute", () => {
     expect(
       await handleRelationshipsRoute(badJsonStub.route, "/api/v0/relationships/edges", "POST"),
     ).toBe(true);
-    expect(badJsonStub.getResponse()?.status).toBe(400);
+    expect(badJsonStub.getResponse()).toMatchObject({
+      body: { detail: expect.stringMatching(/^invalid JSON:/), error: "Bad Request" },
+      status: 400,
+    });
 
     const badVerbStub = makeStubRoute(JSON.stringify({ verb: "UNKNOWN" }));
     expect(
       await handleRelationshipsRoute(badVerbStub.route, "/api/v0/relationships/edges", "POST"),
     ).toBe(true);
-    expect(badVerbStub.getResponse()?.status).toBe(400);
+    expect(badVerbStub.getResponse()).toMatchObject({
+      body: { detail: "unknown relationship verb", error: "Bad Request" },
+      status: 400,
+    });
   });
 });

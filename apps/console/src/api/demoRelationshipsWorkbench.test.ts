@@ -90,7 +90,21 @@ describe("demoRelationshipsWorkbench", () => {
 
       expect(
         relationshipsWorkbenchResponse("/api/v0/relationships/catalog", { bogus: true }),
-      ).toMatchObject({ message: 'json: unknown field "bogus"', status: 400 });
+      ).toMatchObject({ message: 'invalid JSON: json: unknown field "bogus"', status: 400 });
+
+      const badFloat = relationshipsWorkbenchResponse("/api/v0/relationships/catalog", {
+        limit: 2.5,
+      });
+      expect(badFloat?.status).toBe(400);
+      if (badFloat?.status === 400) {
+        expect(badFloat.message).toMatch(/^invalid JSON: json: cannot unmarshal/);
+      }
+
+      const badArray = relationshipsWorkbenchResponse("/api/v0/relationships/catalog", []);
+      expect(badArray?.status).toBe(400);
+      if (badArray?.status === 400) {
+        expect(badArray.message).toMatch(/^invalid JSON: json: cannot unmarshal array/);
+      }
     });
   });
 
@@ -112,12 +126,25 @@ describe("demoRelationshipsWorkbench", () => {
         }),
       ).toMatchObject({ message: "unknown source_tool", status: 400 });
 
+      expect(relationshipsWorkbenchResponse("/api/v0/relationships/edges", null)).toMatchObject({
+        message: "invalid JSON: EOF",
+        status: 400,
+      });
+
+      const badVerbType = relationshipsWorkbenchResponse("/api/v0/relationships/edges", {
+        verb: 5,
+      });
+      expect(badVerbType?.status).toBe(400);
+      if (badVerbType?.status === 400) {
+        expect(badVerbType.message).toMatch(/^invalid JSON: json: cannot unmarshal number/);
+      }
+
       expect(
         relationshipsWorkbenchResponse("/api/v0/relationships/edges", {
           extra: 1,
           verb: "IMPORTS",
         }),
-      ).toMatchObject({ message: 'json: unknown field "extra"', status: 400 });
+      ).toMatchObject({ message: 'invalid JSON: json: unknown field "extra"', status: 400 });
 
       expect(
         relationshipsWorkbenchResponse("/api/v0/relationships/edges", {

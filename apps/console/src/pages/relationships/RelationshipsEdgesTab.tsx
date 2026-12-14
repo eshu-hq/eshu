@@ -393,7 +393,7 @@ export function RelationshipsEdgesTab({
                             <td>
                               <RouterSafeLink
                                 className="rel-edge-explore"
-                                to={`/explorer?entity=${encodeURIComponent(edge.sourceName)}`}
+                                to={`/explorer?q=${encodeURIComponent(edge.sourceId || edge.sourceName)}`}
                               >
                                 Explore →
                               </RouterSafeLink>

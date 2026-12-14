@@ -116,6 +116,10 @@ describe("Relationships workbench (#12817)", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("a.ts")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Explore →" })).toHaveAttribute(
+      "href",
+      "/explorer?q=file%3Aa.ts",
+    );
     expect(post.mock.calls.map(([p]) => p)).toEqual(["/api/v0/relationships/edges"]);
   });
 

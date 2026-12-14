@@ -21,21 +21,17 @@ export async function handleRelationshipsRoute(
 
   // postDataJSON() is synchronous in Playwright (returns null | Serializable,
   // not a Promise), so guard it with try/catch rather than `.catch()`.
-  let body: unknown = {};
+  let body: unknown = null;
   const rawBody = route.request().postData();
   if (rawBody && rawBody.trim().length > 0) {
     try {
-      body = route.request().postDataJSON() ?? {};
-    } catch {
+      body = route.request().postDataJSON();
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "malformed JSON";
       await route.fulfill({
         status: 400,
         contentType: "application/json",
-        body: JSON.stringify(
-          envelope(null, "platform_impact.relationships_catalog", {
-            code: "invalid_argument",
-            message: "invalid JSON request body",
-          }),
-        ),
+        body: JSON.stringify({ error: "Bad Request", detail: `invalid JSON: ${detail}` }),
       });
       return true;
     }
@@ -50,7 +46,7 @@ export async function handleRelationshipsRoute(
     body: JSON.stringify(
       result.status === 200
         ? envelope(result.data, result.capability)
-        : envelope(null, result.capability, { code: result.code, message: result.message }),
+        : { error: "Bad Request", detail: result.message },
     ),
   });
   return true;
