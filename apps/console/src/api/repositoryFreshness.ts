@@ -178,14 +178,23 @@ function unavailableFreshness(expectedCommit: string): RepositoryFreshness {
 export async function loadRepositoryFreshness(
   client: EshuApiClient,
   repoId: string,
-  options?: { readonly expectedCommit?: string; readonly clock?: Clock },
+  options?: {
+    readonly expectedCommit?: string;
+    readonly clock?: Clock;
+    readonly signal?: AbortSignal;
+  },
 ): Promise<RepositoryFreshness> {
   const expectedCommit = clean(options?.expectedCommit);
   const clock = options?.clock ?? Date.now;
   const path = expectedCommit
     ? `/api/v0/repositories/${encodeURIComponent(repoId)}/freshness?expected_commit=${encodeURIComponent(expectedCommit)}`
     : `/api/v0/repositories/${encodeURIComponent(repoId)}/freshness`;
-  const result = await client.get<FreshnessWire>(path).catch(() => null);
+  const signal = options?.signal;
+  const request =
+    signal !== undefined
+      ? client.get<FreshnessWire>(path, { signal })
+      : client.get<FreshnessWire>(path);
+  const result = await request.catch(() => null);
   if (!result || result.error || !result.data) return unavailableFreshness(expectedCommit);
   return freshnessFromWire(result.data, expectedCommit, clock());
 }

@@ -90,11 +90,11 @@ var (
 )
 
 // consoleRouterFiles lists the console source files that together hold the
-// router's page imports and <Route> table. The shell (App.tsx) and the extracted
-// routes table (appRoutes.tsx) are read as one logical router so that splitting
-// the routes out of App.tsx to honor the file-size limit does not drop console
-// page surfaces from the inventory.
-var consoleRouterFiles = []string{"App.tsx", "appRoutes.tsx"}
+// router's page imports and <Route> table. The shell (App.tsx), the extracted
+// routes table (appRoutes.tsx), and the lazy page table (appLazyPages.ts) are
+// read as one logical router so that splitting the router to honor the
+// file-size limit does not drop console page surfaces from the inventory.
+var consoleRouterFiles = []string{"App.tsx", "appRoutes.tsx", "appLazyPages.ts"}
 
 // enumerateConsolePages returns the routed console page component names from the
 // console router. The tracking unit is a routed page, not any Page.tsx file in

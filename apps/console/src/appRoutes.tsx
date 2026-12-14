@@ -1,11 +1,33 @@
 // appRoutes.tsx — extracted route table for App.tsx.
 // Keeps App.tsx under 500 lines by housing the full <Routes> declaration here.
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Route, Routes } from "react-router";
 
 import type { BrowserSessionAuth, EshuApiClient } from "./api/client";
 import { demoDefaults } from "./api/demoClient";
 import type { RepoListItem } from "./api/repoCatalog";
+import {
+  CatalogPage,
+  CodeGraphPage,
+  ContentSearchPage,
+  DeadCodePage,
+  ExplorerPage,
+  ExposurePathPage,
+  FindingsPage,
+  GuidedQuestionsPage,
+  ImpactPage,
+  KnowledgeHomePage,
+  ProfilePage,
+  RepoSourcePage,
+  RepositoriesPage,
+  SbomPage,
+  SecurityCommandPage,
+  SemanticSearchPage,
+  ServiceEvidenceGraphPage,
+  ServiceReportPage,
+  VulnerabilitiesPage,
+  WorkspacePage,
+} from "./appLazyPages";
 import { APP_ROUTE_PATHS } from "./appRoutePaths";
 import { AdminRouteGuard } from "./auth/AdminRouteGuard";
 import { PageLoading } from "./components/PageLoading";
@@ -30,82 +52,12 @@ import { ObservabilityPage } from "./pages/ObservabilityPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
 import { ReplatformingPage } from "./pages/ReplatformingPage";
-import { RepositoriesPage } from "./pages/RepositoriesPage";
-import { RepoSourcePage } from "./pages/RepoSourcePage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
 import { TopologyPage } from "./pages/TopologyPage";
 import { VulnDetailPage } from "./pages/VulnDetailPage";
 import type { RepositoryCatalogState } from "./repositoryCatalogLifecycle";
-
-// WorkspacePage is code-split via React.lazy (issue #3331), so this route has an
-// extra dynamic-import hop before its content renders. See App.tsx for details.
-const WorkspacePage = lazy(() =>
-  import("./pages/WorkspacePage").then((module) => ({ default: module.WorkspacePage })),
-);
-
-// SemanticSearchPage is code-split via React.lazy (issue #4024) so its
-// search surface stays out of the eagerly loaded main bundle.
-const ContentSearchPage = lazy(() =>
-  import("./pages/ContentSearchPage").then((module) => ({ default: module.ContentSearchPage })),
-);
-
-const SemanticSearchPage = lazy(() =>
-  import("./pages/SemanticSearchPage").then((module) => ({
-    default: module.SemanticSearchPage,
-  })),
-);
-
-const SbomPage = lazy(() => import("./pages/SbomPage").then((m) => ({ default: m.SbomPage })));
-const FindingsPage = lazy(() =>
-  import("./pages/FindingsPage").then((m) => ({ default: m.FindingsPage })),
-);
-const ServiceEvidenceGraphPage = lazy(() =>
-  import("./pages/ServiceEvidenceGraphPage").then((m) => ({
-    default: m.ServiceEvidenceGraphPage,
-  })),
-);
-const ExposurePathPage = lazy(() =>
-  import("./pages/ExposurePathPage").then((m) => ({ default: m.ExposurePathPage })),
-);
-const CatalogPage = lazy(() =>
-  import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })),
-);
-const DeadCodePage = lazy(() =>
-  import("./pages/DeadCodePage").then((m) => ({ default: m.DeadCodePage })),
-);
-const GuidedQuestionsPage = lazy(() =>
-  import("./pages/GuidedQuestionsPage").then((m) => ({ default: m.GuidedQuestionsPage })),
-);
-const CodeGraphPage = lazy(() =>
-  import("./pages/CodeGraphPage").then((m) => ({ default: m.CodeGraphPage })),
-);
-const ExplorerPage = lazy(() =>
-  import("./pages/ExplorerPage").then((m) => ({ default: m.ExplorerPage })),
-);
-const VulnerabilitiesPage = lazy(() =>
-  import("./pages/VulnerabilitiesPage").then((m) => ({ default: m.VulnerabilitiesPage })),
-);
-const ProfilePage = lazy(() =>
-  import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })),
-);
-const ImpactPage = lazy(() =>
-  import("./pages/ImpactPage").then((m) => ({ default: m.ImpactPage })),
-);
-const KnowledgeHomePage = lazy(() =>
-  import("./pages/home/KnowledgeHomePage").then((m) => ({ default: m.KnowledgeHomePage })),
-);
-const SecurityCommandPage = lazy(() =>
-  import("./pages/security/SecurityCommandPage").then((m) => ({
-    default: m.SecurityCommandPage,
-  })),
-);
-
-// ServiceReportPage owns the 3-tab workbench. Lazy so it stays out of the eager bundle.
-const ServiceReportPage = lazy(() =>
-  import("./pages/ServiceReportPage").then((m) => ({ default: m.ServiceReportPage })),
-);
 
 export interface AppRoutesProps {
   readonly model: ConsoleModel;
@@ -300,15 +252,30 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.repositories}
         element={
-          <RepositoriesPage
-            client={client}
-            model={model}
-            repositoryCatalog={repositoryCatalog}
-            onOpenService={onOpenService}
-          />
+          <Suspense
+            fallback={<PageLoading title="Loading repositories" message="Loading live data." />}
+          >
+            <RepositoriesPage
+              client={client}
+              model={model}
+              repositoryCatalog={repositoryCatalog}
+              onOpenService={onOpenService}
+            />
+          </Suspense>
         }
       />
-      <Route path={APP_ROUTE_PATHS.repositorySource} element={<RepoSourcePage client={client} />} />
+      <Route
+        path={APP_ROUTE_PATHS.repositorySource}
+        element={
+          <Suspense
+            fallback={
+              <PageLoading title="Loading repository source" message="Loading live data." />
+            }
+          >
+            <RepoSourcePage client={client} />
+          </Suspense>
+        }
+      />
       <Route
         path={APP_ROUTE_PATHS.cloud}
         element={<CloudPage client={client} sourceLabel={sourceLabel} />}

@@ -13,8 +13,8 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 75,
-      "setTimeout": 10,
+      "useEffect": 66,
+      "setTimeout": 9,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
@@ -74,12 +74,6 @@
         "useEffect": 1
       },
       "apps/console/src/pages/ReplatformingPage.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/RepoSourcePage.tsx": {
-        "useEffect": 5
-      },
-      "apps/console/src/pages/RepositoriesPage.tsx": {
         "useEffect": 2
       },
       "apps/console/src/pages/SemanticRepositorySelector.tsx": {
@@ -154,13 +148,6 @@
       },
       "apps/console/src/pages/operations/OperationsLiveBoard.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/repositories/RepositoryFreshnessChip.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/repositories/RepositoryFreshnessSection.tsx": {
-        "useEffect": 1,
-        "setTimeout": 1
       },
       "apps/console/src/pages/tokens/TokenRevealPanel.tsx": {
         "setTimeout": 1

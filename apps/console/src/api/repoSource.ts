@@ -5,8 +5,8 @@
 //   GET /api/v0/repositories/{id}/branches?limit=&cursor=  (#1433, paged #5503)
 // Defensive over response shape; never fabricates files or branch names.
 
-import type { EshuApiClient } from "./client";
-import { EshuEnvelopeError } from "./envelope";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
+import { EshuEnvelopeError, type EshuEnvelope } from "./envelope";
 import { repoSourceConflict, type RepoSourceConflict } from "./repoSourceConflict";
 
 export interface TreeEntry {
@@ -77,10 +77,13 @@ const emptyMeta = (id: string): RepoSourceMeta => ({
 export async function loadRepoSourceMeta(
   client: EshuApiClient,
   id: string,
+  options?: EshuApiRequestOptions,
 ): Promise<RepoSourceMeta> {
   try {
-    const env = await client.get<StatsResponse>(
+    const env = await getWith<StatsResponse>(
+      client,
       `/api/v0/repositories/${encodeURIComponent(id)}/stats`,
+      options,
     );
     if (env.error) return emptyMeta(id);
     const repo = env.data?.repository ?? {};
@@ -162,6 +165,18 @@ const REPO_BRANCH_PAGE_LIMIT = 500;
 // (e.g. it never stops reporting truncated:true), not normal operation.
 const MAX_REPO_BRANCH_PAGES = 40;
 
+// getWith keeps the single-argument transport call when no signal is given,
+// so callers and fixtures that never pass a signal see an unchanged call.
+function getWith<T>(
+  client: EshuApiClient,
+  path: string,
+  options: EshuApiRequestOptions | undefined,
+): Promise<EshuEnvelope<T>> {
+  return options?.signal !== undefined
+    ? client.get<T>(path, { signal: options.signal })
+    : client.get<T>(path);
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -178,15 +193,21 @@ function str(v: unknown): string {
 // has already been returned, regardless of what truncated says; (c) the
 // MAX_REPO_BRANCH_PAGES sanity cap, purely as a backstop against a
 // misbehaving server. complete is false only for (c).
-export async function loadRepoBranches(client: EshuApiClient, id: string): Promise<RepoBranches> {
+export async function loadRepoBranches(
+  client: EshuApiClient,
+  id: string,
+  options?: EshuApiRequestOptions,
+): Promise<RepoBranches> {
   let defaultBranch = "";
   const branches: RepoBranch[] = [];
   let cursor = "";
   for (let page = 0; page < MAX_REPO_BRANCH_PAGES; page++) {
     const params = new URLSearchParams({ limit: String(REPO_BRANCH_PAGE_LIMIT) });
     if (cursor) params.set("cursor", cursor);
-    const env = await client.get<BranchesResponse>(
+    const env = await getWith<BranchesResponse>(
+      client,
       `/api/v0/repositories/${encodeURIComponent(id)}/branches?${params.toString()}`,
+      options,
     );
     if (env.error) throw new EshuEnvelopeError(env.error);
     const data = env.data ?? {};
@@ -223,6 +244,66 @@ const REPO_TREE_PAGE_LIMIT = 1000;
 // a misbehaving server (50 * 1000 = 50,000 entries, matching TreeFileLimit).
 const MAX_REPO_TREE_PAGES = 50;
 
+export interface RepoTreePage extends RepoTree {
+  // nextCursor is the opaque keyset token for the next page; "" on the last
+  // page and on a scan-capped page (truncated without a cursor).
+  readonly nextCursor: string;
+}
+
+export interface RepoTreePageQuery {
+  readonly path?: string;
+  readonly ref?: string;
+  readonly language?: string;
+  readonly cursor?: string;
+}
+
+// loadRepoTreePage reads exactly one bounded tree page (#12804) so the source
+// browser pays for one round trip per directory view and pages forward with
+// the server's keyset cursor instead of walking up to 50 pages up front.
+export async function loadRepoTreePage(
+  client: EshuApiClient,
+  id: string,
+  query: RepoTreePageQuery,
+  options?: EshuApiRequestOptions,
+): Promise<RepoTreePage> {
+  const qs = repoSourceQuery({
+    path: query.path,
+    ref: query.ref,
+    language: query.language,
+    limit: REPO_TREE_PAGE_LIMIT,
+    cursor: query.cursor,
+  });
+  const env = await getWith<TreeResponse>(
+    client,
+    `/api/v0/repositories/${encodeURIComponent(id)}/tree${qs}`,
+    options,
+  );
+  if (env.error) throw new EshuEnvelopeError(env.error);
+  const data = env.data ?? {};
+  const entries: TreeEntry[] = [];
+  for (const e of data.entries ?? []) {
+    const name = str(e.name);
+    if (name === "") continue;
+    entries.push({
+      name,
+      type: e.type === "dir" ? "dir" : "file",
+      path: str(e.path),
+      size: num(e.size),
+      language: e.language ? str(e.language) : null,
+      childCount: num(e.child_count),
+    });
+  }
+  const truncated = data.truncated === true;
+  return {
+    ref: str(data.ref),
+    path: str(data.path),
+    entries,
+    truncated,
+    nextCursor: truncated ? str(data.next_cursor).trim() : "",
+  };
+}
+
+// loadRepoTree walks every tree page for callers that need a whole listing.
 export async function loadRepoTree(
   client: EshuApiClient,
   id: string,
@@ -237,38 +318,16 @@ export async function loadRepoTree(
   const seenCursors = new Set<string>();
 
   for (let page = 0; page < MAX_REPO_TREE_PAGES; page++) {
-    const qs = repoSourceQuery({
-      path,
-      ref,
-      language,
-      limit: REPO_TREE_PAGE_LIMIT,
-      cursor,
-    });
-    const env = await client.get<TreeResponse>(
-      `/api/v0/repositories/${encodeURIComponent(id)}/tree${qs}`,
-    );
-    if (env.error) throw new EshuEnvelopeError(env.error);
-    const data = env.data ?? {};
+    const result = await loadRepoTreePage(client, id, { path, ref, language, cursor });
     if (page === 0) {
-      treeRef = str(data.ref);
-      treePath = str(data.path);
+      treeRef = result.ref;
+      treePath = result.path;
     }
-    for (const e of data.entries ?? []) {
-      const name = str(e.name);
-      if (name === "") continue;
-      entries.push({
-        name,
-        type: e.type === "dir" ? "dir" : "file",
-        path: str(e.path),
-        size: num(e.size),
-        language: e.language ? str(e.language) : null,
-        childCount: num(e.child_count),
-      });
-    }
-    const nextCursor = str(data.next_cursor).trim();
-    if (data.truncated !== true) {
+    entries.push(...result.entries);
+    if (!result.truncated) {
       return { ref: treeRef, path: treePath, entries, truncated: false };
     }
+    const nextCursor = result.nextCursor;
     if (nextCursor === "" || seenCursors.has(nextCursor) || page === MAX_REPO_TREE_PAGES - 1) {
       return { ref: treeRef, path: treePath, entries, truncated: true };
     }
@@ -294,10 +353,13 @@ export async function loadRepoFile(
   id: string,
   path: string,
   ref = "",
+  options?: EshuApiRequestOptions,
 ): Promise<RepoFile> {
   try {
-    const env = await client.get<ContentResponse>(
+    const env = await getWith<ContentResponse>(
+      client,
       `/api/v0/repositories/${encodeURIComponent(id)}/content${repoSourceQuery({ path, ref })}`,
+      options,
     );
     if (env.error) {
       // HTTP 409 ref conflicts throw EshuApiHttpError into the catch branch;

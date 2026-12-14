@@ -3,7 +3,7 @@
 // per-repo detail from GET /api/v0/repositories/{id}/stats and /story. Defensive
 // over response shape (see GET /api/v0/openapi.json); never fabricates counts.
 
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import { EshuEnvelopeError } from "./envelope";
 
 export type RepoRole = "service" | "iac" | "library" | "repository";
@@ -241,15 +241,20 @@ function warnIncomplete(reason: string): void {
 //      because more data exists that the server will not serve.
 //   3. Both warn paths use warnIncomplete with a distinct reason so operators
 //      can tell which cap was hit.
-export async function loadRepositoryCatalog(client: EshuApiClient): Promise<RepositoryCatalog> {
+export async function loadRepositoryCatalog(
+  client: EshuApiClient,
+  options?: EshuApiRequestOptions,
+): Promise<RepositoryCatalog> {
   const items: RepoListItem[] = [];
   let incompleteReason = "";
   let offset = 0;
   let page = 0;
   for (; page < REPOSITORY_MAX_PAGES; page += 1) {
-    const env = await client.get<RepoListResponse>(
-      `/api/v0/repositories?limit=${REPOSITORY_PAGE_LIMIT}&offset=${offset}`,
-    );
+    const listPath = `/api/v0/repositories?limit=${REPOSITORY_PAGE_LIMIT}&offset=${offset}`;
+    const env =
+      options?.signal !== undefined
+        ? await client.get<RepoListResponse>(listPath, { signal: options.signal })
+        : await client.get<RepoListResponse>(listPath);
     if (env.error) throw new EshuEnvelopeError(env.error);
     // Offset-stall guard: check BEFORE appending rows. The server echoes the
     // offset it actually applied after server-side clamping
@@ -312,179 +317,6 @@ export async function loadRepositoryNameMap(
   return new Map(repos.map((repo) => [repo.id, repo.name]));
 }
 
-interface StatsResponse {
-  readonly repository?: { id?: string; name?: string; remote_url?: string };
-  readonly partial_reasons?: readonly unknown[];
-  readonly file_count?: number | null;
-  readonly entity_count?: number | null;
-  readonly languages?: readonly string[];
-  readonly entity_types?: readonly string[];
-  readonly coverage?: { source_backend?: string };
-}
-interface StorySection {
-  readonly title?: string;
-  readonly summary?: string;
-}
-// StoryResponse mirrors GET /api/v0/repositories/{id}/story
-// (go/internal/query/repository/story.go). `highlights` and `sections` are the
-// legacy fixture shapes and stay readable so older fixtures keep working.
-interface StoryResponse {
-  readonly repository?: { id?: string; name?: string };
-  readonly story?: string;
-  readonly story_sections?: readonly StorySection[];
-  readonly deployment_overview?: {
-    readonly workloads?: readonly unknown[];
-    readonly platforms?: readonly unknown[];
-    readonly infrastructure_families?: readonly unknown[];
-  };
-  readonly gitops_overview?: {
-    readonly tool_families?: readonly unknown[];
-    readonly observed_targets?: readonly unknown[];
-  };
-  readonly documentation_overview?: { readonly remote_url?: string };
-  readonly support_overview?: { readonly dependency_count?: number };
-  readonly limitations?: readonly unknown[];
-  readonly highlights?: readonly unknown[];
-  readonly sections?: readonly StorySection[];
-}
-
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-// loadRepoLanguages returns the per-repo language inventory from the /stats
-// endpoint. It is a lightweight alternative to loadRepositoryDetail for callers
-// that only need the language list (e.g. the RepoSourcePage language filter
-// dropdown). Returns an empty array on any error so the caller degrades silently.
-export async function loadRepoLanguages(
-  client: EshuApiClient,
-  id: string,
-): Promise<readonly string[]> {
-  try {
-    const env = await client.get<StatsResponse>(
-      `/api/v0/repositories/${encodeURIComponent(id)}/stats`,
-    );
-    if (env.error) return [];
-    const langs = env.data?.languages;
-    if (!Array.isArray(langs)) return [];
-    return langs.filter((l): l is string => typeof l === "string").sort();
-  } catch {
-    return [];
-  }
-}
-
-// uniqueStrings flattens string lists into one deduplicated list, dropping
-// non-string and blank entries while keeping first-seen order.
-function uniqueStrings(...lists: ReadonlyArray<readonly unknown[] | undefined>): string[] {
-  const seen = new Set<string>();
-  for (const list of lists) {
-    if (!Array.isArray(list)) continue;
-    for (const item of list) {
-      const value = str(item).trim();
-      if (value !== "") seen.add(value);
-    }
-  }
-  return [...seen];
-}
-
-function highlightText(h: unknown): string {
-  if (typeof h === "string") return h;
-  const section = (h ?? {}) as StorySection;
-  const title = str(section.title).trim();
-  const summary = str(section.summary).trim();
-  if (title !== "" && summary !== "") return `${title}: ${summary}`;
-  return summary || title;
-}
-
-function storyHighlights(story: StoryResponse | null | undefined): string[] {
-  const raw = story?.story_sections ?? story?.highlights ?? story?.sections ?? [];
-  return raw.map(highlightText).filter((h) => h !== "");
-}
-
-const EMPTY_STORY_FIELDS = {
-  story: "",
-  highlights: [],
-  workloads: [],
-  platforms: [],
-  infraFamilies: [],
-  dependencyCount: null,
-  remoteUrl: "",
-  limitations: [],
-} as const;
-
-export async function loadRepositoryDetail(client: EshuApiClient, id: string): Promise<RepoDetail> {
-  try {
-    const statsEnv = await client.get<StatsResponse>(
-      `/api/v0/repositories/${encodeURIComponent(id)}/stats`,
-    );
-    if (statsEnv.error) throw new EshuEnvelopeError(statsEnv.error);
-    const s = statsEnv.data ?? {};
-    // /story is optional: when it fails the detail stays live but says so in
-    // limitations, so an operator never reads an empty story as "nothing to say".
-    let story: StoryResponse | null = null;
-    let storyFailure = "";
-    try {
-      const storyEnv = await client.get<StoryResponse>(
-        `/api/v0/repositories/${encodeURIComponent(id)}/story`,
-      );
-      if (storyEnv.error) {
-        storyFailure = storyEnv.error.message || storyEnv.error.code || "request failed";
-      } else {
-        story = storyEnv.data;
-      }
-    } catch (e) {
-      storyFailure = e instanceof Error ? e.message : "request failed";
-    }
-    const dependencyCount = num(story?.support_overview?.dependency_count);
-    const platforms = uniqueStrings(story?.deployment_overview?.platforms);
-    // The server builds gitops_overview.tool_families as union(platforms, infraFamilies)
-    // (go/internal/query/repository/story.go), so subtract platforms before rendering
-    // IaC families to avoid showing the same platform twice with different badge roles.
-    const platformSet = new Set(platforms);
-    const infraFamilies = uniqueStrings(
-      story?.deployment_overview?.infrastructure_families,
-      story?.gitops_overview?.tool_families,
-    ).filter((family) => !platformSet.has(family));
-    return {
-      id,
-      name: s.repository?.name ?? id,
-      stats: {
-        fileCount: num(s.file_count),
-        entityCount: num(s.entity_count),
-        languages: s.languages ?? [],
-        entityTypes: s.entity_types ?? [],
-        coverageState: s.coverage?.source_backend ?? "unavailable",
-      },
-      story: str(story?.story),
-      highlights: storyHighlights(story),
-      workloads: uniqueStrings(
-        story?.deployment_overview?.workloads,
-        story?.gitops_overview?.observed_targets,
-      ),
-      platforms,
-      infraFamilies,
-      dependencyCount,
-      remoteUrl: str(s.repository?.remote_url) || str(story?.documentation_overview?.remote_url),
-      limitations: uniqueStrings(
-        story?.limitations,
-        s.partial_reasons,
-        storyFailure === "" ? [] : [`repository story unavailable: ${storyFailure}`],
-      ),
-      provenance: statsEnv.data ? "live" : "empty",
-    };
-  } catch {
-    return {
-      id,
-      name: id,
-      stats: {
-        fileCount: null,
-        entityCount: null,
-        languages: [],
-        entityTypes: [],
-        coverageState: "unavailable",
-      },
-      ...EMPTY_STORY_FIELDS,
-      provenance: "unavailable",
-    };
-  }
-}
+// Per-repository detail loaders live in repoDetail.ts (#12804 split to keep
+// this module under the file-size cap); re-exported for existing importers.
+export { loadRepoLanguages, loadRepositoryDetail } from "./repoDetail";

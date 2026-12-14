@@ -10,11 +10,15 @@
 // fires the freshness read for every row on page load. No polling here: the
 // fuller, polling freshness surface lives on the repo source detail page
 // (see RepositoryFreshnessSection.tsx).
-import { useEffect, useState } from "react";
-
 import type { EshuApiClient } from "../../api/client";
 import { loadRepositoryFreshness, type RepositoryFreshness } from "../../api/repositoryFreshness";
 import { FreshnessChip } from "../../components/FreshnessChip";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
+
+interface ScopedFreshness {
+  readonly repoId: string;
+  readonly freshness: RepositoryFreshness;
+}
 
 export function RepositoryFreshnessRow({
   client,
@@ -23,19 +27,28 @@ export function RepositoryFreshnessRow({
   readonly client?: EshuApiClient;
   readonly repoId: string;
 }): React.JSX.Element | null {
-  const [freshness, setFreshness] = useState<RepositoryFreshness | null>(null);
+  // useAsyncResource owns cancellation (#12804): a row switch aborts the
+  // previous repository's in-flight read instead of merely ignoring it.
+  const res = useAsyncResource<ScopedFreshness | null>(
+    async (signal) =>
+      client
+        ? {
+            repoId,
+            freshness: await loadRepositoryFreshness(client, repoId, { signal }),
+          }
+        : null,
+    [client, repoId],
+    {
+      enabled: client !== undefined && repoId !== "",
+      fallbackError: "Failed to load repository freshness.",
+      resetDataOnReload: true,
+    },
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    setFreshness(null);
-    if (!client || repoId === "") return;
-    void loadRepositoryFreshness(client, repoId).then((next) => {
-      if (!cancelled) setFreshness(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, repoId]);
+  // The result is tagged with the repository it belongs to, so the render
+  // between a row switch and the next effect never shows the previous row's
+  // verdict for the new selection.
+  const freshness = res.data?.repoId === repoId ? res.data.freshness : null;
 
   // Graceful degrade: an unavailable read hides the chip entirely rather than
   // showing a broken or fabricated badge (issue #5143 acceptance criteria).

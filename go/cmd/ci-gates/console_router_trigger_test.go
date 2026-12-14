@@ -26,6 +26,7 @@ func TestPrePushFloorVerifiesInventoryForConsoleRouterInputs(t *testing.T) {
 	for _, path := range []string{
 		"apps/console/src/App.tsx",
 		"apps/console/src/appRoutes.tsx",
+		"apps/console/src/appLazyPages.ts",
 		"apps/console/src/pages/DashboardPage.tsx",
 	} {
 		sels := cigates.FilterPrePush(reg.Select([]string{path}, cigates.TierPrePR), true)

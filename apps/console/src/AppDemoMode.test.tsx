@@ -206,6 +206,23 @@ describe("App demo mode", () => {
     expect(screen.getByText(/server cap 50 rows per list/)).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /repositories?tab=languages with paged demo language buckets and zero network fetches", async () => {
+    renderDemoRoute("/repositories?tab=languages");
+
+    expect(await screen.findByTestId("repositories-languages-tab")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "typescript" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Language inventory pagination")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lazy-loads the repository source browser with a demo tree and zero network fetches", async () => {
+    renderDemoRoute("/repositories/repository%3Acheckout-service/source");
+
+    expect(await screen.findByText(/handler_000\.go|internal/)).toBeInTheDocument();
+    expect(await screen.findByText(/README\.md/)).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {
