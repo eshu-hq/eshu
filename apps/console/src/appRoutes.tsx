@@ -26,6 +26,7 @@ import {
   SemanticSearchPage,
   ServiceEvidenceGraphPage,
   ServiceReportPage,
+  TopologyPage,
   VulnerabilitiesPage,
   WorkspacePage,
 } from "./appLazyPages";
@@ -55,7 +56,6 @@ import { ReplatformingPage } from "./pages/ReplatformingPage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
-import { TopologyPage } from "./pages/TopologyPage";
 import { VulnDetailPage } from "./pages/VulnDetailPage";
 import type { RepositoryCatalogState } from "./repositoryCatalogLifecycle";
 
@@ -302,7 +302,13 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.topology}
-        element={<TopologyPage client={client} model={model} onOpenService={onOpenService} />}
+        element={
+          <Suspense
+            fallback={<PageLoading title="Loading topology" message="Loading service topology." />}
+          >
+            <TopologyPage client={client} model={model} onOpenService={onOpenService} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.incidents}

@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { EshuApiClient } from "./client";
 import type { ServiceRow } from "./eshuConsoleLive";
-import { buildServiceTopology, loadTopologyServices } from "./serviceTopology";
+import {
+  buildServiceTopology,
+  loadTopologyCatalogPage,
+  mapTopologyCatalogRecords,
+} from "./serviceTopology";
 import type { ServiceTrafficPath } from "./serviceTrafficPath";
 
 const service: ServiceRow = {
@@ -169,33 +173,29 @@ describe("buildServiceTopology", () => {
   });
 });
 
-describe("loadTopologyServices", () => {
-  it("returns services and workloads from the catalog when present", async () => {
-    const client = {
-      getJson: vi.fn(async () => ({
-        services: [
-          {
-            id: "svc-1",
-            name: "alpha-service",
-            kind: "service",
-            repo_name: "org/alpha",
-            environments: ["prod"],
-          },
-        ],
-        workloads: [
-          {
-            id: "wl-1",
-            name: "beta-worker",
-            kind: "workload",
-            repo_name: "org/beta",
-            environments: ["prod"],
-          },
-        ],
-        repositories: [],
-      })),
-    } as unknown as EshuApiClient;
-
-    const rows = await loadTopologyServices(client);
+describe("mapTopologyCatalogRecords & loadTopologyCatalogPage", () => {
+  it("returns services and workloads from the catalog when present", () => {
+    const rows = mapTopologyCatalogRecords({
+      services: [
+        {
+          id: "svc-1",
+          name: "alpha-service",
+          kind: "service",
+          repo_name: "org/alpha",
+          environments: ["prod"],
+        },
+      ],
+      workloads: [
+        {
+          id: "wl-1",
+          name: "beta-worker",
+          kind: "workload",
+          repo_name: "org/beta",
+          environments: ["prod"],
+        },
+      ],
+      repositories: [],
+    });
 
     expect(rows.length).toBe(2);
     expect(rows.map((r) => r.name)).toEqual(
@@ -204,76 +204,74 @@ describe("loadTopologyServices", () => {
     expect(rows[0].kind).toBe("service");
   });
 
-  it("falls back to repositories when services and workloads are absent", async () => {
-    const client = {
-      getJson: vi.fn(async () => ({
-        repositories: [
-          { id: "repo-1", name: "gamma-api", repo_slug: "org/gamma-api" },
-          { id: "repo-2", name: "delta-lib", repo_slug: "org/delta-lib" },
-        ],
-      })),
-    } as unknown as EshuApiClient;
-
-    const rows = await loadTopologyServices(client);
+  it("falls back to repositories on offset 0 when services and workloads are absent", () => {
+    const rows = mapTopologyCatalogRecords({
+      offset: 0,
+      repositories: [
+        { id: "repo-1", name: "gamma-api" },
+        { id: "repo-2", name: "delta-lib" },
+      ],
+    });
 
     expect(rows.length).toBe(2);
     expect(rows.map((r) => r.name)).toEqual(expect.arrayContaining(["gamma-api", "delta-lib"]));
     expect(rows.every((r) => r.kind === "repository")).toBe(true);
   });
 
-  it("returns an empty list and does not throw when the catalog call fails", async () => {
-    const client = {
-      getJson: vi.fn(async () => {
-        throw new Error("network error");
-      }),
-    } as unknown as EshuApiClient;
-
-    const rows = await loadTopologyServices(client);
+  it("does not fall back to repositories on offset > 0", () => {
+    const rows = mapTopologyCatalogRecords({
+      offset: 50,
+      repositories: [{ id: "repo-1", name: "gamma-api" }],
+      services: [],
+      workloads: [],
+    });
 
     expect(rows).toEqual([]);
   });
 
-  it("deduplicates entries that appear in both services and workloads", async () => {
+  it("propagates errors from loadTopologyCatalogPage instead of swallowing them", async () => {
     const client = {
-      getJson: vi.fn(async () => ({
-        services: [
-          {
-            id: "svc-overlap",
-            name: "shared-service",
-            kind: "service",
-            repo_name: "org/shared",
-            environments: [],
-          },
-        ],
-        workloads: [
-          {
-            id: "svc-overlap",
-            name: "shared-service",
-            kind: "workload",
-            repo_name: "org/shared",
-            environments: [],
-          },
-        ],
-      })),
+      get: vi.fn(async () => {
+        throw new Error("network error");
+      }),
     } as unknown as EshuApiClient;
 
-    const rows = await loadTopologyServices(client);
+    await expect(loadTopologyCatalogPage(client)).rejects.toThrow(/network error/);
+  });
+
+  it("deduplicates entries that appear in both services and workloads", () => {
+    const rows = mapTopologyCatalogRecords({
+      services: [
+        {
+          id: "svc-overlap",
+          name: "shared-service",
+          kind: "service",
+          repo_name: "org/shared",
+          environments: [],
+        },
+      ],
+      workloads: [
+        {
+          id: "svc-overlap",
+          name: "shared-service",
+          kind: "workload",
+          repo_name: "org/shared",
+          environments: [],
+        },
+      ],
+    });
 
     expect(rows.length).toBe(1);
     expect(rows[0].name).toBe("shared-service");
   });
 
-  it("sorts results so named entries precede blank names", async () => {
-    const client = {
-      getJson: vi.fn(async () => ({
-        services: [
-          { id: "svc-blank", name: "", kind: "service", environments: [] },
-          { id: "svc-named", name: "named-service", kind: "service", environments: [] },
-        ],
-      })),
-    } as unknown as EshuApiClient;
-
-    const rows = await loadTopologyServices(client);
+  it("sorts results so named entries precede blank names", () => {
+    const rows = mapTopologyCatalogRecords({
+      services: [
+        { id: "svc-blank", name: "", kind: "service", environments: [] },
+        { id: "svc-named", name: "named-service", kind: "service", environments: [] },
+      ],
+    });
 
     expect(rows[0].name).toBe("named-service");
   });

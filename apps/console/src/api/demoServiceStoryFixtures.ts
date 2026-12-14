@@ -460,9 +460,13 @@ export function demoServiceContext(
       repo_name: `${name}-repo`,
       result_limits: {
         artifact_count: 1,
-        consumer_count: consumers.length,
-        dependent_count: dependentTotal,
+        consumer_count: parsedDownstream > 0 ? cappedConsumers.length : consumers.length,
+        dependent_count: parsedDownstream > 0 ? cappedDependents.rows.length : dependentTotal,
         downstream_read_limit: downstreamReadLimit,
+        downstream_render_limit: Math.max(
+          DEMO_CONTEXT_ROW_CAP,
+          parsedDownstream > 0 ? downstreamReadLimit : DEMO_CONTEXT_ROW_CAP,
+        ),
         entrypoint_count: 1,
         hostname_count: 2,
         infrastructure_count: infrastructure.length,

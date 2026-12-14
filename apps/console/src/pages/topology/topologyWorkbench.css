@@ -1,0 +1,286 @@
+/* pages/topology/topologyWorkbench.css
+ * Workbench chrome for the zero-useEffect 4-tab /topology surface (#12819).
+ * Uses only CSS custom properties from styles.css (zero hardcoded hex colors)
+ * with WCAG AA contrast across dark and light themes.
+ */
+
+.topology-wb-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--gap);
+  padding-bottom: 10px;
+}
+
+.topology-wb-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 7px 13px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.topology-wb-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.topology-wb-tab:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.topology-wb-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.topology-wb-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.topology-wb-status-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.topology-wb-truth {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  gap: 8px;
+}
+
+.topology-wb-trunc {
+  background: color-mix(in oklab, var(--ember) 10%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--ember) 40%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  padding: 10px 14px;
+}
+
+.topology-wb-error {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.topology-wb-muted {
+  color: var(--muted);
+  font-size: 0.86rem;
+  margin: 0;
+}
+
+.topology-wb-catalog-pager {
+  align-items: center;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: var(--gap);
+  padding: 8px 12px;
+}
+
+.topology-wb-catalog-meta {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  gap: 8px;
+}
+
+.topology-wb-catalog-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topology-wb-section-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.topology-wb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topology-wb-chip {
+  align-items: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 84%, var(--muted));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 600;
+  gap: 6px;
+  padding: 6px 10px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.topology-wb-chip:hover {
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.topology-wb-chip.active {
+  background: var(--bg-panel);
+  border-color: var(--teal);
+  color: var(--bone);
+}
+
+.topology-wb-filter-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.topology-wb-inline-field,
+.topology-wb-search {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.topology-wb-inline-field > span,
+.topology-wb-search > span {
+  color: var(--subtle);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.topology-wb-inline-field select,
+.topology-wb-search input {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font: 500 0.82rem var(--font);
+  padding: 6px 10px;
+}
+
+.topology-wb-search input {
+  min-width: 190px;
+}
+
+.topology-wb-panel-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topology-wb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.topology-wb-row-links {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.topology-wb-link {
+  color: var(--teal-bright);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.topology-wb-link:hover {
+  color: var(--bone);
+}
+
+.topology-wb-pager {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.topology-wb-pager-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topology-wb-limitations {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.topology-wb-limitations h3 {
+  color: var(--subtle);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.topology-wb-limitations ul {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Keep critical and violet badges >= 4.5:1 on dark surfaces (WCAG 2.0 AA). */
+:root:not([data-theme="light"]) .topology-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .topology-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}
+
+/* Light theme WCAG AA contrast adjustments. */
+:root[data-theme="light"] .topology-wb-link {
+  color: var(--deep-teal);
+}
+
+:root[data-theme="light"] .topology-wb-chip.active {
+  border-color: var(--deep-teal);
+}

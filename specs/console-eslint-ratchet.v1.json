@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 65,
+      "useEffect": 62,
       "setTimeout": 9,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -96,9 +96,6 @@
       },
       "apps/console/src/pages/TOTPEnrollmentControl.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/TopologyPage.tsx": {
-        "useEffect": 3
       },
       "apps/console/src/pages/WorkspacePage.tsx": {
         "useEffect": 1
