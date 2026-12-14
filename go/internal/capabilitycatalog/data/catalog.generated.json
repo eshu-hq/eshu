@@ -12200,6 +12200,142 @@
       }
     },
     {
+      "capability": "replatforming.posture",
+      "answering_stores": [
+        "graph"
+      ],
+      "display_name": "Replatforming Posture",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "provider_or_account"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "provider_or_account"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "provider_or_account"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "provider_or_account"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/iac"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-replatforming-posture"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
+      "capability": "replatforming.rogue_resources",
+      "answering_stores": [
+        "graph"
+      ],
+      "display_name": "Replatforming Rogue Resources",
+      "maturity": "general_availability",
+      "derived_maturity": "general_availability",
+      "surfaces": [],
+      "profiles": {
+        "local_authoritative": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "local_host_plus_graph",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "bounded_cloud_resource_page"
+        },
+        "local_full_stack": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "full_stack",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "bounded_cloud_resource_page"
+        },
+        "local_lightweight": {
+          "status": "unsupported",
+          "max_truth_level": "unsupported",
+          "required_runtime": "local_host",
+          "max_scope_size": "bounded_cloud_resource_page"
+        },
+        "production": {
+          "status": "supported",
+          "max_truth_level": "derived",
+          "required_runtime": "deployed_services",
+          "p95_latency_ms": 5000,
+          "max_scope_size": "bounded_cloud_resource_page"
+        }
+      },
+      "proof_signals": [
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/iac"
+        },
+        {
+          "kind": "integration_test",
+          "ref": "local-lightweight-unsupported-replatforming-rogue-resources"
+        }
+      ],
+      "console": false,
+      "authorization": {
+        "family": "cloud_iac",
+        "action": "cloud.iac.read",
+        "data_classes": [
+          "cloud_iac"
+        ],
+        "scope_levels": [
+          "tenant",
+          "workspace",
+          "repository",
+          "source_scope"
+        ],
+        "default_roles": [
+          "security_analyst",
+          "owner"
+        ],
+        "sensitive_data": true
+      }
+    },
+    {
       "capability": "replatforming.rollups.readiness",
       "answering_stores": [
         "fact_records_reducer"

@@ -18,6 +18,9 @@ Layout:
   `GET /api/v0/replatforming/selectors`.
 - `replatforming_rollups.go` — `ReplatformingRollups`:
   `GET /api/v0/replatforming/rollups`.
+- `replatforming_posture.go` — `ReplatformingPosture`:
+  `GET /api/v0/replatforming/posture` and
+  `GET /api/v0/replatforming/rogue-resources`.
 
 The replatforming fragments are documented here rather than in a package of
 their own because every replatforming route is handled by an `IaCHandler`

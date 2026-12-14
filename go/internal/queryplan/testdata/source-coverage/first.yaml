@@ -331,6 +331,13 @@ source_coverage:
   - file: graph_entity_inventory.go
     calls:
       - {symbol: "(*GraphEntityInventoryHandler).listEntities", count: 2, source_sha256: 7efd7e18dbef56729afd91a0655e875a55e4d98b045a6ee0769dd5865828b2fc, entry_ids: [QP-GRAPH-ENTITY-COUNT, QP-GRAPH-ENTITY-LIST]}
+  # Replatforming posture: one CloudResource group aggregate capped at
+  # replatformingPostureGroupCap+1 rows plus one single-row footprint count.
+  - file: iac/replatforming_posture.go
+    calls:
+      - {symbol: "(*Handler).handleReplatformingPosture", count: 2, non_hot: {class: label_inventory, source_sha256: e23bc51bfa7344f4dd22c5edafcd1c93740b834e38011432d917120d54e0d061, label: CloudResource, max_results: 5001}}
+      # Rogue resources: one count row plus one SKIP/LIMIT page of limit+1 (max 201).
+      - {symbol: "(*Handler).handleReplatformingRogueResources", count: 2, non_hot: {class: label_inventory, source_sha256: 81edcc9cdcbf1898d6e27ee25a49c40199a0d48348e953eeb75b75746bfe4093, label: CloudResource, max_results: 201}}
   - file: iac/resources.go
     calls:
       - symbol: "(*Handler).listResources"

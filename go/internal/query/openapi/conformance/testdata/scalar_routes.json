@@ -214,6 +214,17 @@
     "category": "count",
     "reason": "Returns one count of package-registry packages for the filter; the paged rows are the packages list route."
   },
+  "GET /api/v0/replatforming/posture": {
+    "arrays": [
+      "by_account",
+      "by_resource_type",
+      "limitations",
+      "migration_readiness.codify_first_blockers"
+    ],
+    "bound": "go/internal/query/iac/replatforming_posture_graph.go:36",
+    "category": "bounded_composite",
+    "reason": "Returns one posture aggregate; by_account and by_resource_type come from a CloudResource group read capped at 5000 provider/account/resource-type groups (truncation named in limitations), codify_first_blockers is capped at 20, and limitations is a short fixed list."
+  },
   "GET /api/v0/repositories/by-language/count": {
     "arrays": [
       "normalized_languages"

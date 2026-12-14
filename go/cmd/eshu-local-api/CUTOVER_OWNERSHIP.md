@@ -190,6 +190,8 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/package-registry/packages/inventory` | PackageRegistry | paths/repository/package_registry_aggregate.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/package-registry/versions` | PackageRegistry | paths/repository/package_registry.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/query-playbooks` | Playbooks | paths/catalog/playbooks.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/replatforming/posture` | IaC | paths/iac/replatforming_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/replatforming/rogue-resources` | IaC | paths/iac/replatforming_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/replatforming/selectors` | IaC | paths/iac/replatforming_selectors.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/repositories/by-language` | Repositories | paths/repository/routes.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

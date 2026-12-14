@@ -121,6 +121,8 @@ GET /api/v0/package-registry/packages/count
 GET /api/v0/package-registry/packages/inventory
 GET /api/v0/package-registry/versions
 GET /api/v0/query-playbooks
+GET /api/v0/replatforming/posture
+GET /api/v0/replatforming/rogue-resources
 GET /api/v0/replatforming/selectors
 GET /api/v0/repositories
 GET /api/v0/repositories/by-language

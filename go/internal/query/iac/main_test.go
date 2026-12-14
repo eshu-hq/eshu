@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// TestMain registers this family's nine owned capabilities with
+// TestMain registers this family's eleven owned capabilities with
 // querycontract before any test runs, then runs the suite.
 //
 // In production these capabilities are registered by root package query's
@@ -56,6 +56,8 @@ func TestMain(m *testing.M) {
 		querycontract.CapabilityRegistration{Capability: ResourcesCapability, Support: ResourcesSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingOwnershipCapability, Support: ReplatformingOwnershipSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingRollupsCapability, Support: ReplatformingRollupsSupport()},
+		querycontract.CapabilityRegistration{Capability: ReplatformingPostureCapability, Support: ReplatformingPostureSupport()},
+		querycontract.CapabilityRegistration{Capability: ReplatformingRogueResourcesCapability, Support: ReplatformingRogueResourcesSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingPlanReadinessCapability, Support: querycontract.CapabilitySupport{
 			LocalAuthoritativeMax: &replatformingDerivedMax,
 			LocalFullStackMax:     &replatformingDerivedMax,

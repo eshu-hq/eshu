@@ -16,6 +16,7 @@ comparison. The route list is verified against `go/internal/query`.
 | Replatforming selectors | `GET /api/v0/replatforming/selectors` |
 | Replatforming | `POST /api/v0/replatforming/plans` |
 | Replatforming rollups | `POST /api/v0/replatforming/rollups` |
+| Replatforming posture | `GET /api/v0/replatforming/posture`, `GET /api/v0/replatforming/rogue-resources` |
 | Replatforming ownership packets | `POST /api/v0/replatforming/ownership-packets` |
 | Content | `POST /api/v0/content/files/read`, `POST /api/v0/content/files/lines`, `POST /api/v0/content/entities/read`, `POST /api/v0/content/files/search`, `POST /api/v0/content/entities/search`, `POST /api/v0/content/php-config/search` |
 | Infrastructure | `POST /api/v0/infra/resources/search`, `GET /api/v0/infra/resources/count` and `GET /api/v0/infra/resources/inventory` ([aggregates](infra-resource-aggregates.md)), `POST /api/v0/infra/relationships`, `GET /api/v0/ecosystem/overview`, `GET /api/v0/ecosystem/dependency-graph` ([dependency graph](ecosystem-dependency-graph.md)), `GET /api/v0/graph/entities`, `POST /api/v0/ecosystem/graph-summary`, `GET /api/v0/cloud/resources`, `GET /api/v0/cloud/resources/summary`, `GET /api/v0/cloud/inventory` |
@@ -471,6 +472,24 @@ only over findings whose `scope_id` is in the caller's exact
 `allowed_scope_ids` AWS collector-scope grant; a repository-only or empty
 grant returns a bounded empty rollup without a store read.
 
+## Replatforming Posture
+
+`GET /api/v0/replatforming/posture` aggregates CloudResource nodes by provider,
+account, and resource type. A resource is IaC-managed when a Terraform state
+resource is `APPLIED_AS` it, a Kubernetes node, PVC, ingress, gateway route, or
+external secret is `BACKED_BY`, `EXPOSED_VIA`, or `READS_REMOTE_SECRET` to it,
+or it carries `managed_by = crossplane`.
+
+The response adds IaC footprint counts and a per-type portability tier, target
+equivalent, and migration effort for `target_cloud` (`gcp` default, `azure`,
+`kubernetes`). Ephemeral runtime types (ENIs, ECS tasks, log groups) stay out
+of totals unless `include_ephemeral=true`, but always count in
+`summary.rogue_ephemeral_count`. Over 5000 groups, `limitations` says so.
+
+`GET /api/v0/replatforming/rogue-resources` pages unmanaged resources (`limit`
+1-200, `offset` 0-10000) by account, type, name, and uid, with `total_count`
+and `next_offset`. Scoped tokens see only granted scopes.
+
 ## Replatforming Plans
 
 `POST /api/v0/replatforming/plans` composes one bounded, truth-labeled
@@ -814,6 +833,13 @@ reported as limitations when not materialized by the route.
 `target_name` is unchanged and still carries the bare module name, so a caller that only displays a label needs no change. A caller that keys, joins, or deduplicates on `target_id` for `IMPORTS` will see the new form. No other verb's `target_id` moves.
 
 Both routes require the local-authoritative profile or higher; lower profiles receive `501 unsupported_capability`. When the graph backend is not wired the routes return `503`.
+
+### Endpoint context (per edge)
+
+Each edge may carry `source_label`, `source_repo_id`, `source_file_path`,
+`target_label`, `target_repo_id`, and `target_file_path`, read from the matched
+endpoint nodes. Empty values are omitted, and so is a file path that equals the
+endpoint name (File nodes).
 
 ### source_tool field (per edge)
 

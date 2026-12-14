@@ -533,6 +533,16 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/replatforming/posture",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
+      "name": "GET /api/v0/replatforming/rogue-resources",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/replatforming/selectors",
       "readiness": "implemented"
     },

@@ -4,7 +4,7 @@
 // Package iac holds the OpenAPI 3.0 path fragments for the IaC-drift and
 // replatforming routes (Issue #6060, lane C): Routes, Resources,
 // TerraformConfigStateDrift, Replatforming, ReplatformingOwnership,
-// ReplatformingSelectors, and ReplatformingRollups — each an exported JSON
+// ReplatformingSelectors, ReplatformingRollups, and ReplatformingPosture — each an exported JSON
 // string constant that openapi.Spec concatenates into the published
 // document.
 //

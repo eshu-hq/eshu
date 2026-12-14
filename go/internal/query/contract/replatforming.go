@@ -17,7 +17,26 @@ const replatformingPlanReadinessCapability = "replatforming.plan.readiness"
 // selector discovery latency and missing collector evidence independently.
 const replatformingSelectorInventoryCapability = "replatforming.selector_inventory"
 
+// replatformingPostureCapability and replatformingRogueResourcesCapability
+// gate the graph-backed IaC coverage posture and the unmanaged CloudResource
+// page (GET /api/v0/replatforming/posture and
+// GET /api/v0/replatforming/rogue-resources). Their matrix rows live in
+// specs/capability-matrix/replatforming-posture.v1.yaml.
+const (
+	replatformingPostureCapability        = "replatforming.posture"
+	replatformingRogueResourcesCapability = "replatforming.rogue_resources"
+)
+
 func init() {
+	for _, capability := range []string{replatformingPostureCapability, replatformingRogueResourcesCapability} {
+		register(capability, capabilitySupport{
+			LocalLightweightMax:   nil,
+			LocalAuthoritativeMax: &truthDerived,
+			LocalFullStackMax:     &truthDerived,
+			ProductionMax:         &truthDerived,
+			RequiredProfile:       ProfileLocalAuthoritative,
+		})
+	}
 	register(replatformingPlanReadinessCapability, capabilitySupport{
 		LocalLightweightMax:   nil,
 		LocalAuthoritativeMax: &truthDerived,

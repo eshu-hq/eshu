@@ -106,6 +106,7 @@ func Spec() string {
 			iac.TerraformCatalog+
 			iac.ReplatformingSelectors+
 			iac.ReplatformingRollups+
+			iac.ReplatformingPosture+
 			iac.Replatforming+
 			iac.ReplatformingOwnership+
 			search.Content+

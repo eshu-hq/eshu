@@ -113,6 +113,20 @@ func TestIaCCapabilityLockstep(t *testing.T) {
 			rootSupport: querycontract.CompatibilityCapabilityMatrix()[replatformingRollupsCapability],
 			leafSupport: iac.ReplatformingRollupsSupport(),
 		},
+		{
+			name:        "replatforming_posture",
+			rootConst:   "replatforming.posture",
+			leafConst:   iac.ReplatformingPostureCapability,
+			rootSupport: querycontract.CompatibilityCapabilityMatrix()["replatforming.posture"],
+			leafSupport: iac.ReplatformingPostureSupport(),
+		},
+		{
+			name:        "replatforming_rogue_resources",
+			rootConst:   "replatforming.rogue_resources",
+			leafConst:   iac.ReplatformingRogueResourcesCapability,
+			rootSupport: querycontract.CompatibilityCapabilityMatrix()["replatforming.rogue_resources"],
+			leafSupport: iac.ReplatformingRogueResourcesSupport(),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.rootConst != tc.leafConst {

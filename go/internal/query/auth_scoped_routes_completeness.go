@@ -203,6 +203,8 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/repositories/{repo_id}/tree":                                       scopedRouteGrantBound,
 	"GET /api/v0/repositories/{repo_id}/working-context":                            scopedRouteGrantBound,
 	"GET /api/v0/repository/manifest-dependencies":                                  scopedRouteGrantBound,
+	"GET /api/v0/replatforming/posture":                                             scopedRouteGrantBound,
+	"GET /api/v0/replatforming/rogue-resources":                                     scopedRouteGrantBound,
 	"GET /api/v0/replatforming/selectors":                                           scopedRouteGrantBound,
 	"GET /api/v0/secrets-iam/identity-trust-chains":                                 scopedRouteGrantBound,
 	"GET /api/v0/secrets-iam/posture-gaps":                                          scopedRouteGrantBound,

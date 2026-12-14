@@ -322,6 +322,9 @@ func scopedHTTPRouteSupportsTenantFilter(r *http.Request) bool {
 	if scopedReplatformingSelectorRoute(r) {
 		return true
 	}
+	if scopedReplatformingPostureRoute(r) {
+		return true
+	}
 	if scopedReplatformingPlanFamilyRoute(r) {
 		return true
 	}
