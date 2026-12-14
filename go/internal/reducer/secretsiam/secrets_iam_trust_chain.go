@@ -243,7 +243,7 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 	defer func() {
 		if failedPhase != "" {
 			logTrustChainFailure(ctx, intent, failedPhase, failureErr,
-				loadDuration, buildDuration, writeDuration, followUpDuration, h.now().Sub(totalStart))
+				loadDuration, buildDuration, writeDuration, vaultDuration, followUpDuration, h.now().Sub(totalStart))
 		}
 	}()
 	loadStart := h.now()
@@ -365,10 +365,12 @@ func (h SecretsIAMTrustChainHandler) Handle(ctx context.Context, intent reducerc
 // logTrustChainFailure emits the phase durations measured so far on a
 // failed intent, with the same keys as the completion log plus
 // failed_phase, so an operator without traces sees which phase burned the
-// handler bound (#12614). Phases not yet reached report zero.
+// handler bound (#12614). Phases not yet reached report zero; a
+// vault_inventory or follow_up failure carries the measured
+// vault_inventory_seconds.
 func logTrustChainFailure(
 	ctx context.Context, intent reducercontract.Intent, phase string, err error,
-	load, build, write, followUp, total time.Duration,
+	load, build, write, vault, followUp, total time.Duration,
 ) {
 	slog.WarnContext(
 		ctx, "secrets/IAM trust-chain failed",
@@ -379,6 +381,7 @@ func logTrustChainFailure(
 		slog.Float64("load_seconds", load.Seconds()),
 		slog.Float64("build_seconds", build.Seconds()),
 		slog.Float64("write_seconds", write.Seconds()),
+		slog.Float64("vault_inventory_seconds", vault.Seconds()),
 		slog.Float64("follow_up_seconds", followUp.Seconds()),
 		slog.Float64("total_seconds", total.Seconds()),
 	)

@@ -20,6 +20,10 @@ Jira collector -> work_item.* facts -> projector/workitem intent builder
   attach to their record by `(provider, provider_work_item_id)`, falling back
   to `(provider, work_item_key)`. A link whose record is not in the
   generation is counted as `orphan_links` and not stored.
+- Retried records of one key collapse to a single item (greater fence, then
+  greater fact id) before links attach, so the winning item keeps every link.
+  Identical links, including one reported both by id and by key, are stored
+  once.
 - No prune: the collector is incremental (JQL updated-since windows).
 - Malformed facts (missing identity, non-RFC 3339 times) are quarantined as
   `input_invalid`; the rest still project.

@@ -74,7 +74,7 @@ func (s *Store) Replace(ctx context.Context, write Write) (Result, error) {
 	if err := fenced.RequireIdentity(Table, write.ScopeID, write.GenerationID); err != nil {
 		return Result{}, err
 	}
-	bindings, err := normalizeBindings(write.Bindings)
+	bindings, err := normalizeBindings(write.Bindings, write.GenerationID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -146,13 +146,16 @@ func validateBinding(b Binding) error {
 
 // normalizeBindings validates every binding and keeps, per key, the binding
 // with the winning fence, so one statement never touches the same row twice.
-// The result is sorted by key.
-func normalizeBindings(bindings []Binding) ([]Binding, error) {
+// The result is sorted by key. Each fence's empty GenerationID resolves to
+// generationID (the write's own) before fences are ranked, so the dedupe
+// picks the winner the SQL fencing guard would.
+func normalizeBindings(bindings []Binding, generationID string) ([]Binding, error) {
 	byKey := make(map[string]Binding, len(bindings))
 	for _, b := range bindings {
 		if err := validateBinding(b); err != nil {
 			return nil, err
 		}
+		b.Fence = b.OrGeneration(generationID)
 		if prior, ok := byKey[b.BindingKey]; ok && !b.After(prior.Fence) {
 			continue
 		}

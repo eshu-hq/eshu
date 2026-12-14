@@ -5,6 +5,7 @@ package workitem
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,8 +67,43 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 			out.quarantined = append(out.quarantined, q)
 		}
 	}
+	// Collapse retried records to one item per key before links attach:
+	// attachLinks hands each owner's links to the first item it meets, so a
+	// losing duplicate would take them and leave the winner with none.
+	out.write.Items = winningItems(out.write.Items)
 	out.orphanLinks = attachLinks(out.write.Items, links, keyAlias)
 	return out, nil
+}
+
+// winningItems keeps one item per key: the greater fence, then the greater
+// fact id, so the result does not depend on fact order. The result is sorted
+// by key.
+func winningItems(items []pgworkitem.WorkItem) []pgworkitem.WorkItem {
+	byKey := make(map[string]pgworkitem.WorkItem, len(items))
+	for _, item := range items {
+		k := linkKey(item.Key)
+		if prior, seen := byKey[k]; !seen || wins(item, prior) {
+			byKey[k] = item
+		}
+	}
+	out := make([]pgworkitem.WorkItem, 0, len(byKey))
+	for _, item := range byKey {
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool { return linkKey(out[i].Key) < linkKey(out[j].Key) })
+	return out
+}
+
+// wins reports whether item replaces prior for the same key: the greater
+// fence, then the greater fact id.
+func wins(item, prior pgworkitem.WorkItem) bool {
+	if item.After(prior.Fence) {
+		return true
+	}
+	if prior.After(item.Fence) {
+		return false
+	}
+	return item.FactID > prior.FactID
 }
 
 func appendRecord(write *pgworkitem.Write, env facts.Envelope, keyAlias map[string]string) error {
@@ -143,7 +179,7 @@ func collectLink(links map[string][]pgworkitem.ExternalLink, env facts.Envelope)
 	if id != "" {
 		owner = linkKey(pgworkitem.Key{Provider: provider, ProviderWorkItemID: id})
 	}
-	links[owner] = append(links[owner], pgworkitem.ExternalLink{
+	links[owner] = appendUniqueLinks(links[owner], pgworkitem.ExternalLink{
 		ApplicationName: deref(link.ApplicationName), ApplicationType: deref(link.ApplicationType),
 		Relationship: deref(link.Relationship), Title: deref(link.Title),
 		SanitizedURL: deref(link.SanitizedURL), LinkedRepositoryID: deref(link.LinkedRepositoryID),
@@ -159,7 +195,7 @@ func collectLink(links map[string][]pgworkitem.ExternalLink, env facts.Envelope)
 func attachLinks(items []pgworkitem.WorkItem, links map[string][]pgworkitem.ExternalLink, keyAlias map[string]string) int {
 	for alias, owner := range keyAlias {
 		if extra, ok := links[alias]; ok {
-			links[owner] = append(links[owner], extra...)
+			links[owner] = appendUniqueLinks(links[owner], extra...)
 			delete(links, alias)
 		}
 	}
@@ -184,10 +220,27 @@ func attachLinks(items []pgworkitem.WorkItem, links map[string][]pgworkitem.Exte
 	return orphans
 }
 
+// appendUniqueLinks appends each link not already in dst, so a retried
+// work_item.external_link, or the same link reported by id and by key, is
+// stored once.
+func appendUniqueLinks(dst []pgworkitem.ExternalLink, links ...pgworkitem.ExternalLink) []pgworkitem.ExternalLink {
+	for _, l := range links {
+		if !slices.Contains(dst, l) {
+			dst = append(dst, l)
+		}
+	}
+	return dst
+}
+
 func linkKey(k pgworkitem.Key) string      { return "id\x00" + k.Provider + "\x00" + k.ProviderWorkItemID }
 func aliasKey(provider, key string) string { return "key\x00" + provider + "\x00" + key }
 func externalLinkSortKey(l pgworkitem.ExternalLink) string {
-	return strings.Join([]string{l.LinkedRepositoryID, l.SanitizedURL, l.PullRequestURL, l.CommitSHA, l.BranchName, l.Relationship, l.Title}, "\x00")
+	return strings.Join([]string{
+		l.LinkedRepositoryID, l.SanitizedURL, l.PullRequestURL, l.CommitSHA, l.BranchName, l.Relationship, l.Title,
+		// The remaining fields make the order total, so links that differ
+		// only here still sort the same way on every replay.
+		l.ApplicationName, l.ApplicationType, l.RepositoryURL, l.LinkSource,
+	}, "\x00")
 }
 
 func issueLinks(in []workitemv1.WorkItemIssueLink) []pgworkitem.IssueLink {

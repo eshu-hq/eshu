@@ -53,8 +53,12 @@ func NewProjector(loader factload.FactLoader, writer Writer, instruments *teleme
 // ProjectVaultInventory loads the scope generation's Vault facts and replaces
 // the scope's vault_inventory_current rows. It records quarantined facts
 // under the secrets_iam_trust_chain domain and returns their count so the
-// caller can surface it in its result sub-signals. A load or write error is
-// returned so the hosting intent fails and retries; the write is idempotent.
+// caller can surface it in its result sub-signals. A generation with no Vault
+// rows to write (no entries, no tombstones, no complete snapshot), such as
+// every AWS, Kubernetes, or GCP trust-chain scope, skips the write: no
+// Postgres transaction, no advisory lock, and no completion log. A load or
+// write error is returned so the hosting intent fails and retries; the write
+// is idempotent.
 func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generationID string) (int, error) {
 	if p == nil || p.FactLoader == nil {
 		return 0, errFactLoaderRequired
@@ -73,6 +77,10 @@ func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generati
 	}
 	inputInvalid := factdecode.RecordQuarantinedFacts(ctx, p.Instruments, reducercontract.DomainSecretsIAMTrustChain,
 		scopeID, generationID, b.quarantined)
+	if len(b.write.Entries) == 0 && len(b.write.Deletions) == 0 && b.write.Snapshot == nil {
+		p.Instruments.RecordCurrentStateReadModelRows(ctx, pgvault.Table, "quarantined", int64(inputInvalid))
+		return inputInvalid, nil
+	}
 	result, err := p.Writer.Replace(ctx, b.write)
 	if err != nil {
 		return inputInvalid, fmt.Errorf("write %s: %w", pgvault.Table, err)

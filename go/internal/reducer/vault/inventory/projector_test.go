@@ -173,7 +173,7 @@ func TestProjectEntriesCarryNoSecretMaterial(t *testing.T) {
 func TestProjectFailsOnWriterErrorAndMissingDependencies(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("boom")
-	if _, err := NewProjector(stubLoader{}, &recordingWriter{err: boom}, nil).ProjectVaultInventory(context.Background(), "s", "g"); !errors.Is(err, boom) {
+	if _, err := NewProjector(stubLoader{envelopes: fullSnapshot()}, &recordingWriter{err: boom}, nil).ProjectVaultInventory(context.Background(), "vault:a", "g2"); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := (&Projector{Writer: &recordingWriter{}}).ProjectVaultInventory(context.Background(), "s", "g"); !errors.Is(err, errFactLoaderRequired) {

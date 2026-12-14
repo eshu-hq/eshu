@@ -134,7 +134,8 @@ slow phase even without traces (#12614). The `vault_inventory` phase
 (`go/internal/reducer/vault/inventory`), which writes
 `vault_inventory_current` after the trust-chain write commits and before
 the graph follow-up; its error fails the intent with
-`failed_phase=vault_inventory`. Facts rejected for a malformed payload
+`failed_phase=vault_inventory`, and a `vault_inventory` or `follow_up`
+failure log carries the measured `vault_inventory_seconds`. Facts rejected for a malformed payload
 increment the shared `eshu_dp_reducer_input_invalid_facts_total`
 counter, and the reducer executions running either handler stay covered
 by `eshu_dp_reducer_executions_total` and

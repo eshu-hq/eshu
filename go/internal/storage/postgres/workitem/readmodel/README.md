@@ -17,6 +17,8 @@ the issue's external links aggregated from the same generation.
 - Never prunes: the Jira collector is incremental, so an absent issue is
   unchanged, not deleted. Only a tombstoned `work_item.record` deletes a row.
 - Duplicate keys in one write keep the item whose fence wins.
+  An empty fence generation resolves to the write's generation before
+  fences are ranked, so the winner matches the SQL fencing guard.
 - `updated_at`, `created_at`, `resolved_at` are provider times;
   `row_updated_at` is Eshu's write time.
 

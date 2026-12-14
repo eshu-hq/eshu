@@ -35,6 +35,11 @@ it no longer lists, under a fence at the generation's highest fencing token
 and latest `observed_at`; a partial one only upserts and deletes on
 tombstones, so an unreadable path never erases rows.
 
+A generation with no Vault rows to write (no entries, no tombstones, and no
+complete snapshot), which is every AWS, Kubernetes, and GCP trust-chain scope,
+skips the store entirely: no Postgres transaction, no advisory lock, and no
+completion log. Quarantined facts in such a generation still count.
+
 ## Security
 
 Mount `description`, `default_lease_ttl_seconds`, `max_lease_ttl_seconds`,
@@ -51,7 +56,8 @@ and accessors are never copied. ACL rules keep paths, capabilities,
   `secrets_iam_trust_chain`.
 - Span attributes `vault_inventory.stale_skipped`, `vault_inventory.pruned`,
   `vault_inventory.snapshot`, `vault_inventory.fence_rejection_reason`.
-- Log `vault inventory read model projection completed`.
+- Log `vault inventory read model projection completed` (not emitted when the
+  generation has no Vault rows and the write is skipped).
 
 ## Contract
 

@@ -84,11 +84,14 @@ ON CONFLICT (generation_id) DO NOTHING`, genID, scopeID, observed)
 }
 
 // tableSnapshot returns every row of Table for scopeID as sorted JSON lines,
-// excluding updated_at, so replay proofs compare full durable state.
+// excluding row_updated_at (the wall-clock time Eshu last wrote the row), so
+// replay proofs compare full durable state. updated_at stays in the snapshot:
+// on work_items_current it is the provider's issue update time, which is
+// durable read-model content.
 func tableSnapshot(ctx context.Context, t *testing.T, db *sql.DB, scopeID string) []string {
 	t.Helper()
 	rows, err := db.QueryContext(ctx,
-		`SELECT (to_jsonb(r) - 'updated_at')::text FROM `+readmodel.Table+` AS r WHERE r.scope_id = $1`, scopeID)
+		`SELECT (to_jsonb(r) - 'row_updated_at')::text FROM `+readmodel.Table+` AS r WHERE r.scope_id = $1`, scopeID)
 	if err != nil {
 		t.Fatalf("snapshot %s: %v", readmodel.Table, err)
 	}

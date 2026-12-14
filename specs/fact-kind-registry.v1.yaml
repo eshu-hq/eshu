@@ -411,7 +411,9 @@ families:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
         reducer_domain: incident_repository_correlation
+        reducer_domain_overrides: {work_item.external_link: work_item_read_model, work_item.record: work_item_read_model}
         projection_hook: work_item_evidence_read_model
+        projection_hook_overrides: {work_item.external_link: work_item_read_model, work_item.record: work_item_read_model}
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/work-items/evidence"
         truth_profile: provider_gated

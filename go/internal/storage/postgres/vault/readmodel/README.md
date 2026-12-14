@@ -29,6 +29,8 @@ inventory of one Vault cluster scope.
   the generation). A row is pruned only when the snapshot fence strictly
   outranks it, so a late retry of an older snapshot never deletes newer rows.
 - Duplicate keys in one write keep the entry whose fence wins.
+  An empty fence generation resolves to the write's generation before
+  fences are ranked, so the winner matches the SQL fencing guard.
 
 ## Security invariant
 

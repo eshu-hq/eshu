@@ -944,6 +944,7 @@ coverage:
   - {surface: projection:azure_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/azure_resource_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:gcp_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:gcp_iam_binding_read_model, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:work_item_read_model, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/work_item_read_model_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:kubernetes_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/kubernetes_workload_node_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:observability_coverage_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/observability_coverage_edge_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:incident_routing_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/incident_routing_evidence_cost_test.go, proof_gate: go-test-race}

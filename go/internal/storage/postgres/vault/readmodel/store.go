@@ -88,7 +88,7 @@ func (s *Store) Replace(ctx context.Context, write Write) (Result, error) {
 	if err := fenced.RequireIdentity(Table, write.ScopeID, write.GenerationID); err != nil {
 		return Result{}, err
 	}
-	entries, err := normalizeEntries(write.Entries)
+	entries, err := normalizeEntries(write.Entries, write.GenerationID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -151,8 +151,10 @@ func keyString(k Key) string { return string(k.EntityKind) + "\x00" + k.EntityKe
 
 // normalizeEntries validates every entry and keeps, per key, the entry with
 // the winning fence, so one statement never touches the same row twice. The
-// result is sorted by key.
-func normalizeEntries(entries []Entry) ([]Entry, error) {
+// result is sorted by key. Each fence's empty GenerationID resolves to
+// generationID (the write's own) before fences are ranked, so the dedupe
+// picks the winner the SQL fencing guard would.
+func normalizeEntries(entries []Entry, generationID string) ([]Entry, error) {
 	byKey := make(map[string]Entry, len(entries))
 	for _, e := range entries {
 		if err := validateKey(e.Key); err != nil {
@@ -161,6 +163,7 @@ func normalizeEntries(entries []Entry) ([]Entry, error) {
 		if err := fenced.RequireFence(Table, e.EntityKey, e.Fence); err != nil {
 			return nil, err
 		}
+		e.Fence = e.OrGeneration(generationID)
 		k := keyString(e.Key)
 		if prior, ok := byKey[k]; ok && !e.After(prior.Fence) {
 			continue

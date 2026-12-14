@@ -72,7 +72,7 @@ func (s *Store) Upsert(ctx context.Context, write Write) (Result, error) {
 	if err := fenced.RequireIdentity(Table, write.ScopeID, write.GenerationID); err != nil {
 		return Result{}, err
 	}
-	items, err := normalizeItems(write.Items)
+	items, err := normalizeItems(write.Items, write.GenerationID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -122,7 +122,11 @@ func keyString(k Key) string { return k.Provider + "\x00" + k.ProviderWorkItemID
 // normalizeItems validates every item and keeps, per key, the item with the
 // winning fence, so one statement never touches the same row twice (which
 // Postgres rejects for ON CONFLICT DO UPDATE). The result is sorted by key.
-func normalizeItems(items []WorkItem) ([]WorkItem, error) {
+// Each fence's empty GenerationID resolves to generationID (the write's own)
+// before fences are ranked, so the dedupe picks the winner the SQL fencing
+// guard would: an unresolved empty generation ranks as a different
+// generation and inverts the order.
+func normalizeItems(items []WorkItem, generationID string) ([]WorkItem, error) {
 	byKey := make(map[string]WorkItem, len(items))
 	for _, item := range items {
 		if err := validateKey(item.Key); err != nil {
@@ -134,6 +138,7 @@ func normalizeItems(items []WorkItem) ([]WorkItem, error) {
 		if err := fenced.RequireFence(Table, item.ProviderWorkItemID, item.Fence); err != nil {
 			return nil, err
 		}
+		item.Fence = item.OrGeneration(generationID)
 		k := keyString(item.Key)
 		if prior, ok := byKey[k]; ok && !item.After(prior.Fence) {
 			continue
