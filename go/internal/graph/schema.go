@@ -96,6 +96,10 @@ type schemaDialect struct {
 	// includeInfraSearchKeyIndex adds the #7245 infra search key FULLTEXT
 	// index (neo4jInfraSearchKeyIndexes).
 	includeInfraSearchKeyIndex bool
+	// includeDocumentationWorkItemKeyIndex adds the #12263 Neo4j-only keyword
+	// FULLTEXT index over DocumentationDocument.referenced_work_item_keys
+	// (neo4jDocumentationWorkItemKeyIndexes).
+	includeDocumentationWorkItemKeyIndex bool
 	// includeRetirementLookupIndexes adds the #8659 retirement RANGE
 	// indexes (neo4jRetirementLookupIndexes). Neo4j only: NornicDB keeps
 	// its own same-shape lookup indexes, and a second property index on
@@ -128,14 +132,15 @@ func schemaDialectForBackend(backend SchemaBackend) (schemaDialect, error) {
 	switch normalized {
 	case SchemaBackendNeo4j:
 		return schemaDialect{
-			backend:                        normalized,
-			constraint:                     neo4jSchemaConstraint,
-			includeNeo4jUIDLookupIndexes:   true,
-			includeInfraSearchKeyIndex:     true,
-			includeRetirementLookupIndexes: true,
-			retiredConstraints:             neo4jRetiredUniqueConstraints,
-			retiredConstraintPathIndexes:   neo4jRetiredConstraintPathIndexes,
-			retiredUIDIndexDrops:           neo4jRetiredUIDIndexDrops,
+			backend:                              normalized,
+			constraint:                           neo4jSchemaConstraint,
+			includeNeo4jUIDLookupIndexes:         true,
+			includeInfraSearchKeyIndex:           true,
+			includeDocumentationWorkItemKeyIndex: true,
+			includeRetirementLookupIndexes:       true,
+			retiredConstraints:                   neo4jRetiredUniqueConstraints,
+			retiredConstraintPathIndexes:         neo4jRetiredConstraintPathIndexes,
+			retiredUIDIndexDrops:                 neo4jRetiredUIDIndexDrops,
 		}, nil
 	case SchemaBackendNornicDB:
 		return schemaDialect{

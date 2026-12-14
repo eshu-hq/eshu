@@ -51,6 +51,9 @@ func SchemaStatementsForBackend(backend SchemaBackend) ([]string, error) {
 	if dialect.includeInfraSearchKeyIndex {
 		stmts = append(stmts, neo4jInfraSearchKeyIndexes...)
 	}
+	if dialect.includeDocumentationWorkItemKeyIndex {
+		stmts = append(stmts, neo4jDocumentationWorkItemKeyIndexes...)
+	}
 	stmts = append(stmts, dialect.retiredConstraintPathIndexes...)
 	if dialect.includeMergeLookupIndexes {
 		stmts = append(stmts, nornicDBMergeLookupIndexes...)

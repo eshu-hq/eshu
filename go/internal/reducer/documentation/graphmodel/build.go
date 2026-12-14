@@ -5,6 +5,7 @@ package graphmodel
 
 import (
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -242,10 +243,18 @@ func resolveLinkTarget(kind, uri string) (string, string) {
 	return TargetKindRepositoryRemoteURL, repositoryRemoteURL(uri)
 }
 
+// twoSegmentForgeHosts names forges whose repository paths always have exactly
+// two segments (owner/repo), so every trailing web-UI path segment (settings,
+// security, blob, issues, pull, wiki, etc.) can be stripped unconditionally.
+var twoSegmentForgeHosts = map[string]struct{}{
+	"github.com":    {},
+	"bitbucket.org": {},
+}
+
 // repoWebUISubpaths names forge web-UI path segments that follow a repository
-// path (e.g. GitHub /blob/, /issues/; Bitbucket /src/; GitLab /-/). Stripping
-// from the first matching segment onward preserves multi-segment repository
-// paths such as GitLab subgroups while dropping view/file/PR suffixes.
+// path on multi-segment hosts without a canonical /-/ separator. They are
+// stripped only when followed by at least one further segment so a bare
+// subgroup repository named blob/tree/issues/src is preserved.
 var repoWebUISubpaths = map[string]struct{}{
 	"blob":           {},
 	"tree":           {},
@@ -264,6 +273,7 @@ var repoWebUISubpaths = map[string]struct{}{
 	"src":            {},
 	"compare":        {},
 	"branches":       {},
+	"settings":       {},
 }
 
 // repositoryRemoteURL reduces an http(s) repository link to the normalized
@@ -280,15 +290,23 @@ func repositoryRemoteURL(uri string) string {
 		if segment == "" {
 			continue
 		}
-		if segment == "-" {
-			break
-		}
-		if len(segments) >= 2 {
-			if _, isSubpath := repoWebUISubpaths[strings.ToLower(segment)]; isSubpath {
+		segments = append(segments, segment)
+	}
+	if len(segments) < 2 {
+		return ""
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if _, fixedTwo := twoSegmentForgeHosts[host]; fixedTwo {
+		segments = segments[:2]
+	} else if dashIdx := slices.Index(segments, "-"); dashIdx >= 0 {
+		segments = segments[:dashIdx]
+	} else {
+		for i := 2; i+1 < len(segments); i++ {
+			if _, isSubpath := repoWebUISubpaths[strings.ToLower(segments[i])]; isSubpath {
+				segments = segments[:i]
 				break
 			}
 		}
-		segments = append(segments, segment)
 	}
 	if len(segments) < 2 {
 		return ""

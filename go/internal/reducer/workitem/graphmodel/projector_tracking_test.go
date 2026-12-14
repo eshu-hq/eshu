@@ -49,14 +49,17 @@ func (s seqStore) ListActiveIncidentURLs(context.Context) ([]IncidentURL, error)
 }
 
 type seqWriter struct {
-	events     *[]string
-	claims     []string
-	writes     []string
-	releases   []string
-	claimed    ClaimResult
-	released   int
-	writeErr   error
-	releaseErr error
+	events                *[]string
+	claims                []string
+	writes                []string
+	releases              []string
+	releaseCtxErrs        []error
+	releaseCtxHasDeadline []bool
+	claimed               ClaimResult
+	released              int
+	claimErr              error
+	writeErr              error
+	releaseErr            error
 }
 
 func (w *seqWriter) WriteWorkItemGraph(context.Context, Write) (WriteStats, error) {
@@ -67,6 +70,9 @@ func (w *seqWriter) WriteWorkItemGraph(context.Context, Write) (WriteStats, erro
 func (w *seqWriter) ClaimIncidentTracking(_ context.Context, _ []TrackingRow, claim string) (ClaimResult, error) {
 	*w.events = append(*w.events, "claim")
 	w.claims = append(w.claims, claim)
+	if w.claimErr != nil {
+		return ClaimResult{}, w.claimErr
+	}
 	return w.claimed, nil
 }
 
@@ -79,9 +85,12 @@ func (w *seqWriter) WriteIncidentTracking(_ context.Context, _ []TrackingRow, cl
 	return WriteStats{TrackingReleased: w.released}, nil
 }
 
-func (w *seqWriter) ReleaseIncidentTracking(_ context.Context, _ []TrackingRow, claim string) error {
+func (w *seqWriter) ReleaseIncidentTracking(ctx context.Context, _ []TrackingRow, claim string) error {
 	*w.events = append(*w.events, "release")
 	w.releases = append(w.releases, claim)
+	w.releaseCtxErrs = append(w.releaseCtxErrs, ctx.Err())
+	_, hasDeadline := ctx.Deadline()
+	w.releaseCtxHasDeadline = append(w.releaseCtxHasDeadline, hasDeadline)
 	return w.releaseErr
 }
 
@@ -247,6 +256,54 @@ func TestTrackingReleasesClaimWhenIncidentIndexOrWriteFails(t *testing.T) {
 		}
 		if len(writer.claims) != 1 || !slices.Equal(writer.releases, writer.claims) {
 			t.Fatalf("releases = %v, want exact claim %v", writer.releases, writer.claims)
+		}
+	})
+
+	t.Run("ClaimIncidentTracking mid-batch error releases exact claim", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("bolt timeout on batch 2")
+		var events []string
+		store := seqStore{events: &events, rows: []pgworkitem.CurrentItem{linkedRow()}, urls: []IncidentURL{{ProviderIncidentID: "P1", URL: incidentURL}}}
+		writer := &seqWriter{events: &events, claimErr: sentinel}
+		p := &Projector{Rows: store, Incidents: store, Writer: writer}
+
+		_, err := p.ProjectWorkItems(context.Background(), pgworkitem.Write{
+			ScopeID: "s", GenerationID: "g1", Items: []pgworkitem.WorkItem{linkedRow().WorkItem},
+		})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+		}
+		if want := []string{"list_current", "graph", "claim", "release"}; !slices.Equal(events, want) {
+			t.Fatalf("events = %v, want %v", events, want)
+		}
+		if len(writer.claims) != 1 || !slices.Equal(writer.releases, writer.claims) {
+			t.Fatalf("releases = %v, want exact claim %v", writer.releases, writer.claims)
+		}
+	})
+
+	t.Run("ClaimIncidentTracking error under cancelled context still releases exact claim", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		var events []string
+		store := seqStore{events: &events, rows: []pgworkitem.CurrentItem{linkedRow()}}
+		writer := &seqWriter{events: &events, claimErr: context.Canceled}
+		p := &Projector{Rows: store, Incidents: store, Writer: writer}
+
+		_, err := p.ProjectWorkItems(ctx, pgworkitem.Write{
+			ScopeID: "s", GenerationID: "g1", Items: []pgworkitem.WorkItem{linkedRow().WorkItem},
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want wrapped context.Canceled", err)
+		}
+		if len(writer.claims) != 1 || !slices.Equal(writer.releases, writer.claims) {
+			t.Fatalf("releases = %v, want exact claim %v", writer.releases, writer.claims)
+		}
+		if len(writer.releaseCtxErrs) != 1 || writer.releaseCtxErrs[0] != nil {
+			t.Fatalf("releaseCtxErrs = %v, want single nil error while executing under cancelled parent ctx", writer.releaseCtxErrs)
+		}
+		if len(writer.releaseCtxHasDeadline) != 1 || !writer.releaseCtxHasDeadline[0] {
+			t.Fatal("release context must carry a bounded timeout")
 		}
 	})
 }

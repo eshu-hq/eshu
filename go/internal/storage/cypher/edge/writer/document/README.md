@@ -102,6 +102,10 @@ relationship between bound nodes. They never create an endpoint.
 writer (`WriteWorkItemGraph`) runs `WorkItemSourceRetractCypher` then
 `WorkItemSourceMergeCypher` after upserts so the edge converges whichever of
 the document and the WorkItem lands last, sharing `workItemBridgeOnCreate`.
+`WorkItemSourceMergeCypher` queries the synchronous keyword FULLTEXT index
+`documentation_document_referenced_work_item_keys_ft` (quoting and escaping
+`w.work_item_key` for Lucene) and post-filters with exact list membership in
+`referenced_work_item_keys`, avoiding a `DocumentationDocument` label scan.
 
 ## Anchors And Indexes
 
@@ -110,6 +114,7 @@ the document and the WorkItem lands last, sharing `workItemBridgeOnCreate`.
 | `DocumentationDocument {uid}` | `documentation_document_uid_unique` constraint |
 | `DocumentationDocument {source_url}` | `documentation_document_source_url` index |
 | `DocumentationDocument {scope_id}` | `documentation_document_scope_id` index |
+| `DocumentationDocument {referenced_work_item_keys}` | `documentation_document_referenced_work_item_keys_ft` FULLTEXT index (Neo4j-only, keyword analyzer, `eventually_consistent: false`) |
 | `AlertRule {runbook_url}` | `alert_rule_runbook_url` index |
 | `AlertRule {uid}` | `alert_rule_uid_unique` constraint |
 | `WorkItem {uid}` | `work_item_uid_unique` constraint |

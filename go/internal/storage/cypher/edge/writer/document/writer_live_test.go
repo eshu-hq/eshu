@@ -152,7 +152,7 @@ func openLive(t *testing.T) liveFixture {
 		t.Fatalf("schema: %v", err)
 	}
 	for _, stmt := range stmts {
-		if strings.Contains(stmt, ":DocumentationDocument)") || strings.Contains(stmt, ":AlertRule)") {
+		if strings.Contains(stmt, ":DocumentationDocument)") || strings.Contains(stmt, ":AlertRule)") || strings.Contains(stmt, ":WorkItem)") {
 			e.exec(t, stmt, nil)
 		}
 	}
@@ -369,5 +369,113 @@ n.generation_id = 'gen-1', n.fencing_token = 1, n.observed_at_ns = 1`,
 	}
 	if replay != (docgraph.WriteStats{}) {
 		t.Fatalf("replay = %#v, want zero writes", replay)
+	}
+}
+
+func collectPlanOperators(plan neo4jdriver.Plan, out *[]string) {
+	if plan == nil {
+		return
+	}
+	*out = append(*out, plan.Operator())
+	for _, child := range plan.Children() {
+		collectPlanOperators(child, out)
+	}
+}
+
+// TestLiveDocumentationWorkItemSourceBridgeUsesFulltextIndexAndMatchesExactKeys
+// proves WorkItemSourceMergeCypher (#12263) converges WorkItem-last writes
+// through documentation_document_referenced_work_item_keys_ft with exact
+// multi-key matching (ENG-1 never matches ENG-10), safely escapes Lucene
+// metacharacters, and plans zero NodeByLabelScan or AllNodesScan operators.
+func TestLiveDocumentationWorkItemSourceBridgeUsesFulltextIndexAndMatchesExactKeys(t *testing.T) {
+	f := openLive(t)
+	ctx := context.Background()
+
+	keyEng1 := "ENG-1-" + f.suffix
+	keyEng10 := "ENG-1-" + f.suffix + "0"
+	keyOps99 := "OPS-99-" + f.suffix
+	keySpecial := `A:B/C+D!E(F)*?"\` + "-" + f.suffix
+
+	doc1 := f.doc("wi-doc-1", 5)
+	doc1.ReferencedWorkItemKeys = []string{keyEng1, keyOps99, keySpecial}
+	doc2 := f.doc("wi-doc-2", 5)
+	doc2.ReferencedWorkItemKeys = []string{keyEng10}
+	doc3 := f.doc("wi-doc-3", 5)
+	doc3.ReferencedWorkItemKeys = []string{}
+
+	w := f.write(f.scope)
+	w.Documents = []docgraph.Document{doc1, doc2, doc3}
+	if _, err := f.writer.WriteDocumentGraph(ctx, w); err != nil {
+		t.Fatalf("WriteDocumentGraph: %v", err)
+	}
+
+	wiEng1 := f.uid("wi-eng1")
+	wiEng10 := f.uid("wi-eng10")
+	wiSpecial := f.uid("wi-special")
+	for _, item := range []struct {
+		uid string
+		key string
+	}{
+		{wiEng1, keyEng1},
+		{wiEng10, keyEng10},
+		{wiSpecial, keySpecial},
+	} {
+		f.exec.exec(t, `MERGE (w:WorkItem {uid: $uid}) SET w.work_item_key = $key, w.scope_id = $scope`,
+			map[string]any{"uid": item.uid, "key": item.key, "scope": f.scope})
+	}
+
+	for _, stmt := range WorkItemBridgeStatements([]string{wiEng1, wiEng10, wiSpecial}, 0) {
+		if err := f.exec.Execute(ctx, stmt); err != nil {
+			t.Fatalf("WorkItemBridgeStatements execute: %v", err)
+		}
+	}
+
+	edgeCount := func(docUID, wiUID string) int64 {
+		return f.exec.count(t,
+			`MATCH (:DocumentationDocument {uid: $doc})-[e:REFERENCES_WORK_ITEM]->(:WorkItem {uid: $wi}) RETURN count(e) AS c`,
+			map[string]any{"doc": docUID, "wi": wiUID},
+		)
+	}
+	if edgeCount(doc1.UID, wiEng1) != 1 {
+		t.Fatalf("expected REFERENCES_WORK_ITEM from doc1 to %s", keyEng1)
+	}
+	if edgeCount(doc2.UID, wiEng1) != 0 {
+		t.Fatalf("prefix key %s falsely matched doc2 holding %s", keyEng1, keyEng10)
+	}
+	if edgeCount(doc2.UID, wiEng10) != 1 {
+		t.Fatalf("expected REFERENCES_WORK_ITEM from doc2 to %s", keyEng10)
+	}
+	if edgeCount(doc1.UID, wiEng10) != 0 {
+		t.Fatalf("key %s falsely matched doc1 holding %s", keyEng10, keyEng1)
+	}
+	if edgeCount(doc1.UID, wiSpecial) != 1 {
+		t.Fatalf("expected REFERENCES_WORK_ITEM from doc1 to Lucene-metachar key %s", keySpecial)
+	}
+
+	session := f.exec.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeRead, DatabaseName: f.exec.database})
+	defer func() { _ = session.Close(ctx) }()
+	res, err := session.Run(ctx, "EXPLAIN "+WorkItemSourceMergeCypher, map[string]any{
+		"rows": []map[string]any{{"uid": wiEng1, "evidence_source": docgraph.EvidenceSourceWorkItem}},
+	})
+	if err != nil {
+		t.Fatalf("EXPLAIN WorkItemSourceMergeCypher: %v", err)
+	}
+	summary, err := res.Consume(ctx)
+	if err != nil {
+		t.Fatalf("EXPLAIN consume: %v", err)
+	}
+	plan := summary.Plan()
+	var ops []string
+	collectPlanOperators(plan, &ops)
+	rendered, _ := plan.Arguments()["string-representation"].(string)
+	if len(ops) == 0 || rendered == "" {
+		t.Fatalf("WorkItemSourceMergeCypher EXPLAIN returned incomplete plan: ops=%v rendered=%q", ops, rendered)
+	}
+	combined := strings.Join(ops, ",") + "\n" + rendered
+	if strings.Contains(combined, "NodeByLabelScan") || strings.Contains(combined, "AllNodesScan") {
+		t.Fatalf("WorkItemSourceMergeCypher plan contains an unindexed scan:\n%s", rendered)
+	}
+	if !strings.Contains(combined, "ProcedureCall") || !strings.Contains(combined, "db.index.fulltext.queryNodes") {
+		t.Fatalf("WorkItemSourceMergeCypher plan missing fulltext ProcedureCall:\n%s", rendered)
 	}
 }

@@ -51,3 +51,21 @@ var schemaFulltextIndexes = []fulltextIndex{
 			"ON EACH [n.name, n.kind, n.resource_type]",
 	},
 }
+
+// DocumentationReferencedWorkItemKeysIndexName is the Neo4j-only synchronous
+// keyword FULLTEXT index over DocumentationDocument.referenced_work_item_keys
+// (#12263). WorkItemSourceMergeCypher queries it via
+// db.index.fulltext.queryNodes so reverse WorkItem -> DocumentationDocument
+// convergence never scans every DocumentationDocument node.
+const DocumentationReferencedWorkItemKeysIndexName = "documentation_document_referenced_work_item_keys_ft"
+
+// neo4jDocumentationWorkItemKeyIndexes holds the Neo4j-only FULLTEXT index
+// backing reverse WorkItem -> DocumentationDocument lookups (#12263). It stays
+// outside schemaFulltextIndexes so NornicDB receives no form of it and its
+// schema fingerprint stays unchanged.
+var neo4jDocumentationWorkItemKeyIndexes = []string{
+	"CREATE FULLTEXT INDEX " + DocumentationReferencedWorkItemKeysIndexName + " IF NOT EXISTS " +
+		"FOR (n:DocumentationDocument) " +
+		"ON EACH [n.referenced_work_item_keys] " +
+		"OPTIONS {indexConfig: {`fulltext.analyzer`: 'keyword', `fulltext.eventually_consistent`: false}}",
+}

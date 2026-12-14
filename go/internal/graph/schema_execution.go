@@ -94,6 +94,11 @@ func ensureSchemaWithBackend(
 			return err
 		}
 	}
+	if dialect.includeDocumentationWorkItemKeyIndex {
+		if err := apply("neo4j_documentation_work_item_key_index", neo4jDocumentationWorkItemKeyIndexes); err != nil {
+			return err
+		}
+	}
 	if dialect.includeRetirementLookupIndexes {
 		if err := apply("neo4j_retirement_lookup_indexes", neo4jRetirementLookupIndexes); err != nil {
 			return err
@@ -246,6 +251,9 @@ func schemaStatementTotal(dialect schemaDialect) int {
 	}
 	if dialect.includeInfraSearchKeyIndex {
 		total += len(neo4jInfraSearchKeyIndexes)
+	}
+	if dialect.includeDocumentationWorkItemKeyIndex {
+		total += len(neo4jDocumentationWorkItemKeyIndexes)
 	}
 	if dialect.includeRetirementLookupIndexes {
 		total += len(neo4jRetirementLookupIndexes)

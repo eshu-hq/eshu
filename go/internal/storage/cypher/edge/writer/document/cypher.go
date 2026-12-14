@@ -3,7 +3,10 @@
 
 package document
 
-import sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+import (
+	"github.com/eshu-hq/eshu/go/internal/graph"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+)
 
 // fenceNewerOrEqual admits a row whose fence is not older than the stored
 // node's, under the generation-aware order of #12769 (graphmodel.Fence.After):
@@ -172,15 +175,17 @@ DELETE e`
 // bridge merge (#12263): a WorkItem projected after a DocumentationDocument
 // that references its work_item_key still gets REFERENCES_WORK_ITEM. It
 // anchors on the WorkItem uid constraint, verifies work_item_key uniqueness
-// via the work_item_key index, and MERGEs only when exactly one WorkItem holds
-// that key. Neither endpoint is ever created.
+// via the work_item_key index, seeks candidate documents through the
+// synchronous keyword FULLTEXT index on referenced_work_item_keys (quoting and
+// escaping Lucene phrase characters on w.work_item_key), and post-filters with
+// exact list membership before MERGEing. Neither endpoint is ever created.
 const WorkItemSourceMergeCypher = `UNWIND $rows AS row
 MATCH (w:WorkItem {uid: row.uid})
 WHERE coalesce(w.work_item_key, '') <> ''
 MATCH (twin:WorkItem {work_item_key: w.work_item_key})
 WITH w, row, count(twin) AS holders
 WHERE holders = 1
-MATCH (n:DocumentationDocument)
+CALL db.index.fulltext.queryNodes('` + graph.DocumentationReferencedWorkItemKeysIndexName + `', '"' + replace(replace(w.work_item_key, '\\', '\\\\'), '"', '\\"') + '"') YIELD node AS n
 WHERE w.work_item_key IN coalesce(n.referenced_work_item_keys, [])
 MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)
 ` + workItemBridgeOnCreate

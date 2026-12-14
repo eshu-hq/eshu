@@ -51,6 +51,7 @@ func (p *Projector) trackIncidents(ctx context.Context, scopeID, generationID st
 	claim := rand.Text()
 	claimed, err := p.Writer.ClaimIncidentTracking(ctx, claimRows, claim)
 	if err != nil {
+		p.releaseTrackingClaim(ctx, scopeID, generationID, claimRows, claim)
 		p.Instruments.RecordGraphBridgeWrites(ctx, FamilyIncidentTracking, telemetry.SupplyChainGraphOutcomeFailed, 1)
 		return WriteStats{}, fmt.Errorf("claim incident work item tracking: %w", err)
 	}
@@ -78,9 +79,11 @@ func (p *Projector) trackIncidents(ctx context.Context, scopeID, generationID st
 }
 
 // releaseTrackingClaim clears claim on error paths after ClaimIncidentTracking
-// succeeded. Because TrackingReleaseCypher checks n.tracking_claim = row.claim,
-// a newer claim is never cleared. Uses WithoutCancel with a bounded timeout so
-// cleanup still runs if ctx was cancelled.
+// is invoked, including mid-batch claim failures where earlier batches may
+// already have stamped tracking_claim. Because TrackingReleaseCypher checks
+// n.tracking_claim = row.claim, a newer claim is never cleared. Uses
+// WithoutCancel with a bounded timeout so cleanup still runs if ctx was
+// cancelled.
 func (p *Projector) releaseTrackingClaim(ctx context.Context, scopeID, generationID string, rows []TrackingRow, claim string) {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), trackingReleaseCleanupTimeout)
 	defer cancel()

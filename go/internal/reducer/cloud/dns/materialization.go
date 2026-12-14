@@ -163,7 +163,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
-	accounts := collectDistinctProviderAccounts(decodedDNS)
+	accounts := expandGCPProviderAccountAliases(collectDistinctProviderAccounts(decodedDNS), envelopes)
 	pendingSiblings, err := h.listPendingSiblingScopes(ctx, intent.ScopeID, accounts)
 	if err != nil {
 		return reducercontract.Result{}, err

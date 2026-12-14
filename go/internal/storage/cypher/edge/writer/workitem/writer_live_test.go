@@ -159,7 +159,7 @@ func openLive(t *testing.T) liveFixture {
 		t.Fatalf("schema: %v", err)
 	}
 	for _, stmt := range stmts {
-		if strings.Contains(stmt, ":WorkItem)") || strings.Contains(stmt, ":Repository)") || strings.Contains(stmt, ":Incident)") {
+		if strings.Contains(stmt, ":WorkItem)") || strings.Contains(stmt, ":Repository)") || strings.Contains(stmt, ":Incident)") || strings.Contains(stmt, ":DocumentationDocument)") {
 			e.exec(t, stmt, nil)
 		}
 	}

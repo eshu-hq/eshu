@@ -178,7 +178,7 @@ func TestWorkItemBridgeCypherShapesAndSharedProperties(t *testing.T) {
 			"MATCH (w:WorkItem {uid: row.uid})",
 			"MATCH (twin:WorkItem {work_item_key: w.work_item_key})",
 			"WHERE holders = 1",
-			"MATCH (n:DocumentationDocument)",
+			"CALL db.index.fulltext.queryNodes('documentation_document_referenced_work_item_keys_ft', '\"' + replace(replace(w.work_item_key, '\\\\', '\\\\\\\\'), '\"', '\\\\\"') + '\"') YIELD node AS n",
 			"WHERE w.work_item_key IN coalesce(n.referenced_work_item_keys, [])",
 			"MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)",
 			workItemBridgeOnCreate,
@@ -189,6 +189,9 @@ func TestWorkItemBridgeCypherShapesAndSharedProperties(t *testing.T) {
 				t.Errorf("%s cypher missing %q:\n%s", name, want, c.cypher)
 			}
 		}
+	}
+	if strings.Contains(WorkItemSourceMergeCypher, "MATCH (n:DocumentationDocument)") {
+		t.Errorf("source_merge must use the fulltext index, never an unindexed DocumentationDocument label scan:\n%s", WorkItemSourceMergeCypher)
 	}
 	for name, cypher := range map[string]string{"doc_merge": WorkItemMergeCypher, "source_merge": WorkItemSourceMergeCypher} {
 		if strings.Contains(cypher, "MERGE (w:WorkItem") || strings.Contains(cypher, "MERGE (n:DocumentationDocument") {

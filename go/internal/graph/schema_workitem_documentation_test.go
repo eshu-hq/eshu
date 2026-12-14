@@ -5,6 +5,7 @@ package graph
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +71,47 @@ func TestNeo4jDropsRetiredDocumentationSectionUIDIndexBeforeConstraint(t *testin
 	}
 	if got, want := schemaStatementTotal(dialect), len(neo4j); got != want {
 		t.Fatalf("schemaStatementTotal(neo4j) = %d, want %d", got, want)
+	}
+}
+
+// TestSchemaRegistersDocumentationWorkItemKeysFulltextIndexNeo4jOnly pins the
+// #12263 Neo4j-only synchronous keyword FULLTEXT index over
+// DocumentationDocument.referenced_work_item_keys: Neo4j lists and executes it,
+// NornicDB receives no form of it (keeping NornicDB's fingerprint untouched),
+// and the RANGE index-key guard excludes it.
+func TestSchemaRegistersDocumentationWorkItemKeysFulltextIndexNeo4jOnly(t *testing.T) {
+	t.Parallel()
+
+	const wantStmt = "CREATE FULLTEXT INDEX documentation_document_referenced_work_item_keys_ft IF NOT EXISTS " +
+		"FOR (n:DocumentationDocument) " +
+		"ON EACH [n.referenced_work_item_keys] " +
+		"OPTIONS {indexConfig: {`fulltext.analyzer`: 'keyword', `fulltext.eventually_consistent`: false}}"
+
+	neo4j, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
+	if err != nil {
+		t.Fatalf("SchemaStatementsForBackend(neo4j) error = %v", err)
+	}
+	if !slices.Contains(neo4j, wantStmt) {
+		t.Fatalf("neo4j schema missing %q", wantStmt)
+	}
+
+	nornic, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
+	if err != nil {
+		t.Fatalf("SchemaStatementsForBackend(nornicdb) error = %v", err)
+	}
+	for _, stmt := range nornic {
+		if strings.Contains(stmt, "referenced_work_item_keys") || strings.Contains(stmt, DocumentationReferencedWorkItemKeysIndexName) {
+			t.Fatalf("nornicdb schema must not carry %q, found %q", wantStmt, stmt)
+		}
+	}
+
+	keys, err := SchemaIndexKeys()
+	if err != nil {
+		t.Fatalf("SchemaIndexKeys() error = %v", err)
+	}
+	for _, key := range keys {
+		if slices.Contains(key.Properties, "referenced_work_item_keys") {
+			t.Fatalf("SchemaIndexKeys() includes %+v; FULLTEXT index must be excluded from RANGE guard", key)
+		}
 	}
 }

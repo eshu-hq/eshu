@@ -5,6 +5,8 @@ package dns
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -12,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
 const (
@@ -221,4 +224,87 @@ func TestGCPDNSRoutesRealCollectorAppEngineAndBucketPayloads(t *testing.T) {
 			t.Fatalf("target = %q routes = %v, want fail-closed empty ROUTES_TO", target, routes)
 		}
 	})
+}
+
+func TestGCPDNSPendingSiblingScopeDetectedByNumericProjectNumberAlias(t *testing.T) {
+	t.Parallel()
+
+	const (
+		realBucketName = "//storage.googleapis.com/projects/_/buckets/demo-bucket"
+		projectNumber  = "123456789"
+	)
+	zone := gcpResourceFact("f-zone", "demo-proj", "dns.googleapis.com/ManagedZone", gcpPlaintextZone, map[string]any{
+		"project_number": projectNumber,
+	})
+	dnsRec := facts.Envelope{
+		FactID: "f-rec", ScopeID: gcpPlaintextScope, GenerationID: gcpPlaintextGen,
+		FactKind: cloud.GCPDNSRecordFactKind, SchemaVersion: cloud.GCPDNSRecordSchemaVersion,
+		Payload: map[string]any{
+			"managed_zone_full_resource_name": gcpPlaintextZone,
+			"managed_zone_project_id":         "demo-proj",
+			"record_name_fingerprint":         "fp:rec:alias",
+			"record_type":                     "CNAME",
+			"record_name":                     "demo-bucket.",
+			"targets":                         []string{"c.storage.googleapis.com."},
+		},
+	}
+	bucketPayload, err := json.Marshal(map[string]any{
+		"full_resource_name": realBucketName,
+		"asset_type":         "storage.googleapis.com/Bucket",
+		"project_id":         "_",
+		"location":           "global",
+		"attributes":         map[string]any{"ancestors": []string{"projects/" + projectNumber}},
+	})
+	if err != nil {
+		t.Fatalf("marshal bucket payload: %v", err)
+	}
+
+	store := &stubDNSStore{
+		siblingScopes: map[string][]clouddns.AccountSiblingScope{
+			"gcp:" + projectNumber: {{
+				ScopeID:           "scope:gcp-buckets",
+				GenerationPending: true,
+			}},
+		},
+		accountResources: map[string][]clouddns.AccountResourceFact{
+			"gcp:" + projectNumber: {{
+				ScopeID:      "scope:gcp-buckets",
+				GenerationID: "gen-buckets-1",
+				FactKind:     cloud.GCPCloudResourceFactKind,
+				Payload:      bucketPayload,
+			}},
+		},
+	}
+	graph := &stubGraphWriter{}
+	handler := Handler{
+		FactLoader:      stubFactLoader{envelopes: []facts.Envelope{zone, dnsRec}},
+		Store:           store,
+		GraphWriter:     graph,
+		ReadinessLookup: readyAllCloudResources(gcpPlaintextScope, gcpPlaintextGen),
+	}
+	intent := reducercontract.Intent{
+		IntentID: "i-gcp-sibling-alias", Domain: reducercontract.DomainDNSRecordMaterialization,
+		ScopeID: gcpPlaintextScope, GenerationID: gcpPlaintextGen,
+	}
+
+	_, err = handler.Handle(context.Background(), intent)
+	var notReady dnsRecordNodesNotReadyError
+	if !errors.As(err, &notReady) || notReady.pendingCount != 1 {
+		t.Fatalf("Handle() error = %v, want dnsRecordNodesNotReadyError with pendingCount=1", err)
+	}
+	if store.replaceCalls != 0 {
+		t.Fatalf("replaceCalls = %d, want 0 while numeric-project sibling scope is pending", store.replaceCalls)
+	}
+
+	store.siblingScopes["gcp:"+projectNumber][0].GenerationPending = false
+	store.siblingScopes["gcp:"+projectNumber][0].GenerationActive = true
+	store.siblingScopes["gcp:"+projectNumber][0].NodesCommitted = true
+
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() after sibling commit error = %v", err)
+	}
+	wantUID := payloadcore.CloudResourceUID("_", "global", "storage.googleapis.com/Bucket", realBucketName)
+	if len(store.replacedRecords) != 1 || store.replacedRecords[0].TargetCloudResourceUID != wantUID {
+		t.Fatalf("records = %+v, want TargetCloudResourceUID %q", store.replacedRecords, wantUID)
+	}
 }

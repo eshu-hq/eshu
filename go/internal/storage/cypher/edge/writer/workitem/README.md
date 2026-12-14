@@ -55,6 +55,7 @@ reused on retry, so a released or superseded token never matches again.
 | `WorkItem {parent_key}` | `work_item_parent_key` index |
 | `Repository {id}` | `repository_id` constraint |
 | `Incident {uid}` | `incident` uid uniqueness constraint |
+| `DocumentationDocument {referenced_work_item_keys}` | `documentation_document_referenced_work_item_keys_ft` FULLTEXT index (`WorkItemSourceMergeCypher`, Neo4j-only) |
 
 ## Fencing
 

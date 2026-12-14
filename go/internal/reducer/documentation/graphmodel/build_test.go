@@ -209,6 +209,36 @@ func TestRepositoryRemoteURLPreservesGitLabSubgroupsAndStripsWebUISubpaths(t *te
 			uri:  "https://bitbucket.org/workspace/repo/src/main/README.md",
 			want: "https://bitbucket.org/workspace/repo",
 		},
+		{
+			name: "gitlab subgroup bare repo named blob",
+			uri:  "https://gitlab.com/group/subgroup/blob",
+			want: "https://gitlab.com/group/subgroup/blob",
+		},
+		{
+			name: "gitlab subgroup bare repo named tree",
+			uri:  "https://gitlab.com/group/subgroup/tree",
+			want: "https://gitlab.com/group/subgroup/tree",
+		},
+		{
+			name: "gitlab subgroup bare repo named issues",
+			uri:  "https://gitlab.com/group/subgroup/issues",
+			want: "https://gitlab.com/group/subgroup/issues",
+		},
+		{
+			name: "gitlab subgroup bare repo named src",
+			uri:  "https://gitlab.com/group/subgroup/src",
+			want: "https://gitlab.com/group/subgroup/src",
+		},
+		{
+			name: "gitlab subgroup repo named blob with web-ui separator",
+			uri:  "https://gitlab.com/group/subgroup/blob/-/blob/main/README.md",
+			want: "https://gitlab.com/group/subgroup/blob",
+		},
+		{
+			name: "github settings page normalized to owner/repo",
+			uri:  "https://github.com/org/repo/settings",
+			want: "https://github.com/org/repo",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
