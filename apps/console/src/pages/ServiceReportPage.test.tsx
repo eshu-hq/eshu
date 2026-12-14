@@ -81,6 +81,17 @@ function fullReport(): ServiceInvestigationResponse {
   };
 }
 
+function manyFindingsReport(count: number): ServiceInvestigationResponse {
+  return {
+    ...fullReport(),
+    investigation_findings: Array.from({ length: count }, (_, index) => ({
+      evidence_path: `deploy/part-${index}.tf`,
+      family: "deployment",
+      summary: `finding number ${index}`,
+    })),
+  };
+}
+
 function clientReturning(env: EshuEnvelope<ServiceInvestigationResponse>): {
   client: EshuApiClient;
   paths: string[];
@@ -95,21 +106,29 @@ function clientReturning(env: EshuEnvelope<ServiceInvestigationResponse>): {
   return { client, paths };
 }
 
-function renderAt(path: string, client: EshuApiClient) {
+function contextEnvelope() {
+  return {
+    data: {
+      environments: ["prod"],
+      infrastructure: [{ kind: "terraform", name: "demo-infra", provider: "demo" }],
+      name: "payments",
+    },
+    error: null,
+    truth: null,
+  };
+}
+
+function renderAt(path: string, client: EshuApiClient, model = liveModel()) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/service-report"
-          element={
-            <ServiceReportPage client={client} model={liveModel()} onOpenService={vi.fn()} />
-          }
+          element={<ServiceReportPage client={client} model={model} onOpenService={vi.fn()} />}
         />
         <Route
           path="/service-report/:serviceName"
-          element={
-            <ServiceReportPage client={client} model={liveModel()} onOpenService={vi.fn()} />
-          }
+          element={<ServiceReportPage client={client} model={model} onOpenService={vi.fn()} />}
         />
       </Routes>
     </MemoryRouter>,
@@ -124,6 +143,18 @@ describe("ServiceReportPage", () => {
       screen.getByRole("heading", { name: "Service intelligence report" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Service name")).toBeInTheDocument();
+  });
+
+  it("renders the three workbench tabs", () => {
+    const { client } = clientReturning(reportEnvelope(fullReport()));
+    renderAt("/service-report/payments", client);
+    expect(
+      screen.getByRole("tab", { name: "Investigation Packet & Citations" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Runtime Context & Infrastructure" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Evidence Gaps & Raw Sections" })).toBeInTheDocument();
   });
 
   it("auto-loads a default catalog service on open when none is selected", async () => {
@@ -158,6 +189,45 @@ describe("ServiceReportPage", () => {
     expect(await screen.findByText("payments-repo")).toBeInTheDocument();
   });
 
+  it("issues zero context requests while the packet tab is active", async () => {
+    const { client, paths } = clientReturning(reportEnvelope(fullReport()));
+    renderAt("/service-report/payments", client);
+    await screen.findByText("ECS service declared");
+    expect(paths).toEqual(["/api/v0/investigations/services/payments"]);
+  });
+
+  it("fetches bounded context only after selecting the context tab", async () => {
+    const paths: string[] = [];
+    const client = {
+      get: vi.fn(async (path: string) => {
+        paths.push(path);
+        if (path.includes("/context")) {
+          return contextEnvelope();
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+    renderAt("/service-report/payments", client);
+    await screen.findByText("ECS service declared");
+    fireEvent.click(screen.getByRole("tab", { name: "Runtime Context & Infrastructure" }));
+    await waitFor(() =>
+      expect(paths).toContain(
+        "/api/v0/services/payments/context?downstream_read_limit=25&evidence_detail=handles",
+      ),
+    );
+    expect(await screen.findByText("demo-infra")).toBeInTheDocument();
+  });
+
+  it("derives evidence gaps on the gaps tab with raw citations", async () => {
+    const { client } = clientReturning(reportEnvelope(fullReport()));
+    renderAt("/service-report/payments", client);
+    await screen.findByText("ECS service declared");
+    fireEvent.click(screen.getByRole("tab", { name: "Evidence Gaps & Raw Sections" }));
+    expect(await screen.findByTestId("srp-gaps")).toBeInTheDocument();
+    expect(screen.getByText("Packet truncated at server bounds")).toBeInTheDocument();
+    expect(screen.getByText("/api/v0/services/payments/context")).toBeInTheDocument();
+  });
+
   it("deep-loads a report and renders coverage, findings, and scope", async () => {
     const { client, paths } = clientReturning(reportEnvelope(fullReport()));
     renderAt("/service-report/payments", client);
@@ -168,11 +238,22 @@ describe("ServiceReportPage", () => {
     expect(screen.getByText("ECS service declared")).toBeInTheDocument();
     expect(screen.getByText("payments-repo")).toBeInTheDocument();
     expect(screen.getByText(/truncated/i)).toBeInTheDocument();
-    // Link into the graph view for the same service.
     expect(screen.getByRole("link", { name: /evidence graph/i })).toHaveAttribute(
       "href",
       "/service-story/payments",
     );
+  });
+
+  it("paginates long finding lists client-side without new requests", async () => {
+    const { client, paths } = clientReturning(reportEnvelope(manyFindingsReport(12)));
+    renderAt("/service-report/payments", client);
+    await screen.findByText("finding number 0");
+    expect(screen.getByText("1–10 of 12")).toBeInTheDocument();
+    expect(screen.queryByText("finding number 11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("finding number 11")).toBeInTheDocument();
+    expect(screen.getByText("11–12 of 12")).toBeInTheDocument();
+    expect(paths).toEqual(["/api/v0/investigations/services/payments"]);
   });
 
   it("makes a routable suggested investigation clickable and leaves an unroutable one inert", async () => {
@@ -180,11 +261,9 @@ describe("ServiceReportPage", () => {
     renderAt("/service-report/payments", client);
 
     const investigations = await screen.findByTestId("suggested-investigations");
-    // get_service_story routes to the graph view.
     expect(
       within(investigations).getByRole("link", { name: /open the dependency graph/i }),
     ).toHaveAttribute("href", "/service-story/payments");
-    // trace_deployment_chain has no console destination — shown but not a link.
     expect(within(investigations).getByText("trace the deploy chain")).toBeInTheDocument();
     expect(
       within(investigations).queryByRole("link", { name: /trace the deploy chain/i }),
@@ -233,6 +312,87 @@ describe("ServiceReportPage", () => {
     expect(await screen.findByText("ECS service declared")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "to bare" }));
     await waitFor(() => expect(screen.queryByText("ECS service declared")).not.toBeInTheDocument());
+  });
+
+  it("recovers through Retry after a failure", async () => {
+    let mode: "fail" | "ok" = "fail";
+    const client = {
+      get: vi.fn(async () => {
+        if (mode === "fail") {
+          return {
+            data: null,
+            error: { code: "unavailable", message: "investigation capability disabled" },
+            truth: null,
+          };
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+    renderAt("/service-report/payments", client);
+    expect(
+      await screen.findByText("unavailable: investigation capability disabled"),
+    ).toBeInTheDocument();
+
+    mode = "ok";
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("ECS service declared")).toBeInTheDocument();
+    expect(screen.queryByText("investigation capability disabled")).not.toBeInTheDocument();
+  });
+
+  it("clears stale rows when navigating to a service whose fetch fails", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/ghost")) {
+          return {
+            data: null,
+            error: { code: "not_found", message: "service not found" },
+            truth: null,
+          };
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+    function Nav(): React.JSX.Element {
+      const navigate = useNavigate();
+      return (
+        <button
+          onClick={() => {
+            void navigate("/service-report/ghost");
+          }}
+          type="button"
+        >
+          to ghost
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/service-report/payments"]}>
+        <Routes>
+          <Route
+            path="/service-report"
+            element={
+              <>
+                <Nav />
+                <ServiceReportPage client={client} model={liveModel()} onOpenService={vi.fn()} />
+              </>
+            }
+          />
+          <Route
+            path="/service-report/:serviceName"
+            element={
+              <>
+                <Nav />
+                <ServiceReportPage client={client} model={liveModel()} onOpenService={vi.fn()} />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("ECS service declared")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "to ghost" }));
+    expect(await screen.findByText("not_found: service not found")).toBeInTheDocument();
+    expect(screen.queryByText("ECS service declared")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when the report has no evidence", async () => {

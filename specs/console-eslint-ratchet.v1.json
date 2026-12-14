@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 84,
+      "useEffect": 83,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -101,9 +101,6 @@
         "useEffect": 1
       },
       "apps/console/src/pages/ServiceEvidenceGraphPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/ServiceReportPage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/SetupMFAStep.tsx": {

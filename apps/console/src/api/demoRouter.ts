@@ -320,6 +320,18 @@ export async function demoResponse(
     const { demoRuntimeDeclarations } = await import("./demoSecurityCommandFixtures");
     return { capability: "runtime_declaration.version.list", data: demoRuntimeDeclarations };
   }
+  if (
+    method === "GET" &&
+    (path.startsWith("/api/v0/investigations/services/") ||
+      (path.startsWith("/api/v0/services/") &&
+        path.endsWith("/context") &&
+        !path.includes("/api-surface/") &&
+        !path.includes("/downstream-consumers/")))
+  ) {
+    const { demoServiceReportResponse } = await import("./demoServiceReportFixtures");
+    const result = demoServiceReportResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
+  }
   if (method === "GET" && path === "/api/v0/security/posture") {
     const { demoSecurityPosture } = await import("./demoSecurityCommandFixtures");
     return { capability: "security.posture", data: demoSecurityPosture };

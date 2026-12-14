@@ -204,6 +204,59 @@ export async function handlePageRoute(
     return true;
   }
 
+  // ── Page-level: service-report investigation packet ──
+  if (method === "GET" && path.startsWith("/api/v0/investigations/services/")) {
+    const name =
+      decodeURIComponent(path.slice("/api/v0/investigations/services/".length)) ||
+      "checkout-service";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            coverage_summary: {
+              evidence_family_count: 2,
+              reason: "e2e mock carries deployment and source evidence",
+              repository_count: 2,
+              repositories_truncated: false,
+              repositories_with_evidence_count: 1,
+              state: "partial",
+              truncated: false,
+            },
+            evidence_families_found: ["deployment", "source"],
+            investigation_findings: [
+              {
+                evidence_path: "deploy/e2e.tf",
+                family: "deployment",
+                summary: "E2E ECS service declaration observed",
+              },
+            ],
+            recommended_next_calls: [
+              {
+                arguments: { workload_id: name },
+                reason: "open the dependency graph",
+                tool: "get_service_story",
+              },
+            ],
+            repositories_with_evidence: [
+              {
+                evidence_families: ["deployment"],
+                repo_name: `${name}-repo`,
+                roles: ["service"],
+              },
+            ],
+            service_context_path: `/api/v0/services/${name}/context`,
+            service_name: name,
+            service_story_path: `/api/v0/services/${name}/story`,
+          },
+          "platform_impact.context_overview",
+        ),
+      ),
+    });
+    return true;
+  }
+
   // ── Page-level: topology & exposure ingress service context ──
   if (method === "GET" && path.includes("/services/") && path.includes("/context")) {
     const rawName = decodeURIComponent(
@@ -228,6 +281,22 @@ export async function handlePageRoute(
                 type: "hostname",
                 target: `${shortName}.example.test`,
                 visibility: "public",
+              },
+            ],
+            infrastructure: [
+              {
+                file_path: "deploy/e2e.tf",
+                kind: "terraform",
+                name: `${shortName}-service`,
+                provider: "e2e",
+              },
+            ],
+            cloud_resources: [
+              {
+                environment: "prod-us-east-1",
+                kind: "ecs_service",
+                name: `${shortName}-svc`,
+                provider: "e2e",
               },
             ],
             network_paths: [

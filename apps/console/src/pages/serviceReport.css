@@ -1,6 +1,21 @@
+/* pages/serviceReport.css
+ * Styles for the /service-report investigation workbench (#12803). Tokens are
+ * restricted to the console palette: --bg-panel, --bg-raised, --bg-field,
+ * --bone, --muted, --line, --line-2, --teal, --ember, --violet, --crit, --med.
+ */
+
 .srp-page {
   display: grid;
   gap: 16px;
+}
+
+.srp-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
 }
 
 .srp-form {
@@ -19,43 +34,84 @@
 
 .srp-field span {
   font-size: 12px;
-  color: var(--muted, var(--muted));
+  color: var(--muted);
 }
 
 .srp-field input {
   width: 100%;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--line, #2a2f37);
-  background: var(--panel-2, #11151b);
-  color: inherit;
+  border: 1px solid var(--line);
+  background: var(--bg-field);
+  color: var(--bone);
 }
 
 .srp-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
 }
 
 .srp-chip {
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid var(--line, #2a2f37);
+  border: 1px solid var(--line);
   background: transparent;
-  color: inherit;
+  color: var(--bone);
   cursor: pointer;
   font-size: 12px;
 }
 
 .srp-chip:hover {
-  border-color: var(--teal, #14b8a6);
+  border-color: var(--teal);
 }
 
 .srp-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
+.srp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.srp-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.srp-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.srp-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.srp-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+  border-color: color-mix(in oklab, var(--crit) 45%, transparent);
+}
+
+.srp-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 55%, var(--bone));
+  border-color: color-mix(in oklab, var(--violet) 45%, transparent);
 }
 
 .srp-truth {
@@ -89,7 +145,7 @@
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted, var(--muted));
+  color: var(--muted);
 }
 
 .srp-chip-row {
@@ -101,8 +157,9 @@
 .srp-chip-row span {
   padding: 2px 8px;
   border-radius: 6px;
-  border: 1px solid var(--line, #2a2f37);
+  border: 1px solid var(--line);
   font-size: 12px;
+  color: var(--bone);
 }
 
 .srp-list {
@@ -115,18 +172,35 @@
   gap: 3px;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid var(--line, #2a2f37);
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.srp-list article strong {
+  color: var(--bone);
 }
 
 .srp-list article p {
   margin: 0;
   font-size: 13px;
+  color: var(--bone);
 }
 
 .srp-list article small {
   font-size: 12px;
-  color: var(--muted, var(--muted));
+  color: var(--muted);
   word-break: break-word;
+}
+
+.srp-pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.srp-page-range {
+  margin-top: 10px;
 }
 
 .srp-state {
@@ -134,16 +208,29 @@
   gap: 8px;
   padding: 16px;
   border-radius: 10px;
-  border: 1px dashed var(--line, #2a2f37);
+  border: 1px dashed var(--line-2);
+  background: var(--bg-panel);
+}
+
+.srp-state strong {
+  color: var(--bone);
+}
+
+.srp-state p {
+  color: var(--bone);
+}
+
+.srp-state .srp-muted {
+  color: var(--muted);
 }
 
 .srp-state.srp-error {
   border-style: solid;
-  border-color: var(--crit, #f0506e);
+  border-color: var(--crit);
 }
 
 .srp-muted {
-  color: var(--muted, var(--muted));
+  color: var(--muted);
   font-size: 13px;
 }
 
