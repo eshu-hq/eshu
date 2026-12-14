@@ -47,7 +47,7 @@ export async function demoResponse(
 ): Promise<DemoResult | null> {
   if (method === "GET" && HOME_ROUTE_PATHS.has(path)) {
     const { demoHomeResponse } = await import("./demoHomeFixtures");
-    return demoHomeResponse(method, path);
+    return demoHomeResponse(method, path, params);
   }
   if (method === "GET" && path === "/api/v0/repositories") {
     return {
@@ -399,6 +399,14 @@ export async function demoResponse(
     const result = demoSecretsIamResponse(path, params);
     if (result === null) return null;
     return invalidOr(result.capability, result);
+  }
+  if (
+    method === "GET" &&
+    (path === "/api/v0/service-catalog/correlations" || path === "/api/v0/codeowners/ownership")
+  ) {
+    const { demoCatalogWorkbenchResponse } = await import("./demoCatalogWorkbenchFixtures");
+    const result = demoCatalogWorkbenchResponse(path, params);
+    return result === null ? null : invalidOr(result.capability, result);
   }
   return null;
 }

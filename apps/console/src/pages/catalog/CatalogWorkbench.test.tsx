@@ -1,0 +1,83 @@
+// pages/catalog/CatalogWorkbench.test.tsx
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import { createDemoApiClient } from "../../api/demoClient";
+import { demoRepositories } from "../../api/demoFixtures";
+import { demoModel } from "../../console/demoModel";
+import { CatalogPage } from "../CatalogPage";
+
+describe("Catalog 3-tab workbench", () => {
+  it("loads Correlations tab with default repository scope, evidence summary, and inspector", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/catalog?tab=correlations"]}>
+        <CatalogPage client={client} model={demoModel} repositories={demoRepositories} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("tab", { name: "Correlations" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Checkout Async Worker/i })).toBeInTheDocument();
+
+    const inspector = screen.getByTestId("catalog-correlation-inspector");
+    expect(within(inspector).getByText("component:default/checkout-service")).toBeInTheDocument();
+    expect(within(inspector).getAllByText("catalog-info.yaml").length).toBeGreaterThan(0);
+
+    // Select the drifted worker row and verify drift diagnostics in inspector
+    fireEvent.click(screen.getByRole("button", { name: /Checkout Async Worker/i }));
+    expect(within(inspector).getByText("owner_mismatch")).toBeInTheDocument();
+    expect(
+      within(inspector).getByText(/CODEOWNERS declares @example-org\/checkout-ops/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows explicit scope prompt instead of firing 400 when user clears all scope fields", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/catalog?tab=correlations"]}>
+        <CatalogPage client={client} model={demoModel} repositories={demoRepositories} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Correlation repository ID"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+
+    expect(screen.getByText("Scope selector required")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("loads CODEOWNERS tab with bulk summaries and service_catalog vs codeowners precedence", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/catalog?tab=codeowners"]}>
+        <CatalogPage client={client} model={demoModel} repositories={demoRepositories} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("tab", { name: "CODEOWNERS" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByRole("button", { name: /checkout-service/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /ledger-service/i })).toBeInTheDocument();
+
+    // First repo (checkout-service) auto-opens with service_catalog precedence
+    const inspector = screen.getByTestId("catalog-codeowners-inspector");
+    expect(await within(inspector).findByText("Service catalog precedence")).toBeInTheDocument();
+    expect(within(inspector).getByText("group:default/payments-core")).toBeInTheDocument();
+    expect(within(inspector).getByText("/infra/terraform/**")).toBeInTheDocument();
+
+    // Click ledger-service -> inspector switches to CODEOWNERS catch-all fallback precedence
+    fireEvent.click(screen.getByRole("button", { name: /ledger-service/i }));
+    expect(await within(inspector).findByText("CODEOWNERS fallback")).toBeInTheDocument();
+    expect(within(inspector).getByText("/migrations/**")).toBeInTheDocument();
+  });
+});

@@ -283,7 +283,44 @@ const HOME_FIXTURES: ReadonlyMap<string, DemoResult> = new Map([
 
 export const demoHomeRoutes: ReadonlySet<string> = new Set(HOME_FIXTURES.keys());
 
-export function demoHomeResponse(method: string, path: string): DemoResult | null {
+export function demoHomeResponse(
+  method: string,
+  path: string,
+  params?: URLSearchParams,
+): DemoResult | null {
   if (method !== "GET") return null;
+  if (path === "/api/v0/catalog" && params && (params.has("limit") || params.has("offset"))) {
+    const rawLimit = (params.get("limit") ?? "").trim();
+    const rawOffset = (params.get("offset") ?? "").trim();
+    const limit = /^\d+$/.test(rawLimit)
+      ? Math.max(1, Math.min(5000, Number.parseInt(rawLimit, 10)))
+      : 50;
+    const offset = /^\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+    if (offset > 10000) {
+      return {
+        capability: "catalog.list",
+        data: null,
+        error: { code: "INVALID_REQUEST", message: "offset must be between 0 and 10000" },
+      };
+    }
+    const page = demoWorkloads.slice(offset, offset + limit);
+    const truncated = offset + page.length < demoWorkloads.length;
+    const nextOffset = truncated && offset + limit <= 10000 ? offset + limit : undefined;
+    return {
+      capability: "catalog.list",
+      data: {
+        count: page.length,
+        counts: { repositories: 0, services: page.length, workloads: page.length },
+        limit,
+        ...(nextOffset !== undefined ? { next_offset: nextOffset } : {}),
+        offset,
+        repositories: [],
+        services: page,
+        truncated,
+        workloads: page,
+        workloads_truncated: truncated,
+      },
+    };
+  }
   return HOME_FIXTURES.get(path) ?? null;
 }

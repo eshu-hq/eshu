@@ -8,16 +8,19 @@ import { EshuEnvelopeError } from "./envelope";
 import type { ServiceRow } from "./eshuConsoleLive";
 import type { SectionContext } from "./eshuConsoleSections";
 
-interface CatalogResponse {
+export interface CatalogResponse {
   readonly count?: number;
   readonly limit?: number;
+  readonly limitations?: readonly string[];
+  readonly next_offset?: number | null;
+  readonly offset?: number;
   readonly repositories?: readonly CatalogRecord[];
   readonly services?: readonly CatalogRecord[];
   readonly truncated?: boolean;
   readonly workloads_truncated?: boolean;
   readonly workloads?: readonly CatalogRecord[];
 }
-interface CatalogRecord {
+export interface CatalogRecord {
   readonly id?: string;
   readonly name?: string;
   readonly kind?: string;
@@ -67,6 +70,15 @@ export async function loadServices(
   for (const w of [...(c.workloads ?? []), ...(c.services ?? [])]) {
     harvestRepoName(ctx, w.repo_id?.trim(), w.repo_name?.trim() || w.name?.trim());
   }
+  const rows = mapCatalogRecordsToServiceRows(source, lvl, fresh);
+  return rows.length > 0 ? rows : null;
+}
+
+export function mapCatalogRecordsToServiceRows(
+  source: readonly CatalogRecord[],
+  lvl: ServiceRow["truth"],
+  fresh: ServiceRow["freshness"],
+): readonly ServiceRow[] {
   const byId = new Map<string, ServiceRow>();
   for (const w of source) {
     const repoId = w.repo_id?.trim() ?? "";
@@ -117,13 +129,12 @@ export async function loadServices(
   for (const row of byId.values()) {
     if (row.repo !== "") linkedNames.add(normalizedName(row.name));
   }
-  const rows = [...byId.values()].filter(
+  return [...byId.values()].filter(
     (row) =>
       row.repo !== "" ||
       !isLegacyUnscopedWorkloadId(row.id) ||
       !linkedNames.has(normalizedName(row.name)),
   );
-  return rows.length > 0 ? rows : null;
 }
 
 function harvestRepoName(ctx: SectionContext, repoId?: string, name?: string): void {

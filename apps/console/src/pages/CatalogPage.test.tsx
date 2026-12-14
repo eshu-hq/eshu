@@ -366,4 +366,24 @@ describe("CatalogPage", () => {
     expect(screen.getByText("ledger-service")).toBeInTheDocument();
     expect(screen.queryByText("checkout-service")).not.toBeInTheDocument();
   });
+
+  it("supports 3-tab keyboard navigation in standalone mode without a router", async () => {
+    render(<CatalogPage model={demoModel} />);
+
+    const catalogTab = screen.getByRole("tab", { name: "Catalog" });
+    const corrTab = screen.getByRole("tab", { name: "Correlations" });
+    const codeownersTab = screen.getByRole("tab", { name: "CODEOWNERS" });
+    expect(catalogTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(catalogTab, { key: "ArrowRight" });
+    expect(corrTab).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("catalog-correlations-tab")).toBeInTheDocument();
+
+    fireEvent.keyDown(corrTab, { key: "End" });
+    expect(codeownersTab).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("catalog-codeowners-tab")).toBeInTheDocument();
+
+    fireEvent.keyDown(codeownersTab, { key: "Home" });
+    expect(catalogTab).toHaveAttribute("aria-selected", "true");
+  });
 });

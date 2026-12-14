@@ -141,6 +141,18 @@ describe("App demo mode", () => {
     expect(await screen.findByText("i-0a1b2c3d4e5f0001")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /catalog?tab=correlations and ?tab=codeowners in demo mode with zero network fetches", async () => {
+    renderDemoRoute("/catalog?tab=correlations");
+
+    expect(await screen.findByTestId("catalog-correlations-tab")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Checkout Service/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "CODEOWNERS" }));
+    expect(await screen.findByTestId("catalog-codeowners-tab")).toBeInTheDocument();
+    expect(await screen.findByText("Service catalog precedence")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): void {
