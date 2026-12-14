@@ -79,7 +79,7 @@ const PackageRegistry = `
                               "required": ["advisory_id", "advisory_source", "source_classification", "independent_of_osv", "canonical_impact_authority"]
                             }
                           },
-                          "vulnerability_hints_truncated": {"type": "boolean", "description": "True when the package has more active vulnerability hint facts than the 50-hint cap examined. Omitted when false."}
+                          "vulnerability_hints_truncated": {"type": "boolean", "description": "True when the package has more than 50 distinct active vulnerability hints (deduplicated by advisory_id, advisory_source, version_id, and version), so the list is capped. Omitted when false."}
                         },
                         "required": ["package_id", "version_count"]
                       }

@@ -57,6 +57,17 @@ func TestPackageRegistryReadFailuresAnswerFixedText(t *testing.T) {
 			},
 		},
 		{
+			Name:    "packages vulnerability hints",
+			Path:    "/api/v0/package-registry/packages?package_id=pkg:npm:lib&limit=10",
+			Message: packageRegistryPackageVulnerabilityHintsFailedMessage,
+			Handler: func(err error) failure.Mounter {
+				return &Handler{
+					Neo4j:        &failingRegistryGraph{err: errors.New("unused"), failCall: -1, rows: registryFailurePackageRow()},
+					Correlations: &recordingHintStore{err: err},
+				}
+			},
+		},
+		{
 			Name:    "packages scoped anchor visibility",
 			Path:    "/api/v0/package-registry/packages?package_id=pkg:npm:lib&limit=10",
 			Scope:   tenantAScope,

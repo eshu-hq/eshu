@@ -235,11 +235,21 @@ Each hint carries `source_classification` (`osv_backed_registry_hint` when
 family already holds, so it is not an independent finding.
 
 Hints are deduplicated per package by normalized
-`(advisory_id, advisory_source, version_id, version)`; the lowest `fact_id`
-wins. They are sorted by that key and capped at 50. The store reads 51 raw
-facts per package, so `vulnerability_hints_truncated` comes from the raw
-fetch. A malformed payload is skipped, logged at warn with its `fact_id`, and
-counted on the handler span as `pkgreg.vulnerability_hints.malformed`. A
+`(advisory_id, advisory_source, version_id, version)`: ASCII whitespace is
+trimmed from all four, and `advisory_id` and `advisory_source` are
+ASCII-lowercased. The SQL computes the same key as `newVulnerabilityHintKey`,
+deduplicates with `DISTINCT ON` (the lowest `fact_id` wins), and sorts by the
+key in byte order (`COLLATE "C"`) before its per-package `LIMIT 51`, so
+replays across scopes never use up the limit. Hints are capped at 50, and
+`vulnerability_hints_truncated` is true only when more than 50 distinct hints
+exist. A fact that would fail decode (a required field missing, non-string,
+or blank; an optional field neither string nor null; a schema major other
+than 1) is keyed on its own `fact_id` and sorted after every valid hint, so it
+never crowds one out. When it is read, it is skipped, logged at warn with its
+`fact_id`, and counted on the handler span as
+`pkgreg.vulnerability_hints.malformed`. A `PostgresCorrelationStore` with no
+database (a router built without Postgres) serves no hints, and the packages
+route answers without them. A
 database error fails the route with
 `package registry package vulnerability hint query failed`. The live proof is
 `vulnerability_hints_postgres_live_test.go`.
