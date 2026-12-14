@@ -35,7 +35,6 @@ import { RepositoriesPage } from "./pages/RepositoriesPage";
 import { RepoSourcePage } from "./pages/RepoSourcePage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
 import { ServiceEvidenceGraphPage } from "./pages/ServiceEvidenceGraphPage";
-import { ServiceReportPage } from "./pages/ServiceReportPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
 import { TopologyPage } from "./pages/TopologyPage";
@@ -130,6 +129,11 @@ const SecurityCommandPage = lazy(() =>
   import("./pages/security/SecurityCommandPage").then((module) => ({
     default: module.SecurityCommandPage,
   })),
+);
+
+// ServiceReportPage owns the 3-tab workbench. Lazy so it stays out of the eager bundle.
+const ServiceReportPage = lazy(() =>
+  import("./pages/ServiceReportPage").then((m) => ({ default: m.ServiceReportPage })),
 );
 
 export interface AppRoutesProps {
@@ -276,11 +280,19 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.serviceReport}
-        element={<ServiceReportPage model={model} client={client} onOpenService={onOpenService} />}
+        element={
+          <Suspense fallback={<PageLoading title="Loading service report" />}>
+            <ServiceReportPage model={model} client={client} onOpenService={onOpenService} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.serviceReportDetail}
-        element={<ServiceReportPage model={model} client={client} onOpenService={onOpenService} />}
+        element={
+          <Suspense fallback={<PageLoading title="Loading service report" />}>
+            <ServiceReportPage model={model} client={client} onOpenService={onOpenService} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.nodes}

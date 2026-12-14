@@ -153,6 +153,21 @@ describe("App demo mode", () => {
     expect(await screen.findByText("Service catalog precedence")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /service-report with demo packet and context fixtures and zero network fetches", async () => {
+    renderDemoRoute("/service-report");
+
+    expect(
+      await screen.findByText("Demo ECS deployment lane observed in demo-prod"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Investigation Packet & Citations" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Runtime Context & Infrastructure" }));
+    expect(await screen.findByText("demo-checkout-service-svc")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): void {

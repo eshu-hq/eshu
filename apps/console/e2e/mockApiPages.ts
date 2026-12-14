@@ -204,6 +204,73 @@ export async function handlePageRoute(
     return true;
   }
 
+  // ── Page-level: service-report investigation packet ──
+  if (method === "GET" && path.startsWith("/api/v0/investigations/services/")) {
+    const name =
+      decodeURIComponent(path.slice("/api/v0/investigations/services/".length)) ||
+      "checkout-service";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            coverage_summary: {
+              downstream_read_limit: 25,
+              evidence_family_count: 2,
+              evidence_file_read_limit: 5000,
+              reason: "e2e mock carries deployment_lanes and api_surface evidence",
+              repositories_truncated: false,
+              repositories_with_evidence_count: 1,
+              repository_count: 2,
+              result_limit: 50,
+              state: "partial",
+              truncated: false,
+            },
+            evidence_families_found: ["api_surface", "deployment_lanes"],
+            investigation_findings: [
+              {
+                evidence_path: "deployment_lanes",
+                family: "deployment_lanes",
+                summary: "E2E ECS service declaration observed",
+              },
+            ],
+            recommended_next_calls: [
+              {
+                arguments: { workload_id: name },
+                reason: "open the dependency graph",
+                tool: "get_service_story",
+              },
+            ],
+            repositories_considered: [
+              {
+                evidence_families: ["api_surface", "deployment_lanes"],
+                evidence_family_count: 2,
+                repo_id: `repository:${name}`,
+                repo_name: `${name}-repo`,
+                roles: ["service_owner", "deployment_source"],
+              },
+            ],
+            repositories_with_evidence: [
+              {
+                evidence_families: ["api_surface", "deployment_lanes"],
+                evidence_family_count: 2,
+                repo_id: `repository:${name}`,
+                repo_name: `${name}-repo`,
+                roles: ["service_owner", "deployment_source"],
+              },
+            ],
+            service_context_path: `/api/v0/services/${name}/context`,
+            service_name: name,
+            service_story_path: `/api/v0/services/${name}/story`,
+          },
+          "platform_impact.context_overview",
+        ),
+      ),
+    });
+    return true;
+  }
+
   // ── Page-level: topology & exposure ingress service context ──
   if (method === "GET" && path.includes("/services/") && path.includes("/context")) {
     const rawName = decodeURIComponent(
@@ -218,7 +285,28 @@ export async function handlePageRoute(
           {
             name: shortName,
             repo_name: shortName,
+            deployment_overview: {
+              cloud_resource_count: 1,
+              environments: ["prod-us-east-1"],
+            },
+            dependents_truncated: false,
             environments: ["prod-us-east-1"],
+            result_limits: {
+              artifact_count: 0,
+              consumer_count: 0,
+              dependent_count: 0,
+              downstream_read_limit: 25,
+              downstream_render_limit: 50,
+              entrypoint_candidate_count: 0,
+              entrypoint_count: 1,
+              hostname_count: 0,
+              infrastructure_count: 1,
+              instance_count: 1,
+              limit: 50,
+              network_path_count: 0,
+              ordering: "deterministic",
+              truncated: false,
+            },
             entities: [
               { id: `service:${shortName}`, kind: "service", name: shortName },
               { id: `deployment:${shortName}`, kind: "deployment", name: shortName },
@@ -228,6 +316,22 @@ export async function handlePageRoute(
                 type: "hostname",
                 target: `${shortName}.example.test`,
                 visibility: "public",
+              },
+            ],
+            infrastructure: [
+              {
+                file_path: "deploy/e2e.tf",
+                kind: "terraform",
+                name: `${shortName}-service`,
+                provider: "e2e",
+              },
+            ],
+            cloud_resources: [
+              {
+                environment: "prod-us-east-1",
+                kind: "ecs_service",
+                name: `${shortName}-svc`,
+                provider: "e2e",
               },
             ],
             network_paths: [

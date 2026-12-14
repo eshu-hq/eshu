@@ -15,15 +15,20 @@ export interface ServiceReportResult {
 
 // loadServiceInvestigation fetches the bounded service investigation packet and
 // normalizes it. It is read-only and performs no synthesis; a non-2xx envelope
-// returns the error with `emptyServiceInvestigation`.
+// returns the error with `emptyServiceInvestigation`. The packet route carries
+// no pagination params (the server caps repositories at 50 rows), so callers
+// paginate the normalized lists client-side. The optional signal cancels the
+// read via useAsyncResource.
 export async function loadServiceInvestigation(
   client: EshuApiClient,
   serviceName: string,
+  signal?: AbortSignal,
 ): Promise<ServiceReportResult> {
   const trimmed = serviceName.trim();
   try {
     const env = await client.get<ServiceInvestigationResponse>(
       `/api/v0/investigations/services/${encodeURIComponent(trimmed)}`,
+      { signal },
     );
     if (env.error !== null || env.data === null) {
       return reportError(trimmed, env.error ?? requestFailedError());
