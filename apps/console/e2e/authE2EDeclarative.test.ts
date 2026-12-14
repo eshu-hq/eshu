@@ -11,6 +11,7 @@ import {
   expectedBranding,
   loadDeclarativeFile,
   parseDeclarativeFile,
+  resolveDeclaredLiveOidcButton,
 } from "./authE2EDeclarative.ts";
 
 // The console vitest root is apps/console; accept the repo root too so the test
@@ -168,6 +169,7 @@ describe("parseDeclarativeFile Go startup rules", () => {
     const bad = [
       "http://idp.example.test",
       "https://user:pw@idp.example.test",
+      "https://@idp.example.test",
       "https://idp.example.test/#frag",
       "https://",
       "not a url",
@@ -202,6 +204,21 @@ describe("parseDeclarativeFile Go startup rules", () => {
         one({ provider_config_id: "pc_o", issuer: "http://idp.example.test", enabled: false }),
       ),
     ).not.toThrow();
+  });
+
+  it("trims provider_config_id before duplicate detection and storage", () => {
+    const parsed = parseDeclarativeFile(one({ provider_config_id: "  pc_trimmed  " }));
+    expect(parsed.providers[0]?.provider_config_id).toBe("pc_trimmed");
+    expect(() =>
+      parseDeclarativeFile(
+        JSON.stringify({
+          providers: [
+            { provider_config_id: "pc_dup", provider_kind: "oidc" },
+            { provider_config_id: "  pc_dup  ", provider_kind: "oidc" },
+          ],
+        }),
+      ),
+    ).toThrow("repeats provider_config_id pc_dup");
   });
 });
 
@@ -319,5 +336,35 @@ describe("assertLocalFallback", () => {
     expect(() => assertLocalFallback(listed, dbRow, mapped)).toThrow(
       /providers list is not empty.*local_login_offered is not true.*1 DB-backed.*1 group mapping/,
     );
+  });
+});
+
+describe("resolveDeclaredLiveOidcButton", () => {
+  it("derives the button text from the first enabled declared OIDC provider", () => {
+    expect(resolveDeclaredLiveOidcButton(parseDeclarativeFile(doc))).toBe("Continue with Okta");
+    expect(
+      resolveDeclaredLiveOidcButton({
+        providers: [
+          {
+            provider_config_id: "pc_off",
+            provider_kind: "oidc",
+            enabled: false,
+            display_label: "Off",
+          },
+          { provider_config_id: "pc_default", provider_kind: "oidc" },
+        ],
+      }),
+    ).toBe("Continue with Single sign-on (OIDC)");
+  });
+
+  it("fails closed when no enabled OIDC provider is declared", () => {
+    expect(() =>
+      resolveDeclaredLiveOidcButton({
+        providers: [
+          { provider_config_id: "pc_gh", provider_kind: "github", display_label: "GitHub" },
+          { provider_config_id: "pc_off", provider_kind: "oidc", enabled: false },
+        ],
+      }),
+    ).toThrow("requires at least one enabled oidc provider");
   });
 });

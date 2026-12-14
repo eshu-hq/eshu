@@ -25,4 +25,8 @@ export interface AuthE2ERunContext {
   // declaredFile is the parsed ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE document the
   // stack booted with (ESHU_E2E_DECLARATIVE_FILE), or null for local-user mode.
   readonly declaredFile: DeclarativeFile | null;
+  // declaredLiveOidc opts into a live OIDC login round trip against the declared
+  // OIDC provider (ESHU_E2E_DECLARATIVE_LIVE_OIDC=true); requires a stack whose
+  // declared issuer resolves to a live TLS IdP rather than idp.example.test.
+  readonly declaredLiveOidc: boolean;
 }

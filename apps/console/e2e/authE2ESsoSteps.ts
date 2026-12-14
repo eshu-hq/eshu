@@ -20,6 +20,7 @@ import {
   assertDeclarativeReconciled,
   assertLocalFallback,
   expectedBrandedButtons,
+  resolveDeclaredLiveOidcButton,
 } from "./authE2EDeclarative.ts";
 import {
   apiFetchInPage,
@@ -256,19 +257,25 @@ export async function runSsoSessionSteps(ctx: AuthE2ERunContext): Promise<SsoSes
   return { memberContext: memberContext!, ownerContext: ownerContext! };
 }
 
-// runDeclaredOwnerLogin proves a DECLARED provider signs users in with no Admin
-// UI setup: its branded button on `/` completes a real OIDC round trip and the
-// declared owner mapping yields a super-user. Only runs with a declared file.
+// runDeclaredOwnerLogin proves a DECLARED OIDC provider signs users in with no
+// Admin UI setup when the stack supplies a live TLS IdP reachable at the
+// declared https:// issuer (ESHU_E2E_DECLARATIVE_LIVE_OIDC=true). When that
+// opt-in is unset (such as with the committed fixtures/declarative-providers.json
+// whose issuer is the RFC 2606 placeholder https://idp.example.test),
+// runDeclarativeProof already proves reconciliation, branding, and owner
+// mappings while item4b_owner_sso_login_is_super_user proves DB-backed OIDC
+// owner login -> AllScopes.
 export async function runDeclaredOwnerLogin(ctx: AuthE2ERunContext): Promise<void> {
   const declared = ctx.declaredFile;
-  if (declared === null) {
+  if (declared === null || !ctx.declaredLiveOidc) {
     return;
   }
-  await ctx.step("item10_declared_okta_owner_login", async () => {
+  await ctx.step("item10_declared_oidc_owner_login", async () => {
+    const buttonText = resolveDeclaredLiveOidcButton(declared);
     const context = await ctx.browser.newContext({ baseURL: ctx.baseUrl });
     try {
       const declaredPage = await context.newPage();
-      await driveOidcLogin(declaredPage, "Continue with Declared Okta");
+      await driveOidcLogin(declaredPage, buttonText);
       await declaredPage.waitForSelector('nav.sidebar a[aria-label="Admin"]', {
         timeout: ctx.navTimeoutMs,
       });
@@ -276,7 +283,7 @@ export async function runDeclaredOwnerLogin(ctx: AuthE2ERunContext): Promise<voi
       if (res.status !== 200) {
         throw new Error(`declared owner session got ${res.status} from the admin API`);
       }
-      return "declared Okta provider signed in the declared owner group with an admin session";
+      return `declared OIDC provider (${buttonText}) signed in the declared owner group with an admin session`;
     } finally {
       await context.close();
     }

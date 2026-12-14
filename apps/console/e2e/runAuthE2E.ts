@@ -34,6 +34,10 @@
 //   ESHU_E2E_DECLARATIVE_FILE   path to the ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE
 //                               document the stack booted with; unset asserts the
 //                               local-user fallback instead.
+//   ESHU_E2E_DECLARATIVE_LIVE_OIDC
+//                               set to "true" only when the declared OIDC issuer
+//                               points at a live TLS IdP so the runner also
+//                               completes a browser OIDC round trip against it.
 // A CI job (frontend.yml's auth-sso-e2e) runs this gate on a fresh stack.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -116,6 +120,8 @@ const mockOidcPort = (process.env.ESHU_E2E_MOCK_OIDC_PORT ?? "28090").trim();
 const mockOidcAdminPort = (process.env.ESHU_E2E_MOCK_OIDC_ADMIN_PORT ?? "28091").trim();
 const setupToken = (process.env.ESHU_E2E_SETUP_TOKEN ?? "").trim();
 const declarativeFilePath = (process.env.ESHU_E2E_DECLARATIVE_FILE ?? "").trim();
+const declaredLiveOidc =
+  (process.env.ESHU_E2E_DECLARATIVE_LIVE_OIDC ?? "").trim().toLowerCase() === "true";
 // declarativeSecret is the content of fixtures/declarative-client-secret, the
 // *_file secret the declared providers reference; it must never leak.
 const declarativeSecret = "unused-declarative-provider-secret-e2e";
@@ -172,6 +178,7 @@ export async function runAuthE2E(): Promise<number> {
       },
       setupToken,
       declaredFile,
+      declaredLiveOidc,
     };
 
     // items 1-2: 4-step wizard, permanent seal, reset and reopen proofs.

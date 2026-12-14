@@ -34,7 +34,15 @@
 #                                  https:// endpoint URLs, and the fixture's
 #                                  pc_declared_github entry only appears on
 #                                  GET /api/v0/auth/providers when the stack also
-#                                  sets ESHU_AUTH_GITHUB_ENABLED=true.
+#                                  sets ESHU_AUTH_GITHUB_ENABLED=true. The
+#                                  committed fixture uses https://idp.example.test
+#                                  to prove reconciliation, branding, and mappings
+#                                  without requiring a live TLS IdP.
+#   ESHU_E2E_DECLARATIVE_LIVE_OIDC=true
+#                                  Opt-in live browser OIDC round trip against
+#                                  the first enabled declared OIDC provider. Set
+#                                  only when the stack overlay serves a live TLS
+#                                  IdP reachable at the declared https:// issuer.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

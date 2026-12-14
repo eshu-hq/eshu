@@ -16,7 +16,11 @@
 // the stack also sets ESHU_AUTH_GITHUB_ENABLED=true.
 import { readFile } from "node:fs/promises";
 
-import type { BrandedButtonExpectation, BrandKey } from "./authE2EBranding.ts";
+import {
+  expectedSsoButtonText,
+  type BrandedButtonExpectation,
+  type BrandKey,
+} from "./authE2EBranding.ts";
 
 export type DeclarativeKind = "github" | "oidc" | "saml";
 
@@ -89,15 +93,16 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
     if (typeof id !== "string" || id.trim() === "") {
       throw new Error(`${where} has no provider_config_id`);
     }
-    if (!providerConfigIdPattern.test(id.trim())) {
+    const trimmedId = id.trim();
+    if (!providerConfigIdPattern.test(trimmedId)) {
       throw new Error(
         `${where} provider_config_id must be 1-87 lowercase ASCII characters matching [a-z0-9_-]`,
       );
     }
-    if (seen.has(id)) {
-      throw new Error(`${where} repeats provider_config_id ${id}`);
+    if (seen.has(trimmedId)) {
+      throw new Error(`${where} repeats provider_config_id ${trimmedId}`);
     }
-    seen.add(id);
+    seen.add(trimmedId);
     if (typeof kind !== "string" || !kinds.includes(kind)) {
       throw new Error(`${where} provider_kind must be one of ${kinds.join("|")}`);
     }
@@ -115,7 +120,7 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
       validateEnabledEntry(entry, kind as DeclarativeKind, mappings, where);
     }
     return {
-      provider_config_id: id,
+      provider_config_id: trimmedId,
       provider_kind: kind as DeclarativeKind,
       ...(typeof entry.enabled === "boolean" ? { enabled: entry.enabled } : {}),
       ...(typeof entry.display_label === "string" ? { display_label: entry.display_label } : {}),
@@ -176,15 +181,17 @@ function validateEnabledEntry(
 }
 
 // isHttpsEndpoint mirrors validateProviderEndpointURL: https, a host, no
-// userinfo, no fragment.
+// userinfo (including empty `https://@host`), no fragment.
 function isHttpsEndpoint(raw: string): boolean {
   try {
     const url = new URL(raw);
+    const authority = raw.slice("https://".length).split(/[/?#]/, 1)[0] ?? "";
     return (
       url.protocol === "https:" &&
       url.hostname !== "" &&
       url.username === "" &&
       url.password === "" &&
+      !authority.includes("@") &&
       url.hash === "" &&
       !raw.includes("#")
     );
@@ -381,4 +388,19 @@ export function assertLocalFallback(
     );
   }
   return "no declarative file: zero providers pre-auth, local login offered, no DB provider rows or mappings";
+}
+
+// resolveDeclaredLiveOidcButton derives the expected login button label for the
+// first enabled declared OIDC provider. Fails closed when a live declared OIDC
+// round trip was requested without an enabled OIDC entry in the file.
+export function resolveDeclaredLiveOidcButton(file: DeclarativeFile): string {
+  const oidcProvider = file.providers.find(
+    (provider) => provider.enabled !== false && provider.provider_kind === "oidc",
+  );
+  if (oidcProvider === undefined) {
+    throw new Error(
+      "ESHU_E2E_DECLARATIVE_LIVE_OIDC=true requires at least one enabled oidc provider in ESHU_E2E_DECLARATIVE_FILE",
+    );
+  }
+  return expectedSsoButtonText(expectedBranding(oidcProvider).label);
 }
