@@ -71,7 +71,7 @@ model with a `SecretsIAMPostureGap` naming what was missing, which is what lets
 an operator tell "no such path exists" apart from "we could not see far enough
 to tell."
 
-## Vault chains and the cloud bridge (#12263)
+## Vault chains and the cloud bridge
 
 A Vault Kubernetes auth role that binds a ServiceAccount join key exactly
 (no wildcard) gives that ServiceAccount's workloads a

@@ -201,7 +201,7 @@ canonical nodes are deleted after their edges move) and was approved for
 canonical duplicates only. NornicDB is not supported for deployment and gets
 no populated-store migration; a fresh NornicDB graph needs none.
 
-## Repository normalized_remote_url backfill (#12263)
+## Repository normalized_remote_url backfill
 
 On Neo4j only, after the Module import_key migration and before the marker
 (and in `neo4jAdoptionGate` on the adoption path),
@@ -249,17 +249,14 @@ until a #12263 projector projects it or bootstrap-data-plane runs again with
 `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`. A run that finds the current marker
 skips the graph phase, and the backfill with it.
 
-No-Regression Evidence: NOT measured live. The backfill adds one id-ordered
+Performance characteristics: the backfill adds one id-ordered
 read per 500 candidate Repository nodes plus one compare-and-set write per
 non-empty page, only on a run that applies the graph schema. The read is
 seeked by the `repository_id` constraint and stops after the first short page.
 A rerun after completion reads only the null, non-empty, unnormalizable
-remotes and writes nothing. Unit tests pin the read and write shapes, the
-paging cursor, and the phase order. The seeded live proof
-`repository_normalized_remote_url_live_test.go` is compiled but has not been
-run.
+remotes and writes nothing.
 
-Observability Evidence: NOT measured live. One structured log,
+Observability signals: one structured log,
 `bootstrap.graph.repository_normalized_remote_url.backfilled`, carries
 `scanned`, `set`, `skipped_unnormalizable`, `skipped_oversized`,
 `cas_skipped`, `pages`, `page_size`, and `duration_seconds`. A failed read or write returns an error

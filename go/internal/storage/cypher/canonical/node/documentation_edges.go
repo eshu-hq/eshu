@@ -81,12 +81,18 @@ WHERE section.scope_id IN $scope_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
+// RetractDocumentationEdgesByDocumentCypher deletes DOCUMENTS and
+// DOCUMENTS_REPO edges for specific document IDs in the given scopes owned by
+// the specified evidence source.
 const RetractDocumentationEdgesByDocumentCypher = `MATCH (section:DocumentationSection)-[rel:DOCUMENTS|DOCUMENTS_REPO]->()
 WHERE section.scope_id IN $scope_ids
   AND section.document_id IN $document_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
+// RetractDocumentationEdgesBySectionCypher deletes DOCUMENTS and
+// DOCUMENTS_REPO edges for specific section UIDs in the given scopes owned by
+// the specified evidence source.
 const RetractDocumentationEdgesBySectionCypher = `MATCH (section:DocumentationSection)-[rel:DOCUMENTS|DOCUMENTS_REPO]->()
 WHERE section.scope_id IN $scope_ids
   AND section.uid IN $section_uids

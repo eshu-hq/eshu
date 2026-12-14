@@ -22,7 +22,7 @@ the issue's external links aggregated from the same generation.
 - `updated_at`, `created_at`, `resolved_at` are provider times;
   `row_updated_at` is Eshu's write time.
 
-## Read contract (#12263)
+## Read contract
 
 The work item graph projection reads the stored winners back, so it writes the
 row that won the fence and not the write's own payload.

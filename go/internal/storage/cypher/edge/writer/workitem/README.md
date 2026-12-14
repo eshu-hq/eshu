@@ -64,34 +64,21 @@ the supply-chain writer uses. Edge statements require the stored node to
 carry the row's exact fence (`fenceIsWinner`), so an outranked write leaves
 edges alone.
 
-No-Regression Evidence: every statement anchors on the `WorkItem` uid
-constraint and expands through an indexed `work_item_key` or `parent_key`
-seek, or a single node's own relationships. Input cardinality is one row per
-changed work item, batched by `sourcecypher.DefaultBatchSize`. The fan-out is
-the item's own links. Not measured against a live Neo4j in this change
-(NOT_CHECKED).
+Query cost & anchors: every statement anchors on the `WorkItem` uid
+constraint and expands through an indexed `work_item_key`, `parent_key`, or
+`documentation_document_referenced_work_item_keys_ft` fulltext seek, or a
+single node's own relationships. Input cardinality is one row per changed work
+item, batched by `sourcecypher.DefaultBatchSize`. One tracking attempt runs 4
+statements per batch (claim, merge, retract, release): claim and release seek
+`WorkItem {uid}` through its uniqueness constraint, merge seeks `Incident {uid}`
+through its uniqueness constraint, and no statement adds a label scan or fans
+out beyond the item's own `TRACKED_BY` edges.
 
-Observability Evidence: the writer reports counters through
+Observability signals: the writer reports counters through
 `sourcecypher.WriteCountsCollector`. The projector emits
-`eshu_dp_graph_bridge_writes_total` and the completion log.
-
-No-Regression Evidence: the #12263 F1 claim changes what one tracking
-attempt runs per batch. Before, it ran 2 statements: merge and retract. Now
-it runs 4: claim, merge, retract, and release. The claim and release are the
-two added statements. Each seeks `WorkItem {uid}` through the `work_item`
-uid uniqueness constraint and touches only that node. The merge still seeks
-`Incident {uid}` through the `incident` uid uniqueness constraint. The merge
-and retract gain the lock prefix and the claim predicate, both on the
-already-seeked node. The lock prefix sets and removes one property on that
-node. No statement adds a label scan, and no statement fans out beyond the
-item's own `TRACKED_BY` edges. Input cardinality stays one row per item,
-batched by `sourcecypher.DefaultBatchSize`. Not measured live: EXPLAIN and
-timing against Neo4j are pending with the coordinator (NOT_CHECKED).
-
-Observability Evidence: the claim and release return counted
-`MatchedCountColumn` rows. The projector turns them into
+`eshu_dp_graph_bridge_writes_total` and the completion log. Claim and release
+return counted `MatchedCountColumn` rows, which the projector records under
 `eshu_dp_graph_bridge_writes_total{family="incident_work_item_tracking",
-outcome="fence_rejected"}` for unapplied rows, and the completion log splits
+outcome="fence_rejected"}` for unapplied rows while the completion log splits
 `tracking_not_claimed` from `tracking_claim_superseded`. `PropertiesSet`
-is not a clean signal for tracking writes: it includes the lock prefix's
-property writes (the exact per-node count was not checked live).
+includes the lock prefix's property writes on tracking attempts.

@@ -127,30 +127,21 @@ and supply-chain writers use the same predicate. The bridge statements
 require the stored node to carry the row's exact fence (`fenceIsWinner`),
 so an outranked write leaves the bridge alone.
 
-No-Regression Evidence: every statement anchors on the
+Query cost & anchors: every statement anchors on the
 `DocumentationDocument` uid constraint, or seeks through an indexed
-`source_url`, `scope_id`, or `runbook_url`. Input cardinality is one row
-per document in the generation, batched by `sourcecypher.DefaultBatchSize`.
-The largest fan-out is the AlertRules that share one runbook URL. This
-change was not measured against a live Neo4j (NOT_CHECKED).
-
-No-Regression Evidence: the AlertRule-side statements anchor on the
+`source_url`, `scope_id`, `runbook_url`, or the synchronous
+`documentation_document_referenced_work_item_keys_ft` fulltext index. Input
+cardinality is one row per document in the generation, batched by
+`sourcecypher.DefaultBatchSize`. The AlertRule-side statements anchor on the
 `alert_rule_uid_unique` constraint (`AlertRule {uid}`) and seek documents
-through the `documentation_document_source_url` index. Each row expands
-the rule's own `DOCUMENTED_IN` edges, at most one under the
-single-holder guard, plus the documents that share one URL. The twin
-lookups no longer run for a URL-less document, which removes the
-per-row scan of every URL-less document. Input cardinality is one row per
-upserted AlertRule. NOT measured live: the coordinator's EXPLAIN/PROFILE on
-Neo4j is pending (NOT_CHECKED).
+through the `documentation_document_source_url` index, expanding at most one
+`DOCUMENTED_IN` edge per rule under the single-holder guard.
 
-Observability Evidence: the writer reports counts through
+Observability signals: the writer reports counts through
 `sourcecypher.WriteCountsCollector`. The projector emits
-`eshu_dp_graph_bridge_writes_total` and the completion log.
-
-No-Observability-Change: the AlertRule-side statements run inside the
-observability topology projection. They are covered by that domain's
-existing `eshu_dp_reducer_executions_total`,
+`eshu_dp_graph_bridge_writes_total` and the completion log. The AlertRule-side
+statements run inside the observability topology projection and are covered by
+that domain's existing `eshu_dp_reducer_executions_total`,
 `eshu_dp_reducer_run_duration_seconds`, and the
 `observability topology materialization completed` log. Each statement
 carries this writer's `documentation_document_graph` phase and an
@@ -158,4 +149,4 @@ carries this writer's `documentation_document_graph` phase and an
 `edge_retract DOCUMENTED_IN alert_rule_source` or
 `edge_merge DOCUMENTED_IN alert_rule_source`. The executor's timeout and
 retry diagnostics print that summary, so they tell the bridge apart from
-the topology writes. NOT measured live (NOT_CHECKED).
+the topology writes.

@@ -29,5 +29,5 @@ Rows use `relationship_basis=gcp_resource_label_anchor`,
 `gcp_resource_materialization:<scope>`, so the handler waits for the GCP
 CloudResource nodes before it writes.
 
-No-Observability-Change: skip counts flow into the handler's existing
-evidence summary and `eshu_dp_reducer_input_invalid_facts_total`.
+Skip counts flow into the handler's existing evidence summary and
+`eshu_dp_reducer_input_invalid_facts_total`.
