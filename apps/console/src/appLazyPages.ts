@@ -120,3 +120,11 @@ export const RepositoriesPage = lazy(() =>
 export const RepoSourcePage = lazy(() =>
   import("./pages/RepoSourcePage").then((module) => ({ default: module.RepoSourcePage })),
 );
+
+// RelationshipsPage owns the 2-tab typed-edge catalog & paginated edges
+// workbench (#12817). Keep it code-split out of the eager console shell.
+export const RelationshipsPage = lazy(() =>
+  import("./pages/RelationshipsPage").then((module) => ({
+    default: module.RelationshipsPage,
+  })),
+);

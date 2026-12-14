@@ -1,12 +1,13 @@
 /* pages/relationshipsPage.css
-   Styling for the Relationships verb browser. Reuses shared console tokens
-   (panels, stat tiles, layer toggles) and only adds the verb/edge list rows. */
+   Styling for the Relationships workbench verb catalog and concrete-edge rows.
+   Uses only canonical design tokens from styles.css / theme.css with WCAG AA
+   contrast in both dark and light themes. */
 
 .rel-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin: 16px 0;
+  margin: 0;
 }
 
 .rel-nodes-tile {
@@ -26,12 +27,16 @@
   text-decoration: none;
 }
 
+:root[data-theme="light"] .rel-nodes-browse {
+  color: var(--deep-teal);
+}
+
 .rel-nodes-browse:hover {
   text-decoration: underline;
 }
 
 .rel-layer-filter {
-  margin-bottom: 14px;
+  margin-bottom: 0;
 }
 
 .rel-layer-count {
@@ -65,20 +70,21 @@
   width: 100%;
   padding: 10px 12px;
   background: transparent;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.06));
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   text-align: left;
-  color: inherit;
+  color: var(--bone);
 }
 
 .rel-verb-row:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: var(--line-2);
+  background: var(--bg-raised);
 }
 
 .rel-verb-row.active {
   border-color: var(--teal);
-  background: rgba(20, 184, 166, 0.08);
+  background: color-mix(in oklab, var(--teal) 10%, var(--bg-panel));
 }
 
 .rel-verb-name {
@@ -112,8 +118,15 @@
   flex-direction: column;
   gap: 3px;
   padding: 9px 12px;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.06));
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.rel-edges-table tr.rel-edge-row {
+  display: table-row;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .rel-edge-endpoints {
@@ -146,7 +159,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 14px;
 }
 
 .rel-tool-filter-label {
@@ -156,24 +168,31 @@
 
 .rel-tool-chip {
   padding: 3px 10px;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--line-2);
   border-radius: 20px;
-  background: transparent;
+  background: var(--bg-panel);
   font-size: 0.76rem;
-  color: inherit;
+  color: var(--bone);
   cursor: pointer;
-  font-family: var(--mono, monospace);
-  transition: border-color 0.12s, background 0.12s;
+  font-family: var(--mono);
+  transition:
+    border-color 0.12s,
+    background 0.12s;
 }
 
 .rel-tool-chip:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--edge);
+  background: var(--bg-raised);
 }
 
 .rel-tool-chip.active {
   border-color: var(--teal);
-  background: rgba(20, 184, 166, 0.12);
+  background: color-mix(in oklab, var(--teal) 14%, var(--bg-panel));
   color: var(--teal);
+}
+
+:root[data-theme="light"] .rel-tool-chip.active {
+  color: var(--deep-teal);
 }
 
 .rel-verb-tools {
@@ -198,7 +217,7 @@
   align-items: baseline;
   gap: 5px;
   flex-wrap: wrap;
-  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.06));
+  border-top: 1px solid var(--line);
   padding-top: 10px;
 }
 

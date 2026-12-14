@@ -19,6 +19,7 @@ import { handleIacRoute } from "./mockApiIac.ts";
 import { handleServiceStoryRoute } from "./mockApiServiceStory.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
+import { handleRelationshipsRoute } from "./mockApiRelationships.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
 import { handleSbomRoute } from "./mockApiSbom.ts";
 import { handleSecretsIamRoute } from "./mockApiSecretsIam.ts";
@@ -363,6 +364,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Code Graph workbench (call-chain, divergence, flow, hints) ──
     if (await handleCodeWorkbenchRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Relationships workbench (verb catalog + cursor-paginated edges) ──
+    if (await handleRelationshipsRoute(route, path, method)) {
       return;
     }
 

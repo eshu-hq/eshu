@@ -1,11 +1,21 @@
 // api/relationshipsCatalog.ts
-// Loaders for the typed-edge relationships surface: the verb catalog
-// (POST /api/v0/relationships/catalog) and the per-verb concrete edge slice
-// (POST /api/v0/relationships/edges). Both are bounded, source-label-anchored
-// reads on the Go side; these loaders only normalize the envelope payloads.
+// Loaders for the typed-edge relationships workbench:
+//   - POST /api/v0/relationships/catalog (limit/offset paginated verb catalog)
+//   - POST /api/v0/relationships/edges (keyset cursor paginated concrete edges)
+// Both endpoints are bounded reads on the Go side; these loaders forward
+// AbortSignals, coalesce concurrent catalog reads safely, and normalize the
+// Go envelope payloads including canonical pagination metadata.
+
+import { runCoalescedAbortable, type CoalescedEntry } from "./abortableCoalesce";
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
 import type { GraphLayer } from "../console/types";
+
+export const RELATIONSHIPS_CATALOG_DEFAULT_LIMIT = 100;
+export const RELATIONSHIPS_CATALOG_MAX_LIMIT = 200;
+export const RELATIONSHIPS_CATALOG_MAX_OFFSET = 10000;
+export const RELATIONSHIP_EDGES_DEFAULT_LIMIT = 50;
+export const RELATIONSHIP_EDGES_MAX_LIMIT = 200;
 
 const GRAPH_LAYERS: readonly GraphLayer[] = [
   "code",
@@ -15,6 +25,19 @@ const GRAPH_LAYERS: readonly GraphLayer[] = [
   "security",
   "ops",
 ];
+
+export type TotalCountAccuracy = "exact" | "lower_bound" | "estimate";
+
+export interface RelationshipPaginationMetadata {
+  readonly mode: "offset" | "cursor";
+  readonly returned: number;
+  readonly limit: number;
+  readonly totalCount: number;
+  readonly totalCountAccuracy: TotalCountAccuracy;
+  readonly totalPages: number;
+  readonly currentPage: number;
+  readonly hasMore: boolean;
+}
 
 export interface RelationshipVerbTile {
   readonly verb: string;
@@ -30,9 +53,20 @@ export interface RelationshipVerbTile {
 
 export interface RelationshipsCatalog {
   readonly verbs: readonly RelationshipVerbTile[];
+  readonly count: number;
   readonly verbCount: number;
   readonly totalEdges: number;
   readonly layerCount: number;
+  readonly limit: number;
+  readonly offset: number;
+  readonly truncated: boolean;
+  readonly nextOffset: number | null;
+  readonly pagination?: RelationshipPaginationMetadata;
+}
+
+export interface RelationshipsCatalogRequest {
+  readonly limit?: number;
+  readonly offset?: number;
 }
 
 export interface RelationshipEdge {
@@ -52,18 +86,50 @@ export interface RelationshipEdges {
   readonly evidence: string;
   readonly detail: string;
   readonly edges: readonly RelationshipEdge[];
+  readonly count: number;
   readonly truncated: boolean;
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
   readonly limit: number;
   // sourceTool echoes the filter that was applied to fetch this slice,
   // or undefined when the slice was fetched without a source_tool filter.
   readonly sourceTool?: string;
+  readonly pagination?: RelationshipPaginationMetadata;
+}
+
+export interface RelationshipEdgesRequest {
+  readonly verb: string;
+  readonly limit?: number;
+  readonly sourceTool?: string;
+  readonly cursor?: string;
+}
+
+export interface RelationshipLoadOptions {
+  readonly signal?: AbortSignal;
+}
+
+interface PaginationWire {
+  readonly mode?: string;
+  readonly returned?: number;
+  readonly limit?: number;
+  readonly total_count?: number;
+  readonly total_count_accuracy?: string;
+  readonly total_pages?: number;
+  readonly current_page?: number;
+  readonly has_more?: boolean;
 }
 
 interface CatalogResponse {
   readonly verbs?: readonly VerbTileRecord[];
+  readonly count?: number;
   readonly verb_count?: number;
   readonly total_edges?: number;
   readonly layer_count?: number;
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly truncated?: boolean;
+  readonly next_offset?: number | null;
+  readonly pagination?: PaginationWire;
 }
 
 interface VerbTileRecord {
@@ -81,9 +147,13 @@ interface EdgesResponse {
   readonly evidence?: string;
   readonly detail?: string;
   readonly edges?: readonly EdgeRecord[];
+  readonly count?: number;
   readonly truncated?: boolean;
+  readonly has_more?: boolean;
+  readonly next_cursor?: string | null;
   readonly limit?: number;
   readonly source_tool?: string;
+  readonly pagination?: PaginationWire;
 }
 
 interface EdgeRecord {
@@ -95,71 +165,130 @@ interface EdgeRecord {
   readonly source_tool?: string;
 }
 
-const pendingCatalogLoads = new WeakMap<EshuApiClient, Promise<RelationshipsCatalog>>();
+const pendingCatalogLoads = new WeakMap<
+  object,
+  Map<string, CoalescedEntry<RelationshipsCatalog>>
+>();
 
-// loadRelationshipsCatalog fetches the typed-edge verb catalog with bounded
-// per-verb whole-graph counts. React StrictMode can replay the page effect while
-// the first request is still pending, so one client shares only that in-flight
-// request. Both success and failure evict it; later navigation and retries read
-// fresh server truth.
-export function loadRelationshipsCatalog(client: EshuApiClient): Promise<RelationshipsCatalog> {
-  const pending = pendingCatalogLoads.get(client);
-  if (pending) return pending;
-
-  const request = fetchRelationshipsCatalog(client);
-  pendingCatalogLoads.set(client, request);
-  void request.then(
-    () => clearPendingCatalogLoad(client, request),
-    () => clearPendingCatalogLoad(client, request),
+// loadRelationshipsCatalog fetches a bounded page of the typed-edge verb
+// catalog with per-verb whole-graph counts. Concurrent loads for the same
+// client and pagination window share one abort-isolated in-flight request so
+// React StrictMode replay does not double-hit the graph backend while still
+// letting individual callers abort without poisoning siblings.
+export function loadRelationshipsCatalog(
+  client: EshuApiClient,
+  params: RelationshipsCatalogRequest = {},
+  options: RelationshipLoadOptions = {},
+): Promise<RelationshipsCatalog> {
+  const body = buildCatalogBody(params);
+  const key = `${body.limit ?? ""}|${body.offset ?? ""}`;
+  return runCoalescedAbortable(
+    pendingCatalogLoads,
+    client,
+    key,
+    (signal) => fetchRelationshipsCatalog(client, body, signal),
+    options.signal,
   );
-  return request;
 }
 
-async function fetchRelationshipsCatalog(client: EshuApiClient): Promise<RelationshipsCatalog> {
-  const env = await client.post<CatalogResponse>("/api/v0/relationships/catalog", {});
+function buildCatalogBody(params: RelationshipsCatalogRequest): {
+  readonly limit?: number;
+  readonly offset?: number;
+} {
+  const body: { limit?: number; offset?: number } = {};
+  if (params.limit !== undefined && Number.isFinite(params.limit)) {
+    body.limit = Math.max(1, Math.min(RELATIONSHIPS_CATALOG_MAX_LIMIT, Math.trunc(params.limit)));
+  }
+  if (params.offset !== undefined && Number.isFinite(params.offset)) {
+    body.offset = Math.max(
+      0,
+      Math.min(RELATIONSHIPS_CATALOG_MAX_OFFSET, Math.trunc(params.offset)),
+    );
+  }
+  return body;
+}
+
+async function fetchRelationshipsCatalog(
+  client: EshuApiClient,
+  body: { readonly limit?: number; readonly offset?: number },
+  signal: AbortSignal,
+): Promise<RelationshipsCatalog> {
+  const env = await client.post<CatalogResponse>("/api/v0/relationships/catalog", body, { signal });
   if (env.error) throw new EshuEnvelopeError(env.error);
   const data = env.data ?? {};
   const verbs = (data.verbs ?? []).map(normalizeVerbTile);
+  const pagination = normalizePagination(data.pagination);
+  const truncated = data.truncated === true || pagination?.hasMore === true;
+  const nextOffset = num(data.next_offset) ?? null;
   return {
     verbs,
+    count: num(data.count) ?? verbs.length,
     verbCount: num(data.verb_count) ?? verbs.length,
     totalEdges: num(data.total_edges) ?? verbs.reduce((sum, verb) => sum + verb.count, 0),
     layerCount: num(data.layer_count) ?? new Set(verbs.map((verb) => verb.layer)).size,
+    limit: num(data.limit) ?? body.limit ?? RELATIONSHIPS_CATALOG_DEFAULT_LIMIT,
+    offset: num(data.offset) ?? body.offset ?? 0,
+    truncated,
+    nextOffset: truncated ? nextOffset : null,
+    ...(pagination ? { pagination } : {}),
   };
 }
 
-function clearPendingCatalogLoad(
+// loadRelationshipEdgesPage fetches a keyset-paginated concrete edge slice for
+// one catalog verb via POST /api/v0/relationships/edges.
+export async function loadRelationshipEdgesPage(
   client: EshuApiClient,
-  request: Promise<RelationshipsCatalog>,
-): void {
-  if (pendingCatalogLoads.get(client) === request) pendingCatalogLoads.delete(client);
-}
-
-// loadRelationshipEdges fetches the bounded concrete-edge slice for one verb.
-// When sourceTool is provided it is sent as source_tool in the POST body to
-// restrict the slice to edges stamped by that specific tool.
-export async function loadRelationshipEdges(
-  client: EshuApiClient,
-  verb: string,
-  limit = 50,
-  sourceTool?: string,
+  params: RelationshipEdgesRequest,
+  options: RelationshipLoadOptions = {},
 ): Promise<RelationshipEdges> {
-  const body: Record<string, unknown> = { verb, limit };
-  if (sourceTool) body.source_tool = sourceTool;
-  const env = await client.post<EdgesResponse>("/api/v0/relationships/edges", body);
+  const verb = params.verb.trim();
+  const clampedLimit =
+    params.limit !== undefined && Number.isFinite(params.limit)
+      ? Math.max(1, Math.min(RELATIONSHIP_EDGES_MAX_LIMIT, Math.trunc(params.limit)))
+      : RELATIONSHIP_EDGES_DEFAULT_LIMIT;
+  const body: Record<string, unknown> = { verb, limit: clampedLimit };
+  const trimmedTool = params.sourceTool?.trim() ?? "";
+  if (trimmedTool) body.source_tool = trimmedTool;
+  const trimmedCursor = params.cursor?.trim() ?? "";
+  if (trimmedCursor) body.cursor = trimmedCursor;
+
+  const env = await client.post<EdgesResponse>("/api/v0/relationships/edges", body, {
+    signal: options.signal,
+  });
   if (env.error) throw new EshuEnvelopeError(env.error);
   const data = env.data ?? {};
+  const edges = (data.edges ?? []).map(normalizeEdge);
+  const pagination = normalizePagination(data.pagination);
+  const truncated = data.truncated === true || data.has_more === true;
+  const hasMore = data.has_more === true || truncated;
+  const nextCursor = str(data.next_cursor ?? undefined) || null;
   const tool = str(data.source_tool) || undefined;
   return {
     verb: str(data.verb) || verb,
     layer: layer(data.layer),
     evidence: str(data.evidence),
     detail: str(data.detail),
-    edges: (data.edges ?? []).map(normalizeEdge),
-    truncated: data.truncated === true,
-    limit: num(data.limit) ?? limit,
-    sourceTool: tool,
+    edges,
+    count: num(data.count) ?? edges.length,
+    truncated,
+    hasMore,
+    nextCursor: hasMore ? nextCursor : null,
+    limit: num(data.limit) ?? clampedLimit,
+    ...(tool ? { sourceTool: tool } : {}),
+    ...(pagination ? { pagination } : {}),
   };
+}
+
+// loadRelationshipEdges preserves the positional helper signature for callers
+// requesting the first bounded concrete-edge slice for a verb.
+export function loadRelationshipEdges(
+  client: EshuApiClient,
+  verb: string,
+  limit = RELATIONSHIP_EDGES_DEFAULT_LIMIT,
+  sourceTool?: string,
+  options?: RelationshipLoadOptions,
+): Promise<RelationshipEdges> {
+  return loadRelationshipEdgesPage(client, { verb, limit, sourceTool }, options);
 }
 
 function normalizeVerbTile(record: VerbTileRecord): RelationshipVerbTile {
@@ -183,6 +312,29 @@ function normalizeEdge(record: EdgeRecord): RelationshipEdge {
     targetName: str(record.target_name) || str(record.target_id),
     evidence: str(record.evidence),
     ...(tool ? { sourceTool: tool } : {}),
+  };
+}
+
+function normalizePagination(
+  raw: PaginationWire | undefined,
+): RelationshipPaginationMetadata | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const mode = raw.mode === "cursor" ? "cursor" : raw.mode === "offset" ? "offset" : null;
+  if (!mode) return undefined;
+  const rawAcc = str(raw.total_count_accuracy);
+  const totalCountAccuracy: TotalCountAccuracy =
+    rawAcc === "exact" || rawAcc === "lower_bound" || rawAcc === "estimate"
+      ? rawAcc
+      : "lower_bound";
+  return {
+    mode,
+    returned: num(raw.returned) ?? 0,
+    limit: num(raw.limit) ?? 0,
+    totalCount: num(raw.total_count) ?? 0,
+    totalCountAccuracy,
+    totalPages: num(raw.total_pages) ?? 0,
+    currentPage: num(raw.current_page) ?? 0,
+    hasMore: raw.has_more === true,
   };
 }
 
@@ -214,6 +366,6 @@ function str(value: string | undefined): string {
   return value?.trim() ?? "";
 }
 
-function num(value: number | undefined): number | undefined {
+function num(value: number | null | undefined): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
