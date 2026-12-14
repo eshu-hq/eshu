@@ -28,11 +28,11 @@ func TestCodeToolsPreserveRegistrationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal code relationship tools: %v", err)
 	}
-	const wantDefinitionBytes = 7486
+	const wantDefinitionBytes = 7512
 	if got := len(encoded); got != wantDefinitionBytes {
 		t.Fatalf("serialized code relationship definitions = %d bytes, want %d", got, wantDefinitionBytes)
 	}
-	const wantDefinitionsHash = "ed9fab97179fe4070a873e81fe8236a62b48a61c0424d8d5a7ea1bd1fdc5f4b1"
+	const wantDefinitionsHash = "3bd05ae4e3691c2a0c9bead064c0dfe46a2d5f919f8f0fa92a9b45542c940aed"
 	if got := fmt.Sprintf("%x", sha256.Sum256(encoded)); got != wantDefinitionsHash {
 		t.Fatalf("code relationship definitions hash = %s, want %s", got, wantDefinitionsHash)
 	}
