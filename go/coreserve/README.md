@@ -198,8 +198,8 @@ nor the PR):
    newly added internal packages or runtime fixes (`v0.9.3` through
    `v0.9.22`). Because the parent resolves `go/apilib` via a `replace` that
    dependents never see, this module requires
-   `github.com/eshu-hq/eshu/go/apilib v0.5.1-0.20261214032247-40e6120c7afb`
-   directly (apilib `v0.5.0` lacks `TerminalFailureAckListFilter.Offset`, #12760).
+   `github.com/eshu-hq/eshu/go/apilib v0.5.1` directly (clean tag at
+   `40e6120c7afb`, supplying `TerminalFailureAckListFilter.Offset`, #12760).
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.
