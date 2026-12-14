@@ -10,11 +10,7 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 
 | Page | Covers | Variables |
 | --- | --- | --- |
-<<<<<<< HEAD
-| [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 73 |
-=======
-| [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 71 |
->>>>>>> 30f349ab31 (feat(auth): reconcile declarative identity providers at startup)
+| [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 74 |
 | [Runtime and storage](env-registry/runtime-and-storage.md) | Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. | 70 |
 | [Reducer and projection](env-registry/reducer-and-projection.md) | The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. | 180 |
 | [Ingester and collector framework](env-registry/collectors-platform.md) | The ingester's git collector, the component package manager, and the component-extension collector. | 49 |
@@ -25,11 +21,7 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | Subsystem | Variables | Page |
 | --- | --- | --- |
 | [`api`](env-registry/api-and-auth.md#api) | 56 | API, auth, and MCP |
-<<<<<<< HEAD
-| [`auth`](env-registry/api-and-auth.md#auth) | 10 | API, auth, and MCP |
-=======
-| [`auth`](env-registry/api-and-auth.md#auth) | 8 | API, auth, and MCP |
->>>>>>> 30f349ab31 (feat(auth): reconcile declarative identity providers at startup)
+| [`auth`](env-registry/api-and-auth.md#auth) | 11 | API, auth, and MCP |
 | [`backend-conformance`](env-registry/runtime-and-storage.md#backend-conformance) | 14 | Runtime and storage |
 | [`collector`](env-registry/collectors-platform.md#collector) | 29 | Ingester and collector framework |
 | [`collector-cicd-run`](env-registry/collectors-signals.md#collector-cicd-run) | 5 | Observability, delivery, and security collectors |
