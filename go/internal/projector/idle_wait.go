@@ -174,9 +174,77 @@ func (s Service) waitSequentialIdle(ctx context.Context, consecutiveEmpty int) e
 	}
 }
 
-func (s Service) waitConcurrentIdle(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}) error {
+func (s Service) waitConcurrentIdle(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}) (bool, error) {
+	return s.waitConcurrentIdleGated(ctx, consecutiveEmpty, woken, nil)
+}
+
+// fallbackProberGate elects at most one idle worker at a time as the active
+// fallback prober holding the FallbackPollInterval safety-net timer (#11941
+// Defect A: N idle workers on independent 3s timers issued N redundant empty
+// claims and N fallback-poll counter increments per interval).
+//
+// The gate is a capacity-1 semaphore pre-filled with one token. The worker
+// that takes the token becomes the prober and records
+// WorkWakeFallbackPolls on timer expiry; every other idle worker parks on the
+// push-wake channel and the token. Releasing the token on every wait return
+// hands probing to a parked sibling, so when the prober claims work and stays
+// busy projecting, a sibling takes over within one fallback interval and no
+// dropped NOTIFY strands work. Workers-wide parallel projection is untouched:
+// the gate only deduplicates idle fallback-poll probing.
+type fallbackProberGate struct {
+	sem chan struct{}
+}
+
+// newFallbackProberGate returns a gate holding one free prober token.
+func newFallbackProberGate() *fallbackProberGate {
+	g := &fallbackProberGate{sem: make(chan struct{}, 1)}
+	g.sem <- struct{}{}
+	return g
+}
+
+// tryAcquire takes the prober token without blocking and reports whether the
+// caller became the active prober.
+func (g *fallbackProberGate) tryAcquire() bool {
+	select {
+	case <-g.sem:
+		return true
+	default:
+		return false
+	}
+}
+
+// release hands the prober token back so exactly one parked sibling can take
+// over probing. It must run once per successful acquisition.
+func (g *fallbackProberGate) release() {
+	g.sem <- struct{}{}
+}
+
+// waitConcurrentIdleGated waits for projector work while idle under push-wake.
+// It returns fallbackExpired=true only when this worker held the single
+// fallback timer to expiry, so the claim path can broadcastNow unconditionally
+// and wake burst siblings even while the pool is active.
+func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}, gate *fallbackProberGate) (fallbackExpired bool, err error) {
 	if s.WorkWake == nil {
-		return s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
+		return false, s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
+	}
+	if gate == nil {
+		gate = newFallbackProberGate()
+	}
+	if !gate.tryAcquire() {
+		// Not the prober: park until the token is handed off, a push-wake
+		// arrives, or the context ends. Parking issues no Claim and records
+		// no fallback poll, which is what keeps idle probing O(1).
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-woken:
+			return false, nil
+		case <-gate.sem:
+			// Handoff won: this worker is now the prober.
+		}
+		defer gate.release()
+	} else {
+		defer gate.release()
 	}
 	interval := s.fallbackPollInterval()
 	sleepCtx, cancel := context.WithCancel(ctx)
@@ -193,22 +261,23 @@ func (s Service) waitConcurrentIdle(ctx context.Context, consecutiveEmpty int, w
 		case <-sleepCtx.Done():
 		}
 	}()
-	err := s.wait(sleepCtx, interval)
+	err = s.wait(sleepCtx, interval)
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
 	select {
 	case <-wokeEarly:
-		return nil
+		return false, nil
 	default:
 	}
 	if err != nil && sleepCtx.Err() != nil {
-		return nil
+		return false, nil
 	}
 	if err == nil {
 		s.recordWorkWakeFallbackPoll(ctx)
+		return true, nil
 	}
-	return err
+	return false, err
 }
 
 func (s Service) recordWorkWakeFallbackPoll(ctx context.Context) {

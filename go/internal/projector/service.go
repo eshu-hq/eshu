@@ -180,6 +180,10 @@ func (s Service) runConcurrent(ctx context.Context) error {
 	// while any worker is claiming every worker keeps polling at the base interval (#11186).
 	wake := newIdleWake(s.pollInterval(), s.now)
 	activity := newProcessActivity(s.now)
+	// Under push-wake exactly one idle worker holds the fallback safety-net
+	// timer at a time; the rest park until a handoff, a push-wake, or shutdown
+	// (#11941 Defect A). Parallel projection itself is untouched.
+	proberGate := newFallbackProberGate()
 	s.bridgeWorkWake(ctx, &wg, wake)
 
 	for i := 0; i < s.Workers; i++ {
@@ -188,6 +192,7 @@ func (s Service) runConcurrent(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			consecutiveEmpty := 0
+			fallbackArmed := false
 			for {
 				if ctx.Err() != nil {
 					return
@@ -221,7 +226,9 @@ func (s Service) runConcurrent(ctx context.Context) error {
 					if activity.active() {
 						consecutiveEmpty = 1 // pool is active: poll at the base interval; the sequence restarts when it goes quiet
 					}
-					if err := s.waitConcurrentIdle(ctx, consecutiveEmpty, woken); err != nil {
+					fellBack, err := s.waitConcurrentIdleGated(ctx, consecutiveEmpty, woken, proberGate)
+					fallbackArmed = fellBack
+					if err != nil {
 						if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 							return
 						}
@@ -234,9 +241,24 @@ func (s Service) runConcurrent(ctx context.Context) error {
 					continue
 				}
 
-				if activity.noteClaim() && wake.broadcast() {
+				if s.WorkWake != nil {
+					wasIdle := activity.noteClaim()
+					if fallbackArmed {
+						// The fallback prober found work after a possibly
+						// dropped NOTIFY: wake every idle sibling at once, even
+						// while the pool is active, so a multi-item burst runs
+						// concurrently instead of serializing through one prober.
+						wake.broadcastNow()
+						if wasIdle {
+							s.recordIdleWake(ctx, workerID)
+						}
+					} else if wasIdle && wake.broadcast() {
+						s.recordIdleWake(ctx, workerID)
+					}
+				} else if activity.noteClaim() && wake.broadcast() {
 					s.recordIdleWake(ctx, workerID)
 				}
+				fallbackArmed = false
 				consecutiveEmpty = 0
 				if err := s.processWork(ctx, work, workerID); err != nil {
 					mu.Lock()
