@@ -162,12 +162,12 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
         if (!afterOrder) {
           return ok({
             count: 1,
-            default_owners: ["@org/a"],
-            effective_owner: { owner_ref: "@org/a", source: "codeowners" },
+            default_owners: ["@sample/a"],
+            effective_owner: { owner_ref: "@sample/a", source: "codeowners" },
             limit: 1,
-            next_cursor: { after_order_index: 0, after_pattern: "*", after_ref: "@org/a" },
+            next_cursor: { after_order_index: 0, after_pattern: "*", after_ref: "@sample/a" },
             ownership: [
-              { order_index: 0, owner_ref: "@org/a", pattern: "*", source_path: "CODEOWNERS" },
+              { order_index: 0, owner_ref: "@sample/a", pattern: "*", source_path: "CODEOWNERS" },
             ],
             repository_id: singleRepo,
             truncated: true,
@@ -176,12 +176,17 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
         if (afterOrder === "0") {
           return ok({
             count: 1,
-            default_owners: ["@org/a"],
-            effective_owner: { owner_ref: "@org/a", source: "codeowners" },
+            default_owners: ["@sample/a"],
+            effective_owner: { owner_ref: "@sample/a", source: "codeowners" },
             limit: 1,
-            next_cursor: { after_order_index: 1, after_pattern: "/a/**", after_ref: "@org/b" },
+            next_cursor: { after_order_index: 1, after_pattern: "/a/**", after_ref: "@sample/b" },
             ownership: [
-              { order_index: 1, owner_ref: "@org/b", pattern: "/a/**", source_path: "CODEOWNERS" },
+              {
+                order_index: 1,
+                owner_ref: "@sample/b",
+                pattern: "/a/**",
+                source_path: "CODEOWNERS",
+              },
             ],
             repository_id: singleRepo,
             truncated: true,
@@ -189,11 +194,11 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
         }
         return ok({
           count: 1,
-          default_owners: ["@org/a"],
-          effective_owner: { owner_ref: "@org/a", source: "codeowners" },
+          default_owners: ["@sample/a"],
+          effective_owner: { owner_ref: "@sample/a", source: "codeowners" },
           limit: 1,
           ownership: [
-            { order_index: 2, owner_ref: "@org/c", pattern: "/b/**", source_path: "CODEOWNERS" },
+            { order_index: 2, owner_ref: "@sample/c", pattern: "/b/**", source_path: "CODEOWNERS" },
           ],
           repository_id: singleRepo,
           truncated: false,
@@ -213,7 +218,7 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
           next_cursor: { after_repository_id: "repository:r1" },
           repositories: [
             {
-              default_owners: ["@org/a"],
+              default_owners: ["@sample/a"],
               has_codeowners: true,
               path_override_owners: [],
               repository_id: "repository:r1",
@@ -231,7 +236,7 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
           next_cursor: { after_repository_id: "repository:r2" },
           repositories: [
             {
-              default_owners: ["@org/b"],
+              default_owners: ["@sample/b"],
               has_codeowners: true,
               path_override_owners: [],
               repository_id: "repository:r2",
@@ -247,7 +252,7 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
         limit: 1,
         repositories: [
           {
-            default_owners: ["@org/c"],
+            default_owners: ["@sample/c"],
             has_codeowners: true,
             path_override_owners: [],
             repository_id: "repository:r3",
@@ -288,10 +293,10 @@ describe("Catalog workbench recovery, 2-hop cursor stacks, and URL cleanup", () 
     expect(await within(inspector).findByText("*")).toBeInTheDocument();
     expect(ruleCursors).toEqual([
       null,
-      "0|*|@org/a",
-      "0|*|@org/a",
-      "1|/a/**|@org/b",
-      "0|*|@org/a",
+      "0|*|@sample/a",
+      "0|*|@sample/a",
+      "1|/a/**|@sample/b",
+      "0|*|@sample/a",
       null,
     ]);
 
