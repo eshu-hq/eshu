@@ -10,6 +10,7 @@ import { lazy, Suspense, useState } from "react";
 import { RepositoryDeployedInfraSection } from "./RepositoryDeployedInfraSection";
 import { RepositoryContextSection, RepositoryCoverageSection } from "./RepositoryInsightSections";
 import { RepositoryManifestSection } from "./RepositoryManifestSection";
+import { ConnectionUnavailable } from "./RepositoryPagerParts";
 import type { EshuApiClient } from "../../api/client";
 import { loadRepositoryDetail, type RepoListItem } from "../../api/repoCatalog";
 import { Panel } from "../../components/atoms";
@@ -92,7 +93,9 @@ export function RepositoryInspector({
             ))}
           </div>
           {tab === "overview" ? (
-            detail === null ? (
+            !client ? (
+              <ConnectionUnavailable />
+            ) : detail === null ? (
               <DetailSpinner />
             ) : detail.provenance === "unavailable" ? (
               <p className="empty">Repository detail unavailable from this source.</p>

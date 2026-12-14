@@ -7,9 +7,9 @@
 // a failed page clears its rows (resetDataOnReload). Mounted only while the
 // tab is active, so the other tabs never pay for these reads.
 import { useState } from "react";
-import { Link } from "react-router";
 
 import { LoadingState, PagerRow, RetryErrorBar } from "./RepositoryPagerParts";
+import { RouterSafeLink } from "./RouterSafeLink";
 import { usePageHistory } from "./usePageHistory";
 import type { EshuApiClient } from "../../api/client";
 import {
@@ -214,11 +214,11 @@ function LanguageRepositoriesPanel({
               {rows.map((row) => (
                 <tr key={row.id}>
                   <td className="t-name">
-                    <Link
+                    <RouterSafeLink
                       to={`/repositories/${encodeURIComponent(row.id)}/source?language=${encodeURIComponent(language)}`}
                     >
                       {row.name}
-                    </Link>
+                    </RouterSafeLink>
                     {row.repoSlug !== "" ? (
                       <span className="t-mut mono repo-subcell"> {row.repoSlug}</span>
                     ) : null}

@@ -6,7 +6,12 @@
 // failed page clears its rows. Used by the inspector and the Manifest tab.
 import { useState } from "react";
 
-import { LoadingState, PagerRow, RetryErrorBar } from "./RepositoryPagerParts";
+import {
+  ConnectionUnavailable,
+  LoadingState,
+  PagerRow,
+  RetryErrorBar,
+} from "./RepositoryPagerParts";
 import { usePageHistory } from "./usePageHistory";
 import type { EshuApiClient } from "../../api/client";
 import { loadManifestDependenciesPage } from "../../api/repositoryWorkbench";
@@ -57,6 +62,7 @@ export function RepositoryManifestSection({
   );
   const page = res.data?.data ?? null;
   const rows = page?.dependencies ?? [];
+  if (!client) return <ConnectionUnavailable />;
 
   return (
     <div className="repo-tab-body" data-testid="repository-manifest-section">

@@ -1,14 +1,14 @@
 // pages/RepositoriesPage.tsx
 // Repositories workbench (#12804). Zero raw effects; three tabs driven by the
-// ?tab= URL parameter, each mounted only while active so an inactive tab
-// issues zero network requests:
+// ?tab= URL parameter (local state when rendered without a router), each
+// mounted only while active so an inactive tab issues zero network requests:
 //   - Directory (default): catalog-backed, client-windowed table + grouped
 //     view over the boot repository catalog, with a repository inspector
 //     (overview, context, coverage, deployed infrastructure, manifests).
 //   - Language Inventory (lazy): offset-paged language buckets and drilldown.
 //   - Manifest Dependencies (lazy): keyset-paged declared dependencies.
-import { lazy, Suspense, useRef, type KeyboardEvent } from "react";
-import { useSearchParams } from "react-router";
+import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
 import { PageLoading } from "../components/PageLoading";
@@ -42,13 +42,51 @@ export interface RepositoriesPageProps {
   readonly onOpenService?: (name: string) => void;
 }
 
-export function RepositoriesPage({
+// RepositoriesPage keeps the active tab in ?tab= inside a router; rendered
+// standalone (no <Router>), it holds the same search state locally so the page
+// never calls a router-only hook outside a router.
+export function RepositoriesPage(props: RepositoriesPageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <RepositoriesPageRouted {...props} />
+  ) : (
+    <RepositoriesPageStandalone {...props} />
+  );
+}
+
+function RepositoriesPageRouted(props: RepositoriesPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <RepositoriesWorkbench
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(next, { replace: true })}
+    />
+  );
+}
+
+function RepositoriesPageStandalone(props: RepositoriesPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <RepositoriesWorkbench
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function RepositoriesWorkbench({
   client,
   model,
   repositoryCatalog,
   onOpenService,
-}: RepositoriesPageProps): React.JSX.Element {
-  const [searchParams, setSearchParams] = useSearchParams();
+  searchParams,
+  setSearchParams,
+}: RepositoriesPageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: (next: URLSearchParams) => void;
+}): React.JSX.Element {
   const activeTab = parseRepositoriesTab(searchParams.get("tab"));
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -57,7 +95,7 @@ export function RepositoriesPage({
     const next = new URLSearchParams(searchParams);
     if (nextTab === "directory") next.delete("tab");
     else next.set("tab", nextTab);
-    setSearchParams(next, { replace: true });
+    setSearchParams(next);
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {

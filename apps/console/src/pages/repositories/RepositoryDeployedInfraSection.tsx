@@ -7,7 +7,12 @@
 // Retry re-reads the same cursor; a failed page clears its rows.
 import { useState } from "react";
 
-import { LoadingState, PagerRow, RetryErrorBar } from "./RepositoryPagerParts";
+import {
+  ConnectionUnavailable,
+  LoadingState,
+  PagerRow,
+  RetryErrorBar,
+} from "./RepositoryPagerParts";
 import { usePageHistory } from "./usePageHistory";
 import type { EshuApiClient } from "../../api/client";
 import { loadDeployedInfraPage } from "../../api/repositoryWorkbench";
@@ -54,14 +59,16 @@ export function RepositoryDeployedInfraSection({
   const page = res.data?.data ?? null;
   const items = page?.items ?? [];
   const partial = page !== null && page.truncated && page.nextCursor === "";
+  if (!client) return <ConnectionUnavailable />;
 
   return (
     <div className="repo-tab-body" data-testid="repository-deployed-infra-section">
       {page?.summary ? (
         <p className="t-mut repo-subcell">
           {page.summary.totalItems}
-          {page.summary.truncated ? "+" : ""} matched · {page.summary.cloudResourceCount} cloud ·{" "}
-          {page.summary.terraformStateResourceCount} tf state · {page.summary.dnsRecordCount} dns
+          {page.summary.totalIsLowerBound ? "+" : ""} matched · {page.summary.cloudResourceCount}{" "}
+          cloud · {page.summary.terraformStateResourceCount} tf state ·{" "}
+          {page.summary.dnsRecordCount} dns
         </p>
       ) : null}
       {res.error !== null ? (

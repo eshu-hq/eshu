@@ -101,7 +101,13 @@ export interface DeployedInfraSummary {
   readonly cloudResourceCount: number;
   readonly terraformStateResourceCount: number;
   readonly dnsRecordCount: number;
+  // truncated is Go's hasMore || candidateCapReached, so it is NOT a
+  // lower-bound signal on its own: more pages alone leave totalItems exact.
   readonly truncated: boolean;
+  // totalIsLowerBound is true only when a per-leg candidate bound fired
+  // (partial_reasons has candidate_cap_reached, or pagination reports
+  // total_count_accuracy=lower_bound); only then is totalItems a minimum.
+  readonly totalIsLowerBound: boolean;
 }
 
 export interface DeployedInfraPage {

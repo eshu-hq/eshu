@@ -177,27 +177,54 @@ export function repositoryWorkbenchResponse(
   return repoLeafResponse(repoId, leaf, params);
 }
 
+// PARSE_BOOL mirrors Go strconv.ParseBool, which the manifest handler uses for
+// include_dev_dependencies: these spellings parse, anything else is a 400.
+const PARSE_BOOL: ReadonlyMap<string, boolean> = new Map([
+  ...["1", "t", "T", "TRUE", "true", "True"].map((v) => [v, true] as const),
+  ...["0", "f", "F", "FALSE", "false", "False"].map((v) => [v, false] as const),
+]);
+
+// RFC3339 matches what Go time.Parse(time.RFC3339Nano, ...) accepts: a full
+// date and time with an optional fraction and a Z or +hh:mm offset. A bare
+// date such as 2026-06-01 (which Date.parse would accept) is rejected.
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+// manifestResponse mirrors go/internal/query/manifest/handler.go: validation
+// runs in the handler's order (limit, repository_id, cursor pair, cursor
+// timestamp, include_dev_dependencies), every value is trimmed like
+// querycontract.QueryParam, and the keyset cursor compares instants, not text.
 function manifestResponse(params: URLSearchParams): WorkbenchDoubleResult {
   const capability = "repositories.manifest_dependencies";
-  const repositoryId = (params.get("repository_id") ?? "").trim();
   const limit = intParam(params, "limit", 50, 1, 200);
   if (typeof limit === "string") return bad(capability, limit);
-  const afterObservedAt = params.get("after_observed_at") ?? "";
-  const afterFactId = params.get("after_fact_id") ?? "";
+  const repositoryId = (params.get("repository_id") ?? "").trim();
+  if (repositoryId === "") return bad(capability, "repository_id is required");
+  const afterObservedAt = (params.get("after_observed_at") ?? "").trim();
+  const afterFactId = (params.get("after_fact_id") ?? "").trim();
   if ((afterObservedAt === "") !== (afterFactId === "")) {
-    return bad(capability, "after_observed_at and after_fact_id must be sent together");
+    return bad(capability, "after_observed_at and after_fact_id must be provided together");
   }
-  const includeDev = params.get("include_dev_dependencies") === "true";
+  const afterInstant = afterObservedAt === "" ? null : Date.parse(afterObservedAt);
+  if (afterInstant !== null && (!RFC3339.test(afterObservedAt) || Number.isNaN(afterInstant))) {
+    return bad(capability, "after_observed_at must be RFC 3339");
+  }
+  const rawIncludeDev = (params.get("include_dev_dependencies") ?? "").trim();
+  const includeDev = rawIncludeDev === "" ? false : PARSE_BOOL.get(rawIncludeDev);
+  if (includeDev === undefined) {
+    return bad(capability, "include_dev_dependencies must be true or false");
+  }
   const all = manifestRows(repositoryId).filter((row) => includeDev || row.scope === "runtime");
   // Keyset order is (observed_at DESC, fact_id DESC); resume strictly after.
   const start =
-    afterFactId === ""
+    afterInstant === null
       ? 0
-      : all.findIndex(
-          (row) =>
-            String(row.observed_at) < afterObservedAt ||
-            (String(row.observed_at) === afterObservedAt && String(row.fact_id) < afterFactId),
-        );
+      : all.findIndex((row) => {
+          const observed = Date.parse(String(row.observed_at));
+          return (
+            observed < afterInstant ||
+            (observed === afterInstant && String(row.fact_id) < afterFactId)
+          );
+        });
   const rows = start < 0 ? [] : all.slice(start, start + limit);
   const truncated = start >= 0 && start + rows.length < all.length;
   const last = rows[rows.length - 1];

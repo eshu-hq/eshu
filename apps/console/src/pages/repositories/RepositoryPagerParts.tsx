@@ -60,6 +60,15 @@ export function RetryErrorBar({
   );
 }
 
+// NO_CLIENT_MESSAGE is what a workbench panel shows when it has no API client
+// at all: its read can never start, so a loading spinner would spin forever
+// and an empty table would falsely claim the data is absent.
+export const NO_CLIENT_MESSAGE = "Live Eshu API connection unavailable.";
+
+export function ConnectionUnavailable(): React.JSX.Element {
+  return <p className="empty">{NO_CLIENT_MESSAGE}</p>;
+}
+
 export function LoadingState({ message }: { readonly message: string }): React.JSX.Element {
   return (
     <div className="conn-state compact" role="status">

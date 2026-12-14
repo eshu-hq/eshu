@@ -10,7 +10,6 @@
 // (standalone use) it falls back to one loadRepositoryCatalog read through
 // useAsyncResource, keeping completeness so the truncation banner survives.
 import { useState } from "react";
-import { Link } from "react-router";
 
 import { DIRECTORY_PAGE_SIZE, RepositoryDirectoryTable } from "./RepositoryDirectoryTable";
 import { RepositoryGroupCard } from "./RepositoryGroupCard";
@@ -25,6 +24,7 @@ import {
   type RepoKindFilter,
 } from "./repositoryGrouping";
 import { RepositoryInspector } from "./RepositoryInspector";
+import { RouterSafeLink } from "./RouterSafeLink";
 import type { EshuApiClient } from "../../api/client";
 import {
   hasReportedRepoRole,
@@ -202,7 +202,7 @@ export function RepositoriesDirectoryTab({
           color="var(--violet)"
           sub={hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
         />
-        <Link
+        <RouterSafeLink
           to="/dependencies"
           className="repo-dependency-tile"
           aria-label="View dependency chains in the Dependencies view"
@@ -213,7 +213,7 @@ export function RepositoriesDirectoryTab({
             color="var(--ember)"
             sub="depended on by other repos →"
           />
-        </Link>
+        </RouterSafeLink>
       </div>
 
       {catalog.truncatedWarning !== null ? (

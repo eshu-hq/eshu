@@ -176,7 +176,31 @@ describe("loadDeployedInfraPage", () => {
     expect(c.calls[0]?.signal).toBe(controller.signal);
     expect(page.data.items[0]).toMatchObject({ kind: "dns_record", name: "web.example.test" });
     expect(page.data.summary?.totalItems).toBe(3);
+    // More pages alone leave the Go total exact (summary.truncated is hasMore).
+    expect(page.data.summary?.totalIsLowerBound).toBe(false);
     expect(page.data.nextCursor).toBe("opaque");
+  });
+
+  it("marks the total a lower bound only on a candidate cap", async () => {
+    const summary = { total_items: 3, truncated: true };
+    const capped = await loadDeployedInfraPage(
+      client({ items: [], summary, truncated: true, partial_reasons: ["candidate_cap_reached"] }),
+      "repository:web",
+      {},
+    );
+    expect(capped.data.summary?.totalIsLowerBound).toBe(true);
+    const viaPagination = await loadDeployedInfraPage(
+      client({ items: [], summary, pagination: { total_count_accuracy: "lower_bound" } }),
+      "repository:web",
+      {},
+    );
+    expect(viaPagination.data.summary?.totalIsLowerBound).toBe(true);
+    const otherPartial = await loadDeployedInfraPage(
+      client({ items: [], summary, partial_reasons: ["security_findings_read_failed"] }),
+      "repository:web",
+      {},
+    );
+    expect(otherPartial.data.summary?.totalIsLowerBound).toBe(false);
   });
 });
 

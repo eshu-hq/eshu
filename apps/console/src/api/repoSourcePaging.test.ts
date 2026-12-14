@@ -88,3 +88,43 @@ describe("source loader AbortSignal threading", () => {
     expect(client.calls[0]?.signal).toBeUndefined();
   });
 });
+
+describe("loadRepoBranches abort", () => {
+  it("stops the branch traversal before the next page once the signal aborts", async () => {
+    const controller = new AbortController();
+    const calls: string[] = [];
+    // The transport ignores the signal, so only the loader's own check can stop
+    // the walk between pages.
+    const client = {
+      get: async (path: string) => {
+        calls.push(path);
+        controller.abort();
+        return {
+          data: {
+            default_branch: "main",
+            truncated: true,
+            next_cursor: `cursor-${calls.length + 1}`,
+            branches: [{ name: `b-${calls.length}`, head_sha: "abc" }],
+          },
+          error: null,
+          truth: null,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    await expect(
+      loadRepoBranches(client, "repo-1", { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("does not start a traversal when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const client = recordingClient({ truncated: false, branches: [] });
+    await expect(
+      loadRepoBranches(client, "repo-1", { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(client.calls).toHaveLength(0);
+  });
+});

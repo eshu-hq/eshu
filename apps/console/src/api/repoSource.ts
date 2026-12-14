@@ -202,6 +202,8 @@ export async function loadRepoBranches(
   const branches: RepoBranch[] = [];
   let cursor = "";
   for (let page = 0; page < MAX_REPO_BRANCH_PAGES; page++) {
+    // A transport that ignores the signal must still not start the next page.
+    if (options?.signal?.aborted) throw new DOMException("aborted", "AbortError");
     const params = new URLSearchParams({ limit: String(REPO_BRANCH_PAGE_LIMIT) });
     if (cursor) params.set("cursor", cursor);
     const env = await getWith<BranchesResponse>(

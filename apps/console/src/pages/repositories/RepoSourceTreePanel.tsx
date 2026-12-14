@@ -3,8 +3,9 @@
 // RepoSourcePage.tsx). Renders exactly one server tree page
 // (GET /api/v0/repositories/{id}/tree, keyset cursor) with Previous/Next over
 // the visited-cursor history, a cursor-preserving Retry, the in-page name
-// filter, and the server-side language selector. Pure presentation: the page
-// owns the read and the cursor history.
+// filter, and the server-side language selector. The pager row renders below
+// every state (listing, loading, error) so a failed later page can step back.
+// Pure presentation: the page owns the read and the cursor history.
 import { hasStructuredConflict, RepoSourceConflictNotice } from "./RepoSourceConflictNotice";
 import type { RepoTreePage, TreeEntry } from "../../api/repoSource";
 import type { RepoSourceConflict } from "../../api/repoSourceConflict";
@@ -31,7 +32,8 @@ export interface RepoSourceTreePanelProps {
 }
 
 export function RepoSourceTreePanel(props: RepoSourceTreePanelProps): React.JSX.Element {
-  const { tree, treeErr, pageDepth } = props;
+  const { tree, treeErr, pageDepth, loading, onPreviousPage, onNextPage } = props;
+  const nextCursor = tree?.nextCursor ?? "";
   const sub = tree
     ? `${tree.entries.length} entries${pageDepth > 0 ? ` · page ${pageDepth + 1}` : ""}${
         tree.truncated ? " (truncated)" : ""
@@ -51,6 +53,29 @@ export function RepoSourceTreePanel(props: RepoSourceTreePanelProps): React.JSX.
       ) : (
         <TreeListing {...props} tree={tree} />
       )}
+      {/* The pager sits outside the error/loading branch so a failed page past
+          the first still offers Previous back to pages that loaded. */}
+      {pageDepth > 0 || nextCursor !== "" ? (
+        <div className="pager-row" aria-label="Tree pagination">
+          <span className="t-mut repo-pager-label">Page {pageDepth + 1}</span>
+          <button
+            className="btn-ghost"
+            disabled={pageDepth === 0 || loading}
+            onClick={onPreviousPage}
+            type="button"
+          >
+            Previous
+          </button>
+          <button
+            className="btn-ghost"
+            disabled={nextCursor === "" || loading}
+            onClick={() => onNextPage(nextCursor)}
+            type="button"
+          >
+            Next
+          </button>
+        </div>
+      ) : null}
     </Panel>
   );
 }
@@ -87,17 +112,13 @@ function TreeError({
 
 function TreeListing({
   tree,
-  loading,
   requestedFile,
   langFilter,
   repoLanguages,
   fileFilter,
-  pageDepth,
   onFileFilter,
   onSelectLanguage,
   onOpenEntry,
-  onPreviousPage,
-  onNextPage,
 }: RepoSourceTreePanelProps & { readonly tree: RepoTreePage }): React.JSX.Element {
   const visible = visibleEntries(tree.entries, fileFilter);
   const languageOptions =
@@ -175,27 +196,6 @@ function TreeListing({
           ) : null}
         </tbody>
       </table>
-      {pageDepth > 0 || tree.nextCursor !== "" ? (
-        <div className="pager-row" aria-label="Tree pagination">
-          <span className="t-mut repo-pager-label">Page {pageDepth + 1}</span>
-          <button
-            className="btn-ghost"
-            disabled={pageDepth === 0 || loading}
-            onClick={onPreviousPage}
-            type="button"
-          >
-            Previous
-          </button>
-          <button
-            className="btn-ghost"
-            disabled={tree.nextCursor === "" || loading}
-            onClick={() => onNextPage(tree.nextCursor)}
-            type="button"
-          >
-            Next
-          </button>
-        </div>
-      ) : null}
     </>
   );
 }

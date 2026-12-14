@@ -132,6 +132,34 @@ describe("RepoSourcePage tree paging", () => {
     );
   });
 
+  it("keeps Previous reachable when a page past the first fails", async () => {
+    const client = pagedTreeClient(new Set(["cursor-3"]));
+    renderSource(client);
+
+    expect(await screen.findByText(/page-one\.go/)).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText("Tree pagination")).getByRole("button", { name: "Next" }),
+    );
+    expect(await screen.findByText(/page-two\.go/)).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByLabelText("Tree pagination")).getByRole("button", { name: "Next" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Failed to load tree: tree read timed out",
+    );
+    const pager = screen.getByLabelText("Tree pagination");
+    expect(within(pager).getByRole("button", { name: "Next" })).toBeDisabled();
+    const previous = within(pager).getByRole("button", { name: "Previous" });
+    await waitFor(() => expect(previous).toBeEnabled());
+
+    fireEvent.click(previous);
+    expect(await screen.findByText(/page-two\.go/)).toBeInTheDocument();
+    expect(client.treeCalls.at(-1)).toBe(
+      "/api/v0/repositories/repository%3Ar_1/tree?limit=1000&cursor=cursor-2",
+    );
+  });
+
   it("resets the cursor history when the directory changes", async () => {
     const client = pagedTreeClient(new Set());
     renderSource(client);

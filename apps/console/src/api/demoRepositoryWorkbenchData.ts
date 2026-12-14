@@ -43,11 +43,15 @@ const LANGUAGE_NAMES: readonly string[] = [
   "jsonnet",
 ];
 
-const FAMILIES: Readonly<Record<string, readonly string[]>> = {
-  typescript: ["typescript", "tsx"],
-  javascript: ["javascript", "jsx"],
-  terraform: ["terraform", "hcl", "tfvars"],
-};
+// FAMILIES mirrors Go LanguageFamily (go/internal/query/repository/
+// language_inventory.go): ts/js are aliases for their full families.
+const FAMILIES: ReadonlyMap<string, readonly string[]> = new Map([
+  ["ts", ["typescript", "tsx"]],
+  ["typescript", ["typescript", "tsx"]],
+  ["js", ["javascript", "jsx"]],
+  ["javascript", ["javascript", "jsx"]],
+  ["terraform", ["terraform", "hcl", "tfvars"]],
+]);
 
 const FIXTURE_TIME = Date.parse("2026-06-01T12:00:00Z");
 
@@ -55,8 +59,11 @@ function iso(offsetMinutes: number): string {
   return new Date(FIXTURE_TIME - offsetMinutes * 60_000).toISOString();
 }
 
+// languageFamily normalizes the selector (trim, lowercase) like Go and
+// returns its family, or the normalized value as its own single family.
 export function languageFamily(language: string): readonly string[] {
-  return FAMILIES[language] ?? [language];
+  const normalized = language.trim().toLowerCase();
+  return FAMILIES.get(normalized) ?? [normalized];
 }
 
 export function languageInventoryRows(): readonly WireRow[] {

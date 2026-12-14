@@ -170,6 +170,10 @@ export function normalizeDeployedInfra(raw: unknown): DeployedInfraPage {
     }))
     .filter((row) => row.uid !== "");
   const summaryRec = r.summary === undefined ? null : rec(r.summary);
+  const partialReasons = strList(r.partial_reasons);
+  const totalIsLowerBound =
+    partialReasons.includes("candidate_cap_reached") ||
+    rec(r.pagination).total_count_accuracy === "lower_bound";
   return {
     repositoryId: str(r.repository_id),
     repositoryName: str(r.repository_name),
@@ -181,12 +185,13 @@ export function normalizeDeployedInfra(raw: unknown): DeployedInfraPage {
           terraformStateResourceCount: num(summaryRec.terraform_state_resource_count),
           dnsRecordCount: num(summaryRec.dns_record_count),
           truncated: summaryRec.truncated === true,
+          totalIsLowerBound,
         }
       : null,
     limit: num(r.limit),
     truncated,
     nextCursor: truncated ? str(r.next_cursor).trim() : "",
-    partialReasons: strList(r.partial_reasons),
+    partialReasons,
   };
 }
 

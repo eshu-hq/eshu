@@ -7,7 +7,7 @@
 // repository switch, and clears to an error bar with Retry on failure.
 import { useState } from "react";
 
-import { LoadingState, RetryErrorBar } from "./RepositoryPagerParts";
+import { ConnectionUnavailable, LoadingState, RetryErrorBar } from "./RepositoryPagerParts";
 import type { EshuApiClient } from "../../api/client";
 import {
   loadRepositoryContextSummary,
@@ -43,6 +43,7 @@ export function RepositoryContextSection({
     },
   );
   const data = res.data?.data ?? null;
+  if (!client) return <ConnectionUnavailable />;
   if (res.error !== null) {
     return <RetryErrorBar message={res.error} onRetry={() => setRetry((n) => n + 1)} />;
   }
@@ -96,6 +97,7 @@ export function RepositoryCoverageSection({
     },
   );
   const data = res.data?.data ?? null;
+  if (!client) return <ConnectionUnavailable />;
   if (res.error !== null) {
     return <RetryErrorBar message={res.error} onRetry={() => setRetry((n) => n + 1)} />;
   }
