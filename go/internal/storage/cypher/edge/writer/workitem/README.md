@@ -13,11 +13,17 @@ Neo4j writer for the work item graph (#12263). The builder lives in
 3. Edge merges: `LINKED_TO_REPO`, `CHILD_OF`, `BLOCKS` out and in,
    `RELATES_TO` out and in. Anchors are MATCHed, never MERGEd.
 4. `ChildrenMergeCypher` and `ChildrenRetractCypher`: the parent side of
-   `CHILD_OF`, keyed by the children's `parent_key`.
+   `CHILD_OF`, keyed by the children's `parent_key` (`evidence_source`-guarded).
 5. `OutboundRetractCypher` and `InboundRetractCypher`: delete owned edges
-   missing from the node's keep list. Inbound `CHILD_OF` is never retracted
-   by the parent's keep list.
-6. `NodeDeleteCypher`: fenced `DETACH DELETE` of tombstones. Counted.
+   missing from the node's keep list (`evidence_source`-guarded, and
+   cross-endpoint `BLOCKS`/`RELATES_TO` writes/retracts require `row`'s fence
+   >= target `t`'s fence so an older endpoint never resurrects or deletes a
+   newer endpoint's edge). Inbound `CHILD_OF` is never retracted by the
+   parent's keep list.
+6. `document.WorkItemBridgeStatements`: WorkItem side of the two-sided
+   `REFERENCES_WORK_ITEM` bridge (`WorkItemSourceRetractCypher` then
+   `WorkItemSourceMergeCypher`).
+7. `NodeDeleteCypher`: fenced `DETACH DELETE` of tombstones. Counted.
 
 `TRACKED_BY` is written under an optimistic per-node claim (#12263 F1):
 
@@ -29,7 +35,9 @@ Neo4j writer for the work item graph (#12263). The builder lives in
    `:Incident` carrying `evidence_source=reducer/incident-work-item-tracking`.
    Both require the node's fence and the caller's claim.
 3. `TrackingReleaseCypher` removes the claim when the node still carries
-   it. A finished write leaves no token behind. Counted: released rows.
+   it. A finished write leaves no token behind; `ReleaseIncidentTracking` runs
+   the same claim-scoped release on error paths after claiming. Counted:
+   released rows.
 
 Each of the four statements opens with
 `SET n._tracking_lock = true REMOVE n._tracking_lock`. That takes the

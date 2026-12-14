@@ -177,6 +177,15 @@ func (g *raceGraph) WriteIncidentTracking(_ context.Context, rows []TrackingRow,
 	return WriteStats{TrackingReleased: released}, nil
 }
 
+func (g *raceGraph) ReleaseIncidentTracking(_ context.Context, rows []TrackingRow, claim string) error {
+	for _, row := range rows {
+		if node, ok := g.nodes[row.UID]; ok && node.claim == claim {
+			node.claim = ""
+		}
+	}
+	return nil
+}
+
 func (g *raceGraph) edges(uid string) []string {
 	node, ok := g.nodes[uid]
 	if !ok {

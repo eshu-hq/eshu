@@ -51,22 +51,33 @@ func (e orderedSchemaExecutor) QueryBackendVersion(_ context.Context) (string, e
 	return e.version, nil
 }
 
-// fakeModuleCheckReader answers the Module import_key pending check.
+// fakeModuleCheckReader answers the Module import_key and Repository
+// normalized_remote_url pending checks.
 type fakeModuleCheckReader struct {
 	events           *[]string
 	unkeyed, adopted int64
 	err              error
+	repoRows         []map[string]any
+	repoErr          error
 }
 
 func (r fakeModuleCheckReader) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
-	if cypher != sourcecypher.CanonicalModuleImportKeyPendingCypher {
+	switch cypher {
+	case sourcecypher.CanonicalModuleImportKeyPendingCypher:
+		*r.events = append(*r.events, "module_check")
+		if r.err != nil {
+			return nil, r.err
+		}
+		return []map[string]any{{"unkeyed": r.unkeyed, "adopted_imports": r.adopted}}, nil
+	case repositoryNormalizedRemoteURLPendingCypher:
+		*r.events = append(*r.events, "repo_check")
+		if r.repoErr != nil {
+			return nil, r.repoErr
+		}
+		return r.repoRows, nil
+	default:
 		return nil, errors.New("unexpected statement: " + cypher)
 	}
-	*r.events = append(*r.events, "module_check")
-	if r.err != nil {
-		return nil, r.err
-	}
-	return []map[string]any{{"unkeyed": r.unkeyed, "adopted_imports": r.adopted}}, nil
 }
 
 // staticRowsReader returns fixed rows, to feed the check a malformed answer.
@@ -152,9 +163,57 @@ func TestEnsureBootstrapGraphSchemaChecksModulesBeforeTheMarker(t *testing.T) {
 	if !database.marked {
 		t.Fatal("marker not written on a graph with no unmigrated Modules")
 	}
-	if got := strings.Join(events, ","); got != "ddl,module_check,mark" {
-		t.Fatalf("events = %s, want ddl,module_check,mark", got)
+	if got := strings.Join(events, ","); got != "ddl,module_check,repo_check,mark" {
+		t.Fatalf("events = %s, want ddl,module_check,repo_check,mark", got)
 	}
+}
+
+func TestEnsureBootstrapGraphSchemaRefusesTheMarkerOverUnbackfilledRepositories(t *testing.T) {
+	t.Parallel()
+
+	t.Run("refuses normalizable Repository missing normalized_remote_url", func(t *testing.T) {
+		t.Parallel()
+		var events []string
+		reader := fakeModuleCheckReader{
+			events: &events,
+			repoRows: []map[string]any{
+				{"id": "repo-1", "remote_url": "https://github.com/acme/api.git"},
+			},
+		}
+		database, err := ensureSchemaWithModuleCheck(t, graph.SchemaBackendNeo4j, reader, &events)
+		if err == nil {
+			t.Fatal("ensureBootstrapGraphSchemaWithOpener() error = nil, want unbackfilled Repository refusal")
+		}
+		for _, want := range []string{"normalized_remote_url", "eshu-bootstrap-data-plane", "deployment-contract"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, missing %q", err.Error(), want)
+			}
+		}
+		if database.marked {
+			t.Fatalf("marker written over unbackfilled Repositories; events = %v", events)
+		}
+		if got := strings.Join(events, ","); got != "ddl,module_check,repo_check" {
+			t.Fatalf("events = %s, want ddl,module_check,repo_check", got)
+		}
+	})
+
+	t.Run("allows unnormalizable Repository left null by backfill", func(t *testing.T) {
+		t.Parallel()
+		var events []string
+		reader := fakeModuleCheckReader{
+			events: &events,
+			repoRows: []map[string]any{
+				{"id": "repo-bare", "remote_url": "https://github.com/"},
+			},
+		}
+		database, err := ensureSchemaWithModuleCheck(t, graph.SchemaBackendNeo4j, reader, &events)
+		if err != nil {
+			t.Fatalf("ensureBootstrapGraphSchemaWithOpener() error = %v, want nil", err)
+		}
+		if !database.marked {
+			t.Fatal("marker not written when only unnormalizable Repository nodes remain")
+		}
+	})
 }
 
 // TestEnsureBootstrapGraphSchemaFailsClosedWhenTheModuleCheckCannotRun proves

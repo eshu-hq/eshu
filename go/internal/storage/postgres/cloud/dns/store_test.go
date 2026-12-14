@@ -341,4 +341,47 @@ func TestStoreNormalizesUnfingerprintedTargetsPreservesFingerprintsAndChecksAzur
 	if err != nil || !strings.Contains(multiScopeSQL, "AND r.scope_id = ANY($1::text[])") {
 		t.Fatalf("multi-scope filter should use ANY($1::text[]), got SQL:\n%s", multiScopeSQL)
 	}
+
+	gcpLoadSQL, gcpLoadArgs := buildLoadActiveAccountResourcesSQL("gcp", "123456789")
+	if len(gcpLoadArgs) != 2 {
+		t.Fatalf("gcp load args = %v, want 2 args (project, asset types)", gcpLoadArgs)
+	}
+	gcpTypes, ok := gcpLoadArgs[1].(array.StringArray)
+	if !ok {
+		t.Fatalf("gcp load arg[1] type = %T, want array.StringArray", gcpLoadArgs[1])
+	}
+	for _, wantType := range []string{
+		"dns.googleapis.com/ManagedZone",
+		"storage.googleapis.com/Bucket",
+		"appengine.googleapis.com/Application",
+		"compute.googleapis.com/GlobalAddress",
+		"compute.googleapis.com/Address",
+		"compute.googleapis.com/ForwardingRule",
+		"compute.googleapis.com/GlobalForwardingRule",
+		"run.googleapis.com/Service",
+	} {
+		found := false
+		for _, gotType := range gcpTypes {
+			if gotType == wantType {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("gcpDNSJoinAssetTypes missing %q: %v", wantType, gcpTypes)
+		}
+	}
+	for _, wantClause := range []string{
+		"COALESCE(fr.payload->>'asset_type', '') = ANY($2::text[])",
+		"COALESCE(fr.payload->'attributes'->>'project_number', '') = $1",
+		"COALESCE(fr.payload->'attributes'->>'project_id', '') = $1",
+	} {
+		if !strings.Contains(gcpLoadSQL, wantClause) {
+			t.Fatalf("gcp load SQL missing %q:\n%s", wantClause, gcpLoadSQL)
+		}
+	}
+	gcpSibSQL, gcpSibArgs := buildListAccountSiblingScopesSQL("gcp", "123456789", "self-scope")
+	if len(gcpSibArgs) != 3 || !strings.Contains(gcpSibSQL, "COALESCE(fr.payload->>'asset_type', '') = ANY($3::text[])") {
+		t.Fatalf("gcp sibling SQL unexpected: args=%v\n%s", gcpSibArgs, gcpSibSQL)
+	}
 }

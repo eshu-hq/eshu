@@ -141,9 +141,9 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 	if err := w.RetractScope(context.Background(), []string{"scope-1"}, secretsIAMGraphEvidence); err != nil {
 		t.Fatalf("RetractScope error = %v", err)
 	}
-	// One workload-edge retract + four node DETACH DELETEs.
-	if len(exec.calls) != 5 {
-		t.Fatalf("retract statements = %d, want 5", len(exec.calls))
+	// Four node DETACH DELETEs + two retained-endpoint edge retracts (workload + cloud auth).
+	if len(exec.calls) != 6 {
+		t.Fatalf("retract statements = %d, want 6", len(exec.calls))
 	}
 	var sawEdge, sawNodeDetach int
 	firstEdgeRetract := -1
@@ -178,8 +178,8 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 			t.Fatalf("retract deletes a retained endpoint node:\n%s", stmt.Cypher)
 		}
 	}
-	if sawEdge != 1 || sawNodeDetach != 4 {
-		t.Fatalf("retract shape: edge=%d nodeDetach=%d, want 1 and 4", sawEdge, sawNodeDetach)
+	if sawEdge != 2 || sawNodeDetach != 4 {
+		t.Fatalf("retract shape: edge=%d nodeDetach=%d, want 2 and 4", sawEdge, sawNodeDetach)
 	}
 	if firstEdgeRetract <= lastNodeDetach {
 		t.Fatalf("workload edge cleanup must run after node DETACH DELETEs: firstEdge=%d lastNode=%d", firstEdgeRetract, lastNodeDetach)
@@ -206,7 +206,7 @@ func TestSecretsIAMGraphWriterRetractUsesSequentialStatements(t *testing.T) {
 	if exec.groupCalls != 0 {
 		t.Fatalf("RetractScope used ExecuteGroup %d times, want 0", exec.groupCalls)
 	}
-	if got, want := len(exec.calls), 5; got != want {
+	if got, want := len(exec.calls), 6; got != want {
 		t.Fatalf("RetractScope Execute calls = %d, want %d", got, want)
 	}
 
@@ -219,6 +219,29 @@ func TestSecretsIAMGraphWriterRetractUsesSequentialStatements(t *testing.T) {
 	}
 	if len(exec.calls) != 0 {
 		t.Fatalf("WriteServiceAccountNodes Execute calls = %d, want 0", len(exec.calls))
+	}
+}
+
+func TestSecretsIAMGraphWriterRetractScopeDeletesCloudAuthEdgesExplicitly(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	w := NewSecretsIAMGraphWriter(exec, 0)
+	if err := w.RetractScope(context.Background(), []string{"aws-scope"}, secretsIAMGraphEvidence); err != nil {
+		t.Fatalf("RetractScope error = %v", err)
+	}
+	wantCypher := "MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()\nWHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source\nDELETE rel"
+	found := false
+	for _, stmt := range exec.calls {
+		if stmt.Cypher == wantCypher {
+			found = true
+			if stmt.Parameters["scope_id"] != "aws-scope" || stmt.Parameters["evidence_source"] != secretsIAMGraphEvidence {
+				t.Fatalf("cloud auth edge retract params = %#v", stmt.Parameters)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("RetractScope missing explicit CloudResource->VaultRole edge retract (leaves stale edges when VaultAuthRole.scope_id was overwritten by another scope)")
 	}
 }
 

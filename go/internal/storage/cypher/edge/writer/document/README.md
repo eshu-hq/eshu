@@ -15,8 +15,13 @@ its `Write` into batched `UNWIND` statements.
    second document carries the same URL.
 4. `AlertRuleMergeCypher`: MERGE `(AlertRule)-[:DOCUMENTED_IN]->(document)`
    on an exact `runbook_url` match when one document holds the URL.
-5. `NodeDeleteCypher`: fenced `DETACH DELETE` of tombstones. Counted.
-6. `NodeSweepCypher`: fenced `DETACH DELETE` of the scope's documents
+5. `WorkItemRetractCypher`: delete this bridge's `REFERENCES_WORK_ITEM` edges
+   whose WorkItem key is no longer in `referenced_work_item_keys` or became
+   ambiguous.
+6. `WorkItemMergeCypher`: MERGE `(document)-[:REFERENCES_WORK_ITEM]->(WorkItem)`
+   for each key in `referenced_work_item_keys` matching exactly one WorkItem.
+7. `NodeDeleteCypher`: fenced `DETACH DELETE` of tombstones. Counted.
+8. `NodeSweepCypher`: fenced `DETACH DELETE` of the scope's documents
    missing from a complete generation's keep list. Counted.
 
 The sweep uses a keep parameter in its complement, so it must not run
@@ -90,6 +95,14 @@ edge then lives until the next projection of either the rule or the
 document, which runs both retracts again. Both MERGE statements MERGE the
 relationship between bound nodes. They never create an endpoint.
 
+## WorkItem Side Of The Bridge
+
+`WorkItemBridgeStatements` mirrors `AlertRuleBridgeStatements` for
+`(:DocumentationDocument)-[:REFERENCES_WORK_ITEM]->(:WorkItem)`. The work item
+writer (`WriteWorkItemGraph`) runs `WorkItemSourceRetractCypher` then
+`WorkItemSourceMergeCypher` after upserts so the edge converges whichever of
+the document and the WorkItem lands last, sharing `workItemBridgeOnCreate`.
+
 ## Anchors And Indexes
 
 | Lookup | Backing schema |
@@ -99,6 +112,8 @@ relationship between bound nodes. They never create an endpoint.
 | `DocumentationDocument {scope_id}` | `documentation_document_scope_id` index |
 | `AlertRule {runbook_url}` | `alert_rule_runbook_url` index |
 | `AlertRule {uid}` | `alert_rule_uid_unique` constraint |
+| `WorkItem {uid}` | `work_item_uid_unique` constraint |
+| `WorkItem {work_item_key}` | `work_item_key` index |
 
 ## Fencing
 

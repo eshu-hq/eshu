@@ -5,6 +5,7 @@ package graphmodel
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"slices"
@@ -23,9 +24,10 @@ import (
 // seqStore and seqWriter append every port call to one shared event log, so
 // a test can assert the projector's read and write order.
 type seqStore struct {
-	events *[]string
-	rows   []pgworkitem.CurrentItem
-	urls   []IncidentURL
+	events       *[]string
+	rows         []pgworkitem.CurrentItem
+	urls         []IncidentURL
+	incidentsErr error
 }
 
 func (s seqStore) ListCurrent(context.Context, string, []pgworkitem.Key) ([]pgworkitem.CurrentItem, error) {
@@ -40,15 +42,21 @@ func (s seqStore) ListByLinkFingerprints(context.Context, []string) ([]pgworkite
 
 func (s seqStore) ListActiveIncidentURLs(context.Context) ([]IncidentURL, error) {
 	*s.events = append(*s.events, "incidents")
+	if s.incidentsErr != nil {
+		return nil, s.incidentsErr
+	}
 	return s.urls, nil
 }
 
 type seqWriter struct {
-	events   *[]string
-	claims   []string
-	writes   []string
-	claimed  ClaimResult
-	released int
+	events     *[]string
+	claims     []string
+	writes     []string
+	releases   []string
+	claimed    ClaimResult
+	released   int
+	writeErr   error
+	releaseErr error
 }
 
 func (w *seqWriter) WriteWorkItemGraph(context.Context, Write) (WriteStats, error) {
@@ -65,7 +73,16 @@ func (w *seqWriter) ClaimIncidentTracking(_ context.Context, _ []TrackingRow, cl
 func (w *seqWriter) WriteIncidentTracking(_ context.Context, _ []TrackingRow, claim string) (WriteStats, error) {
 	*w.events = append(*w.events, "write")
 	w.writes = append(w.writes, claim)
+	if w.writeErr != nil {
+		return WriteStats{}, w.writeErr
+	}
 	return WriteStats{TrackingReleased: w.released}, nil
+}
+
+func (w *seqWriter) ReleaseIncidentTracking(_ context.Context, _ []TrackingRow, claim string) error {
+	*w.events = append(*w.events, "release")
+	w.releases = append(w.releases, claim)
+	return w.releaseErr
 }
 
 func linkedRow() pgworkitem.CurrentItem {
@@ -184,4 +201,52 @@ func TestTrackingTelemetryUsesTheTrackingFamilyAndSplitsReasons(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTrackingReleasesClaimWhenIncidentIndexOrWriteFails(t *testing.T) {
+	t.Parallel()
+
+	t.Run("incidentIndex error releases exact claim", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("postgres down")
+		var events []string
+		store := seqStore{events: &events, rows: []pgworkitem.CurrentItem{linkedRow()}, incidentsErr: sentinel}
+		writer := &seqWriter{events: &events}
+		p := &Projector{Rows: store, Incidents: store, Writer: writer}
+
+		_, err := p.ProjectWorkItems(context.Background(), pgworkitem.Write{
+			ScopeID: "s", GenerationID: "g1", Items: []pgworkitem.WorkItem{linkedRow().WorkItem},
+		})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+		}
+		if want := []string{"list_current", "graph", "claim", "incidents", "release"}; !slices.Equal(events, want) {
+			t.Fatalf("events = %v, want %v", events, want)
+		}
+		if len(writer.claims) != 1 || !slices.Equal(writer.releases, writer.claims) {
+			t.Fatalf("releases = %v, want exact claim %v", writer.releases, writer.claims)
+		}
+	})
+
+	t.Run("WriteIncidentTracking error releases exact claim", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("bolt timeout")
+		var events []string
+		store := seqStore{events: &events, rows: []pgworkitem.CurrentItem{linkedRow()}, urls: []IncidentURL{{ProviderIncidentID: "P1", URL: incidentURL}}}
+		writer := &seqWriter{events: &events, writeErr: sentinel}
+		p := &Projector{Rows: store, Incidents: store, Writer: writer}
+
+		_, err := p.ProjectWorkItems(context.Background(), pgworkitem.Write{
+			ScopeID: "s", GenerationID: "g1", Items: []pgworkitem.WorkItem{linkedRow().WorkItem},
+		})
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
+		}
+		if want := []string{"list_current", "graph", "claim", "incidents", "write", "release"}; !slices.Equal(events, want) {
+			t.Fatalf("events = %v, want %v", events, want)
+		}
+		if len(writer.claims) != 1 || !slices.Equal(writer.releases, writer.claims) {
+			t.Fatalf("releases = %v, want exact claim %v", writer.releases, writer.claims)
+		}
+	})
 }

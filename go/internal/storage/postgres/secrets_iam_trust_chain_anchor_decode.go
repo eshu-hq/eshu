@@ -270,8 +270,10 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 			return newPostgresFactDecodeError(factschema.FactKindVaultACLPolicy, err)
 		}
 		a.vaultPolicyJoinKeys.add(policy.PolicyJoinKey)
+		clusterID := strings.TrimSpace(stringPtrValue(policy.VaultClusterID))
 		for _, rule := range policy.Rules {
 			a.vaultKVPathFingerprints.add(stringPtrValue(rule.PathFingerprint))
+			a.vaultKVClusterMounts.addAll(vaultRuleClusterMountAnchors(clusterID, stringPtrValue(rule.Path)))
 		}
 	case factsidentity.VaultKVMetadataFactKind:
 		metadata, err := factschema.DecodeVaultKVMetadata(schemaEnv)
@@ -290,4 +292,104 @@ func stringPtrValue(value *string) string {
 		return ""
 	}
 	return *value
+}
+
+// vaultRuleClusterMountAnchors derives bounded "<cluster>|<mount>" expansion
+// anchors from one plaintext Vault ACL policy rule path so KV v2 and glob
+// rules (where rule.path_fingerprint hashes the rule path rather than the
+// relative secret path) expand to the cluster's matching vault_kv_metadata
+// rows across scopes (#12263). A rule with a wildcard in the mount position
+// emits "<cluster>|*".
+func vaultRuleClusterMountAnchors(clusterID, rulePath string) []string {
+	parts := strings.Split(strings.TrimSpace(rulePath), "/")
+	segments := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			segments = append(segments, part)
+		}
+	}
+	if len(segments) == 0 {
+		return nil
+	}
+	prefixEnd := len(segments)
+	for i, seg := range segments {
+		if seg == "data" || seg == "metadata" {
+			prefixEnd = i
+			break
+		}
+	}
+	if prefixEnd == len(segments) {
+		for i, seg := range segments {
+			if strings.ContainsAny(seg, "+*") {
+				prefixEnd = i
+				break
+			}
+		}
+	}
+	if prefixEnd == 0 {
+		return []string{clusterID + "|*"}
+	}
+	prefix := segments[:prefixEnd]
+	for _, seg := range prefix {
+		if strings.ContainsAny(seg, "+*") {
+			return []string{clusterID + "|*"}
+		}
+	}
+	// Emit every non-empty suffix of prefix so both multi-segment mounts
+	// ("team/kv") and parent-namespace rules ("ns2/secret/data/...") reach
+	// the target KV metadata row's mount_path.
+	out := make([]string, 0, len(prefix))
+	for i := range prefix {
+		out = append(out, clusterID+"|"+strings.Join(prefix[i:], "/"))
+	}
+	return out
+}
+
+// shouldKeepExpandedSecretsIAMEnvelope filters out unrelated GCP vault_auth_role
+// facts returned by the SQL cardinality($7) > 0 predicate when the role matched
+// no service account, policy, AWS ARN, or GCP email digest anchor in frontier
+// or queried.
+func shouldKeepExpandedSecretsIAMEnvelope(
+	env facts.Envelope,
+	frontier secretsIAMTrustChainAnchors,
+	queried secretsIAMTrustChainAnchors,
+) bool {
+	if env.FactKind != factsidentity.VaultAuthRoleFactKind || len(frontier.gcpServiceAccountEmailDigests) == 0 {
+		return true
+	}
+	role, err := factschema.DecodeVaultAuthRole(postgresFactschemaEnvelope(env))
+	if err != nil {
+		return true
+	}
+	if !strings.EqualFold(strings.TrimSpace(stringPtrValue(role.AuthMethod)), "gcp") {
+		return true
+	}
+	for _, sa := range role.BoundServiceAccountJoinKeys {
+		if _, ok := frontier.serviceAccountJoinKeys[strings.TrimSpace(sa)]; ok {
+			return true
+		}
+	}
+	for _, pol := range role.TokenPolicyJoinKeys {
+		if _, ok := frontier.vaultPolicyJoinKeys[strings.TrimSpace(pol)]; ok {
+			return true
+		}
+	}
+	for _, arn := range role.BoundAWSARNs {
+		if _, ok := frontier.roleARNs[strings.TrimSpace(arn)]; ok {
+			return true
+		}
+	}
+	for _, email := range role.BoundGCPServiceAccounts {
+		if strings.Contains(email, "*") {
+			continue
+		}
+		digest := secretsiam.GCPServiceAccountEmailDigest(email)
+		if _, ok := frontier.gcpServiceAccountEmailDigests[digest]; ok {
+			return true
+		}
+		if _, ok := queried.gcpServiceAccountEmailDigests[digest]; ok {
+			return true
+		}
+	}
+	return false
 }

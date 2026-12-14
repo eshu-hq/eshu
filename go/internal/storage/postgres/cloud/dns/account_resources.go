@@ -27,6 +27,19 @@ var awsDNSJoinResourceTypes = []string{
 	"aws_s3_bucket",
 }
 
+// gcpDNSJoinAssetTypes bounds the active gcp_cloud_resource fact query to
+// managed zones and exact GCP DNS target asset types.
+var gcpDNSJoinAssetTypes = []string{
+	"dns.googleapis.com/ManagedZone",
+	"storage.googleapis.com/Bucket",
+	"appengine.googleapis.com/Application",
+	"compute.googleapis.com/GlobalAddress",
+	"compute.googleapis.com/Address",
+	"compute.googleapis.com/ForwardingRule",
+	"compute.googleapis.com/GlobalForwardingRule",
+	"run.googleapis.com/Service",
+}
+
 // LoadActiveAccountResources loads active-generation cloud resource facts for
 // provider and accountID (AWS account_id, GCP project_id, Azure
 // subscription_id) filtered to DNS zone and exact DNS target resource types.
@@ -137,7 +150,7 @@ func buildLoadActiveAccountResourcesSQL(provider, accountID string) (string, []a
 	case "aws":
 		return loadActiveAWSAccountResourcesSQL, []any{accountID, array.StringArray(awsDNSJoinResourceTypes)}
 	case "gcp":
-		return loadActiveGCPAccountResourcesSQL, []any{accountID}
+		return loadActiveGCPAccountResourcesSQL, []any{accountID, array.StringArray(gcpDNSJoinAssetTypes)}
 	case "azure":
 		return loadActiveAzureAccountResourcesSQL, []any{accountID}
 	case "cloudflare":
@@ -152,7 +165,7 @@ func buildListAccountSiblingScopesSQL(provider, accountID, excludeScopeID string
 	case "aws":
 		return listAccountSiblingAWSScopesSQL, []any{accountID, excludeScopeID, array.StringArray(awsDNSJoinResourceTypes)}
 	case "gcp":
-		return listAccountSiblingGCPScopesSQL, []any{accountID, excludeScopeID}
+		return listAccountSiblingGCPScopesSQL, []any{accountID, excludeScopeID, array.StringArray(gcpDNSJoinAssetTypes)}
 	case "azure":
 		return listAccountSiblingAzureScopesSQL, []any{accountID, excludeScopeID}
 	case "cloudflare":
@@ -205,10 +218,15 @@ INNER JOIN fact_records fr
    AND fr.is_tombstone = FALSE
 WHERE s.status = 'active'
   AND s.source_system = 'gcp'
-  AND COALESCE(fr.payload->>'asset_type', '') = 'dns.googleapis.com/ManagedZone'
+  AND COALESCE(fr.payload->>'asset_type', '') = ANY($2::text[])
   AND (
       COALESCE(fr.payload->>'project_id', '') = $1
       OR substring(COALESCE(fr.payload->>'full_resource_name', '') FROM '/projects/([^/]+)') = $1
+      OR COALESCE(fr.payload->'attributes'->>'project_id', '') = $1
+      OR COALESCE(fr.payload->'attributes'->>'project_number', '') = $1
+      OR COALESCE(fr.payload->>'project_number', '') = $1
+      OR (jsonb_typeof(fr.payload->'ancestors') = 'array' AND (fr.payload->'ancestors') ? ('projects/' || $1))
+      OR (jsonb_typeof(fr.payload->'ancestry') = 'array' AND (fr.payload->'ancestry') ? ('projects/' || $1))
   )
   AND EXISTS (
       SELECT 1
@@ -330,10 +348,15 @@ WHERE scope.source_system = 'gcp'
          AND fr.is_tombstone = FALSE
       WHERE sg.scope_id = scope.scope_id
         AND sg.status IN ('active', 'pending')
-        AND COALESCE(fr.payload->>'asset_type', '') = 'dns.googleapis.com/ManagedZone'
+        AND COALESCE(fr.payload->>'asset_type', '') = ANY($3::text[])
         AND (
             COALESCE(fr.payload->>'project_id', '') = $1
             OR substring(COALESCE(fr.payload->>'full_resource_name', '') FROM '/projects/([^/]+)') = $1
+            OR COALESCE(fr.payload->'attributes'->>'project_id', '') = $1
+            OR COALESCE(fr.payload->'attributes'->>'project_number', '') = $1
+            OR COALESCE(fr.payload->>'project_number', '') = $1
+            OR (jsonb_typeof(fr.payload->'ancestors') = 'array' AND (fr.payload->'ancestors') ? ('projects/' || $1))
+            OR (jsonb_typeof(fr.payload->'ancestry') = 'array' AND (fr.payload->'ancestry') ? ('projects/' || $1))
         )
   )
 ORDER BY scope.scope_id ASC`

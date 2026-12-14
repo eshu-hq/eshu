@@ -204,14 +204,15 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"ReconcileAdvisoryGroupImpactEdges": "advisory_group_impact",
 
 	// Wave 2 graph bridges (#12263). The work item writer in
-	// edge/writer/workitem MERGEs WorkItem nodes and their LINKED_TO_REPO
-	// edges, and TRACKED_BY from Incident nodes; the document writer in
-	// edge/writer/document MERGEs DocumentationDocument nodes and the
-	// AlertRule DOCUMENTED_IN edge. The secrets/IAM cloud bridge MERGEs
-	// SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE from an AWS or GCP
-	// CloudResource principal, a distinct family from the service-account
-	// authenticates_vault_role edge because its source label, evidence, and
-	// endpoint readiness differ.
+	// edge/writer/workitem MERGEs WorkItem nodes, their LINKED_TO_REPO,
+	// CHILD_OF, BLOCKS, RELATES_TO edges, TRACKED_BY from Incident nodes, and
+	// the WorkItem side of REFERENCES_WORK_ITEM; the document writer in
+	// edge/writer/document MERGEs DocumentationDocument nodes, the AlertRule
+	// DOCUMENTED_IN bridge, and the document side of REFERENCES_WORK_ITEM. The
+	// secrets/IAM cloud bridge MERGEs SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE
+	// from an AWS or GCP CloudResource principal, a distinct family from the
+	// service-account authenticates_vault_role edge because its source label,
+	// evidence, and endpoint readiness differ.
 	"WriteWorkItemGraph":                    "work_item_graph",
 	"WriteIncidentTracking":                 "incident_tracking",
 	"WriteDocumentGraph":                    "documentation_document_graph",
@@ -290,7 +291,8 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteKubernetesTopologyNodes": "KubernetesTopology (8 labels)",
 	// Stamps tracking_claim on existing WorkItem nodes under the row's exact
 	// fence before WriteIncidentTracking merges TRACKED_BY (#12263 F1).
-	"ClaimIncidentTracking": "WorkItem",
+	"ClaimIncidentTracking":   "WorkItem",
+	"ReleaseIncidentTracking": "WorkItem",
 }
 
 // sharedProjectionEdgeWritePort is the one graph-write port that belongs to

@@ -101,6 +101,7 @@ func TestDNSRecordMaterializationDefinitionCarriesCatalogDependency(t *testing.T
 	producers := def.CrossScopeDependencies[0].ProducerDomains
 	want := []reducercontract.Domain{
 		DomainAWSResourceMaterialization,
+		DomainGCPResourceMaterialization,
 		DomainCloudflareResourceMaterialization,
 	}
 	if !slices.Equal(producers, want) {

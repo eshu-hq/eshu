@@ -65,6 +65,7 @@ func (w *Writer) documentStatements(write docgraph.Write) ([]sourcecypher.Statem
 	sort.Slice(documents, func(i, j int) bool { return documents[i].UID < documents[j].UID })
 	nodeParams := make([]map[string]any, 0, len(documents))
 	bridgeParams := make([]map[string]any, 0, len(documents))
+	workItemBridgeParams := make([]map[string]any, 0, len(documents))
 	for _, doc := range documents {
 		if strings.TrimSpace(doc.UID) == "" || strings.TrimSpace(doc.DocumentID) == "" {
 			return nil, fmt.Errorf("documentation document graph node needs a uid and a document_id")
@@ -86,6 +87,13 @@ func (w *Writer) documentStatements(write docgraph.Write) ([]sourcecypher.Statem
 			sourceURL = url
 		}
 		props["source_url"] = sourceURL
+		if doc.ReferencedWorkItemKeys != nil {
+			keys := append([]string(nil), doc.ReferencedWorkItemKeys...)
+			sort.Strings(keys)
+			props["referenced_work_item_keys"] = keys
+		} else if _, has := props["referenced_work_item_keys"]; !has {
+			props["referenced_work_item_keys"] = []string{}
+		}
 		row["source_url"] = sourceURL
 		row["props"] = props
 		hash, err := documentContentHash(row)
@@ -99,6 +107,11 @@ func (w *Writer) documentStatements(write docgraph.Write) ([]sourcecypher.Statem
 		bridge["scope_id"] = write.ScopeID
 		bridge["evidence_source"] = docgraph.EvidenceSourceAlertRule
 		bridgeParams = append(bridgeParams, bridge)
+
+		wiBridge := documentFenceRow(doc.UID, fence)
+		wiBridge["scope_id"] = write.ScopeID
+		wiBridge["evidence_source"] = docgraph.EvidenceSourceWorkItem
+		workItemBridgeParams = append(workItemBridgeParams, wiBridge)
 	}
 
 	deletions := append([]docgraph.Deletion(nil), write.Deletions...)
@@ -131,6 +144,8 @@ func (w *Writer) documentStatements(write docgraph.Write) ([]sourcecypher.Statem
 	stmts = append(stmts, markDocumentFenceCounted(w.documentBatch(NodeUpdateCypher, nodeParams, "node_update"))...)
 	stmts = append(stmts, w.documentBatch(AlertRuleRetractCypher, bridgeParams, "edge_retract DOCUMENTED_IN alert_rule")...)
 	stmts = append(stmts, w.documentBatch(AlertRuleMergeCypher, bridgeParams, "edge_merge DOCUMENTED_IN alert_rule")...)
+	stmts = append(stmts, w.documentBatch(WorkItemRetractCypher, workItemBridgeParams, "edge_retract REFERENCES_WORK_ITEM work_item")...)
+	stmts = append(stmts, w.documentBatch(WorkItemMergeCypher, workItemBridgeParams, "edge_merge REFERENCES_WORK_ITEM work_item")...)
 	stmts = append(stmts, markDocumentFenceCounted(w.documentBatch(NodeDeleteCypher, deleteParams, "node_delete"))...)
 	// The sweep is one row; batching it would split nothing.
 	stmts = append(stmts, markDocumentFenceCounted(w.documentBatch(NodeSweepCypher, sweepParams, "node_sweep delete"))...)

@@ -117,6 +117,74 @@ WITH a, row, holders[0] AS n
 MERGE (a)-[e:DOCUMENTED_IN]->(n)
 ` + alertRuleBridgeOnCreate
 
+// workItemBridgeOnCreate stamps a new REFERENCES_WORK_ITEM bridge edge. Both
+// merges read the scope and generation from the document node n, so the
+// document-first and the WorkItem-first orders write one identical edge.
+const workItemBridgeOnCreate = `ON CREATE SET e.scope_id = n.scope_id, e.generation_id = n.generation_id, e.evidence_source = row.evidence_source, e.confidence = 0.95, e.match_basis = 'exact_work_item_key'`
+
+// WorkItemRetractCypher deletes this bridge's REFERENCES_WORK_ITEM edges out of
+// the document that no longer hold: the WorkItem's key is no longer in the
+// document's referenced_work_item_keys, or more than one WorkItem carries that
+// key (ambiguous). It touches only edges carrying this bridge's evidence_source.
+const WorkItemRetractCypher = `UNWIND $rows AS row
+MATCH (n:DocumentationDocument {uid: row.uid})
+WHERE ` + fenceIsWinner + `
+MATCH (n)-[e:REFERENCES_WORK_ITEM]->(w:WorkItem)
+WHERE e.evidence_source = row.evidence_source
+OPTIONAL MATCH (twin:WorkItem {work_item_key: w.work_item_key})
+WHERE coalesce(w.work_item_key, '') <> ''
+WITH n, e, w, count(twin) AS holders
+WHERE holders <> 1 OR NOT w.work_item_key IN coalesce(n.referenced_work_item_keys, [])
+DELETE e`
+
+// WorkItemMergeCypher MERGEs (DocumentationDocument)-[:REFERENCES_WORK_ITEM]->(WorkItem)
+// for each key in the document's referenced_work_item_keys that resolves to
+// exactly one WorkItem (work_item_key index). Absent or ambiguous targets write
+// nothing; the WorkItem is never created.
+const WorkItemMergeCypher = `UNWIND $rows AS row
+MATCH (n:DocumentationDocument {uid: row.uid})
+WHERE ` + fenceIsWinner + `
+UNWIND coalesce(n.referenced_work_item_keys, []) AS wi_key
+MATCH (w:WorkItem {work_item_key: wi_key})
+WITH n, row, wi_key, collect(w) AS targets
+WHERE size(targets) = 1
+WITH n, row, targets[0] AS w
+MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)
+` + workItemBridgeOnCreate
+
+// WorkItemSourceRetractCypher is the WorkItem side of the REFERENCES_WORK_ITEM
+// bridge retract (#12263). The work item graph writer runs it after WorkItem
+// node upserts so a renamed or newly-ambiguous WorkItem key drops stale or
+// ambiguous REFERENCES_WORK_ITEM edges without waiting for the document to
+// re-project. It touches only edges carrying this bridge's evidence_source.
+const WorkItemSourceRetractCypher = `UNWIND $rows AS row
+MATCH (w:WorkItem {uid: row.uid})
+OPTIONAL MATCH (twin:WorkItem {work_item_key: w.work_item_key})
+WHERE coalesce(w.work_item_key, '') <> ''
+WITH w, row, collect(twin) AS twins
+UNWIND CASE WHEN size(twins) > 1 THEN twins ELSE [w] END AS target
+MATCH (n:DocumentationDocument)-[e:REFERENCES_WORK_ITEM]->(target:WorkItem)
+WHERE e.evidence_source = row.evidence_source
+  AND (size(twins) <> 1 OR NOT coalesce(target.work_item_key, '') IN coalesce(n.referenced_work_item_keys, []))
+DELETE e`
+
+// WorkItemSourceMergeCypher is the WorkItem side of the REFERENCES_WORK_ITEM
+// bridge merge (#12263): a WorkItem projected after a DocumentationDocument
+// that references its work_item_key still gets REFERENCES_WORK_ITEM. It
+// anchors on the WorkItem uid constraint, verifies work_item_key uniqueness
+// via the work_item_key index, and MERGEs only when exactly one WorkItem holds
+// that key. Neither endpoint is ever created.
+const WorkItemSourceMergeCypher = `UNWIND $rows AS row
+MATCH (w:WorkItem {uid: row.uid})
+WHERE coalesce(w.work_item_key, '') <> ''
+MATCH (twin:WorkItem {work_item_key: w.work_item_key})
+WITH w, row, count(twin) AS holders
+WHERE holders = 1
+MATCH (n:DocumentationDocument)
+WHERE w.work_item_key IN coalesce(n.referenced_work_item_keys, [])
+MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)
+` + workItemBridgeOnCreate
+
 // NodeDeleteCypher removes a deleted DocumentationDocument and every edge on
 // it when the deletion's fence is not older than the stored node's. It
 // returns the fence-rejected count.

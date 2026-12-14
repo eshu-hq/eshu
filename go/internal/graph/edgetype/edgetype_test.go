@@ -163,6 +163,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		RelatesTo:                          "RELATES_TO",
 		TrackedBy:                          "TRACKED_BY",
 		DocumentsRepo:                      "DOCUMENTS_REPO",
+		ReferencesWorkItem:                 "REFERENCES_WORK_ITEM",
 	}
 
 	for got, str := range want {

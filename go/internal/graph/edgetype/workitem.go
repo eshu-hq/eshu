@@ -32,4 +32,8 @@ const (
 	// DocumentationSection or DocumentationDocument to the Repository an
 	// exact documentation link or mention names.
 	DocumentsRepo EdgeType = "DOCUMENTS_REPO"
+	// ReferencesWorkItem is the "REFERENCES_WORK_ITEM" graph relationship type
+	// from a DocumentationDocument to the WorkItem an exact, unambiguous
+	// structured work-item link names.
+	ReferencesWorkItem EdgeType = "REFERENCES_WORK_ITEM"
 )

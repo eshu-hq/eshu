@@ -12,6 +12,13 @@ import sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 // generation_id. It is the supply-chain writer's predicate verbatim.
 const fenceNewerOrEqual = `((coalesce(n.generation_id, '') = row.generation_id AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.observed_at_ns >= n.observed_at_ns))) OR (coalesce(n.generation_id, '') <> row.generation_id AND (row.observed_at_ns > n.observed_at_ns OR (row.observed_at_ns = n.observed_at_ns AND (row.fencing_token > n.fencing_token OR (row.fencing_token = n.fencing_token AND row.generation_id > coalesce(n.generation_id, '')))))))`
 
+// fenceNewerOrEqualTarget is the same generation-aware fence predicate (#12769)
+// evaluated against the opposite WorkItem endpoint t on cross-endpoint BLOCKS
+// and RELATES_TO edges: an out-of-order older write of n (for example gen-1 at
+// T1) never resurrects an edge deleted by a newer write of t (gen-2 at T2 > T1)
+// and never retracts a newer edge written by t.
+const fenceNewerOrEqualTarget = `((coalesce(t.generation_id, '') = row.generation_id AND (row.fencing_token > coalesce(t.fencing_token, 0) OR (row.fencing_token = coalesce(t.fencing_token, 0) AND row.observed_at_ns >= coalesce(t.observed_at_ns, 0)))) OR (coalesce(t.generation_id, '') <> row.generation_id AND (row.observed_at_ns > coalesce(t.observed_at_ns, 0) OR (row.observed_at_ns = coalesce(t.observed_at_ns, 0) AND (row.fencing_token > coalesce(t.fencing_token, 0) OR (row.fencing_token = coalesce(t.fencing_token, 0) AND row.generation_id > coalesce(t.generation_id, '')))))))`
+
 // fenceIsWinner admits a row only when the stored node carries exactly its
 // fence, that is, after the node statements accepted it. Edge writes and
 // retracts of an outranked row are skipped.
@@ -67,7 +74,8 @@ ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source
 
 // BlocksOutMergeCypher MERGEs (WorkItem)-[:BLOCKS]->(target) for a link the
 // node reports outward: the node blocks the target. Same single-target
-// guard as ChildOfMergeCypher.
+// guard as ChildOfMergeCypher, plus the cross-endpoint target fence guard so a
+// stale endpoint never resurrects an edge deleted by a newer target.
 const BlocksOutMergeCypher = `UNWIND $rows AS row
 MATCH (n:WorkItem {uid: row.uid})
 WHERE ` + fenceIsWinner + `
@@ -76,6 +84,7 @@ WHERE t.scope_id = row.scope_id AND t.provider = row.provider AND t.uid <> n.uid
 WITH n, row, collect(t) AS targets
 WHERE size(targets) = 1
 WITH n, row, targets[0] AS t
+WHERE ` + fenceNewerOrEqualTarget + `
 MERGE (n)-[e:BLOCKS]->(t)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
 
@@ -89,6 +98,7 @@ WHERE t.scope_id = row.scope_id AND t.provider = row.provider AND t.uid <> n.uid
 WITH n, row, collect(t) AS targets
 WHERE size(targets) = 1
 WITH n, row, targets[0] AS t
+WHERE ` + fenceNewerOrEqualTarget + `
 MERGE (t)-[e:BLOCKS]->(n)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
 
@@ -102,6 +112,7 @@ WHERE t.scope_id = row.scope_id AND t.provider = row.provider AND t.uid <> n.uid
 WITH n, row, collect(t) AS targets
 WHERE size(targets) = 1
 WITH n, row, targets[0] AS t
+WHERE ` + fenceNewerOrEqualTarget + `
 MERGE (n)-[e:RELATES_TO]->(t)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
 
@@ -116,6 +127,7 @@ WHERE t.scope_id = row.scope_id AND t.provider = row.provider AND t.uid <> n.uid
 WITH n, row, collect(t) AS targets
 WHERE size(targets) = 1
 WITH n, row, targets[0] AS t
+WHERE ` + fenceNewerOrEqualTarget + `
 MERGE (t)-[e:RELATES_TO]->(n)
 ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source`
 
@@ -139,34 +151,41 @@ ON CREATE SET e.scope_id = row.scope_id, e.evidence_source = row.evidence_source
 // ChildrenRetractCypher deletes inbound CHILD_OF edges whose child no
 // longer names the parent's current key, for example after the parent's
 // key changed. The child's own outbound retract covers a changed parent_key.
+// It touches only edges carrying this writer's evidence_source.
 const ChildrenRetractCypher = `UNWIND $rows AS row
 MATCH (n:WorkItem {uid: row.uid})
 WHERE ` + fenceIsWinner + `
 MATCH (c:WorkItem)-[e:CHILD_OF]->(n)
-WHERE coalesce(c.parent_key, '') <> n.work_item_key
+WHERE e.evidence_source = row.evidence_source AND coalesce(c.parent_key, '') <> n.work_item_key
 DELETE e`
 
 // OutboundRetractCypher deletes the node's outbound owned edges that are not
 // in its keep list. It touches only edges carrying this writer's
 // evidence_source, so it never removes another writer's edge into a
-// Repository (#7324 contract A). Each edge keys as type|out|target identity: the
-// repository id for LINKED_TO_REPO, the target work_item_key otherwise.
+// Repository (#7324 contract A). Cross-endpoint BLOCKS and RELATES_TO edges
+// are retracted only when row's fence is at least as new as the target's, so
+// an out-of-order older generation never deletes a newer edge written by t.
 const OutboundRetractCypher = `UNWIND $rows AS row
 MATCH (n:WorkItem {uid: row.uid})
 WHERE ` + fenceIsWinner + `
 MATCH (n)-[e:LINKED_TO_REPO|CHILD_OF|BLOCKS|RELATES_TO]->(t)
 WHERE e.evidence_source = row.evidence_source
+  AND (NOT type(e) IN ['BLOCKS', 'RELATES_TO'] OR ` + fenceNewerOrEqualTarget + `)
 WITH e, row, type(e) + '|out|' + CASE WHEN t:Repository THEN t.id ELSE coalesce(t.work_item_key, '') END AS key
 WHERE NOT key IN row.keep
 DELETE e`
 
 // InboundRetractCypher deletes inbound BLOCKS and RELATES_TO edges from
-// another WorkItem that the node no longer reports. Inbound CHILD_OF is the
-// child's to own and is never retracted by the parent's keep list.
+// another WorkItem that the node no longer reports, gated on evidence_source
+// and the cross-endpoint target fence so an older generation of n never
+// deletes an edge written by a newer t. Inbound CHILD_OF is the child's to
+// own and is never retracted by the parent's keep list.
 const InboundRetractCypher = `UNWIND $rows AS row
 MATCH (n:WorkItem {uid: row.uid})
 WHERE ` + fenceIsWinner + `
 MATCH (t:WorkItem)-[e:BLOCKS|RELATES_TO]->(n)
+WHERE e.evidence_source = row.evidence_source
+  AND ` + fenceNewerOrEqualTarget + `
 WITH e, row, type(e) + '|in|' + coalesce(t.work_item_key, '') AS key
 WHERE NOT key IN row.keep
 DELETE e`

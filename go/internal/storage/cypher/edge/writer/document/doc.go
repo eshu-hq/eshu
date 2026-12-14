@@ -22,9 +22,8 @@
 //
 // A document without a URL stores source_url as null, and the twin lookups
 // run only for a document with a URL. [AlertRuleBridgeStatements] builds the
-// AlertRule side of the bridge: a retract and a merge keyed on the AlertRule
-// uid. The observability topology writer runs them after its AlertRule
-// upserts, so the edge converges whichever endpoint is written last. Both
-// merges stamp the edge from the document node, so either order writes the
-// same edge.
+// AlertRule side of the DOCUMENTED_IN bridge and [WorkItemBridgeStatements]
+// builds the WorkItem side of the REFERENCES_WORK_ITEM bridge: each runs a
+// retract then a merge so the edge converges whichever endpoint is written
+// last, stamping identical edge properties from the document node.
 package document

@@ -337,11 +337,11 @@ FROM generate_series(1, $1) AS i
 
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		assertSecretsIAMExpansionPlan(ctx, t, db, mode, "first", listActiveSecretsIAMTrustChainFactsQuery,
-			"text[], text[], text[], text[], text[], text[], text[], text, text, int",
-			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', 500")
+			"text[], text[], text[], text[], text[], text[], text[], text[], text, text, int",
+			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', 500")
 		assertSecretsIAMExpansionPlan(ctx, t, db, mode, "cursor", listActiveSecretsIAMTrustChainFactsCursorQuery,
-			"text[], text[], text[], text[], text[], text[], text[], text, text, timestamptz, text, int",
-			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', TIMESTAMPTZ '2026-06-02 11:00:00+00', 'a', 500")
+			"text[], text[], text[], text[], text[], text[], text[], text[], text, text, timestamptz, text, int",
+			"ARRAY['"+saKey+"']::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], '"+seedScope+"', '"+seedGen+"', TIMESTAMPTZ '2026-06-02 11:00:00+00', 'a', 500")
 	}
 }
 

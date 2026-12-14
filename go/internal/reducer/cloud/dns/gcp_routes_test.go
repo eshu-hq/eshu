@@ -118,3 +118,107 @@ func TestGCPDNSWritesNoRoutesWithoutExactPlaintextEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestGCPDNSRoutesRealCollectorAppEngineAndBucketPayloads(t *testing.T) {
+	t.Parallel()
+
+	const (
+		realAppName    = "//appengine.googleapis.com/apps/demo-app"
+		realBucketName = "//storage.googleapis.com/projects/_/buckets/demo-bucket"
+		projectNumber  = "123456789"
+	)
+	zone := gcpResourceFact("f-zone", "demo-proj", "dns.googleapis.com/ManagedZone", gcpPlaintextZone, map[string]any{
+		"project_number": projectNumber,
+	})
+	app := gcpResourceFact("f-app", "", gcpAppEngineAsset, realAppName, map[string]any{
+		"default_hostname": "demo-app.appspot.com",
+		"project_number":   projectNumber,
+	})
+	bucket := gcpResourceFact("f-bucket", "_", "storage.googleapis.com/Bucket", realBucketName, map[string]any{
+		"project_number": projectNumber,
+	})
+	otherBucket := gcpResourceFact("f-bucket-other", "_", "storage.googleapis.com/Bucket", realBucketName, map[string]any{
+		"project_number": "999999999",
+	})
+	orphanBucket := gcpResourceFact("f-bucket-orphan", "_", "storage.googleapis.com/Bucket", realBucketName, nil)
+
+	run := func(record map[string]any, resources ...facts.Envelope) (string, []map[string]any) {
+		payload := map[string]any{
+			"managed_zone_full_resource_name": gcpPlaintextZone,
+			"managed_zone_project_id":         "demo-proj",
+			"record_name_fingerprint":         "fp:rec:real",
+		}
+		for k, v := range record {
+			payload[k] = v
+		}
+		envelopes := append([]facts.Envelope{
+			zone,
+			{
+				FactID: "f-rec", ScopeID: gcpPlaintextScope, GenerationID: gcpPlaintextGen,
+				FactKind: cloud.GCPDNSRecordFactKind, SchemaVersion: cloud.GCPDNSRecordSchemaVersion,
+				Payload: payload,
+			},
+		}, resources...)
+		store := &stubDNSStore{}
+		graph := &stubGraphWriter{}
+		handler := Handler{
+			FactLoader:      stubFactLoader{envelopes: envelopes},
+			Store:           store,
+			GraphWriter:     graph,
+			ReadinessLookup: readyAllCloudResources(gcpPlaintextScope, gcpPlaintextGen),
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "i-gcp-real", Domain: reducercontract.DomainDNSRecordMaterialization,
+			ScopeID: gcpPlaintextScope, GenerationID: gcpPlaintextGen,
+		}); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		var routes []map[string]any
+		for _, edge := range graph.edges {
+			if edge["relationship_type"] == string(edgetype.RoutesTo) {
+				routes = append(routes, edge)
+			}
+		}
+		return store.replacedRecords[0].TargetCloudResourceUID, routes
+	}
+
+	t.Run("app engine empty project_id joins via project_number and preserves empty-project UID", func(t *testing.T) {
+		t.Parallel()
+		wantUID := payloadcore.CloudResourceUID("", "global", gcpAppEngineAsset, realAppName)
+		target, routes := run(map[string]any{
+			"record_type": "CNAME", "record_name": "app.example.com.", "targets": []string{"demo-app.appspot.com."},
+		}, app)
+		if target != wantUID || len(routes) != 1 || routes[0]["target_uid"] != wantUID {
+			t.Fatalf("target = %q routes = %v, want %q", target, routes, wantUID)
+		}
+	})
+
+	t.Run("storage bucket underscore project_id joins via project_number and preserves underscore UID", func(t *testing.T) {
+		t.Parallel()
+		wantUID := payloadcore.CloudResourceUID("_", "global", "storage.googleapis.com/Bucket", realBucketName)
+		target, routes := run(map[string]any{
+			"record_type": "CNAME", "record_name": "demo-bucket.", "targets": []string{"c.storage.googleapis.com."},
+		}, bucket)
+		if target != wantUID || len(routes) != 1 || routes[0]["target_uid"] != wantUID {
+			t.Fatalf("target = %q routes = %v, want %q", target, routes, wantUID)
+		}
+	})
+
+	t.Run("storage bucket in different project_number does not join", func(t *testing.T) {
+		t.Parallel()
+		if target, routes := run(map[string]any{
+			"record_type": "CNAME", "record_name": "demo-bucket.", "targets": []string{"c.storage.googleapis.com."},
+		}, otherBucket); target != "" || len(routes) != 0 {
+			t.Fatalf("target = %q routes = %v, want no ROUTES_TO across projects", target, routes)
+		}
+	})
+
+	t.Run("storage bucket with underscore project_id and no project metadata fails closed", func(t *testing.T) {
+		t.Parallel()
+		if target, routes := run(map[string]any{
+			"record_type": "CNAME", "record_name": "demo-bucket.", "targets": []string{"c.storage.googleapis.com."},
+		}, orphanBucket); target != "" || len(routes) != 0 {
+			t.Fatalf("target = %q routes = %v, want fail-closed empty ROUTES_TO", target, routes)
+		}
+	})
+}

@@ -434,6 +434,50 @@ func (h Handler) listPendingSiblingScopes(
 	return pending, nil
 }
 
+func (h Handler) buildDNSJoinIndex(
+	ctx context.Context,
+	scopeID string,
+	envelopes []facts.Envelope,
+	accounts []providerAccountKey,
+) (*resourceJoinIndex, error) {
+	joinIdx := newResourceJoinIndex()
+	for _, env := range envelopes {
+		joinIdx.indexEnvelope(env)
+	}
+	loaded := make(map[providerAccountKey]struct{}, len(accounts))
+	queue := append([]providerAccountKey(nil), accounts...)
+	enqueueGCPAliases := func(accountID string) {
+		for _, alias := range joinIdx.gcpLookupProjectKeys(accountID, "") {
+			next := providerAccountKey{provider: providerGCP, accountID: alias}
+			if _, seen := loaded[next]; !seen {
+				queue = append(queue, next)
+			}
+		}
+	}
+	for _, pair := range accounts {
+		if pair.provider == providerGCP {
+			enqueueGCPAliases(pair.accountID)
+		}
+	}
+	for len(queue) > 0 {
+		pair := queue[0]
+		queue = queue[1:]
+		if _, seen := loaded[pair]; seen {
+			continue
+		}
+		loaded[pair] = struct{}{}
+		accountResources, err := h.Store.LoadActiveAccountResources(ctx, pair.provider, pair.accountID)
+		if err != nil {
+			return nil, fmt.Errorf("load active account resources for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
+		}
+		joinIdx.indexAccountResourceFacts(accountResources, scopeID)
+		if pair.provider == providerGCP {
+			enqueueGCPAliases(pair.accountID)
+		}
+	}
+	return joinIdx, nil
+}
+
 func providerForFactKind(kind string) string {
 	switch kind {
 	case cloud.AWSDNSRecordFactKind:

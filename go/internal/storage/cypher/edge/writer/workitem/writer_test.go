@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 )
 
 type recordingExecutor struct {
@@ -84,14 +85,20 @@ func TestWriteWorkItemGraphRunsStatementsInContractOrder(t *testing.T) {
 		"rows=1 edge_merge BLOCKS out", "rows=1 edge_merge BLOCKS in", "rows=1 edge_merge RELATES_TO in",
 		"rows=1 edge_merge CHILD_OF children", "rows=1 edge_retract CHILD_OF children",
 		"rows=1 edge_retract outbound", "rows=1 edge_retract inbound",
+		"rows=1 edge_retract REFERENCES_WORK_ITEM work_item_source",
+		"rows=1 edge_merge REFERENCES_WORK_ITEM work_item_source",
 		"rows=1 node_delete",
 	}
 	if got := summaries(exec.stmts); !slices.Equal(got, want) {
 		t.Fatalf("statements =\n%v\nwant\n%v", got, want)
 	}
 	for _, s := range exec.stmts {
-		if s.Parameters[sourcecypher.StatementMetadataPhaseKey] != Phase {
-			t.Fatalf("statement phase = %v", s.Parameters[sourcecypher.StatementMetadataPhaseKey])
+		wantPhase := Phase
+		if s.Cypher == documentwriter.WorkItemSourceRetractCypher || s.Cypher == documentwriter.WorkItemSourceMergeCypher {
+			wantPhase = documentwriter.Phase
+		}
+		if s.Parameters[sourcecypher.StatementMetadataPhaseKey] != wantPhase {
+			t.Fatalf("statement phase = %v, want %v", s.Parameters[sourcecypher.StatementMetadataPhaseKey], wantPhase)
 		}
 		retract := strings.Contains(s.Cypher, "DELETE")
 		if retract != (s.Operation == sourcecypher.OperationCanonicalRetract) {
@@ -131,6 +138,9 @@ func TestWriteWorkItemGraphBindsFenceAndScopeOnEveryRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range exec.stmts {
+		if s.Cypher == documentwriter.WorkItemSourceRetractCypher || s.Cypher == documentwriter.WorkItemSourceMergeCypher {
+			continue
+		}
 		for _, row := range s.Parameters["rows"].([]map[string]any) {
 			want := "gen-write"
 			if s.Cypher == NodeDeleteCypher {
@@ -256,5 +266,48 @@ func TestCypherMatchesAnchorsAndGatesOnTheFence(t *testing.T) {
 		if !strings.HasSuffix(c, "AS "+sourcecypher.MatchedCountColumn) {
 			t.Errorf("statement does not report the fence-rejected count:\n%s", c)
 		}
+	}
+}
+
+func TestWorkItemCypherEnforcesEvidenceSourceAndCrossEndpointFence(t *testing.T) {
+	t.Parallel()
+
+	for name, c := range map[string]string{
+		"ChildrenRetractCypher": ChildrenRetractCypher,
+		"InboundRetractCypher":  InboundRetractCypher,
+		"OutboundRetractCypher": OutboundRetractCypher,
+	} {
+		if !strings.Contains(c, "e.evidence_source = row.evidence_source") {
+			t.Errorf("%s missing evidence_source guard:\n%s", name, c)
+		}
+	}
+
+	// Cross-endpoint BLOCKS/RELATES_TO merges must gate on target fence AFTER
+	// the single-target uniqueness check so an out-of-order older endpoint
+	// (gen-1 at T1) cannot resurrect an edge deleted by a newer endpoint
+	// (gen-2 at T2 > T1).
+	for name, c := range map[string]string{
+		"BlocksOutMergeCypher":    BlocksOutMergeCypher,
+		"BlocksInMergeCypher":     BlocksInMergeCypher,
+		"RelatesToOutMergeCypher": RelatesToOutMergeCypher,
+		"RelatesToInMergeCypher":  RelatesToInMergeCypher,
+	} {
+		uniqueIdx := strings.Index(c, "WHERE size(targets) = 1")
+		fenceIdx := strings.Index(c, "t.observed_at_ns")
+		mergeIdx := strings.Index(c, "MERGE (")
+		if uniqueIdx < 0 || fenceIdx < 0 || mergeIdx < 0 || uniqueIdx >= fenceIdx || fenceIdx >= mergeIdx {
+			t.Errorf("%s must check target fence after size(targets)=1 and before MERGE:\n%s", name, c)
+		}
+	}
+
+	// Cross-endpoint BLOCKS/RELATES_TO retracts must gate on target fence so an
+	// out-of-order older endpoint (gen-1 at T1) cannot delete an edge created
+	// by a newer endpoint (gen-2 at T2 > T1), while leaving LINKED_TO_REPO and
+	// CHILD_OF retracts owned solely by n.
+	if !strings.Contains(InboundRetractCypher, "t.observed_at_ns") {
+		t.Errorf("InboundRetractCypher missing target fence guard:\n%s", InboundRetractCypher)
+	}
+	if !strings.Contains(OutboundRetractCypher, "NOT type(e) IN ['BLOCKS', 'RELATES_TO']") || !strings.Contains(OutboundRetractCypher, "t.observed_at_ns") {
+		t.Errorf("OutboundRetractCypher missing scoped target fence guard for BLOCKS/RELATES_TO:\n%s", OutboundRetractCypher)
 	}
 }

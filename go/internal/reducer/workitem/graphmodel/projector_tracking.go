@@ -7,11 +7,15 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"time"
 
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
+
+const trackingReleaseCleanupTimeout = 5 * time.Second
 
 // trackingClaimSupersededOutcome is the eshu_dp_graph_bridge_writes_total
 // outcome for tracking rows a later claim took before this write released.
@@ -52,6 +56,7 @@ func (p *Projector) trackIncidents(ctx context.Context, scopeID, generationID st
 	}
 	index, err := p.incidentIndex(ctx, rows)
 	if err != nil {
+		p.releaseTrackingClaim(ctx, scopeID, generationID, claimRows, claim)
 		return WriteStats{}, err
 	}
 	tracking, trackStats := BuildTracking(rows, fenceGeneration, index)
@@ -59,6 +64,7 @@ func (p *Projector) trackIncidents(ctx context.Context, scopeID, generationID st
 	built.AmbiguousSkipped += trackStats.AmbiguousSkipped
 	written, err := p.Writer.WriteIncidentTracking(ctx, tracking, claim)
 	if err != nil {
+		p.releaseTrackingClaim(ctx, scopeID, generationID, claimRows, claim)
 		p.Instruments.RecordGraphBridgeWrites(ctx, FamilyIncidentTracking, telemetry.SupplyChainGraphOutcomeFailed, 1)
 		return WriteStats{}, fmt.Errorf("write incident work item tracking: %w", err)
 	}
@@ -69,4 +75,21 @@ func (p *Projector) trackIncidents(ctx context.Context, scopeID, generationID st
 	}
 	p.record(ctx, FamilyIncidentTracking, scopeID, generationID, len(tracking), 0, built, written, outcome, start)
 	return written, nil
+}
+
+// releaseTrackingClaim clears claim on error paths after ClaimIncidentTracking
+// succeeded. Because TrackingReleaseCypher checks n.tracking_claim = row.claim,
+// a newer claim is never cleared. Uses WithoutCancel with a bounded timeout so
+// cleanup still runs if ctx was cancelled.
+func (p *Projector) releaseTrackingClaim(ctx context.Context, scopeID, generationID string, rows []TrackingRow, claim string) {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), trackingReleaseCleanupTimeout)
+	defer cancel()
+	if err := p.Writer.ReleaseIncidentTracking(releaseCtx, rows, claim); err != nil {
+		slog.WarnContext(ctx, "best-effort release of incident tracking claim failed",
+			log.ScopeID(scopeID),
+			log.GenerationID(generationID),
+			slog.String("family", FamilyIncidentTracking),
+			slog.Any("error", err),
+		)
+	}
 }

@@ -172,7 +172,7 @@ func secretsIAMVaultGrants(vaultRole secretsIAMVaultRole, index secretsIAMIndex)
 						targets[key] = &vaultTargetWinner{}
 					}
 					targets[key].contribute(policyKey, policy, vaultRuleWinner{
-						path:         vaultCanonicalRulePath(rule.path),
+						path:         vaultMatchRulePath(rule, match),
 						capabilities: rule.capabilities,
 						basis:        match.basis,
 						segment:      match.segment,

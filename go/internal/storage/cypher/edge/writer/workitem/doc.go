@@ -26,8 +26,10 @@
 // [Writer.ClaimIncidentTracking] stamps a fresh token on each fence-winning
 // WorkItem; [Writer.WriteIncidentTracking] merges and retracts only while
 // the node still carries that fence and token, then removes the token it
-// still holds. Every tracking statement takes the WorkItem write lock with a
-// scratch-property SET and REMOVE before it reads a guard property, so a
-// concurrent claim cannot interleave between the guard and the write. The
-// claim and release statements report their counts the same way.
+// still holds; [Writer.ReleaseIncidentTracking] runs the same claim-scoped
+// release on error paths after claiming. Every tracking statement takes the
+// WorkItem write lock with a scratch-property SET and REMOVE before it reads
+// a guard property, so a concurrent claim cannot interleave between the guard
+// and the write. The claim and release statements report their counts the same
+// way.
 package workitem

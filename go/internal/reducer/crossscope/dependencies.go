@@ -58,14 +58,15 @@ func dependencyCatalog() map[reducercontract.Domain]reducercontract.CrossScopeDe
 				reducercontract.DomainCodeFunctionSummary,
 			},
 		},
-		// DomainDNSRecordMaterialization joins AWS/Cloudflare DNS records against
-		// target CloudResource nodes materialized by AWS and Cloudflare
-		// scopes. Enrolling both producers ensures early-arriving DNS
-		// materialization wakes when a sibling AWS or Cloudflare scope commits
+		// DomainDNSRecordMaterialization joins AWS/GCP/Cloudflare DNS records
+		// against target CloudResource nodes materialized by AWS, GCP, and
+		// Cloudflare scopes. Enrolling all three producers ensures
+		// early-arriving DNS materialization wakes when a sibling scope commits
 		// its canonical CloudResource/zone nodes.
 		reducercontract.DomainDNSRecordMaterialization: {
 			ProducerDomains: []reducercontract.Domain{
 				reducercontract.DomainAWSResourceMaterialization,
+				reducercontract.DomainGCPResourceMaterialization,
 				reducercontract.DomainCloudflareResourceMaterialization,
 			},
 		},

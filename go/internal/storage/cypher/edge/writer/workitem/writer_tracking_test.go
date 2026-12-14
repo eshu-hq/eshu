@@ -91,11 +91,30 @@ func TestTrackingRejectsBlankClaimOrFence(t *testing.T) {
 	if _, err := writer.WriteIncidentTracking(context.Background(), trackingRows(), ""); err == nil {
 		t.Fatal("a blank claim must be rejected")
 	}
+	if err := writer.ReleaseIncidentTracking(context.Background(), trackingRows(), " "); err == nil {
+		t.Fatal("a blank claim must be rejected on release")
+	}
 	if _, err := writer.WriteIncidentTracking(context.Background(), []graphmodel.TrackingRow{{UID: "work_item:a"}}, "c"); err == nil {
 		t.Fatal("a tracking row without a fence generation must be rejected")
 	}
 	if len(exec.stmts) != 0 {
 		t.Fatalf("rejected input ran %d statements", len(exec.stmts))
+	}
+}
+
+func TestReleaseIncidentTrackingRunsClaimScopedRelease(t *testing.T) {
+	t.Parallel()
+	exec := &recordingExecutor{}
+	if err := NewWorkItemGraphWriter(exec, 0).ReleaseIncidentTracking(context.Background(), trackingRows(), "claim-err"); err != nil {
+		t.Fatal(err)
+	}
+	if len(exec.stmts) != 1 || exec.stmts[0].Cypher != TrackingReleaseCypher {
+		t.Fatalf("release stmts = %#v, want single TrackingReleaseCypher", exec.stmts)
+	}
+	for _, row := range exec.stmts[0].Parameters["rows"].([]map[string]any) {
+		if row["claim"] != "claim-err" {
+			t.Fatalf("release row claim = %v, want claim-err", row["claim"])
+		}
 	}
 }
 

@@ -22,13 +22,16 @@ import (
 // own kind instead.
 const TargetKindRepositoryRemoteURL = "repository_remote_url"
 
-// linkKindRepository is the only collector link classification this package
-// resolves. Every other target_kind (work_item, external_uri,
-// confluence_reference, ...) writes nothing. A work_item link stays
-// unrouted until the work item side can re-trigger its resolution, so a
-// WorkItem that lands after the documentation generation is never missed
-// (#12263).
-const linkKindRepository = "repository"
+// linkKindRepository and linkKindWorkItem are the structured collector link
+// classifications this package resolves (#12263). Repository links project
+// DOCUMENTS_REPO through LinkEdgeRows; work_item links populate
+// DocumentationDocument.referenced_work_item_keys so the two-sided
+// REFERENCES_WORK_ITEM bridge converges whichever of the document and the
+// WorkItem lands last.
+const (
+	linkKindRepository = "repository"
+	linkKindWorkItem   = "work_item"
+)
 
 // DeltaDocuments describes a delta generation's document set. A complete
 // generation leaves Delta false.
@@ -69,12 +72,27 @@ func BuildWrite(envelopes []facts.Envelope, scopeID, generationID string, delta 
 	}
 	stats := BuildStats{}
 	winners := map[string]candidate{}
+	workItemKeysByDoc := map[string]map[string]struct{}{}
 	var generationFence Fence
 	haveFence := false
 	for _, env := range envelopes {
 		fence := Fence{GenerationID: env.GenerationID, Token: env.FencingToken, ObservedAt: env.ObservedAt}.OrGeneration(generationID)
 		if !haveFence || fence.After(generationFence) {
 			generationFence, haveFence = fence, true
+		}
+		if env.FactKind == docs.LinkFactKind && !env.IsTombstone {
+			if link, err := schemadecode.DecodeDocumentationLink(env); err == nil {
+				docID := strings.TrimSpace(link.DocumentID)
+				if docID != "" {
+					if key := workItemKeyFromLink(link); key != "" {
+						if workItemKeysByDoc[docID] == nil {
+							workItemKeysByDoc[docID] = map[string]struct{}{}
+						}
+						workItemKeysByDoc[docID][key] = struct{}{}
+					}
+				}
+			}
+			continue
 		}
 		if env.FactKind != docs.DocumentFactKind {
 			continue
@@ -104,9 +122,13 @@ func BuildWrite(envelopes []facts.Envelope, scopeID, generationID string, delta 
 			continue
 		}
 		sourceURL := strings.TrimSpace(deref(c.document.CanonicalURI))
+		refKeys := sortedStringSet(workItemKeysByDoc[documentID])
+		props := documentProperties(documentID, sourceURL, c.document)
+		props["referenced_work_item_keys"] = refKeys
 		write.Documents = append(write.Documents, Document{
-			UID: uid, DocumentID: documentID, SourceURL: sourceURL, Fence: c.fence,
-			Properties: documentProperties(documentID, sourceURL, c.document),
+			UID: uid, DocumentID: documentID, SourceURL: sourceURL,
+			ReferencedWorkItemKeys: refKeys, Fence: c.fence,
+			Properties: props,
 		})
 		keep = append(keep, uid)
 	}
@@ -220,29 +242,58 @@ func resolveLinkTarget(kind, uri string) (string, string) {
 	return TargetKindRepositoryRemoteURL, repositoryRemoteURL(uri)
 }
 
+// repoWebUISubpaths names forge web-UI path segments that follow a repository
+// path (e.g. GitHub /blob/, /issues/; Bitbucket /src/; GitLab /-/). Stripping
+// from the first matching segment onward preserves multi-segment repository
+// paths such as GitLab subgroups while dropping view/file/PR suffixes.
+var repoWebUISubpaths = map[string]struct{}{
+	"blob":           {},
+	"tree":           {},
+	"raw":            {},
+	"issues":         {},
+	"pull":           {},
+	"pulls":          {},
+	"merge_requests": {},
+	"commit":         {},
+	"commits":        {},
+	"releases":       {},
+	"tags":           {},
+	"wiki":           {},
+	"actions":        {},
+	"pipelines":      {},
+	"src":            {},
+	"compare":        {},
+	"branches":       {},
+}
+
 // repositoryRemoteURL reduces an http(s) repository link to the normalized
-// remote URL of its owner/repository pair, the form
-// Repository.normalized_remote_url holds. A link with fewer than two path
-// segments returns "".
+// remote URL of its repository path (including multi-segment GitLab subgroups),
+// the form Repository.normalized_remote_url holds. A link with fewer than two
+// repository path segments returns "".
 func repositoryRemoteURL(uri string) string {
 	parsed, err := url.Parse(uri)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
 		return ""
 	}
-	segments := make([]string, 0, 2)
+	segments := make([]string, 0, 4)
 	for _, segment := range strings.Split(parsed.Path, "/") {
 		if segment == "" {
 			continue
 		}
-		segments = append(segments, segment)
-		if len(segments) == 2 {
+		if segment == "-" {
 			break
 		}
+		if len(segments) >= 2 {
+			if _, isSubpath := repoWebUISubpaths[strings.ToLower(segment)]; isSubpath {
+				break
+			}
+		}
+		segments = append(segments, segment)
 	}
 	if len(segments) < 2 {
 		return ""
 	}
-	return repositoryidentity.NormalizeRemoteURL("https://" + parsed.Hostname() + "/" + segments[0] + "/" + segments[1])
+	return repositoryidentity.NormalizeRemoteURL("https://" + parsed.Hostname() + "/" + strings.Join(segments, "/"))
 }
 
 func deref(value *string) string {
@@ -250,4 +301,88 @@ func deref(value *string) string {
 		return ""
 	}
 	return *value
+}
+
+func sortedStringSet(set map[string]struct{}) []string {
+	if len(set) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// workItemKeyFromLink extracts an exact work item key (e.g. "OPS-12") from a
+// structured documentation_link fact classified as work_item.
+func workItemKeyFromLink(link documentationv1.Link) string {
+	if !strings.EqualFold(strings.TrimSpace(deref(link.TargetKind)), linkKindWorkItem) {
+		return ""
+	}
+	for _, metaKey := range []string{"work_item_key", "issue_key"} {
+		if k := normalizeWorkItemKey(link.SourceMetadata[metaKey]); k != "" {
+			return k
+		}
+	}
+	rawURI := strings.TrimSpace(link.TargetURI)
+	if rawURI == "" {
+		return ""
+	}
+	if k := normalizeWorkItemKey(rawURI); k != "" {
+		return k
+	}
+	parsed, err := url.Parse(rawURI)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "jira":
+		if path := strings.Trim(parsed.Path, "/"); path != "" {
+			if k := normalizeWorkItemKey(path); k != "" {
+				return k
+			}
+		}
+		return normalizeWorkItemKey(parsed.Host)
+	case "http", "https":
+		segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+		for i := 0; i+1 < len(segments); i++ {
+			if strings.EqualFold(segments[i], "browse") {
+				if k := normalizeWorkItemKey(segments[i+1]); k != "" {
+					return k
+				}
+			}
+		}
+		if sel := parsed.Query().Get("selectedIssue"); sel != "" {
+			return normalizeWorkItemKey(sel)
+		}
+	}
+	return ""
+}
+
+// normalizeWorkItemKey validates and uppercases a standard issue key of the
+// form <PROJECT>-<NUMBER> (e.g. "OPS-12", "ENG_CORE-404").
+func normalizeWorkItemKey(raw string) string {
+	key := strings.ToUpper(strings.TrimSpace(raw))
+	dash := strings.IndexByte(key, '-')
+	if dash <= 0 || dash == len(key)-1 {
+		return ""
+	}
+	prefix, num := key[:dash], key[dash+1:]
+	if prefix[0] < 'A' || prefix[0] > 'Z' {
+		return ""
+	}
+	for i := 1; i < len(prefix); i++ {
+		c := prefix[i]
+		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' {
+			return ""
+		}
+	}
+	for i := 0; i < len(num); i++ {
+		if num[i] < '0' || num[i] > '9' {
+			return ""
+		}
+	}
+	return key
 }

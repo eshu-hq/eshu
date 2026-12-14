@@ -144,3 +144,63 @@ func TestVaultPolicyNamespaceResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestVaultPolicyMixedPlaintextAndFingerprintDenyFailClosed(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		kvMount string
+		kvPath  string
+		policyA []vaultTestRule
+		policyB []vaultTestRule
+	}{
+		{
+			name:    "plaintext exact read vs fingerprint-only exact deny",
+			kvMount: "secret/",
+			kvPath:  "app/api",
+			policyA: []vaultTestRule{{path: "secret/data/app/api", capabilities: []string{"read"}}},
+			policyB: []vaultTestRule{{fingerprint: vaultK8sTestKV, capabilities: []string{"deny"}}},
+		},
+		{
+			name:    "fingerprint-only exact deny vs plaintext exact read (reverse order)",
+			kvMount: "secret/",
+			kvPath:  "app/api",
+			policyA: []vaultTestRule{{fingerprint: vaultK8sTestKV, capabilities: []string{"deny"}}},
+			policyB: []vaultTestRule{{path: "secret/data/app/api", capabilities: []string{"read"}}},
+		},
+		{
+			name:    "plaintext glob read vs fingerprint-only exact deny",
+			kvMount: "secret/",
+			kvPath:  "app/api",
+			policyA: []vaultTestRule{{path: "secret/data/app/*", capabilities: []string{"read"}}},
+			policyB: []vaultTestRule{{fingerprint: vaultK8sTestKV, capabilities: []string{"deny"}}},
+		},
+		{
+			name:    "plaintext exact deny vs fingerprint-only exact read",
+			kvMount: "secret/",
+			kvPath:  "app/api",
+			policyA: []vaultTestRule{{path: "secret/data/app/api", capabilities: []string{"deny"}}},
+			policyB: []vaultTestRule{{fingerprint: vaultK8sTestKV, capabilities: []string{"read"}}},
+		},
+		{
+			name:    "non-plaintext kv with plaintext rule read vs fingerprint-only deny",
+			kvMount: "",
+			kvPath:  "",
+			policyA: []vaultTestRule{{path: "secret/data/app/api", fingerprint: vaultK8sTestKV, capabilities: []string{"read"}}},
+			policyB: []vaultTestRule{{fingerprint: vaultK8sTestKV, capabilities: []string{"deny"}}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			models := buildVaultMatch(t, vaultMatchEnvelopes(tc.kvMount, tc.kvPath, "vc-1", tc.policyA, tc.policyB))
+			if got := len(models.SecretAccessPaths); got != 0 {
+				t.Fatalf("SecretAccessPaths len = %d, want 0 (deny must beat read): %#v", got, models.SecretAccessPaths)
+			}
+			if _, ok := postureGapTypes(models)["vault_policy_denied"]; !ok {
+				t.Fatalf("vault_policy_denied gap missing: %#v", models.PostureGaps)
+			}
+		})
+	}
+}

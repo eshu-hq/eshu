@@ -49,7 +49,7 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 			"scope.active_generation_id = fact.generation_id",
 			"generation.status = 'active'",
 			"fact.is_tombstone = FALSE",
-			"NOT (fact.scope_id = $8 AND fact.generation_id = $9)",
+			"NOT (fact.scope_id = $9 AND fact.generation_id = $10)",
 		} {
 			if !strings.Contains(query, want) {
 				t.Fatalf("%s query missing %q:\n%s", name, want, query)
@@ -61,14 +61,14 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "LIMIT $10") {
-		t.Fatalf("first-page query missing LIMIT $10:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
+	if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "LIMIT $11") {
+		t.Fatalf("first-page query missing LIMIT $11:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
 	}
-	if !strings.Contains(listActiveSecretsIAMTrustChainFactsCursorQuery, "(fact.observed_at, fact.fact_id) > ($10::timestamptz, $11::text)") {
+	if !strings.Contains(listActiveSecretsIAMTrustChainFactsCursorQuery, "(fact.observed_at, fact.fact_id) > ($11::timestamptz, $12::text)") {
 		t.Fatalf("cursor query missing plain renumbered row comparison:\n%s", listActiveSecretsIAMTrustChainFactsCursorQuery)
 	}
-	if !strings.Contains(listActiveSecretsIAMTrustChainFactsCursorQuery, "LIMIT $12") {
-		t.Fatalf("cursor query missing LIMIT $12:\n%s", listActiveSecretsIAMTrustChainFactsCursorQuery)
+	if !strings.Contains(listActiveSecretsIAMTrustChainFactsCursorQuery, "LIMIT $13") {
+		t.Fatalf("cursor query missing LIMIT $13:\n%s", listActiveSecretsIAMTrustChainFactsCursorQuery)
 	}
 	if strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "(fact.observed_at, fact.fact_id) >") {
 		t.Fatalf("first-page query carries a cursor predicate:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
@@ -158,16 +158,16 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceFrontierOnlyPasses(t *testing.
 	if !slices.Contains(stringsArg(t, db.queries[2].args[1]), roleARN) {
 		t.Fatalf("pass 2 missing frontier role ARN anchor: %#v", db.queries[2].args[1])
 	}
-	if got := db.queries[1].args[7]; got != "k8s-scope" {
+	if got := db.queries[1].args[8]; got != "k8s-scope" {
 		t.Fatalf("pass 1 seed scope arg = %#v, want k8s-scope", got)
 	}
-	if got := db.queries[1].args[8]; got != "k8s-gen" {
+	if got := db.queries[1].args[9]; got != "k8s-gen" {
 		t.Fatalf("pass 1 seed generation arg = %#v, want k8s-gen", got)
 	}
-	if got, want := len(db.queries[1].args), 10; got != want {
+	if got, want := len(db.queries[1].args), 11; got != want {
 		t.Fatalf("pass 1 arg count = %d, want %d (no exclusion array)", got, want)
 	}
-	if got := db.queries[1].args[9]; got != listFactsByKindPageSize {
+	if got := db.queries[1].args[10]; got != listFactsByKindPageSize {
 		t.Fatalf("pass 1 limit arg = %#v, want page size %d", got, listFactsByKindPageSize)
 	}
 }
@@ -366,24 +366,24 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 	if cursor.query != listActiveSecretsIAMTrustChainFactsCursorQuery {
 		t.Fatalf("page 2 query is not the cursor statement:\n%s", cursor.query)
 	}
-	if got, want := len(cursor.args), 12; got != want {
+	if got, want := len(cursor.args), 13; got != want {
 		t.Fatalf("cursor arg count = %d, want %d", got, want)
 	}
 	wantObservedAt := lastObservedAt
 	wantFactID := fmt.Sprintf("expansion-%04d", listFactsByKindPageSize-1)
-	if got, ok := cursor.args[9].(time.Time); !ok || !got.Equal(wantObservedAt) {
-		t.Fatalf("cursor $10 observed_at = %#v, want %v (last row of first page)", cursor.args[9], wantObservedAt)
+	if got, ok := cursor.args[10].(time.Time); !ok || !got.Equal(wantObservedAt) {
+		t.Fatalf("cursor $11 observed_at = %#v, want %v (last row of first page)", cursor.args[10], wantObservedAt)
 	}
-	if got := cursor.args[10]; got != wantFactID {
-		t.Fatalf("cursor $11 fact_id = %#v, want %q (last row of first page)", got, wantFactID)
+	if got := cursor.args[11]; got != wantFactID {
+		t.Fatalf("cursor $12 fact_id = %#v, want %q (last row of first page)", got, wantFactID)
 	}
-	if got := cursor.args[11]; got != listFactsByKindPageSize {
-		t.Fatalf("cursor $12 limit = %#v, want page size %d", got, listFactsByKindPageSize)
+	if got := cursor.args[12]; got != listFactsByKindPageSize {
+		t.Fatalf("cursor $13 limit = %#v, want page size %d", got, listFactsByKindPageSize)
 	}
-	if got := cursor.args[7]; got != "k8s-scope" {
+	if got := cursor.args[8]; got != "k8s-scope" {
 		t.Fatalf("cursor seed scope arg = %#v, want k8s-scope", got)
 	}
-	if got := cursor.args[8]; got != "k8s-gen" {
+	if got := cursor.args[9]; got != "k8s-gen" {
 		t.Fatalf("cursor seed generation arg = %#v, want k8s-gen", got)
 	}
 }

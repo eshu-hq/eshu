@@ -9,7 +9,8 @@ lives in `internal/storage/cypher/edge/writer/document`.
 | --- | --- | --- |
 | `DocumentationDocument` node | `documentation_document` | The winning fence per document id decides. A tombstone deletes the node. |
 | `(:AlertRule)-[:DOCUMENTED_IN]->(:DocumentationDocument)` | node `source_url` | Exact `runbook_url` match. Only one document may carry the URL. |
-| `DOCUMENTS_REPO` rows | `documentation_link` | A `repository` link inside a section only. |
+| `(:DocumentationDocument)-[:REFERENCES_WORK_ITEM]->(:WorkItem)` | `documentation_link` (`work_item`) | Exact `work_item_key` match stored on `referenced_work_item_keys`; two-sided convergence with `edge/writer/workitem`. |
+| `DOCUMENTS_REPO` rows | `documentation_link` | A `repository` link inside a section only (preserves multi-segment GitLab subgroups). |
 
 `BuildWrite` sweeps a complete generation's missing documents. A delta
 generation deletes only the documents it changed that have no live fact.
@@ -25,10 +26,8 @@ downgrades it.
 
 ## Not Routed
 
-- `work_item` links write nothing. Routing them needs a reverse trigger
-  from the work item side, which does not exist yet.
-- External URIs, Jira search links, owner-only repository URLs, and links
-  outside a section write nothing.
+- External URIs, Jira search links without an exact issue key, owner-only
+  repository URLs, and repository links outside a section write nothing.
 
 ## Telemetry
 

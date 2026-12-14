@@ -34,11 +34,13 @@ than living only in a PR description.
   normalized URL. That case is pinned only by a template-shape unit test
   (`WHERE size(candidates) = 1`) and by the Odù matcher's uniqueness check.
   The live gates have not run against the five-edge set yet.
-- REFERENCES_WORK_ITEM (documentation link to WorkItem) is deferred, not
-  covered. #12263 dropped it because a WorkItem written after the
-  documentation generation would never get its edge: nothing on the work
-  item side re-triggers documentation resolution. Routing it needs that
-  reverse trigger, an indexed key lookup, and EXPLAIN proof on Neo4j.
+- REFERENCES_WORK_ITEM (DocumentationDocument to WorkItem) is projected under
+  `documentation_document_graph` and reconciled from the WorkItem side under
+  `work_item_graph` with exact `work_item_key` uniqueness and evidence-scoped
+  retract (`reducer/documentation-work-item`). Live Ifá determinism and
+  fault-injection coverage is tracked under the `documentation_document_graph`
+  and `work_item_graph` waivers in
+  `specs/ifa-materialized-edge-coverage-direct.v1.yaml` (#6228).
 - rationale_edges BASELINE and FAULT are covered by full-record assertions
   in both matrices. The determinism matrix also proves its generation-2
   exact-one survivor; that delta behavior is not a separate required row.

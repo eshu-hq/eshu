@@ -116,34 +116,49 @@ WHERE fact.fact_kind IN (
         AND scope.active_generation_id = fact.generation_id
         AND generation.status = 'active'
   )
-  AND NOT (fact.scope_id = $8 AND fact.generation_id = $9)
+  AND NOT (fact.scope_id = $9 AND fact.generation_id = $10)
   AND (
       fact.payload->>'service_account_join_key' = ANY($1::text[])
       OR fact.payload->'bound_service_account_join_keys' ?| $1::text[]
       OR fact.payload->>'role_arn' = ANY($2::text[])
       OR fact.payload->>'principal_arn' = ANY($2::text[])
+      OR fact.payload->'bound_aws_arns' ?| $2::text[]
       OR fact.payload->>'web_identity_subject_fingerprint' = ANY($3::text[])
       OR fact.payload->'web_identity_subject_fingerprints' ?| $3::text[]
       OR fact.payload->>'policy_join_key' = ANY($4::text[])
       OR fact.payload->'token_policy_join_keys' ?| $4::text[]
       OR fact.payload->>'kv_path_fingerprint' = ANY($5::text[])
+      OR (
+          fact.fact_kind = 'vault_kv_metadata'
+          AND (
+              (COALESCE(fact.payload->>'vault_cluster_id', '') || '|' || trim(both '/' from COALESCE(fact.payload->>'mount_path', ''))) = ANY($8::text[])
+              OR (COALESCE(fact.payload->>'vault_cluster_id', '') || '|*') = ANY($8::text[])
+          )
+      )
       OR fact.payload->>'principal_fingerprint' = ANY($6::text[])
       OR fact.payload->>'target_principal_fingerprint' = ANY($6::text[])
       OR fact.payload->>'gcp_service_account_email_digest' = ANY($7::text[])
       OR fact.payload->>'target_service_account_email_digest' = ANY($7::text[])
+      OR (
+          fact.fact_kind = 'vault_auth_role'
+          AND lower(COALESCE(fact.payload->>'auth_method', '')) = 'gcp'
+          AND jsonb_typeof(fact.payload->'bound_gcp_service_accounts') = 'array'
+          AND jsonb_array_length(fact.payload->'bound_gcp_service_accounts') > 0
+          AND cardinality($7::text[]) > 0
+      )
       OR fact.payload->>'gcp_workload_identity_subject_fingerprint' = ANY($3::text[])
   )
 `
 
 const listActiveSecretsIAMTrustChainFactsQuery = secretsIAMTrustChainExpansionSelect + `
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $10
+LIMIT $11
 `
 
 const listActiveSecretsIAMTrustChainFactsCursorQuery = secretsIAMTrustChainExpansionSelect + `
-  AND (fact.observed_at, fact.fact_id) > ($10::timestamptz, $11::text)
+  AND (fact.observed_at, fact.fact_id) > ($11::timestamptz, $12::text)
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $12
+LIMIT $13
 `
 
 // LoadSecretsIAMTrustChainEvidence loads a redaction-safe source packet for the
@@ -193,6 +208,9 @@ func (s FactStore) LoadSecretsIAMTrustChainEvidence(
 		queried.merge(frontier)
 		before := len(envelopes)
 		for _, envelope := range page {
+			if !shouldKeepExpandedSecretsIAMEnvelope(envelope, frontier, queried) {
+				continue
+			}
 			envelopes = appendUniqueSecretsIAMEnvelope(envelopes, seen, envelope)
 		}
 		if len(envelopes) == before {
@@ -258,6 +276,7 @@ func (s FactStore) listActiveSecretsIAMTrustChainFactsPage(
 		anchors.vaultKVPathFingerprints.values(),
 		anchors.gcpPrincipalFingerprints.values(),
 		anchors.gcpServiceAccountEmailDigests.values(),
+		anchors.vaultKVClusterMounts.values(),
 		seedScopeID,
 		seedGenerationID,
 	}
@@ -292,6 +311,7 @@ type secretsIAMTrustChainAnchors struct {
 	webIdentitySubjectFingerprints stringSet
 	vaultPolicyJoinKeys            stringSet
 	vaultKVPathFingerprints        stringSet
+	vaultKVClusterMounts           stringSet
 	gcpPrincipalFingerprints       stringSet
 	gcpServiceAccountEmailDigests  stringSet
 }
@@ -303,6 +323,7 @@ func emptySecretsIAMTrustChainAnchors() secretsIAMTrustChainAnchors {
 		webIdentitySubjectFingerprints: stringSet{},
 		vaultPolicyJoinKeys:            stringSet{},
 		vaultKVPathFingerprints:        stringSet{},
+		vaultKVClusterMounts:           stringSet{},
 		gcpPrincipalFingerprints:       stringSet{},
 		gcpServiceAccountEmailDigests:  stringSet{},
 	}
@@ -314,6 +335,7 @@ func (a *secretsIAMTrustChainAnchors) merge(other secretsIAMTrustChainAnchors) {
 	a.webIdentitySubjectFingerprints.addAll(other.webIdentitySubjectFingerprints.values())
 	a.vaultPolicyJoinKeys.addAll(other.vaultPolicyJoinKeys.values())
 	a.vaultKVPathFingerprints.addAll(other.vaultKVPathFingerprints.values())
+	a.vaultKVClusterMounts.addAll(other.vaultKVClusterMounts.values())
 	a.gcpPrincipalFingerprints.addAll(other.gcpPrincipalFingerprints.values())
 	a.gcpServiceAccountEmailDigests.addAll(other.gcpServiceAccountEmailDigests.values())
 }
@@ -325,6 +347,7 @@ func (a secretsIAMTrustChainAnchors) minus(other secretsIAMTrustChainAnchors) se
 		webIdentitySubjectFingerprints: a.webIdentitySubjectFingerprints.minus(other.webIdentitySubjectFingerprints),
 		vaultPolicyJoinKeys:            a.vaultPolicyJoinKeys.minus(other.vaultPolicyJoinKeys),
 		vaultKVPathFingerprints:        a.vaultKVPathFingerprints.minus(other.vaultKVPathFingerprints),
+		vaultKVClusterMounts:           a.vaultKVClusterMounts.minus(other.vaultKVClusterMounts),
 		gcpPrincipalFingerprints:       a.gcpPrincipalFingerprints.minus(other.gcpPrincipalFingerprints),
 		gcpServiceAccountEmailDigests:  a.gcpServiceAccountEmailDigests.minus(other.gcpServiceAccountEmailDigests),
 	}
@@ -346,6 +369,7 @@ func (a secretsIAMTrustChainAnchors) hasAny() bool {
 		len(a.webIdentitySubjectFingerprints) > 0 ||
 		len(a.vaultPolicyJoinKeys) > 0 ||
 		len(a.vaultKVPathFingerprints) > 0 ||
+		len(a.vaultKVClusterMounts) > 0 ||
 		len(a.gcpPrincipalFingerprints) > 0 ||
 		len(a.gcpServiceAccountEmailDigests) > 0
 }

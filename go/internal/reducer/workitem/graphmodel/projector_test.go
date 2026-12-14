@@ -67,6 +67,10 @@ func (f *fakeWriter) WriteIncidentTracking(_ context.Context, rows []TrackingRow
 	return WriteStats{}, nil
 }
 
+func (f *fakeWriter) ReleaseIncidentTracking(_ context.Context, _ []TrackingRow, _ string) error {
+	return nil
+}
+
 const incidentURL = "https://acme.pagerduty.com/incidents/P1"
 
 func TestProjectWorkItemsProjectsStoredWinnersAndTracking(t *testing.T) {

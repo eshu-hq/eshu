@@ -76,6 +76,28 @@ func vaultKVHasPlaintext(kv secretsIAMVaultKV) bool {
 		len(vaultPathSegments(stringOrEmpty(kv.decoded.KVPath))) > 0
 }
 
+// vaultMatchRulePath returns the canonical path used for Vault ACL precedence
+// comparisons on match. For fingerprint_exact matches, a plaintext KV entry
+// maps to its exact canonical KV v2 data path so fingerprint-only and plaintext
+// exact rules union cleanly across policies; a non-plaintext KV entry maps all
+// fingerprint_exact rules to "" so mixed plaintext/fingerprint-only rules union
+// instead of comparing unequal lengths.
+func vaultMatchRulePath(rule vaultPolicyRule, match vaultKVMatch) string {
+	if match.basis == secretsIAMVaultMatchFingerprintExact {
+		if !vaultKVHasPlaintext(match.kv) {
+			return ""
+		}
+		mount := vaultPathSegments(stringOrEmpty(match.kv.decoded.MountPath))
+		path := vaultPathSegments(stringOrEmpty(match.kv.decoded.KVPath))
+		full := make([]string, 0, len(mount)+1+len(path))
+		full = append(full, mount...)
+		full = append(full, secretsIAMVaultAccessData)
+		full = append(full, path...)
+		return strings.Join(full, "/")
+	}
+	return vaultCanonicalRulePath(rule.path)
+}
+
 // indexVaultKVByCluster adds a plaintext KV entry to the per-cluster list the
 // glob matcher reads. Entries without plaintext stay reachable only through
 // the fingerprint index.

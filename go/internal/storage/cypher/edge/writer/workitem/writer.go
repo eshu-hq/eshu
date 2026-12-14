@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 )
 
 // Phase is the statement-metadata phase every statement of this writer
@@ -126,6 +127,22 @@ func (w *Writer) WriteIncidentTracking(ctx context.Context, rows []graphmodel.Tr
 	return res.stats, nil
 }
 
+// ReleaseIncidentTracking removes claim from each row's WorkItem that still
+// carries that exact claim token, leaving any newer superseding claim intact.
+// Used on error paths after ClaimIncidentTracking succeeded so a failed
+// incident read or write does not leave a stale tracking_claim behind.
+func (w *Writer) ReleaseIncidentTracking(ctx context.Context, rows []graphmodel.TrackingRow, claim string) error {
+	if w == nil || w.executor == nil {
+		return fmt.Errorf("work item graph writer executor is required")
+	}
+	params, err := trackingParams(rows, claim)
+	if err != nil {
+		return err
+	}
+	_, err = w.runWorkItemStatements(ctx, markWorkItemCounted(w.workItemBatch(TrackingReleaseCypher, params, "tracking_release"), countReleased))
+	return err
+}
+
 // trackingParams binds one UNWIND row per tracking row, sorted by uid, each
 // carrying the claim token. A blank claim, uid, or fence generation is
 // rejected before any statement runs.
@@ -155,12 +172,14 @@ func (w *Writer) graphStatements(write graphmodel.Write) ([]sourcecypher.Stateme
 	nodes := append([]graphmodel.Node(nil), write.Nodes...)
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].UID < nodes[j].UID })
 	nodeParams := make([]map[string]any, 0, len(nodes))
+	upsertedUIDs := make([]string, 0, len(nodes))
 	edgeParams := map[string][]map[string]any{}
 	keepParams := make([]map[string]any, 0, len(nodes))
 	for _, node := range nodes {
 		if strings.TrimSpace(node.UID) == "" || strings.TrimSpace(node.Key) == "" {
 			return nil, fmt.Errorf("work item graph node needs a uid and a work_item_key")
 		}
+		upsertedUIDs = append(upsertedUIDs, node.UID)
 		fence := node.Fence.OrGeneration(write.GenerationID)
 		base := func() map[string]any {
 			return map[string]any{
@@ -220,6 +239,7 @@ func (w *Writer) graphStatements(write graphmodel.Write) ([]sourcecypher.Stateme
 	stmts = append(stmts, w.workItemBatch(ChildrenRetractCypher, keepParams, "edge_retract CHILD_OF children")...)
 	stmts = append(stmts, w.workItemBatch(OutboundRetractCypher, keepParams, "edge_retract outbound")...)
 	stmts = append(stmts, w.workItemBatch(InboundRetractCypher, keepParams, "edge_retract inbound")...)
+	stmts = append(stmts, documentwriter.WorkItemBridgeStatements(upsertedUIDs, w.batchSize)...)
 
 	dels := append([]graphmodel.Deletion(nil), write.Deletions...)
 	sort.Slice(dels, func(i, j int) bool { return dels[i].UID < dels[j].UID })

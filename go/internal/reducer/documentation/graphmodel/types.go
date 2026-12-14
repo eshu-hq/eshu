@@ -18,8 +18,13 @@ const (
 	// AnchorAlertRule is owned by the observability topology writer; the
 	// document writer only MATCHes it.
 	AnchorAlertRule = "AlertRule"
+	// AnchorWorkItem is owned by the work item writer; the document writer
+	// only MATCHes it.
+	AnchorWorkItem = "WorkItem"
 	// RelDocumentedIn is (:AlertRule)-[:DOCUMENTED_IN]->(:DocumentationDocument).
 	RelDocumentedIn = "DOCUMENTED_IN"
+	// RelReferencesWorkItem is (:DocumentationDocument)-[:REFERENCES_WORK_ITEM]->(:WorkItem).
+	RelReferencesWorkItem = "REFERENCES_WORK_ITEM"
 )
 
 // FamilyDocument names the document graph write port. It is the family
@@ -35,6 +40,9 @@ const (
 	// evidence source, so neither writer's retract can remove the other's
 	// edges.
 	EvidenceSourceAlertRule = "reducer/documentation-alert-rule"
+	// EvidenceSourceWorkItem stamps the DocumentationDocument
+	// REFERENCES_WORK_ITEM bridge so retracts touch only this bridge's edges.
+	EvidenceSourceWorkItem = "reducer/documentation-work-item"
 )
 
 // Fence is the generation-aware write fence (#12769); see fenced.Fence.
@@ -43,12 +51,16 @@ type Fence = fenced.Fence
 // Document is one DocumentationDocument node. SourceURL is the document's
 // trimmed canonical URI; an AlertRule whose runbook_url equals it exactly,
 // with no other document carrying the same URL, gets DOCUMENTED_IN.
+// ReferencedWorkItemKeys lists the deduplicated, sorted work item keys from
+// structured work_item links in this document; an unambiguous WorkItem with
+// that work_item_key gets REFERENCES_WORK_ITEM.
 type Document struct {
-	UID        string
-	DocumentID string
-	SourceURL  string
-	Fence      Fence
-	Properties map[string]any
+	UID                    string
+	DocumentID             string
+	SourceURL              string
+	ReferencedWorkItemKeys []string
+	Fence                  Fence
+	Properties             map[string]any
 }
 
 // Deletion is a document the writer removes, with every edge on it, when

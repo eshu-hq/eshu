@@ -53,7 +53,8 @@ func buildGCPDNSItem(intent reducercontract.Intent, env facts.Envelope, rec gcpv
 	if !fingerprinted && (recordType == "A" || recordType == "AAAA" || recordType == "CNAME") {
 		candidates = targets
 	}
-	targetUID, targetAmbig := idx.resolveGCPTargetUID(projectID, clouddns.NormalizeDNSName(plaintextName), candidates)
+	projectKeys := idx.gcpLookupProjectKeys(projectID, zoneUID)
+	targetUID, targetAmbig := idx.resolveGCPTargetUID(projectKeys, clouddns.NormalizeDNSName(plaintextName), candidates)
 	return extractedDNSItem{
 		record: clouddns.Record{
 			RecordUID: uid, Provider: providerGCP, ScopeID: intent.ScopeID, GenerationID: intent.GenerationID,

@@ -73,7 +73,12 @@ func TestWriteDocumentGraphRunsStatementsInContractOrder(t *testing.T) {
 	for _, s := range exec.stmts {
 		got = append(got, s.Cypher)
 	}
-	want := []string{NodeCreateCypher, NodeUpdateCypher, AlertRuleRetractCypher, AlertRuleMergeCypher, NodeDeleteCypher, NodeSweepCypher}
+	want := []string{
+		NodeCreateCypher, NodeUpdateCypher,
+		AlertRuleRetractCypher, AlertRuleMergeCypher,
+		WorkItemRetractCypher, WorkItemMergeCypher,
+		NodeDeleteCypher, NodeSweepCypher,
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("statement order = %v", steps(exec.stmts))
 	}
@@ -107,11 +112,15 @@ func TestWriteDocumentGraphBindsEachRowItsOwnFence(t *testing.T) {
 	if bridge["evidence_source"] != docgraph.EvidenceSourceAlertRule || bridge["scope_id"] != "confluence:acme" {
 		t.Fatalf("alert rule bridge row = %#v", bridge)
 	}
-	del := exec.stmts[4].Parameters["rows"].([]map[string]any)[0]
+	wiBridge := exec.stmts[5].Parameters["rows"].([]map[string]any)[0]
+	if wiBridge["evidence_source"] != docgraph.EvidenceSourceWorkItem || wiBridge["scope_id"] != "confluence:acme" {
+		t.Fatalf("work item bridge row = %#v", wiBridge)
+	}
+	del := exec.stmts[6].Parameters["rows"].([]map[string]any)[0]
 	if del["generation_id"] != "gen-own" || del["fencing_token"] != int64(4) {
 		t.Fatalf("deletion keeps its own fence: %#v", del)
 	}
-	sweep := exec.stmts[5].Parameters["rows"].([]map[string]any)[0]
+	sweep := exec.stmts[7].Parameters["rows"].([]map[string]any)[0]
 	if !reflect.DeepEqual(sweep["keep"], []string{"docdocument:doc-1"}) || sweep["scope_id"] != "confluence:acme" ||
 		sweep["generation_id"] != "gen-write" {
 		t.Fatalf("sweep row = %#v", sweep)

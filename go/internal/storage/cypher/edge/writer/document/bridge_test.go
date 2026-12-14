@@ -141,3 +141,86 @@ func TestAlertRuleBridgeStatementsBuildRetractThenMerge(t *testing.T) {
 		t.Fatalf("no AlertRule wrote %d statements", len(got))
 	}
 }
+
+func TestWorkItemBridgeCypherShapesAndSharedProperties(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cypher string
+		want   []string
+	}{
+		"doc_retract": {WorkItemRetractCypher, []string{
+			"MATCH (n:DocumentationDocument {uid: row.uid})",
+			"WHERE " + fenceIsWinner,
+			"MATCH (n)-[e:REFERENCES_WORK_ITEM]->(w:WorkItem)",
+			"WHERE e.evidence_source = row.evidence_source",
+			"OPTIONAL MATCH (twin:WorkItem {work_item_key: w.work_item_key})",
+			"holders <> 1 OR NOT w.work_item_key IN coalesce(n.referenced_work_item_keys, [])",
+			"DELETE e",
+		}},
+		"doc_merge": {WorkItemMergeCypher, []string{
+			"MATCH (n:DocumentationDocument {uid: row.uid})",
+			"WHERE " + fenceIsWinner,
+			"UNWIND coalesce(n.referenced_work_item_keys, []) AS wi_key",
+			"MATCH (w:WorkItem {work_item_key: wi_key})",
+			"WHERE size(targets) = 1",
+			"MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)",
+			workItemBridgeOnCreate,
+		}},
+		"source_retract": {WorkItemSourceRetractCypher, []string{
+			"MATCH (w:WorkItem {uid: row.uid})",
+			"OPTIONAL MATCH (twin:WorkItem {work_item_key: w.work_item_key})",
+			"UNWIND CASE WHEN size(twins) > 1 THEN twins ELSE [w] END AS target",
+			"MATCH (n:DocumentationDocument)-[e:REFERENCES_WORK_ITEM]->(target:WorkItem)",
+			"WHERE e.evidence_source = row.evidence_source",
+			"DELETE e",
+		}},
+		"source_merge": {WorkItemSourceMergeCypher, []string{
+			"MATCH (w:WorkItem {uid: row.uid})",
+			"MATCH (twin:WorkItem {work_item_key: w.work_item_key})",
+			"WHERE holders = 1",
+			"MATCH (n:DocumentationDocument)",
+			"WHERE w.work_item_key IN coalesce(n.referenced_work_item_keys, [])",
+			"MERGE (n)-[e:REFERENCES_WORK_ITEM]->(w)",
+			workItemBridgeOnCreate,
+		}},
+	} {
+		for _, want := range c.want {
+			if !strings.Contains(c.cypher, want) {
+				t.Errorf("%s cypher missing %q:\n%s", name, want, c.cypher)
+			}
+		}
+	}
+	for name, cypher := range map[string]string{"doc_merge": WorkItemMergeCypher, "source_merge": WorkItemSourceMergeCypher} {
+		if strings.Contains(cypher, "MERGE (w:WorkItem") || strings.Contains(cypher, "MERGE (n:DocumentationDocument") {
+			t.Errorf("%s bridge must never create an endpoint:\n%s", name, cypher)
+		}
+		if !strings.HasSuffix(cypher, workItemBridgeOnCreate) {
+			t.Errorf("%s bridge must share identical ON CREATE SET properties:\n%s", name, cypher)
+		}
+	}
+}
+
+func TestWorkItemBridgeStatementsBuildRetractThenMerge(t *testing.T) {
+	t.Parallel()
+	stmts := WorkItemBridgeStatements([]string{"work_item:b", "work_item:a", "work_item:b", " "}, 0)
+	if len(stmts) != 2 {
+		t.Fatalf("statements = %d, want retract and merge", len(stmts))
+	}
+	if stmts[0].Cypher != WorkItemSourceRetractCypher || stmts[1].Cypher != WorkItemSourceMergeCypher {
+		t.Fatalf("statement order = %q, %q", stmts[0].Cypher, stmts[1].Cypher)
+	}
+	for _, stmt := range stmts {
+		rows := stmt.Parameters["rows"].([]map[string]any)
+		if len(rows) != 2 || rows[0]["uid"] != "work_item:a" || rows[1]["uid"] != "work_item:b" {
+			t.Fatalf("rows = %#v, want deduplicated sorted non-blank uids", rows)
+		}
+		for _, row := range rows {
+			if row["evidence_source"] != docgraph.EvidenceSourceWorkItem {
+				t.Fatalf("row evidence_source = %#v", row["evidence_source"])
+			}
+		}
+	}
+	if got := WorkItemBridgeStatements(nil, 0); len(got) != 0 {
+		t.Fatalf("no WorkItem wrote %d statements", len(got))
+	}
+}

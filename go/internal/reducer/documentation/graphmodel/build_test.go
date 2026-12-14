@@ -168,6 +168,57 @@ func TestLinkEdgeRowsDeduplicateOneTargetPerSection(t *testing.T) {
 	}
 }
 
+func TestRepositoryRemoteURLPreservesGitLabSubgroupsAndStripsWebUISubpaths(t *testing.T) {
+	cases := []struct {
+		name string
+		uri  string
+		want string
+	}{
+		{
+			name: "gitlab subgroup bare repo",
+			uri:  "https://gitlab.example.com/group/subgroup/repo",
+			want: "https://gitlab.example.com/group/subgroup/repo",
+		},
+		{
+			name: "gitlab subgroup blob url",
+			uri:  "https://gitlab.example.com/group/subgroup/repo/-/blob/main/README.md",
+			want: "https://gitlab.example.com/group/subgroup/repo",
+		},
+		{
+			name: "gitlab nested subgroups merge request",
+			uri:  "https://gitlab.example.com/org/team/subteam/service/-/merge_requests/42",
+			want: "https://gitlab.example.com/org/team/subteam/service",
+		},
+		{
+			name: "gitlab group-level issue page is not a repository",
+			uri:  "https://gitlab.example.com/group/-/issues/1",
+			want: "",
+		},
+		{
+			name: "github blob url",
+			uri:  "https://github.com/org/repo/blob/main/doc.md",
+			want: "https://github.com/org/repo",
+		},
+		{
+			name: "github repo named wiki preserved",
+			uri:  "https://github.com/actions/wiki",
+			want: "https://github.com/actions/wiki",
+		},
+		{
+			name: "bitbucket src url",
+			uri:  "https://bitbucket.org/workspace/repo/src/main/README.md",
+			want: "https://bitbucket.org/workspace/repo",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := repositoryRemoteURL(tc.uri); got != tc.want {
+				t.Fatalf("repositoryRemoteURL(%q) = %q, want %q", tc.uri, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLinkEdgeRowsQuarantineMalformedLinks(t *testing.T) {
 	bad := linkFact("doc-1", "s1", "l1", "https://github.com/acme/api", "repository")
 	delete(bad.Payload, "link_id")
@@ -196,5 +247,38 @@ func TestBuildWriteCompleteGenerationWithoutDocumentsSweepsEverything(t *testing
 	write, _ := BuildWrite([]facts.Envelope{repoFact}, "scope-1", "gen-2", DeltaDocuments{})
 	if write.Sweep == nil || len(write.Sweep.Keep) != 0 {
 		t.Fatalf("sweep = %+v, want a sweep keeping nothing", write.Sweep)
+	}
+}
+
+func TestBuildWriteExtractsReferencedWorkItemKeys(t *testing.T) {
+	metaLink := linkFact("doc-1", "", "l-meta", "https://jira.invalid/custom", "work_item")
+	metaLink.Payload["source_metadata"] = map[string]any{"work_item_key": "eng_core-7"}
+	tombstoneLink := linkFact("doc-1", "s1", "l-dead", "jira://DEAD-99", "work_item")
+	tombstoneLink.IsTombstone = true
+
+	write, _ := BuildWrite([]facts.Envelope{
+		documentFact("doc-1", "https://wiki.invalid/1", 1, t0, false),
+		documentFact("doc-2", "https://wiki.invalid/2", 1, t0, false),
+		linkFact("doc-1", "s1", "l1", "jira://ops-12", "work_item"),
+		linkFact("doc-1", "", "l2", "https://acme.atlassian.net/browse/PROJ-42?focused=1", "work_item"),
+		linkFact("doc-1", "s2", "l3", "https://acme.atlassian.net/jira/software/projects/PROJ/boards/1?selectedIssue=PROJ-42", "work_item"),
+		linkFact("doc-1", "s1", "l4", "https://acme.atlassian.net/browse/not-a-key", "work_item"),
+		linkFact("doc-1", "s1", "l5", "https://acme.atlassian.net/browse/IGNORE-1", "external_uri"),
+		metaLink,
+		tombstoneLink,
+	}, "scope-1", "gen-2", DeltaDocuments{})
+
+	if len(write.Documents) != 2 {
+		t.Fatalf("documents = %d, want 2", len(write.Documents))
+	}
+	wantDoc1 := []string{"ENG_CORE-7", "OPS-12", "PROJ-42"}
+	if !reflect.DeepEqual(write.Documents[0].ReferencedWorkItemKeys, wantDoc1) {
+		t.Fatalf("doc-1 ReferencedWorkItemKeys = %v, want %v", write.Documents[0].ReferencedWorkItemKeys, wantDoc1)
+	}
+	if !reflect.DeepEqual(write.Documents[0].Properties["referenced_work_item_keys"], wantDoc1) {
+		t.Fatalf("doc-1 property referenced_work_item_keys = %#v, want %v", write.Documents[0].Properties["referenced_work_item_keys"], wantDoc1)
+	}
+	if !reflect.DeepEqual(write.Documents[1].ReferencedWorkItemKeys, []string{}) {
+		t.Fatalf("doc-2 ReferencedWorkItemKeys = %#v, want empty slice", write.Documents[1].ReferencedWorkItemKeys)
 	}
 }

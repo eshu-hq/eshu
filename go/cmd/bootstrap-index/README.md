@@ -147,7 +147,8 @@ main -> run
   openBootstrapDB (runtimecfg.OpenPostgres)
   applySchema (postgres.ApplyBootstrap — idempotent DDL)
   ensureBootstrapGraphSchema (verify marker; if missing: strict DDL, on Neo4j
-    refuse unmigrated #8168 Modules (run bootstrap-data-plane), then mark)
+    refuse unmigrated #8168 Modules or unbackfilled #12263 Repositories (run
+    bootstrap-data-plane), then mark)
   openBootstrapGraph (openBootstrapCanonicalWriter)
   buildBootstrapCollector (GitSource + IngestionStore)
   buildBootstrapProjector (projector.Runtime + queue deps)

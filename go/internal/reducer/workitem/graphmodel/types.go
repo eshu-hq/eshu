@@ -154,6 +154,7 @@ type Writer interface {
 	WriteWorkItemGraph(ctx context.Context, write Write) (WriteStats, error)
 	ClaimIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) (ClaimResult, error)
 	WriteIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) (WriteStats, error)
+	ReleaseIncidentTracking(ctx context.Context, rows []TrackingRow, claim string) error
 }
 
 // NodeUID is the WorkItem uid: a sha256 over the read model's own key
