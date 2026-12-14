@@ -1,0 +1,266 @@
+/* pages/catalog/catalogWorkbench.css
+ * Styles for the 3-tab /catalog workbench (Catalog inventory, Correlations,
+ * CODEOWNERS ownership & precedence) (#12801).
+ */
+
+.catalog-wb-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.catalog-wb-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.catalog-wb-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.catalog-wb-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.catalog-wb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.catalog-wb-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  padding: 12px 14px;
+}
+
+.catalog-wb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.catalog-wb-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.catalog-wb-field input[type="text"],
+.catalog-wb-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.catalog-wb-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.catalog-wb-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr);
+}
+
+@media (max-width: 1080px) {
+  .catalog-wb-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.catalog-wb-notice {
+  background: color-mix(in oklab, var(--med) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--med) 40%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.catalog-wb-error-pad {
+  padding: 12px 14px 0;
+}
+
+.catalog-wb-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.catalog-wb-row-btn {
+  background: transparent;
+  border: none;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  text-align: left;
+}
+
+.catalog-wb-row-btn:hover {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.catalog-wb-subcell {
+  font-size: 12px;
+}
+
+.catalog-wb-table tr.selected {
+  background: color-mix(in oklab, var(--ember) 10%, transparent);
+}
+
+.catalog-wb-table .truth-chip {
+  white-space: nowrap;
+}
+
+.catalog-wb-pager {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.catalog-wb-pager-actions,
+.catalog-wb-badge-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.catalog-wb-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 130px minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+
+.catalog-wb-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.catalog-wb-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-wb-subsec {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.catalog-wb-subsec h4 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.catalog-wb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.catalog-wb-precedence {
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+}
+
+.catalog-wb-links {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.catalog-wb-mini-table {
+  font-size: 12px;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.catalog-wb-mini-table th,
+.catalog-wb-mini-table td {
+  overflow-wrap: anywhere;
+  padding: 6px 8px;
+}
+
+.catalog-wb-table td {
+  overflow-wrap: anywhere;
+}
+
+.catalog-page-size {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 12px;
+  height: 34px;
+  padding: 0 8px;
+}
+
+/* Ensure WCAG AA (>= 4.5:1) contrast for critical and violet badges on dark surfaces */
+:root:not([data-theme="light"]) .catalog-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .catalog-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

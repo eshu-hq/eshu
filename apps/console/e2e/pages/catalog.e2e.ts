@@ -7,10 +7,16 @@ export const pageTest: PageTest = {
   area: "service",
   async assert(page: Page): Promise<void> {
     await page.waitForSelector(".page-shell", { timeout: 10000 });
+    await page.waitForSelector(".catalog-table tbody tr", { timeout: 10000 });
     const len = await page.evaluate(
       () => document.querySelector(".page-shell")?.textContent?.trim().length ?? 0,
     );
     if (len < 40) throw new Error(`page rendered only ${len} chars`);
+
+    const tabCount = await page.locator('[role="tablist"] [role="tab"]').count();
+    if (tabCount !== 3) {
+      throw new Error(`expected 3 Catalog workbench tabs, got ${tabCount}`);
+    }
 
     const initialViewport = page.viewportSize();
     const initialZoom = await page.evaluate(() => document.documentElement.style.zoom);
@@ -35,6 +41,27 @@ export const pageTest: PageTest = {
         await page.setViewportSize(initialViewport);
       }
     }
+
+    // Tab 2: Service-Catalog Correlations
+    await page.click("#catalog-tab-correlations");
+    await page.waitForSelector('[data-testid="catalog-correlations-tab"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="catalog-correlations-tab"] tbody tr', {
+      timeout: 10000,
+    });
+    await page.waitForSelector('[data-testid="catalog-correlation-inspector"]', { timeout: 10000 });
+
+    // Tab 3: CODEOWNERS Ownership & Precedence
+    await page.click("#catalog-tab-codeowners");
+    await page.waitForSelector('[data-testid="catalog-codeowners-tab"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="catalog-codeowners-tab"] tbody tr', {
+      timeout: 10000,
+    });
+    await page.waitForSelector(
+      '[data-testid="catalog-codeowners-inspector"] .catalog-wb-precedence',
+      {
+        timeout: 10000,
+      },
+    );
   },
 };
 

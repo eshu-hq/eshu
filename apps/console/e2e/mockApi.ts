@@ -7,6 +7,7 @@
 
 import type { Page } from "playwright";
 import { handleBootRouteExt } from "./mockApiBootExt.ts";
+import { handleCatalogWorkbenchRoute } from "./mockApiCatalogWorkbench.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
@@ -79,67 +80,89 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Boot: catalog ──
     if (method === "GET" && path === "/api/v0/catalog") {
+      const allServices = [
+        {
+          id: "checkout-service",
+          name: "checkout-service",
+          kind: "service",
+          repo_name: "checkout-service",
+          repo_id: "repository:checkout-service",
+          environments: ["prod-us-east-1"],
+          materialization_status: "materialized",
+          tier: "tier-1",
+          category: "service",
+          domain: "payments",
+          language: "TypeScript",
+        },
+        {
+          id: "payments-api",
+          name: "payments-api",
+          kind: "service",
+          repo_name: "payments-api",
+          repo_id: "repository:payments-api",
+          environments: ["prod-us-east-1"],
+          materialization_status: "materialized",
+          tier: "tier-1",
+          category: "service",
+          domain: "payments",
+          language: "TypeScript",
+        },
+        {
+          id: "ledger-service",
+          name: "ledger-service",
+          kind: "service",
+          repo_name: "ledger-service",
+          repo_id: "repository:ledger-service",
+          environments: ["prod-us-east-1"],
+          materialization_status: "materialized",
+          tier: "tier-2",
+          category: "service",
+          domain: "finance",
+          language: "Go",
+        },
+        {
+          id: "lib-common",
+          name: "lib-common",
+          kind: "library",
+          repo_name: "lib-common",
+          repo_id: "repository:lib-common",
+          environments: [],
+          materialization_status: "materialized",
+          tier: "library",
+          category: "library",
+          domain: "core-engineering",
+          language: "TypeScript",
+        },
+      ];
+      const rawLimit = (params.get("limit") ?? "").trim();
+      const rawOffset = (params.get("offset") ?? "").trim();
+      const parsedLimit = /^-?\d+$/.test(rawLimit) ? Number.parseInt(rawLimit, 10) : 2000;
+      const limit = parsedLimit <= 0 ? 2000 : Math.min(5000, parsedLimit);
+      const parsedOffset = /^-?\d+$/.test(rawOffset) ? Number.parseInt(rawOffset, 10) : 0;
+      const offset = parsedOffset < 0 ? 0 : parsedOffset;
+      if (offset > 10000) {
+        return route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Bad Request", detail: "offset exceeds maximum of 10000" }),
+        });
+      }
+      const page = allServices.slice(offset, offset + limit);
+      const truncated = offset + page.length < allServices.length;
       return route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(
           envelope(
             {
-              services: [
-                {
-                  id: "checkout-service",
-                  name: "checkout-service",
-                  kind: "service",
-                  repo_name: "checkout-service",
-                  repo_id: "repository:checkout-service",
-                  environments: ["prod-us-east-1"],
-                  materialization_status: "materialized",
-                  tier: "tier-1",
-                  category: "service",
-                  domain: "payments",
-                  language: "TypeScript",
-                },
-                {
-                  id: "payments-api",
-                  name: "payments-api",
-                  kind: "service",
-                  repo_name: "payments-api",
-                  repo_id: "repository:payments-api",
-                  environments: ["prod-us-east-1"],
-                  materialization_status: "materialized",
-                  tier: "tier-1",
-                  category: "service",
-                  domain: "payments",
-                  language: "TypeScript",
-                },
-                {
-                  id: "ledger-service",
-                  name: "ledger-service",
-                  kind: "service",
-                  repo_name: "ledger-service",
-                  repo_id: "repository:ledger-service",
-                  environments: ["prod-us-east-1"],
-                  materialization_status: "materialized",
-                  tier: "tier-2",
-                  category: "service",
-                  domain: "finance",
-                  language: "Go",
-                },
-                {
-                  id: "lib-common",
-                  name: "lib-common",
-                  kind: "library",
-                  repo_name: "lib-common",
-                  repo_id: "repository:lib-common",
-                  environments: [],
-                  materialization_status: "materialized",
-                  tier: "library",
-                  category: "library",
-                  domain: "core-engineering",
-                  language: "TypeScript",
-                },
-              ],
-              workloads: [],
+              count: page.length,
+              limit,
+              offset,
+              ...(truncated ? { next_offset: offset + limit } : {}),
+              services: page,
+              truncated,
+              workloads: page,
+              workloads_truncated: truncated,
               repositories: [
                 { id: "repository:checkout-service", name: "checkout-service" },
                 { id: "repository:payments-api", name: "payments-api" },
@@ -365,6 +388,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Exposure & Attack Surface workbench (compute posture, security groups, Cloudflare edge) ──
     if (await handleExposureRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: Service Catalog & Ownership workbench (correlations, CODEOWNERS) ──
+    if (await handleCatalogWorkbenchRoute(route, path, method, params)) {
       return;
     }
 

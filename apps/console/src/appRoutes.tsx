@@ -14,7 +14,6 @@ import type { ConsoleModel } from "./console/types";
 import { AdminPage } from "./pages/AdminPage";
 import { AskPage } from "./pages/AskPage";
 import { CapabilityMatrixPage } from "./pages/CapabilityMatrixPage";
-import { CatalogPage } from "./pages/CatalogPage";
 import { ChangedSincePage } from "./pages/ChangedSincePage";
 import { CICDRunCorrelationsPage } from "./pages/CICDRunCorrelationsPage";
 import { CloudDriftPage } from "./pages/CloudDriftPage";
@@ -70,7 +69,10 @@ const FindingsPage = lazy(() =>
 );
 
 const ExposurePathPage = lazy(() =>
-  import("./pages/ExposurePathPage").then((module) => ({ default: module.ExposurePathPage })),
+  import("./pages/ExposurePathPage").then((m) => ({ default: m.ExposurePathPage })),
+);
+const CatalogPage = lazy(() =>
+  import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })),
 );
 
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
@@ -350,7 +352,16 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.catalog}
-        element={<CatalogPage model={model} onOpenService={onOpenService} />}
+        element={
+          <Suspense fallback={<PageLoading title="Loading catalog workbench" />}>
+            <CatalogPage
+              client={client}
+              model={model}
+              onOpenService={onOpenService}
+              repositories={repositories}
+            />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.images}
