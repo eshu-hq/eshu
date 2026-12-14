@@ -56,8 +56,8 @@ func TestMain(m *testing.M) {
 		querycontract.CapabilityRegistration{Capability: ResourcesCapability, Support: ResourcesSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingOwnershipCapability, Support: ReplatformingOwnershipSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingRollupsCapability, Support: ReplatformingRollupsSupport()},
-		querycontract.CapabilityRegistration{Capability: ReplatformingPostureCapability, Support: ReplatformingPostureSupport()},
-		querycontract.CapabilityRegistration{Capability: ReplatformingRogueResourcesCapability, Support: ReplatformingRogueResourcesSupport()},
+		querycontract.CapabilityRegistration{Capability: ReplatformingPostureCapability, Support: iacManagementDerivedSupport()},
+		querycontract.CapabilityRegistration{Capability: ReplatformingRogueResourcesCapability, Support: iacManagementDerivedSupport()},
 		querycontract.CapabilityRegistration{Capability: ReplatformingPlanReadinessCapability, Support: querycontract.CapabilitySupport{
 			LocalAuthoritativeMax: &replatformingDerivedMax,
 			LocalFullStackMax:     &replatformingDerivedMax,

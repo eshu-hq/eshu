@@ -4,14 +4,14 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 539/540 surfaces satisfied (99.81%)** — mode: blocking.
+**Overall: 541/542 surfaces satisfied (99.82%)** — mode: blocking.
 
 ## Coverage by axis
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
-| Capability claims | 201 | 201 | 100.00% | 0 | 0 | 0 |
+| Capability claims | 203 | 203 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 30 | 30 | 100.00% | 0 | 0 | 1 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
 | Retractable node types (delta) | 116 | 116 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **539** | **540** | **99.81%** | **1** | **0** | **13** |
+| **Total** | **541** | **542** | **99.82%** | **1** | **0** | **13** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 282 | 282 | 100.00% | 0 | 0 | 3 |
+| baseline | 284 | 284 | 100.00% | 0 | 0 | 3 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 208 | 209 | 99.52% | 1 | 0 | 1 |
@@ -50,7 +50,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (539)
+## Covered surfaces (541)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -216,6 +216,8 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:relationship_evidence.drilldown` | baseline | correlation | golden-corpus-gate-neo4j | `rc-21` |
 | `capability:replatforming.ownership.candidates` | baseline | capability_claim | capability-inventory | `replatforming.ownership.candidates` |
 | `capability:replatforming.plan.readiness` | baseline | capability_claim | capability-inventory | `replatforming.plan.readiness` |
+| `capability:replatforming.posture` | baseline | capability_claim | capability-inventory | `replatforming.posture` |
+| `capability:replatforming.rogue_resources` | baseline | capability_claim | capability-inventory | `replatforming.rogue_resources` |
 | `capability:replatforming.rollups.readiness` | baseline | capability_claim | capability-inventory | `replatforming.rollups.readiness` |
 | `capability:replatforming.selector_inventory` | baseline | capability_claim | capability-inventory | `replatforming.selector_inventory` |
 | `capability:runtime_declaration.version.list` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/runtime-declarations/query` |

@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// This file declares the capability support rows for this family's eleven
+// This file declares the capability support rows for this family's nine
 // owned routes. It does NOT register them: registration stays in root
 // package query (contract_capability_matrix.go), which owns the router and
 // always links into the production binary. This package's TestMain calls
@@ -36,16 +36,15 @@ import (
 // is no Support() constructor for either because this family does not own
 // their registration.
 
-// The eleven capability ID constants this family owns (DeadCapability,
+// The nine capability ID constants this family owns (DeadCapability,
 // ManagementCapability, ManagementStatusCapability, ManagementExplainCapability,
 // TerraformImportCapability, AWSRuntimeDriftFindingsCapability,
 // ResourcesCapability, ReplatformingOwnershipCapability,
-// ReplatformingRollupsCapability, ReplatformingPostureCapability,
-// ReplatformingRogueResourcesCapability) stay declared next to the routes that
-// use them (handler.go, resources.go, aws_runtime_drift.go,
-// replatforming_ownership_handler.go, replatforming_rollups_handler.go,
-// replatforming_posture.go) -- the same layout root used before the move.
-// Only the Support() constructors for those eleven, plus the two Part C mirror constants below, live here.
+// ReplatformingRollupsCapability) stay declared next to the routes that use
+// them (handler.go, resources.go, aws_runtime_drift.go,
+// replatforming_ownership_handler.go, replatforming_rollups_handler.go) --
+// the same layout root used before the move. Only the Support() constructors
+// for those nine, plus the two Part C mirror constants below, live here.
 
 // ReplatformingPlanReadinessCapability mirrors root's unexported
 // replatformingPlanReadinessCapability (contract_replatforming.go, Part C).
@@ -125,19 +124,6 @@ func ReplatformingOwnershipSupport() querycontract.CapabilitySupport {
 // ReplatformingRollupsSupport returns ReplatformingRollupsCapability's
 // capability contract. See iacManagementDerivedSupport for the shared shape.
 func ReplatformingRollupsSupport() querycontract.CapabilitySupport {
-	return iacManagementDerivedSupport()
-}
-
-// ReplatformingPostureSupport returns ReplatformingPostureCapability's
-// capability contract. See iacManagementDerivedSupport for the shared shape.
-func ReplatformingPostureSupport() querycontract.CapabilitySupport {
-	return iacManagementDerivedSupport()
-}
-
-// ReplatformingRogueResourcesSupport returns
-// ReplatformingRogueResourcesCapability's capability contract. See
-// iacManagementDerivedSupport for the shared shape.
-func ReplatformingRogueResourcesSupport() querycontract.CapabilitySupport {
 	return iacManagementDerivedSupport()
 }
 
