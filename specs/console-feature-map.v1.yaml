@@ -256,7 +256,7 @@
     { "id": "dead-code", "name": "Dead Code",
       "route": "/dead-code", "entry": "/dead-code", "catalog_workflow": "dead-code-exact-kind-filter",
       "interactions": [
-        {"action": "click", "target": "role=button[name=\"trait · 0\"]", "purpose": "Filter candidates by kind"},
+        {"action": "click", "target": "role=button[name=\"trait · 1\"]", "purpose": "Filter candidates by kind"},
         {"action": "click", "target": "role=button[name=\"All kinds\"]", "purpose": "Clear the kind filter"},
         {"action": "fill", "target": "input[aria-label=\"Language selector\"]", "value": "go", "purpose": "Filter by language"},
         {"action": "click", "target": "role=button[name=\"Apply\"]", "purpose": "Apply the filter"}],
