@@ -7,6 +7,17 @@
 // (go/internal/query/querycontract/context_limits.go). The console therefore
 // pages client-side over the rows the server already returned and never sends
 // paging parameters the route does not read.
+//
+// Two different cuts feed result_limits.truncated and they must not be blurred:
+//   - list-cap cut: a list held more than 50 rows, the server shipped 50, and
+//     result_limits.*_count is the exact pre-cut total (total > rows.length).
+//   - upstream read bound: an enrichment read hit downstream_read_limit (25 by
+//     default) or its own bound before the list was built. The top-level
+//     dependents_truncated, consumer_repositories_truncated, and
+//     provisioning_source_chains_truncated flags (and the infrastructure and
+//     deployment-artifact limitation tokens) name it, and the counts are lower
+//     bounds, not pre-cut totals. A list-cap cut also writes the same family
+//     token onto limitations, so the token alone cannot tell the two apart.
 
 import { type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
@@ -41,16 +52,49 @@ export interface ServiceContextRow {
   readonly title: string;
 }
 
+// UPSTREAM_BOUND_FLAGS are the top-level wire booleans the enrichment sets when
+// an upstream read hit its own bound (query_enrichment / deployment/response.go).
+const UPSTREAM_BOUND_FLAGS = [
+  "dependents_truncated",
+  "consumer_repositories_truncated",
+  "provisioning_source_chains_truncated",
+] as const;
+
+// UPSTREAM_BOUND_TOKENS are limitation / partial_reason tokens that only an
+// upstream read can write (never a render-cap cut).
+const UPSTREAM_BOUND_TOKENS = ["infrastructure_truncated", "relationships_truncated"] as const;
+
+const DEPLOYMENT_ARTIFACT_BOUND_PREFIX = "deployment_artifacts_";
+
+// Sections whose lists are fed by a flagged upstream read; their counts are
+// lower bounds when the matching flag fired.
+const SECTION_UPSTREAM_FLAG: Partial<Record<ServiceContextSectionId, string>> = {
+  consumers: "consumer_repositories_truncated",
+  dependents: "dependents_truncated",
+};
+
 export interface ServiceContextWorkbench {
   readonly counts: Readonly<Record<ServiceContextSectionId, number>>;
+  // downstreamReadLimit echoes result_limits.downstream_read_limit (the tighter
+  // bound under the fan-out lists), or null when the server did not report it.
+  readonly downstreamReadLimit: number | null;
   readonly environments: readonly string[];
   readonly limitations: readonly string[];
+  // listCapSections names the sections the server cut at serverRowCap
+  // (count > rows shipped); their counts are exact pre-cut totals.
+  readonly listCapSections: readonly ServiceContextSectionId[];
   readonly partialReasons: readonly string[];
   readonly rows: Readonly<Record<ServiceContextSectionId, readonly ServiceContextRow[]>>;
   readonly serverRowCap: number;
   readonly serviceName: string;
   readonly truncated: boolean;
   readonly truth: EshuTruth | null;
+  // upstreamBoundReasons names each upstream read bound that fired; it is empty
+  // when the only cut is a list-cap cut.
+  readonly upstreamBoundReasons: readonly string[];
+  // upstreamBoundSections lists the sections whose counts are lower bounds
+  // because their feeding read hit a bound.
+  readonly upstreamBoundSections: readonly ServiceContextSectionId[];
 }
 
 type Wire = Record<string, unknown>;
@@ -99,17 +143,59 @@ export function normalizeServiceContext(
     instances: countOf(limits.instance_count, rows.instances.length),
     network_paths: countOf(limits.network_path_count, rows.network_paths.length),
   };
+  const limitations = asStrings(data.limitations);
+  const flagged = UPSTREAM_BOUND_FLAGS.filter((flag) => data[flag] === true);
+  const partialReasons = unique([...asStrings(data.partial_reasons), ...flagged]);
+  const tokenBounds = [...limitations, ...partialReasons].filter(isUpstreamBoundToken);
+  const upstreamBoundReasons = unique([...flagged, ...tokenBounds]);
+  const listCapSections = SERVICE_CONTEXT_SECTIONS.map((entry) => entry.id).filter(
+    (id) => counts[id] > rows[id].length,
+  );
+  const upstreamBoundSections = SERVICE_CONTEXT_SECTIONS.map((entry) => entry.id).filter((id) => {
+    const flag = SECTION_UPSTREAM_FLAG[id];
+    return flag !== undefined && data[flag] === true;
+  });
+  const downstreamReadLimit =
+    typeof limits.downstream_read_limit === "number" &&
+    Number.isFinite(limits.downstream_read_limit) &&
+    limits.downstream_read_limit >= 0
+      ? limits.downstream_read_limit
+      : null;
   return {
     counts,
-    environments: asStrings(data.environments),
-    limitations: asStrings(data.limitations),
-    partialReasons: asStrings(data.partial_reasons),
+    downstreamReadLimit,
+    environments: deploymentEnvironments(data),
+    limitations,
+    listCapSections,
+    partialReasons,
     rows,
     serverRowCap: countOf(limits.limit, SERVICE_CONTEXT_SERVER_ROW_CAP),
     serviceName: str(data.name) || serviceName,
-    truncated: limits.truncated === true,
+    truncated: limits.truncated === true || upstreamBoundReasons.length > 0,
     truth,
+    upstreamBoundReasons,
+    upstreamBoundSections,
   };
+}
+
+function isUpstreamBoundToken(token: string): boolean {
+  return (
+    (UPSTREAM_BOUND_TOKENS as readonly string[]).includes(token) ||
+    token.startsWith(DEPLOYMENT_ARTIFACT_BOUND_PREFIX)
+  );
+}
+
+function unique(values: readonly string[]): readonly string[] {
+  return [...new Set(values)];
+}
+
+// deploymentEnvironments reads deployment_overview.environments, the Go wire
+// location (service/story_overview.go), and falls back to the sorted
+// observed_config_environments the same builder merges from content evidence.
+// There is no top-level "environments" field on the context route.
+function deploymentEnvironments(data: Wire): readonly string[] {
+  const fromOverview = asStrings(asRecord(data.deployment_overview).environments);
+  return fromOverview.length > 0 ? fromOverview : asStrings(data.observed_config_environments);
 }
 
 function instanceRow(row: Wire, index: number): ServiceContextRow {
@@ -161,11 +247,16 @@ function networkPathRow(row: Wire, index: number): ServiceContextRow {
 }
 
 function consumerRow(row: Wire, index: number): ServiceContextRow {
-  const name = str(row.repository) || str(row.repo_name) || str(row.name);
-  const evidence = typeof row.evidence_count === "number" ? `${row.evidence_count} evidence` : "";
-  const kinds = [...asStrings(row.relationship_types), ...asStrings(row.consumer_kinds)];
+  const name = str(row.repository) || str(row.repo_name) || str(row.name) || str(row.repo_id);
+  // dependents carry relationship_types; consumer_repositories carry
+  // graph_relationship_types plus consumer_kinds (both route families).
+  const kinds = unique([
+    ...asStrings(row.relationship_types),
+    ...asStrings(row.graph_relationship_types),
+    ...asStrings(row.consumer_kinds),
+  ]);
   return {
-    detail: [kinds.join(", "), evidence].filter(Boolean).join(" · "),
+    detail: kinds.join(", "),
     key: `consumer:${index}:${name}`,
     tags: asStrings(row.evidence_kinds),
     title: name || `repository ${index + 1}`,

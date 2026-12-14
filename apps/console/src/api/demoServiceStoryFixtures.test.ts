@@ -38,7 +38,78 @@ describe("demo service-story fixtures", () => {
     expect(smallPacket).toHaveLength(14);
 
     const empty = demoServiceDerive({ source_response: {} });
-    expect((empty.data.visualization_packet as { supported: boolean }).supported).toBe(false);
+    // visualization/packet.go UnsupportedVisualizationPacket: view "unsupported",
+    // empty node/edge lists, packet caps, and a zero truncation block.
+    expect(empty.data.visualization_packet).toMatchObject({
+      edges: [],
+      limits: { max_edges: 120, max_nodes: 60, ordering: "stable_id" },
+      nodes: [],
+      supported: false,
+      truncation: { dropped_edge_count: 0, dropped_node_count: 0, truncated: false },
+      view: "unsupported",
+    });
+  });
+
+  it("carries the downstream count fields and propagates source truncation into the packet", () => {
+    const story = demoServiceStory("checkout-service").data;
+    expect(story.downstream_consumers).toMatchObject({
+      content_consumer_count: 0,
+      graph_dependent_count: 30,
+      truncated: false,
+    });
+
+    const truncatedDownstream = demoServiceDerive({
+      source_response: {
+        downstream_consumers: { graph_dependents: [], truncated: true },
+        service_identity: { service_id: "workload:s", service_name: "s" },
+      },
+    });
+    const downstreamPacket = truncatedDownstream.data.visualization_packet as {
+      limitations: string[];
+      truncation: { truncated: boolean };
+    };
+    expect(downstreamPacket.truncation.truncated).toBe(true);
+    expect(downstreamPacket.limitations).toEqual([
+      "source story response was already truncated; visualized subgraph is a bounded subset",
+    ]);
+
+    const truncatedGraph = demoServiceDerive({
+      source_response: {
+        evidence_graph: { truncated: true },
+        service_identity: { service_id: "workload:s", service_name: "s" },
+      },
+    });
+    expect(
+      (truncatedGraph.data.visualization_packet as { truncation: { truncated: boolean } })
+        .truncation.truncated,
+    ).toBe(true);
+  });
+
+  it("emits the Go wire fields on context rows and deployment_overview", () => {
+    const data = demoServiceContext("checkout-service").data;
+    expect(data).not.toHaveProperty("environments");
+    expect(data.deployment_overview).toMatchObject({
+      environments: ["prod-us-east-1", "staging-us-east-1"],
+    });
+    const consumers = data.consumer_repositories as Record<string, unknown>[];
+    const kinds = new Set(consumers.flatMap((row) => row.consumer_kinds as string[]));
+    expect([...kinds].sort()).toEqual([
+      "graph_provisioning_consumer",
+      "hostname_reference_consumer",
+      "service_reference_consumer",
+    ]);
+    expect(consumers[0]).toMatchObject({
+      graph_relationship_types: ["PROVISIONS_DEPENDENCY_FOR"],
+      repo_id: "repo:consumer-config-01",
+    });
+    expect(consumers.every((row) => !("evidence_count" in row))).toBe(true);
+    expect(consumers.flatMap((row) => (row.evidence_kinds as string[] | undefined) ?? [])).toEqual(
+      expect.arrayContaining(["repository_reference", "hostname_reference"]),
+    );
+    const dependents = data.dependents as Record<string, unknown>[];
+    expect(dependents[0]).toMatchObject({ repo_id: "repo:consumer-app-01" });
+    expect(dependents.every((row) => !("evidence_count" in row))).toBe(true);
+    expect(data.result_limits).toMatchObject({ downstream_read_limit: 25 });
   });
 
   it("truncates a packet past the node cap with explicit dropped counts", () => {
@@ -89,14 +160,14 @@ describe("demoResponse service-story routes", () => {
       new URLSearchParams(),
       null,
     );
-    expect(story?.capability).toBe("service.story.read");
+    expect(story?.capability).toBe("platform_impact.context_overview");
     const context = await demoResponse(
       "/api/v0/services/team%2Fsvc/context",
       "GET",
       new URLSearchParams(),
       null,
     );
-    expect(context?.capability).toBe("service.context.read");
+    expect(context?.capability).toBe("platform_impact.context_overview");
     expect((context?.data as { name: string }).name).toBe("team/svc");
     const derive = await demoResponse(
       "/api/v0/visualizations/derive",
@@ -104,6 +175,6 @@ describe("demoResponse service-story routes", () => {
       new URLSearchParams(),
       { source_response: (story?.data ?? {}) as Record<string, unknown>, view: "service_story" },
     );
-    expect(derive?.capability).toBe("visualization.derive");
+    expect(derive?.capability).toBe("visualization.packet_derivation");
   });
 });

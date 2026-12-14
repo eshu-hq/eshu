@@ -147,3 +147,53 @@
 :root:not([data-theme="light"]) .service-story-workbench .badge-violet {
   color: color-mix(in oklab, var(--violet) 52%, var(--bone));
 }
+
+/* Header actions: Show evidence graph (primary) and Open service (ghost).
+   .btn has no global rule, so the workbench owns its button chrome. */
+.service-story-workbench .btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  justify-content: center;
+  padding: 8px 14px;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, filter 120ms ease;
+}
+
+.service-story-workbench .btn:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.service-story-workbench .btn.ghost:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--edge);
+}
+
+.service-story-workbench .btn.primary {
+  background: linear-gradient(180deg, var(--teal-bright), var(--teal));
+  border-color: var(--teal);
+  color: #06110f;
+}
+
+.service-story-workbench .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+:root[data-theme="light"] .service-story-workbench .btn.primary {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.service-story-workbench .btn:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.4) brightness(0.8);
+}

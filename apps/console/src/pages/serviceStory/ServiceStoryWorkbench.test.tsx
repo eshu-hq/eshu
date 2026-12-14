@@ -63,6 +63,12 @@ describe("Service story workbench tabs", () => {
       "aria-selected",
       "true",
     );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Story & Evidence Graph" }), {
+      key: "Home",
+    });
+    // The story tab remounted and re-fetched; let it settle so no state update
+    // lands after the test and trips React's act() warning.
+    expect((await screen.findAllByText("consumer-app-01")).length).toBeGreaterThan(0);
   });
 });
 
@@ -75,7 +81,11 @@ describe("Context & Instances pagination", () => {
     expect(
       screen.getByText(/Showing 50 of 55 \(server cap 50 rows per list\)/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/The server cut lists at 50 rows each/)).toBeInTheDocument();
+    const banner = screen.getByTestId("service-story-context-trunc");
+    expect(banner).toHaveTextContent(
+      "The server cut Instances, Dependents at 50 rows each; those totals are the exact pre-cut counts.",
+    );
+    expect(banner).not.toHaveTextContent(/lower bound/);
     const pager = screen.getByLabelText("Service context pagination");
     expect(within(pager).getByRole("button", { name: "Previous" })).toBeDisabled();
 
@@ -88,6 +98,63 @@ describe("Context & Instances pagination", () => {
     expect(await screen.findByText("Showing 1–25 of 50")).toBeInTheDocument();
     expect(paths).toEqual([CONTEXT]);
     expect(paths.join()).not.toMatch(/limit|offset|cursor/);
+  });
+
+  it("says an upstream read bound makes counts lower bounds, not exact pre-cut totals", async () => {
+    const { client, setContext } = fakeClient();
+    setContext({
+      consumer_repositories: [{ repo_id: "repo:c-1", repository: "c-1" }],
+      consumer_repositories_truncated: true,
+      dependents: Array.from({ length: 25 }, (_, i) => ({
+        repo_id: `repo:d-${i}`,
+        repository: `d-${i}`,
+      })),
+      dependents_truncated: true,
+      name: "checkout-service",
+      partial_reasons: [],
+      result_limits: {
+        consumer_count: 1,
+        dependent_count: 25,
+        downstream_read_limit: 25,
+        limit: 50,
+        truncated: true,
+      },
+    });
+    renderWorkbench("/service-story/checkout-service?tab=context&section=dependents", client);
+
+    const banner = await screen.findByTestId("service-story-context-trunc");
+    expect(banner).toHaveTextContent(
+      "An upstream read bound was hit (downstream read limit 25 rows): Dependents, Consumer repositories rows and counts are lower bounds, not complete totals.",
+    );
+    expect(banner).toHaveTextContent(
+      /Reasons: dependents_truncated, consumer_repositories_truncated/,
+    );
+    // No list was cut at the 50-row cap, so the exact-count claim must not appear.
+    expect(banner).not.toHaveTextContent(/exact pre-cut counts/);
+    expect(banner).not.toHaveTextContent(/cut .* at 50 rows/);
+    expect(screen.getByText("25 rows (at least; upstream read bound hit)")).toBeInTheDocument();
+  });
+
+  it("reports both a 50-row list cut and an upstream bound without merging them", async () => {
+    const { client, setContext } = fakeClient();
+    setContext({
+      dependents: Array.from({ length: 50 }, (_, i) => ({
+        repo_id: `repo:d-${i}`,
+        repository: `d-${i}`,
+      })),
+      dependents_truncated: true,
+      name: "checkout-service",
+      partial_reasons: ["dependents_truncated"],
+      result_limits: { dependent_count: 80, downstream_read_limit: 25, limit: 50, truncated: true },
+    });
+    renderWorkbench("/service-story/checkout-service?tab=context&section=dependents", client);
+
+    const banner = await screen.findByTestId("service-story-context-trunc");
+    expect(banner).toHaveTextContent(/The server cut Dependents at 50 rows each/);
+    expect(banner).toHaveTextContent(
+      "An upstream read bound was hit (downstream read limit 25 rows): Dependents rows and counts are lower bounds",
+    );
+    expect(screen.getByText(/Showing 50 of at least 80/)).toBeInTheDocument();
   });
 
   it("resets the offset when the section changes and honours the page size", async () => {
@@ -150,6 +217,13 @@ describe("Story tab recovery", () => {
 });
 
 describe("Derived Lanes pagination", () => {
+  it("falls back to all lanes when the lane parameter is not a known lane", async () => {
+    const { client } = fakeClient();
+    renderWorkbench("/service-story/checkout-service?tab=lanes&lane=bogus", client);
+    expect(await screen.findByText("Showing 1–25 of 34")).toBeInTheDocument();
+    expect(screen.getByLabelText("Lane filter")).toHaveValue("all");
+  });
+
   it("pages nodes client-side and filters by lane", async () => {
     const { client, paths } = fakeClient();
     renderWorkbench("/service-story/checkout-service?tab=lanes&limit=10", client);

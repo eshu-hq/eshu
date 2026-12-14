@@ -11,6 +11,7 @@ import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } 
 import {
   Navigate,
   useInRouterContext,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -64,13 +65,18 @@ export function ServiceEvidenceGraphPage(props: ServiceEvidenceGraphPageProps): 
 function ServiceEvidenceGraphPageRouted(props: ServiceEvidenceGraphPageProps): React.JSX.Element {
   const params = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const routeName = (params.serviceName ?? searchParams.get("service") ?? "").trim();
   const fallback = props.client ? defaultServiceName(props.model) : "";
   // Auto-load a sensible default on open: when the live catalog has a service,
   // redirect the bare route to it so the page renders evidence immediately.
+  // The query string (tab, section, offset, limit, lane) rides along so a deep
+  // link such as /service-story?tab=context keeps its tab after the redirect.
   if (routeName.length === 0 && fallback.length > 0) {
-    return <Navigate replace to={`/service-story/${encodeURIComponent(fallback)}`} />;
+    return (
+      <Navigate replace to={`/service-story/${encodeURIComponent(fallback)}${location.search}`} />
+    );
   }
   const tab = searchParams.get("tab");
   return (
@@ -194,7 +200,7 @@ function ServiceStoryShell({
               <option key={service.id} value={service.name} />
             ))}
           </datalist>
-          <button className="btn" disabled={!client} type="submit">
+          <button className="btn primary" disabled={!client} type="submit">
             Show evidence graph
           </button>
         </form>

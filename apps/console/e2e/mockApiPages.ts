@@ -589,6 +589,7 @@ function contextRowLists(data: Record<string, unknown>): Record<string, unknown>
   const keys = [
     "consumer_repositories",
     "dependents",
+    "deployment_overview",
     "hostnames",
     "instances",
     "limitations",

@@ -12,6 +12,7 @@ import {
   loadServiceContextWorkbench,
   SERVICE_CONTEXT_SECTIONS,
   type ServiceContextSectionId,
+  type ServiceContextWorkbench,
 } from "../../api/serviceContextWorkbench";
 import { Badge, Panel } from "../../components/atoms";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
@@ -30,6 +31,41 @@ export interface ServiceStoryContextTabProps {
 
 function parseSection(raw: string | null): ServiceContextSectionId {
   return SERVICE_CONTEXT_SECTIONS.find((section) => section.id === raw)?.id ?? "instances";
+}
+
+function sectionLabel(id: ServiceContextSectionId): string {
+  return SERVICE_CONTEXT_SECTIONS.find((entry) => entry.id === id)?.label ?? id;
+}
+
+// truncationNotice states which kind of cut happened. A list-cap cut ships the
+// first serverRowCap rows and reports exact pre-cut totals; an upstream read
+// bound (downstream_read_limit and the other enrichment bounds) means the
+// lists and their counts are lower bounds. The two are never merged into one
+// "totals are exact" claim.
+function truncationNotice(data: ServiceContextWorkbench): readonly string[] {
+  const notes: string[] = [];
+  if (data.listCapSections.length > 0) {
+    notes.push(
+      `The server cut ${data.listCapSections.map(sectionLabel).join(", ")} at ${data.serverRowCap} rows each; those totals are the exact pre-cut counts.`,
+    );
+  }
+  if (data.upstreamBoundReasons.length > 0) {
+    const limit =
+      data.downstreamReadLimit === null
+        ? ""
+        : ` (downstream read limit ${data.downstreamReadLimit} rows)`;
+    const affected =
+      data.upstreamBoundSections.length > 0
+        ? `${data.upstreamBoundSections.map(sectionLabel).join(", ")} rows and counts`
+        : "the affected rows and counts";
+    notes.push(
+      `An upstream read bound was hit${limit}: ${affected} are lower bounds, not complete totals.`,
+    );
+  }
+  if (notes.length === 0) {
+    notes.push("The server reported this context as truncated without naming a list.");
+  }
+  return notes;
 }
 
 export function ServiceStoryContextTab({
@@ -70,6 +106,7 @@ export function ServiceStoryContextTab({
   const total = data?.counts[section] ?? 0;
   const win = pageWindow(rows.length, offset, size);
   const cut = data !== null && total > rows.length;
+  const lowerBound = data?.upstreamBoundSections.includes(section) === true;
 
   return (
     <div className="seg-tab-body" data-testid="service-story-context-tab">
@@ -82,9 +119,8 @@ export function ServiceStoryContextTab({
         <>
           <TruthLine truth={data.truth} />
           {data.truncated ? (
-            <div className="seg-trunc" role="status">
-              The server cut lists at {data.serverRowCap} rows each; totals below are the pre-cut
-              counts.
+            <div className="seg-trunc" data-testid="service-story-context-trunc" role="status">
+              {truncationNotice(data).join(" ")}
               {data.partialReasons.length > 0 ? ` Reasons: ${data.partialReasons.join(", ")}.` : ""}
             </div>
           ) : null}
@@ -108,8 +144,10 @@ export function ServiceStoryContextTab({
             className="flush"
             sub={
               cut
-                ? `Showing ${rows.length} of ${total} (server cap ${data.serverRowCap} rows per list)`
-                : `${total} rows`
+                ? `Showing ${rows.length} of ${lowerBound ? "at least " : ""}${total} (server cap ${data.serverRowCap} rows per list)`
+                : lowerBound
+                  ? `${total} rows (at least; upstream read bound hit)`
+                  : `${total} rows`
             }
             title={
               SERVICE_CONTEXT_SECTIONS.find((entry) => entry.id === section)?.label ?? "Context"

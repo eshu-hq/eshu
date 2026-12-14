@@ -34,7 +34,7 @@ describe("mockApiServiceStory", () => {
     expect(handled).toBe(true);
     const body = JSON.parse(fulfilled[0]?.body ?? "{}");
     expect(body.error).toBeNull();
-    expect(body.truth.capability).toBe("service.story.read");
+    expect(body.truth.capability).toBe("platform_impact.context_overview");
     expect(body.data.service_identity.service_name).toBe("ledger-service");
   });
 

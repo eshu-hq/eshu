@@ -17,8 +17,16 @@ export interface DemoServiceStoryResult {
   readonly data: Wire;
 }
 
+// Go wire capability names: entity/service_context_handler.go writes
+// platform_impact.context_overview for the story and context routes, and
+// visualization/capability.go names the derive route visualization.packet_derivation.
+export const DEMO_CONTEXT_CAPABILITY = "platform_impact.context_overview";
+export const DEMO_DERIVE_CAPABILITY = "visualization.packet_derivation";
+
 // Mirrors querycontract.ContextStoryItemLimit and the visualization packet caps.
 export const DEMO_CONTEXT_ROW_CAP = 50;
+// Mirrors the default indirect-evidence read bound (25) echoed on result_limits.
+export const DEMO_DOWNSTREAM_READ_LIMIT = 25;
 export const DEMO_VIZ_MAX_NODES = 60;
 export const DEMO_VIZ_MAX_EDGES = 120;
 
@@ -40,7 +48,7 @@ export function demoServiceStory(serviceName: string): DemoServiceStoryResult {
     repository: `consumer-app-${pad(i)}`,
   }));
   return {
-    capability: "service.story.read",
+    capability: DEMO_CONTEXT_CAPABILITY,
     data: {
       service_identity: {
         repo_id: `repo:${name}`,
@@ -76,7 +84,15 @@ export function demoServiceStory(serviceName: string): DemoServiceStoryResult {
           target_repo_id: `repo:${name}`,
         },
       ],
-      downstream_consumers: { content_consumers: [], graph_dependents: graphDependents },
+      // service/story_dossier.go BuildServiceDownstreamConsumers: both counts
+      // plus the merged truncated flag ship with the two row lists.
+      downstream_consumers: {
+        content_consumer_count: 0,
+        content_consumers: [],
+        graph_dependent_count: graphDependents.length,
+        graph_dependents: graphDependents,
+        truncated: false,
+      },
       deployment_lanes: [
         {
           environments: ["prod-us-east-1", "staging-us-east-1"],
@@ -143,11 +159,23 @@ export function demoServiceDerive(body: unknown): DemoServiceStoryResult {
   const serviceName = text(identity.service_name);
   const anchor = text(identity.service_id) || serviceName;
   if (anchor === "" && upstream.length === 0 && downstream.length === 0) {
+    // UnsupportedVisualizationPacket (visualization/packet.go): view
+    // "unsupported", empty node and edge lists, the packet caps, and a zero
+    // truncation block, so the console never sees a missing key.
     return {
-      capability: "visualization.derive",
+      capability: DEMO_DERIVE_CAPABILITY,
       data: {
         visualization_packet: {
+          edges: [],
           limitations: ["service story response carried no identity or topology to visualize"],
+          limits: {
+            edge_count: 0,
+            max_edges: DEMO_VIZ_MAX_EDGES,
+            max_nodes: DEMO_VIZ_MAX_NODES,
+            node_count: 0,
+            ordering: "stable_id",
+          },
+          nodes: [],
           recommended_next_calls: [
             {
               reason: "fetch a service story dossier before visualizing",
@@ -156,7 +184,13 @@ export function demoServiceDerive(body: unknown): DemoServiceStoryResult {
           ],
           supported: false,
           title: "",
-          view: "service_story",
+          truncation: {
+            dropped_edge_count: 0,
+            dropped_node_count: 0,
+            dropped_node_ids: [],
+            truncated: false,
+          },
+          view: "unsupported",
         },
       },
     };
@@ -218,15 +252,30 @@ export function demoServiceDerive(body: unknown): DemoServiceStoryResult {
   const keptEdges = reachable.slice(0, DEMO_VIZ_MAX_EDGES);
   const droppedNodes = sortedNodes.slice(DEMO_VIZ_MAX_NODES).map((node) => node.id);
   const droppedEdges = edges.length - keptEdges.length;
-  const truncated = droppedNodes.length > 0 || droppedEdges > 0;
+  // visualization/story.go: a source story that was already truncated
+  // (downstream_consumers.truncated or evidence_graph.truncated) marks the
+  // packet truncated even when this derive dropped nothing itself.
+  const sourceTruncated =
+    downstreamWire.truncated === true ||
+    (typeof source.evidence_graph === "object" &&
+      source.evidence_graph !== null &&
+      (source.evidence_graph as Wire).truncated === true);
+  const truncated = droppedNodes.length > 0 || droppedEdges > 0 || sourceTruncated;
+  const limitations: string[] = [];
+  if (droppedNodes.length > 0 || droppedEdges > 0) {
+    limitations.push("visualized subgraph is a bounded subset of the service story");
+  }
+  if (sourceTruncated) {
+    limitations.push(
+      "source story response was already truncated; visualized subgraph is a bounded subset",
+    );
+  }
   return {
-    capability: "visualization.derive",
+    capability: DEMO_DERIVE_CAPABILITY,
     data: {
       visualization_packet: {
         edges: keptEdges,
-        limitations: truncated
-          ? ["visualized subgraph is a bounded subset of the service story"]
-          : [],
+        limitations,
         limits: {
           edge_count: keptEdges.length,
           max_edges: DEMO_VIZ_MAX_EDGES,
@@ -268,21 +317,42 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
     materialization_provenance: ["argocd_application_set"],
     platforms: [{ platform_kind: "eks", platform_name: `cluster-${(i % 3) + 1}` }],
   }));
+  // service/contract_helpers.go BuildGraphDependents: repository, repo_id,
+  // relationship_types. No evidence_count exists on the wire.
   const dependents = Array.from({ length: dependentTotal }, (_, i) => ({
-    evidence_count: (i % 4) + 1,
     relationship_types: ["DEPENDS_ON"],
+    repo_id: `repo:consumer-app-${pad(i)}`,
     repository: `consumer-app-${pad(i)}`,
   }));
+  // deployment/consumer_enrichment_sources.go: consumer_kinds are
+  // graph_provisioning_consumer / service_reference_consumer /
+  // hostname_reference_consumer, graph rows carry graph_relationship_types,
+  // content rows carry evidence_kinds such as repository_reference and
+  // hostname_reference.
+  const consumerKinds = [
+    {
+      consumer_kinds: ["graph_provisioning_consumer"],
+      graph_relationship_types: ["PROVISIONS_DEPENDENCY_FOR"],
+    },
+    {
+      consumer_kinds: ["service_reference_consumer"],
+      evidence_kinds: ["repository_reference"],
+    },
+    {
+      consumer_kinds: ["hostname_reference_consumer"],
+      evidence_kinds: ["hostname_reference"],
+    },
+  ];
   const consumers = Array.from({ length: 5 }, (_, i) => ({
-    consumer_kinds: ["helm_values"],
-    evidence_kinds: ["file_reference"],
+    ...consumerKinds[i % consumerKinds.length],
+    repo_id: `repo:consumer-config-${pad(i)}`,
     repository: `consumer-config-${pad(i)}`,
   }));
   const cappedInstances = capRows(instances);
   const cappedDependents = capRows(dependents);
   const limitations = cappedDependents.cut ? ["dependents_truncated"] : [];
   return {
-    capability: "service.context.read",
+    capability: DEMO_CONTEXT_CAPABILITY,
     data: {
       consumer_repositories: consumers,
       dependents: cappedDependents.rows,
@@ -294,7 +364,13 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
           visibility: "public",
         },
       ],
-      environments: ["prod-us-east-1", "staging-us-east-1"],
+      deployment_overview: {
+        environment_count: 2,
+        environments: ["prod-us-east-1", "staging-us-east-1"],
+        instance_count: instanceTotal,
+        materialized_environment_count: 2,
+        materialized_environments: ["prod-us-east-1", "staging-us-east-1"],
+      },
       hostnames: [
         {
           environment: "prod-us-east-1",
@@ -326,6 +402,7 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
       result_limits: {
         consumer_count: consumers.length,
         dependent_count: dependentTotal,
+        downstream_read_limit: DEMO_DOWNSTREAM_READ_LIMIT,
         entrypoint_count: 1,
         hostname_count: 2,
         instance_count: instanceTotal,

@@ -7,6 +7,8 @@ import { vi } from "vitest";
 
 import type { EshuApiClient } from "../../api/client";
 import {
+  DEMO_CONTEXT_CAPABILITY,
+  DEMO_DERIVE_CAPABILITY,
   demoServiceContext,
   demoServiceDerive,
   demoServiceStory,
@@ -29,6 +31,8 @@ export interface FakeClient {
   // failNext makes the next request of this kind return an error envelope.
   readonly failNext: (kind: RouteKind) => void;
   readonly paths: string[];
+  // setContext replaces the context route's payload with a hand-built wire body.
+  readonly setContext: (data: Record<string, unknown>) => void;
 }
 
 function ok(
@@ -41,6 +45,7 @@ function ok(
 export function fakeClient(): FakeClient {
   const paths: string[] = [];
   const failing = new Set<RouteKind>();
+  let contextOverride: Record<string, unknown> | null = null;
   const fail = (kind: RouteKind): EshuEnvelope<Record<string, unknown>> | null => {
     if (!failing.delete(kind)) return null;
     return {
@@ -54,16 +59,26 @@ export function fakeClient(): FakeClient {
       paths.push(path);
       const name = decodeURIComponent(/services\/([^/]+)\//.exec(path)?.[1] ?? "");
       if (path.endsWith("/context")) {
-        return fail("context") ?? ok(demoServiceContext(name).data, "service.context.read");
+        return (
+          fail("context") ??
+          ok(contextOverride ?? demoServiceContext(name).data, DEMO_CONTEXT_CAPABILITY)
+        );
       }
-      return fail("story") ?? ok(demoServiceStory(name).data, "service.story.read");
+      return fail("story") ?? ok(demoServiceStory(name).data, DEMO_CONTEXT_CAPABILITY);
     }),
     post: vi.fn(async (path: string, body: unknown) => {
       paths.push(path);
-      return fail("derive") ?? ok(demoServiceDerive(body).data, "visualization.derive");
+      return fail("derive") ?? ok(demoServiceDerive(body).data, DEMO_DERIVE_CAPABILITY);
     }),
   } as unknown as EshuApiClient;
-  return { client, failNext: (kind) => failing.add(kind), paths };
+  return {
+    client,
+    failNext: (kind) => failing.add(kind),
+    paths,
+    setContext: (data) => {
+      contextOverride = data;
+    },
+  };
 }
 
 export function LocationProbe(): React.JSX.Element {

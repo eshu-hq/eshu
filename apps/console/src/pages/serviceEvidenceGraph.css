@@ -75,14 +75,16 @@
   margin: 0 0 10px;
 }
 
+/* Token-only colors: --bone on an ember-tinted panel clears WCAG AA in both
+   the dark and light themes (the ember hue lives in the border, not the text). */
 .seg-trunc {
-  border: 1px solid var(--ember, #ff8a00);
+  background: color-mix(in oklab, var(--ember) 10%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--ember) 45%, var(--line-2));
   border-radius: 8px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
+  color: var(--bone);
   font-size: 13px;
-  color: var(--ember, #ff8a00);
-  background: rgba(255, 138, 0, 0.08);
+  margin-bottom: 12px;
+  padding: 8px 12px;
 }
 
 .seg-state {

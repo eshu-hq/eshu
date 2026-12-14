@@ -56,7 +56,10 @@ export function ServiceStoryLanesTab({
   setSearchParams,
 }: ServiceStoryLanesTabProps): React.JSX.Element {
   const list: ListKind = searchParams.get("list") === "edges" ? "edges" : "nodes";
-  const lane = searchParams.get("lane") ?? "all";
+  // An unknown ?lane= value falls back to "all" so a stale or hand-edited URL
+  // never shows an empty table behind a filter the select cannot display.
+  const lane =
+    SERVICE_STORY_LANES.find((entry) => entry.id === searchParams.get("lane"))?.id ?? "all";
   const size = parsePageSize(searchParams.get("limit"));
   const offset = parseOffset(searchParams.get("offset"));
   const sig = `${list}|${lane}|${size}`;

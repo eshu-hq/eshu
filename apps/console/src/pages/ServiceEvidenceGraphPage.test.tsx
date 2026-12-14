@@ -11,6 +11,7 @@ import {
   renderServiceEvidenceGraphAt,
   supportedPacket,
 } from "./ServiceEvidenceGraphPage.testSupport";
+import { LocationProbe } from "./serviceStory/serviceStoryWorkbenchTestSupport";
 import type { EshuApiClient } from "../api/client";
 
 describe("ServiceEvidenceGraphPage", () => {
@@ -230,5 +231,98 @@ describe("ServiceEvidenceGraphPage", () => {
     ).toBeInTheDocument();
     const diagnostics = screen.getAllByLabelText("Relationship diagnostic IDs");
     expect(diagnostics[0]).toHaveTextContent("viznode:argocd → viznode:service");
+  });
+
+  describe("workbench shell", () => {
+    it("switches between the three tabs and mounts only the active tab", async () => {
+      const { client, paths } = clientFor(deriveEnvelope(supportedPacket()));
+      renderServiceEvidenceGraphAt("/service-story/payments", client);
+      expect(await screen.findByTestId("service-story-graph-tab")).toBeInTheDocument();
+      await screen.findByText("billing");
+      expect(screen.getByRole("tab", { name: "Story & Evidence Graph" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(screen.queryByTestId("service-story-context-tab")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("tab", { name: "Context & Instances" }));
+      expect(await screen.findByTestId("service-story-context-tab")).toBeInTheDocument();
+      expect(screen.queryByTestId("service-story-graph-tab")).not.toBeInTheDocument();
+      await waitFor(() => expect(paths).toContain("/api/v0/services/payments/context"));
+
+      fireEvent.click(screen.getByRole("tab", { name: "Derived Lanes" }));
+      expect(await screen.findByTestId("service-story-lanes-tab")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Derived Lanes" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(screen.queryByTestId("service-story-context-tab")).not.toBeInTheDocument();
+      await screen.findByTestId("service-story-lanes-list");
+    });
+
+    it("forwards a workload:<name> alias to the story route unchanged and URL-encoded", async () => {
+      const { client, paths } = clientFor(deriveEnvelope(supportedPacket()));
+      renderServiceEvidenceGraphAt("/service-story/workload:payments", client);
+
+      await waitFor(() => {
+        expect(paths).toEqual([
+          "/api/v0/services/workload%3Apayments/story",
+          "/api/v0/visualizations/derive",
+        ]);
+      });
+      expect(screen.getByLabelText("Service name")).toHaveValue("workload:payments");
+      expect(await screen.findByText("billing")).toBeInTheDocument();
+    });
+
+    it("redirects the bare route to the default service and keeps the query string", async () => {
+      const { client, paths } = clientFor(deriveEnvelope(supportedPacket()));
+      const page = (
+        <>
+          <LocationProbe />
+          <ServiceEvidenceGraphPage
+            client={client}
+            model={modelWithService("acme-app")}
+            onOpenService={vi.fn()}
+          />
+        </>
+      );
+      render(
+        <MemoryRouter initialEntries={["/service-story?tab=context&section=dependents"]}>
+          <Routes>
+            <Route element={page} path="/service-story" />
+            <Route element={page} path="/service-story/:serviceName" />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByTestId("service-story-context-tab")).toBeInTheDocument();
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/service-story/acme-app?tab=context&section=dependents",
+      );
+      await waitFor(() => expect(paths).toEqual(["/api/v0/services/acme-app/context"]));
+    });
+
+    it("renders, switches tabs, and reloads without a Router", async () => {
+      const { client, paths } = clientFor(deriveEnvelope(supportedPacket()));
+      render(
+        <ServiceEvidenceGraphPage
+          client={client}
+          model={modelWithService("acme-app")}
+          onOpenService={vi.fn()}
+        />,
+      );
+
+      expect(await screen.findByText("billing")).toBeInTheDocument();
+      expect(paths).toEqual(["/api/v0/services/acme-app/story", "/api/v0/visualizations/derive"]);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Context & Instances" }));
+      expect(await screen.findByTestId("service-story-context-tab")).toBeInTheDocument();
+      await waitFor(() => expect(paths).toContain("/api/v0/services/acme-app/context"));
+
+      // Same-name resubmit re-runs the active tab's load.
+      const before = paths.length;
+      fireEvent.click(screen.getByRole("button", { name: "Show evidence graph" }));
+      await waitFor(() => expect(paths.length).toBeGreaterThan(before));
+    });
   });
 });
