@@ -250,16 +250,16 @@ cell_killworker_workload_cloud_relationship() {
 	# Readiness BEFORE the lock -- the same gated-claim shape as the sibling
 	# iam_can_assume domain. This domain's claim is gated on the
 	# canonical_nodes_committed/cloud_resource_uid phase, which the
-	# aws_resource_materialization reducer publishes during Handle -- and
-	# Handle reads fact_records. A prereq-scoped reducer (aws_resource
-	# only, so the relationship row can never be claimed early) runs
-	# unblocked until the exact acceptance unit the gate will ask for is
-	# banked. Only then does the lock go on. Locking first deadlocks by
-	# design: the claim gate never opens while the lock is held, so the
-	# relationship-scoped reducer would idle against a still-pending row
-	# until the wait budget dies.
+	# aws_resource_materialization and gcp_resource_materialization reducers
+	# publish during Handle -- and Handle reads fact_records. A prereq-scoped
+	# reducer (aws_resource + gcp_resource only, so the relationship row can
+	# never be claimed early) runs unblocked until the exact acceptance unit
+	# the gate will ask for is banked. Only then does the lock go on. Locking
+	# first deadlocks by design: the claim gate never opens while the lock is
+	# held, so the relationship-scoped reducer would idle against a
+	# still-pending row until the wait budget dies.
 	ifa_det_start_bg "${log_dir}" "reducer-killworker_workload_cloud_relationship-prereq" reducer_pid_prereq \
-		env "ESHU_REDUCER_CLAIM_DOMAIN=aws_resource_materialization" "${bin_dir}/eshu-reducer"
+		env "ESHU_REDUCER_CLAIM_DOMAINS=aws_resource_materialization,gcp_resource_materialization" "${bin_dir}/eshu-reducer"
 	ifa_workload_cloud_relationship_wait_for_readiness "killworker_workload_cloud_relationship" 300 \
 		|| die "kill-worker-after-claim-workload-cloud-relationship: claim readiness never banked"
 	ifa_workload_cloud_relationship_start_fact_records_lock "killworker_workload_cloud_relationship" lock_holder_pid \
