@@ -3,8 +3,8 @@ module github.com/eshu-hq/eshu/go/coreserve
 go 1.26.12
 
 require (
-	github.com/eshu-hq/eshu/go v0.0.0-20261211140133-7f5819033046
-	github.com/eshu-hq/eshu/go/apilib v0.5.0
+	github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb
+	github.com/eshu-hq/eshu/go/apilib v0.5.1
 	github.com/jackc/pgx/v5 v5.13.0
 	go.opentelemetry.io/otel/metric v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
@@ -23,8 +23,8 @@ require (
 	github.com/coreos/go-oidc/v3 v3.19.0 // indirect
 	github.com/crewjam/saml v0.5.2 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261208174727-6d317a841a10 // indirect
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.23.0.20261212201914-addb31a62039 // indirect
+	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4.0.20261213041606-348baff2ab84 // indirect
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.24 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

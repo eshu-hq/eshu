@@ -9,6 +9,19 @@ recent shipped work grouped by feature area.
 
 ## Unreleased
 
+### `go/coreserve` `v0.9.22` parent re-pin (`40e6120c7afb`, 526 migrations)
+
+- **Align `go/coreserve` parent pin to `40e6120c7afb` (`v0.0.0-20261214032247-40e6120c7afb`) and `go/apilib v0.5.1`**
+  (refs [#12781](https://github.com/eshu-hq/eshu/pull/12781), [#12788](https://github.com/eshu-hq/eshu/pull/12788), [#12790](https://github.com/eshu-hq/eshu/pull/12790), [#12794](https://github.com/eshu-hq/eshu/pull/12794), [#12797](https://github.com/eshu-hq/eshu/pull/12797), [#12799](https://github.com/eshu-hq/eshu/pull/12799)).
+  Carries auth/setup Wave 1–2: default-tenant SSO discovery and branding
+  (#12774, #12778), built-in authorization catalog roles (#12775), permanent
+  setup seal with `ESHU_SETUP_TOKEN` and reopen-setup CLI (#12776),
+  declarative identity provider reconciliation (#12777), and SSO browser
+  sessions for personal MCP API tokens (#12783), with `526` embedded migration
+  ledger rows (+13 over `v0.9.21`: `489`–`500b`), `go/apilib v0.5.1` (tagged at
+  `40e6120c7afb` for `TerminalFailureAckListFilter.Offset`, #12760), and the
+  exact 195 exported names unchanged.
+
 ### `go/coreserve` `v0.9.21` parent re-pin (`7f5819033046`, 513 migrations)
 
 - **Align `go/coreserve` parent pin to `7f5819033046` (`v0.0.0-20261211140133-7f5819033046`)**
