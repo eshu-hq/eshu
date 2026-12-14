@@ -26,6 +26,10 @@ export function statusDoubleResult(result: StatusDoubleResult): DemoResult {
       };
 }
 
+// NODES_WORKBENCH_PATH mirrors demoNodesWorkbench.isNodesWorkbenchPath so the
+// router can decide without importing the responder module (#12818).
+export const NODES_WORKBENCH_PATH = /^\/api\/v0\/(?:graph\/entities|entities\/[^/]+\/context)$/;
+
 // ENTITY_CONTEXT_ROUTE mirrors demoEntityWorkbenchFixtures.ENTITY_CONTEXT_PATH
 // (demoEntityWorkbenchFixtures.test pins them equal) so the router can decide
 // without importing the fixture module.
