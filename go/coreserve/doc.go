@@ -464,8 +464,8 @@
 // v0.9.21: 489-500b; DBs behind 40e6120c7afb probe AdminMutationSchemaIncompatible).
 // No parent go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork. Because
 // the parent resolves go/apilib via a replace dependents never see, this module
-// requires go/apilib v0.5.1-0.20261214032247-40e6120c7afb directly: apilib v0.5.0
-// lacks TerminalFailureAckListFilter.Offset (#12760) — re-check on every re-pin.
+// requires go/apilib v0.5.1 directly (MVS carries that floor; v0.5.1 supplies
+// TerminalFailureAckListFilter.Offset from #12760) — re-check on every re-pin.
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime

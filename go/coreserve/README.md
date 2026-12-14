@@ -145,8 +145,7 @@ names and `go/apilib v0.5.0`.
 Parent re-pin from `7f5819033046` to main commit `40e6120c7afb`
 (`v0.0.0-20261214032247-40e6120c7afb`), keeping the exact 195 exported names
 (zero new exported names or signature changes), unchanged admin/reader grant
-manifests (`repository_retirements` stays at 108 rows), and
-`go/apilib v0.5.1-0.20261214032247-40e6120c7afb` (see below):
+manifests (`repository_retirements` stays at 108 rows), and `go/apilib v0.5.1`:
 
 - **Auth and setup Wave 1–2 (#12774, #12775, #12776, #12777, #12778, #12783):**
   default-tenant provider discovery with branded SSO labels and DB-only SAML
@@ -156,11 +155,9 @@ manifests (`repository_retirements` stays at 108 rows), and
   CLI (#12776), declarative identity provider reconciliation at startup
   (#12777), branded SSO login and setup wizard (#12778), and GitHub/OIDC SSO
   browser sessions for personal MCP API tokens (#12783).
-- **Apilib pseudo-version (deviation from `v0.5.0`):** parent code at
-  `40e6120c7afb` uses `TerminalFailureAckListFilter.Offset` (#12760), which
-  `go/apilib v0.5.0` does not have, so this module cannot build against
-  `v0.5.0`. It therefore requires the same-commit apilib pseudo-version
-  `v0.5.1-0.20261214032247-40e6120c7afb` directly until a new apilib tag is cut.
+- **`go/apilib v0.5.1`:** tagged at `40e6120c7afb` so `go/coreserve` and
+  downstream consumers resolve `TerminalFailureAckListFilter.Offset` (#12760)
+  via a clean release tag with zero `replace` directives.
 - **Migration ledger (`526` rows, +13 over `v0.9.21`: `489`–`500b`):** adds
   relationship reference-token indexes (`489`–`491`), cloud drift and
   enrichment indexes/statistics (`492`–`494`), secrets/IAM and

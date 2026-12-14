@@ -4,7 +4,7 @@ go 1.26.12
 
 require (
 	github.com/eshu-hq/eshu/go v0.0.0-20261214032247-40e6120c7afb
-	github.com/eshu-hq/eshu/go/apilib v0.5.1-0.20261214032247-40e6120c7afb
+	github.com/eshu-hq/eshu/go/apilib v0.5.1
 	github.com/jackc/pgx/v5 v5.13.0
 	go.opentelemetry.io/otel/metric v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
