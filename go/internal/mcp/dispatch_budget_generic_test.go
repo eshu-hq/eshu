@@ -275,12 +275,16 @@ func TestRouterAndDispatchErrorResponsesAreBudgeted(t *testing.T) {
 
 // A route that does not forward offset cannot honor a next_offset, so its
 // over-budget response must stay an error rather than a page that loops.
+// get_repository_stats with a repo_id selects the single-repository stats
+// route, which drops offset (it applies only to the repo_id-omitted list
+// mode). analyze_code_relationships no longer serves as the example:
+// every query type, dead_code included, forwards offset (#12742).
 func TestRouteThatDropsOffsetIsNeverPaged(t *testing.T) {
 	t.Parallel()
 
 	handler := offsetRowsHandler("findings", 100, 2048)
-	result := toolsCall(t, handler, "analyze_code_relationships",
-		map[string]any{"query_type": "dead_code", "repo_id": "r", "limit": 100})
+	result := toolsCall(t, handler, "get_repository_stats",
+		map[string]any{"repo_id": "r", "limit": 100})
 	if !result.IsError {
 		t.Fatal("route drops offset, want the over-budget error instead of a page")
 	}

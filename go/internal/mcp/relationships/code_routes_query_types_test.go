@@ -94,6 +94,31 @@ func TestCodeRouteRelationshipsQueryTypesPreferExplicitEntityID(t *testing.T) {
 	}
 }
 
+// TestCodeRouteDeadCodeForwardsLimitAndOffset pins #12742's "every query
+// type" rule for dead_code: POST /api/v0/code/dead-code accepts offset
+// (deadcode.HandleDeadCode), so dropping it would silently re-serve page
+// one and break next_offset continuation.
+func TestCodeRouteDeadCodeForwardsLimitAndOffset(t *testing.T) {
+	t.Parallel()
+
+	request, handled, err := CodeRoute("analyze_code_relationships", routecontract.Arguments{
+		"query_type": "dead_code",
+		"repo_id":    "repo-1",
+		"limit":      float64(15),
+		"offset":     float64(5),
+	})
+	if err != nil || !handled {
+		t.Fatalf("CodeRoute() = (_, %v, %v), want handled without error", handled, err)
+	}
+	if got, want := request.Path, "/api/v0/code/dead-code"; got != want {
+		t.Fatalf("Path = %q, want %q", got, want)
+	}
+	body := requireRequestBody(t, request)
+	if body["limit"] != 15 || body["offset"] != 5 {
+		t.Fatalf("body limit/offset = %v/%v, want 15/5", body["limit"], body["offset"])
+	}
+}
+
 func TestCodeRouteCallChainForwardsLimitAndOffset(t *testing.T) {
 	t.Parallel()
 

@@ -397,7 +397,7 @@ func TestCodeRouteDeadCodeAndForcedCrossRepoCallChain(t *testing.T) {
 		t.Fatalf("CodeRoute(dead_code) = (_, %v, %v), want handled without error", handled, err)
 	}
 	wantDead := routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code", Body: map[string]any{
-		"repo_id": "repo-1", "limit": 12, "exclude_decorated_with": []any{"test", "generated"},
+		"repo_id": "repo-1", "limit": 12, "offset": 0, "exclude_decorated_with": []any{"test", "generated"},
 	}}
 	if !reflect.DeepEqual(request, wantDead) {
 		t.Fatalf("CodeRoute(dead_code) = %#v, want %#v", request, wantDead)

@@ -83,6 +83,7 @@ func resolveAnalyzeCodeRelationshipsRequest(args routecontract.Arguments) (route
 		return routecontract.Request{Method: "POST", Path: "/api/v0/code/dead-code", Body: map[string]any{
 			"repo_id":                args.String("repo_id"),
 			"limit":                  args.IntOr("limit", deadcodetools.DefaultLimit),
+			"offset":                 args.IntOr("offset", 0),
 			"exclude_decorated_with": args.StringSlice("exclude_decorated_with"),
 		}}, nil
 	}
