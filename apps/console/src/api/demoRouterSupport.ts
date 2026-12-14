@@ -38,16 +38,26 @@ export const ENTITY_CONTEXT_ROUTE = /^\/api\/v0\/entities\/([^/]+)\/context$/;
 export async function entityWorkbenchDemoResponse(
   path: string,
   method: string,
+  params: URLSearchParams,
   body: unknown,
 ): Promise<DemoResult | null> {
   if (method === "POST" && path === "/api/v0/entities/resolve") {
     const { demoEntityResolve } = await import("./demoEntityWorkbenchFixtures");
     return statusDoubleResult(demoEntityResolve(body));
   }
+  if (method === "GET" && path === "/api/v0/graph/entities") {
+    const { nodesWorkbenchResponse } = await import("./demoNodesWorkbench");
+    const result = nodesWorkbenchResponse(path, params);
+    return result === null ? null : statusDoubleResult(result);
+  }
   const context = method === "GET" ? ENTITY_CONTEXT_ROUTE.exec(path) : null;
   if (context === null) return null;
   const { demoEntityContext } = await import("./demoEntityWorkbenchFixtures");
-  return statusDoubleResult(demoEntityContext(decodeURIComponent(context[1] ?? "")));
+  const entityResult = demoEntityContext(decodeURIComponent(context[1] ?? ""));
+  if (entityResult.status === 200) return statusDoubleResult(entityResult);
+  const { nodesWorkbenchResponse } = await import("./demoNodesWorkbench");
+  const nodesResult = nodesWorkbenchResponse(path, params);
+  return nodesResult === null ? statusDoubleResult(entityResult) : statusDoubleResult(nodesResult);
 }
 
 // workbenchTailDemoResponse answers /relationships (#12817), /replatforming (#12820),

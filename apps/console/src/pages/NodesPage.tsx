@@ -1,277 +1,166 @@
 // pages/NodesPage.tsx
-// Browsable graph-entity explorer (issue #3396). Surfaces "what entities exist"
-// from the live graph via GET /api/v0/graph/entities: per-kind stat tiles and
-// filter chips with live counts, a name/account search, and a clickable table
-// of first-class entities. Clicking a node opens it in the Graph Explorer.
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+// Nodes workbench (#3396, #12818). Zero raw effects; two tabs driven by the
+// ?tab= URL parameter (local state when rendered without a router), each
+// mounted only while active so an inactive tab issues zero network requests:
+//   - Entity Inventory (default): per-kind stat tiles and chips, name search,
+//     and a server-paged table from GET /api/v0/graph/entities. Selecting a
+//     row opens its live context in an inspector.
+//   - Entity Context & Provenance (lazy): one node's context, relationships,
+//     and truth provenance from GET /api/v0/entities/{entity_id}/context.
+// The URL also carries ?kind=, ?q=, and ?entity= so a view deep-links.
+import { lazy, Suspense, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
-import type { SectionProvenance } from "../api/eshuConsoleLive";
-import { loadGraphEntities } from "../api/graphEntities";
-import type { GraphEntityKindCount, GraphEntityRow } from "../api/graphEntities";
-import { Panel, StatTile, Badge, TruthChip, FreshDot } from "../components/atoms";
-import { uiTruth, uiFresh, fmt } from "../console/types";
+import { PageLoading } from "../components/PageLoading";
+import { NodesInventoryTab } from "./nodes/NodesInventoryTab";
+import { NODES_TABS, parseNodesTab, withParam } from "./nodes/nodesTabs";
+import type { NodesTabId } from "./nodes/nodesTabs";
+import "./repositories/repositoriesWorkbench.css";
+import "./nodes/nodesWorkbench.css";
 import "./liveInventory.css";
 
-const PAGE_SIZE = 50;
+const NodesContextTab = lazy(() =>
+  import("./nodes/NodesContextTab").then((m) => ({ default: m.NodesContextTab })),
+);
 
-// KIND_LABELS maps each facet key to its human chip label. Keys must match the
-// backend facet catalog (graph_entity_inventory.go); unknown keys fall back to
-// the raw key so a backend-added facet still renders.
-const KIND_LABELS: Readonly<Record<string, string>> = {
-  services: "Services",
-  repositories: "Repositories",
-  libraries: "Libraries",
-  container_images: "Container images",
-  environments: "Environments",
-  cloud_resources: "Cloud resources",
-  identity_iam: "Identity & IAM",
-  networking: "Networking",
-};
-
-function chipLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind;
-}
-
-export function NodesPage({
-  client,
-  sourceLabel = "live",
-}: {
+export interface NodesPageProps {
   readonly client?: EshuApiClient;
   readonly sourceLabel?: string;
+}
+
+// NodesPage keeps its view state in the URL inside a router; rendered
+// standalone (no <Router>), it holds the same search state locally so the page
+// never calls a router-only hook outside a router.
+export function NodesPage(props: NodesPageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? <NodesPageRouted {...props} /> : <NodesPageStandalone {...props} />;
+}
+
+function NodesPageRouted(props: NodesPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <NodesWorkbench
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(next, { replace: true })}
+    />
+  );
+}
+
+function NodesPageStandalone(props: NodesPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <NodesWorkbench
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function NodesWorkbench({
+  client,
+  sourceLabel = "live",
+  searchParams,
+  setSearchParams,
+}: NodesPageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: (next: URLSearchParams) => void;
 }): React.JSX.Element {
-  const navigate = useNavigate();
-  const [kinds, setKinds] = useState<readonly GraphEntityKindCount[]>([]);
-  const [total, setTotal] = useState(0);
-  const [entities, setEntities] = useState<readonly GraphEntityRow[] | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [provenance, setProvenance] = useState<SectionProvenance>("live");
-  const [truthLevel, setTruthLevel] = useState<string | undefined>(undefined);
-  const [freshState, setFreshState] = useState<string | undefined>(undefined);
-  const [selectedKind, setSelectedKind] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const activeTab = parseNodesTab(searchParams.get("tab"));
+  const kind = (searchParams.get("kind") ?? "").trim() || null;
+  const q = searchParams.get("q") ?? "";
+  const entity = (searchParams.get("entity") ?? "").trim() || null;
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setEntities([]);
-      setProvenance("unavailable");
-      return;
-    }
-    setBusy(true);
-    void loadGraphEntities(client, {
-      kind: selectedKind ?? undefined,
-      q,
-      limit: PAGE_SIZE,
-      offset,
-    }).then((page) => {
-      if (cancelled) return;
-      setKinds(page.kinds);
-      setTotal(page.total);
-      setEntities(selectedKind ? page.entities : []);
-      setNextOffset(page.nextOffset);
-      setProvenance(page.provenance);
-      setTruthLevel(page.truth?.level);
-      setFreshState(page.truth?.freshness.state);
-      setBusy(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, selectedKind, q, offset]);
-
-  function selectKind(kind: string | null): void {
-    setSelectedKind(kind);
-    setOffset(0);
+  function selectTab(nextTab: NodesTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(withParam(searchParams, "tab", nextTab === "inventory" ? null : nextTab));
   }
 
-  function openNode(row: GraphEntityRow): void {
-    const target = row.name || row.id;
-    if (target === "") return;
-    void navigate(`/explorer?q=${encodeURIComponent(target)}`);
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = NODES_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = NODES_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
   }
-
-  const kindCount = useMemo(() => kinds.reduce((sum, kind) => sum + kind.count, 0), [kinds]);
-  const cloudResourceCount = kinds.find((kind) => kind.kind === "cloud_resources")?.count ?? null;
-  const browsableCount = kindCount;
-
-  const rows = entities ?? [];
-  const sub =
-    entities === null
-      ? "loading…"
-      : provenance === "unavailable"
-        ? "unavailable"
-        : selectedKind === null
-          ? `${sourceLabel} · pick a kind to browse`
-          : `${sourceLabel} · ${rows.length} shown`;
 
   return (
-    <div className="page">
+    <div className="page nodes-page">
       <div className="page-intro">
         <h2>Nodes</h2>
         <p>
           Every first-class entity Eshu has materialised in the graph — services, repositories,
           libraries, container images, environments, cloud resources, identity, and networking —
-          from <span className="mono">GET /api/v0/graph/entities</span>. Pick a kind and click a
-          node to open it.
+          from <span className="mono">GET /api/v0/graph/entities</span>. Pick a kind, then select a
+          node to read its live context and provenance.
         </p>
       </div>
 
-      <div className="grid g-4">
-        <StatTile
-          label="Stored entities"
-          value={provenance === "unavailable" ? "—" : fmt(browsableCount)}
-          color="var(--teal)"
-          sub={`${kinds.length} node kinds`}
-        />
-        <StatTile
-          label="Node kinds"
-          value={provenance === "unavailable" ? "—" : kinds.length}
-          color="var(--blue)"
-          sub="first-class facets"
-        />
-        <StatTile
-          label="Cloud resources"
-          value={
-            provenance === "unavailable" || cloudResourceCount === null
-              ? "—"
-              : fmt(cloudResourceCount)
-          }
-          color="var(--violet)"
-          sub="VPC · LB · SG · IAM · data"
-        />
-        <StatTile
-          label="Total in facets"
-          value={provenance === "unavailable" ? "—" : fmt(total)}
-          color="var(--ember)"
-          sub="stored graph-node totals"
-        />
+      <div aria-label="Nodes workbench views" className="repo-workbench-tabs" role="tablist">
+        {NODES_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
+            <button
+              aria-controls={`nodes-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "repo-workbench-tab active" : "repo-workbench-tab"}
+              id={`nodes-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      <Panel
-        className="flush mt"
-        title="Graph entities"
-        sub={sub}
-        action={
-          <div className="panel-action-stack">
-            {truthLevel ? <TruthChip level={uiTruth(truthLevel)} /> : null}
-            {freshState ? <FreshDot state={uiFresh(freshState)} /> : null}
-            <div className="searchbox compact">
-              <input
-                aria-label="Find a node by name, type or account"
-                placeholder="Find a node by name, type or account…"
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setOffset(0);
-                }}
-              />
-            </div>
-          </div>
-        }
+      <div
+        aria-labelledby={`nodes-tab-${activeTab}`}
+        id={`nodes-panel-${activeTab}`}
+        role="tabpanel"
       >
-        <div className="chip-row" role="group" aria-label="Filter by kind">
-          <button
-            type="button"
-            className={`chip${selectedKind === null ? " active" : ""}`}
-            onClick={() => selectKind(null)}
-          >
-            All{" "}
-            <span className="chip-count">
-              {provenance === "unavailable" ? "—" : fmt(kindCount)}
-            </span>
-          </button>
-          {kinds.map((kind) => (
-            <button
-              key={kind.kind}
-              type="button"
-              className={`chip${selectedKind === kind.kind ? " active" : ""}`}
-              onClick={() => selectKind(kind.kind)}
-            >
-              {chipLabel(kind.kind)} <span className="chip-count">{fmt(kind.count)}</span>
-            </button>
-          ))}
-        </div>
-
-        {entities === null ? (
-          <div className="conn-state compact">
-            <div className="conn-spinner" aria-hidden />
-            <p>Loading graph entities…</p>
-          </div>
-        ) : provenance === "unavailable" ? (
-          <p className="empty">
-            Graph entity inventory unavailable from this source. An authoritative platform profile
-            with a materialised graph is required.
-          </p>
-        ) : selectedKind === null ? (
-          <p className="empty">Select a kind above to browse its entities.</p>
+        {activeTab === "inventory" ? (
+          <NodesInventoryTab
+            client={client}
+            initialQuery={q}
+            kind={kind}
+            onQueryChange={(next) => setSearchParams(withParam(searchParams, "q", next))}
+            onSelectEntity={(id) => setSearchParams(withParam(searchParams, "entity", id))}
+            onSelectKind={(next) => setSearchParams(withParam(searchParams, "kind", next))}
+            selectedId={entity}
+            sourceLabel={sourceLabel}
+          />
         ) : (
-          <>
-            <div className="table-scroll">
-              <table className="tbl wide">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Kind</th>
-                    <th>Account / scope</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr
-                      key={row.id || row.name}
-                      onClick={() => openNode(row)}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <td className="t-name">{row.name || "—"}</td>
-                      <td>
-                        <Badge tone="teal">{chipLabel(row.kind)}</Badge>
-                      </td>
-                      <td className="t-mut mono" style={{ fontSize: ".74rem" }}>
-                        {row.account || "—"}
-                      </td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="empty">
-                        {q !== ""
-                          ? "No nodes match this search."
-                          : "No nodes of this kind from this source."}
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pager-row">
-              <span className="t-mut" style={{ fontSize: ".76rem" }}>
-                rows {offset + 1}–{offset + rows.length}
-              </span>
-              <button
-                className="btn-ghost"
-                disabled={busy || offset === 0}
-                onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-              >
-                ← Prev
-              </button>
-              <button
-                className="btn-ghost"
-                disabled={busy || nextOffset === null}
-                onClick={() => {
-                  if (nextOffset !== null) setOffset(nextOffset);
-                }}
-              >
-                Next →
-              </button>
-            </div>
-          </>
+          <Suspense
+            fallback={<PageLoading message="Loading node context." title="Loading Node Context" />}
+          >
+            <NodesContextTab
+              client={client}
+              entityId={entity}
+              onSelectEntity={(id) => setSearchParams(withParam(searchParams, "entity", id))}
+            />
+          </Suspense>
         )}
-      </Panel>
+      </div>
     </div>
   );
 }

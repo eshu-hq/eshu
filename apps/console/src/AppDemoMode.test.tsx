@@ -334,6 +334,26 @@ describe("App demo mode", () => {
     expect(await screen.findByText("owner:checkout-service:team-commerce")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /nodes with a paged demo inventory and zero network fetches", async () => {
+    renderDemoRoute("/nodes?kind=services");
+
+    expect(await screen.findByRole("heading", { name: "Graph entities" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "checkout-service" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Services 120/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Graph entities pagination")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lazy-loads a demo node context with a truncation disclosure and zero network fetches", async () => {
+    renderDemoRoute("/nodes?tab=context&entity=workload%3Acheckout-service");
+
+    expect(
+      await screen.findByText("Showing 50 of 64 relationships (server cap 50)."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Provenance")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {

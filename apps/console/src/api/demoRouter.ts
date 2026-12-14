@@ -45,6 +45,10 @@ export const HOME_ROUTE_PATHS: ReadonlySet<string> = new Set([
 export const REPOSITORY_WORKBENCH_PATH =
   /^\/api\/v0\/(?:repositories(?:\/language-inventory|\/by-language(?:\/count)?|\/[^/]+\/(?:tree|content|branches|coverage|context|deployed-infrastructure))?|repository\/manifest-dependencies)$/;
 
+// NODES_WORKBENCH_PATH mirrors demoNodesWorkbench.isNodesWorkbenchPath so the
+// router can decide without importing the responder module (#12818).
+export const NODES_WORKBENCH_PATH = /^\/api\/v0\/(?:graph\/entities|entities\/[^/]+\/context)$/;
+
 export interface DemoResult {
   readonly capability: string;
   readonly data: unknown;
@@ -77,8 +81,9 @@ export async function demoResponse(
     const result = repositoryWorkbenchResponse(path, params, demoRepositoriesWire());
     if (result !== null) return statusDoubleResult(result);
   }
-  // Explorer companion tabs (#12816): paged entity resolve and entity context.
-  const entityWorkbench = await entityWorkbenchDemoResponse(path, method, body);
+  // Explorer (#12816) and Nodes (#12818) workbench reads: paged entity resolve,
+  // graph entity inventory, and entity context.
+  const entityWorkbench = await entityWorkbenchDemoResponse(path, method, params, body);
   if (entityWorkbench !== null) return entityWorkbench;
   const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
   if (method === "GET" && serviceRead !== null) {

@@ -18,6 +18,7 @@ import {
   GuidedQuestionsPage,
   ImpactPage,
   KnowledgeHomePage,
+  NodesPage,
   ProfilePage,
   RelationshipsPage,
   ReplatformingPage,
@@ -50,7 +51,6 @@ import { FreshnessCausalityPage } from "./pages/FreshnessCausalityPage";
 import { IacPage } from "./pages/IacPage";
 import { ImagesPage } from "./pages/ImagesPage";
 import { IncidentContextPage } from "./pages/IncidentContextPage";
-import { NodesPage } from "./pages/NodesPage";
 import { ObservabilityPage } from "./pages/ObservabilityPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
@@ -243,7 +243,13 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.nodes}
-        element={<NodesPage client={client} sourceLabel={sourceLabel} />}
+        element={
+          <Suspense
+            fallback={<PageLoading title="Loading nodes" message="Loading graph entities." />}
+          >
+            <NodesPage client={client} sourceLabel={sourceLabel} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.codeGraph}

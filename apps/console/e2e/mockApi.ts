@@ -20,6 +20,7 @@ import { handleIacRoute } from "./mockApiIac.ts";
 import { handleServiceStoryRoute } from "./mockApiServiceStory.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
+import { handleNodesRoute } from "./mockApiNodes.ts";
 import { handleRelationshipsRoute } from "./mockApiRelationships.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
 import { handleReplatformingRoute } from "./mockApiReplatforming.ts";
@@ -83,6 +84,9 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Boot: repositories ──
     if (await handleRepositoriesRoute(route, path, method, params)) return;
+
+    // ── Page: nodes workbench (graph entity inventory + entity context) ──
+    if (await handleNodesRoute(route, path, method, params)) return;
 
     // ── Boot: catalog ──
     if (method === "GET" && path === "/api/v0/catalog") {

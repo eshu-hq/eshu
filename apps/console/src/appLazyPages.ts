@@ -145,3 +145,9 @@ export const TopologyPage = lazy(() =>
 export const ChangedSincePage = lazy(() =>
   import("./pages/ChangedSincePage").then((module) => ({ default: module.ChangedSincePage })),
 );
+
+// NodesPage is code-split (#12818): the graph entity inventory, the node
+// context inspector, and their workbench styles stay out of the eager shell.
+export const NodesPage = lazy(() =>
+  import("./pages/NodesPage").then((module) => ({ default: module.NodesPage })),
+);
