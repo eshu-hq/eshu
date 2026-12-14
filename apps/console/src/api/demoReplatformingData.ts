@@ -59,9 +59,10 @@ export const REPLATFORMING_NON_GOALS: readonly string[] = [
   "does not run Terraform or any migration",
   "does not import resources or mutate cloud state",
   "does not write user repositories",
+  "does not promote provider observations to ownership truth without reducer-owned evidence",
 ];
 
-const environments = ["prod", "staging", "unattributed"] as const;
+const environments = ["prod", "staging", "__unattributed__"] as const;
 const owners = ["payments-api", "catalog-worker", ""] as const;
 
 /**
@@ -88,7 +89,7 @@ export function demoReplatformingFindings(count: number): readonly DemoReplatfor
     return {
       accountId: scope.accountId,
       arn,
-      environment: environments[index % environments.length] ?? "unattributed",
+      environment: environments[index % environments.length] ?? "__unattributed__",
       findingKind: REPLATFORMING_FINDING_KINDS[index % REPLATFORMING_FINDING_KINDS.length] ?? "",
       itemId: `fact:demo-replatform-${n}`,
       missingEvidence: readiness === "import_ready" ? [] : ["terraform_state_address"],
@@ -97,7 +98,7 @@ export function demoReplatformingFindings(count: number): readonly DemoReplatfor
       region: scope.region,
       resourceType,
       scopeId: scope.scopeId,
-      serviceAttribution: owner === "" ? "unattributed" : owner,
+      serviceAttribution: owner === "" ? "__unattributed__" : owner,
       sourceState,
     };
   });
@@ -207,26 +208,50 @@ function waveFor(row: DemoReplatformingFinding): string {
   return row.readiness === "needs_review" ? "wave-2-review" : "wave-3-blocked";
 }
 
+function blastGroupFor(row: DemoReplatformingFinding): {
+  readonly id: string;
+  readonly severity: string;
+} {
+  if (row.readiness === "refused") return { id: "blast-blocked", severity: "blocked" };
+  if (row.readiness === "needs_review") return { id: "blast-medium", severity: "medium" };
+  return { id: "blast-low", severity: "low" };
+}
+
 function planItem(row: DemoReplatformingFinding): Record<string, unknown> {
+  const ready = row.readiness === "import_ready";
   const refused = row.readiness === "refused";
+  const blast = blastGroupFor(row);
+  const refusalReasons = refused ? ["security_review_required"] : ["review_required"];
+  const importBlock = `import {\n  to = aws_${row.resourceType}.demo_${row.itemId.slice(-3)}\n  id = "${row.arn}"\n}`;
   return {
-    blast_radius_group: refused ? "blocked" : row.readiness === "needs_review" ? "medium" : "low",
+    blast_radius_group: blast.id,
     finding_kind: row.findingKind,
-    import_candidate: refused
-      ? { refusal_reasons: ["security_review_required"], status: "refused" }
-      : { resource_type: `aws_${row.resourceType}`, status: "ready" },
+    import_candidate: ready
+      ? { import_block: importBlock, resource_type: `aws_${row.resourceType}`, status: "ready" }
+      : { refusal_reasons: refusalReasons, status: "refused" },
     item_id: row.itemId,
     management_status: "cloud_only",
     ...(row.owner === ""
       ? {}
-      : { owner_candidates: [{ confidence: "derived", kind: "service", value: row.owner }] }),
+      : {
+          owner_candidates: [
+            {
+              ...(row.sourceState === "ambiguous"
+                ? { ambiguity_reasons: ["multiple_owner_candidates"] }
+                : {}),
+              confidence: "derived",
+              kind: "service",
+              value: row.owner,
+            },
+          ],
+        }),
     provider: "aws",
     resource_type: row.resourceType,
     safety_gate: {
       audit_expectation: "read_only_planning",
       outcome: refused ? "security_review_required" : "allowed",
       read_only: true,
-      review_required: row.readiness !== "import_ready",
+      review_required: !ready,
     },
     source_state: row.sourceState,
     stable_id: row.arn,
@@ -241,7 +266,7 @@ export function planWire(
   total: number,
 ): Record<string, unknown> {
   const items = page.map(planItem);
-  const ready = page.filter((row) => row.readiness !== "refused").length;
+  const ready = page.filter((row) => row.readiness === "import_ready").length;
   const refused = page.length - ready;
   const waveIds = ["wave-1-early-safe", "wave-2-review", "wave-3-blocked"];
   const waves = waveIds
@@ -251,10 +276,22 @@ export function planWire(
       order: index + 1,
     }))
     .filter((wave) => wave.item_ids.length > 0);
+  const blastOrder = [
+    { id: "blast-low", severity: "low" },
+    { id: "blast-medium", severity: "medium" },
+    { id: "blast-blocked", severity: "blocked" },
+  ] as const;
+  const blastSummaries = blastOrder
+    .map((group) => ({
+      group_id: group.id,
+      item_count: page.filter((row) => blastGroupFor(row).id === group.id).length,
+      severity: group.severity,
+    }))
+    .filter((summary) => summary.item_count > 0);
   return {
     ...scopeEcho(window),
     analysis_status: "replatforming_plan_composition",
-    blast_radius_summaries: [],
+    blast_radius_summaries: blastSummaries,
     items_count: items.length,
     plan: {
       contract_version: "v1",

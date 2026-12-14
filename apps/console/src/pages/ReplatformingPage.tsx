@@ -51,6 +51,7 @@ const staticNonGoals = [
   "does not run Terraform or any migration",
   "does not import resources or mutate cloud state",
   "does not write user repositories",
+  "does not promote provider observations to ownership truth without reducer-owned evidence",
 ] as const;
 
 export interface ReplatformingPageProps {

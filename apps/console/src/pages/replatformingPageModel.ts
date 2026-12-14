@@ -4,12 +4,19 @@ import type { ReplatformingSelectorInventory } from "../api/replatformingSelecto
 
 const scopeKinds: readonly ReplatformingScopeKind[] = ["account", "region", "service"];
 
+function normalizedOffset(raw: string | null): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!/^[0-9]+$/.test(trimmed)) return "0";
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? String(parsed) : "0";
+}
+
 export function formFromSearch(params: URLSearchParams): ReplatformingFormState {
   return {
     accountId: params.get("account_id") ?? "",
     findingKinds: params.get("finding_kinds") ?? "",
     limit: params.get("limit") ?? "100",
-    offset: params.get("offset") ?? "0",
+    offset: normalizedOffset(params.get("offset")),
     region: params.get("region") ?? "",
     scopeId: params.get("scope_id") ?? "",
     scopeKind: scopeKind(params.get("scope_kind")),

@@ -267,9 +267,10 @@ function envelopeError(capability: string, detail: string): ReplatformingWireOut
 }
 
 function queryInt(raw: string | null, fallback: number, min: number, max: number): number | null {
-  if (raw === null || raw === "") return fallback;
-  if (!/^-?[0-9]+$/.test(raw)) return null;
-  const value = Number(raw);
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed === "") return fallback;
+  if (!/^-?[0-9]+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
   return value >= min && value <= max ? value : null;
 }
 

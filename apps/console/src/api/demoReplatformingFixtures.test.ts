@@ -133,7 +133,15 @@ describe("demo replatforming fixtures (Go parity)", () => {
     ).toBe('unsupported scope_kind "galaxy"');
   });
 
-  it("composes plan items with non-goals, waves, and refusal reasons", () => {
+  it("composes plan items with Go-faithful readiness parity, blast summaries, and ambiguity reasons", () => {
+    const rollups = data(
+      demoReplatformingResponse("POST", "/api/v0/replatforming/rollups", none, account),
+    );
+    const readiness = rollups.readiness_totals as {
+      import_ready: number;
+      needs_review: number;
+      refused: number;
+    };
     const plan = data(
       demoReplatformingResponse("POST", "/api/v0/replatforming/plans", none, {
         ...account,
@@ -141,13 +149,54 @@ describe("demo replatforming fixtures (Go parity)", () => {
       }),
     );
     const body = plan.plan as {
-      items: { import_candidate: { status: string } }[];
+      items: {
+        blast_radius_group: string;
+        import_candidate: { import_block?: string; refusal_reasons?: string[]; status: string };
+        owner_candidates?: { ambiguity_reasons?: string[] }[];
+        source_state: string;
+      }[];
       non_goals: string[];
     };
-    expect(body.non_goals).toContain("does not run Terraform or any migration");
-    expect(body.items.some((item) => item.import_candidate.status === "refused")).toBe(true);
-    expect(plan.ready_import_count as number).toBeGreaterThan(0);
+    expect(body.non_goals).toHaveLength(4);
+    expect(plan.ready_import_count).toBe(readiness.import_ready);
+    expect(plan.refused_import_count).toBe(readiness.needs_review + readiness.refused);
+    expect(
+      body.items
+        .filter((item) => item.import_candidate.status === "ready")
+        .every((item) => Boolean(item.import_candidate.import_block)),
+    ).toBe(true);
+    expect(
+      body.items
+        .filter((item) => item.source_state === "ambiguous")
+        .every(
+          (item) =>
+            item.import_candidate.status === "refused" &&
+            item.import_candidate.refusal_reasons?.includes("review_required") &&
+            (item.owner_candidates ?? []).every((cand) =>
+              Boolean(cand.ambiguity_reasons && cand.ambiguity_reasons.length > 0),
+            ),
+        ),
+    ).toBe(true);
+    expect(
+      body.items.every((item) =>
+        ["blast-low", "blast-medium", "blast-blocked"].includes(item.blast_radius_group),
+      ),
+    ).toBe(true);
+    expect((plan.blast_radius_summaries as unknown[]).length).toBeGreaterThan(0);
     expect((plan.wave_summaries as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it("trims whitespace around selector query ints like Go querycontract", () => {
+    const inventory = data(
+      demoReplatformingResponse(
+        "GET",
+        "/api/v0/replatforming/selectors",
+        new URLSearchParams("limit= 50 &offset= 0 "),
+        null,
+      ),
+    );
+    expect(inventory.limit).toBe(50);
+    expect(inventory.offset).toBe(0);
   });
 
   it("answers an empty authoritative scope with zero findings and no next page", () => {
