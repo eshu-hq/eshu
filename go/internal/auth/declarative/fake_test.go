@@ -283,12 +283,22 @@ type fakeAudit struct {
 	err    error
 }
 
-// Append records events or returns the configured error.
+// Append normalizes and records events or returns the configured error.
+// Running governanceaudit.NormalizeEvent mirrors the real audit store so any
+// invalid correlation id, reason code, or field fails tests immediately.
 func (a *fakeAudit) Append(_ context.Context, events []governanceaudit.Event) error {
 	if a.err != nil {
 		return a.err
 	}
-	a.events = append(a.events, events...)
+	normalized := make([]governanceaudit.Event, 0, len(events))
+	for _, ev := range events {
+		norm, err := governanceaudit.NormalizeEvent(ev)
+		if err != nil {
+			return err
+		}
+		normalized = append(normalized, norm)
+	}
+	a.events = append(a.events, normalized...)
 	return nil
 }
 

@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -66,6 +65,10 @@ func parseFile(data []byte) (File, error) {
 		}
 		return File{}, fmt.Errorf("parse YAML: %w", err)
 	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return File{}, fmt.Errorf("parse YAML: multiple YAML documents are not allowed")
+	}
 	return file, nil
 }
 
@@ -89,7 +92,7 @@ func normalizeFile(file *File) error {
 			p.WorkspaceID = DefaultWorkspaceID
 		}
 		if !validProviderConfigID(p.ProviderConfigID) {
-			return fmt.Errorf("providers[%d]: provider_config_id is required and must contain no whitespace or control characters", i)
+			return fmt.Errorf("providers[%d]: provider_config_id must be 1-87 lowercase ASCII characters matching [a-z0-9_-]", i)
 		}
 		switch p.ProviderKind {
 		case "github", "oidc", "saml":
@@ -104,19 +107,23 @@ func normalizeFile(file *File) error {
 	return nil
 }
 
-// validProviderConfigID reports whether id is safe to use as a stored
-// provider_config_id: non-empty with no whitespace or control characters.
-// The Admin API accepts operator-chosen ids under the same spirit; the
-// declarative path is stricter because the id becomes a durable GitOps
-// handle and appears in URLs and audit correlation ids.
+// maxProviderConfigIDLen caps provider_config_id so the audit correlation id
+// ("provider:" + id) stays within governanceaudit's 96-character token limit.
+const maxProviderConfigIDLen = 87
+
+// validProviderConfigID reports whether id is safe to use as a durable GitOps
+// provider_config_id and governance audit correlation id: 1-87 ASCII characters
+// from [a-z0-9_-].
 func validProviderConfigID(id string) bool {
-	if id == "" {
+	if id == "" || len(id) > maxProviderConfigIDLen {
 		return false
 	}
-	for _, r := range id {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return false
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
 		}
+		return false
 	}
 	return true
 }

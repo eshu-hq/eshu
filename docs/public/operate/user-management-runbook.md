@@ -190,7 +190,7 @@ Supported kinds are `github` (with `allowed_orgs` and team handles such as
 `saml` (including Okta SAML; fields `entity_id`, `metadata_url` or
 `metadata_xml_file`, `service_provider_entity_id`,
 `service_provider_acs_url`, `sp_private_key_file`, `sp_certificate_file`).
-`group_role_mappings` applies to `github`/`oidc` only: SAML login resolves via external subjects and memberships, so SAML mappings fail startup. GitHub groups must be `org/team` handles in `allowed_orgs`. `tenant_id`/`workspace_id` default to `default` (align `ESHU_DEFAULT_TENANT_ID`); `enabled: false` skips an entry.
+`group_role_mappings` applies to `github`/`oidc` only: SAML login resolves via external subjects and memberships, so SAML mappings fail startup. GitHub groups must be `org/team` handles in `allowed_orgs`. `tenant_id`/`workspace_id` default to `default` (align `ESHU_DEFAULT_TENANT_ID`). `enabled: false` skips an entry and does not disable an already-active provider; to cut one off during an incident, remove it from the file and disable it in the Admin UI.
 
 Operator rules:
 

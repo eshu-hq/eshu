@@ -170,3 +170,44 @@ func TestReconcileValidatesAllEntriesBeforeWriting(t *testing.T) {
 		t.Fatalf("invalid file must write nothing: creates=%d ensures=%d", store.creates, store.ensures)
 	}
 }
+
+// TestReconcileRevertPathRepairsBranding proves a combined flip
+// (secret v1, Label A) -> (secret v2, Label B) -> (secret v1, Label A)
+// reverts to the v1 revision AND repairs stored branding back to Label A.
+func TestReconcileRevertPathRepairsBranding(t *testing.T) {
+	secretPath := writeTempFile(t, "github_secret", "gh-secret-v1")
+	path := writeTempFile(t, "providers.json", githubFileBodyLabel(secretPath, "Label A"))
+	store := newFakeStore()
+	audit := &fakeAudit{}
+	r := testReconciler(store, testKeyring(t), audit)
+	getenv := envGet(map[string]string{FileEnv: path})
+	k := key("default", "pc_github_main")
+
+	if _, err := r.ReconcileFromEnv(context.Background(), getenv); err != nil {
+		t.Fatalf("step 1 reconcile: %v", err)
+	}
+	if err := os.WriteFile(secretPath, []byte("gh-secret-v2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(githubFileBodyLabel(secretPath, "Label B")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReconcileFromEnv(context.Background(), getenv); err != nil {
+		t.Fatalf("step 2 reconcile: %v", err)
+	}
+	if err := os.WriteFile(secretPath, []byte("gh-secret-v1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(githubFileBodyLabel(secretPath, "Label A")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReconcileFromEnv(context.Background(), getenv); err != nil {
+		t.Fatalf("step 3 revert reconcile: %v", err)
+	}
+	if store.reverts != 1 {
+		t.Fatalf("reverts = %d, want 1", store.reverts)
+	}
+	if got := store.details[k].DisplayLabel; got != "Label A" {
+		t.Fatalf("branding after revert = %q, want Label A", got)
+	}
+}

@@ -227,3 +227,30 @@ func TestLoadFileEmptyDocumentsAreValid(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadFileRejectsInvalidProviderConfigIDsAndMultiDocYAML proves provider
+// ids incompatible with governanceaudit correlation tokens (uppercase, dots,
+// or >87 chars) and trailing YAML documents fail closed at load time.
+func TestLoadFileRejectsInvalidProviderConfigIDsAndMultiDocYAML(t *testing.T) {
+	tooLong := make([]byte, maxProviderConfigIDLen+1)
+	for i := range tooLong {
+		tooLong[i] = 'a'
+	}
+	for name, id := range map[string]string{
+		"uppercase": "pc_Okta",
+		"dot":       "okta.prod",
+		"too long":  string(tooLong),
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeTempFile(t, "providers.json", `{"providers":[{"provider_config_id":`+quoteJSON(id)+`,"provider_kind":"oidc"}]}`)
+			if _, err := LoadFile(path); !errors.Is(err, ErrInvalidFile) {
+				t.Fatalf("LoadFile(%q) error = %v, want ErrInvalidFile", id, err)
+			}
+		})
+	}
+	multiYAML := "providers:\n  - provider_config_id: pc_one\n    provider_kind: oidc\n---\nproviders: []\n"
+	path := writeTempFile(t, "multi.yaml", multiYAML)
+	if _, err := LoadFile(path); !errors.Is(err, ErrInvalidFile) {
+		t.Fatalf("LoadFile(multi-doc YAML) error = %v, want ErrInvalidFile", err)
+	}
+}
