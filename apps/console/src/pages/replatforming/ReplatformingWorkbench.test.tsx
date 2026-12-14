@@ -238,6 +238,46 @@ describe("Replatforming workbench tabs", () => {
     expect(screen.getAllByText("Live Eshu API connection unavailable.").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Run drift review" })).toBeDisabled();
   });
+
+  it("defers rogue-resource search until submit and resets includeEphemeral on Clear filters", async () => {
+    const { client, get } = workbenchClient();
+
+    renderRouted(client, "/replatforming");
+    expect(await screen.findByTestId("replatforming-posture-tab")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        get.mock.calls.some(([p]) => String(p).includes("/replatforming/rogue-resources")),
+      ).toBe(true),
+    );
+    const countBeforeTyping = get.mock.calls.filter(([p]) =>
+      String(p).includes("/replatforming/rogue-resources"),
+    ).length;
+
+    const searchBox = screen.getByLabelText("Search rogue resources");
+    fireEvent.change(searchBox, { target: { value: "legacy" } });
+    expect(
+      get.mock.calls.filter(([p]) => String(p).includes("/replatforming/rogue-resources")).length,
+    ).toBe(countBeforeTyping);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await waitFor(() =>
+      expect(
+        get.mock.calls.some(
+          ([p]) =>
+            String(p).includes("/replatforming/rogue-resources") && String(p).includes("q=legacy"),
+        ),
+      ).toBe(true),
+    );
+
+    const ephemeralCheckbox = await screen.findByRole("checkbox", {
+      name: /Include ephemeral/i,
+    });
+    fireEvent.click(ephemeralCheckbox);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByRole("checkbox", { name: /Include ephemeral/i })).not.toBeChecked();
+    expect(searchBox).toHaveValue("");
+  });
 });
 
 function LocationProbe(): React.JSX.Element {

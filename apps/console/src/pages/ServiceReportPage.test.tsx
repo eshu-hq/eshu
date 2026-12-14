@@ -567,4 +567,71 @@ describe("ServiceReportPage", () => {
     fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "orders-api" } });
     expect(submitBtn).toBeEnabled();
   });
+
+  it("reads matching ?service_id= on duplicate-name services, ignores mismatched IDs, and attaches service_id on chip click", async () => {
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/context")) {
+        return { data: { name: "runner" }, error: null, truth: null };
+      }
+      return reportEnvelope(fullReport());
+    });
+    const client = { get } as unknown as EshuApiClient;
+    const dupModel = {
+      ...liveModel(),
+      services: [
+        {
+          id: "workload:repository:r_1:runner",
+          name: "runner",
+          kind: "service",
+          lang: "Go",
+          repo: "repo-1",
+          status: "healthy",
+          environments: [],
+          truth: "exact" as const,
+          freshness: "fresh" as const,
+        },
+        {
+          id: "workload:repository:r_2:runner",
+          name: "runner",
+          kind: "service",
+          lang: "Go",
+          repo: "repo-2",
+          status: "healthy",
+          environments: [],
+          truth: "exact" as const,
+          freshness: "fresh" as const,
+        },
+      ],
+    };
+
+    const first = renderAt(
+      "/service-report/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+      client,
+      dupModel,
+    );
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/api/v0/investigations/services/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+        expect.anything(),
+      ),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "runner" })[0]!);
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/api/v0/investigations/services/runner?service_id=workload%3Arepository%3Ar_1%3Arunner",
+        expect.anything(),
+      ),
+    );
+    first.unmount();
+
+    get.mockClear();
+    renderAt(
+      "/service-report/runner?service_id=workload%3Arepository%3Ar_9%3Aother",
+      client,
+      dupModel,
+    );
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith("/api/v0/investigations/services/runner", expect.anything()),
+    );
+  });
 });

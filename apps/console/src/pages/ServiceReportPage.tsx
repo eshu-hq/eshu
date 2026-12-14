@@ -99,8 +99,12 @@ export function ServiceReportPage({
   }
 
   const canLoad = client !== undefined && serviceName.length > 0;
-  const queryServiceId = (searchParams.get("service_id") ?? "").trim();
-  const serviceId = queryServiceId || resolveCatalogServiceId(model.services, serviceName);
+  const rawQueryServiceId = canonicalServiceIdParam(searchParams.get("service_id") ?? undefined);
+  const queryServiceId =
+    rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
+      ? rawQueryServiceId
+      : undefined;
+  const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
   const canSubmit = client !== undefined && input.trim().length > 0;
   const graphHref = canLoad ? `/service-story/${encodeURIComponent(serviceName)}` : undefined;
   const services = model.services.slice(0, 8);
