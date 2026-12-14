@@ -202,8 +202,8 @@ func (h *Handler) investigateResource(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
-	if anchorLabel := resourceInvestigationAnchorLabel(selected); reverse.IsGoal5AnchorLabel(anchorLabel) {
-		h.serveGoal5ResourceInvestigation(w, r, req, resolution, selected, access, anchorLabel)
+	if anchorLabel := resourceInvestigationAnchorLabel(selected); reverse.IsKnowledgeVaultAnchorLabel(anchorLabel) {
+		h.serveKnowledgeVaultResourceInvestigation(w, r, req, resolution, selected, access, anchorLabel)
 		return
 	}
 

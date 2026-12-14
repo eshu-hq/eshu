@@ -363,8 +363,8 @@ func (h *Handler) getWorkItemDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimSpace(querycontract.PathParam(r, "work_item_key"))
-	if key == "" {
-		querycontract.WriteError(w, http.StatusBadRequest, "work_item_key is required")
+	if key == "" || strings.EqualFold(key, "evidence") {
+		querycontract.WriteError(w, http.StatusBadRequest, "work_item_key is required and cannot be reserved route \"evidence\"")
 		return
 	}
 	access := querycontract.RepositoryAccessFilterFromContext(r.Context())
@@ -443,6 +443,10 @@ func filterItemLinksForAccess(item Item, access querycontract.RepositoryAccessFi
 	if !access.Scoped() {
 		return item
 	}
+	// Strip IssueLinks for scoped callers: repository grants on target work
+	// items cannot be proven from this row, so returning them would leak
+	// ungranted target keys and summaries.
+	item.IssueLinks = nil
 	if len(item.LinkedRepositoryIDs) > 0 {
 		kept := make([]string, 0, len(item.LinkedRepositoryIDs))
 		for _, repoID := range item.LinkedRepositoryIDs {
@@ -455,7 +459,7 @@ func filterItemLinksForAccess(item Item, access querycontract.RepositoryAccessFi
 	if len(item.ExternalLinks) > 0 {
 		keptLinks := make([]pgworkitem.ExternalLink, 0, len(item.ExternalLinks))
 		for _, link := range item.ExternalLinks {
-			if link.LinkedRepositoryID != "" && !access.AllowsRepositoryID(link.LinkedRepositoryID) {
+			if !access.AllowsRepositoryID(link.LinkedRepositoryID) {
 				continue
 			}
 			keptLinks = append(keptLinks, link)

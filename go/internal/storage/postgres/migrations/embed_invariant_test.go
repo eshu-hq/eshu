@@ -596,9 +596,11 @@ import (
 // 502 (#12262) adds the gcp_iam_bindings_current read model (528 = 527 + 1).
 // 503 (#12263) adds the work_items_current external_links containment index
 // (529 = 528 + 1).
+// 504-505 (#12264) add the concurrent work_items_current browse ordering and
+// components GIN indexes (531 = 529 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "6d9563603b7aaac72278f7e15621745a8b7a8af0007b2042471c9b2e21b84f81"
-	goldenBootstrapDefinitionsCount  = 529
+	goldenBootstrapDefinitionsDigest = "7a51d63b8a960efda585a363354137ec8dd34280efacf15c57deb4e40b49f0ab"
+	goldenBootstrapDefinitionsCount  = 531
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

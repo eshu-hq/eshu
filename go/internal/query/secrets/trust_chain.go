@@ -181,7 +181,12 @@ SELECT fact.fact_id,
              WHERE vp.scope_id = fact.scope_id
                AND vp.entity_kind = 'acl_policy'
                AND vp.entity_key IN (
-                 SELECT jsonb_array_elements_text(COALESCE(fact.payload->'vault_policy_join_keys', '[]'::jsonb))
+                 SELECT jsonb_array_elements_text(
+                   CASE WHEN jsonb_typeof(fact.payload->'vault_policy_join_keys') = 'array'
+                        THEN fact.payload->'vault_policy_join_keys'
+                        ELSE '[]'::jsonb
+                   END
+                 )
                )
                AND vp.policy_name <> ''
              ORDER BY vp.policy_name ASC
@@ -225,7 +230,12 @@ WHERE fact.fact_kind = $1
           WHERE vp.scope_id = fact.scope_id
             AND vp.entity_kind = 'acl_policy'
             AND vp.entity_key IN (
-              SELECT jsonb_array_elements_text(COALESCE(fact.payload->'vault_policy_join_keys', '[]'::jsonb))
+              SELECT jsonb_array_elements_text(
+                CASE WHEN jsonb_typeof(fact.payload->'vault_policy_join_keys') = 'array'
+                     THEN fact.payload->'vault_policy_join_keys'
+                     ELSE '[]'::jsonb
+                END
+              )
             )
             AND vp.policy_name = $11
         )
@@ -251,7 +261,12 @@ WHERE fact.fact_kind = $1
           WHERE vp.scope_id = fact.scope_id
             AND vp.entity_kind = 'acl_policy'
             AND vp.entity_key IN (
-              SELECT jsonb_array_elements_text(COALESCE(fact.payload->'vault_policy_join_keys', '[]'::jsonb))
+              SELECT jsonb_array_elements_text(
+                CASE WHEN jsonb_typeof(fact.payload->'vault_policy_join_keys') = 'array'
+                     THEN fact.payload->'vault_policy_join_keys'
+                     ELSE '[]'::jsonb
+                END
+              )
             )
             AND vp.capabilities @> ARRAY[$13]::text[]
         )
@@ -263,7 +278,12 @@ WHERE fact.fact_kind = $1
             AND sap.fact_kind = 'reducer_secrets_iam_secret_access_path'
             AND sap.is_tombstone = FALSE
             AND (sap.payload->>'chain_id' = fact.payload->>'chain_id' OR sap.payload->>'chain_id' = fact.fact_id)
-            AND COALESCE(sap.payload->'capabilities', '[]'::jsonb) ? $13
+            AND (
+              CASE WHEN jsonb_typeof(sap.payload->'capabilities') = 'array'
+                   THEN sap.payload->'capabilities'
+                   ELSE '[]'::jsonb
+              END
+            ) ? $13
         )
       ))
 ORDER BY fact.fact_id ASC

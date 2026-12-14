@@ -125,17 +125,17 @@ func TestFork2bScopedServiceStoryGCPCloudResourcesAndVaultWithhold(t *testing.T)
 	g2 := &goal5StoryStubGraph{
 		rowsFn: func(cypher string) []map[string]any {
 			switch {
-			case strings.Contains(cypher, "LINKED_TO_REPO"):
-				return []map[string]any{{"uid": "wi:1", "work_item_key": "PLAT-101", "issue_type": "Epic"}}
 			case strings.Contains(cypher, "DOCUMENTS_REPO"):
 				return []map[string]any{{"uid": "doc:1", "document_id": "d1", "title": "Checkout Runbook", "document_class": "runbook", "source_system": "confluence"}}
+			case strings.Contains(cypher, "LINKED_TO_REPO"):
+				return []map[string]any{{"uid": "wi:1", "work_item_key": "PLAT-101", "issue_type": "Epic"}}
 			default:
 				return nil
 			}
 		},
 	}
 	wlCtx := map[string]any{"id": "workload:checkout", "name": "checkout", "repo_id": "repo-checkout"}
-	enrichServiceStoryGoal5Context(scopedNoScopeCtx, g2, wlCtx, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
+	enrichServiceStoryKnowledgeVaultContext(scopedNoScopeCtx, g2, wlCtx, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
 	if _, hasVault := wlCtx["vault_access_paths"]; hasVault {
 		t.Fatalf("vault_access_paths should be withheld when scoped without scope_id grant")
 	}
@@ -148,13 +148,15 @@ func TestFork2bScopedServiceStoryGCPCloudResourcesAndVaultWithhold(t *testing.T)
 	}
 
 	// 3. Unscoped (or scope-granted) caller receives Vault access paths (metadata-only)
-	// and BuildServiceStoryResponse surfaces all three Goal 5 sections.
+	// and BuildServiceStoryResponse surfaces all three knowledge/Vault sections,
+	// using the real schema labels/edges (DocumentationSection, BINDS_LIVE_WORKLOAD,
+	// SecretsIAMServiceAccount, SECRETS_IAM_ASSUMES_IAM_ROLE).
 	g3 := &goal5StoryStubGraph{
 		rowsFn: func(cypher string) []map[string]any {
 			switch {
 			case strings.Contains(cypher, "SECRETS_IAM_GRANTS_SECRET_READ"):
 				return []map[string]any{{"vault_auth_role_uid": "vr:1", "vault_policy_uid": "vp:1", "secret_path_uid": "sp:1", "kv_path_fingerprint": "sha256:kv-1"}}
-			case strings.Contains(cypher, "LINKED_TO_REPO"):
+			case strings.Contains(cypher, "LINKED_TO_REPO") && !strings.Contains(cypher, "DOCUMENTS_REPO"):
 				return []map[string]any{{"uid": "wi:1", "work_item_key": "PLAT-101"}}
 			case strings.Contains(cypher, "DOCUMENTS_REPO"):
 				return []map[string]any{{"uid": "doc:1", "title": "Checkout Runbook", "document_class": "runbook"}}
@@ -164,11 +166,27 @@ func TestFork2bScopedServiceStoryGCPCloudResourcesAndVaultWithhold(t *testing.T)
 		},
 	}
 	wlCtx3 := map[string]any{"id": "workload:checkout", "name": "checkout", "repo_id": "repo-checkout"}
-	enrichServiceStoryGoal5Context(context.Background(), g3, wlCtx3, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
+	enrichServiceStoryKnowledgeVaultContext(context.Background(), g3, wlCtx3, QueryEnrichmentOptions{}, "service_story", "checkout", "repo-checkout")
 	story := BuildServiceStoryResponse("checkout", wlCtx3)
 	for _, key := range []string{"vault_access_paths", "work_items", "documentation_documents"} {
 		if len(querycontract.MapSliceValue(story, key)) != 1 {
 			t.Fatalf("story[%q] missing or wrong length: %+v", key, story[key])
 		}
+	}
+	joined := strings.Join(g3.queries, "\n")
+	for _, want := range []string{
+		"<-[:BINDS_LIVE_WORKLOAD]-(k:KubernetesWorkload)-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(sa:SecretsIAMServiceAccount)",
+		"[:SECRETS_IAM_ASSUMES_IAM_ROLE]->(c:CloudResource)-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]",
+		"<-[:DOCUMENTS_REPO]-(s:DocumentationSection)",
+		"uid: 'docdocument:' + s.document_id",
+		"<-[:REFERENCES_WORK_ITEM]-(doc:DocumentationDocument)",
+		"coalesce(doc.document_class, doc.document_type, '')",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("service story queries missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "KubernetesServiceAccount") {
+		t.Fatalf("service story query must not reference non-existent KubernetesServiceAccount label:\n%s", joined)
 	}
 }

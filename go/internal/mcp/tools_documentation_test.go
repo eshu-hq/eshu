@@ -213,4 +213,28 @@ func TestGoal5SearchWorkItemAndCloudFilterRouting(t *testing.T) {
 			t.Fatalf("%s = (%#v, %v)", toolName, r, err)
 		}
 	}
+
+	// F11: non-positive limit must be forwarded verbatim so HTTP 400 rejects it.
+	for _, toolName := range []string{"list_work_items", "search_documentation", "list_documentation_facts", "list_documentation_findings"} {
+		for _, badLimit := range []float64{0, -5} {
+			r, err := resolveRoute(toolName, map[string]any{"limit": badLimit})
+			if err != nil {
+				t.Fatalf("resolveRoute(%s, limit=%v) error = %v", toolName, badLimit, err)
+			}
+			want := "0"
+			if badLimit < 0 {
+				want = "-5"
+			}
+			if got := r.Query["limit"]; got != want {
+				t.Fatalf("%s query[limit] = %q, want %q", toolName, got, want)
+			}
+		}
+	}
+
+	// F11: blank or reserved "evidence" work_item_key fails validation instead of hitting /evidence or /work-items/.
+	for _, badKey := range []string{"", "   ", "evidence", "EVIDENCE"} {
+		if _, err := resolveRoute("get_work_item_detail", map[string]any{"work_item_key": badKey}); err == nil {
+			t.Fatalf("get_work_item_detail(work_item_key=%q) succeeded, want validation error", badKey)
+		}
+	}
 }

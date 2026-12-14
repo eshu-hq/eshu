@@ -69,7 +69,7 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 		return fmt.Errorf("register GraphBridgeWrites counter: %w", err)
 	}
 	if inst.ServiceStorySectionWithheld, err = meter.Int64Counter(
-		MetricServiceStorySectionWithheld,
+		"eshu_dp_service_story_section_withheld_total",
 		metric.WithDescription("Bounded service-story sections withheld for scoped callers by family (cloud_resources, vault_access_paths) and reason (uncorrelated_cloud_resources_withheld_for_scoped_token, vault_access_paths_require_unscoped_or_scope_grant) (#12264)"),
 	); err != nil {
 		return fmt.Errorf("register ServiceStorySectionWithheld counter: %w", err)

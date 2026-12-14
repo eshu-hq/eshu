@@ -318,7 +318,7 @@ func buildServiceStorySectionsWithContext(buildCtx serviceStoryBuildContext) []m
 			"summary": storySupplyChainPostureSummary(posture),
 		})
 	}
-	sections = appendGoal5StorySections(sections, workloadContext)
+	sections = appendKnowledgeVaultStorySections(sections, workloadContext)
 	return sections
 }
 

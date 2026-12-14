@@ -238,16 +238,16 @@ func ResourceInvestigationSelectorLabelCypher(
 	} else if reverse.IsSupplyChainAnchorLabel(label) {
 		accessClause = reverse.SupplyChainSelectorAccessClause(label, access)
 		predList = reverse.SupplyChainSelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
-	} else if reverse.IsGoal5AnchorLabel(label) {
-		accessClause = reverse.Goal5SelectorAccessClause(label, access)
-		predList = reverse.Goal5SelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
+	} else if reverse.IsKnowledgeVaultAnchorLabel(label) {
+		accessClause = reverse.KnowledgeVaultSelectorAccessClause(label, access)
+		predList = reverse.KnowledgeVaultSelectorPredicates(label, len(predicates) > 0 && strings.Contains(predicates[0], "="))
 	}
 	return fmt.Sprintf(`MATCH (n:%s)
 WHERE true%s
   AND (%s)%s%s
 RETURN coalesce(n.id, n.uid, n.resource_id, n.name) AS id,
        coalesce(n.uid, '') AS uid,
-       n.name AS name,
+       coalesce(n.name, n.uid) AS name,
        labels(n) AS labels,
        coalesce(n.resource_type, n.data_type, n.record_type, n.kind, '') AS resource_type,
        coalesce(n.provider, '') AS provider,
@@ -297,8 +297,14 @@ func ResourceInvestigationSelectorLabels(resourceType string) []string {
 		return []string{"WorkItem"}
 	case "documentation", "runbook", "confluence":
 		return []string{"DocumentationDocument"}
-	case "vault", "vault_role", "vault_policy", "secret_path":
+	case "vault":
 		return []string{"SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"}
+	case "vault_role":
+		return []string{"SecretsIAMVaultAuthRole"}
+	case "vault_policy":
+		return []string{"SecretsIAMVaultPolicy"}
+	case "secret_path":
+		return []string{"SecretsIAMSecretMetadataPath"}
 	default:
 		return resourceInvestigationDefaultLabels
 	}
@@ -327,7 +333,7 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 			})
 			continue
 		}
-		if reverse.IsSupplyChainAnchorLabel(anchorLbl) || reverse.IsGoal5AnchorLabel(anchorLbl) {
+		if reverse.IsSupplyChainAnchorLabel(anchorLbl) || reverse.IsKnowledgeVaultAnchorLabel(anchorLbl) {
 			supplyCands = append(supplyCands, cand)
 			continue
 		}
@@ -346,8 +352,8 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 				set map[string]struct{}
 				err error
 			)
-			if reverse.IsGoal5AnchorLabel(lbl) {
-				set, err = reverse.AdmittedGoal5AnchorKeys(ctx, h.Neo4j, access, lbl, keys)
+			if reverse.IsKnowledgeVaultAnchorLabel(lbl) {
+				set, err = reverse.AdmittedKnowledgeVaultAnchorKeys(ctx, h.Neo4j, access, lbl, keys)
 			} else {
 				set, err = reverse.AdmittedSupplyChainAnchorKeys(ctx, h.Neo4j, access, lbl, keys)
 			}
@@ -386,18 +392,6 @@ func (h *Handler) filterResourceCandidatesWithDNS(
 		}
 	}
 	return out, nil
-}
-
-func resourceInvestigationLabelPredicate(resourceType string) string {
-	labels := ResourceInvestigationSelectorLabels(resourceType)
-	predicates := make([]string, 0, len(labels))
-	for _, label := range labels {
-		predicates = append(predicates, "n:"+label)
-	}
-	if len(predicates) == 1 {
-		return predicates[0]
-	}
-	return "(" + strings.Join(predicates, " OR ") + ")"
 }
 
 func ResourceInvestigationTypePredicate(resourceType string) string {

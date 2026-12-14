@@ -118,7 +118,7 @@ func filterTraceAnchorCandidatesForAccess(
 
 	for i := range candidates {
 		cand := &candidates[i]
-		if IsSupplyChainAnchorLabel(cand.Label) || IsGoal5AnchorLabel(cand.Label) {
+		if IsSupplyChainAnchorLabel(cand.Label) || IsKnowledgeVaultAnchorLabel(cand.Label) {
 			if cand.RepoID != "" {
 				admittedByIdx[i] = access.AllowsRepositoryID(cand.RepoID)
 				continue
@@ -149,8 +149,8 @@ func filterTraceAnchorCandidatesForAccess(
 			admittedSet map[string]struct{}
 			err         error
 		)
-		if IsGoal5AnchorLabel(label) {
-			admittedSet, err = AdmittedGoal5AnchorKeys(ctx, graph, access, label, keys)
+		if IsKnowledgeVaultAnchorLabel(label) {
+			admittedSet, err = AdmittedKnowledgeVaultAnchorKeys(ctx, graph, access, label, keys)
 		} else {
 			admittedSet, err = AdmittedSupplyChainAnchorKeys(ctx, graph, access, label, keys)
 		}
@@ -359,11 +359,11 @@ func AttachReverseTraceProvenance(
 		mergeDomainTraceProvenance(resp, paths, limit, "supply_chain_context", sc.SupplyChainContext, sc.Workloads, sc.Paths, sc.Truncated)
 		return nil
 	case "WorkItem", "DocumentationDocument", "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
-		g5, err := LoadGoal5TraceProvenance(ctx, graph, access, start.Label, start.AnchorValue(), limit)
+		kv, err := LoadKnowledgeVaultTraceProvenance(ctx, graph, access, start.Label, start.AnchorValue(), limit)
 		if err != nil {
 			return err
 		}
-		mergeDomainTraceProvenance(resp, paths, limit, g5.ContextKey, g5.Context, g5.Workloads, g5.Paths, g5.Truncated)
+		mergeDomainTraceProvenance(resp, paths, limit, kv.ContextKey, kv.Context, kv.Workloads, kv.Paths, kv.Truncated)
 		return nil
 	default:
 		return nil

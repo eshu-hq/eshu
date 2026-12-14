@@ -4,8 +4,9 @@
 package mcp
 
 import (
+	"fmt"
 	"net/url"
-	"strconv"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
@@ -116,22 +117,24 @@ func workItemsListRequest(args map[string]any) *routecontract.Request {
 			q[key] = v
 		}
 	}
-	if limit := intOr(args, "limit", 50); limit > 0 {
-		q["limit"] = strconv.Itoa(limit)
-	}
+	q["limit"] = intString(args, "limit", 50)
 	return &routecontract.Request{Method: "GET", Path: "/api/v0/work-items", Query: q}
 }
 
-func workItemDetailRequest(args map[string]any) *routecontract.Request {
+func workItemDetailRequest(args map[string]any) (*routecontract.Request, error) {
+	key := strings.TrimSpace(str(args, "work_item_key"))
+	if key == "" || strings.EqualFold(key, "evidence") {
+		return nil, fmt.Errorf("work_item_key is required and cannot be reserved route \"evidence\"")
+	}
 	q := map[string]string{}
-	for _, key := range []string{"scope_id", "provider"} {
-		if v := str(args, key); v != "" {
-			q[key] = v
+	for _, k := range []string{"scope_id", "provider"} {
+		if v := str(args, k); v != "" {
+			q[k] = v
 		}
 	}
 	return &routecontract.Request{
 		Method: "GET",
-		Path:   "/api/v0/work-items/" + url.PathEscape(str(args, "work_item_key")),
+		Path:   "/api/v0/work-items/" + url.PathEscape(key),
 		Query:  q,
-	}
+	}, nil
 }

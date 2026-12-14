@@ -257,14 +257,25 @@ func TestBuildWorkItemsSQLUsesIndexedPredicatesAndGrant(t *testing.T) {
 		"linked_repository_ids @> ARRAY[$4]::text[]",
 		"to_tsvector('english'::regconfig, summary || ' ' || work_item_key) @@ websearch_to_tsquery('english'::regconfig, $5)",
 		"linked_repository_ids && $6::text[]",
-		"ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC",
+		"ORDER BY updated_at DESC, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC",
 	} {
 		if !strings.Contains(listSQL, want) {
 			t.Fatalf("list SQL missing %q:\n%s", want, listSQL)
 		}
 	}
+	if strings.Contains(listSQL, "NULLS LAST") {
+		t.Fatalf("list SQL must match migration 501/504 updated_at DESC (NULLS FIRST), got:\n%s", listSQL)
+	}
 	if len(listArgs) != 12 {
 		t.Fatalf("len(listArgs) = %d, want 12", len(listArgs))
+	}
+
+	nilCursorSQL, _ := buildListWorkItemsSQL(ListFilter{
+		After: &ListKeyset{WorkItemKey: "PLAT-1", ScopeID: "s1", Provider: "jira", ProviderWorkItemID: "1"},
+		Limit: 10,
+	})
+	if !strings.Contains(nilCursorSQL, "updated_at IS NOT NULL OR (updated_at IS NULL AND") {
+		t.Fatalf("nil updated_at cursor must include non-NULL rows under NULLS FIRST:\n%s", nilCursorSQL)
 	}
 
 	detailSQL, detailArgs := buildWorkItemDetailSQL(DetailFilter{
@@ -284,5 +295,93 @@ func TestBuildWorkItemsSQLUsesIndexedPredicatesAndGrant(t *testing.T) {
 	}
 	if len(detailArgs) != 3 {
 		t.Fatalf("len(detailArgs) = %d, want 3", len(detailArgs))
+	}
+}
+
+func TestScopedWorkItemRedactsIssueLinksAndEmptyRepoExternalLinks(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+	sample := Item{
+		ScopeID: "scope-jira-1", Provider: "jira", ProviderWorkItemID: "1001",
+		WorkItemKey: "PLAT-101", ProjectKey: "PLAT", IssueType: "Story",
+		Status: "In Progress", Summary: "Scoped link redaction",
+		LinkedRepositoryIDs: []string{"repo-granted", "repo-other"},
+		IssueLinks: []pgworkitem.IssueLink{
+			{LinkType: "Blocks", Direction: "outward", TargetWorkItemKey: "SECRET-99", TargetSummary: "Confidential target"},
+		},
+		ExternalLinks: []pgworkitem.ExternalLink{
+			{LinkedRepositoryID: "repo-granted", SanitizedURL: "https://github.com/org/granted/pull/1"},
+			{LinkedRepositoryID: "repo-other", SanitizedURL: "https://github.com/org/other/pull/2"},
+			{LinkedRepositoryID: "", SanitizedURL: "https://pagerduty.example/incidents/P123"},
+		},
+		UpdatedAt: &t1, ObservedAt: t1,
+	}
+	store := &recordingWorkItemsReadModelStore{
+		items:  []Item{sample},
+		detail: &sample,
+	}
+	handler := &Handler{ReadModel: store, Profile: querycontract.ProfileProduction}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+
+	scopedCtx := auth.ContextWithAuthContext(context.Background(), auth.AuthContext{
+		Mode:                 auth.AuthModeScoped,
+		AllowedRepositoryIDs: []string{"repo-granted"},
+	})
+
+	// Scoped list: strips IssueLinks, ungranted ExternalLinks, and empty-repo ExternalLinks.
+	listW := httptest.NewRecorder()
+	mux.ServeHTTP(listW, httptest.NewRequest(http.MethodGet, "/api/v0/work-items?limit=10", nil).WithContext(scopedCtx))
+	if listW.Code != http.StatusOK {
+		t.Fatalf("scoped list code = %d, want 200; body=%s", listW.Code, listW.Body.String())
+	}
+	if body := listW.Body.String(); strings.Contains(body, "SECRET-99") || strings.Contains(body, "Confidential target") || strings.Contains(body, "pagerduty.example") || strings.Contains(body, "repo-other") {
+		t.Fatalf("scoped list leaked ungranted links: %s", body)
+	}
+	if !strings.Contains(listW.Body.String(), "github.com/org/granted/pull/1") {
+		t.Fatalf("scoped list dropped granted external link: %s", listW.Body.String())
+	}
+
+	// Scoped detail: strips IssueLinks, ungranted ExternalLinks, and empty-repo ExternalLinks.
+	detailW := httptest.NewRecorder()
+	mux.ServeHTTP(detailW, httptest.NewRequest(http.MethodGet, "/api/v0/work-items/PLAT-101", nil).WithContext(scopedCtx))
+	if detailW.Code != http.StatusOK {
+		t.Fatalf("scoped detail code = %d, want 200; body=%s", detailW.Code, detailW.Body.String())
+	}
+	if body := detailW.Body.String(); strings.Contains(body, "SECRET-99") || strings.Contains(body, "Confidential target") || strings.Contains(body, "pagerduty.example") || strings.Contains(body, "repo-other") {
+		t.Fatalf("scoped detail leaked ungranted links: %s", body)
+	}
+	if !strings.Contains(detailW.Body.String(), "github.com/org/granted/pull/1") {
+		t.Fatalf("scoped detail dropped granted external link: %s", detailW.Body.String())
+	}
+
+	// Unscoped list & detail keep both IssueLinks and empty-repo ExternalLinks.
+	unscopedListW := httptest.NewRecorder()
+	mux.ServeHTTP(unscopedListW, httptest.NewRequest(http.MethodGet, "/api/v0/work-items?limit=10", nil))
+	if body := unscopedListW.Body.String(); !strings.Contains(body, "SECRET-99") || !strings.Contains(body, "pagerduty.example") {
+		t.Fatalf("unscoped list should retain IssueLinks and empty-repo ExternalLinks: %s", body)
+	}
+	unscopedDetailW := httptest.NewRecorder()
+	mux.ServeHTTP(unscopedDetailW, httptest.NewRequest(http.MethodGet, "/api/v0/work-items/PLAT-101", nil))
+	if body := unscopedDetailW.Body.String(); !strings.Contains(body, "SECRET-99") || !strings.Contains(body, "pagerduty.example") {
+		t.Fatalf("unscoped detail should retain IssueLinks and empty-repo ExternalLinks: %s", body)
+	}
+}
+
+func TestWorkItemDetailRejectsReservedOrBlankKey(t *testing.T) {
+	t.Parallel()
+
+	store := &recordingWorkItemsReadModelStore{}
+	handler := &Handler{ReadModel: store, Profile: querycontract.ProfileProduction}
+
+	for _, key := range []string{"", "   ", "evidence", "EVIDENCE"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/work-items/"+strings.TrimSpace(key), nil)
+		req.SetPathValue("work_item_key", key)
+		w := httptest.NewRecorder()
+		handler.getWorkItemDetail(w, req)
+		if w.Code != http.StatusBadRequest || store.detailCalled {
+			t.Fatalf("key=%q: code=%d detailCalled=%v, want 400/false", key, w.Code, store.detailCalled)
+		}
 	}
 }

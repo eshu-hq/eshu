@@ -13,10 +13,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// IsGoal5AnchorLabel reports whether label is one of the Goal 5 graph anchors
-// (Jira WorkItem, Confluence DocumentationDocument, or Vault structural nodes)
-// supported by investigate_resource and trace_resource_to_code (#12264).
-func IsGoal5AnchorLabel(label string) bool {
+// IsKnowledgeVaultAnchorLabel reports whether label is one of the knowledge or
+// Vault graph anchors (Jira WorkItem, Confluence DocumentationDocument, or
+// Vault structural nodes) supported by investigate_resource and
+// trace_resource_to_code (#12264).
+func IsKnowledgeVaultAnchorLabel(label string) bool {
 	switch label {
 	case "WorkItem", "DocumentationDocument",
 		"SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
@@ -26,9 +27,11 @@ func IsGoal5AnchorLabel(label string) bool {
 	}
 }
 
-// Goal5SelectorPredicates returns the Cypher predicates for resolving a Goal 5
-// anchor label in investigate_resource.
-func Goal5SelectorPredicates(label string, exact bool) []string {
+// KnowledgeVaultSelectorPredicates returns the Cypher predicates for resolving
+// a work-item, documentation, or Vault anchor label in investigate_resource.
+// Exact predicates use bare schema-indexed properties only so Neo4j plans index
+// seeks without NodeByLabelScan.
+func KnowledgeVaultSelectorPredicates(label string, exact bool) []string {
 	switch label {
 	case "WorkItem":
 		if exact {
@@ -37,17 +40,17 @@ func Goal5SelectorPredicates(label string, exact bool) []string {
 		return []string{"coalesce(n.work_item_key, '') CONTAINS $selector", "coalesce(n.summary, '') CONTAINS $selector"}
 	case "DocumentationDocument":
 		if exact {
-			return []string{"n.uid = $selector", "coalesce(n.document_id, '') = $selector", "coalesce(n.source_url, '') = $selector", "coalesce(n.title, '') = $selector"}
+			return []string{"n.uid = $selector", "n.source_url = $selector"}
 		}
 		return []string{"coalesce(n.title, '') CONTAINS $selector", "coalesce(n.source_url, '') CONTAINS $selector"}
 	case "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy":
 		if exact {
-			return []string{"n.uid = $selector", "coalesce(n.vault_mount_join_key, '') = $selector"}
+			return []string{"n.uid = $selector"}
 		}
 		return []string{"coalesce(n.uid, '') CONTAINS $selector"}
 	case "SecretsIAMSecretMetadataPath":
 		if exact {
-			return []string{"n.uid = $selector", "coalesce(n.kv_path_fingerprint, '') = $selector", "coalesce(n.vault_mount_join_key, '') = $selector"}
+			return []string{"n.uid = $selector"}
 		}
 		return []string{"coalesce(n.uid, '') CONTAINS $selector", "coalesce(n.kv_path_fingerprint, '') CONTAINS $selector"}
 	default:
@@ -55,9 +58,10 @@ func Goal5SelectorPredicates(label string, exact bool) []string {
 	}
 }
 
-// Goal5SelectorAccessClause returns the pre-LIMIT Cypher grant clause for
-// scoped callers resolving a Goal 5 anchor in investigate_resource.
-func Goal5SelectorAccessClause(label string, access querycontract.RepositoryAccessFilter) string {
+// KnowledgeVaultSelectorAccessClause returns the pre-LIMIT Cypher grant clause
+// for scoped callers resolving a work-item, documentation, or Vault anchor in
+// investigate_resource.
+func KnowledgeVaultSelectorAccessClause(label string, access querycontract.RepositoryAccessFilter) string {
 	if !access.Scoped() {
 		return ""
 	}
@@ -69,17 +73,19 @@ func Goal5SelectorAccessClause(label string, access querycontract.RepositoryAcce
 			" OR EXISTS { MATCH (n)-[:LINKED_TO_REPO]->(r:Repository) WHERE " + repoCond + " })"
 	case "DocumentationDocument":
 		return "\n  AND (" + direct +
-			" OR EXISTS { MATCH (n)-[:DOCUMENTS_REPO]->(r:Repository) WHERE " + repoCond + " })"
+			" OR n.scope_id IN coalesce($allowed_scope_ids, [])" +
+			" OR (coalesce(n.document_id, '') <> '' AND EXISTS { MATCH (s:DocumentationSection)-[:DOCUMENTS_REPO]->(r:Repository) WHERE s.uid STARTS WITH ('docsection:' + n.document_id + '|') AND s.scope_id = n.scope_id AND " + repoCond + " })" +
+			" OR EXISTS { MATCH (n)-[:REFERENCES_WORK_ITEM]->(:WorkItem)-[:LINKED_TO_REPO]->(r:Repository) WHERE " + repoCond + " })"
 	case "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
-		return "\n  AND (" + direct + " OR n.scope_id IN $allowed_scope_ids)"
+		return "\n  AND (" + direct + " OR n.scope_id IN coalesce($allowed_scope_ids, []))"
 	default:
 		return access.GraphPredicateOnProperty("n", "repo_id")
 	}
 }
 
-// AdmittedGoal5AnchorKeys returns the subset of Goal 5 anchor keys authorized
-// for access.
-func AdmittedGoal5AnchorKeys(
+// AdmittedKnowledgeVaultAnchorKeys returns the subset of work-item,
+// documentation, or Vault anchor keys authorized for access.
+func AdmittedKnowledgeVaultAnchorKeys(
 	ctx context.Context,
 	graph querycontract.GraphQuery,
 	access querycontract.RepositoryAccessFilter,
@@ -111,11 +117,22 @@ WHERE %s
 RETURN DISTINCT n.uid AS key
 LIMIT $row_limit`, access.GraphConditionOnProperty("r", "id"))
 	case "DocumentationDocument":
+		repoCond := access.GraphConditionOnProperty("r", "id")
 		cypher = fmt.Sprintf(`UNWIND $keys AS k
-MATCH (n:DocumentationDocument {uid: k})-[:DOCUMENTS_REPO]->(r:Repository)
-WHERE %s
-RETURN DISTINCT n.uid AS key
-LIMIT $row_limit`, access.GraphConditionOnProperty("r", "id"))
+MATCH (d:DocumentationDocument {uid: k})
+WHERE d.scope_id IN coalesce($allowed_scope_ids, [])
+   OR (coalesce(d.document_id, '') <> '' AND EXISTS {
+     MATCH (s:DocumentationSection)-[:DOCUMENTS_REPO]->(r:Repository)
+     WHERE s.uid STARTS WITH ('docsection:' + d.document_id + '|')
+       AND s.scope_id = d.scope_id
+       AND %s
+   })
+   OR EXISTS {
+     MATCH (d)-[:REFERENCES_WORK_ITEM]->(:WorkItem)-[:LINKED_TO_REPO]->(r:Repository)
+     WHERE %s
+   }
+RETURN DISTINCT d.uid AS key
+LIMIT $row_limit`, repoCond, repoCond)
 	case "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
 		if len(access.GrantedScopeIDs()) == 0 {
 			return map[string]struct{}{}, nil
@@ -133,7 +150,7 @@ LIMIT $row_limit`, label)
 		"row_limit": ownership.RowLimit,
 	}))
 	if err != nil {
-		return nil, fmt.Errorf("goal5 ownership check %s: %w", label, err)
+		return nil, fmt.Errorf("knowledge/vault ownership check %s: %w", label, err)
 	}
 	admitted := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
@@ -144,9 +161,10 @@ LIMIT $row_limit`, label)
 	return admitted, nil
 }
 
-// Goal5TraceProvenance holds the bounded repository paths, consuming workloads,
-// and domain context map resolved for a Goal 5 anchor.
-type Goal5TraceProvenance struct {
+// KnowledgeVaultTraceProvenance holds the bounded repository paths, consuming
+// workloads, and domain context map resolved for a work-item, documentation, or
+// Vault anchor.
+type KnowledgeVaultTraceProvenance struct {
 	ContextKey string
 	Context    map[string]any
 	Paths      []map[string]any
@@ -154,18 +172,18 @@ type Goal5TraceProvenance struct {
 	Truncated  bool
 }
 
-// LoadGoal5TraceProvenance resolves repository provenance, workloads, and
-// domain context for a WorkItem, DocumentationDocument, or Vault graph anchor.
-// Vault rows are strictly metadata-only (zero secret values).
-func LoadGoal5TraceProvenance(
+// LoadKnowledgeVaultTraceProvenance resolves repository provenance, workloads,
+// and domain context for a WorkItem, DocumentationDocument, or Vault graph
+// anchor. Vault rows are strictly metadata-only (zero secret values).
+func LoadKnowledgeVaultTraceProvenance(
 	ctx context.Context,
 	graph querycontract.GraphQuery,
 	access querycontract.RepositoryAccessFilter,
 	label, key string,
 	limit int,
-) (Goal5TraceProvenance, error) {
+) (KnowledgeVaultTraceProvenance, error) {
 	if graph == nil || strings.TrimSpace(key) == "" {
-		return Goal5TraceProvenance{}, nil
+		return KnowledgeVaultTraceProvenance{}, nil
 	}
 	if limit <= 0 || limit > ProvenanceFetchCeiling {
 		limit = 25
@@ -178,7 +196,7 @@ func LoadGoal5TraceProvenance(
 	case "SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath":
 		return loadVaultAnchorTraceProvenance(ctx, graph, access, label, key, limit)
 	default:
-		return Goal5TraceProvenance{}, nil
+		return KnowledgeVaultTraceProvenance{}, nil
 	}
 }
 
@@ -188,7 +206,7 @@ func loadWorkItemTraceProvenance(
 	access querycontract.RepositoryAccessFilter,
 	uid string,
 	limit int,
-) (Goal5TraceProvenance, error) {
+) (KnowledgeVaultTraceProvenance, error) {
 	cypher := fmt.Sprintf(`
 MATCH (w:WorkItem {uid: $uid})-[:LINKED_TO_REPO]->(r:Repository)
 WHERE true%s
@@ -206,9 +224,9 @@ ORDER BY repo_name, repo_id, workload_id
 LIMIT $limit`, access.GraphPredicate("r"))
 	rows, err := graph.Run(ctx, cypher, access.GraphParams(map[string]any{"uid": uid, "limit": limit + 1}))
 	if err != nil {
-		return Goal5TraceProvenance{}, fmt.Errorf("load work item trace provenance: %w", err)
+		return KnowledgeVaultTraceProvenance{}, fmt.Errorf("load work item trace provenance: %w", err)
 	}
-	return buildGoal5Provenance("work_item_context", "LINKED_TO_REPO", "work_item_repo_link", rows, limit, func(row map[string]any) map[string]any {
+	return buildKnowledgeVaultProvenance("work_item_context", "LINKED_TO_REPO", "work_item_repo_link", rows, limit, func(row map[string]any) map[string]any {
 		return querycontract.CompactStringMap(map[string]any{
 			"uid":           uid,
 			"work_item_key": querycontract.StringVal(row, "work_item_key"),
@@ -228,10 +246,20 @@ func loadDocumentationDocumentTraceProvenance(
 	access querycontract.RepositoryAccessFilter,
 	uid string,
 	limit int,
-) (Goal5TraceProvenance, error) {
+) (KnowledgeVaultTraceProvenance, error) {
 	cypher := fmt.Sprintf(`
-MATCH (d:DocumentationDocument {uid: $uid})-[:DOCUMENTS_REPO]->(r:Repository)
-WHERE true%s
+CALL {
+  MATCH (d:DocumentationDocument {uid: $uid})
+  WHERE coalesce(d.document_id, '') <> ''
+  MATCH (s:DocumentationSection)-[:DOCUMENTS_REPO]->(r:Repository)
+  WHERE s.uid STARTS WITH ('docsection:' + d.document_id + '|')
+    AND s.scope_id = d.scope_id%s
+  RETURN d, r
+  UNION
+  MATCH (d:DocumentationDocument {uid: $uid})-[:REFERENCES_WORK_ITEM]->(:WorkItem)-[:LINKED_TO_REPO]->(r:Repository)
+  WHERE true%s
+  RETURN d, r
+}
 OPTIONAL MATCH (r)-[:DEFINES]->(wl:Workload)
 RETURN DISTINCT r.id AS repo_id, coalesce(r.name, r.id) AS repo_name,
        coalesce(wl.id, '') AS workload_id, coalesce(wl.name, '') AS workload_name,
@@ -240,14 +268,14 @@ RETURN DISTINCT r.id AS repo_id, coalesce(r.name, r.id) AS repo_name,
        coalesce(d.source_system, '') AS source_system,
        coalesce(d.source_url, '') AS source_url,
        coalesce(d.space_key, '') AS space_key,
-       coalesce(d.document_class, '') AS document_class
+       coalesce(d.document_class, d.document_type, '') AS document_class
 ORDER BY repo_name, repo_id, workload_id
-LIMIT $limit`, access.GraphPredicate("r"))
+LIMIT $limit`, access.GraphPredicate("r"), access.GraphPredicate("r"))
 	rows, err := graph.Run(ctx, cypher, access.GraphParams(map[string]any{"uid": uid, "limit": limit + 1}))
 	if err != nil {
-		return Goal5TraceProvenance{}, fmt.Errorf("load documentation document trace provenance: %w", err)
+		return KnowledgeVaultTraceProvenance{}, fmt.Errorf("load documentation document trace provenance: %w", err)
 	}
-	return buildGoal5Provenance("documentation_context", "DOCUMENTS_REPO", "documentation_repo_link", rows, limit, func(row map[string]any) map[string]any {
+	return buildKnowledgeVaultProvenance("documentation_context", "DOCUMENTS_REPO", "documentation_repo_link", rows, limit, func(row map[string]any) map[string]any {
 		return querycontract.CompactStringMap(map[string]any{
 			"uid":            uid,
 			"document_id":    querycontract.StringVal(row, "document_id"),
@@ -266,9 +294,9 @@ func loadVaultAnchorTraceProvenance(
 	access querycontract.RepositoryAccessFilter,
 	label, uid string,
 	limit int,
-) (Goal5TraceProvenance, error) {
+) (KnowledgeVaultTraceProvenance, error) {
 	if access.Scoped() && len(access.GrantedScopeIDs()) == 0 {
-		return Goal5TraceProvenance{}, nil
+		return KnowledgeVaultTraceProvenance{}, nil
 	}
 	var anchorPattern string
 	switch label {
@@ -283,11 +311,28 @@ func loadVaultAnchorTraceProvenance(
 	if access.Scoped() {
 		scopeClause = " AND n.scope_id IN $allowed_scope_ids"
 	}
+	repoPred := access.GraphPredicate("r")
+	instPred := access.GraphPredicateOnProperty("inst", "repo_id")
 	cypher := fmt.Sprintf(`
 MATCH %s
 WHERE true%s
-MATCH (vr)<-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-(c:CloudResource)<-[:USES]-(inst:WorkloadInstance)-[:INSTANCE_OF]->(wl:Workload)<-[:DEFINES]-(r:Repository)
-WHERE true%s%s
+WITH n, vr
+CALL {
+  WITH vr
+  MATCH (vr)<-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-(c:CloudResource)<-[:USES]-(inst:WorkloadInstance)-[:INSTANCE_OF]->(wl:Workload)<-[:DEFINES]-(r:Repository)
+  WHERE true%s%s
+  RETURN r, wl
+  UNION
+  WITH vr
+  MATCH (vr)<-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-(sa:SecretsIAMServiceAccount)<-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]-(k:KubernetesWorkload)-[:BINDS_LIVE_WORKLOAD]->(inst:WorkloadInstance)-[:INSTANCE_OF]->(wl:Workload)<-[:DEFINES]-(r:Repository)
+  WHERE true%s%s
+  RETURN r, wl
+  UNION
+  WITH vr
+  MATCH (vr)<-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-(c:CloudResource)<-[:SECRETS_IAM_ASSUMES_IAM_ROLE]-(sa:SecretsIAMServiceAccount)<-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]-(k:KubernetesWorkload)-[:BINDS_LIVE_WORKLOAD]->(inst:WorkloadInstance)-[:INSTANCE_OF]->(wl:Workload)<-[:DEFINES]-(r:Repository)
+  WHERE true%s%s
+  RETURN r, wl
+}
 RETURN DISTINCT r.id AS repo_id, coalesce(r.name, r.id) AS repo_name,
        coalesce(wl.id, '') AS workload_id, coalesce(wl.name, '') AS workload_name,
        coalesce(n.vault_mount_join_key, vr.vault_mount_join_key, '') AS vault_mount_join_key,
@@ -297,14 +342,15 @@ ORDER BY repo_name, repo_id, workload_id
 LIMIT $limit`,
 		anchorPattern,
 		scopeClause,
-		access.GraphPredicate("r"),
-		access.GraphPredicateOnProperty("inst", "repo_id"),
+		repoPred, instPred,
+		repoPred, instPred,
+		repoPred, instPred,
 	)
 	rows, err := graph.Run(ctx, cypher, access.GraphParams(map[string]any{"uid": uid, "limit": limit + 1}))
 	if err != nil {
-		return Goal5TraceProvenance{}, fmt.Errorf("load vault trace provenance: %w", err)
+		return KnowledgeVaultTraceProvenance{}, fmt.Errorf("load vault trace provenance: %w", err)
 	}
-	return buildGoal5Provenance("vault_context", "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", "vault_secret_access_chain", rows, limit, func(row map[string]any) map[string]any {
+	return buildKnowledgeVaultProvenance("vault_context", "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", "vault_secret_access_chain", rows, limit, func(row map[string]any) map[string]any {
 		return querycontract.CompactStringMap(map[string]any{
 			"uid":                  uid,
 			"label":                label,
@@ -315,17 +361,17 @@ LIMIT $limit`,
 	}), nil
 }
 
-func buildGoal5Provenance(
+func buildKnowledgeVaultProvenance(
 	contextKey, edgeType, reason string,
 	rows []map[string]any,
 	limit int,
 	buildCtx func(map[string]any) map[string]any,
-) Goal5TraceProvenance {
+) KnowledgeVaultTraceProvenance {
 	truncated := len(rows) > limit
 	if truncated {
 		rows = rows[:limit]
 	}
-	out := Goal5TraceProvenance{
+	out := KnowledgeVaultTraceProvenance{
 		ContextKey: contextKey,
 		Truncated:  truncated,
 	}

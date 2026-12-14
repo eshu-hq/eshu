@@ -366,7 +366,7 @@ func selectRoute(toolName string, args map[string]any) (*routecontract.Request, 
 	case "list_work_items":
 		return workItemsListRequest(args), nil
 	case "get_work_item_detail":
-		return workItemDetailRequest(args), nil
+		return workItemDetailRequest(args)
 
 	default:
 		if r, ok := adaptChildRoute(securitytools.Route(toolName, routecontract.Arguments(args))); ok {

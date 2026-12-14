@@ -8470,7 +8470,7 @@
           "limit",
           "truncated"
         ],
-        "sample_arguments": {
+        "arguments": {
           "limit": 10
         }
       },
@@ -8482,7 +8482,7 @@
           "limit",
           "truncated"
         ],
-        "sample_arguments": {
+        "arguments": {
           "limit": 10
         }
       },
@@ -8491,7 +8491,7 @@
         "required_response_fields": [
           "work_item"
         ],
-        "sample_arguments": {
+        "arguments": {
           "work_item_key": "PLAT-1"
         }
       },
@@ -8503,7 +8503,7 @@
           "limit",
           "truncated"
         ],
-        "sample_arguments": {
+        "arguments": {
           "q": "runbook",
           "limit": 10
         }

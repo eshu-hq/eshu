@@ -359,7 +359,7 @@ func EnrichServiceQueryContextWithOptions(
 		if len(ingressPosture) > 0 {
 			workloadContext["ingress_posture"] = ingressPosture
 		}
-		enrichServiceStoryGoal5Context(ctx, graph, workloadContext, opts, operation, serviceName, repoID)
+		enrichServiceStoryKnowledgeVaultContext(ctx, graph, workloadContext, opts, operation, serviceName, repoID)
 	}
 
 	timer = StartServiceQueryStage(ctx, opts.Logger, operation, serviceName, repoID, "documentation_overview")

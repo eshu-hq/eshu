@@ -163,12 +163,12 @@ func buildListWorkItemsSQL(filter ListFilter) (string, []any) {
 		if filter.After.UpdatedAt != nil {
 			u := bind(*filter.After.UpdatedAt)
 			clauses = append(clauses, fmt.Sprintf(
-				"(updated_at IS NULL OR updated_at < %s OR (updated_at = %s AND (work_item_key, scope_id, provider, provider_work_item_id) > (%s, %s, %s, %s)))",
+				"(updated_at < %s OR (updated_at = %s AND (work_item_key, scope_id, provider, provider_work_item_id) > (%s, %s, %s, %s)))",
 				u, u, k, s, p, id,
 			))
 		} else {
 			clauses = append(clauses, fmt.Sprintf(
-				"(updated_at IS NULL AND (work_item_key, scope_id, provider, provider_work_item_id) > (%s, %s, %s, %s))",
+				"(updated_at IS NOT NULL OR (updated_at IS NULL AND (work_item_key, scope_id, provider, provider_work_item_id) > (%s, %s, %s, %s)))",
 				k, s, p, id,
 			))
 		}
@@ -179,7 +179,7 @@ func buildListWorkItemsSQL(filter ListFilter) (string, []any) {
 	}
 	limitParam := bind(filter.Limit)
 	query := workItemsSelectColumns + where + `
-ORDER BY updated_at DESC NULLS LAST, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
+ORDER BY updated_at DESC, work_item_key ASC, scope_id ASC, provider ASC, provider_work_item_id ASC
 LIMIT ` + limitParam
 	return query, args
 }

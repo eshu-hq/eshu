@@ -700,7 +700,7 @@
       "work_item.linked_repository_ids",
       "work_item.subtask_keys"
     ],
-    "bound": "go/internal/query/workitem/readmodel.go:101",
+    "bound": "go/internal/query/workitem/read_model.go:101",
     "category": "single_item",
     "reason": "Reads one indexed work item by key from work_items_current; per-issue labels, components, fix versions, subtasks, and links are bounded by a single Jira issue record."
   },

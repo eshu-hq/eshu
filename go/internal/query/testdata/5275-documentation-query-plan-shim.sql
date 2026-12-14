@@ -348,7 +348,7 @@ WHERE fact_records.is_tombstone = FALSE
     COALESCE(fact_records.payload->>'heading_text', '') || ' ' ||
     COALESCE(fact_records.payload->>'content', '') || ' ' ||
     COALESCE(fact_records.payload->>'target_uri', '')
-  ) LIKE '%needle%'
+  ) LIKE '%needle%' ESCAPE '\'
 ORDER BY fact_records.observed_at DESC, fact_records.fact_id DESC
 LIMIT 51 OFFSET 0;
 
@@ -375,7 +375,7 @@ FROM (
       COALESCE(payload->>'heading_text', '') || ' ' ||
       COALESCE(payload->>'content', '') || ' ' ||
       COALESCE(payload->>'target_uri', '')
-    ) LIKE '%needle%'
+    ) LIKE '%needle%' ESCAPE '\'
   ORDER BY observed_at DESC, fact_id DESC
   LIMIT 51 OFFSET 0
 ) AS selected;
@@ -421,7 +421,7 @@ FROM (
       COALESCE(payload->>'heading_text', '') || ' ' ||
       COALESCE(payload->>'content', '') || ' ' ||
       COALESCE(payload->>'target_uri', '')
-    ) LIKE '%needle%'
+    ) LIKE '%needle%' ESCAPE '\'
   ORDER BY observed_at DESC, fact_id DESC
   LIMIT 51 OFFSET 0
 ) AS selected;
@@ -490,7 +490,7 @@ FROM (
       COALESCE(payload->>'heading_text', '') || ' ' ||
       COALESCE(payload->>'content', '') || ' ' ||
       COALESCE(payload->>'target_uri', '')
-    ) LIKE '%needle%'
+    ) LIKE '%needle%' ESCAPE '\'
   ORDER BY observed_at DESC, fact_id DESC
   LIMIT 51 OFFSET 0
 ) AS selected;

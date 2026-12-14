@@ -6,6 +6,7 @@ package impact
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -359,5 +360,46 @@ func TestResourceInvestigationDNSExactSelectorAvoidsCoalesceOnIndexedColumns(t *
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("exact DNSRecord selector missing direct indexed predicate %q:\n%s", want, cypher)
 		}
+	}
+}
+
+func resourceInvestigationLabelPredicate(resourceType string) string {
+	labels := ResourceInvestigationSelectorLabels(resourceType)
+	predicates := make([]string, 0, len(labels))
+	for _, label := range labels {
+		predicates = append(predicates, "n:"+label)
+	}
+	if len(predicates) == 1 {
+		return predicates[0]
+	}
+	return "(" + strings.Join(predicates, " OR ") + ")"
+}
+
+func TestResourceInvestigationVaultLabelsAndNameCoalesce(t *testing.T) {
+	t.Parallel()
+
+	wantLabels := map[string][]string{
+		"vault":        {"SecretsIAMVaultAuthRole", "SecretsIAMVaultPolicy", "SecretsIAMSecretMetadataPath"},
+		"vault_role":   {"SecretsIAMVaultAuthRole"},
+		"vault_policy": {"SecretsIAMVaultPolicy"},
+		"secret_path":  {"SecretsIAMSecretMetadataPath"},
+	}
+	for rt, want := range wantLabels {
+		if got := ResourceInvestigationSelectorLabels(rt); !slices.Equal(got, want) {
+			t.Fatalf("ResourceInvestigationSelectorLabels(%q) = %v, want %v", rt, got, want)
+		}
+	}
+	cypher := ResourceInvestigationSelectorLabelCypher(
+		ResourceInvestigationRequest{Query: "vault-role-uid", ResourceType: "vault_role"},
+		querycontract.RepositoryAccessFilter{AllScopes: true},
+		"SecretsIAMVaultAuthRole",
+		ResourceInvestigationExactSelectorPredicates,
+	)
+	if !strings.Contains(cypher, "coalesce(n.name, n.uid) AS name") {
+		t.Fatalf("selector cypher missing coalesce(n.name, n.uid) AS name:\n%s", cypher)
+	}
+	whereClause, _, _ := strings.Cut(cypher, "\nRETURN ")
+	if !strings.Contains(whereClause, "(n.uid = $selector)") {
+		t.Fatalf("Vault exact selector must seek n.uid = $selector only:\n%s", cypher)
 	}
 }

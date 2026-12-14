@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -103,7 +104,6 @@ func appendDocumentationMetadataFilters(
 	clauses []string,
 	args []any,
 	sourceSystem, spaceKey, documentClass string,
-	forFindings bool,
 ) ([]string, []any) {
 	if v := strings.TrimSpace(sourceSystem); v != "" {
 		args = append(args, v)
@@ -113,13 +113,10 @@ func appendDocumentationMetadataFilters(
 	if v := strings.TrimSpace(spaceKey); v != "" {
 		args = append(args, v)
 		p := len(args)
-		docExists := ""
-		if forFindings {
-			docExists = fmt.Sprintf(
-				" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND (doc.payload->>'space_key' = $%d OR doc.payload->'source_metadata'->>'space_key' = $%d))",
-				docs.DocumentFactKind, p, p,
-			)
-		}
+		docExists := fmt.Sprintf(
+			" OR EXISTS (SELECT 1 FROM fact_records AS doc WHERE doc.scope_id = fact_records.scope_id AND doc.generation_id = fact_records.generation_id AND doc.fact_kind = '%s' AND doc.is_tombstone = FALSE AND doc.payload->>'document_id' = fact_records.payload->>'document_id' AND (doc.payload->>'space_key' = $%d OR doc.payload->'source_metadata'->>'space_key' = $%d))",
+			docs.DocumentFactKind, p, p,
+		)
 		clauses = append(clauses, fmt.Sprintf("(fact_records.payload->>'space_key' = $%d OR fact_records.payload->'source_metadata'->>'space_key' = $%d%s)", p, p, docExists))
 	}
 	if v := strings.TrimSpace(documentClass); v != "" {
@@ -286,12 +283,20 @@ func documentationSearchHit(row map[string]any) map[string]any {
 			}
 		}
 		if content := stringFromMap(payload, "content"); content != "" {
-			if len(content) > 400 {
-				content = content[:400]
-			}
-			hit["snippet"] = content
+			hit["snippet"] = truncateUTF8Bytes(content, 400)
 		}
 		hit["payload"] = payload
 	}
 	return hit
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }

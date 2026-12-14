@@ -210,15 +210,24 @@ WHERE fact.fact_kind = $1
          AND chain_role.entity_key = chain_fact.payload->>'vault_role_join_key'
         WHERE chain_fact.scope_id = fact.scope_id
           AND chain_fact.generation_id = fact.generation_id
-          AND chain_fact.fact_kind = 'reducer_secrets_iam_identity_trust_chain'
+          AND chain_fact.fact_kind IN ('reducer_secrets_iam_identity_trust_chain', 'reducer_secrets_iam_vault_cloud_bridge')
           AND chain_fact.is_tombstone = FALSE
-          AND (chain_fact.payload->>'chain_id' = fact.payload->>'chain_id' OR chain_fact.fact_id = fact.payload->>'chain_id')
+          AND (
+            chain_fact.payload->>'chain_id' = fact.payload->>'chain_id'
+            OR chain_fact.payload->>'bridge_id' = fact.payload->>'chain_id'
+            OR chain_fact.fact_id = fact.payload->>'chain_id'
+          )
           AND chain_role.role_name = $8
       ))
   AND ($9 = '' OR COALESCE(NULLIF(vi_kv.mount_path, ''), vi_mount.mount_path, '') = $9)
   AND ($10 = '' OR vi_pol.policy_name = $10)
   AND ($11 = '' OR vi_kv.kv_path = $11)
-  AND ($12 = '' OR COALESCE(fact.payload->'capabilities', '[]'::jsonb) ? $12)
+  AND ($12 = '' OR (
+        CASE WHEN jsonb_typeof(fact.payload->'capabilities') = 'array'
+             THEN fact.payload->'capabilities'
+             ELSE '[]'::jsonb
+        END
+      ) ? $12)
 ORDER BY fact.fact_id ASC
 LIMIT $13
 `

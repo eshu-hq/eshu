@@ -5,7 +5,6 @@ package mcp
 
 import (
 	"net/url"
-	"strconv"
 
 	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
 )
@@ -66,9 +65,7 @@ func documentationFactsQuery(args map[string]any) map[string]string {
 			query[key] = value
 		}
 	}
-	if limit := intOr(args, "limit", 50); limit > 0 {
-		query["limit"] = strconv.Itoa(limit)
-	}
+	query["limit"] = intString(args, "limit", 50)
 	return query
 }
 
@@ -97,8 +94,6 @@ func documentationFindingsQuery(args map[string]any) map[string]string {
 			query[key] = value
 		}
 	}
-	if limit := intOr(args, "limit", 50); limit > 0 {
-		query["limit"] = strconv.Itoa(limit)
-	}
+	query["limit"] = intString(args, "limit", 50)
 	return query
 }

@@ -13,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	vaultinventory "github.com/eshu-hq/eshu/go/internal/reducer/vault/inventory"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
 )
 
@@ -28,54 +32,170 @@ func (s *recordingVaultInventoryStore) ListVaultInventory(_ context.Context, fil
 	return append([]VaultInventoryItem(nil), s.rows...), nil
 }
 
-// TestVaultInventoryJoinKeyParity proves the Fork 1 join invariant: every
-// vault_inventory_current Entry.EntityKey produced for auth_mount, auth_role,
-// acl_policy, secret_engine_mount, and kv_metadata matches the join-key
-// expression used by listSecretsIAMIdentityTrustChainsQuery and
+type stubVaultFactLoader struct {
+	envelopes []facts.Envelope
+}
+
+func (l stubVaultFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	return l.envelopes, nil
+}
+
+type captureVaultInventoryWriter struct {
+	writes []pgvault.Write
+}
+
+func (w *captureVaultInventoryWriter) Replace(_ context.Context, write pgvault.Write) (pgvault.Result, error) {
+	w.writes = append(w.writes, write)
+	return pgvault.Result{Upserted: int64(len(write.Entries))}, nil
+}
+
+// TestVaultInventoryJoinKeyParity proves the Fork 1 producer-to-consumer join
+// invariant: running both secretsiam.BuildSecretsIAMTrustChainReadModels and
+// vaultinventory.Projector over the exact same Vault + Kubernetes fact
+// envelopes produces vault_inventory_current Entry.EntityKey values that match
+// every join-key expression used by listSecretsIAMIdentityTrustChainsQuery and
 // listSecretsIAMSecretAccessPathsQuery.
 func TestVaultInventoryJoinKeyParity(t *testing.T) {
 	t.Parallel()
 
 	const (
+		vaultScope        = "scope-vault-parity"
+		vaultGen          = "gen-vault-parity-1"
+		k8sScope          = "scope-k8s-parity"
+		k8sGen            = "gen-k8s-parity-1"
+		saJoinKey         = "sha256:sa-checkout-parity"
 		roleJoinKey       = "sha256:vault-role-checkout"
 		authMountJoinKey  = "sha256:vault-auth-mount-k8s"
 		kvMountJoinKey    = "sha256:vault-kv-mount-secret"
 		policyJoinKey     = "sha256:vault-policy-checkout-read"
 		kvPathFingerprint = "sha256:kv-path-checkout-db"
 	)
-
-	roleEntry := pgvault.Entry{Key: pgvault.Key{EntityKind: pgvault.KindAuthRole, EntityKey: roleJoinKey}}
-	authMountEntry := pgvault.Entry{Key: pgvault.Key{EntityKind: pgvault.KindAuthMount, EntityKey: authMountJoinKey}}
-	policyEntry := pgvault.Entry{Key: pgvault.Key{EntityKind: pgvault.KindACLPolicy, EntityKey: policyJoinKey}}
-	kvMountEntry := pgvault.Entry{Key: pgvault.Key{EntityKind: pgvault.KindSecretEngineMount, EntityKey: kvMountJoinKey}}
-	kvEntry := pgvault.Entry{Key: pgvault.Key{EntityKind: pgvault.KindKVMetadata, EntityKey: kvMountJoinKey + "|" + kvPathFingerprint}}
-
-	chain := IAMIdentityTrustChainRow{
-		VaultRoleJoinKey:    roleJoinKey,
-		VaultMountJoinKey:   authMountJoinKey,
-		VaultPolicyJoinKeys: []string{policyJoinKey},
-	}
-	accessPath := IAMSecretAccessPathRow{
-		VaultMountJoinKey:  kvMountJoinKey,
-		VaultPolicyJoinKey: policyJoinKey,
-		KVPathFingerprint:  kvPathFingerprint,
+	observedAt := time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC)
+	mkFact := func(id, kind, scope, gen string, payload map[string]any) facts.Envelope {
+		return facts.Envelope{
+			FactID:        id,
+			ScopeID:       scope,
+			GenerationID:  gen,
+			FactKind:      kind,
+			SchemaVersion: "1.0.0",
+			FencingToken:  1,
+			ObservedAt:    observedAt,
+			Payload:       payload,
+		}
 	}
 
-	if roleEntry.EntityKey != chain.VaultRoleJoinKey {
-		t.Fatalf("auth_role EntityKey %q != VaultRoleJoinKey %q", roleEntry.EntityKey, chain.VaultRoleJoinKey)
+	envelopes := []facts.Envelope{
+		mkFact("fact-k8s-sa", factsidentity.KubernetesServiceAccountFactKind, k8sScope, k8sGen, map[string]any{
+			"provider":                 "kubernetes",
+			"service_account_join_key": saJoinKey,
+		}),
+		mkFact("fact-k8s-wl", factsidentity.KubernetesWorkloadIdentityUseFactKind, k8sScope, k8sGen, map[string]any{
+			"provider":                 "kubernetes",
+			"service_account_join_key": saJoinKey,
+			"workload_object_id":       "k8s:deployment:prod/checkout",
+			"workload_kind":            "deployments",
+		}),
+		mkFact("fact-vault-auth-mount", factsidentity.VaultAuthMountFactKind, vaultScope, vaultGen, map[string]any{
+			"provider":                 "vault",
+			"vault_cluster_id":         "vault-prod",
+			"collector_instance_id":    "c1",
+			"redaction_policy_version": "v1",
+			"auth_method":              "kubernetes",
+			"mount_join_key":           authMountJoinKey,
+			"mount_path":               "auth/kubernetes/",
+		}),
+		mkFact("fact-vault-role", factsidentity.VaultAuthRoleFactKind, vaultScope, vaultGen, map[string]any{
+			"provider":                        "vault",
+			"auth_method":                     "kubernetes",
+			"role_join_key":                   roleJoinKey,
+			"role_name":                       "checkout-app",
+			"mount_join_key":                  authMountJoinKey,
+			"bound_service_account_join_keys": []string{saJoinKey},
+			"token_policy_join_keys":          []string{policyJoinKey},
+		}),
+		mkFact("fact-vault-policy", factsidentity.VaultACLPolicyFactKind, vaultScope, vaultGen, map[string]any{
+			"provider":        "vault",
+			"policy_join_key": policyJoinKey,
+			"policy_name":     "checkout-read",
+			"rules": []map[string]any{{
+				"path":             "secret/data/checkout/db",
+				"path_fingerprint": kvPathFingerprint,
+				"capabilities":     []string{"read"},
+			}},
+		}),
+		mkFact("fact-vault-kv-mount", factsidentity.VaultSecretEngineMountFactKind, vaultScope, vaultGen, map[string]any{
+			"provider":                 "vault",
+			"vault_cluster_id":         "vault-prod",
+			"collector_instance_id":    "c1",
+			"redaction_policy_version": "v1",
+			"mount_join_key":           kvMountJoinKey,
+			"mount_path":               "secret/",
+			"mount_type":               "kv",
+			"kv_version":               "2",
+		}),
+		mkFact("fact-vault-kv-meta", factsidentity.VaultKVMetadataFactKind, vaultScope, vaultGen, map[string]any{
+			"provider":            "vault",
+			"mount_join_key":      kvMountJoinKey,
+			"kv_path_fingerprint": kvPathFingerprint,
+			"kv_path":             "checkout/db",
+		}),
 	}
-	if authMountEntry.EntityKey != chain.VaultMountJoinKey {
-		t.Fatalf("auth_mount EntityKey %q != VaultMountJoinKey %q", authMountEntry.EntityKey, chain.VaultMountJoinKey)
+
+	models, quarantined, err := secretsiam.BuildSecretsIAMTrustChainReadModels(envelopes)
+	if err != nil {
+		t.Fatalf("BuildSecretsIAMTrustChainReadModels: %v", err)
 	}
-	if policyEntry.EntityKey != chain.VaultPolicyJoinKeys[0] || policyEntry.EntityKey != accessPath.VaultPolicyJoinKey {
-		t.Fatalf("acl_policy EntityKey %q != policy join keys", policyEntry.EntityKey)
+	if len(quarantined) != 0 {
+		t.Fatalf("BuildSecretsIAMTrustChainReadModels quarantined %d facts: %+v", len(quarantined), quarantined)
 	}
-	if kvMountEntry.EntityKey != accessPath.VaultMountJoinKey {
-		t.Fatalf("secret_engine_mount EntityKey %q != VaultMountJoinKey %q", kvMountEntry.EntityKey, accessPath.VaultMountJoinKey)
+	if len(models.IdentityTrustChains) != 1 || len(models.SecretAccessPaths) != 1 {
+		t.Fatalf("want 1 chain and 1 access path, got chains=%d paths=%d", len(models.IdentityTrustChains), len(models.SecretAccessPaths))
+	}
+	chain := models.IdentityTrustChains[0]
+	accessPath := models.SecretAccessPaths[0]
+
+	capture := &captureVaultInventoryWriter{}
+	invQuarantined, err := vaultinventory.NewProjector(stubVaultFactLoader{envelopes: envelopes}, capture, nil).ProjectVaultInventory(context.Background(), vaultScope, vaultGen)
+	if err != nil {
+		t.Fatalf("ProjectVaultInventory: %v", err)
+	}
+	if len(invQuarantined) != 0 || len(capture.writes) != 1 {
+		t.Fatalf("ProjectVaultInventory quarantined=%d writes=%d, want 0/1", len(invQuarantined), len(capture.writes))
+	}
+	byKind := map[pgvault.EntityKind]pgvault.Entry{}
+	for _, entry := range capture.writes[0].Entries {
+		byKind[entry.EntityKind] = entry
+	}
+	for _, kind := range []pgvault.EntityKind{
+		pgvault.KindAuthMount,
+		pgvault.KindAuthRole,
+		pgvault.KindACLPolicy,
+		pgvault.KindSecretEngineMount,
+		pgvault.KindKVMetadata,
+	} {
+		if _, ok := byKind[kind]; !ok {
+			t.Fatalf("vaultinventory projector did not emit %s", kind)
+		}
+	}
+
+	if got, want := byKind[pgvault.KindAuthRole].EntityKey, chain.VaultRoleJoinKey; got != want || got == "" {
+		t.Fatalf("auth_role EntityKey %q != chain.VaultRoleJoinKey %q", got, want)
+	}
+	if got, want := byKind[pgvault.KindAuthMount].EntityKey, chain.VaultMountJoinKey; got != want || got == "" {
+		t.Fatalf("auth_mount EntityKey %q != chain.VaultMountJoinKey %q", got, want)
+	}
+	if len(chain.VaultPolicyJoinKeys) != 1 || byKind[pgvault.KindACLPolicy].EntityKey != chain.VaultPolicyJoinKeys[0] {
+		t.Fatalf("acl_policy EntityKey %q != chain.VaultPolicyJoinKeys %v", byKind[pgvault.KindACLPolicy].EntityKey, chain.VaultPolicyJoinKeys)
+	}
+	if got, want := byKind[pgvault.KindACLPolicy].EntityKey, accessPath.VaultPolicyJoinKey; got != want || got == "" {
+		t.Fatalf("acl_policy EntityKey %q != accessPath.VaultPolicyJoinKey %q", got, want)
+	}
+	if got, want := byKind[pgvault.KindSecretEngineMount].EntityKey, accessPath.VaultMountJoinKey; got != want || got == "" {
+		t.Fatalf("secret_engine_mount EntityKey %q != accessPath.VaultMountJoinKey %q", got, want)
 	}
 	wantKVKey := accessPath.VaultMountJoinKey + "|" + accessPath.KVPathFingerprint
-	if kvEntry.EntityKey != wantKVKey {
-		t.Fatalf("kv_metadata EntityKey %q != mount|fp %q", kvEntry.EntityKey, wantKVKey)
+	if got := byKind[pgvault.KindKVMetadata].EntityKey; got != wantKVKey || accessPath.KVPathFingerprint == "" {
+		t.Fatalf("kv_metadata EntityKey %q != accessPath mount|fp %q", got, wantKVKey)
 	}
 
 	for _, want := range []string{
@@ -87,9 +207,11 @@ func TestVaultInventoryJoinKeyParity(t *testing.T) {
 		"vi_mount.entity_key = fact.payload->>'vault_mount_join_key'",
 		"vp.scope_id = fact.scope_id",
 		"vp.entity_kind = 'acl_policy'",
+		"jsonb_typeof(fact.payload->'vault_policy_join_keys') = 'array'",
+		"jsonb_typeof(sap.payload->'capabilities') = 'array'",
 	} {
 		if !strings.Contains(listSecretsIAMIdentityTrustChainsQuery, want) {
-			t.Fatalf("identity trust-chain query missing scope-bound join clause %q", want)
+			t.Fatalf("identity trust-chain query missing clause %q", want)
 		}
 	}
 	for _, want := range []string{
@@ -100,9 +222,12 @@ func TestVaultInventoryJoinKeyParity(t *testing.T) {
 		"vi_mount.entity_kind = 'secret_engine_mount'",
 		"vi_pol.scope_id = fact.scope_id",
 		"vi_pol.entity_kind = 'acl_policy'",
+		"chain_fact.fact_kind IN ('reducer_secrets_iam_identity_trust_chain', 'reducer_secrets_iam_vault_cloud_bridge')",
+		"chain_fact.payload->>'bridge_id' = fact.payload->>'chain_id'",
+		"jsonb_typeof(fact.payload->'capabilities') = 'array'",
 	} {
 		if !strings.Contains(listSecretsIAMSecretAccessPathsQuery, want) {
-			t.Fatalf("secret access path query missing scope-bound join clause %q", want)
+			t.Fatalf("secret access path query missing clause %q", want)
 		}
 	}
 }

@@ -304,7 +304,7 @@ func attachInvestigationReverseExtras(
 	}
 }
 
-func (h *Handler) serveGoal5ResourceInvestigation(
+func (h *Handler) serveKnowledgeVaultResourceInvestigation(
 	w http.ResponseWriter,
 	r *http.Request,
 	req ResourceInvestigationRequest,
@@ -314,7 +314,7 @@ func (h *Handler) serveGoal5ResourceInvestigation(
 	anchorLabel string,
 ) {
 	anchorKey := querycontract.FirstNonEmptyString(selected.UID, selected.ID)
-	g5, err := reverse.LoadGoal5TraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.sectionRead().Limit)
+	kv, err := reverse.LoadKnowledgeVaultTraceProvenance(r.Context(), h.Neo4j, access, anchorLabel, anchorKey, req.sectionRead().Limit)
 	if err != nil {
 		if tracing.WriteGraphReadError(w, r, err, resourceInvestigationCapability) {
 			return
@@ -322,15 +322,15 @@ func (h *Handler) serveGoal5ResourceInvestigation(
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, resourceInvestigationSectionsFailedMessage)
 		return
 	}
-	page := pageResourceInvestigationSections(req, g5.Workloads, nil, g5.Paths, g5.Truncated, false, g5.Truncated)
+	page := pageResourceInvestigationSections(req, kv.Workloads, nil, kv.Paths, kv.Truncated, false, kv.Truncated)
 	resp := page.response(req, resolution, selected)
-	if g5.ContextKey != "" && len(g5.Context) > 0 {
-		resp[g5.ContextKey] = g5.Context
+	if kv.ContextKey != "" && len(kv.Context) > 0 {
+		resp[kv.ContextKey] = kv.Context
 	}
 	prov := reverse.BuildProvenanceFromInvestigation(selected.RepoID, page.workloads, nil, page.outgoing, access)
 	attachInvestigationReverseExtras(resp, nil, nil, prov)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, querycontract.BuildTruthEnvelope(
 		h.profile(), resourceInvestigationCapability, querycontract.TruthBasisHybrid,
-		"resolved from bounded Goal 5 resource resolution, workload usage, and repository provenance paths",
+		"resolved from bounded work-item, documentation, and Vault resource resolution, workload usage, and repository provenance paths",
 	))
 }

@@ -157,7 +157,7 @@ const (
 	LimitationVaultAccessPathsRequireUnscopedOrScopeGrant = "vault_access_paths_require_unscoped_or_scope_grant"
 )
 
-func enrichServiceStoryGoal5Context(
+func enrichServiceStoryKnowledgeVaultContext(
 	ctx context.Context,
 	graph querycontract.GraphQuery,
 	workloadContext map[string]any,
@@ -253,7 +253,7 @@ CALL {
          coalesce(sp.evidence_source, '') AS evidence_source,
          'cloud_principal' AS bridge_basis
   UNION
-  MATCH (repo:Repository {id: $repo_id})-[:DEFINES]->(w:Workload {id: $workload_id})<-[:INSTANCE_OF]-(inst:WorkloadInstance)-[:USES]->(k:KubernetesWorkload)-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(sa:KubernetesServiceAccount)-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(vr:SecretsIAMVaultAuthRole)-[:SECRETS_IAM_USES_VAULT_POLICY]->(vp:SecretsIAMVaultPolicy)-[:SECRETS_IAM_GRANTS_SECRET_READ]->(sp:SecretsIAMSecretMetadataPath)
+  MATCH (repo:Repository {id: $repo_id})-[:DEFINES]->(w:Workload {id: $workload_id})<-[:INSTANCE_OF]-(inst:WorkloadInstance)<-[:BINDS_LIVE_WORKLOAD]-(k:KubernetesWorkload)-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(sa:SecretsIAMServiceAccount)-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(vr:SecretsIAMVaultAuthRole)-[:SECRETS_IAM_USES_VAULT_POLICY]->(vp:SecretsIAMVaultPolicy)-[:SECRETS_IAM_GRANTS_SECRET_READ]->(sp:SecretsIAMSecretMetadataPath)
   WHERE true%s%s%s
   RETURN vr.uid AS vault_auth_role_uid,
          coalesce(vr.vault_mount_join_key, '') AS vault_auth_mount_join_key,
@@ -264,12 +264,25 @@ CALL {
          coalesce(sp.scope_id, vr.scope_id, '') AS scope_id,
          coalesce(sp.evidence_source, '') AS evidence_source,
          'kubernetes_service_account' AS bridge_basis
+  UNION
+  MATCH (repo:Repository {id: $repo_id})-[:DEFINES]->(w:Workload {id: $workload_id})<-[:INSTANCE_OF]-(inst:WorkloadInstance)<-[:BINDS_LIVE_WORKLOAD]-(k:KubernetesWorkload)-[:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(sa:SecretsIAMServiceAccount)-[:SECRETS_IAM_ASSUMES_IAM_ROLE]->(c:CloudResource)-[:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(vr:SecretsIAMVaultAuthRole)-[:SECRETS_IAM_USES_VAULT_POLICY]->(vp:SecretsIAMVaultPolicy)-[:SECRETS_IAM_GRANTS_SECRET_READ]->(sp:SecretsIAMSecretMetadataPath)
+  WHERE true%s%s%s
+  RETURN vr.uid AS vault_auth_role_uid,
+         coalesce(vr.vault_mount_join_key, '') AS vault_auth_mount_join_key,
+         vp.uid AS vault_policy_uid,
+         sp.uid AS secret_path_uid,
+         coalesce(sp.vault_mount_join_key, '') AS vault_mount_join_key,
+         coalesce(sp.kv_path_fingerprint, '') AS kv_path_fingerprint,
+         coalesce(sp.scope_id, vr.scope_id, '') AS scope_id,
+         coalesce(sp.evidence_source, '') AS evidence_source,
+         'kubernetes_cloud_identity' AS bridge_basis
 }
 RETURN DISTINCT vault_auth_role_uid, vault_auth_mount_join_key, vault_policy_uid,
        secret_path_uid, vault_mount_join_key, kv_path_fingerprint, scope_id,
        evidence_source, bridge_basis
 ORDER BY secret_path_uid, vault_policy_uid, vault_auth_role_uid
 LIMIT $limit`,
+		access.GraphPredicate("repo"), access.GraphPredicateOnProperty("inst", "repo_id"), scopeClause,
 		access.GraphPredicate("repo"), access.GraphPredicateOnProperty("inst", "repo_id"), scopeClause,
 		access.GraphPredicate("repo"), access.GraphPredicateOnProperty("inst", "repo_id"), scopeClause,
 	)
@@ -365,18 +378,28 @@ func loadServiceDocumentationDocuments(
 	limit int,
 ) ([]map[string]any, error) {
 	cypher := fmt.Sprintf(`
-MATCH (r:Repository {id: $repo_id})<-[:DOCUMENTS_REPO]-(doc:DocumentationDocument)
-WHERE true%s
+CALL {
+  MATCH (r:Repository {id: $repo_id})<-[:DOCUMENTS_REPO]-(s:DocumentationSection)
+  WHERE true%s
+    AND coalesce(s.document_id, '') <> ''
+  MATCH (doc:DocumentationDocument {uid: 'docdocument:' + s.document_id})
+  WHERE doc.scope_id = s.scope_id
+  RETURN doc
+  UNION
+  MATCH (r:Repository {id: $repo_id})<-[:LINKED_TO_REPO]-(:WorkItem)<-[:REFERENCES_WORK_ITEM]-(doc:DocumentationDocument)
+  WHERE true%s
+  RETURN doc
+}
 RETURN DISTINCT doc.uid AS uid,
        coalesce(doc.document_id, '') AS document_id,
        coalesce(doc.title, '') AS title,
        coalesce(doc.source_system, '') AS source_system,
        coalesce(doc.source_url, '') AS source_url,
        coalesce(doc.space_key, '') AS space_key,
-       coalesce(doc.document_class, '') AS document_class,
+       coalesce(doc.document_class, doc.document_type, '') AS document_class,
        coalesce(doc.scope_id, '') AS scope_id
 ORDER BY document_class, title, uid
-LIMIT $limit`, access.GraphPredicate("r"))
+LIMIT $limit`, access.GraphPredicate("r"), access.GraphPredicate("r"))
 	rows, err := graph.Run(ctx, cypher, access.GraphParams(map[string]any{
 		"repo_id": repoID,
 		"limit":   limit,
@@ -403,7 +426,7 @@ LIMIT $limit`, access.GraphPredicate("r"))
 	return out, nil
 }
 
-func appendGoal5StorySections(sections []map[string]any, workloadContext map[string]any) []map[string]any {
+func appendKnowledgeVaultStorySections(sections []map[string]any, workloadContext map[string]any) []map[string]any {
 	if vaultPaths := querycontract.MapSliceValue(workloadContext, "vault_access_paths"); len(vaultPaths) > 0 {
 		sections = append(sections, map[string]any{
 			"title":   "vault_access_paths",
