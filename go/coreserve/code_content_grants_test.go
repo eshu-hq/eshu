@@ -32,7 +32,7 @@ var wantCodeContentColumns = map[string][]string{
 	"code_reachability_rows":                  {"confidence", "depth", "entity_id", "evidence", "generation_id", "min_resolution_method", "observed_at", "repository_id", "root_entity_id", "root_kinds", "scope_id", "state", "updated_at"},
 	"code_root_verdicts":                      {"entity_id", "generation_id", "repository_id", "root_kind", "scope_id", "verdict"},
 	"code_reachability_repository_watermarks": {"generation_id", "repository_id", "scope_id", "truncated", "verdict_schema_epoch"},
-	"shared_projection_intents":               {"acceptance_unit_id", "generation_id", "is_refresh_intent", "payload", "projection_domain", "scope_id", "source_run_id"},
+	"shared_projection_intents":               {"acceptance_unit_id", "completed_at", "generation_id", "is_refresh_intent", "payload", "projection_domain", "repository_id", "scope_id", "source_run_id"},
 	"shared_projection_acceptance":            {"acceptance_unit_id", "generation_id", "scope_id", "source_run_id"},
 	"fact_work_items":                         {"domain", "generation_id", "scope_id", "stage", "status"},
 	"content_substring_index_state":           {"singleton", "state"},

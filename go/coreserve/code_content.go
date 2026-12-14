@@ -120,8 +120,8 @@ func CodeContentReadGrants() []AdminMutationGrant {
 		{
 			Kind: AdminMutationObjectTable, Schema: "public", Table: "shared_projection_intents", Privilege: AdminMutationPrivilegeSelect,
 			Columns: []string{
-				"acceptance_unit_id", "generation_id", "is_refresh_intent", "payload",
-				"projection_domain", "scope_id", "source_run_id",
+				"acceptance_unit_id", "completed_at", "generation_id", "is_refresh_intent", "payload",
+				"projection_domain", "repository_id", "scope_id", "source_run_id",
 			},
 		},
 		{
