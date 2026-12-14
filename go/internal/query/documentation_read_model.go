@@ -467,6 +467,9 @@ func buildDocumentationFactsSQL(filter documentationFactFilter) (string, []any) 
 	if splitTargetUnion {
 		return buildDocumentationFactsTargetUnionSQL(clauses, scopeJoin, args, limit, filter.Offset)
 	}
+	if documentationFactsUsesFleetLateral(bindingForm, targetRefs, filter) {
+		return buildDocumentationFactsFleetLateralSQL(clauses, args, limit, filter.Offset)
+	}
 	args = append(args, limit+1, filter.Offset)
 	return fmt.Sprintf(`
 SELECT jsonb_build_object(

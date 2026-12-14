@@ -85,6 +85,8 @@ type docFactsPlanNode struct {
 	IndexName     string             `json:"Index Name"`
 	ScanDirection string             `json:"Scan Direction"`
 	IndexCond     string             `json:"Index Cond"`
+	ActualLoops   int64              `json:"Actual Loops"`
+	ActualRows    float64            `json:"Actual Rows"`
 	SharedHit     int64              `json:"Shared Hit Blocks"`
 	SharedRead    int64              `json:"Shared Read Blocks"`
 	Plans         []docFactsPlanNode `json:"Plans"`
@@ -636,4 +638,355 @@ func planUsesIndex(plan docFactsPlan, indexName string) bool {
 		}
 	})
 	return used
+}
+
+// TestDocumentationFactsFleetSearchLateralPlanAndPaginationLive proves the
+// #12265 fleet-wide CROSS JOIN LATERAL documentation search plan on live
+// PostgreSQL: non-documentation scopes (500 vulnerability_intelligence scopes)
+// are excluded via scope_kind, the lateral stops early after limit+offset+1
+// without scanning or sorting the full corpus in both literal and
+// force_generic_plan modes, multi-page cursor pagination is lossless across
+// single-scope and multi-scope boundaries, scoped-token authorization preserves
+// cross-scope linked documents while dropping ungranted scopes, and the query
+// executes under a role holding ONLY the eshu_api_findings_read column grants.
+func TestDocumentationFactsFleetSearchLateralPlanAndPaginationLive(t *testing.T) {
+	ctx, db := postgresproof.OpenDisposableDatabase(
+		t,
+		os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN"),
+		os.Getenv("ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE"),
+		6*time.Minute,
+	)
+	if err := storagepostgres.ApplyBootstrap(ctx, storagepostgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply bootstrap: %v", err)
+	}
+	seedDocumentationFleetLateralCorpus(t, ctx, db)
+
+	t.Run("literal and generic EXPLAIN stop early via Nested Loop and scope_generation index", func(t *testing.T) {
+		query, args := buildDocumentationFactsSQL(documentationFactFilter{
+			Query: "runbook",
+			Limit: 3,
+		})
+		for label, plan := range map[string]docFactsPlan{
+			"literal": explainDocumentationFactsLiteral(t, ctx, db, query, args),
+			"generic": explainDocumentationFactsGeneric(t, ctx, db, query, args),
+		} {
+			var hasNestedLoop, hasFactScopeIdx, hasScopeKindIdx, hasFactSeqScan bool
+			var factLoops int64
+			plan.walk(func(n docFactsPlanNode) {
+				if n.NodeType == "Nested Loop" {
+					hasNestedLoop = true
+				}
+				if n.RelationName == "fact_records" && n.NodeType == "Seq Scan" {
+					hasFactSeqScan = true
+				}
+				if n.RelationName == "fact_records" &&
+					(n.IndexName == docFactsPlanKeysetIndex || n.IndexName == "fact_records_scope_generation_idx") {
+					hasFactScopeIdx = true
+					factLoops += n.ActualLoops
+				}
+				if n.IndexName == "ingestion_scopes_source_idx" {
+					hasScopeKindIdx = true
+				}
+			})
+			buffers := plan.Plan.SharedHit + plan.Plan.SharedRead
+			t.Logf("DOCFACTS_FLEET_LATERAL mode=%s nested_loop=%v scope_kind_idx=%v fact_scope_idx=%v fact_loops=%d fact_seq_scan=%v exec_ms=%.3f buffers=%d",
+				label, hasNestedLoop, hasScopeKindIdx, hasFactScopeIdx, factLoops, hasFactSeqScan, plan.ExecutionTime, buffers)
+			if !hasNestedLoop {
+				t.Fatalf("%s plan missing Nested Loop:\n%s", label, plan.raw)
+			}
+			if !hasScopeKindIdx {
+				t.Fatalf("%s plan did not use ingestion_scopes_source_idx to exclude non-documentation scopes:\n%s", label, plan.raw)
+			}
+			if !hasFactScopeIdx || hasFactSeqScan {
+				t.Fatalf("%s plan did not probe fact_records via scope_generation index (fact_scope_idx=%v seq_scan=%v):\n%s",
+					label, hasFactScopeIdx, hasFactSeqScan, plan.raw)
+			}
+			if factLoops > 2 {
+				t.Fatalf("%s plan probed %d scopes for limit=3 (first scope already has 5 matches; expected early stop <= 2):\n%s",
+					label, factLoops, plan.raw)
+			}
+		}
+	})
+
+	t.Run("multi-page pagination is lossless across single-scope and cross-scope boundaries", func(t *testing.T) {
+		reader := NewContentReader(db)
+		var collected []string
+		seen := map[string]struct{}{}
+		offset := 0
+		for pageNum := 0; pageNum < 20; pageNum++ {
+			model, err := reader.DocumentationFacts(ctx, documentationFactFilter{
+				Query:  "runbook",
+				Limit:  3,
+				Offset: offset,
+			})
+			if err != nil {
+				t.Fatalf("page %d (offset=%d): %v", pageNum, offset, err)
+			}
+			for _, fact := range model.Facts {
+				id, _ := fact["fact_id"].(string)
+				if strings.Contains(id, ":superseded:") {
+					t.Fatalf("page %d leaked superseded generation row %s", pageNum, id)
+				}
+				if _, dup := seen[id]; dup {
+					t.Fatalf("page %d duplicated fact_id %s (collected=%v)", pageNum, id, collected)
+				}
+				seen[id] = struct{}{}
+				collected = append(collected, id)
+			}
+			if model.NextCursor == "" {
+				break
+			}
+			nextOffset, err := strconv.Atoi(model.NextCursor)
+			if err != nil {
+				t.Fatalf("parse next_cursor %q: %v", model.NextCursor, err)
+			}
+			offset = nextOffset
+		}
+		// 5 (docsrc-04) + 2 (docsrc-03) + 2 (docsrc-01) + 2 (repo-100) + 1 (repo-099) = 12 active runbook matches.
+		if got, want := len(collected), 12; got != want {
+			t.Fatalf("paginated count = %d, want %d; ids=%v", got, want, collected)
+		}
+		// First 5 rows must all come from scope:docsrc-04 (documentation_source prioritized ahead of repository).
+		for i := 0; i < 5; i++ {
+			if !strings.HasPrefix(collected[i], "fact:fleet:docsrc-04:") {
+				t.Fatalf("row %d = %s, want scope:docsrc-04 first", i, collected[i])
+			}
+		}
+		// Last 3 rows must come from repository scopes after documentation_source scopes.
+		for i := 9; i < 12; i++ {
+			if !strings.HasPrefix(collected[i], "fact:fleet:repo-") {
+				t.Fatalf("row %d = %s, want repository scope after documentation_source", i, collected[i])
+			}
+		}
+	})
+
+	t.Run("scoped token preserves cross-scope linked docs and excludes ungranted scopes", func(t *testing.T) {
+		reader := NewContentReader(db)
+		model, err := reader.DocumentationFacts(ctx, documentationFactFilter{
+			Query:                "runbook",
+			AllowedRepositoryIDs: []string{"repository:r_granted_099"},
+			Limit:                20,
+		})
+		if err != nil {
+			t.Fatalf("scoped DocumentationFacts: %v", err)
+		}
+		got := make(map[string]struct{}, len(model.Facts))
+		for _, fact := range model.Facts {
+			id, _ := fact["fact_id"].(string)
+			got[id] = struct{}{}
+		}
+		wantIDs := []string{
+			"fact:fleet:docsrc-01:linked",
+			"fact:fleet:repo-099:runbook:1",
+		}
+		if len(got) != len(wantIDs) {
+			t.Fatalf("scoped matches = %v, want %v", got, wantIDs)
+		}
+		for _, want := range wantIDs {
+			if _, ok := got[want]; !ok {
+				t.Fatalf("scoped matches missing %s: %v", want, got)
+			}
+		}
+	})
+
+	t.Run("executes cleanly under restricted eshu_api_findings_read column grants", func(t *testing.T) {
+		const roleName = "eshu_api_findings_read_fleet_proof"
+		execProofStatements(t, ctx, db, []proofStatement{
+			{`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '` + roleName + `') THEN CREATE ROLE ` + roleName + ` NOLOGIN; END IF; END $$`, nil},
+			{`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ` + roleName, nil},
+			{`GRANT USAGE ON SCHEMA public TO ` + roleName, nil},
+			{`GRANT SELECT (active_generation_id, payload, scope_id, scope_kind, source_key, status) ON ingestion_scopes TO ` + roleName, nil},
+			{`GRANT SELECT (fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri) ON fact_records TO ` + roleName, nil},
+		})
+		for _, tc := range []struct {
+			name   string
+			filter documentationFactFilter
+			want   int
+		}{
+			{"unscoped", documentationFactFilter{Query: "runbook", Limit: 3}, 4},
+			{"scoped", documentationFactFilter{Query: "runbook", AllowedRepositoryIDs: []string{"repository:r_granted_099"}, Limit: 10}, 2},
+		} {
+			tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				t.Fatalf("%s begin tx: %v", tc.name, err)
+			}
+			if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE "+roleName); err != nil {
+				_ = tx.Rollback()
+				t.Fatalf("%s set local role: %v", tc.name, err)
+			}
+			sqlText, args := buildDocumentationFactsSQL(tc.filter)
+			rows, err := tx.QueryContext(ctx, sqlText, args...)
+			if err != nil {
+				_ = tx.Rollback()
+				t.Fatalf("%s query under restricted role failed: %v", tc.name, err)
+			}
+			count := 0
+			for rows.Next() {
+				var raw []byte
+				if err := rows.Scan(&raw); err != nil {
+					_ = rows.Close()
+					_ = tx.Rollback()
+					t.Fatalf("%s scan: %v", tc.name, err)
+				}
+				count++
+			}
+			_ = rows.Close()
+			_ = tx.Rollback()
+			if count != tc.want {
+				t.Fatalf("%s restricted role returned %d rows, want %d", tc.name, count, tc.want)
+			}
+		}
+	})
+}
+
+func seedDocumentationFleetLateralCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	execProofStatements(t, ctx, db, []proofStatement{
+		// 5,000 non-documentation scopes (vulnerability_intelligence) that MUST be excluded
+		// via ingestion_scopes_source_idx (mirroring a 20:1 non-doc ratio in QA).
+		{`INSERT INTO ingestion_scopes (
+  scope_id, scope_kind, source_system, source_key, collector_kind,
+  partition_key, observed_at, ingested_at, status, payload
+)
+SELECT 'scope:vuln-' || lpad(s::text, 5, '0'), 'vulnerability_intelligence', 'nvd',
+  'nvd:' || s, 'nvd', 'nvd', clock_timestamp(), clock_timestamp(), 'active', '{}'::jsonb
+FROM generate_series(1, 5000) AS s`, nil},
+		{`INSERT INTO scope_generations (
+  generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at
+)
+SELECT 'gen:vuln-' || lpad(s::text, 5, '0'), 'scope:vuln-' || lpad(s::text, 5, '0'),
+  'proof', clock_timestamp(), clock_timestamp(), 'active', clock_timestamp()
+FROM generate_series(1, 5000) AS s`, nil},
+		{`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || substr(scope_id, length('scope:') + 1)
+WHERE scope_id LIKE 'scope:vuln-%'`, nil},
+
+		// 4 documentation_source scopes with active + superseded generations.
+		{`INSERT INTO ingestion_scopes (
+  scope_id, scope_kind, source_system, source_key, collector_kind,
+  partition_key, observed_at, ingested_at, status, payload
+)
+SELECT 'scope:docsrc-' || lpad(s::text, 2, '0'), 'documentation_source', 'confluence',
+  'conf:' || s, 'confluence', 'conf', clock_timestamp(), clock_timestamp(), 'active', '{}'::jsonb
+FROM generate_series(1, 4) AS s`, nil},
+		{`INSERT INTO scope_generations (
+  generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at
+)
+SELECT 'gen:docsrc-' || lpad(s::text, 2, '0') || ':' || g,
+  'scope:docsrc-' || lpad(s::text, 2, '0'), 'proof', clock_timestamp(), clock_timestamp(),
+  CASE WHEN g = 2 THEN 'active' ELSE 'superseded' END, clock_timestamp()
+FROM generate_series(1, 4) AS s CROSS JOIN generate_series(1, 2) AS g`, nil},
+		{`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || substr(scope_id, length('scope:') + 1) || ':2'
+WHERE scope_id LIKE 'scope:docsrc-%'`, nil},
+
+		// 100 repository scopes.
+		{`INSERT INTO ingestion_scopes (
+  scope_id, scope_kind, source_system, source_key, collector_kind,
+  partition_key, observed_at, ingested_at, status, payload
+)
+SELECT 'scope:repo-' || lpad(s::text, 3, '0'), 'repository', 'git',
+  'repo:' || s, 'git', 'git', clock_timestamp(), clock_timestamp(), 'active',
+  jsonb_build_object('repo', CASE WHEN s = 99 THEN 'repository:r_granted_099' ELSE 'repository:r_' || lpad(s::text, 3, '0') END)
+FROM generate_series(1, 100) AS s`, nil},
+		{`INSERT INTO scope_generations (
+  generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at
+)
+SELECT 'gen:repo-' || lpad(s::text, 3, '0'), 'scope:repo-' || lpad(s::text, 3, '0'),
+  'proof', clock_timestamp(), clock_timestamp(), 'active', clock_timestamp()
+FROM generate_series(1, 100) AS s`, nil},
+		{`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || substr(scope_id, length('scope:') + 1)
+WHERE scope_id LIKE 'scope:repo-%'`, nil},
+
+		// 5 active + 2 superseded runbook matches + 50 filler facts in docsrc-04.
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:docsrc-04:runbook:' || n, 'scope:docsrc-04', 'gen:docsrc-04:2',
+  'documentation_section', 'st:d4:' || n, 'confluence', 'confluence', 'k:d4:' || n,
+  TIMESTAMPTZ '2026-10-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
+  jsonb_build_object('title', 'Incident Runbook ' || n, 'content', 'Production runbook steps ' || n)
+FROM generate_series(1, 5) AS n`, nil},
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:docsrc-04:superseded:' || n, 'scope:docsrc-04', 'gen:docsrc-04:1',
+  'documentation_section', 'st:d4:old:' || n, 'confluence', 'confluence', 'k:d4:old:' || n,
+  TIMESTAMPTZ '2026-10-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
+  jsonb_build_object('title', 'Superseded Runbook ' || n, 'content', 'Old runbook')
+FROM generate_series(1, 2) AS n`, nil},
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:docsrc-04:filler:' || n, 'scope:docsrc-04', 'gen:docsrc-04:2',
+  'documentation_section', 'st:d4:f:' || n, 'confluence', 'confluence', 'k:d4:f:' || n,
+  TIMESTAMPTZ '2026-09-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
+  jsonb_build_object('title', 'Architecture Overview ' || n, 'content', 'General notes')
+FROM generate_series(1, 50) AS n`, nil},
+
+		// 2 active matches in docsrc-03.
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:docsrc-03:runbook:' || n, 'scope:docsrc-03', 'gen:docsrc-03:2',
+  'documentation_document', 'st:d3:' || n, 'confluence', 'confluence', 'k:d3:' || n,
+  TIMESTAMPTZ '2026-10-02 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
+  jsonb_build_object('title', 'Database Runbook ' || n, 'content', 'Failover runbook')
+FROM generate_series(1, 2) AS n`, nil},
+
+		// 50 non-matching filler facts in docsrc-02.
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:docsrc-02:filler:' || n, 'scope:docsrc-02', 'gen:docsrc-02:2',
+  'documentation_section', 'st:d2:f:' || n, 'confluence', 'confluence', 'k:d2:f:' || n,
+  TIMESTAMPTZ '2026-09-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
+  jsonb_build_object('title', 'Meeting Notes ' || n, 'content', 'Weekly sync')
+FROM generate_series(1, 50) AS n`, nil},
+
+		// 2 active matches in docsrc-01 (one linked to repository:r_granted_099).
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+) VALUES
+  ('fact:fleet:docsrc-01:linked', 'scope:docsrc-01', 'gen:docsrc-01:2', 'documentation_document',
+   'st:d1:1', 'confluence', 'confluence', 'k:d1:1', TIMESTAMPTZ '2026-10-03 00:02:00+00', clock_timestamp(),
+   jsonb_build_object('title', 'Cross-scope Linked Runbook', 'content', 'runbook for granted repo',
+     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_granted_099')))),
+  ('fact:fleet:docsrc-01:unlinked', 'scope:docsrc-01', 'gen:docsrc-01:2', 'documentation_document',
+   'st:d1:2', 'confluence', 'confluence', 'k:d1:2', TIMESTAMPTZ '2026-10-03 00:01:00+00', clock_timestamp(),
+   jsonb_build_object('title', 'Unlinked Runbook', 'content', 'runbook for other repo'))`, nil},
+
+		// Filler facts across 100 repo scopes + 2 matches in repo-100 and 1 match in repo-099.
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+)
+SELECT 'fact:fleet:repo-' || lpad(s::text, 3, '0') || ':filler:' || n,
+  'scope:repo-' || lpad(s::text, 3, '0'), 'gen:repo-' || lpad(s::text, 3, '0'),
+  'documentation_section', 'st:r:' || s || ':' || n, 'git', 'git', 'k:r:' || s || ':' || n,
+  TIMESTAMPTZ '2026-08-01 00:00:00+00' + ((s * 20 + n) * interval '1 second'), clock_timestamp(),
+  jsonb_build_object('title', 'README ' || s, 'content', 'Repository documentation')
+FROM generate_series(1, 100) AS s CROSS JOIN generate_series(1, 20) AS n`, nil},
+		{`INSERT INTO fact_records (
+  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+) VALUES
+  ('fact:fleet:repo-100:runbook:1', 'scope:repo-100', 'gen:repo-100', 'documentation_section',
+   'st:r100:1', 'git', 'git', 'k:r100:1', TIMESTAMPTZ '2026-10-04 00:02:00+00', clock_timestamp(),
+   jsonb_build_object('title', 'Repo 100 Runbook 1', 'content', 'deploy runbook')),
+  ('fact:fleet:repo-100:runbook:2', 'scope:repo-100', 'gen:repo-100', 'documentation_section',
+   'st:r100:2', 'git', 'git', 'k:r100:2', TIMESTAMPTZ '2026-10-04 00:01:00+00', clock_timestamp(),
+   jsonb_build_object('title', 'Repo 100 Runbook 2', 'content', 'rollback runbook')),
+  ('fact:fleet:repo-099:runbook:1', 'scope:repo-099', 'gen:repo-099', 'documentation_section',
+   'st:r099:1', 'git', 'git', 'k:r099:1', TIMESTAMPTZ '2026-10-04 00:01:00+00', clock_timestamp(),
+   jsonb_build_object('title', 'Repo 099 Granted Runbook', 'content', 'granted runbook'))`, nil},
+
+		{"VACUUM (ANALYZE) fact_records", nil},
+		{"VACUUM (ANALYZE) ingestion_scopes", nil},
+		{"VACUUM (ANALYZE) scope_generations", nil},
+	})
 }

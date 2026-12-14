@@ -86,16 +86,21 @@ func ResourceInvestigationAnchorParams(selected *ResourceInvestigationCandidate,
 	return params
 }
 
-// resourceInvestigationAnchorLabel returns a single infra label to fold into the
-// traversal pattern for the resolved candidate, bounding the scan to that
-// label's population instead of an unlabeled whole-graph start — the late-filter
-// shape that produced repo-scale traversals (#5271/#5281, Codex review on #5302).
-// Only a known infra label is returned, so the interpolated label is never
-// attacker-influenced Cypher text. The section loader rejects an unknown or
-// empty label before any graph read rather than issuing an unlabeled scan.
+// resourceInvestigationAnchorLabel returns a single known resource label to
+// fold into the traversal pattern or domain-specific investigation branch for
+// the resolved candidate, bounding the scan to that label's population instead
+// of an unlabeled whole-graph start — the late-filter shape that produced
+// repo-scale traversals (#5271/#5281, Codex review on #5302). Only an
+// allowlisted infra, DNS, supply-chain, or knowledge/Vault label is returned,
+// so the interpolated label is never attacker-influenced Cypher text. The
+// section loader rejects an unknown or empty label before any graph read rather
+// than issuing an unlabeled scan.
 func resourceInvestigationAnchorLabel(selected *ResourceInvestigationCandidate) string {
 	for _, label := range selected.Labels {
-		if querycontract.InfraLabelAllowed(label) || label == "DNSRecord" || reverse.IsSupplyChainAnchorLabel(label) {
+		if querycontract.InfraLabelAllowed(label) ||
+			label == "DNSRecord" ||
+			reverse.IsSupplyChainAnchorLabel(label) ||
+			reverse.IsKnowledgeVaultAnchorLabel(label) {
 			return label
 		}
 	}

@@ -5,6 +5,8 @@ package query
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
@@ -148,4 +150,86 @@ func resolveDocumentationRepositoryScope(
 		filter.Repository = match.canonical
 	}
 	return filter, true
+}
+
+// documentationFactsUsesFleetLateral reports whether an active_join
+// documentation facts or search read without repository/service/target anchors
+// carries a fleet-wide text or metadata filter (q, source_system, space_key,
+// or document_class). Driving these reads from the small documentation/repo
+// subset of ingestion_scopes via CROSS JOIN LATERAL lets PostgreSQL stop early
+// after limit+offset+1 rows instead of scanning and sorting every active
+// documentation fact across every ingestion scope (#12265).
+func documentationFactsUsesFleetLateral(
+	bindingForm string,
+	targetRefs []querycontract.DocumentationTargetRef,
+	filter documentationFactFilter,
+) bool {
+	if bindingForm != documentationFactBindingActiveJoin || len(targetRefs) > 0 {
+		return false
+	}
+	return strings.TrimSpace(filter.Query) != "" ||
+		strings.TrimSpace(filter.SourceSystem) != "" ||
+		strings.TrimSpace(filter.SpaceKey) != "" ||
+		strings.TrimSpace(filter.DocumentClass) != ""
+}
+
+// buildDocumentationFactsFleetLateralSQL builds a scope-driven CROSS JOIN
+// LATERAL documentation facts/search query that restricts ingestion_scopes to
+// canonical documentation and default-branch repository scope kinds (excluding
+// non-canonical repository_ref ref-overlay snapshots per scope.KindRepositoryRef
+// #5393/#5417, which remain readable via explicit scope_id), uses only columns
+// granted to eshu_api_findings_read (scope_id, active_generation_id,
+// scope_kind, payload), orders deterministically in scope-major order
+// (dedicated documentation scopes before repository scopes, scope_id DESC, and
+// observed_at DESC, fact_id DESC within each scope), and bounds each lateral
+// probe to limit+offset+1 for lossless multi-page pagination across scopes
+// (#12265).
+func buildDocumentationFactsFleetLateralSQL(
+	clauses []string,
+	args []any,
+	limit int,
+	offset int,
+) (string, []any) {
+	if offset < 0 {
+		offset = 0
+	}
+	innerLimit := math.MaxInt
+	if offset <= math.MaxInt-limit-1 {
+		innerLimit = limit + offset + 1
+	}
+	args = append(args, innerLimit, limit+1, offset)
+	innerLimitParam := len(args) - 2
+	outerLimitParam := len(args) - 1
+	offsetParam := len(args)
+
+	lateralClauses := make([]string, 0, len(clauses)+2)
+	lateralClauses = append(
+		lateralClauses,
+		"fact_records.scope_id = ingestion_scopes.scope_id",
+		"fact_records.generation_id = ingestion_scopes.active_generation_id",
+	)
+	lateralClauses = append(lateralClauses, clauses...)
+
+	return fmt.Sprintf(`
+SELECT matched.payload
+FROM (
+  SELECT ingestion_scopes.scope_id,
+         ingestion_scopes.active_generation_id,
+         ingestion_scopes.scope_kind,
+         ingestion_scopes.payload
+  FROM ingestion_scopes
+  WHERE ingestion_scopes.active_generation_id IS NOT NULL
+    AND ingestion_scopes.scope_kind IN ('documentation_source', 'documentation', 'repository')
+  ORDER BY (ingestion_scopes.scope_kind IN ('documentation_source', 'documentation')) DESC,
+           ingestion_scopes.scope_id DESC
+) AS ingestion_scopes
+CROSS JOIN LATERAL (
+  SELECT %s AS payload
+  FROM fact_records
+  WHERE %s
+  ORDER BY fact_records.observed_at DESC, fact_records.fact_id DESC
+  LIMIT $%d
+) AS matched
+LIMIT $%d OFFSET $%d
+`, documentationTargetFactSelect, strings.Join(lateralClauses, " AND "), innerLimitParam, outerLimitParam, offsetParam), args
 }
