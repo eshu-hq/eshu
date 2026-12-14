@@ -136,6 +136,19 @@ describe("parseDeclarativeFile Go startup rules", () => {
     expect(() => parseDeclarativeFile(one({ provider_config_id: "a".repeat(87) }))).not.toThrow();
   });
 
+  it("accepts minimal disabled github kill-switch entries without allowed_orgs", () => {
+    const disabledGithub = one({
+      provider_config_id: "pc_github_main",
+      provider_kind: "github",
+      enabled: false,
+    });
+    const parsed = parseDeclarativeFile(disabledGithub);
+    expect(parsed.providers).toEqual([
+      { provider_config_id: "pc_github_main", provider_kind: "github", enabled: false },
+    ]);
+    expect(enabledDeclarativeProviders(parsed)).toEqual([]);
+  });
+
   it("rejects group_role_mappings on an enabled saml provider but not a disabled one", () => {
     const saml = {
       provider_config_id: "pc_saml",

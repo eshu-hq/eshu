@@ -4,8 +4,9 @@
 // (go/internal/auth/declarative) and converges identity_provider_configs rows,
 // revisions and group-role mappings, leaving each declared provider ACTIVE so
 // its branded button appears on the login page with no Admin UI step. When
-// the variable is unset, or declares zero enabled providers, reconciliation is
-// a no-op and the deployment stays in local-user mode.
+// the variable is unset, or declares zero enabled providers and nothing active
+// to disable, reconciliation is a no-op and the deployment stays in local-user
+// mode.
 //
 // The harness never boots the stack. It is handed the SAME document the stack
 // booted with (ESHU_E2E_DECLARATIVE_FILE), parses it here, and asserts the live
@@ -58,13 +59,13 @@ const inlineSecretKey = /(secret|private_key|certificate|password|token)/i;
 
 // parseDeclarativeFile validates a JSON declarative document the way the
 // harness needs it: provider ids unique, kind/brand from the closed sets, no
-// inline secret fields, GitHub entries carry a non-empty allowed_orgs, every
-// mapping names an external group and a role. It also mirrors the Go loader's
-// startup rules (go/internal/auth/declarative file.go and build.go): the id
-// pattern for every entry, and for ENABLED entries no SAML group_role_mappings,
-// github mappings shaped org/team with the org in allowed_orgs, and https
-// endpoint URLs. YAML documents are not parsed here; the harness fixture is
-// JSON.
+// inline secret fields, enabled GitHub entries carry a non-empty allowed_orgs,
+// every mapping names an external group and a role. It also mirrors the Go
+// loader's startup rules (go/internal/auth/declarative file.go and build.go):
+// the id pattern for every entry, and for ENABLED entries no SAML
+// group_role_mappings, github mappings shaped org/team with the org in
+// allowed_orgs, and https endpoint URLs. YAML documents are not parsed here;
+// the harness fixture is JSON.
 export function parseDeclarativeFile(text: string): DeclarativeFile {
   let parsed: unknown;
   try {
@@ -109,12 +110,6 @@ export function parseDeclarativeFile(text: string): DeclarativeFile {
     if (entry.brand_preset !== undefined && !brands.includes(String(entry.brand_preset))) {
       throw new Error(`${where} brand_preset must be one of ${brands.join("|")}`);
     }
-    if (kind === "github") {
-      const orgs = entry.allowed_orgs;
-      if (!Array.isArray(orgs) || orgs.length === 0) {
-        throw new Error(`${where} is a github provider without allowed_orgs`);
-      }
-    }
     const mappings = parseMappings(entry.group_role_mappings, where);
     if (entry.enabled !== false) {
       validateEnabledEntry(entry, kind as DeclarativeKind, mappings, where);
@@ -156,8 +151,12 @@ function validateEnabledEntry(
     throw new Error(`${where} group_role_mappings is not supported for saml providers`);
   }
   if (kind === "github") {
+    const rawOrgs = entry.allowed_orgs;
+    if (!Array.isArray(rawOrgs) || rawOrgs.length === 0) {
+      throw new Error(`${where} is a github provider without allowed_orgs`);
+    }
     const orgs = new Set(
-      (Array.isArray(entry.allowed_orgs) ? entry.allowed_orgs : [])
+      rawOrgs
         .filter((org): org is string => typeof org === "string")
         .map((org) => org.trim().toLowerCase()),
     );

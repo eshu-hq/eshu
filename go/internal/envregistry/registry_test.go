@@ -31,8 +31,9 @@ func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 }
 
 // TestDefaultRegistryIncludesDeclarativeProvidersFile pins the #12777
-// boot-time reconciler variable: a string file path in the auth subsystem
-// with no default, so an unset deployment stays in local-user mode.
+// boot-time reconciler variable and its #12793 enabled: false kill-switch
+// documentation: a string file path in the auth subsystem with no default,
+// so an unset deployment stays in local-user mode.
 func TestDefaultRegistryIncludesDeclarativeProvidersFile(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE")
@@ -41,6 +42,11 @@ func TestDefaultRegistryIncludesDeclarativeProvidersFile(t *testing.T) {
 	}
 	if entry.Type != VarString || entry.Subsystem != "auth" || entry.Default != "" {
 		t.Fatalf("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE metadata = (%q, %q, %q), want (string, auth, empty)", entry.Type, entry.Subsystem, entry.Default)
+	}
+	for _, want := range []string{"enabled: false", "#12793", "nothing active to disable"} {
+		if !strings.Contains(entry.Description, want) {
+			t.Fatalf("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE description missing %q: %q", want, entry.Description)
+		}
 	}
 	if findings := Default().Validate(map[string]string{"ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE": "/etc/eshu/providers.yaml"}, true); len(findings) != 0 {
 		t.Fatalf("registered declarative providers file rejected: %+v", findings)

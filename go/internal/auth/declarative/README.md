@@ -15,7 +15,7 @@ and operations.
 | Surface | Owner |
 | --- | --- |
 | File parsing, validation, desired-state build | This package (`file.go`, `build.go`) |
-| Convergence, mapping sync, audit emission | This package (`reconcile.go`) |
+| Convergence, disable lifecycle, mapping sync, audit emission | This package (`reconcile.go`, `disable.go`) |
 | Sealing, row locks, revision storage | `go/internal/storage/postgres` (`IdentitySubjectStore`) |
 | Login-button branding rules | `go/internal/authbrand` |
 | Startup ordering | `go/cmd/core-api`, `go/cmd/eshu-local-api` wiring |
