@@ -84,4 +84,28 @@ describe("listAuthPosture", () => {
     expect(posture.local_login_offered).toBe(true);
     expect(posture.self_service_tokens_offered).toBe(true);
   });
+
+  it("preserves okta and github icon_hint values from default-tenant discovery", async () => {
+    const getJson = vi.fn(async () => ({
+      providers: [
+        {
+          provider_config_id: "pc_gh",
+          display_label: "GitHub",
+          provider_kind: "github",
+          icon_hint: "github",
+        },
+        {
+          provider_config_id: "pc_okta",
+          display_label: "Okta",
+          provider_kind: "oidc",
+          icon_hint: "okta",
+        },
+      ],
+      local_login_offered: true,
+      self_service_tokens_offered: true,
+    })) as unknown as EshuApiClient["getJson"];
+    const posture = await listAuthPosture(makeClient(getJson), undefined);
+    expect(getJson).toHaveBeenCalledWith("/api/v0/auth/providers");
+    expect(posture.providers.map((p) => p.icon_hint)).toEqual(["github", "okta"]);
+  });
 });

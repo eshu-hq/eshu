@@ -150,6 +150,16 @@ describe("loginLocal", () => {
     expect(result).toEqual<LocalLoginResult>({ status: "mfa_required" });
   });
 
+  it("returns {status:'must_change_password'} when backend sends 202 must_change_password", async () => {
+    const client = makeClient({
+      postJson: vi.fn(async () => ({
+        status: "must_change_password",
+      })) as unknown as EshuApiClient["postJson"],
+    });
+    const result = await loginLocal(client, { login: "admin", password: "bootstrap-pw" });
+    expect(result).toEqual<LocalLoginResult>({ status: "must_change_password" });
+  });
+
   it("returns {status:'invalid'} on 401", async () => {
     const client = makeClient({
       postJson: vi.fn(async () => {

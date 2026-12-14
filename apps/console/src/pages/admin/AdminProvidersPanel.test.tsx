@@ -33,6 +33,35 @@ function makeClient(
 }
 
 describe("AdminProvidersPanel", () => {
+  it("renders custom display_label, brand icon, and brand_preset badge when configured (#12778)", async () => {
+    const client = makeClient({
+      getJson: async (path: string) => {
+        if (path.includes("idp-group-mappings")) return { group_mappings: [] };
+        return {
+          provider_configs: [
+            {
+              provider_config_id: "pc_okta",
+              provider_kind: "external_oidc",
+              status: "active",
+              display_label: "Corp Okta",
+              brand_preset: "okta",
+              configuration: { issuer: "https://idp.example.test" },
+              has_secret: true,
+              shadowed_by_environment: false,
+              managed_by: "database",
+            },
+          ],
+          truncated: false,
+        };
+      },
+    });
+    render(<AdminProvidersPanel client={client} baseUrl="https://eshu.example.test" />);
+
+    const labelCell = (await screen.findByText("Corp Okta")).closest("td") as HTMLElement;
+    expect(labelCell.querySelector('[data-brand-icon="okta"]')).not.toBeNull();
+    expect(within(labelCell).getByText("okta")).toBeInTheDocument();
+  });
+
   it("renders derived label, kind, status, secret rotation, and group-mapping count", async () => {
     const client = makeClient({
       getJson: async (path: string) => {

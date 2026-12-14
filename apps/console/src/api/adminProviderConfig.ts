@@ -47,12 +47,17 @@ export interface AdminProviderConfigConfiguration {
   readonly allowed_orgs?: readonly string[];
 }
 
+export type ProviderBrandPreset = "github" | "okta" | "oidc" | "saml";
+export type ProviderBrandPresetWrite = "" | ProviderBrandPreset;
+
 export interface AdminProviderConfigItem {
   readonly provider_config_id: string;
   readonly provider_kind: AdminProviderConfigKind;
   readonly status: string; // "draft" | "active"
   readonly active_revision_id?: string;
   readonly configuration: AdminProviderConfigConfiguration;
+  readonly display_label?: string;
+  readonly brand_preset?: ProviderBrandPreset;
   readonly has_secret: boolean;
   readonly secret_fingerprint?: string;
   readonly key_id?: string;
@@ -147,6 +152,8 @@ export function toFormKind(kind: string | undefined): ProviderConfigFormKind {
 export interface OIDCProviderConfigInput {
   readonly kind: "oidc";
   readonly providerConfigId?: string;
+  readonly displayLabel?: string;
+  readonly brandPreset?: ProviderBrandPresetWrite;
   readonly issuer: string;
   readonly clientId: string;
   readonly clientSecret: string;
@@ -158,6 +165,8 @@ export interface OIDCProviderConfigInput {
 export interface SAMLProviderConfigInput {
   readonly kind: "saml";
   readonly providerConfigId?: string;
+  readonly displayLabel?: string;
+  readonly brandPreset?: ProviderBrandPresetWrite;
   readonly metadataUrl: string;
   readonly metadataXml: string;
   readonly entityId: string;
@@ -178,6 +187,8 @@ export interface SAMLProviderConfigInput {
 export interface GitHubProviderConfigInput {
   readonly kind: "github";
   readonly providerConfigId?: string;
+  readonly displayLabel?: string;
+  readonly brandPreset?: ProviderBrandPresetWrite;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly baseUrl: string;
@@ -193,12 +204,14 @@ export type ProviderConfigInput =
   | GitHubProviderConfigInput;
 
 // OIDCProviderConfigWireBody / SAMLProviderConfigWireBody are the exact JSON
-// shapes adminProviderConfigWriteRequest expects (go/internal/query/
-// admin_provider_config_types.go). provider_config_id is optional on both —
+// shapes adminProviderConfigWriteRequest expects (go/internal/query/admin/
+// provider/config/types.go). provider_config_id is optional on both —
 // omitted on update (the URL id wins) and on an edit-existing-row create.
 export interface OIDCProviderConfigWireBody {
   readonly provider_kind: "oidc";
   readonly provider_config_id?: string;
+  readonly display_label?: string;
+  readonly brand_preset?: ProviderBrandPresetWrite;
   readonly issuer: string;
   readonly client_id: string;
   readonly client_secret: string;
@@ -210,6 +223,8 @@ export interface OIDCProviderConfigWireBody {
 export interface SAMLProviderConfigWireBody {
   readonly provider_kind: "saml";
   readonly provider_config_id?: string;
+  readonly display_label?: string;
+  readonly brand_preset?: ProviderBrandPresetWrite;
   readonly metadata_url: string;
   readonly metadata_xml: string;
   readonly entity_id: string;
@@ -222,13 +237,14 @@ export interface SAMLProviderConfigWireBody {
 
 // GitHubProviderConfigWireBody is the exact JSON shape
 // adminProviderConfigWriteRequest expects for a GitHub provider (issue
-// #5166; see go/internal/query/admin_provider_config_build.go's
-// buildGitHubProviderConfigWrite / githubConfigurationFields). base_url and
+// #5166; see go/internal/query/admin/provider/config/build.go). base_url and
 // api_base_url are always sent (empty string for github.com — the backend
 // defaults them); allowed_orgs must be non-empty.
 export interface GitHubProviderConfigWireBody {
   readonly provider_kind: "github";
   readonly provider_config_id?: string;
+  readonly display_label?: string;
+  readonly brand_preset?: ProviderBrandPresetWrite;
   readonly client_id: string;
   readonly client_secret: string;
   readonly base_url: string;
@@ -250,10 +266,21 @@ export type ProviderConfigWireBody =
 // a missing required field fails at compile time.
 export function toWireBody(input: ProviderConfigInput): ProviderConfigWireBody {
   const idField = input.providerConfigId ? { provider_config_id: input.providerConfigId } : {};
+  const brandingFields: {
+    display_label?: string;
+    brand_preset?: ProviderBrandPresetWrite;
+  } = {};
+  if (input.displayLabel !== undefined) {
+    brandingFields.display_label = input.displayLabel;
+  }
+  if (input.brandPreset !== undefined) {
+    brandingFields.brand_preset = input.brandPreset;
+  }
   if (input.kind === "oidc") {
     return {
       provider_kind: "oidc",
       ...idField,
+      ...brandingFields,
       issuer: input.issuer,
       client_id: input.clientId,
       client_secret: input.clientSecret,
@@ -266,6 +293,7 @@ export function toWireBody(input: ProviderConfigInput): ProviderConfigWireBody {
     return {
       provider_kind: "github",
       ...idField,
+      ...brandingFields,
       client_id: input.clientId,
       client_secret: input.clientSecret,
       base_url: input.baseUrl,
@@ -278,6 +306,7 @@ export function toWireBody(input: ProviderConfigInput): ProviderConfigWireBody {
   return {
     provider_kind: "saml",
     ...idField,
+    ...brandingFields,
     metadata_url: input.metadataUrl,
     metadata_xml: input.metadataXml,
     entity_id: input.entityId,
@@ -434,21 +463,20 @@ export {
   samlServiceProviderEntityId,
 } from "./adminProviderConfigEndpoints";
 
-// deriveProviderLabel renders a human-readable label from the provider's own
-// non-secret configuration — the backend has no dedicated `label` field
-// (go/internal/query/admin_provider_config_types.go AdminProviderConfigDetail
-// has none), so this reuses the issuer (OIDC) or entity id (SAML) the admin
-// already entered, falling back to the opaque id. This is real, previously
-// entered data reused for display — never a fabricated value.
+// deriveProviderLabel renders a human-readable label for a provider row:
+// prefers the operator-configured display_label (#12774), then falls back to
+// issuer (OIDC), entity_id (SAML), or base_url (GitHub Enterprise Server), and
+// finally the opaque provider_config_id.
 export function deriveProviderLabel(item: AdminProviderConfigItem): string {
+  const custom = item.display_label?.trim() ?? "";
+  if (custom.length > 0) {
+    return custom;
+  }
   const cfg = item.configuration ?? {};
   let raw: string | undefined;
   if (item.provider_kind === "external_saml") {
     raw = cfg.entity_id;
   } else if (item.provider_kind === "external_github") {
-    // GitHub (issue #5166) has no issuer/entity_id; the base_url identifies a
-    // GitHub Enterprise Server host. It is blank for github.com, so those rows
-    // fall back to the opaque id — never a fabricated "github.com" label.
     raw = cfg.base_url;
   } else {
     raw = cfg.issuer;

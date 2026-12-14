@@ -34,8 +34,11 @@ import {
 import { useState, useEffect, type FormEvent } from "react";
 
 import { AuthBrandMark } from "./AuthBrandMark";
+import { LoginPasswordRotateForm, MIN_NEW_PASSWORD_LENGTH } from "./LoginPasswordRotateForm";
+import { formatSSOButtonLabel, ProviderBrandIcon } from "./ProviderBrandIcon";
 import {
   loginLocal,
+  rotateLocalPassword,
   listAuthPosture,
   beginOidcLogin,
   beginSamlLogin,
@@ -63,7 +66,12 @@ export interface LoginPageProps {
   readonly location?: InsecureCookieOrigin;
 }
 
-type LoginPhase = "credentials" | "mfa";
+type LoginPhase = "credentials" | "mfa" | "rotate_password";
+
+function explicitTenantIdFromSearch(search: string | undefined): string | undefined {
+  const raw = new URLSearchParams(search ?? "").get("tenant_id")?.trim() ?? "";
+  return raw.length > 0 ? raw : undefined;
+}
 
 export function LoginPage({
   client,
@@ -75,6 +83,9 @@ export function LoginPage({
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [rotateNeedsMfa, setRotateNeedsMfa] = useState(false);
   const [phase, setPhase] = useState<LoginPhase>("credentials");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -94,16 +105,12 @@ export function LoginPage({
   const localFormHint = new URLSearchParams(globalThis.location?.search ?? "").get("local") === "1";
   const showLocalForm = !requireSSO || localFormHint;
 
-  // Fetch the tenant's derived sign-in posture on mount (issue #5165): one
-  // call carries both the provider list and the require_sso-derived
-  // local_login_offered flag, scoped by the tenant_id query param — without
-  // it, the backend returns the safe zero-configuration default (empty
-  // providers, local login offered). Errors are swallowed (listAuthPosture
-  // itself fails open) so they never block the local login form.
+  // Fetch the tenant's derived sign-in posture on mount (#5165, #12774):
+  // omit tenant_id when absent so the backend resolves ESHU_DEFAULT_TENANT_ID
+  // ("default"), and forward an explicit ?tenant_id=... override when set.
   useEffect(() => {
     let cancelled = false;
-    const tenantId =
-      new URLSearchParams(globalThis.location?.search ?? "").get("tenant_id") ?? undefined;
+    const tenantId = explicitTenantIdFromSearch(globalThis.location?.search);
     void listAuthPosture(client, tenantId).then((posture) => {
       if (cancelled) return;
       setProviders(posture.providers);
@@ -132,6 +139,12 @@ export function LoginPage({
           setPhase("mfa");
           setErrorMsg("Enter your authenticator app code or a recovery code to continue.");
           break;
+        case "must_change_password":
+          setPhase("rotate_password");
+          setRotateNeedsMfa(mfaCode.trim().length > 0);
+          setNewPassword("");
+          setConfirmPassword("");
+          break;
         case "locked":
           setErrorMsg(
             result.lockedUntil
@@ -144,6 +157,57 @@ export function LoginPage({
           break;
         case "invalid":
           setErrorMsg("Incorrect login or password.");
+          break;
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "An unexpected error occurred.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRotateSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
+    e.preventDefault();
+    if (newPassword.length < MIN_NEW_PASSWORD_LENGTH) {
+      setErrorMsg(`New password must be at least ${MIN_NEW_PASSWORD_LENGTH} characters.`);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setErrorMsg("New password and confirmation do not match.");
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const result = await rotateLocalPassword(client, {
+        login: login.trim(),
+        currentPassword: password,
+        newPassword,
+        mfaCode: mfaCode.trim() || undefined,
+      });
+      switch (result.status) {
+        case "ok":
+          onSuccess(result.session);
+          break;
+        case "mfa_required":
+          setRotateNeedsMfa(true);
+          setErrorMsg("Enter your authenticator app code or a recovery code to finish rotation.");
+          break;
+        case "invalid_password":
+          setErrorMsg(result.message ?? "New password does not meet policy requirements.");
+          break;
+        case "locked":
+          setErrorMsg(
+            result.lockedUntil
+              ? `Account locked until ${new Date(result.lockedUntil).toLocaleString()}.`
+              : "Account is temporarily locked. Try again later.",
+          );
+          break;
+        case "disabled":
+          setErrorMsg("Account disabled — contact an admin.");
+          break;
+        case "invalid":
+          setErrorMsg("Could not rotate password — verify your current credentials and try again.");
           break;
       }
     } catch (err) {
@@ -187,21 +251,9 @@ export function LoginPage({
   function handleSSOClick(provider: AuthLoginProvider): void {
     const returnTo = safeSSOReturnPath(globalThis.location?.pathname);
     if (provider.provider_kind === "oidc" || provider.provider_kind === "github") {
-      // tenant_id must be forwarded from the page's own URL (the same param
-      // the mount-time useEffect above reads for listAuthPosture): a
-      // DB-backed provider's OIDC login-start
-      // resolution (go/internal/oidclogin/service.go's provider()) requires
-      // a non-empty tenantID to consult dbProviders at all, and returns
-      // ErrOIDCLoginInvalidRequest (400) without it — verified live via a
-      // real run's captured network response. An env/file-backed provider's
-      // tenantID defaults from its own config either way
-      // (resolveProviderContext), so this is a no-op for that case, but a
-      // required fix for the DB-backed one this button is normally rendered
-      // for. GitHub login-start (go/internal/githublogin/service.go's
-      // provider(), issue #5166) has the identical requirement — same
-      // reasoning applies unchanged.
-      const tenantId =
-        new URLSearchParams(globalThis.location?.search ?? "").get("tenant_id") ?? undefined;
+      // Forward tenant_id only when explicitly present in the page URL;
+      // when absent, the backend resolves ESHU_DEFAULT_TENANT_ID (#12774).
+      const tenantId = explicitTenantIdFromSearch(globalThis.location?.search);
       if (provider.provider_kind === "github") {
         beginGithubLogin(
           baseUrl,
@@ -257,91 +309,115 @@ export function LoginPage({
         ) : null}
 
         {showLocalForm ? (
-          <form
-            onSubmit={(e) => {
-              void handleSubmit(e);
-            }}
-          >
-            <div className="field">
-              <label htmlFor="login-id">Login</label>
-              <div className="input-shell lead-icon">
-                <span className="input-lead" aria-hidden>
-                  <User />
-                </span>
-                <input
-                  id="login-id"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="you@example.test"
-                  value={login}
-                  disabled={submitting}
-                  onChange={(e) => setLogin(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="login-password">Password</label>
-              <div className="input-shell lead-icon">
-                <span className="input-lead" aria-hidden>
-                  <Lock />
-                </span>
-                <input
-                  id="login-password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  value={password}
-                  disabled={submitting}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                <button
-                  type="button"
-                  className="reveal"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-                </button>
-              </div>
-            </div>
-            {phase === "mfa" ? (
+          phase === "rotate_password" ? (
+            <LoginPasswordRotateForm
+              newPassword={newPassword}
+              confirmPassword={confirmPassword}
+              mfaCode={mfaCode}
+              showMfaField={rotateNeedsMfa}
+              submitting={submitting}
+              onNewPasswordChange={setNewPassword}
+              onConfirmPasswordChange={setConfirmPassword}
+              onMfaCodeChange={setMfaCode}
+              onSubmit={(e) => {
+                void handleRotateSubmit(e);
+              }}
+              onBack={() => {
+                setPhase("credentials");
+                setNewPassword("");
+                setConfirmPassword("");
+                setRotateNeedsMfa(false);
+                setErrorMsg(null);
+              }}
+            />
+          ) : (
+            <form
+              onSubmit={(e) => {
+                void handleSubmit(e);
+              }}
+            >
               <div className="field">
-                <label htmlFor="login-mfa">Authenticator code or recovery code</label>
-                <div className="input-shell">
+                <label htmlFor="login-id">Login</label>
+                <div className="input-shell lead-icon">
+                  <span className="input-lead" aria-hidden>
+                    <User />
+                  </span>
                   <input
-                    id="login-mfa"
+                    id="login-id"
                     type="text"
-                    autoComplete="one-time-code"
-                    placeholder="6-digit code or recovery code"
-                    value={mfaCode}
+                    autoComplete="username"
+                    placeholder="you@example.test"
+                    value={login}
                     disabled={submitting}
-                    onChange={(e) => setMfaCode(e.target.value)}
+                    onChange={(e) => setLogin(e.target.value)}
+                    required
                   />
                 </div>
               </div>
-            ) : null}
-            <button
-              className="btn-primary btn-block"
-              type="submit"
-              disabled={submitting}
-              data-loading={submitting ? "true" : undefined}
-            >
-              <span className="spin" aria-hidden />
-              <span className="btn-label">{submitting ? "Signing in…" : "Sign in"}</span>
-            </button>
-          </form>
+              <div className="field">
+                <label htmlFor="login-password">Password</label>
+                <div className="input-shell lead-icon">
+                  <span className="input-lead" aria-hidden>
+                    <Lock />
+                  </span>
+                  <input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={password}
+                    disabled={submitting}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="reveal"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                  </button>
+                </div>
+              </div>
+              {phase === "mfa" ? (
+                <div className="field">
+                  <label htmlFor="login-mfa">Authenticator code or recovery code</label>
+                  <div className="input-shell">
+                    <input
+                      id="login-mfa"
+                      type="text"
+                      autoComplete="one-time-code"
+                      placeholder="6-digit code or recovery code"
+                      value={mfaCode}
+                      disabled={submitting}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <button
+                className="btn-primary btn-block"
+                type="submit"
+                disabled={submitting}
+                data-loading={submitting ? "true" : undefined}
+              >
+                <span className="spin" aria-hidden />
+                <span className="btn-label">{submitting ? "Signing in…" : "Sign in"}</span>
+              </button>
+            </form>
+          )
         ) : (
           <div className="note">
             <Info aria-hidden />
             <span>
               Your organization requires single sign-on. Continue with one of the providers below.
+              Administrators can use <code>?local=1</code> for break-glass local sign-in.
             </span>
           </div>
         )}
 
-        {providers.length > 0 ? (
+        {providers.length > 0 && phase !== "rotate_password" ? (
           <>
             {showLocalForm ? <div className="divider">or continue with</div> : null}
             <div className="sso-stack">
@@ -352,7 +428,8 @@ export function LoginPage({
                   type="button"
                   onClick={() => handleSSOClick(provider)}
                 >
-                  Continue with {provider.display_label}
+                  <ProviderBrandIcon iconHint={provider.icon_hint ?? provider.provider_kind} />
+                  <span>{formatSSOButtonLabel(provider.display_label)}</span>
                   <ChevronRight aria-hidden className="chev" />
                 </button>
               ))}

@@ -1,49 +1,58 @@
-// SetupPage.tsx — first-run setup wizard (#4965).
-// Three steps: (1) claim the generated one-time bootstrap credential,
-// (2) replace it with an operator-chosen password, (3) enroll MFA recovery
-// codes and complete setup. Every mutating call re-verifies the original
-// claimed username/password against the still-unconsumed bootstrap
-// credential (see go/internal/query/setup_handler.go's doc comment) — the
-// wizard keeps them in state across steps instead of minting its own
-// session, so there is nothing extra to steal or replay-protect client-side.
-//
-// Visuals match the approved auth mockup (authFlow.css): a persistent
-// stepper header, a single Back/Continue/Finish footer, and — per the
-// scoping decision below — recovery codes as the only *working* MFA
-// control. TOTP enrollment is tracked separately in #4986: the login
-// runtime (go/internal/storage/postgres/identity_local.go) only ever
-// verifies MFARecoveryCodeHash today, so rendering a scannable QR here would
-// be a dead control that looks functional but authenticates nothing. This
-// page renders zero TOTP UI.
+// SetupPage.tsx — 4-step first-run setup wizard (#4965, #12776, #12778):
+//   1. Claim: prove ownership via ESHU_SETUP_TOKEN[_FILE] or one-time generated credential
+//   2. Super-user: choose super-user username (default "admin") and 12+ char password
+//   3. Secure: issue authenticated owner session (defer_seal=true), enroll optional
+//      TOTP QR authenticator app, and save 10 one-time recovery codes
+//   4. Sign-in: optionally configure GitHub OAuth or Okta (OIDC/SAML) + owner group
+//      mapping, then permanently seal setup via POST /api/v0/auth/setup/complete
 import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AuthBrandMark } from "./AuthBrandMark";
+import { SetupIdPStep } from "./SetupIdPStep";
+import type { SetupIdPChoice } from "./SetupIdPStep";
 import { SetupMFAStep } from "./SetupMFAStep";
+import { SetupAdminStep, SetupClaimStep } from "./SetupSteps";
+import type { ProofMode } from "./SetupSteps";
 import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
-import { claimSetup, completeSetupMFA, createSetupAdmin } from "../api/setupSession";
+import { claimSetup, completeSetup, completeSetupMFA, createSetupAdmin } from "../api/setupSession";
+import type { SetupProof } from "../api/setupSession";
 import "./authFlow.css";
 
 export interface SetupPageProps {
   readonly client: EshuApiClient;
-  // onSuccess is called with the session once the operator confirms they
-  // saved their recovery codes — the same callback shape LoginPage uses, so
-  // App.tsx's existing session-bootstrap flow needs no wizard-specific case.
   readonly onSuccess: (session: BrowserSessionResponse) => void;
+  readonly baseUrl?: string;
+  readonly claimMode?: string;
+  readonly bootstrapMode?: string;
 }
 
-type SetupStep = "claim" | "admin" | "mfa";
+type SetupStep = "claim" | "admin" | "mfa" | "idp";
+
+const MIN_SETUP_PASSWORD_LENGTH = 12;
 
 const STEPS: ReadonlyArray<{ id: SetupStep; k: string; t: string }> = [
   { id: "claim", k: "Step 1", t: "Claim" },
-  { id: "admin", k: "Step 2", t: "Create admin" },
+  { id: "admin", k: "Step 2", t: "Super-user" },
   { id: "mfa", k: "Step 3", t: "Secure" },
+  { id: "idp", k: "Step 4", t: "Sign-in" },
 ];
 
-export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Element {
+export function SetupPage({
+  client,
+  onSuccess,
+  baseUrl = "",
+  claimMode,
+}: SetupPageProps): React.JSX.Element {
+  const explicitClaimMode = claimMode === "setup_token" || claimMode === "generated_credential";
   const [step, setStep] = useState<SetupStep>("claim");
+  const [proofMode, setProofMode] = useState<ProofMode>(
+    claimMode === "setup_token" ? "setup_token" : "generated",
+  );
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [setupToken, setSetupToken] = useState("");
+  const [adminUsername, setAdminUsername] = useState("admin");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -51,6 +60,7 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
   const [codes, setCodes] = useState<readonly string[] | null>(null);
   const [session, setSession] = useState<BrowserSessionResponse | null>(null);
   const [saved, setSaved] = useState(false);
+  const [idpChoice, setIdpChoice] = useState<SetupIdPChoice>("local");
   const mfaRequested = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -58,89 +68,161 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
     headingRef.current?.focus();
   }, [step]);
 
+  function currentProof(): SetupProof {
+    if (proofMode === "setup_token") {
+      return { mode: "setup_token", setupToken: setupToken.trim() };
+    }
+    return { mode: "generated", username: username.trim(), password };
+  }
+
+  function invalidProofMessage(): string {
+    return proofMode === "setup_token" ? WRONG_SETUP_TOKEN_MESSAGE : WRONG_CREDENTIAL_MESSAGE;
+  }
+
   async function handleClaimSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     setSubmitting(true);
     setErrorMsg(null);
-    const result = await claimSetup(client, { username: username.trim(), password });
-    setSubmitting(false);
-    switch (result.status) {
-      case "claimed":
-        setStep("admin");
-        break;
-      case "invalid":
-        setErrorMsg(WRONG_CREDENTIAL_MESSAGE);
-        break;
-      case "gone":
-        setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
-        break;
+    const proof = currentProof();
+    try {
+      const result = await claimSetup(client, proof);
+      switch (result.status) {
+        case "claimed":
+          setAdminUsername(proof.mode === "generated" && proof.username ? proof.username : "admin");
+          setStep("admin");
+          break;
+        case "invalid":
+          setErrorMsg(invalidProofMessage());
+          break;
+        case "conflict":
+          setErrorMsg(SETUP_FINALIZED_MESSAGE);
+          break;
+        case "gone":
+          setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
+          break;
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to verify setup claim.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function handleAdminSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+    if (newPassword.length < MIN_SETUP_PASSWORD_LENGTH) {
+      setErrorMsg(`New password must be at least ${MIN_SETUP_PASSWORD_LENGTH} characters.`);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setErrorMsg("New password and confirmation do not match.");
       return;
     }
     setSubmitting(true);
     setErrorMsg(null);
-    const result = await createSetupAdmin(client, {
-      username: username.trim(),
-      password,
-      newPassword,
-    });
-    setSubmitting(false);
-    switch (result.status) {
-      case "admin_created":
-        setStep("mfa");
-        break;
-      case "invalid":
-        setErrorMsg(WRONG_CREDENTIAL_MESSAGE);
-        setStep("claim");
-        break;
-      case "gone":
-        setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
-        break;
-    }
-  }
-
-  // Entering step 3 immediately requests the recovery codes: arriving here
-  // already required explicit operator intent (Continue from step 2), and
-  // the codes must exist before the operator can be asked to confirm they
-  // saved them. Guarded by mfaRequested so React StrictMode's double-invoke
-  // (or a re-render) cannot double-submit this mutating, wizard-sealing call.
-  useEffect(() => {
-    if (step !== "mfa" || mfaRequested.current) return;
-    mfaRequested.current = true;
-    setSubmitting(true);
-    setErrorMsg(null);
-    void completeSetupMFA(client, { username: username.trim(), password }).then((result) => {
-      setSubmitting(false);
+    try {
+      const result = await createSetupAdmin(client, {
+        proof: currentProof(),
+        newUsername: adminUsername.trim(),
+        newPassword,
+      });
       switch (result.status) {
-        case "completed":
-          setCodes(result.recoveryCodes);
-          setSession(result.session);
+        case "admin_created":
+          setStep("mfa");
+          break;
+        case "username_conflict":
+          setErrorMsg("That username is already in use. Choose a different super-user username.");
+          break;
+        case "validation_error":
+          setErrorMsg(result.message);
           break;
         case "invalid":
-          setErrorMsg(WRONG_CREDENTIAL_MESSAGE);
+          setErrorMsg(invalidProofMessage());
+          setStep("claim");
+          break;
+        case "conflict":
+          setErrorMsg(SETUP_FINALIZED_MESSAGE);
           break;
         case "gone":
           setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
           break;
       }
-    });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to create super-user account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Entering step 3 issues the authenticated owner session with defer_seal=true
+  // and generates the one-time recovery codes. Guarded by mfaRequested so React
+  // StrictMode double-invoke or navigating back from step 4 cannot double-POST.
+  useEffect(() => {
+    if (step !== "mfa" || mfaRequested.current) return;
+    mfaRequested.current = true;
+    setSubmitting(true);
+    setErrorMsg(null);
+    void completeSetupMFA(client, { proof: currentProof(), deferSeal: true })
+      .then((result) => {
+        switch (result.status) {
+          case "completed":
+          case "mfa_enrolled":
+            setCodes(result.recoveryCodes);
+            setSession(result.session);
+            break;
+          case "invalid":
+            setErrorMsg(invalidProofMessage());
+            break;
+          case "conflict":
+            setErrorMsg(SETUP_FINALIZED_MESSAGE);
+            break;
+          case "gone":
+            setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
+            break;
+        }
+      })
+      .catch((err: unknown) => {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to generate recovery codes.");
+      })
+      .finally(() => {
+        setSubmitting(false);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  function handleFinish(): void {
-    if (!saved || !session) return;
-    onSuccess(session);
+  async function handleSealAndFinish(): Promise<void> {
+    if (!session) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const result = await completeSetup(client);
+      switch (result.status) {
+        case "sealed":
+          onSuccess(session);
+          break;
+        case "gone":
+          setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
+          break;
+        case "conflict":
+          setErrorMsg("Setup was already completed by another request.");
+          break;
+        case "unauthorized":
+        case "forbidden":
+          setErrorMsg(
+            "Your session could not seal setup. Sign in with your new super-user account to complete setup.",
+          );
+          break;
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to finalize setup.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
   const backDisabled = step === "claim" || step === "mfa";
-  const finishDisabled = !saved || codes === null;
+  const mfaContinueDisabled = !saved || codes === null || submitting;
 
   return (
     <div className="login-page">
@@ -187,68 +269,34 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
           ) : null}
 
           {step === "claim" ? (
-            <div className="stage">
-              <div className="card-head">
-                <h2 ref={headingRef} tabIndex={-1}>
-                  Claim this instance
-                </h2>
-                <p>
-                  This Eshu instance hasn&apos;t been set up yet. Enter the one-time admin
-                  credential to prove you own the deployment.
-                </p>
-              </div>
-              <form
-                id="claim-form"
-                onSubmit={(e) => {
-                  void handleClaimSubmit(e);
-                }}
-              >
-                <div className="field">
-                  <label htmlFor="setup-username">Username</label>
-                  <div className="input-shell">
-                    <input
-                      id="setup-username"
-                      type="text"
-                      autoComplete="username"
-                      value={username}
-                      disabled={submitting}
-                      onChange={(e) => setUsername(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="field">
-                  <label htmlFor="setup-password">One-time password</label>
-                  <div className="input-shell mono">
-                    <input
-                      id="setup-password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={password}
-                      disabled={submitting}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-              </form>
-              <div className="note">
-                <AlertTriangle aria-hidden />
-                <span>
-                  Retrieve this value on the host where Eshu is running:{" "}
-                  <code>eshu admin initial-credential</code>. It&apos;s printed once at first boot
-                  and rotates after a successful claim.
-                </span>
-              </div>
-            </div>
+            <SetupClaimStep
+              explicitClaimMode={explicitClaimMode}
+              proofMode={proofMode}
+              username={username}
+              password={password}
+              setupToken={setupToken}
+              submitting={submitting}
+              onProofModeChange={(next) => {
+                setProofMode(next);
+                setErrorMsg(null);
+              }}
+              onUsernameChange={setUsername}
+              onPasswordChange={setPassword}
+              onSetupTokenChange={setSetupToken}
+              onSubmit={(e) => {
+                void handleClaimSubmit(e);
+              }}
+              headingRef={headingRef}
+            />
           ) : null}
 
           {step === "admin" ? (
-            <AdminStage
+            <SetupAdminStep
               submitting={submitting}
-              username={username}
+              username={adminUsername}
               newPassword={newPassword}
               confirmPassword={confirmPassword}
+              onUsernameChange={setAdminUsername}
               onNewPasswordChange={setNewPassword}
               onConfirmPasswordChange={setConfirmPassword}
               onSubmit={(e) => {
@@ -260,9 +308,22 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
 
           {step === "mfa" ? (
             <SetupMFAStep
+              client={client}
               codes={codes}
               saved={saved}
               onSavedChange={setSaved}
+              headingRef={headingRef}
+            />
+          ) : null}
+
+          {step === "idp" ? (
+            <SetupIdPStep
+              client={client}
+              baseUrl={baseUrl}
+              choice={idpChoice}
+              busy={submitting}
+              onChoiceChange={setIdpChoice}
+              onFinish={handleSealAndFinish}
               headingRef={headingRef}
             />
           ) : null}
@@ -277,11 +338,11 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
               type="button"
               className="btn-ghost"
               disabled={backDisabled || submitting}
-              onClick={() => setStep("claim")}
+              onClick={() => setStep(step === "idp" ? "mfa" : "claim")}
             >
               Back
             </button>
-            {step !== "mfa" ? (
+            {step === "claim" || step === "admin" ? (
               <button
                 type="submit"
                 form={step === "claim" ? "claim-form" : "admin-form"}
@@ -293,14 +354,39 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
                 <span className="btn-label">Continue</span>
                 <ChevronRight aria-hidden size={16} />
               </button>
-            ) : (
+            ) : step === "mfa" ? (
               <button
                 type="button"
                 className="btn-primary"
-                disabled={finishDisabled}
-                onClick={handleFinish}
+                disabled={mfaContinueDisabled}
+                onClick={() => setStep("idp")}
               >
-                Finish setup
+                <span className="btn-label">Continue</span>
+                <ChevronRight aria-hidden size={16} />
+              </button>
+            ) : idpChoice === "local" ? (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={submitting}
+                data-loading={submitting ? "true" : undefined}
+                onClick={() => {
+                  void handleSealAndFinish();
+                }}
+              >
+                <span className="spin" aria-hidden />
+                <span className="btn-label">{submitting ? "Finishing…" : "Finish setup"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={submitting}
+                onClick={() => {
+                  void handleSealAndFinish();
+                }}
+              >
+                Skip — finish with local users
               </button>
             )}
           </div>
@@ -310,128 +396,15 @@ export function SetupPage({ client, onSuccess }: SetupPageProps): React.JSX.Elem
   );
 }
 
-interface AdminStageProps {
-  readonly submitting: boolean;
-  readonly username: string;
-  readonly newPassword: string;
-  readonly confirmPassword: string;
-  readonly onNewPasswordChange: (value: string) => void;
-  readonly onConfirmPasswordChange: (value: string) => void;
-  readonly onSubmit: (e: FormEvent<HTMLFormElement>) => void;
-  readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
-}
-
-// AdminStage renders wizard step 2's form, including the password-strength
-// meter (a pure client-side heuristic — it never talks to the backend and
-// never blocks submission, matching the mockup exactly).
-function AdminStage({
-  submitting,
-  username,
-  newPassword,
-  confirmPassword,
-  onNewPasswordChange,
-  onConfirmPasswordChange,
-  onSubmit,
-  headingRef,
-}: AdminStageProps): React.JSX.Element {
-  const strength = scorePassword(newPassword);
-  return (
-    <div className="stage">
-      <div className="card-head">
-        <h2 ref={headingRef} tabIndex={-1}>
-          Create the admin account
-        </h2>
-        <p>
-          This becomes the first owner of the workspace, with full control over members, providers,
-          and data sources.
-        </p>
-      </div>
-      <form id="admin-form" onSubmit={onSubmit}>
-        <div className="field">
-          <label htmlFor="setup-admin-username">Username</label>
-          <div className="input-shell">
-            <input id="setup-admin-username" type="text" value={username} readOnly />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="setup-new-password">New password</label>
-          <div className="input-shell">
-            <input
-              id="setup-new-password"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              disabled={submitting}
-              onChange={(e) => onNewPasswordChange(e.target.value)}
-              required
-            />
-          </div>
-          <div className="strength">
-            <div className="strength-bars">
-              {[0, 1, 2, 3].map((i) => (
-                <i
-                  key={i}
-                  style={{ background: i < strength.score ? strength.color : undefined }}
-                />
-              ))}
-            </div>
-            <div className="strength-row">
-              <span>Use 12+ characters with a mix of cases, numbers &amp; symbols.</span>
-              <b style={{ color: strength.score ? strength.color : undefined }}>{strength.label}</b>
-            </div>
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="setup-confirm-password">Confirm password</label>
-          <div className="input-shell">
-            <input
-              id="setup-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              disabled={submitting}
-              onChange={(e) => onConfirmPasswordChange(e.target.value)}
-              required
-            />
-          </div>
-        </div>
-      </form>
-      <div className="note">
-        <ChevronRight aria-hidden />
-        <span>
-          A default tenant and workspace are auto-created and assigned to this account. You can
-          rename them later in Settings.
-        </span>
-      </div>
-    </div>
-  );
-}
-
-interface PasswordStrength {
-  readonly score: number;
-  readonly label: string;
-  readonly color: string;
-}
-
-// scorePassword is a pure, client-side-only heuristic (never sent to the
-// backend, never blocks submission) matching the approved mockup's scoring
-// exactly: length and character-class diversity.
-function scorePassword(value: string): PasswordStrength {
-  let s = 0;
-  if (value.length >= 8) s++;
-  if (value.length >= 12) s++;
-  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) s++;
-  if (/\d/.test(value)) s++;
-  if (/[^A-Za-z0-9]/.test(value)) s++;
-  const score = Math.min(4, Math.max(value ? 1 : 0, s - 1));
-  const labels = ["", "Weak", "Fair", "Good", "Strong"];
-  const colors = ["", "#f0506e", "#f5b73d", "#2dd4bf", "#2dd4bf"];
-  return { score, label: labels[score] ?? "", color: colors[score] ?? "" };
-}
-
 const WRONG_CREDENTIAL_MESSAGE =
   "That credential is wrong or expired. Retrieve it again with `eshu admin initial-credential`, " +
   "or regenerate it with `eshu admin reset-initial-credential`.";
+
+const WRONG_SETUP_TOKEN_MESSAGE =
+  "That setup token is invalid. Verify `ESHU_SETUP_TOKEN` (or `ESHU_SETUP_TOKEN_FILE`) on this deployment and try again.";
+
+const SETUP_FINALIZED_MESSAGE =
+  "Setup credentials were already finalized. Complete setup via your active owner session or sign in instead.";
 
 const SETUP_UNAVAILABLE_MESSAGE =
   "Setup is no longer available — this instance already has an administrator. Sign in instead.";

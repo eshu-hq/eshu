@@ -1,19 +1,16 @@
-// SetupMFAStep.tsx — wizard step 3 content: recovery-code enrollment
-// (#4965). Purely presentational — SetupPage.tsx owns the request that
-// generates the codes (fired once on entering this step) and the Finish
-// button in the persistent footer; this component only renders the result
-// and the "I've saved these" confirmation gate.
-//
-// TOTP is intentionally NOT rendered here. #4986 tracks real TOTP
-// enrollment + login verification; go/internal/storage/postgres/
-// identity_local.go's AuthenticateLocalIdentity only ever checks
-// MFARecoveryCodeHash today, so a scannable QR here would be a dead control
-// that looks functional but authenticates nothing. The note below is
-// text-only and non-interactive.
+// SetupMFAStep.tsx — wizard step 3 content: recovery codes + interactive QR
+// TOTP enrollment (#4965, #12778). SetupPage.tsx issues the authenticated
+// owner session via POST /api/v0/auth/setup/mfa (with defer_seal=true), so
+// TOTPEnrollmentControl can enroll an authenticator app immediately while the
+// operator saves their one-time recovery codes before advancing to step 4.
 import { Check, Copy, Download, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 
+import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
+import type { EshuApiClient } from "../api/client";
+
 export interface SetupMFAStepProps {
+  readonly client: EshuApiClient;
   readonly codes: readonly string[] | null;
   readonly saved: boolean;
   readonly onSavedChange: (saved: boolean) => void;
@@ -21,12 +18,14 @@ export interface SetupMFAStepProps {
 }
 
 export function SetupMFAStep({
+  client,
   codes,
   saved,
   onSavedChange,
   headingRef,
 }: SetupMFAStepProps): React.JSX.Element {
   const [copied, setCopied] = useState(false);
+  const [totpEnrolled, setTotpEnrolled] = useState(false);
 
   async function copyAll(): Promise<void> {
     if (!codes) return;
@@ -69,28 +68,31 @@ export function SetupMFAStep({
     <div className="stage">
       <div className="card-head">
         <h2 ref={headingRef} tabIndex={-1}>
-          Save your recovery codes
+          Secure your super-user account
         </h2>
         <p>
-          Each code signs you in once if you lose access to your password. They will not be shown
-          again.
+          Save your one-time recovery codes and optionally pair an authenticator app (TOTP) now.
+          Recovery codes will not be shown again.
         </p>
       </div>
 
-      <div className="note soon">
-        <ShieldAlert aria-hidden />
-        <span>
-          Authenticator app (TOTP) — coming soon. Recovery codes are the supported MFA today.
-        </span>
+      <p className="section-label">Authenticator app (TOTP — optional)</p>
+      <div className="setup-totp-box">
+        <TOTPEnrollmentControl client={client} onEnrolled={() => setTotpEnrolled(true)} />
+        {totpEnrolled ? (
+          <p className="setup-totp-note">
+            Your authenticator app is active. Save your backup recovery codes below to continue.
+          </p>
+        ) : null}
       </div>
 
-      <p className="section-label">Store these somewhere safe</p>
+      <p className="section-label">One-time recovery codes</p>
       <div className="recovery">
         <div className="recovery-head">
           <ShieldAlert aria-hidden />
           <span>
-            <strong>Each code works once.</strong>&nbsp;They&apos;re your only way back in if you
-            lose your device.
+            <strong>Each code works once.</strong>&nbsp;Store them safely in case you lose your
+            device.
           </span>
         </div>
         <ul className="codes" aria-label="Recovery codes">

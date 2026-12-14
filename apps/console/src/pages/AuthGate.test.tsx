@@ -14,6 +14,20 @@ function makeClient(getJsonImpl: (path: string) => Promise<unknown>): EshuApiCli
 }
 
 describe("AuthGate", () => {
+  it("renders SetupPage when needs_setup is true and forwards claim_mode=setup_token", async () => {
+    const client = makeClient(async () => ({
+      needs_setup: true,
+      bootstrap_mode: "generated",
+      claim_mode: "setup_token",
+    }));
+    render(
+      <MemoryRouter>
+        <AuthGate client={client} onSuccess={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByLabelText(/setup token/i)).toBeInTheDocument());
+  });
+
   it("renders SetupPage when needs_setup is true", async () => {
     const client = makeClient(async () => ({ needs_setup: true, bootstrap_mode: "generated" }));
     render(

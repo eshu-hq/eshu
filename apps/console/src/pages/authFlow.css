@@ -75,7 +75,7 @@
   background: linear-gradient(90deg, transparent, var(--teal), var(--ember), transparent);
   opacity: 0.6;
 }
-.setup-card { max-width: 496px; padding: 0; }
+.setup-card { max-width: 580px; padding: 0; }
 
 .card-head { margin-bottom: 22px; }
 .card-head h1 { font-size: 1.4rem; letter-spacing: -0.03em; }
@@ -173,6 +173,27 @@ label { font-size: 0.8rem; font-weight: 600; color: var(--bone-dim); }
 .btn-sso:hover { border-color: var(--edge); background: var(--bg-raised); color: var(--bone); transform: translateY(-1px); }
 .btn-sso:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .btn-sso .chev { margin-left: auto; color: var(--subtle); width: 16px; height: 16px; }
+.sso-brand-icon { flex: none; color: currentColor; }
+
+/* ---- setup wizard: TOTP & IdP step ---- */
+.setup-totp-box { padding: 14px 16px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--bg-2); display: grid; gap: 10px; }
+.setup-totp-note { margin: 0; font-size: 0.8rem; color: var(--teal-bright); }
+.setup-existing-providers { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--bg-2); }
+.setup-existing-providers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.setup-existing-providers li { display: flex; align-items: center; gap: 9px; font-size: 0.84rem; color: var(--bone-dim); }
+.setup-provider-name { font-weight: 600; color: var(--bone); }
+.setup-provider-meta { margin-left: auto; font-size: 0.76rem; color: var(--subtle); font-family: var(--mono); }
+.setup-idp-choices { display: grid; gap: 8px; }
+.setup-idp-choice { display: grid; gap: 3px; text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--bg-field); color: var(--bone-dim); transition: 0.14s; }
+.setup-idp-choice:hover:not(:disabled) { border-color: var(--edge); background: var(--bg-raised); }
+.setup-idp-choice.active { border-color: var(--teal); background: color-mix(in oklab, var(--teal) 10%, var(--bg-field)); color: var(--bone); }
+.setup-idp-choice strong { font-size: 0.88rem; color: var(--bone); }
+.setup-idp-choice span { font-size: 0.78rem; color: var(--muted); }
+.setup-idp-choice-head { display: inline-flex; align-items: center; gap: 8px; color: var(--bone); }
+.setup-idp-form { display: grid; gap: 12px; }
+.setup-textarea { width: 100%; background: var(--bg-field); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--bone); font-family: var(--mono); font-size: 0.8rem; padding: 10px 12px; resize: vertical; }
+.setup-textarea:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px var(--accent-soft); }
+.setup-idp-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 
 /* ---- setup wizard: stepper ---- */
 .stepper { display: flex; align-items: center; gap: 0; padding: 22px 26px 20px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in oklab, var(--bg-2) 60%, transparent), transparent); list-style: none; margin: 0; }

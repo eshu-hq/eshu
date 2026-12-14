@@ -170,6 +170,35 @@ describe("toWireBody", () => {
     });
     expect(body).not.toHaveProperty("provider_config_id");
   });
+
+  it("serializes display_label and brand_preset including explicit empty strings for clearing", () => {
+    const setBody = toWireBody({
+      kind: "oidc",
+      displayLabel: "Okta",
+      brandPreset: "okta",
+      issuer: "https://idp.example.test",
+      clientId: "c",
+      clientSecret: "s",
+      scopes: [],
+      groupClaim: "",
+      redirectUrl: "",
+    });
+    expect(setBody).toMatchObject({ display_label: "Okta", brand_preset: "okta" });
+
+    const clearBody = toWireBody({
+      kind: "github",
+      displayLabel: "",
+      brandPreset: "",
+      clientId: "c",
+      clientSecret: "s",
+      baseUrl: "",
+      apiBaseUrl: "",
+      scopes: [],
+      allowedOrgs: ["my-org"],
+      redirectUrl: "",
+    });
+    expect(clearBody).toMatchObject({ display_label: "", brand_preset: "" });
+  });
 });
 
 describe("toFormKind", () => {
@@ -352,6 +381,17 @@ describe("deriveProviderLabel", () => {
       ...overrides,
     };
   }
+
+  it("prefers display_label over issuer/entity_id/base_url when set (#12778)", () => {
+    expect(
+      deriveProviderLabel(
+        item({
+          display_label: "Corp Okta",
+          configuration: { issuer: "https://idp.example.test" },
+        }),
+      ),
+    ).toBe("Corp Okta");
+  });
 
   it("uses the issuer for an OIDC provider", () => {
     expect(
