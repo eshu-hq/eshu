@@ -226,21 +226,26 @@ export function demoSemanticHints(capability: string, params: URLSearchParams): 
     fact_id: `fact:demo:hint-${i + 1}`,
     fact_kind: "semantic_code_hint",
     generation_id: "generation:demo:1",
+    hint_id: `hint:demo:${i + 1}`,
+    hint_text: `Consider caching checkout helper ${i + 1}.`,
+    hint_type: i % 2 === 0 ? "performance" : "maintainability",
     observed_at: "2026-01-01T00:00:00Z",
-    payload: {
-      hint_text: `Consider caching checkout helper ${i + 1}.`,
-      hint_type: i % 2 === 0 ? "performance" : "maintainability",
-      relationship_kind: "calls",
-      source: { relative_path: `src/hints/helper${i + 1}.ts`, repository_id: repo },
-      subject: { entity_id: `content-entity:demo:hint-${i + 1}` },
-    },
+    relationship_kind: "calls",
     scope_id: repo,
+    source: { relative_path: `src/hints/helper${i + 1}.ts`, repository_id: repo },
     source_system: "demo",
+    subject: {
+      entity_id: `content-entity:demo:hint-${i + 1}`,
+      entity_kind: "Function",
+      relative_path: `src/hints/helper${i + 1}.ts`,
+      repository_id: repo,
+    },
+    truth_basis: "semantic_evidence",
   }));
   const filtered = all.filter(
     (row) =>
-      (hintType === "" || row.payload.hint_type === hintType) &&
-      (query === "" || row.payload.hint_text.toLowerCase().includes(query)),
+      (hintType === "" || row.hint_type === hintType) &&
+      (query === "" || row.hint_text.toLowerCase().includes(query)),
   );
   const page = filtered.slice(offset, offset + limit);
   const hasMore = offset + page.length < filtered.length;

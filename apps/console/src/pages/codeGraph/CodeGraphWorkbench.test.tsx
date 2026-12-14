@@ -2,7 +2,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { CodeGraphCallChainTab } from "./CodeGraphCallChainTab";
+import { CodeGraphDivergenceTab } from "./CodeGraphDivergenceTab";
 import { CodeGraphFlowTab } from "./CodeGraphFlowTab";
+import { CodeGraphHintsTab } from "./CodeGraphHintsTab";
+import {
+  validateCompare,
+  validateDivergenceFindings,
+  validateSemanticHints,
+} from "./codeGraphTabState";
 import type { EshuApiClient } from "../../api/client";
 import { demoModel } from "../../console/demoModel";
 import { CodeGraphPage } from "../CodeGraphPage";
@@ -191,5 +198,148 @@ describe("CodeGraph workbench tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Trace route" }));
     expect(await screen.findByText("callerA")).toBeInTheDocument();
     expect(workbenchCalls).toEqual(["/api/v0/code/routes/callers"]);
+
+    const routeTab = screen.getByRole("tab", { name: "Route Callers" });
+    const panel = screen.getByRole("tabpanel");
+    expect(routeTab).toHaveAttribute("id", "codegraph-tab-route-callers");
+    expect(routeTab).toHaveAttribute("aria-controls", "codegraph-panel-route-callers");
+    expect(panel).toHaveAttribute("id", "codegraph-panel-route-callers");
+    expect(panel).toHaveAttribute("aria-labelledby", "codegraph-tab-route-callers");
+  });
+
+  it("investigates divergence rows with submitted repoId and includeTests, and retries report/findings independently", async () => {
+    let failReport = true;
+    let reportCalls = 0;
+    let findingsCalls = 0;
+    const investigateBodies: unknown[] = [];
+    const client = {
+      post: async (path: string, body: unknown) => {
+        if (path === "/api/v0/code/divergence/report") {
+          reportCalls += 1;
+          if (failReport) {
+            return {
+              data: null,
+              error: { code: "unavailable", message: "report backend down" },
+              truth: null,
+            };
+          }
+          return envelope({
+            counts: { "parallel_implementation.exact": 1 },
+            limit: 3,
+            next_offset: null,
+            offset: 0,
+            repo_id: "repository:r1",
+            suppressions: {},
+            top: {},
+            total: 1,
+            truncated: { "parallel_implementation.exact": false },
+          });
+        }
+        if (path === "/api/v0/code/divergence/findings") {
+          findingsCalls += 1;
+          return envelope({
+            count: 1,
+            findings: [
+              {
+                finding_id: "finding:1",
+                fingerprint: "fp-submitted",
+                kind: "parallel_implementation.exact",
+                members: [{ entity_id: "e1", entity_name: "dupHelper", file_path: "src/a.ts" }],
+                score: 90,
+                total_members: 2,
+              },
+            ],
+            kind: "",
+            limit: 25,
+            next_offset: null,
+            offset: 0,
+            repo_id: "repository:r1",
+            suppressions: {},
+            truncated: false,
+          });
+        }
+        investigateBodies.push(body);
+        return envelope({
+          finding: {
+            finding_id: "finding:1",
+            fingerprint: "fp-submitted",
+            kind: "parallel_implementation.exact",
+            members: [{ entity_id: "e1", entity_name: "dupHelper", file_path: "src/a.ts" }],
+            score: 90,
+            total_members: 2,
+          },
+          next_steps: [],
+          repo_id: "repository:r1",
+          truncated: false,
+        });
+      },
+    } as unknown as EshuApiClient;
+
+    const { rerender } = render(<CodeGraphDivergenceTab client={client} repoId="repository:r1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Load findings" }));
+    expect(await screen.findByText("dupHelper")).toBeInTheDocument();
+    expect(await screen.findByText(/report backend down/)).toBeInTheDocument();
+    expect(reportCalls).toBe(1);
+    expect(findingsCalls).toBe(1);
+
+    // Retrying report must NOT refetch findings.
+    failReport = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry divergence" }));
+    expect(await screen.findByText("total 1")).toBeInTheDocument();
+    expect(reportCalls).toBe(2);
+    expect(findingsCalls).toBe(1);
+
+    // Switch repoId prop and toggle Include tests WITHOUT re-applying.
+    rerender(<CodeGraphDivergenceTab client={client} repoId="repository:r2" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include tests" }));
+    fireEvent.click(screen.getByRole("button", { name: "dupHelper" }));
+    expect(await screen.findByTestId("codegraph-divergence-investigation")).toBeInTheDocument();
+    expect(investigateBodies).toEqual([
+      {
+        fingerprint: "fp-submitted",
+        include_tests: false,
+        kind: "exact",
+        repo_id: "repository:r1",
+      },
+    ]);
+  });
+
+  it("syncs async prop prefills when untouched and enforces Go-exact client limit validation", () => {
+    const { rerender: rerenderChain } = render(
+      <CodeGraphCallChainTab defaultStart="" repoId="repository:r1" />,
+    );
+    expect(screen.getByRole("textbox", { name: "Start function" })).toHaveValue("");
+    rerenderChain(<CodeGraphCallChainTab defaultStart="handleCheckout" repoId="repository:r1" />);
+    expect(screen.getByRole("textbox", { name: "Start function" })).toHaveValue("handleCheckout");
+    expect(screen.getByRole("textbox", { name: "Compare start" })).toHaveValue("handleCheckout");
+
+    const { rerender: rerenderFlow } = render(
+      <CodeGraphFlowTab defaultSymbol="" repoId="repository:r1" />,
+    );
+    rerenderFlow(<CodeGraphFlowTab defaultSymbol="chargeCard" repoId="repository:r1" />);
+    expect(screen.getByRole("textbox", { name: "Flow symbol" })).toHaveValue("chargeCard");
+
+    const { rerender: rerenderHints } = render(<CodeGraphHintsTab entityId="" repoId="" />);
+    rerenderHints(<CodeGraphHintsTab entityId="content-entity:e1" repoId="repository:r1" />);
+    expect(screen.getByRole("textbox", { name: "Hint repository" })).toHaveValue("repository:r1");
+    expect(screen.getByRole("textbox", { name: "Hint entity ID" })).toHaveValue(
+      "content-entity:e1",
+    );
+
+    expect(validateSemanticHints({ cursor: "", hasFilter: true, limit: Number.NaN })).toBe(
+      "limit must be an integer between 1 and 200",
+    );
+    expect(validateCompare({ limit: 0, offset: 0, repoId: "repository:r1" })).toBe(
+      "limit must be >= 1",
+    );
+    expect(validateCompare({ limit: -1, offset: 0, repoId: "repository:r1" })).toBe(
+      "limit must be >= 1",
+    );
+    expect(validateCompare({ limit: 21, offset: 0, repoId: "repository:r1" })).toBe(
+      "limit must be between 1 and 20",
+    );
+    expect(
+      validateDivergenceFindings({ kind: "", limit: 0, offset: 0, repoId: "repository:r1" }),
+    ).toBe("limit must be >= 1");
   });
 });

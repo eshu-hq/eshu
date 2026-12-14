@@ -118,8 +118,15 @@ describe("demoCodeWorkbenchFixtures", () => {
       new URLSearchParams("repo=repository:checkout-service&limit=25"),
       null,
     );
-    const hintData = hints?.data as { code_hints: unknown[]; next_cursor?: string };
+    const hintData = hints?.data as {
+      code_hints: Record<string, unknown>[];
+      next_cursor?: string;
+    };
     expect(hintData.code_hints).toHaveLength(25);
+    expect(hintData.code_hints[0]?.["payload"]).toBeUndefined();
+    expect((hintData.code_hints[0]?.["subject"] as Record<string, unknown>)?.["entity_id"]).toBe(
+      "content-entity:demo:hint-1",
+    );
     expect(hintData.next_cursor).toBe("25");
 
     const unsupported = demoCodeWorkbenchResponse(
@@ -130,6 +137,47 @@ describe("demoCodeWorkbenchFixtures", () => {
     );
     const unsupportedData = unsupported?.data as { coverage: { state: string } };
     expect(unsupportedData.coverage.state).toBe("unsupported");
+  });
+
+  it("rejects unknown JSON fields, enforces positive limits, and returns 404 on missing compare endpoints", () => {
+    const unknown = demoCodeWorkbenchResponse("/api/v0/code/routes/callers", "POST", noParams, {
+      extra_key: 1,
+      path: "/api/a",
+      repo_id: "repository:r1",
+    });
+    expect(unknown?.error?.message).toBe('invalid JSON: json: unknown field "extra_key"');
+
+    const positiveLimitBodies: readonly {
+      readonly body: Record<string, unknown>;
+      readonly path: string;
+    }[] = [
+      {
+        body: { end: "b", repo_id: "repository:r1", start: "a" },
+        path: "/api/v0/code/call-chain/compare",
+      },
+      { body: { repo_id: "repository:r1" }, path: "/api/v0/code/divergence/findings" },
+      { body: { repo_id: "repository:r1" }, path: "/api/v0/code/divergence/report" },
+    ];
+    for (const { body, path } of positiveLimitBodies) {
+      for (const limit of [0, -1]) {
+        const res = demoCodeWorkbenchResponse(path, "POST", noParams, {
+          ...body,
+          limit,
+        });
+        expect(res?.error?.message).toBe("limit must be >= 1");
+      }
+    }
+
+    const compareMissing = demoCodeWorkbenchResponse(
+      "/api/v0/code/call-chain/compare",
+      "POST",
+      noParams,
+      { repo_id: "repository:r1", start: "alpha" },
+    );
+    expect(compareMissing?.error).toEqual({
+      code: "not_found",
+      message: 'call chain endpoint not found: "alpha" to "" in repository "repository:r1"',
+    });
   });
 
   it("investigates a known fingerprint and reports unknown ones as not found", () => {

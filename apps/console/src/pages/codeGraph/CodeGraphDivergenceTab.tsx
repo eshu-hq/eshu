@@ -40,7 +40,8 @@ export function CodeGraphDivergenceTab({
   const [validation, setValidation] = useState("");
   const [offset, setOffset] = useState(0);
   const [history, setHistory] = useState<readonly number[]>([]);
-  const [retryNonce, setRetryNonce] = useState(0);
+  const [findingsRetryNonce, setFindingsRetryNonce] = useState(0);
+  const [reportRetryNonce, setReportRetryNonce] = useState(0);
   const [investigate, setInvestigate] = useState<DivergenceInvestigateQuery | null>(null);
   const [investigateNonce, setInvestigateNonce] = useState(0);
   const submittedKey = submitted ? JSON.stringify(submitted) : "";
@@ -49,7 +50,7 @@ export function CodeGraphDivergenceTab({
       if (!client || !submitted) throw new Error("divergence findings unavailable");
       return loadDivergenceFindings(client, { ...submitted, offset }, { signal });
     },
-    [client, offset, retryNonce, submittedKey],
+    [client, findingsRetryNonce, offset, submittedKey],
     {
       enabled: client !== undefined && submitted !== null,
       fallbackError: "failed to load divergence findings",
@@ -70,7 +71,7 @@ export function CodeGraphDivergenceTab({
         { signal },
       );
     },
-    [client, retryNonce, submittedKey],
+    [client, reportRetryNonce, submittedKey],
     {
       enabled: client !== undefined && submitted !== null,
       fallbackError: "failed to load divergence report",
@@ -114,7 +115,7 @@ export function CodeGraphDivergenceTab({
         {report.error ? (
           <WorkbenchError
             error={report.error}
-            onRetry={() => setRetryNonce((n) => n + 1)}
+            onRetry={() => setReportRetryNonce((n) => n + 1)}
             retryLabel="Retry divergence"
           />
         ) : null}
@@ -162,7 +163,7 @@ export function CodeGraphDivergenceTab({
         {findings.error ? (
           <WorkbenchError
             error={findings.error}
-            onRetry={() => setRetryNonce((n) => n + 1)}
+            onRetry={() => setFindingsRetryNonce((n) => n + 1)}
             retryLabel="Retry findings"
           />
         ) : null}
@@ -185,11 +186,12 @@ export function CodeGraphDivergenceTab({
                       <button
                         className="codegraph-row-btn mono"
                         onClick={() => {
+                          if (!submitted) return;
                           const query = {
                             fingerprint: row.fingerprint,
-                            includeTests,
+                            includeTests: submitted.includeTests,
                             kind: row.kind.replace("parallel_implementation.", ""),
-                            repoId,
+                            repoId: submitted.repoId,
                           };
                           const message = validateDivergenceInvestigate(query);
                           setValidation(message);
@@ -225,11 +227,10 @@ export function CodeGraphDivergenceTab({
               setOffset(next);
             }}
             onPrevious={() => {
-              setHistory((h) => {
-                const prev = h[h.length - 1];
-                if (prev !== undefined) setOffset(prev);
-                return h.slice(0, -1);
-              });
+              const prev = history[history.length - 1];
+              if (prev === undefined) return;
+              setHistory(history.slice(0, -1));
+              setOffset(prev);
             }}
           />
         ) : null}

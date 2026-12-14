@@ -201,11 +201,10 @@ export function CodeGraphRouteCallersTab({
                 setOffset(next);
               }}
               onPrevious={() => {
-                setHistory((h) => {
-                  const prev = h[h.length - 1];
-                  if (prev !== undefined) setOffset(prev);
-                  return h.slice(0, -1);
-                });
+                const prev = history[history.length - 1];
+                if (prev === undefined) return;
+                setHistory(history.slice(0, -1));
+                setOffset(prev);
               }}
             />
           </>

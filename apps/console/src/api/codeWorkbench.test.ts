@@ -6,6 +6,7 @@ import {
   loadCodeFlow,
   loadComparePaths,
   loadDivergenceFindings,
+  loadDivergenceReport,
   loadRouteCallers,
   loadSemanticCodeHints,
 } from "./codeWorkbench";
@@ -174,20 +175,22 @@ describe("codeWorkbench loaders", () => {
     expect(taint.rows[0]?.summary).toContain("http_param");
   });
 
-  it("loads semantic hints through GET with cursor and surfaces envelope errors", async () => {
+  it("loads semantic hints from flattened Go public rows and ignores nested payload wrappers", async () => {
     const get = vi.fn(async () =>
       envelope({
         code_hints: [
           {
             fact_id: "fact:1",
+            fact_kind: "semantic_code_hint",
             generation_id: "gen:1",
+            hint_id: "hint:1",
+            hint_text: "Cache this helper.",
+            hint_type: "performance",
             observed_at: "2026-01-01T00:00:00Z",
-            payload: {
-              hint_text: "Cache this helper.",
-              hint_type: "performance",
-              subject: { entity_id: "content-entity:e1" },
-            },
+            relationship_kind: "calls",
             scope_id: "repository:r1",
+            subject: { entity_id: "content-entity:e1", entity_kind: "Function" },
+            truth_basis: "semantic_evidence",
           },
         ],
         count: 1,
@@ -202,11 +205,46 @@ describe("codeWorkbench loaders", () => {
       limit: 25,
       repo: "repository:r1",
     });
-    expect(page.hints[0]?.hintText).toBe("Cache this helper.");
+    expect(page.hints[0]).toMatchObject({
+      factId: "fact:1",
+      hintText: "Cache this helper.",
+      hintType: "performance",
+      relationshipKind: "calls",
+      target: "content-entity:e1",
+    });
     expect(page.nextCursor).toBe("25");
     expect(get).toHaveBeenCalledWith(
       expect.stringContaining("/api/v0/semantic/code-hints?limit=25&repo=repository%3Ar1"),
     );
+
+    const bogusPayloadClient = {
+      get: vi.fn(async () =>
+        envelope({
+          code_hints: [
+            {
+              fact_id: "fact:bogus",
+              payload: {
+                hint_text: "Nested text must not satisfy live contract.",
+                hint_type: "performance",
+                relationship_kind: "calls",
+                subject: { entity_id: "content-entity:bogus" },
+              },
+            },
+          ],
+          count: 1,
+          limit: 25,
+          truncated: false,
+        }),
+      ),
+    } as unknown as EshuApiClient;
+    const bogusPage = await loadSemanticCodeHints(bogusPayloadClient, { repo: "repository:r1" });
+    expect(bogusPage.hints[0]).toMatchObject({
+      factId: "fact:bogus",
+      hintText: "",
+      hintType: "",
+      relationshipKind: "",
+      target: "",
+    });
 
     const failing = {
       get: vi.fn(async () => ({
@@ -218,5 +256,57 @@ describe("codeWorkbench loaders", () => {
     await expect(loadSemanticCodeHints(failing, { repo: "repository:r1" })).rejects.toThrow(
       "limit must be an integer between 1 and 200",
     );
+  });
+
+  it("uses Go defaults for zero limits and inspects per-kind truncated map on divergence report", async () => {
+    const calls: { readonly body: unknown; readonly path: string }[] = [];
+    const post = vi.fn(async (path: string, body: unknown) => {
+      calls.push({ body, path });
+      if (path === "/api/v0/code/divergence/report") {
+        const isFirst = calls.filter((c) => c.path === path).length === 1;
+        return envelope({
+          counts: { "parallel_implementation.exact": 6 },
+          limit: 3,
+          next_offset: isFirst ? 3 : null,
+          offset: 0,
+          repo_id: "repository:r1",
+          suppressions: {},
+          top: {},
+          total: 6,
+          truncated: {
+            "parallel_implementation.exact": isFirst,
+            "parallel_implementation.renamed": false,
+          },
+        });
+      }
+      return envelope({
+        bounds: { count: 0, limit: 25, next_offset: null, offset: 0, truncated: false },
+        callees: [],
+        callers: [],
+        chains: [],
+        count: 0,
+        coverage: { reason: "matched", state: "exact" },
+        functions: [],
+        limit: 25,
+        next_offset: null,
+        offset: 0,
+        route: { method: "GET", path: "/api/a" },
+        status: "complete",
+        truncated: false,
+      });
+    });
+    const client = { post } as unknown as EshuApiClient;
+    await loadCallChain(client, { end: "b", limit: 0, repoId: "repository:r1", start: "a" });
+    await loadRouteCallers(client, { limit: 0, path: "/api/a", repoId: "repository:r1" });
+    await loadCodeFlow(client, "cfg-summary", { limit: 0, repoId: "repository:r1" });
+    expect(calls[0]?.body).toMatchObject({ limit: 5 });
+    expect(calls[1]?.body).toMatchObject({ limit: 25 });
+    expect(calls[2]?.body).toMatchObject({ limit: 25 });
+
+    const truncatedReport = await loadDivergenceReport(client, { repoId: "repository:r1" });
+    expect(truncatedReport.page.truncated).toBe(true);
+    expect(truncatedReport.truncatedByKind["parallel_implementation.exact"]).toBe(true);
+    const completeReport = await loadDivergenceReport(client, { repoId: "repository:r1" });
+    expect(completeReport.page.truncated).toBe(false);
   });
 });

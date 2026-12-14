@@ -1,3 +1,4 @@
+import { runCoalescedAbortable, type CoalescedEntry } from "./abortableCoalesce";
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
 import { codeRelationshipStoryToGraph } from "./eshuGraph";
@@ -13,7 +14,7 @@ const CODE_RELATIONSHIP_TYPES = [
   "TAINT_FLOWS_TO",
 ] as const;
 
-const pendingGraphLoads = new WeakMap<EshuApiClient, Map<string, Promise<LoadedCodeGraph>>>();
+const pendingGraphLoads = new WeakMap<object, Map<string, CoalescedEntry<LoadedCodeGraph>>>();
 
 export interface CodeGraphTarget {
   readonly entityId: string;
@@ -66,24 +67,13 @@ export function loadCodeGraph(
   target: CodeGraphTarget,
   signal?: AbortSignal,
 ): Promise<LoadedCodeGraph> {
-  let requests = pendingGraphLoads.get(client);
-  if (!requests) {
-    requests = new Map();
-    pendingGraphLoads.set(client, requests);
-  }
-  const key = graphLoadKey(target);
-  const pending = requests.get(key);
-  if (pending) return pending;
-
-  const request = fetchCodeGraph(client, target, signal);
-  requests.set(key, request);
-  const removeSettledRequest = (): void => {
-    if (requests.get(key) !== request) return;
-    requests.delete(key);
-    if (requests.size === 0) pendingGraphLoads.delete(client);
-  };
-  void request.then(removeSettledRequest, removeSettledRequest);
-  return request;
+  return runCoalescedAbortable(
+    pendingGraphLoads,
+    client,
+    graphLoadKey(target),
+    (sharedSignal) => fetchCodeGraph(client, target, sharedSignal),
+    signal,
+  );
 }
 
 async function fetchCodeGraph(

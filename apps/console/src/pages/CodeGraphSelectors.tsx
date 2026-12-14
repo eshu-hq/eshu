@@ -53,7 +53,7 @@ export function CodeGraphSelectors({
     [selectedEntityId, symbolQuery, symbols],
   );
   return (
-    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+    <div className="codegraph-selectors">
       <input
         aria-label="Search repositories"
         className="code-repo-select mono"

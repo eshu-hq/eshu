@@ -86,7 +86,74 @@ describe("mockApiCodeWorkbench wire fidelity", () => {
     );
     expect(hints?.status).toBe(200);
     if (hints?.status !== 200) return;
-    expect((hints.data.code_hints as unknown[]).length).toBe(5);
+    const hintRows = hints.data.code_hints as Record<string, unknown>[];
+    expect(hintRows).toHaveLength(5);
+    expect(hintRows[0]?.["payload"]).toBeUndefined();
+    expect((hintRows[0]?.["subject"] as Record<string, unknown>)?.["entity_id"]).toBe(
+      "content-entity:demo:hint-26",
+    );
+    expect(typeof hintRows[0]?.["hint_text"]).toBe("string");
     expect(hints.data.next_cursor).toBeUndefined();
+  });
+
+  it("enforces Go strict JSON unknown-field rejection, positive limits, and compare 404", () => {
+    const unknown = buildCodeWorkbenchResponse(
+      "/api/v0/code/call-chain",
+      "POST",
+      new URLSearchParams(),
+      { bogus_field: true, end: "b", start: "a" },
+    );
+    expect(unknown?.status).toBe(400);
+    if (unknown?.status === 400) {
+      expect(unknown.error).toBe('invalid JSON: json: unknown field "bogus_field"');
+    }
+
+    const positiveLimitBodies: readonly {
+      readonly body: Record<string, unknown>;
+      readonly path: string;
+    }[] = [
+      {
+        body: { end: "b", repo_id: "repository:r1", start: "a" },
+        path: "/api/v0/code/call-chain/compare",
+      },
+      { body: { repo_id: "repository:r1" }, path: "/api/v0/code/divergence/findings" },
+      { body: { repo_id: "repository:r1" }, path: "/api/v0/code/divergence/report" },
+    ];
+    for (const { body, path } of positiveLimitBodies) {
+      for (const limit of [0, -1]) {
+        const res = buildCodeWorkbenchResponse(path, "POST", new URLSearchParams(), {
+          ...body,
+          limit,
+        });
+        expect(res?.status).toBe(400);
+        if (res?.status === 400) {
+          expect(res.error).toBe("limit must be >= 1");
+        }
+      }
+    }
+
+    const compareTooHigh = buildCodeWorkbenchResponse(
+      "/api/v0/code/call-chain/compare",
+      "POST",
+      new URLSearchParams(),
+      { end: "b", limit: 21, repo_id: "repository:r1", start: "a" },
+    );
+    expect(compareTooHigh?.status).toBe(400);
+    if (compareTooHigh?.status === 400) {
+      expect(compareTooHigh.error).toBe("limit must be between 1 and 20");
+    }
+
+    const compareMissingEndpoint = buildCodeWorkbenchResponse(
+      "/api/v0/code/call-chain/compare",
+      "POST",
+      new URLSearchParams(),
+      { end: "", repo_id: "repository:r1", start: "alpha" },
+    );
+    expect(compareMissingEndpoint?.status).toBe(404);
+    if (compareMissingEndpoint?.status === 404) {
+      expect(compareMissingEndpoint.error).toBe(
+        'call chain endpoint not found: "alpha" to "" in repository "repository:r1"',
+      );
+    }
   });
 });

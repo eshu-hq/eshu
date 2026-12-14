@@ -50,6 +50,12 @@ export function clampInt(
   if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
   return Math.max(min, Math.min(max, Math.trunc(v)));
 }
+export function positiveOrDefault(v: number | undefined, fallback: number, max: number): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
+  const truncated = Math.trunc(v);
+  if (truncated <= 0) return fallback;
+  return Math.min(max, truncated);
+}
 export function isCallerAbort(err: unknown, signal?: AbortSignal): boolean {
   return signal?.aborted === true && err instanceof Error && err.name === "AbortError";
 }
@@ -77,12 +83,18 @@ function boolRecord(v: unknown): Readonly<Record<string, boolean>> {
   }
   return out;
 }
+function isTruncated(v: unknown): boolean {
+  if (typeof v === "boolean") return v;
+  const rec = asRecord(v);
+  if (!rec) return false;
+  return Object.values(rec).some((flag) => flag === true);
+}
 function pageMeta(rec: Record<string, unknown>, fallbackLimit: number): CodePageMeta {
   return {
     limit: num(rec["limit"], fallbackLimit),
     nextOffset: optNum(rec["next_offset"]),
     offset: num(rec["offset"], 0),
-    truncated: rec["truncated"] === true,
+    truncated: isTruncated(rec["truncated"]),
   };
 }
 function nodes(v: unknown): readonly CallChainNode[] {
@@ -293,22 +305,16 @@ export function normalizeCodeFlowPage(raw: unknown, kind: string): CodeFlowPage 
 
 function hintRow(raw: unknown): SemanticCodeHintRow {
   const r = asRecord(raw) ?? {};
-  const payload = asRecord(r["payload"]) ?? {};
-  const subject = asRecord(payload["subject"]) ?? {};
-  const target =
-    str(subject["entity_id"]) ||
-    str(payload["target_id"]) ||
-    str(r["target_id"]) ||
-    str(subject["target_id"]);
+  const subject = asRecord(r["subject"]) ?? {};
   return {
     factId: str(r["fact_id"]),
     generationId: str(r["generation_id"]),
-    hintText: str(payload["hint_text"]) || str(payload["observation_text"]) || str(r["hint_text"]),
-    hintType: str(payload["hint_type"]) || str(r["hint_type"]),
+    hintText: str(r["hint_text"]) || str(r["observation_text"]),
+    hintType: str(r["hint_type"]),
     observedAt: str(r["observed_at"]),
-    relationshipKind: str(payload["relationship_kind"]) || str(r["relationship_kind"]),
+    relationshipKind: str(r["relationship_kind"]),
     scopeId: str(r["scope_id"]),
-    target,
+    target: str(subject["entity_id"]),
   };
 }
 

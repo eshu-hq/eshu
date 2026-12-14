@@ -18,6 +18,7 @@ import {
   normalizeDivergenceReport,
   normalizeRouteCallersPage,
   normalizeSemanticCodeHintsPage,
+  positiveOrDefault,
 } from "./codeWorkbenchNormalize";
 import type {
   CallChainPage,
@@ -108,7 +109,7 @@ export async function loadCallChain(
   options?: EshuApiRequestOptions,
 ): Promise<CallChainPage> {
   const body: Record<string, unknown> = {
-    limit: clampInt(query.limit, 5, 1, 50),
+    limit: positiveOrDefault(query.limit, 5, 50),
     offset: clampInt(query.offset, 0, 0, 1000),
   };
   setStr(body, "start", query.start);
@@ -121,7 +122,8 @@ export async function loadCallChain(
     setStr(body, "start_repo_id", query.startRepoId);
     setStr(body, "end_repo_id", query.endRepoId);
   }
-  if (typeof query.maxDepth === "number") body["max_depth"] = clampInt(query.maxDepth, 5, 1, 10);
+  if (typeof query.maxDepth === "number")
+    body["max_depth"] = positiveOrDefault(query.maxDepth, 5, 10);
   return postSingle(
     client,
     codeWorkbenchPaths.callChain,
@@ -137,7 +139,7 @@ export async function loadComparePaths(
   query: ComparePathsQuery,
   options?: EshuApiRequestOptions,
 ): Promise<ComparePathsPage> {
-  const limit = clampInt(query.limit, 5, 1, 20);
+  const limit = positiveOrDefault(query.limit, 5, 20);
   const body: Record<string, unknown> = {
     limit,
     max_paths: limit,
@@ -148,7 +150,8 @@ export async function loadComparePaths(
   setStr(body, "end", query.end);
   setStr(body, "start_entity_id", query.startEntityId);
   setStr(body, "end_entity_id", query.endEntityId);
-  if (typeof query.maxDepth === "number") body["max_depth"] = clampInt(query.maxDepth, 4, 1, 6);
+  if (typeof query.maxDepth === "number")
+    body["max_depth"] = positiveOrDefault(query.maxDepth, 4, 6);
   return postSingle(
     client,
     codeWorkbenchPaths.compare,
@@ -165,7 +168,7 @@ export async function loadRouteCallers(
   options?: EshuApiRequestOptions,
 ): Promise<RouteCallersPage> {
   const body: Record<string, unknown> = {
-    limit: clampInt(query.limit, 25, 1, 100),
+    limit: positiveOrDefault(query.limit, 25, 100),
     offset: clampInt(query.offset, 0, 0, 10000),
     path: nonEmpty(query.path),
   };
@@ -173,7 +176,8 @@ export async function loadRouteCallers(
   setStr(body, "service_id", query.serviceId);
   setStr(body, "service_name", query.serviceName);
   setStr(body, "method", query.method);
-  if (typeof query.maxDepth === "number") body["max_depth"] = clampInt(query.maxDepth, 2, 1, 5);
+  if (typeof query.maxDepth === "number")
+    body["max_depth"] = positiveOrDefault(query.maxDepth, 2, 5);
   return postSingle(
     client,
     codeWorkbenchPaths.routeCallers,
@@ -190,7 +194,7 @@ export async function loadDivergenceFindings(
   options?: EshuApiRequestOptions,
 ): Promise<DivergenceFindingsPage> {
   const body: Record<string, unknown> = {
-    limit: clampInt(query.limit, 25, 1, 100),
+    limit: positiveOrDefault(query.limit, 25, 100),
     offset: clampInt(query.offset, 0, 0, 10000),
     repo_id: nonEmpty(query.repoId),
   };
@@ -211,7 +215,7 @@ export async function loadDivergenceReport(
   query: DivergenceReportQuery,
   options?: EshuApiRequestOptions,
 ): Promise<DivergenceReport> {
-  const top = clampInt(query.topPerKind, 3, 1, 10);
+  const top = positiveOrDefault(query.topPerKind, 3, 10);
   const body: Record<string, unknown> = {
     limit: top,
     offset: clampInt(query.offset, 0, 0, 10000),
@@ -264,7 +268,7 @@ export async function loadCodeFlow(
   options?: EshuApiRequestOptions,
 ): Promise<CodeFlowPage> {
   const body: Record<string, unknown> = {
-    limit: clampInt(query.limit, 25, 1, 100),
+    limit: positiveOrDefault(query.limit, 25, 100),
     offset: clampInt(query.offset, 0, 0, 10000),
     repo_id: nonEmpty(query.repoId),
   };
@@ -288,7 +292,7 @@ export async function loadSemanticCodeHints(
   options?: EshuApiRequestOptions,
 ): Promise<SemanticCodeHintsPage> {
   const params = new URLSearchParams();
-  params.set("limit", String(clampInt(query.limit, 25, 1, 200)));
+  params.set("limit", String(positiveOrDefault(query.limit, 25, 200)));
   const set = (key: string, value: string | undefined): void => {
     const v = nonEmpty(value);
     if (v !== "") params.set(key, v);

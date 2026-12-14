@@ -31,7 +31,9 @@ export function CodeGraphFlowTab({
 }): React.JSX.Element {
   const [kind, setKind] = useState<CodeFlowKind>("cfg-summary");
   const [language, setLanguage] = useState("");
-  const [symbol, setSymbol] = useState(defaultSymbol);
+  const [symbolState, setSymbolState] = useState({ owner: defaultSymbol, value: defaultSymbol });
+  const symbol = symbolState.owner === defaultSymbol ? symbolState.value : defaultSymbol;
+  const setSymbol = (value: string): void => setSymbolState({ owner: defaultSymbol, value });
   const [filePath, setFilePath] = useState("");
   const [line, setLine] = useState(0);
   const [limit, setLimit] = useState(25);
@@ -191,11 +193,10 @@ export function CodeGraphFlowTab({
                 setOffset(next);
               }}
               onPrevious={() => {
-                setHistory((h) => {
-                  const prev = h[h.length - 1];
-                  if (prev !== undefined) setOffset(prev);
-                  return h.slice(0, -1);
-                });
+                const prev = history[history.length - 1];
+                if (prev === undefined) return;
+                setHistory(history.slice(0, -1));
+                setOffset(prev);
               }}
             />
           </>

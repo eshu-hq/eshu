@@ -135,8 +135,10 @@ export function CodeGraphPage({
       <div aria-label="Code graph workbench" className="codegraph-tabs" role="tablist">
         {CODE_GRAPH_TABS.map((tab, index) => (
           <button
+            aria-controls={`codegraph-panel-${tab.id}`}
             aria-selected={activeTab === tab.id}
             className={activeTab === tab.id ? "codegraph-tab active" : "codegraph-tab"}
+            id={`codegraph-tab-${tab.id}`}
             key={tab.id}
             onClick={() => selectTab(tab.id)}
             onKeyDown={(event) => handleTabKeyDown(event, index)}
@@ -154,7 +156,12 @@ export function CodeGraphPage({
       </div>
 
       {activeTab === "call-graph" ? (
-        <div className="codegraph-tab-body" role="tabpanel">
+        <div
+          aria-labelledby="codegraph-tab-call-graph"
+          className="codegraph-tab-body"
+          id="codegraph-panel-call-graph"
+          role="tabpanel"
+        >
           <CodeGraphGraphPanel candidates={candidates} client={client} selection={selection} />
           <Suspense fallback={<PageLoading message="Loading call-chain tools." title="Loading" />}>
             <CodeGraphCallChainTab client={client} defaultStart={defaultSymbol} repoId={repoId} />
@@ -162,28 +169,36 @@ export function CodeGraphPage({
         </div>
       ) : null}
       {activeTab === "route-callers" ? (
-        <div role="tabpanel">
+        <div
+          aria-labelledby="codegraph-tab-route-callers"
+          id="codegraph-panel-route-callers"
+          role="tabpanel"
+        >
           <Suspense fallback={<PageLoading message="Loading route callers." title="Loading" />}>
             <CodeGraphRouteCallersTab client={client} repoId={repoId} />
           </Suspense>
         </div>
       ) : null}
       {activeTab === "divergence" ? (
-        <div role="tabpanel">
+        <div
+          aria-labelledby="codegraph-tab-divergence"
+          id="codegraph-panel-divergence"
+          role="tabpanel"
+        >
           <Suspense fallback={<PageLoading message="Loading divergence." title="Loading" />}>
             <CodeGraphDivergenceTab client={client} repoId={repoId} />
           </Suspense>
         </div>
       ) : null}
       {activeTab === "flow" ? (
-        <div role="tabpanel">
+        <div aria-labelledby="codegraph-tab-flow" id="codegraph-panel-flow" role="tabpanel">
           <Suspense fallback={<PageLoading message="Loading code flow." title="Loading" />}>
             <CodeGraphFlowTab client={client} defaultSymbol={defaultSymbol} repoId={repoId} />
           </Suspense>
         </div>
       ) : null}
       {activeTab === "hints" ? (
-        <div role="tabpanel">
+        <div aria-labelledby="codegraph-tab-hints" id="codegraph-panel-hints" role="tabpanel">
           <Suspense fallback={<PageLoading message="Loading code hints." title="Loading" />}>
             <CodeGraphHintsTab
               client={client}

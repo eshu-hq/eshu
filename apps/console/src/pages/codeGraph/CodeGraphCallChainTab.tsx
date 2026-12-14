@@ -49,7 +49,9 @@ function CallChainPanel({
   readonly defaultStart: string;
   readonly repoId: string;
 }): React.JSX.Element {
-  const [start, setStart] = useState(defaultStart);
+  const [startState, setStartState] = useState({ owner: defaultStart, value: defaultStart });
+  const start = startState.owner === defaultStart ? startState.value : defaultStart;
+  const setStart = (value: string): void => setStartState({ owner: defaultStart, value });
   const [end, setEnd] = useState("");
   const [startEntityId, setStartEntityId] = useState("");
   const [endEntityId, setEndEntityId] = useState("");
@@ -240,11 +242,10 @@ function CallChainPanel({
               setOffset(next);
             }}
             onPrevious={() => {
-              setHistory((h) => {
-                const prev = h[h.length - 1];
-                if (prev !== undefined) setOffset(prev);
-                return h.slice(0, -1);
-              });
+              const prev = history[history.length - 1];
+              if (prev === undefined) return;
+              setHistory(history.slice(0, -1));
+              setOffset(prev);
             }}
           />
         ) : null}
@@ -262,7 +263,9 @@ function ComparePanel({
   readonly defaultStart: string;
   readonly repoId: string;
 }): React.JSX.Element {
-  const [start, setStart] = useState(defaultStart);
+  const [startState, setStartState] = useState({ owner: defaultStart, value: defaultStart });
+  const start = startState.owner === defaultStart ? startState.value : defaultStart;
+  const setStart = (value: string): void => setStartState({ owner: defaultStart, value });
   const [end, setEnd] = useState("");
   const [startEntityId, setStartEntityId] = useState("");
   const [endEntityId, setEndEntityId] = useState("");
@@ -413,11 +416,10 @@ function ComparePanel({
               setOffset(next);
             }}
             onPrevious={() => {
-              setHistory((h) => {
-                const prev = h[h.length - 1];
-                if (prev !== undefined) setOffset(prev);
-                return h.slice(0, -1);
-              });
+              const prev = history[history.length - 1];
+              if (prev === undefined) return;
+              setHistory(history.slice(0, -1));
+              setOffset(prev);
             }}
           />
         ) : null}

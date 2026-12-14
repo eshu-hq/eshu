@@ -24,10 +24,14 @@ export function CodeGraphHintsTab({
   readonly entityId: string;
   readonly repoId: string;
 }): React.JSX.Element {
-  const [repo, setRepo] = useState(repoId);
+  const [repoState, setRepoState] = useState({ owner: repoId, value: repoId });
+  const repo = repoState.owner === repoId ? repoState.value : repoId;
+  const setRepo = (value: string): void => setRepoState({ owner: repoId, value });
   const [hintType, setHintType] = useState("");
   const [query, setQuery] = useState("");
-  const [targetEntityId, setTargetEntityId] = useState(entityId);
+  const [entityState, setEntityState] = useState({ owner: entityId, value: entityId });
+  const targetEntityId = entityState.owner === entityId ? entityState.value : entityId;
+  const setTargetEntityId = (value: string): void => setEntityState({ owner: entityId, value });
   const [relativePath, setRelativePath] = useState("");
   const [limit, setLimit] = useState(25);
   const [submitted, setSubmitted] = useState<SemanticCodeHintsQuery | null>(null);

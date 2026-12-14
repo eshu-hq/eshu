@@ -74,6 +74,23 @@ describe("CodeGraphSelectors", () => {
 
     expect(symbolSearch).toHaveValue("");
   });
+
+  it("renders all four header controls inside the token-styled selector container", () => {
+    const { container } = render(
+      <CodeGraphSelectors
+        loading={false}
+        onEntityChange={vi.fn()}
+        onRepositoryChange={vi.fn()}
+        repositories={[repository("repository:r1", "service-one")]}
+        selectedEntityId="content-entity:alpha"
+        selectedRepositoryId="repository:r1"
+        symbols={[symbol("content-entity:alpha", "alphaSymbol")]}
+      />,
+    );
+    const wrapper = container.querySelector(".codegraph-selectors");
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.querySelectorAll(".code-repo-select")).toHaveLength(4);
+  });
 });
 
 function repository(id: string, name: string): RepoListItem {

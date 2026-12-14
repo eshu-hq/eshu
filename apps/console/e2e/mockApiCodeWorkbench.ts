@@ -84,6 +84,96 @@ function slicePage<T>(rows: readonly T[], limit: number, offset: number) {
   };
 }
 
+const FLOW_FIELDS = new Set([
+  "file_path",
+  "language",
+  "limit",
+  "line",
+  "offset",
+  "repo_id",
+  "symbol",
+]);
+const CHAIN_FIELDS = [
+  "cross_repo",
+  "end",
+  "end_entity_id",
+  "end_repo_id",
+  "limit",
+  "max_depth",
+  "offset",
+  "repo_id",
+  "start",
+  "start_entity_id",
+  "start_repo_id",
+] as const;
+
+const REQUEST_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  "/api/v0/code/call-chain": new Set(CHAIN_FIELDS),
+  "/api/v0/code/call-chain/compare": new Set([...CHAIN_FIELDS, "max_paths"]),
+  "/api/v0/code/divergence/findings": new Set([
+    "include_tests",
+    "kind",
+    "limit",
+    "offset",
+    "repo_id",
+  ]),
+  "/api/v0/code/divergence/investigate": new Set([
+    "fingerprint",
+    "include_tests",
+    "kind",
+    "repo_id",
+  ]),
+  "/api/v0/code/divergence/report": new Set([
+    "include_tests",
+    "limit",
+    "offset",
+    "repo_id",
+    "top_per_kind",
+  ]),
+  "/api/v0/code/flow/cfg-summary": FLOW_FIELDS,
+  "/api/v0/code/flow/pdg-summary": FLOW_FIELDS,
+  "/api/v0/code/flow/reaching-def": FLOW_FIELDS,
+  "/api/v0/code/flow/taint-path": FLOW_FIELDS,
+  "/api/v0/code/routes/callers": new Set([
+    "limit",
+    "max_depth",
+    "method",
+    "offset",
+    "path",
+    "repo_id",
+    "service_id",
+    "service_name",
+  ]),
+};
+
+const POSITIVE_LIMIT_PATHS = new Set([
+  "/api/v0/code/call-chain/compare",
+  "/api/v0/code/divergence/findings",
+  "/api/v0/code/divergence/report",
+]);
+
+function strictDecodeError(
+  capability: string,
+  path: string,
+  b: Record<string, unknown>,
+): DemoCodeResult | null {
+  const allowed = REQUEST_FIELDS[path];
+  const unknownField = Object.keys(b).find((key) => allowed !== undefined && !allowed.has(key));
+  if (unknownField !== undefined) {
+    return invalid(capability, `invalid JSON: json: unknown field "${unknownField}"`);
+  }
+  if (
+    POSITIVE_LIMIT_PATHS.has(path) &&
+    Object.prototype.hasOwnProperty.call(b, "limit") &&
+    b["limit"] !== null &&
+    b["limit"] !== undefined
+  ) {
+    const explicitLimit = n(b["limit"], 0);
+    if (explicitLimit < 1) return invalid(capability, "limit must be >= 1");
+  }
+  return null;
+}
+
 function demoCodeWorkbenchResponse(
   path: string,
   method: string,
@@ -98,6 +188,8 @@ function demoCodeWorkbenchResponse(
   }
   if (method !== "POST") return null;
   const b = rec(body);
+  const decodeErr = strictDecodeError(capability, path, b);
+  if (decodeErr !== null) return decodeErr;
   switch (path) {
     case "/api/v0/code/call-chain":
       return callChain(capability, b);
@@ -194,11 +286,21 @@ function compare(capability: string, b: Record<string, unknown>): DemoCodeResult
   }
   if (offset < 0) return invalid(capability, "offset must be >= 0");
   if (offset > 1000) return invalid(capability, "offset must be <= 1000");
-  if (s(b["start_entity_id"]) === "" && s(b["start"]) === "") {
-    return invalid(capability, "start or start_entity_id is required");
+  if (s(b["start_repo_id"]) !== "" || s(b["end_repo_id"]) !== "") {
+    return invalid(capability, "start_repo_id and end_repo_id require cross_repo");
   }
-  if (s(b["end_entity_id"]) === "" && s(b["end"]) === "") {
-    return invalid(capability, "end or end_entity_id is required");
+  if (
+    (s(b["start_entity_id"]) === "" && s(b["start"]) === "") ||
+    (s(b["end_entity_id"]) === "" && s(b["end"]) === "")
+  ) {
+    return {
+      capability,
+      data: null,
+      error: {
+        code: "not_found",
+        message: `call chain endpoint not found: "${s(b["start"])}" to "${s(b["end"])}" in repository "${s(b["repo_id"])}"`,
+      },
+    };
   }
   const maxPaths = maxPathsRaw > 0 ? maxPathsRaw : limitRaw > 0 ? limitRaw : 5;
   const startName = s(b["start"]) || "handleCheckout";
@@ -339,7 +441,10 @@ export async function handleCodeWorkbenchRoute(
       status: res.status,
       contentType: "application/json",
       body: JSON.stringify(
-        envelope(null, res.capability, { code: "INVALID_REQUEST", message: res.error }),
+        envelope(null, res.capability, {
+          code: res.status === 404 ? "not_found" : "invalid_argument",
+          message: res.error,
+        }),
       ),
     });
     return true;

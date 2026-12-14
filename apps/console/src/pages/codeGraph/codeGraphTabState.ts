@@ -85,8 +85,8 @@ export function validateCallChain(input: {
   if (input.end.trim() === "" && input.endEntityId.trim() === "") {
     return "end or end_entity_id is required";
   }
-  if (input.limit < 0) return "limit must be >= 0";
-  if (input.offset < 0) return "offset must be >= 0";
+  if (!Number.isFinite(input.limit) || input.limit < 0) return "limit must be >= 0";
+  if (!Number.isFinite(input.offset) || input.offset < 0) return "offset must be >= 0";
   if (input.offset > 1000) return "offset must be <= 1000";
   if (!input.crossRepo && (input.startRepoId.trim() !== "" || input.endRepoId.trim() !== "")) {
     return "start_repo_id and end_repo_id require cross_repo";
@@ -106,8 +106,9 @@ export function validateCompare(input: {
   readonly repoId: string;
 }): string {
   if (input.repoId.trim() === "") return "repo_id is required";
-  if (input.limit < 0 || input.limit > 20) return "limit must be between 1 and 20";
-  if (input.offset < 0) return "offset must be >= 0";
+  if (!Number.isFinite(input.limit) || input.limit < 1) return "limit must be >= 1";
+  if (input.limit > 20) return "limit must be between 1 and 20";
+  if (!Number.isFinite(input.offset) || input.offset < 0) return "offset must be >= 0";
   if (input.offset > 1000) return "offset must be <= 1000";
   return "";
 }
@@ -119,7 +120,7 @@ export function validateRouteCallers(input: {
   readonly serviceId: string;
   readonly serviceName: string;
 }): string {
-  if (input.offset < 0) return "offset must be >= 0";
+  if (!Number.isFinite(input.offset) || input.offset < 0) return "offset must be >= 0";
   if (input.offset > 10000) return "offset must be <= 10000";
   if (input.path.trim() === "") return "path is required";
   if (
@@ -156,9 +157,9 @@ export function validateDivergenceFindings(input: {
   if (!DIVERGENCE_KINDS.has(input.kind)) {
     return 'kind must be one of: "", "exact", "renamed", "drifted", "wrapper_bypass", "convention_outlier" (qualified "parallel_implementation.*" spellings accepted)';
   }
-  if (input.limit < 0) return "limit must be >= 1";
+  if (!Number.isFinite(input.limit) || input.limit < 1) return "limit must be >= 1";
   if (input.limit > 100) return "limit must be <= 100";
-  if (input.offset < 0) return "offset must be >= 0";
+  if (!Number.isFinite(input.offset) || input.offset < 0) return "offset must be >= 0";
   if (input.offset > 10000) return "offset must be <= 10000";
   return "";
 }
@@ -180,7 +181,7 @@ export function validateCodeFlow(input: {
   readonly offset: number;
   readonly repoId: string;
 }): string {
-  if (input.offset < 0) return "offset must be >= 0";
+  if (!Number.isFinite(input.offset) || input.offset < 0) return "offset must be >= 0";
   if (input.offset > 10000) return "offset must be <= 10000";
   if (input.repoId.trim() === "") return "repo_id is required";
   return "";
@@ -191,7 +192,9 @@ export function validateSemanticHints(input: {
   readonly hasFilter: boolean;
   readonly limit: number;
 }): string {
-  if (input.limit < 1 || input.limit > 200) return "limit must be an integer between 1 and 200";
+  if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
+    return "limit must be an integer between 1 and 200";
+  }
   if (input.cursor.trim() !== "") {
     const parsed = Number(input.cursor);
     if (!Number.isInteger(parsed) || parsed < 0)

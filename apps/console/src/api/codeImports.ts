@@ -1,3 +1,4 @@
+import { runCoalescedAbortable, type CoalescedEntry } from "./abortableCoalesce";
 import type { EshuApiClient } from "./client";
 import { EshuEnvelopeError } from "./envelope";
 
@@ -66,8 +67,8 @@ interface CycleEdgeRecord {
 }
 
 const pendingImportCycleLoads = new WeakMap<
-  EshuApiClient,
-  Map<string, Promise<CodeImportCyclesPage>>
+  object,
+  Map<string, CoalescedEntry<CodeImportCyclesPage>>
 >();
 
 export function loadCodeImportCycles(
@@ -76,24 +77,13 @@ export function loadCodeImportCycles(
   limit = 6,
   signal?: AbortSignal,
 ): Promise<CodeImportCyclesPage> {
-  let requests = pendingImportCycleLoads.get(client);
-  if (!requests) {
-    requests = new Map();
-    pendingImportCycleLoads.set(client, requests);
-  }
-  const key = JSON.stringify({ limit, repoId });
-  const pending = requests.get(key);
-  if (pending) return pending;
-
-  const request = fetchCodeImportCycles(client, repoId, limit, signal);
-  requests.set(key, request);
-  const removeSettledRequest = (): void => {
-    if (requests.get(key) !== request) return;
-    requests.delete(key);
-    if (requests.size === 0) pendingImportCycleLoads.delete(client);
-  };
-  void request.then(removeSettledRequest, removeSettledRequest);
-  return request;
+  return runCoalescedAbortable(
+    pendingImportCycleLoads,
+    client,
+    JSON.stringify({ limit, repoId }),
+    (sharedSignal) => fetchCodeImportCycles(client, repoId, limit, sharedSignal),
+    signal,
+  );
 }
 
 async function fetchCodeImportCycles(

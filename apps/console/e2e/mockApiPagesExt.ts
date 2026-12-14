@@ -214,10 +214,67 @@ export async function handlePageRouteExt(
 
   // ── Page-level: code imports investigate ──
   if (method === "POST" && path.includes("/code/imports/investigate")) {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
+    } catch {
+      body = {};
+    }
+    const repoId =
+      typeof body.repo_id === "string" && body.repo_id.trim() !== ""
+        ? body.repo_id.trim()
+        : "repository:checkout-service";
+    const repoName = repoId.replace(/^repository:/, "") || "checkout-service";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(envelope({ imports: [] }, "code.imports")),
+      body: JSON.stringify(
+        envelope(
+          {
+            count: 1,
+            cycles: [
+              {
+                back_edge_line_number: 9,
+                cycle_edges: [
+                  {
+                    line_number: 4,
+                    relationship_type: "IMPORTS",
+                    source_file: "src/checkout/cart.ts",
+                    source_module: "checkout/cart",
+                    target_file: "src/checkout/pricing.ts",
+                    target_module: "checkout/pricing",
+                  },
+                  {
+                    line_number: 9,
+                    relationship_type: "IMPORTS",
+                    source_file: "src/checkout/pricing.ts",
+                    source_module: "checkout/pricing",
+                    target_file: "src/checkout/cart.ts",
+                    target_module: "checkout/cart",
+                  },
+                ],
+                cycle_path: [
+                  "src/checkout/cart.ts",
+                  "src/checkout/pricing.ts",
+                  "src/checkout/cart.ts",
+                ],
+                relationship_type: "IMPORTS",
+                repo_id: repoId,
+                repo_name: repoName,
+                source_file: "src/checkout/cart.ts",
+                source_line_number: 4,
+                source_module: "checkout/cart",
+                target_file: "src/checkout/pricing.ts",
+                target_module: "checkout/pricing",
+              },
+            ],
+            has_more: false,
+            next_offset: null,
+            truncated: false,
+          },
+          "code.imports",
+        ),
+      ),
     });
     return true;
   }
