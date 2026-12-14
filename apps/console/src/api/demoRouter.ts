@@ -57,6 +57,18 @@ export async function demoResponse(
       },
     };
   }
+  const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
+  if (method === "GET" && serviceRead !== null) {
+    const fixtures = await import("./demoServiceStoryFixtures");
+    const serviceName = decodeURIComponent(serviceRead[1] ?? "");
+    return serviceRead[2] === "story"
+      ? fixtures.demoServiceStory(serviceName)
+      : fixtures.demoServiceContext(serviceName, params);
+  }
+  if (method === "POST" && path === "/api/v0/visualizations/derive") {
+    const { demoServiceDerive } = await import("./demoServiceStoryFixtures");
+    return demoServiceDerive(body);
+  }
   if (method === "GET" && path.endsWith("/stats")) {
     return {
       capability: "repositories.stats",
@@ -320,14 +332,7 @@ export async function demoResponse(
     const { demoRuntimeDeclarations } = await import("./demoSecurityCommandFixtures");
     return { capability: "runtime_declaration.version.list", data: demoRuntimeDeclarations };
   }
-  if (
-    method === "GET" &&
-    (path.startsWith("/api/v0/investigations/services/") ||
-      (path.startsWith("/api/v0/services/") &&
-        path.endsWith("/context") &&
-        !path.includes("/api-surface/") &&
-        !path.includes("/downstream-consumers/")))
-  ) {
+  if (method === "GET" && path.startsWith("/api/v0/investigations/services/")) {
     const { demoServiceReportResponse } = await import("./demoServiceReportFixtures");
     const result = demoServiceReportResponse(path, params);
     if (result === null) return null;

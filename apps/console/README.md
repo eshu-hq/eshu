@@ -406,6 +406,33 @@ graph. It is purely source-backed:
   partial data. It is keyboard-closable (Escape) and focuses its close control on
   open.
 
+### Workbench tabs
+
+`/service-story/:serviceName` is a three-tab workbench with no `useEffect` in the
+page or its tabs. Each tab loads through `useAsyncResource` with an `AbortSignal`
+and `resetDataOnReload`. The service name lives in the route path; `tab`, `list`,
+`lane`, `section`, `offset`, and `limit` live in the query string, and the default
+tab is omitted so URLs stay clean. A tab mounts only when active, so inactive tabs
+send no requests.
+
+| Tab | Requests | What it shows |
+| --- | --- | --- |
+| Story & Evidence Graph (default) | `GET /services/{name}/story`, `POST /visualizations/derive` | The graph, relationship rows, and inline evidence panel described above. |
+| Derived Lanes | the same story and derive pair | The derive packet's nodes (filterable by lane) or edges as a table. |
+| Context & Instances | `GET /services/{name}/context` | Instances, entrypoints, hostnames, network paths, dependents, and consumer repositories. |
+
+Paging is client-side. The story and context routes accept no `limit`, `cursor`,
+or `offset`. Go cuts each context list at 50 rows (`ContextStoryItemLimit`) and
+reports the pre-cut totals on `result_limits`; the derive packet is capped at 60
+nodes and 120 edges. The tabs page 10, 25 (default), or 50 rows over what the
+server already returned, show "server cap 50 rows per list" with the pre-cut
+total when a list was cut, and never send paging parameters. The offset stays in
+the URL, so Retry after a failed load resumes on the same page, and a failed
+reload clears prior rows instead of leaving them under an error alert.
+
+Demo mode and the Playwright route doubles serve the same synthetic fixtures
+(`src/api/demoServiceStoryFixtures.ts`).
+
 See `docs/public/reference/visualization-packets.md` for the packet contract.
 
 ## Evidence Panel Primitive
