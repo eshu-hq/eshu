@@ -288,12 +288,14 @@ EOF
 # the live Neo4j ContainerImageIndex, repo-scoped workload, and canonical alert repository anchor proofs; Neo4j-only)
 # (#12769: +1 neo4j ledger row for storage/cypher/edge/writer/supplychain/writer_live_generation_fence_test.go,
 # the live Neo4j generation-aware fencing and WriteStats.FenceRejected proofs; Neo4j-only)
+# (#12263: +5 neo4j ledger rows for bootstrap-data-plane repository normalized_remote_url backfill,
+# document/workitem graph bridge writers, and workitem incident tracking race proofs; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "123" ]] || fail "planned runs ${#plan[@]}, want 123 (34 nornicdb + 89 neo4j)"
+[[ "${#plan[@]}" == "128" ]] || fail "planned runs ${#plan[@]}, want 128 (34 nornicdb + 94 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "89" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 89"
+[[ "${#plan_neo4j[@]}" == "94" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 94"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {
