@@ -58,6 +58,11 @@ type PackageResult struct {
 	Visibility       string `json:"visibility,omitempty"`
 	SourceConfidence string `json:"source_confidence,omitempty"`
 	VersionCount     int    `json:"version_count"`
+	// VulnerabilityHints are registry-reported advisory hints, capped at
+	// packageRegistryVulnerabilityHintMaxPerPackage. They are provenance
+	// metadata, never supply_chain_impact findings.
+	VulnerabilityHints          []VulnerabilityHintResult `json:"vulnerability_hints,omitempty"`
+	VulnerabilityHintsTruncated bool                      `json:"vulnerability_hints_truncated,omitempty"`
 }
 
 // VersionResult is one package version identity materialized
@@ -241,6 +246,10 @@ func (h *Handler) listPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.attachPackageVersionCounts(r.Context(), results); err != nil {
 		writeRegistryReadFailure(w, r, err, packageRegistryPackagesCapability, packageRegistryPackageVersionCountsFailedMessage)
+		return
+	}
+	if err := h.attachPackageVulnerabilityHints(r.Context(), results); err != nil {
+		writeRegistryReadFailure(w, r, err, packageRegistryPackagesCapability, packageRegistryPackageVulnerabilityHintsFailedMessage)
 		return
 	}
 	body := map[string]any{

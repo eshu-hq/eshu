@@ -29,6 +29,12 @@
 // root's values; see that file's doc comment for why it exists and why it is
 // not redundant.
 //
+// The packages route also attaches registry-reported vulnerability hints
+// (package_registry.vulnerability_hint, #12729) read through
+// VulnerabilityHintStore, which PostgresCorrelationStore implements. Hints are
+// advisory provenance classified against OSV, deduplicated and capped per
+// package; canonical impact stays with the vulnerability_intelligence family.
+//
 // A failed graph, correlation, or aggregate read answers a fixed message per
 // route step and records the backend error on the handler span; the error
 // text never reaches the response body (#7674). A stale or timed-out

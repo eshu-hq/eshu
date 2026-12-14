@@ -24,5 +24,5 @@
 | `package_registry.registry_event` | `collector-package-registry` | `none (projector_only)` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.registry_event.v1.schema.json` |
 | `package_registry.repository_hosting` | `collector-package-registry` | `none (unconsumed)` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.repository_hosting.v1.schema.json` |
 | `package_registry.source_hint` | `collector-package-registry` | `correlation/correlation_handle` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.source_hint.v1.schema.json` |
-| `package_registry.vulnerability_hint` | `collector-package-registry` | `none (unconsumed)` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.vulnerability_hint.v1.schema.json` |
+| `package_registry.vulnerability_hint` | `collector-package-registry` | `none (read_only)` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.vulnerability_hint.v1.schema.json` |
 | `package_registry.warning` | `collector-package-registry` | `none (read_only)` | `GET /api/v0/package-registry/packages` | `sdk/go/factschema/schema/package_registry.warning.v1.schema.json` |

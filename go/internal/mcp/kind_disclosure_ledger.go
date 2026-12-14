@@ -64,8 +64,10 @@ import (
 // Seed entries (from #5475):
 //   - terraform_state_{candidate,provider_binding,warning}: explicitly not
 //     consumed — see projector/tfstate_canonical.go:104-106
-//   - package_registry.vulnerability_hint: join-key-only — no reducer
-//     decode seam, no query read-model consumer
+//   - package_registry.vulnerability_hint: REMOVED in #12729 — the
+//     package-registry packages route gained a real query read-model
+//     consumer (go/internal/query/package/registry/vulnerability_hints_store.go),
+//     so the gate's contradiction check fired and the disclosure had to go.
 //   - service_catalog.{api_link,dependency,scorecard_definition,
 //     scorecard_result,warning}: five kinds with no decode-side consumer
 //     today (registry YAML comment ~428-435)
@@ -99,11 +101,6 @@ var grandfatheredUnconsumedKinds = map[string]string{
 	// removed from this ledger; candidate and warning remain unconsumed.
 	"terraform_state_candidate": "5563c81346264cd987969e68c93f4e22eb7862ba80eadea9904cdedcb6afc7e7",
 	"terraform_state_warning":   "0ce119d0c368e25ebd19958bedcb460e494c609a01fdaf95be8b5bff8143fed6",
-
-	// package_registry.vulnerability_hint — #5458 formalized KEEP DISCLOSURE
-	// decision (join-key-only today, explicit #5462 routing for any future
-	// registry-native advisory corroboration)
-	"package_registry.vulnerability_hint": "80c30fea81bc974f26fcc5fa145bcc4827f92b056757937cecfe8d029a4b18d1",
 
 	// service_catalog — five unconsumed kinds
 	"service_catalog.api_link":             "5ecf78012c63927e9aa5cc801dcb7df8d379813780437634a71a5fa4ea213ab6",
@@ -236,7 +233,6 @@ func disclosedKindsUnchanged(expected []kindDisclosureEntry) error {
 var kindDisclosureEntries = []kindDisclosureEntry{
 	{Family: "terraform_state", Kind: "terraform_state_candidate", Reason: "projector/tfstate_canonical.go's extractTerraformStateRows doc comment"},
 	{Family: "terraform_state", Kind: "terraform_state_warning", Reason: "projector/tfstate_canonical.go's extractTerraformStateRows doc comment"},
-	{Family: "package_registry", Kind: "package_registry.vulnerability_hint", Reason: "#5458 KEEP DISCLOSURE (deliberate): join-key-only -- facts_active_supply_chain_impact.go:46 filters fact_kind but never decodes the payload; projector (package_registry_canonical.go:120-123) intentionally does not consume it. Corroboration belongs to the dedicated vulnerability_intelligence family and epic #5462's supply-chain-impact reconciliation, not here -- building it in this reducer would duplicate that pipeline. Revisit only if #5462 explicitly delegates registry-native advisory corroboration back to package_registry."},
 	{Family: "service_catalog", Kind: "service_catalog.api_link", Reason: "no decode-side consumer (registry YAML ~428-435)"},
 	{Family: "service_catalog", Kind: "service_catalog.dependency", Reason: "no decode-side consumer (registry YAML ~428-435)"},
 	{Family: "service_catalog", Kind: "service_catalog.scorecard_definition", Reason: "no decode-side consumer (registry YAML ~428-435)"},

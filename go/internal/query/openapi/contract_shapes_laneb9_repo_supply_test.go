@@ -215,8 +215,21 @@ func TestContractShapesLaneB9RepoSupply(t *testing.T) {
 			"source_path", "source_specific_id", "visibility",
 			"source_confidence", "version_count",
 		}
-		requireExactKeys(t, pprops, where+" packages[]", pkgKeys...)
-		requireDescribed(t, pprops, where+" packages[]", pkgKeys...)
+		// Packages also carry the #12729 registry vulnerability hints, which
+		// identity_issues rows never do.
+		hintKeys := []string{"vulnerability_hints", "vulnerability_hints_truncated"}
+		requireExactKeys(t, pprops, where+" packages[]", append(append([]string(nil), pkgKeys...), hintKeys...)...)
+		requireDescribed(t, pprops, where+" packages[]", append(append([]string(nil), pkgKeys...), hintKeys...)...)
+		hitems := itemsOf(t, pprops["vulnerability_hints"].(map[string]any), where+" packages[].vulnerability_hints")
+		hprops := propsOf(t, hitems, where+" packages[].vulnerability_hints[]")
+		hintItemKeys := []string{
+			"advisory_id", "advisory_source", "source_classification",
+			"independent_of_osv", "canonical_impact_authority", "vulnerability_id",
+			"version_id", "version", "source_severity", "affected_range",
+			"fixed_version", "url", "summary", "published_at", "modified_at",
+		}
+		requireExactKeys(t, hprops, where+" packages[].vulnerability_hints[]", hintItemKeys...)
+		requireDescribed(t, hprops, where+" packages[].vulnerability_hints[]", hintItemKeys...)
 		iitems := itemsOf(t, top["identity_issues"].(map[string]any), where+" identity_issues")
 		iprops := propsOf(t, iitems, where+" identity_issues[]")
 		requireExactKeys(t, iprops, where+" identity_issues[]",
