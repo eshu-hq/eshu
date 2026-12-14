@@ -13,16 +13,18 @@ import type { EshuApiClient } from "../../api/client";
 export interface ServiceReportGapsTabProps {
   readonly active: boolean;
   readonly client?: EshuApiClient;
+  readonly serviceId?: string;
   readonly serviceName: string;
 }
 
 export function ServiceReportGapsTab({
   active,
   client,
+  serviceId,
   serviceName,
 }: ServiceReportGapsTabProps): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
-  const packet = useServiceReportPacket(client, serviceName, active, nonce);
+  const packet = useServiceReportPacket(client, serviceName, active, nonce, serviceId);
   const result = packet.result;
 
   if (client === undefined) {

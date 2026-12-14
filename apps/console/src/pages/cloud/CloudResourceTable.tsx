@@ -15,6 +15,31 @@ import {
 } from "./cloudFamilies";
 import type { CloudResourceRow } from "../../api/cloudResources";
 import { Badge } from "../../components/atoms";
+import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
+
+function cloudTableOriginLabel(row: CloudResourceRow): {
+  readonly label: string;
+  readonly tone: "teal" | "warn" | "violet" | "neutral" | "ember";
+} {
+  const origin = row.managementOrigin.trim().toLowerCase();
+  const managedBy = (row.attributes.managed_by ?? row.attributes.iac_tool ?? "").toLowerCase();
+  if (managedBy.includes("crossplane") || origin.includes("crossplane")) {
+    return { label: "Crossplane", tone: "teal" };
+  }
+  if (managedBy.includes("kubernetes") || managedBy.includes("k8s") || origin.includes("k8s")) {
+    return { label: "Kubernetes", tone: "teal" };
+  }
+  if (row.terraformStateAddress || origin === "applied" || origin.includes("terraform")) {
+    return { label: "Terraform", tone: "teal" };
+  }
+  if (origin === "declared") {
+    return { label: "Declared IaC", tone: "violet" };
+  }
+  if (origin === "observed") {
+    return { label: "Unmanaged", tone: "warn" };
+  }
+  return { label: row.managementOrigin || "Unknown", tone: originTone(row.managementOrigin) };
+}
 
 const COLUMNS = 8;
 
@@ -38,7 +63,16 @@ function ResourceRow({
   readonly selected: boolean;
   readonly onSelect: (id: string) => void;
 }): React.JSX.Element {
-  const label = row.name || row.id;
+  const idFmt = formatResourceIdentity({
+    id: row.id,
+    instanceProfile: row.attributes.instance_profile_arn ?? row.attributes.instance_profile,
+    name: row.name,
+  });
+  const acctFmt = formatAccountDisplay(
+    row.accountId,
+    row.attributes.account_name ?? row.attributes.account_alias,
+  );
+  const originBadge = cloudTableOriginLabel(row);
   return (
     <tr className={selected ? "cloud-row selected" : "cloud-row"}>
       <td className="mono cloud-type">{row.resourceType || "—"}</td>
@@ -49,14 +83,19 @@ function ResourceRow({
           aria-expanded={selected}
           onClick={() => onSelect(row.id)}
         >
-          {label}
+          {idFmt.primary}
         </button>
+        {idFmt.secondary ? (
+          <div className="t-mut mono cloud-uid" style={{ fontSize: "0.72rem" }}>
+            {idFmt.secondary}
+          </div>
+        ) : null}
       </td>
       <td className="t-mut">{row.region || "—"}</td>
-      <td className="t-mut mono cloud-account">{row.accountId || "—"}</td>
+      <td className="t-mut mono cloud-account">{acctFmt.combined}</td>
       <td>
-        {row.managementOrigin ? (
-          <Badge tone={originTone(row.managementOrigin)}>{row.managementOrigin}</Badge>
+        {row.managementOrigin || row.terraformStateAddress ? (
+          <Badge tone={originBadge.tone}>{originBadge.label}</Badge>
         ) : (
           <span className="t-mut">—</span>
         )}
@@ -66,7 +105,7 @@ function ResourceRow({
       </td>
       <td className="t-mut">{row.state || "—"}</td>
       <td>
-        <Link to={explorerPath(row.id)} aria-label={`Open ${label} in Graph Explorer`}>
+        <Link to={explorerPath(row.id)} aria-label={`Open ${idFmt.primary} in Graph Explorer`}>
           Explore
         </Link>
       </td>

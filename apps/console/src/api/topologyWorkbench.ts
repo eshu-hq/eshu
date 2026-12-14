@@ -16,6 +16,7 @@ import {
   type ServiceContextWorkbench,
 } from "./serviceContextWorkbench";
 import { loadServiceEvidenceGraph, type ServiceEvidenceGraphResult } from "./serviceEvidenceGraph";
+import { appendServiceIdQuery } from "./serviceSelector";
 import { serviceSpotlightFromContext, type ServiceContextResponse } from "./serviceSpotlight";
 import { serviceContextFromStoryDossier } from "./serviceStoryDossier";
 import { buildServiceTopology, mergeServiceContexts } from "./serviceTopology";
@@ -61,8 +62,18 @@ export async function loadTopologyCanvasData(
 ): Promise<TopologyCanvasData> {
   const enc = encodeURIComponent(service.name);
   const [storyResult, contextResult] = await Promise.allSettled([
-    fetchWireEnvelope(client, `/api/v0/services/${enc}/story`, "service story", options),
-    fetchWireEnvelope(client, `/api/v0/services/${enc}/context`, "service context", options),
+    fetchWireEnvelope(
+      client,
+      appendServiceIdQuery(`/api/v0/services/${enc}/story`, service.id),
+      "service story",
+      options,
+    ),
+    fetchWireEnvelope(
+      client,
+      appendServiceIdQuery(`/api/v0/services/${enc}/context`, service.id),
+      "service context",
+      options,
+    ),
   ]);
   if (options.signal?.aborted) {
     throw new DOMException("request aborted", "AbortError");
@@ -136,13 +147,14 @@ export async function loadTopologyNetworkData(
   client: EshuApiClient,
   serviceName: string,
   options: EshuApiRequestOptions = {},
+  serviceId?: string,
 ): Promise<TopologyNetworkData> {
   const trimmed = serviceName.trim();
   const enc = encodeURIComponent(trimmed);
   try {
     const { data, truth } = await fetchWireEnvelope(
       client,
-      `/api/v0/services/${enc}/context`,
+      appendServiceIdQuery(`/api/v0/services/${enc}/context`, serviceId),
       "service context",
       options,
     );
@@ -193,8 +205,18 @@ export async function loadTopologyDependenciesData(
   const qs = readLimit > 0 ? `?downstream_read_limit=${readLimit}` : "";
 
   const [contextResult, storyResult] = await Promise.allSettled([
-    fetchWireEnvelope(client, `/api/v0/services/${enc}/context${qs}`, "service context", options),
-    fetchWireEnvelope(client, `/api/v0/services/${enc}/story${qs}`, "service story", options),
+    fetchWireEnvelope(
+      client,
+      appendServiceIdQuery(`/api/v0/services/${enc}/context${qs}`, query.serviceId),
+      "service context",
+      options,
+    ),
+    fetchWireEnvelope(
+      client,
+      appendServiceIdQuery(`/api/v0/services/${enc}/story${qs}`, query.serviceId),
+      "service story",
+      options,
+    ),
   ]);
   if (options.signal?.aborted) {
     throw new DOMException("request aborted", "AbortError");
@@ -291,8 +313,9 @@ export async function loadTopologyDerivedData(
   client: EshuApiClient,
   serviceName: string,
   options: EshuApiRequestOptions = {},
+  serviceId?: string,
 ): Promise<ServiceEvidenceGraphResult> {
-  const result = await loadServiceEvidenceGraph(client, serviceName, options);
+  const result = await loadServiceEvidenceGraph(client, serviceName, options, serviceId);
   if (options.signal?.aborted) {
     throw new DOMException("request aborted", "AbortError");
   }

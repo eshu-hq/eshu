@@ -27,6 +27,7 @@ import {
 import "./serviceEvidenceGraph.css";
 import "./serviceStory/serviceStoryWorkbench.css";
 import type { EshuApiClient } from "../api/client";
+import { resolveCatalogServiceId } from "../api/serviceSelector";
 import { Panel } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import { defaultServiceName } from "../console/defaultEntity";
@@ -174,7 +175,8 @@ function ServiceStoryShell({
     tabRefs.current[target.id]?.focus();
   }
 
-  const tabProps = { client, onRetry: retry, reloadNonce, serviceName };
+  const serviceId = resolveCatalogServiceId(model.services, serviceName);
+  const tabProps = { client, onRetry: retry, reloadNonce, serviceId, serviceName };
   const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
   return (

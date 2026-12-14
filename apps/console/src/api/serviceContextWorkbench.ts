@@ -21,6 +21,7 @@
 
 import { type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import type { EshuTruth } from "./envelope";
+import { appendServiceIdQuery } from "./serviceSelector";
 
 export type ServiceContextSectionId =
   | "instances"
@@ -106,10 +107,11 @@ export async function loadServiceContextWorkbench(
   client: EshuApiClient,
   serviceName: string,
   options: EshuApiRequestOptions = {},
+  serviceId?: string,
 ): Promise<ServiceContextWorkbench> {
   const trimmed = serviceName.trim();
   const response = await client.get<Wire>(
-    `/api/v0/services/${encodeURIComponent(trimmed)}/context`,
+    appendServiceIdQuery(`/api/v0/services/${encodeURIComponent(trimmed)}/context`, serviceId),
     options,
   );
   if (response.error !== null) {

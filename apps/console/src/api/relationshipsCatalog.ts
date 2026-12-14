@@ -72,8 +72,14 @@ export interface RelationshipsCatalogRequest {
 export interface RelationshipEdge {
   readonly sourceId: string;
   readonly sourceName: string;
+  readonly sourceLabel?: string;
+  readonly sourceRepoId?: string;
+  readonly sourceFilePath?: string;
   readonly targetId: string;
   readonly targetName: string;
+  readonly targetLabel?: string;
+  readonly targetRepoId?: string;
+  readonly targetFilePath?: string;
   readonly evidence: string;
   // sourceTool is present on Tier-2 resolver edges and absent on Tier-1
   // self-labeling and Tier-3 code/structural edges.
@@ -159,8 +165,14 @@ interface EdgesResponse {
 interface EdgeRecord {
   readonly source_id?: string;
   readonly source_name?: string;
+  readonly source_label?: string;
+  readonly source_repo_id?: string;
+  readonly source_file_path?: string;
   readonly target_id?: string;
   readonly target_name?: string;
+  readonly target_label?: string;
+  readonly target_repo_id?: string;
+  readonly target_file_path?: string;
   readonly evidence?: string;
   readonly source_tool?: string;
 }
@@ -305,11 +317,23 @@ function normalizeVerbTile(record: VerbTileRecord): RelationshipVerbTile {
 
 function normalizeEdge(record: EdgeRecord): RelationshipEdge {
   const tool = str(record.source_tool) || undefined;
+  const sourceLabel = str(record.source_label) || undefined;
+  const sourceRepoId = str(record.source_repo_id) || undefined;
+  const sourceFilePath = str(record.source_file_path) || undefined;
+  const targetLabel = str(record.target_label) || undefined;
+  const targetRepoId = str(record.target_repo_id) || undefined;
+  const targetFilePath = str(record.target_file_path) || undefined;
   return {
     sourceId: str(record.source_id),
     sourceName: str(record.source_name) || str(record.source_id),
+    ...(sourceLabel ? { sourceLabel } : {}),
+    ...(sourceRepoId ? { sourceRepoId } : {}),
+    ...(sourceFilePath ? { sourceFilePath } : {}),
     targetId: str(record.target_id),
     targetName: str(record.target_name) || str(record.target_id),
+    ...(targetLabel ? { targetLabel } : {}),
+    ...(targetRepoId ? { targetRepoId } : {}),
+    ...(targetFilePath ? { targetFilePath } : {}),
     evidence: str(record.evidence),
     ...(tool ? { sourceTool: tool } : {}),
   };

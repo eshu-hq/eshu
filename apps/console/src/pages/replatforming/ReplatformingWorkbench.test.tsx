@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import type { EshuApiClient } from "../../api/client";
+import {
+  demoReplatformingPostureResponse,
+  demoReplatformingRogueResponse,
+} from "../../api/demoReplatformingPosture";
 import { emptySnapshot, modelFromSnapshot } from "../../console/liveModel";
 import {
   replatformingOwnershipWire,
@@ -16,11 +20,30 @@ type Body = Record<string, unknown>;
 
 function workbenchClient() {
   const calls: { readonly body: Body; readonly path: string }[] = [];
-  const get = vi.fn(async () => ({
-    data: replatformingSelectorWire(),
-    error: null,
-    truth: replatformingTruth("replatforming.selector_inventory"),
-  }));
+  const get = vi.fn(async (path: string) => {
+    const qs = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "");
+    if (path.includes("/replatforming/posture")) {
+      const out = demoReplatformingPostureResponse(qs);
+      return {
+        data: out.ok ? out.data : {},
+        error: null,
+        truth: replatformingTruth("replatforming.posture"),
+      };
+    }
+    if (path.includes("/replatforming/rogue-resources")) {
+      const out = demoReplatformingRogueResponse(qs);
+      return {
+        data: out.ok ? out.data : {},
+        error: null,
+        truth: replatformingTruth("replatforming.rogue_resources"),
+      };
+    }
+    return {
+      data: replatformingSelectorWire(),
+      error: null,
+      truth: replatformingTruth("replatforming.selector_inventory"),
+    };
+  });
   const post = vi.fn(async (path: string, body: Body) => {
     calls.push({ body, path });
     const data = path.endsWith("/plans")
@@ -55,7 +78,35 @@ function renderRouted(client: EshuApiClient, entry: string): void {
 }
 
 describe("Replatforming workbench tabs", () => {
-  it("issues zero requests for inactive tabs until each is activated", async () => {
+  it("opens Rogue & IaC Coverage by default on bare /replatforming without calling drift POST routes", async () => {
+    const { calls, client, get } = workbenchClient();
+
+    renderRouted(client, "/replatforming");
+
+    expect(await screen.findByTestId("replatforming-posture-tab")).toBeInTheDocument();
+    expect((await screen.findAllByText(/demo-prod/i)).length).toBeGreaterThan(0);
+    expect(calls).toHaveLength(0);
+    expect(get.mock.calls.some(([p]) => String(p).includes("/replatforming/posture"))).toBe(true);
+    expect(screen.getByRole("tab", { name: "Rogue & IaC Coverage" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("loads Cloud Migration Estimator lazily with target cloud switching", async () => {
+    const { calls, client } = workbenchClient();
+
+    renderRouted(client, "/replatforming?tab=migration");
+
+    expect(await screen.findByTestId("replatforming-migration-tab")).toBeInTheDocument();
+    expect(await screen.findByText(/Cloud Storage \(GCS\)/i)).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /Azure/i }));
+    expect(await screen.findByText(/Azure Blob Storage/i)).toBeInTheDocument();
+  });
+
+  it("issues zero requests for inactive drift tabs until each is activated", async () => {
     const { calls, client } = workbenchClient();
 
     renderRouted(client, `${anchored}&offset=100`);
@@ -65,7 +116,7 @@ describe("Replatforming workbench tabs", () => {
     expect(calls[0]?.path).toBe("/api/v0/replatforming/rollups");
     expect(screen.queryByTestId("replatforming-plans-tab")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Migration Plans" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Import Plans" }));
 
     expect(await screen.findByTestId("replatforming-plans-tab")).toBeInTheDocument();
     expect(await screen.findByText("security review required")).toBeInTheDocument();
@@ -94,17 +145,17 @@ describe("Replatforming workbench tabs", () => {
     );
   });
 
-  it("supports roving-tabindex keyboard navigation across the three tabs", async () => {
+  it("supports roving-tabindex keyboard navigation across all five tabs", async () => {
     const { client } = workbenchClient();
 
     renderRouted(client, anchored);
 
     const rollups = await screen.findByRole("tab", { name: "Rollups & Readiness" });
     expect(rollups).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("tab", { name: "Migration Plans" })).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tab", { name: "Import Plans" })).toHaveAttribute("tabindex", "-1");
 
     fireEvent.keyDown(rollups, { key: "ArrowRight" });
-    const plans = screen.getByRole("tab", { name: "Migration Plans" });
+    const plans = screen.getByRole("tab", { name: "Import Plans" });
     await waitFor(() => expect(plans).toHaveAttribute("aria-selected", "true"));
     expect(plans).toHaveFocus();
 
@@ -114,13 +165,13 @@ describe("Replatforming workbench tabs", () => {
 
     fireEvent.keyDown(ownership, { key: "ArrowRight" });
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Rollups & Readiness" })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: "Rogue & IaC Coverage" })).toHaveAttribute(
         "aria-selected",
         "true",
       ),
     );
 
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Rollups & Readiness" }), {
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Rogue & IaC Coverage" }), {
       key: "ArrowLeft",
     });
     await waitFor(() =>
@@ -131,33 +182,36 @@ describe("Replatforming workbench tabs", () => {
     );
     fireEvent.keyDown(screen.getByRole("tab", { name: "Ownership Packets" }), { key: "Home" });
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Rollups & Readiness" })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: "Rogue & IaC Coverage" })).toHaveAttribute(
         "aria-selected",
         "true",
       ),
     );
     expect(screen.getByRole("tabpanel")).toHaveAttribute(
       "aria-labelledby",
-      "replatforming-tab-rollups",
+      "replatforming-tab-posture",
     );
   });
 
-  it("renders standalone without a Router and still submits and switches tabs", async () => {
+  it("renders standalone without a Router and still switches tabs and submits drift reviews", async () => {
     const { calls, client } = workbenchClient();
 
     render(<ReplatformingPage client={client} model={live} />);
 
+    expect(await screen.findByTestId("replatforming-posture-tab")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Inspect cloud drift evidence/i })).toHaveAttribute(
+      "href",
+      "/cloud-drift",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Rollups & Readiness" }));
     expect(
       await screen.findByText(
         "Choose an account, region, or source scope to review a bounded plan.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Inspect cloud drift evidence" })).toHaveAttribute(
-      "href",
-      "/cloud-drift",
-    );
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "123456789012" } });
-    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run drift review" }));
 
     expect(
       await screen.findByText("4 active AWS replatforming findings matched 123456789012."),
@@ -175,8 +229,14 @@ describe("Replatforming workbench tabs", () => {
   it("shows the connection state and requests nothing without a client", () => {
     render(<ReplatformingPage model={live} />);
 
+    expect(
+      screen.getByText(
+        /Connect a live Eshu API to inspect IaC coverage and rogue cloud resources/i,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Rollups & Readiness" }));
     expect(screen.getAllByText("Live Eshu API connection unavailable.").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Review plan" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run drift review" })).toBeDisabled();
   });
 });
 

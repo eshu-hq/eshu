@@ -39,6 +39,7 @@ import { RouterSafeLink } from "../repositories/RouterSafeLink";
 export interface TopologyDependenciesTabProps {
   readonly client?: EshuApiClient;
   readonly searchParams: URLSearchParams;
+  readonly serviceId?: string;
   readonly serviceName: string;
   readonly setSearchParams: SetSearchParams;
 }
@@ -109,6 +110,7 @@ function dependencySubtitle(
 export function TopologyDependenciesTab({
   client,
   searchParams,
+  serviceId,
   serviceName,
   setSearchParams,
 }: TopologyDependenciesTabProps): React.JSX.Element {
@@ -127,10 +129,13 @@ export function TopologyDependenciesTab({
         : loadTopologyDependenciesData(
             client,
             serviceName,
-            downstreamReadLimit > 0 ? { downstreamReadLimit } : {},
+            {
+              ...(downstreamReadLimit > 0 ? { downstreamReadLimit } : {}),
+              serviceId,
+            },
             { signal },
           ),
-    [client, serviceName, downstreamReadLimit, reloadNonce],
+    [client, serviceId, serviceName, downstreamReadLimit, reloadNonce],
     {
       enabled: canFetch,
       fallbackError: "Failed to load service dependencies.",

@@ -113,6 +113,20 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--gap, 14px);
   margin-top: 14px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cloud-workbench > * {
+  min-width: 0;
+}
+
+.cloud-workbench .panel-body,
+.table-scroll {
+  position: relative;
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .cloud-workbench.has-inspector {

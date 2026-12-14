@@ -18,6 +18,10 @@ import {
   type DemoReplatformingFinding,
   type DemoReplatformingWindow,
 } from "./demoReplatformingData";
+import {
+  demoReplatformingPostureResponse,
+  demoReplatformingRogueResponse,
+} from "./demoReplatformingPosture";
 
 export const REPLATFORMING_CAPABILITIES = {
   ownership: "replatforming.ownership.candidates",
@@ -94,6 +98,12 @@ export function replatformingWireResponse(
   body: unknown,
   findings: readonly DemoReplatformingFinding[],
 ): ReplatformingWireOutcome | null {
+  if (method === "GET" && path === "/api/v0/replatforming/posture") {
+    return demoReplatformingPostureResponse(params);
+  }
+  if (method === "GET" && path === "/api/v0/replatforming/rogue-resources") {
+    return demoReplatformingRogueResponse(params);
+  }
   if (method === "GET" && path === "/api/v0/replatforming/selectors") {
     return selectorsResponse(params, findings);
   }

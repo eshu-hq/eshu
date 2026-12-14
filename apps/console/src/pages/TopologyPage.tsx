@@ -404,6 +404,7 @@ function TopologyWorkbenchShell({
                 <TopologyNetworkTab
                   client={client}
                   searchParams={searchParams}
+                  serviceId={selected.id}
                   serviceName={selected.name}
                   setSearchParams={setSearchParams}
                 />
@@ -420,6 +421,7 @@ function TopologyWorkbenchShell({
                 <TopologyDependenciesTab
                   client={client}
                   searchParams={searchParams}
+                  serviceId={selected.id}
                   serviceName={selected.name}
                   setSearchParams={setSearchParams}
                 />
@@ -436,6 +438,7 @@ function TopologyWorkbenchShell({
                 <TopologyDerivedTab
                   client={client}
                   searchParams={searchParams}
+                  serviceId={selected.id}
                   serviceName={selected.name}
                   setSearchParams={setSearchParams}
                 />

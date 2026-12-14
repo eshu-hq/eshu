@@ -1,18 +1,19 @@
 // pages/ReplatformingPage.tsx
-// Zero-useEffect 3-tab Replatforming workbench (#12820):
-//   - Tab 1 (default): Rollups & Readiness (POST /api/v0/replatforming/rollups)
-//   - Tab 2 (lazy):    Migration Plans     (POST /api/v0/replatforming/plans)
-//   - Tab 3 (lazy):    Ownership Packets   (POST /api/v0/replatforming/ownership-packets)
-// The shell owns the bounded selector inventory (GET /api/v0/replatforming/selectors),
-// the shared scope form, and ?tab= sync. Only the active tab mounts, so an
-// inactive tab issues zero requests until it is selected.
+// Zero-useEffect 5-tab Replatforming & Cloud Portability workbench:
+//   - Tab 1 (default): Rogue & IaC Coverage (GET /api/v0/replatforming/posture + rogue-resources)
+//   - Tab 2 (lazy):    Cloud Migration Estimator (GCP / Azure / Kubernetes target readiness)
+//   - Tab 3 (lazy):    Rollups & Readiness (POST /api/v0/replatforming/rollups)
+//   - Tab 4 (lazy):    Import Plans (POST /api/v0/replatforming/plans)
+//   - Tab 5 (lazy):    Ownership Packets (POST /api/v0/replatforming/ownership-packets)
+// Only the active tab mounts, so inactive tabs issue zero requests.
 
 import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useInRouterContext, useSearchParams } from "react-router";
 
-import { ReplatformingRollupsTab } from "./replatforming/ReplatformingRollupsTab";
+import { ReplatformingPostureTab } from "./replatforming/ReplatformingPostureTab";
 import {
   buildReplatformingTabSearch,
+  isDriftScopedTab,
   parseReplatformingOffset,
   parseReplatformingTab,
   REPLATFORMING_TABS,
@@ -29,11 +30,24 @@ import { RouterSafeLink } from "./repositories/RouterSafeLink";
 import "./replatformingPage.css";
 import "./replatforming/replatformingWorkbench.css";
 import type { EshuApiClient } from "../api/client";
+import type { TargetCloud } from "../api/replatformingPosture";
 import { loadReplatformingSelectors } from "../api/replatformingSelectors";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import type { ConsoleModel } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
+
+const ReplatformingMigrationTab = lazy(() =>
+  import("./replatforming/ReplatformingMigrationTab").then((m) => ({
+    default: m.ReplatformingMigrationTab,
+  })),
+);
+
+const ReplatformingRollupsTab = lazy(() =>
+  import("./replatforming/ReplatformingRollupsTab").then((m) => ({
+    default: m.ReplatformingRollupsTab,
+  })),
+);
 
 const ReplatformingPlansTab = lazy(() =>
   import("./replatforming/ReplatformingPlansTab").then((m) => ({
@@ -101,15 +115,14 @@ function ReplatformingWorkbenchShell({
   readonly setSearchParams: SetSearch;
 }): React.JSX.Element {
   const canLoad = client !== undefined;
-  const activeTab = parseReplatformingTab(searchParams.get("tab"));
+  const activeTab = parseReplatformingTab(searchParams.get("tab"), searchParams);
+  const driftScoped = isDriftScopedTab(activeTab);
   const applied = formFromSearch(searchParams);
   const offset = parseReplatformingOffset(searchParams.get("offset"));
   const appliedKey = searchFromForm(applied).toString();
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // The draft follows the submitted URL whenever the scope or page changes
-  // (back/forward, pagination, deep link), adjusted during render rather than
-  // in an effect.
+  const [targetCloud, setTargetCloud] = useState<TargetCloud>("gcp");
   const [draftSource, setDraftSource] = useState(appliedKey);
   const [form, setForm] = useState<ReplatformingFormState>(() => applied);
   const [reloadKey, setReloadKey] = useState(0);
@@ -119,6 +132,9 @@ function ReplatformingWorkbenchShell({
     setForm(applied);
   }
 
+  // Only load the AWS drift collector selector inventory when a drift-scoped
+  // tab is active so Tab 1 (Rogue & IaC Coverage) and Tab 2 (Cloud Migration
+  // Estimator) stay fast and focused on whole-estate cloud posture.
   const selectors = useAsyncResource(
     (signal) => {
       if (!client) return Promise.reject(new Error("Live Eshu API client unavailable."));
@@ -126,21 +142,20 @@ function ReplatformingWorkbenchShell({
     },
     [client, selectorRetry],
     {
-      enabled: canLoad,
+      enabled: canLoad && driftScoped,
       fallbackError: "failed to load selector inventory",
-      initialLoading: canLoad,
+      initialLoading: canLoad && driftScoped,
       resetDataOnReload: true,
     },
   );
   const inventory = selectors.data;
-  const statusMessage = inventoryStatus(inventory, selectors.loading, hasAnchor(applied));
+  const statusMessage = driftScoped
+    ? inventoryStatus(inventory, selectors.loading, hasAnchor(applied))
+    : "";
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const params = searchFromForm(form, activeTab);
-    // Compare canonical scope keys, not raw URLs: a reordered deep link or a
-    // tab switch can spell the same scope differently, and the tab fetch keys
-    // on the canonical form, so only a reload nonce re-runs it.
     if (searchFromForm(form).toString() === appliedKey) {
       setReloadKey((key) => key + 1);
       if (params.toString() !== searchParams.toString()) {
@@ -186,48 +201,23 @@ function ReplatformingWorkbenchShell({
   return (
     <div className="page replatforming-page" style={{ maxWidth: "none" }}>
       <div className="page-intro replatforming-intro">
-        <h2>Replatforming plans</h2>
-        <Badge tone="warn">read only</Badge>
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <h2>Replatforming &amp; Cloud Portability</h2>
+            <Badge tone="warn">read only</Badge>
+          </div>
+          <p>
+            Identify rogue cloud resources unmanaged by Terraform, Terragrunt, Crossplane, or
+            Kubernetes, and estimate what it takes to move IaC and non-IaC workloads to another
+            cloud provider.
+          </p>
+        </div>
         <RouterSafeLink className="replatforming-intro-link" to="/cloud-drift">
-          Inspect cloud drift evidence
+          Inspect cloud drift evidence →
         </RouterSafeLink>
       </div>
 
-      <ReplatformingFilters
-        canLoad={canLoad}
-        form={form}
-        inventory={inventory}
-        onChange={setForm}
-        onSubmit={submit}
-      />
-
-      {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
-      {statusMessage ? <p className="inline-state">{statusMessage}</p> : null}
-      {selectors.error !== null ? (
-        <div className="replatforming-error-bar" role="alert">
-          <span className="src-err">Selector inventory unavailable: {selectors.error}</span>
-          <button
-            className="btn-ghost"
-            onClick={() => setSelectorRetry((nonce) => nonce + 1)}
-            type="button"
-          >
-            Retry
-          </button>
-        </div>
-      ) : null}
-
-      <div className="replatforming-boundary mt">
-        <strong>No-execution boundary</strong>
-        {staticNonGoals.map((goal) => (
-          <span key={goal}>{goal}</span>
-        ))}
-      </div>
-
-      <div
-        aria-label="Replatforming workbench views"
-        className="replatforming-tabs mt"
-        role="tablist"
-      >
+      <div aria-label="Replatforming workbench views" className="replatforming-tabs" role="tablist">
         {REPLATFORMING_TABS.map((tab, index) => {
           const isSelected = tab.id === activeTab;
           return (
@@ -253,14 +243,72 @@ function ReplatformingWorkbenchShell({
         })}
       </div>
 
+      {driftScoped ? (
+        <>
+          <ReplatformingFilters
+            canLoad={canLoad}
+            form={form}
+            inventory={inventory}
+            onChange={setForm}
+            onSubmit={submit}
+          />
+          {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
+          {statusMessage ? <p className="inline-state">{statusMessage}</p> : null}
+          {selectors.error !== null ? (
+            <div className="replatforming-error-bar" role="alert">
+              <span className="src-err">Selector inventory unavailable: {selectors.error}</span>
+              <button
+                className="btn-ghost"
+                onClick={() => setSelectorRetry((nonce) => nonce + 1)}
+                type="button"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
       <div
         aria-labelledby={`replatforming-tab-${activeTab}`}
         className="replatforming-panel"
         id={`replatforming-panel-${activeTab}`}
         role="tabpanel"
       >
-        {activeTab === "rollups" ? (
-          <ReplatformingRollupsTab {...tabProps} />
+        {activeTab === "posture" ? (
+          <ReplatformingPostureTab
+            client={client}
+            onOpenMigrationTab={() => selectTab("migration")}
+            targetCloud={targetCloud}
+          />
+        ) : activeTab === "migration" ? (
+          <Suspense
+            fallback={
+              <PageLoading
+                className="replatforming-tab-loading"
+                message="Loading cloud migration estimator."
+                title="Loading Cloud Migration Estimator"
+              />
+            }
+          >
+            <ReplatformingMigrationTab
+              client={client}
+              onTargetCloudChange={setTargetCloud}
+              targetCloud={targetCloud}
+            />
+          </Suspense>
+        ) : activeTab === "rollups" ? (
+          <Suspense
+            fallback={
+              <PageLoading
+                className="replatforming-tab-loading"
+                message="Loading drift rollup view."
+                title="Loading Rollups"
+              />
+            }
+          >
+            <ReplatformingRollupsTab {...tabProps} />
+          </Suspense>
         ) : activeTab === "plans" ? (
           <Suspense
             fallback={
@@ -286,6 +334,13 @@ function ReplatformingWorkbenchShell({
             <ReplatformingOwnershipTab {...tabProps} />
           </Suspense>
         )}
+      </div>
+
+      <div className="replatforming-boundary mt">
+        <strong>No-execution boundary</strong>
+        {staticNonGoals.map((goal) => (
+          <span key={goal}>{goal}</span>
+        ))}
       </div>
     </div>
   );

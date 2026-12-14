@@ -10,6 +10,41 @@ import { Link } from "react-router";
 import { explorerPath, originTone, repoLabel, repoSourcePath } from "./cloudFamilies";
 import type { CloudResourceRow } from "../../api/cloudResources";
 import { Badge } from "../../components/atoms";
+import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
+
+function iacManagementSummary(row: CloudResourceRow): {
+  readonly label: string;
+  readonly tone: "teal" | "warn" | "violet" | "neutral";
+} {
+  const origin = row.managementOrigin.trim().toLowerCase();
+  const managedBy = (
+    row.attributes.managed_by ??
+    row.attributes.iac_tool ??
+    row.attributes.controller ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+  if (managedBy.includes("crossplane") || origin.includes("crossplane")) {
+    return { label: "Managed by Crossplane", tone: "teal" };
+  }
+  if (managedBy.includes("kubernetes") || managedBy.includes("k8s") || origin.includes("k8s")) {
+    return { label: "Managed by Kubernetes", tone: "teal" };
+  }
+  if (managedBy.includes("terragrunt") || origin.includes("terragrunt")) {
+    return { label: "Managed by Terragrunt", tone: "teal" };
+  }
+  if (row.terraformStateAddress || origin === "applied" || origin.includes("terraform")) {
+    return { label: "Managed by Terraform", tone: "teal" };
+  }
+  if (origin === "declared" || row.owningRepoId) {
+    return { label: "Declared in IaC", tone: "violet" };
+  }
+  if (origin === "observed") {
+    return { label: "Unmanaged (No IaC observed)", tone: "warn" };
+  }
+  return { label: "Unknown IaC status", tone: "neutral" };
+}
 
 type CopyState = "idle" | "copied" | "failed";
 
@@ -40,7 +75,17 @@ export function CloudResourceInspector({
   const [copy, setCopy] = useState<CopyState>("idle");
   const focusOnMount = useCallback((node: HTMLElement | null) => node?.focus(), []);
   const attributes = Object.entries(row.attributes);
-  const title = row.name || row.id;
+  const identity = formatResourceIdentity({
+    id: row.id,
+    instanceProfile: row.attributes.instance_profile_arn ?? row.attributes.instance_profile,
+    name: row.name,
+  });
+  const title = identity.primary;
+  const accountDisplay = formatAccountDisplay(
+    row.accountId,
+    row.attributes.account_name ?? row.attributes.account_alias,
+  );
+  const iacStatus = iacManagementSummary(row);
 
   const copyArn = (): void => {
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
@@ -102,7 +147,7 @@ export function CloudResourceInspector({
         </div>
         <Field label="Resource type" value={row.resourceType} mono />
         <Field label="Provider" value={row.provider} />
-        <Field label="Account" value={row.accountId} mono />
+        <Field label="Account" value={accountDisplay.combined} mono />
         <Field label="Region" value={row.region} />
         <Field label="State" value={row.state} />
         <Field
@@ -113,6 +158,12 @@ export function CloudResourceInspector({
 
       <h4 className="cloud-inspector-section">IaC &amp; ownership</h4>
       <dl className="cloud-fields">
+        <div className="cloud-field">
+          <dt>IaC management</dt>
+          <dd>
+            <Badge tone={iacStatus.tone}>{iacStatus.label}</Badge>
+          </dd>
+        </div>
         <div className="cloud-field">
           <dt>Management origin</dt>
           <dd>

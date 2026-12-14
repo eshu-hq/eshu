@@ -2,12 +2,22 @@
 // View 1: Command & Triage — live GuardDuty, Inspector2, Security Hub, and
 // cross-tool merged alert queue with delegated-admin dedup and evidence drawer.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
+import { SecurityTriageDrawer } from "./SecurityTriageDrawer";
+import {
+  extractCveId,
+  formatShortTime,
+  handleRowKeyDown,
+  severityPillClass,
+} from "./securityTriageFormat";
 import type { EshuApiClient } from "../../api/client";
 import { loadSecurityFindings, loadSecurityFindingsSummary } from "../../api/securityCommand";
 import type { SecurityFindingRow } from "../../api/securityCommandTypes";
+import { formatAccountDisplay } from "../../console/identityFormat";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+
+export { formatShortTime, handleRowKeyDown, severityPillClass };
 
 export interface SecurityTriageTabProps {
   readonly client: EshuApiClient | undefined;
@@ -43,6 +53,11 @@ export function SecurityTriageTab({
   const [dedup, setDedup] = useState<boolean>(true);
   const [query, setQuery] = useState<string>(initialQuery || "");
   const [selectedUid, setSelectedUid] = useState<string>("");
+  const queueRef = useRef<HTMLDivElement | null>(null);
+
+  function focusQueue(): void {
+    queueRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 
   const sinceIso = useMemo(() => {
     const win = WINDOWS.find((w) => w.id === windowId);
@@ -200,14 +215,13 @@ export function SecurityTriageTab({
                   key={acct.account_id}
                   type="button"
                   className={`sec-bar-row ${accountId === acct.account_id ? "active" : ""}`}
-                  onClick={() =>
-                    setAccountId((cur) => (cur === acct.account_id ? "all" : acct.account_id))
-                  }
+                  onClick={() => {
+                    setAccountId((cur) => (cur === acct.account_id ? "all" : acct.account_id));
+                    focusQueue();
+                  }}
                 >
                   <span className="mono">
-                    {acct.account_name
-                      ? `${acct.account_name} (${acct.account_id})`
-                      : acct.account_id}
+                    {formatAccountDisplay(acct.account_id, acct.account_name).combined}
                   </span>
                   <span className="sec-bar-track">
                     <span
@@ -241,7 +255,10 @@ export function SecurityTriageTab({
                   key={bucket.key}
                   type="button"
                   className={`sec-bar-row ${findingType === bucket.key ? "active" : ""}`}
-                  onClick={() => setFindingType((cur) => (cur === bucket.key ? "" : bucket.key))}
+                  onClick={() => {
+                    setFindingType((cur) => (cur === bucket.key ? "" : bucket.key));
+                    focusQueue();
+                  }}
                 >
                   <span className="mono">{bucket.label ?? bucket.key}</span>
                   <span className="sec-bar-track">
@@ -261,10 +278,45 @@ export function SecurityTriageTab({
         </div>
       ) : null}
 
-      <div className="sec-panel">
+      <div className="sec-panel" ref={queueRef}>
         <div className="sec-panel-hd">
           <h3>Live Triage Queue ({findings.length.toLocaleString()} shown)</h3>
           <div className="sec-toolbar">
+            {accountId !== "all" || findingType || severity !== "all" || sourceTool !== "all" ? (
+              <div className="sec-subtabs" aria-label="Active triage filters">
+                {accountId !== "all" ? (
+                  <button
+                    type="button"
+                    className="sec-chip active"
+                    onClick={() => setAccountId("all")}
+                  >
+                    Account: {accountId} ×
+                  </button>
+                ) : null}
+                {findingType ? (
+                  <button
+                    type="button"
+                    className="sec-chip active"
+                    onClick={() => setFindingType("")}
+                  >
+                    Type: {findingType} ×
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="sec-chip"
+                  onClick={() => {
+                    setAccountId("all");
+                    setFindingType("");
+                    setSeverity("all");
+                    setSourceTool("all");
+                    setQuery("");
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : null}
             <input
               type="search"
               className="sec-input"
@@ -343,94 +395,13 @@ export function SecurityTriageTab({
         ) : null}
 
         {selected && !loading ? (
-          <div className="sec-drawer" aria-label="Finding evidence drawer">
-            <div className="sec-panel-hd">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span className={severityPillClass(selected.severity)}>{selected.severity}</span>
-                <strong>{selected.title}</strong>
-                {selected.delegated_admin_duplicates ? (
-                  <span className="sec-pill sec-pill-info">
-                    +{selected.delegated_admin_duplicates} delegated-admin copy merged
-                  </span>
-                ) : null}
-              </div>
-              <div className="sec-toolbar">
-                {selected.affected_resources[0] ? (
-                  <button
-                    type="button"
-                    className="sec-btn sec-btn-primary"
-                    onClick={() => onInspectHost(selected.affected_resources[0].resource_id)}
-                  >
-                    Open 7-Section Blast Radius →
-                  </button>
-                ) : null}
-                {extractCveId(selected) ? (
-                  <button
-                    type="button"
-                    className="sec-btn sec-btn-primary"
-                    onClick={() => onInspectCve(extractCveId(selected)!)}
-                  >
-                    Trace {extractCveId(selected)} →
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="sec-btn"
-                  onClick={() => onInspectRemediation(selected.account_id)}
-                >
-                  Open Remediation Tracker →
-                </button>
-              </div>
-            </div>
-            <div className="sec-grid-2">
-              <div className="sec-box">
-                <h4>Finding Evidence</h4>
-                <div className="mono">ID: {selected.finding_id}</div>
-                <div className="mono">Dedup key: {selected.dedup_key}</div>
-                <div>
-                  Account:{" "}
-                  <span className="mono">
-                    {selected.account_name
-                      ? `${selected.account_name} (${selected.account_id})`
-                      : selected.account_id}
-                  </span>{" "}
-                  {selected.region ? `· ${selected.region}` : ""}
-                </div>
-                {selected.description ? (
-                  <p style={{ margin: "4px 0 0" }}>{selected.description}</p>
-                ) : null}
-              </div>
-              <div className="sec-box">
-                <h4>Affected Resources ({selected.affected_resources.length})</h4>
-                {selected.affected_resources.length === 0 ? (
-                  <span className="sec-muted">
-                    NOT_OBSERVED — no linked cloud resource on this finding copy.
-                  </span>
-                ) : (
-                  selected.affected_resources.map((res) => (
-                    <div key={res.uid || res.resource_id} className="mono">
-                      {res.resource_type}:{" "}
-                      {res.name ? `${res.name} (${res.resource_id})` : res.resource_id}
-                    </div>
-                  ))
-                )}
-                <div className="sec-muted">
-                  Exploit available:{" "}
-                  <span className="mono">
-                    {selected.exploit_available === null || selected.exploit_available === undefined
-                      ? "NOT_OBSERVED"
-                      : String(selected.exploit_available)}
-                  </span>{" "}
-                  · Fix available:{" "}
-                  <span className="mono">
-                    {selected.fix_available === null || selected.fix_available === undefined
-                      ? "NOT_OBSERVED"
-                      : String(selected.fix_available)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <SecurityTriageDrawer
+            cveId={extractCveId(selected)}
+            finding={selected}
+            onInspectCve={onInspectCve}
+            onInspectHost={onInspectHost}
+            onInspectRemediation={onInspectRemediation}
+          />
         ) : null}
 
         {loading ? (
@@ -519,43 +490,4 @@ export function SecurityTriageTab({
       </div>
     </div>
   );
-}
-
-function extractCveId(f: SecurityFindingRow): string | null {
-  if (f.cve_id) return f.cve_id;
-  const match = `${f.title} ${f.finding_type}`.match(/CVE-\d{4}-\d{4,7}/i);
-  return match ? match[0].toUpperCase() : null;
-}
-
-export function handleRowKeyDown(
-  event: React.KeyboardEvent<HTMLTableRowElement>,
-  onSelect: () => void,
-): void {
-  if (event.target !== event.currentTarget) return;
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    onSelect();
-  }
-}
-
-export function severityPillClass(sev: string): string {
-  switch (sev.toUpperCase()) {
-    case "CRITICAL":
-      return "sec-pill sec-pill-crit";
-    case "HIGH":
-      return "sec-pill sec-pill-high";
-    case "MEDIUM":
-      return "sec-pill sec-pill-med";
-    case "LOW":
-      return "sec-pill sec-pill-ok";
-    default:
-      return "sec-pill";
-  }
-}
-
-export function formatShortTime(ts?: string): string {
-  if (!ts) return "—";
-  const parsed = Date.parse(ts);
-  if (Number.isNaN(parsed)) return ts;
-  return new Date(parsed).toISOString().replace("T", " ").slice(0, 16) + "Z";
 }

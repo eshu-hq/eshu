@@ -3,6 +3,10 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 import { ReplatformingPage } from "./ReplatformingPage";
 import type { EshuApiClient } from "../api/client";
+import {
+  demoReplatformingPostureResponse,
+  demoReplatformingRogueResponse,
+} from "../api/demoReplatformingPosture";
 import { emptySnapshot, modelFromSnapshot } from "../console/liveModel";
 import {
   replatformingOwnershipWire,
@@ -44,10 +48,31 @@ function sectionEnvelope(path: string, overrides: Body = {}) {
   };
 }
 
+function defaultGet(path: string) {
+  const qs = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "");
+  if (path.includes("/replatforming/posture")) {
+    const out = demoReplatformingPostureResponse(qs);
+    return {
+      data: out.ok ? out.data : {},
+      error: null,
+      truth: replatformingTruth("replatforming.posture"),
+    };
+  }
+  if (path.includes("/replatforming/rogue-resources")) {
+    const out = demoReplatformingRogueResponse(qs);
+    return {
+      data: out.ok ? out.data : {},
+      error: null,
+      truth: replatformingTruth("replatforming.rogue_resources"),
+    };
+  }
+  return selectorEnvelope();
+}
+
 function recordingClient() {
   const calls: { readonly body: Body; readonly path: string }[] = [];
   const client = {
-    get: vi.fn(async () => selectorEnvelope()),
+    get: vi.fn(async (path: string) => defaultGet(path)),
     post: vi.fn(async (path: string, body: Body) => {
       calls.push({ body, path });
       return sectionEnvelope(path);
@@ -77,7 +102,7 @@ function renderRouted(client: EshuApiClient, entry: string): void {
 }
 
 describe("ReplatformingPage", () => {
-  it("loads a deep-linked scope into the default Rollups tab only", async () => {
+  it("loads a deep-linked scope into the Rollups tab only", async () => {
     const { calls, client } = recordingClient();
 
     renderRouted(
@@ -85,7 +110,9 @@ describe("ReplatformingPage", () => {
       "/replatforming?account_id=123456789012&region=us-east-1&scope_kind=account",
     );
 
-    expect(await screen.findByRole("heading", { name: "Replatforming plans" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Replatforming & Cloud Portability" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText("4 active AWS replatforming findings matched 123456789012."),
     ).toBeInTheDocument();
@@ -109,10 +136,10 @@ describe("ReplatformingPage", () => {
     );
   });
 
-  it("submits filters into a deep-linkable bounded URL", async () => {
+  it("submits drift filters into a deep-linkable bounded URL", async () => {
     const { calls, client } = recordingClient();
 
-    renderRouted(client, "/replatforming");
+    renderRouted(client, "/replatforming?tab=rollups");
 
     expect(
       await screen.findByText(
@@ -121,7 +148,7 @@ describe("ReplatformingPage", () => {
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "123456789012" } });
     fireEvent.change(screen.getByLabelText("Region"), { target: { value: "us-east-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run drift review" }));
 
     expect(await screen.findByTestId("replatforming-location")).toHaveTextContent(
       "/replatforming?scope_kind=account&account_id=123456789012&region=us-east-1",
@@ -137,7 +164,7 @@ describe("ReplatformingPage", () => {
     renderRouted(client, "/replatforming?scope_kind=account&account_id=123456789012");
 
     await screen.findByText("4 active AWS replatforming findings matched 123456789012.");
-    const submit = screen.getByRole("button", { name: "Review plan" });
+    const submit = screen.getByRole("button", { name: "Run drift review" });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -157,7 +184,7 @@ describe("ReplatformingPage", () => {
     renderRouted(client, entry);
 
     await waitFor(() => expect(calls).toHaveLength(1));
-    const submit = screen.getByRole("button", { name: "Review plan" });
+    const submit = screen.getByRole("button", { name: "Run drift review" });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -165,7 +192,7 @@ describe("ReplatformingPage", () => {
     expect(calls[1]?.path).toBe(calls[0]?.path);
   });
 
-  it("loads selector inventory before showing a truthful unqueried state", async () => {
+  it("loads selector inventory before showing a truthful unqueried drift state", async () => {
     let resolveSelectors: ((value: ReturnType<typeof selectorEnvelope>) => void) | undefined;
     const selectors = new Promise<ReturnType<typeof selectorEnvelope>>((resolve) => {
       resolveSelectors = resolve;
@@ -176,7 +203,7 @@ describe("ReplatformingPage", () => {
     );
     const client = { get, post } as unknown as EshuApiClient;
 
-    renderRouted(client, "/replatforming");
+    renderRouted(client, "/replatforming?tab=rollups");
 
     expect(screen.getByText("Loading selector inventory...")).toBeInTheDocument();
     resolveSelectors?.(selectorEnvelope());
@@ -186,15 +213,11 @@ describe("ReplatformingPage", () => {
         "Choose an account, region, or source scope to review a bounded plan.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Account" })).not.toHaveAttribute("role");
-    expect(screen.getByRole("combobox", { name: "Region" })).not.toHaveAttribute("role");
-    expect(screen.getByRole("listbox", { name: "Finding kinds" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Account").tagName).toBe("SELECT");
+    expect(screen.getByLabelText("Region").tagName).toBe("SELECT");
+    expect(screen.getByRole("group", { name: "Finding kinds" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Page size" })).toHaveValue("100");
-    expect(screen.getByRole("button", { name: "Review plan" })).toBeDisabled();
-    expect(document.querySelector("#replatforming-accounts option")).toHaveAttribute(
-      "label",
-      expect.stringContaining("active scopes"),
-    );
+    expect(screen.getByRole("button", { name: "Run drift review" })).toBeDisabled();
     expect(screen.getByText("Choose a bounded scope to query this section.")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
     const [selectorPath, selectorOptions] = get.mock.calls[0] ?? [];
@@ -208,14 +231,14 @@ describe("ReplatformingPage", () => {
       post: vi.fn(),
     } as unknown as EshuApiClient;
 
-    renderRouted(client, "/replatforming");
+    renderRouted(client, "/replatforming?tab=rollups");
 
     expect(await screen.findByText(/first 200 authorized scopes/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Scope kind"), { target: { value: "service" } });
 
-    expect(screen.getByRole("combobox", { name: "Source scope" })).not.toHaveAttribute("role");
-    expect(screen.queryByRole("combobox", { name: "Account" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "Region" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Source scope")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Account")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Region")).not.toBeInTheDocument();
   });
 
   it("shows a selector inventory failure with Retry instead of a false empty state", async () => {
@@ -225,7 +248,7 @@ describe("ReplatformingPage", () => {
       .mockResolvedValueOnce(selectorEnvelope());
     const client = { get, post: vi.fn() } as unknown as EshuApiClient;
 
-    renderRouted(client, "/replatforming");
+    renderRouted(client, "/replatforming?tab=rollups");
 
     expect(
       await screen.findByText(
@@ -252,15 +275,24 @@ describe("ReplatformingPage", () => {
       const story = body.account_id === "210987654321" ? "new selection" : "stale selection";
       return sectionEnvelope(path, { story });
     });
-    const client = { get: async () => selectorEnvelope(), post } as unknown as EshuApiClient;
+    const client = {
+      get: async () =>
+        selectorEnvelope({
+          accounts: [
+            { active_scopes: 3, value: "123456789012" },
+            { active_scopes: 2, value: "210987654321" },
+          ],
+        }),
+      post,
+    } as unknown as EshuApiClient;
 
-    renderRouted(client, "/replatforming");
+    renderRouted(client, "/replatforming?tab=rollups");
 
     await screen.findByText("Choose an account, region, or source scope to review a bounded plan.");
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "123456789012" } });
-    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run drift review" }));
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "210987654321" } });
-    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run drift review" }));
 
     expect(await screen.findByText("new selection")).toBeInTheDocument();
     releaseFirst?.();

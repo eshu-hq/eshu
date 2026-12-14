@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from "react";
 
+import { edgeEndpointHref } from "./RelationshipsEdgePreviewPanel";
 import { ToolLegend } from "./RelationshipsShared";
 import {
   parseGraphLayer,
@@ -371,15 +372,55 @@ export function RelationshipsEdgesTab({
                             key={`${edge.sourceId}-${edge.targetId}-${index}`}
                           >
                             <td>
-                              <div className="mono rel-edge-primary">{edge.sourceName}</div>
-                              {edge.sourceId && edge.sourceId !== edge.sourceName ? (
-                                <div className="mono t-mut rel-edge-sub">{edge.sourceId}</div>
+                              <RouterSafeLink
+                                className="mono rel-edge-primary rel-edge-link"
+                                to={edgeEndpointHref(
+                                  edge.sourceId,
+                                  edge.sourceName,
+                                  edge.sourceRepoId,
+                                  edge.sourceFilePath,
+                                )}
+                              >
+                                {edge.sourceName}
+                              </RouterSafeLink>
+                              {edge.sourceFilePath ||
+                              edge.sourceLabel ||
+                              (edge.sourceId && edge.sourceId !== edge.sourceName) ? (
+                                <div className="mono t-mut rel-edge-sub">
+                                  {[
+                                    edge.sourceLabel,
+                                    edge.sourceFilePath ??
+                                      (edge.sourceId !== edge.sourceName ? edge.sourceId : ""),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
                               ) : null}
                             </td>
                             <td>
-                              <div className="mono rel-edge-primary">{edge.targetName}</div>
-                              {edge.targetId && edge.targetId !== edge.targetName ? (
-                                <div className="mono t-mut rel-edge-sub">{edge.targetId}</div>
+                              <RouterSafeLink
+                                className="mono rel-edge-primary rel-edge-link"
+                                to={edgeEndpointHref(
+                                  edge.targetId,
+                                  edge.targetName,
+                                  edge.targetRepoId,
+                                  edge.targetFilePath,
+                                )}
+                              >
+                                {edge.targetName}
+                              </RouterSafeLink>
+                              {edge.targetFilePath ||
+                              edge.targetLabel ||
+                              (edge.targetId && edge.targetId !== edge.targetName) ? (
+                                <div className="mono t-mut rel-edge-sub">
+                                  {[
+                                    edge.targetLabel,
+                                    edge.targetFilePath ??
+                                      (edge.targetId !== edge.targetName ? edge.targetId : ""),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
                               ) : null}
                             </td>
                             <td className="t-mut">{edge.evidence || "—"}</td>

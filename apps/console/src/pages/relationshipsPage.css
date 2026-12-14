@@ -64,10 +64,11 @@
 
 .rel-verb-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   width: 100%;
+  min-width: 0;
   padding: 10px 12px;
   background: transparent;
   border: 1px solid var(--line);
@@ -91,22 +92,26 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .rel-verb-name i {
   width: 8px;
   height: 8px;
+  flex: none;
   border-radius: 2px;
   display: inline-block;
 }
 
 .rel-verb-meta {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 10px;
+  min-width: 0;
   font-size: 0.78rem;
-  white-space: nowrap;
 }
 
 .rel-verb-layer {
@@ -143,6 +148,20 @@
 
 .rel-edge-node {
   overflow-wrap: anywhere;
+}
+
+.rel-edge-link {
+  color: var(--teal);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .rel-edge-link {
+  color: var(--deep-teal);
+}
+
+.rel-edge-link:hover {
+  text-decoration: underline;
 }
 
 .rel-edge-evidence {

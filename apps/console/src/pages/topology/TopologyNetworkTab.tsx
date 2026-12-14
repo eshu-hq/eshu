@@ -1,9 +1,6 @@
 // pages/topology/TopologyNetworkTab.tsx
-// Tab 2 (lazy): Network Paths & Entrypoints.
-// Zero-useEffect loader over GET /api/v0/services/{name}/context via
-// useAsyncResource (AbortSignal, resetDataOnReload: true). Go caps each list
-// at 50 rows and reports pre-cut totals on result_limits; this tab pages rows
-// client-side and discloses server-cap vs upstream read-bound cuts honestly.
+// Tab 2 (lazy): Network Paths & Entrypoints (GET /api/v0/services/{name}/context).
+// Zero-useEffect loader via useAsyncResource; discloses server-cap vs read-bound cuts.
 
 import { useState } from "react";
 
@@ -29,6 +26,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 export interface TopologyNetworkTabProps {
   readonly client?: EshuApiClient;
   readonly searchParams: URLSearchParams;
+  readonly serviceId?: string;
   readonly serviceName: string;
   readonly setSearchParams: SetSearchParams;
 }
@@ -83,6 +81,7 @@ function sectionSubtitle(
 export function TopologyNetworkTab({
   client,
   searchParams,
+  serviceId,
   serviceName,
   setSearchParams,
 }: TopologyNetworkTabProps): React.JSX.Element {
@@ -97,8 +96,8 @@ export function TopologyNetworkTab({
     (signal) =>
       client === undefined
         ? Promise.reject(new Error("Eshu API client unavailable"))
-        : loadTopologyNetworkData(client, serviceName, { signal }),
-    [client, serviceName, reloadNonce],
+        : loadTopologyNetworkData(client, serviceName, { signal }, serviceId),
+    [client, serviceId, serviceName, reloadNonce],
     {
       enabled: canFetch,
       fallbackError: "Failed to load network paths and entrypoints.",

@@ -129,7 +129,7 @@ describe("CloudPage", () => {
     expect(screen.getByRole("tab", { name: "Topology" })).not.toHaveAttribute("aria-controls");
     expect(await screen.findByRole("button", { name: "role-a" })).toBeInTheDocument();
     const table = screen.getByRole("table");
-    expect(within(table).getByText("declared")).toHaveClass("badge-teal");
+    expect(within(table).getByText("Declared IaC")).toHaveClass("badge-violet");
     expect(screen.getByRole("link", { name: "checkout-service" })).toHaveAttribute(
       "href",
       "/repositories/repository%3Acheckout-service/source",

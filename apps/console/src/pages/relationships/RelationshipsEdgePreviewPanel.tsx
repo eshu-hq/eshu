@@ -5,9 +5,37 @@
 
 import { ToolLegend } from "./RelationshipsShared";
 import type { EshuApiClient } from "../../api/client";
-import type { RelationshipEdges } from "../../api/relationshipsCatalog";
+import type { RelationshipEdge, RelationshipEdges } from "../../api/relationshipsCatalog";
 import { Badge, Panel } from "../../components/atoms";
 import type { AsyncResourceState } from "../../hooks/useAsyncResource";
+import { RouterSafeLink } from "../repositories/RouterSafeLink";
+
+export function edgeEndpointHref(
+  id: string,
+  name: string,
+  repoId?: string,
+  filePath?: string,
+): string {
+  if (repoId && filePath) {
+    return `/repositories/${encodeURIComponent(repoId)}/source?path=${encodeURIComponent(filePath)}`;
+  }
+  if (id.startsWith("repository:")) {
+    return `/repositories/${encodeURIComponent(id)}/source`;
+  }
+  return `/explorer?q=${encodeURIComponent(id || name)}`;
+}
+
+function edgeEndpointSubtitle(edge: RelationshipEdge, side: "source" | "target"): string | null {
+  const label = side === "source" ? edge.sourceLabel : edge.targetLabel;
+  const filePath = side === "source" ? edge.sourceFilePath : edge.targetFilePath;
+  const id = side === "source" ? edge.sourceId : edge.targetId;
+  const name = side === "source" ? edge.sourceName : edge.targetName;
+  const parts: string[] = [];
+  if (label) parts.push(label);
+  if (filePath && filePath !== name) parts.push(filePath);
+  else if (id && id !== name) parts.push(id);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
 
 export interface RelationshipsEdgePreviewPanelProps {
   readonly client?: EshuApiClient;
@@ -79,23 +107,48 @@ export function RelationshipsEdgePreviewPanel({
               </p>
             ) : null}
             <ul className="rel-edge-list">
-              {edgesData.edges.map((edge, index) => (
-                <li className="rel-edge-row" key={`${edge.sourceId}-${edge.targetId}-${index}`}>
-                  <span className="rel-edge-endpoints">
-                    <span className="rel-edge-node mono" title={edge.sourceId}>
-                      {edge.sourceName}
+              {edgesData.edges.map((edge, index) => {
+                const srcSub = edgeEndpointSubtitle(edge, "source");
+                const tgtSub = edgeEndpointSubtitle(edge, "target");
+                return (
+                  <li className="rel-edge-row" key={`${edge.sourceId}-${edge.targetId}-${index}`}>
+                    <span className="rel-edge-endpoints">
+                      <RouterSafeLink
+                        className="rel-edge-node mono rel-edge-link"
+                        to={edgeEndpointHref(
+                          edge.sourceId,
+                          edge.sourceName,
+                          edge.sourceRepoId,
+                          edge.sourceFilePath,
+                        )}
+                      >
+                        {edge.sourceName}
+                      </RouterSafeLink>
+                      <span className="rel-edge-arrow">→</span>
+                      <RouterSafeLink
+                        className="rel-edge-node mono rel-edge-link"
+                        to={edgeEndpointHref(
+                          edge.targetId,
+                          edge.targetName,
+                          edge.targetRepoId,
+                          edge.targetFilePath,
+                        )}
+                      >
+                        {edge.targetName}
+                      </RouterSafeLink>
+                      {edge.sourceTool ? <Badge tone="teal">{edge.sourceTool}</Badge> : null}
                     </span>
-                    <span className="rel-edge-arrow">→</span>
-                    <span className="rel-edge-node mono" title={edge.targetId}>
-                      {edge.targetName}
-                    </span>
-                    {edge.sourceTool ? <Badge tone="teal">{edge.sourceTool}</Badge> : null}
-                  </span>
-                  {edge.evidence ? (
-                    <span className="rel-edge-evidence t-mut">{edge.evidence}</span>
-                  ) : null}
-                </li>
-              ))}
+                    {srcSub || tgtSub ? (
+                      <span className="rel-edge-evidence mono t-mut">
+                        {[srcSub, tgtSub].filter(Boolean).join(" → ")}
+                      </span>
+                    ) : null}
+                    {edge.evidence ? (
+                      <span className="rel-edge-evidence t-mut">{edge.evidence}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
             {edgesData.truncated ? (
               <p className="t-mut rel-edge-trunc">

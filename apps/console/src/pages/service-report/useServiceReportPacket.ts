@@ -25,6 +25,7 @@ export function useServiceReportPacket(
   serviceName: string,
   active: boolean,
   nonce: number,
+  serviceId?: string,
 ): ServicePacketResource {
   const trimmed = serviceName.trim();
   const resource = useAsyncResource<ServiceReportResult>(
@@ -39,9 +40,9 @@ export function useServiceReportPacket(
           truth: null,
         };
       }
-      return loadServiceInvestigation(client, trimmed, signal);
+      return loadServiceInvestigation(client, trimmed, signal, serviceId);
     },
-    [client, trimmed, nonce],
+    [client, trimmed, serviceId, nonce],
     {
       enabled: active && client !== undefined && trimmed.length > 0,
       fallbackError: "Service investigation is unavailable.",

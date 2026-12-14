@@ -49,7 +49,7 @@ const pendingStates: Record<keyof typeof APP_ROUTE_PATHS, PendingState> = {
   capabilities: { heading: "Capability Matrix" },
   surfaceInventory: { heading: "Surface Inventory" },
   iac: { heading: "IaC Inventory" },
-  replatforming: { heading: "Replatforming plans" },
+  replatforming: { heading: "Replatforming & Cloud Portability" },
   security: { heading: "Security Command" },
   findings: { heading: "Findings" },
   deadCode: { heading: "Dead code" },

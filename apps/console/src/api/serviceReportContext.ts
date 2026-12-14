@@ -1,6 +1,7 @@
 import { EshuApiHttpError, type EshuApiClient } from "./client";
 import type { EshuError, EshuTruth } from "./envelope";
 import { asList, text, uniqueStrings, type ContextResponse } from "./eshuServiceContext";
+import { appendServiceIdQuery } from "./serviceSelector";
 
 // api/serviceReportContext.ts
 // Bounded loader for GET /api/v0/services/{name}/context behind the
@@ -153,6 +154,7 @@ export async function loadServiceReportContext(
   client: EshuApiClient,
   serviceName: string,
   signal?: AbortSignal,
+  serviceId?: string,
 ): Promise<ServiceReportContext> {
   const trimmed = serviceName.trim();
   if (trimmed.length === 0) {
@@ -163,8 +165,11 @@ export async function loadServiceReportContext(
   }
   try {
     const env = await client.get<ContextResponse>(
-      `/api/v0/services/${encodeURIComponent(trimmed)}/context` +
-        `?downstream_read_limit=${SERVICE_CONTEXT_READ_LIMIT}&evidence_detail=handles`,
+      appendServiceIdQuery(
+        `/api/v0/services/${encodeURIComponent(trimmed)}/context` +
+          `?downstream_read_limit=${SERVICE_CONTEXT_READ_LIMIT}&evidence_detail=handles`,
+        serviceId,
+      ),
       { signal },
     );
     if (env.error !== null || env.data === null) {

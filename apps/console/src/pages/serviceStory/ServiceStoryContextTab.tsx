@@ -22,6 +22,7 @@ export interface ServiceStoryContextTabProps {
   readonly onRetry: () => void;
   readonly reloadNonce: number;
   readonly searchParams: URLSearchParams;
+  readonly serviceId?: string;
   readonly serviceName: string;
   readonly setSearchParams: (
     next: URLSearchParams,
@@ -84,6 +85,7 @@ export function ServiceStoryContextTab({
   onRetry,
   reloadNonce,
   searchParams,
+  serviceId,
   serviceName,
   setSearchParams,
 }: ServiceStoryContextTabProps): React.JSX.Element {
@@ -98,8 +100,8 @@ export function ServiceStoryContextTab({
     (signal) =>
       client === undefined
         ? Promise.reject(new Error("Eshu API client unavailable"))
-        : loadServiceContextWorkbench(client, serviceName, { signal }),
-    [client, serviceName, reloadNonce],
+        : loadServiceContextWorkbench(client, serviceName, { signal }, serviceId),
+    [client, serviceId, serviceName, reloadNonce],
     {
       enabled: client !== undefined && serviceName.length > 0,
       fallbackError: "Failed to load the service context.",

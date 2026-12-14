@@ -11,14 +11,14 @@ export const pageTest: PageTest = {
   area: "service",
   async assert(page: Page): Promise<void> {
     await page.waitForSelector(".page-shell", { timeout: 10000 });
-    await page.waitForSelector("form.replatforming-query", { timeout: 10000 });
+    await page.waitForSelector("form.replatforming-query-panel", { timeout: 10000 });
 
     const tabCount = await page.locator('[role="tablist"] [role="tab"]').count();
-    if (tabCount !== 3) {
-      throw new Error(`expected 3 Replatforming workbench tabs, got ${tabCount}`);
+    if (tabCount !== 5) {
+      throw new Error(`expected 5 Replatforming workbench tabs, got ${tabCount}`);
     }
 
-    // Tab 1: Rollups & Readiness with Go truth and a truncated first page.
+    // Drift Tab 3: Rollups & Readiness with Go truth and a truncated first page.
     await page.waitForSelector('[data-testid="replatforming-rollups-tab"] .replatforming-truth', {
       timeout: 10000,
     });
@@ -29,7 +29,7 @@ export const pageTest: PageTest = {
       },
     );
 
-    // Tab 2: Migration Plans table rows.
+    // Drift Tab 4: Import Plans table rows.
     await page.click("#replatforming-tab-plans");
     await page.waitForSelector('[data-testid="replatforming-plans-tab"] tbody tr', {
       timeout: 10000,
@@ -39,7 +39,7 @@ export const pageTest: PageTest = {
       throw new Error(`Migration plan table rendered only ${planRows} rows`);
     }
 
-    // Tab 3: Ownership packets.
+    // Drift Tab 5: Ownership packets.
     await page.click("#replatforming-tab-ownership");
     await page.waitForSelector(
       '[data-testid="replatforming-ownership-tab"] .replatforming-packets > div',
@@ -47,6 +47,19 @@ export const pageTest: PageTest = {
         timeout: 10000,
       },
     );
+
+    // Tab 1: Rogue & IaC Coverage posture workbench.
+    await page.click("#replatforming-tab-posture");
+    await page.waitForSelector('[data-testid="replatforming-posture-tab"]', {
+      timeout: 10000,
+    });
+
+    // Tab 2: Cloud Migration Estimator.
+    await page.click("#replatforming-tab-migration");
+    await page.waitForSelector('[data-testid="replatforming-migration-tab"]', {
+      timeout: 10000,
+    });
+
     const errors = await page.locator(".replatforming-page .src-err").count();
     if (errors > 0) {
       throw new Error(`Replatforming workbench rendered ${errors} error banners`);

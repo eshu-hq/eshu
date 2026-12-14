@@ -8,6 +8,7 @@ import {
 } from "./answerVisualization";
 import { EshuApiHttpError, type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import type { EshuError, EshuTruth } from "./envelope";
+import { appendServiceIdQuery } from "./serviceSelector";
 import type { GraphEdge, GraphModel, GraphNode } from "../console/types";
 import { uiTruth } from "../console/types";
 
@@ -83,11 +84,12 @@ export async function loadServiceEvidenceGraph(
   client: EshuApiClient,
   serviceName: string,
   options: EshuApiRequestOptions = {},
+  serviceId?: string,
 ): Promise<ServiceEvidenceGraphResult> {
   const trimmed = serviceName.trim();
   try {
     const story = await client.get<Record<string, unknown>>(
-      `/api/v0/services/${encodeURIComponent(trimmed)}/story`,
+      appendServiceIdQuery(`/api/v0/services/${encodeURIComponent(trimmed)}/story`, serviceId),
       options,
     );
     if (story.error !== null || story.data === null) {

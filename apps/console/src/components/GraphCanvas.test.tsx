@@ -28,6 +28,25 @@ describe("GraphCanvas", () => {
     expect(document.querySelector(".gcanvas-svg")).toHaveAttribute("viewBox", "0 0 1400 640");
   });
 
+  it("fits a single-row layered graph inside compact viewport heights without pushing nodes below the fold", () => {
+    render(
+      <GraphCanvas
+        graph={{
+          edges: [],
+          nodes: Array.from({ length: 7 }, (_, col) => ({
+            col,
+            id: `node:${col}`,
+            kind: "service",
+            label: `node-${col}`,
+          })),
+        }}
+        height={280}
+      />,
+    );
+
+    expect(document.querySelector(".gcanvas-svg")).toHaveAttribute("viewBox", "0 0 1400 280");
+  });
+
   it("expands a dense layered lane so node boxes do not overlap vertically", () => {
     render(
       <GraphCanvas
