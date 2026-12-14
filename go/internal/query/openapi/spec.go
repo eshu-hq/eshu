@@ -106,6 +106,7 @@ func Spec() string {
 			iac.TerraformCatalog+
 			iac.ReplatformingSelectors+
 			iac.ReplatformingRollups+
+			iac.ReplatformingPosture+
 			iac.Replatforming+
 			iac.ReplatformingOwnership+
 			search.Content+
@@ -120,6 +121,7 @@ func Spec() string {
 			status.WorkflowRetireUnclaimed+
 			status.CollectorTerminalFailureAcknowledgement+
 			infrastructure.Routes+
+			infrastructure.Relationships+
 			search.GraphEntities+
 			infrastructure.ResourceAggregate+
 			cloud.Routes+

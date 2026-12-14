@@ -204,6 +204,8 @@ var canonicalCapabilityOrder = []string{
 	"reachability.csharp.value_flow",
 	"reachability.jvm.bounded",
 	"replatforming.ownership.candidates",
+	"replatforming.posture",
+	"replatforming.rogue_resources",
 	"replatforming.rollups.readiness",
 	"replatforming.selector_inventory",
 	"replatforming.plan.readiness",

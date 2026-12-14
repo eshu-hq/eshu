@@ -31,6 +31,8 @@ func TestCanonicalCapabilityOrderIncludesTerraformCatalog(t *testing.T) {
 		"security.trusted_advisor.resources.list",
 		"ssm_host_inventory.readback.summary",
 		"platform_impact.host_blast_radius",
+		"replatforming.posture",
+		"replatforming.rogue_resources",
 	} {
 		if !slices.Contains(canonicalCapabilityOrder, id) {
 			t.Fatalf("canonicalCapabilityOrder missing %q", id)

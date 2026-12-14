@@ -77,11 +77,12 @@ shared root's single package.
 
 ## Capabilities
 
-This family owns nine capability IDs (`DeadCapability`, `ManagementCapability`,
+This family owns eleven capability IDs (`DeadCapability`, `ManagementCapability`,
 `ManagementStatusCapability`, `ManagementExplainCapability`,
 `TerraformImportCapability`, `AWSRuntimeDriftFindingsCapability`,
 `ResourcesCapability`, `ReplatformingOwnershipCapability`,
-`ReplatformingRollupsCapability`) and mirrors two it does not own
+`ReplatformingRollupsCapability`, `ReplatformingPostureCapability`,
+`ReplatformingRogueResourcesCapability`) and mirrors two it does not own
 (`ReplatformingPlanReadinessCapability`, `ReplatformingSelectorInventoryCapability`,
 registered by root's `contract_replatforming.go`, a Part C file this move does
 not edit). `capabilities.go` declares each owned capability's `Support()`
@@ -94,10 +95,39 @@ shared root helper: #6674 retired the shared one together with the
 freshness lockstep test when root's contract rows adopted the leaf
 capability constructors, so this test keeps its own copy until the same
 adoption lands for this family's rows. `main_test.go`'s `TestMain` registers
-all eleven capabilities (nine owned plus the two mirrors, the mirrors using a literal
+all thirteen capabilities (eleven owned plus the two mirrors, the mirrors using a literal
 `CapabilitySupport` rather than a `Support()` constructor since this package
 does not own their registration) so `go test ./internal/query/iac` exercises
 the same capability gate production does.
+
+## Replatforming posture and rogue resources
+
+`replatforming_posture.go` serves `GET /api/v0/replatforming/posture` and
+`GET /api/v0/replatforming/rogue-resources`; `replatforming_posture_graph.go`
+builds their Cypher. Both read `Handler.Graph` only (503 when it is nil) and
+treat a CloudResource as IaC-managed when a `TerraformStateResource`
+`APPLIED_AS` it, a Kubernetes node, PVC, ingress, gateway route, or external
+secret is `BACKED_BY`/`EXPOSED_VIA`/`READS_REMOTE_SECRET` to it, or it carries
+`managed_by = 'crossplane'` (the graph has no Crossplane-to-CloudResource
+edge, which the posture `limitations` names). Each Kubernetes source label
+is anchored in its own `EXISTS` pattern because NornicDB ignores `WHERE
+k:Label` filters.
+
+- Posture: one CloudResource aggregate grouped by (provider, account,
+  resource type), capped at 5000 groups with truncation named in
+  `limitations`, plus one single-row `COUNT {}` read of the IaC footprint
+  labels. Ephemeral types (`portability.IsEphemeral`) always count toward
+  `rogue_ephemeral_count` and enter totals and `by_resource_type` only with
+  `include_ephemeral=true`.
+- Rogue resources: a count plus a `SKIP $offset LIMIT $limit+1` page ordered
+  by (account_id, resource_type, name, uid); the ephemeral exclusion is a
+  Cypher parameter so `total_count`, `truncated`, and `next_offset` agree.
+- Scoped callers bind `r.scope_id IN $allowed_scope_ids` on CloudResource and
+  `n.repo_id IN $allowed_repository_ids OR n.scope_id IN $allowed_scope_ids`
+  on footprint nodes; an empty grant answers with `no_backend_read` truth and
+  zero graph reads.
+- Portability tiers, target equivalents, and the ephemeral set come from the
+  pure `portability` subpackage.
 
 ## Test disposition
 

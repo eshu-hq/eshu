@@ -80,6 +80,8 @@ func TestRouteAnnotationsClassifyGraphAndRelationshipReads(t *testing.T) {
 		{name: "GET /api/v0/package-registry/dependency-chains", backend: BackendBoth, cost: CostModerate},
 		{name: "POST /api/v0/relationships/catalog", backend: BackendNornicDB, cost: CostModerate},
 		{name: "POST /api/v0/relationships/edges", backend: BackendNornicDB, cost: CostModerate},
+		{name: "GET /api/v0/replatforming/posture", backend: BackendNornicDB, cost: CostHigh},
+		{name: "GET /api/v0/replatforming/rogue-resources", backend: BackendNornicDB, cost: CostModerate},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

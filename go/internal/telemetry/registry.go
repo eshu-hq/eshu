@@ -177,6 +177,8 @@ var spanNames = []string{
 	SpanQueryAWSRuntimeDriftFindings,
 	SpanQueryTerraformConfigStateDriftFindings,
 	SpanQueryReplatformingSelectors,
+	SpanQueryReplatformingPosture,
+	SpanQueryReplatformingRogueResources,
 	SpanQueryReplatformingPlan,
 	SpanQueryIaCResources,
 	SpanQueryInfraResourceSearch,

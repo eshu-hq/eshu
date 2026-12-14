@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 540,
-    "covered": 526,
+    "total": 542,
+    "covered": 528,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
     "proof_off": 0,
-    "percent_satisfied": 99.81
+    "percent_satisfied": 99.82
   },
   "registry_summaries": [
     {
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 201,
-      "covered": 201,
+      "total": 203,
+      "covered": 203,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 282,
-      "covered": 279,
+      "total": 284,
+      "covered": 281,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 3,
@@ -1804,6 +1804,26 @@
       "ref": "replatforming.plan.readiness",
       "proof_gate": "capability-inventory",
       "detail": "capability \"replatforming.plan.readiness\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:replatforming.posture",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "replatforming.posture",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"replatforming.posture\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:replatforming.rogue_resources",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "replatforming.rogue_resources",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"replatforming.rogue_resources\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

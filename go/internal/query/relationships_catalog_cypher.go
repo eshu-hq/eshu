@@ -236,9 +236,22 @@ func relationshipEdgesCypherForOptions(
 		"       target_id,\n" +
 		"       target_name,\n" +
 		"       evidence,\n" +
-		"       source_tool\n" +
+		"       source_tool, source_node_label, source_repo_id, source_file_path,\n" +
+		"       target_node_label, target_repo_id, target_file_path\n" +
 		"ORDER BY source_label, cursor_source_key, cursor_target_key\n" +
 		"LIMIT $limit"
+}
+
+// relationshipEdgeEndpointProjections are the additive endpoint-context
+// columns read from the already-matched s and t nodes (no extra MATCH hop).
+// The label is source_node_label, never source_label: cursors read the anchor.
+var relationshipEdgeEndpointProjections = []string{
+	"labels(s)[0] AS source_node_label",
+	"s.repo_id AS source_repo_id",
+	"coalesce(s.relative_path, s.path) AS source_file_path",
+	"labels(t)[0] AS target_node_label",
+	"t.repo_id AS target_repo_id",
+	"coalesce(t.relative_path, t.path) AS target_file_path",
 }
 
 func relationshipEdgesBranchCypher(
@@ -250,7 +263,7 @@ func relationshipEdgesBranchCypher(
 ) string {
 	targetKeyExpr := targetCursorKeyExpr(entry)
 	where := relationshipEdgesBranchWhere(entry, anchor, access, opts, targetKeyExpr)
-	returnCols := make([]string, 0, 9)
+	returnCols := make([]string, 0, 10+len(relationshipEdgeEndpointProjections))
 	if includeSourceLabel {
 		returnCols = append(returnCols, "'"+anchor.label+"' AS source_label")
 	}
@@ -264,6 +277,7 @@ func relationshipEdgesBranchCypher(
 		"r.rationale AS evidence",
 		"r.source_tool AS source_tool",
 	)
+	returnCols = append(returnCols, relationshipEdgeEndpointProjections...)
 	return "MATCH (s:" + anchor.label + ")-[r:" + entry.verb + "]->(t)\n" +
 		where +
 		"RETURN " + strings.Join(returnCols, ",\n       ") + "\n" +

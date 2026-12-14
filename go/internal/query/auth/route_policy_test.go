@@ -159,6 +159,23 @@ func TestScopedCloudDNSRecordsRoute(t *testing.T) {
 	}
 }
 
+func TestScopedReplatformingPostureRoutes(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"/api/v0/replatforming/posture", "/api/v0/replatforming/rogue-resources"} {
+		getReq := request(http.MethodGet, path)
+		if !scopedReplatformingPostureRoute(getReq) || !scopedHTTPRouteSupportsTenantFilter(getReq) {
+			t.Fatalf("GET %s must be a scoped-token route", path)
+		}
+		if scopedReplatformingPostureRoute(request(http.MethodPost, path)) {
+			t.Fatalf("POST %s must not match the posture route", path)
+		}
+	}
+	if scopedReplatformingPostureRoute(request(http.MethodGet, "/api/v0/replatforming/postures")) {
+		t.Fatal("near-miss path must not match")
+	}
+}
+
 func TestScopedDeploymentConfigQueryRoute(t *testing.T) {
 	t.Parallel()
 

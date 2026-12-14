@@ -743,6 +743,17 @@ const (
 	// only the stable http.route and eshu.capability attributes; per-resource
 	// identities stay out of span and metric labels.
 	SpanQueryReplatformingRollups = "query.replatforming_rollups"
+	// SpanQueryReplatformingPosture wraps the aggregated IaC coverage and
+	// migration-readiness read (GET /api/v0/replatforming/posture). Besides
+	// route and capability it carries only replatforming.target_cloud, the
+	// bounded group count, and the truncation flag; account and resource
+	// identities stay in the authorized response.
+	SpanQueryReplatformingPosture = "query.replatforming_posture"
+	// SpanQueryReplatformingRogueResources wraps the bounded unmanaged
+	// CloudResource page (GET /api/v0/replatforming/rogue-resources). Besides
+	// route and capability it carries only target_cloud, the matching total,
+	// and the truncation flag.
+	SpanQueryReplatformingRogueResources = "query.replatforming_rogue_resources"
 	// SpanQueryReplatformingPlan wraps the service-scoped replatforming plan
 	// composition (POST /api/v0/replatforming/plans). It composes a
 	// provider-neutral ReplatformingPlan over reducer-owned IaC management and

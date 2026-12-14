@@ -92,3 +92,20 @@ func scopedReplatformingPlanFamilyRoute(r *http.Request) bool {
 		return false
 	}
 }
+
+// scopedReplatformingPostureRoute reports whether the request targets one of
+// the two graph-backed replatforming posture reads. Both bind CloudResource by
+// r.scope_id IN $allowed_scope_ids (and the posture footprint binds IaC nodes
+// by repo_id or scope_id) before any aggregate, count, or page is computed;
+// an empty grant returns an empty answer without a graph read.
+func scopedReplatformingPostureRoute(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/v0/replatforming/posture", "/api/v0/replatforming/rogue-resources":
+		return true
+	default:
+		return false
+	}
+}

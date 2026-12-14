@@ -3,7 +3,7 @@
 
 // Package iac implements the IaC-quality and replatforming handler family
 // (#6642 Part A, split off the #6060 lane A query-root restructure): Handler,
-// its Mount method, and eleven routes -- the bounded Terraform/IaC resource
+// its Mount method, and thirteen routes -- the bounded Terraform/IaC resource
 // browse (GET /api/v0/iac/resources), the dead-IaC scan
 // (POST /api/v0/iac/dead), the unmanaged-cloud-resource finder
 // (POST /api/v0/iac/unmanaged-resources), the IaC management status lookup
@@ -11,18 +11,23 @@
 // POST /api/v0/iac/management-status/explain), the Terraform import plan
 // candidate builder (POST /api/v0/iac/terraform-import-plan/candidates), the
 // AWS runtime drift findings list (POST /api/v0/aws/runtime-drift/findings),
-// and the four replatforming routes -- the plan composer
+// and the six replatforming routes -- the plan composer
 // (POST /api/v0/replatforming/plans), the unmanaged-resource ownership packet
 // builder (POST /api/v0/replatforming/ownership-packets), the drift/readiness
 // rollups (POST /api/v0/replatforming/rollups), and the active AWS collector
-// scope selector inventory (GET /api/v0/replatforming/selectors).
+// scope selector inventory (GET /api/v0/replatforming/selectors), the
+// graph-backed IaC coverage posture (GET /api/v0/replatforming/posture), and
+// the unmanaged CloudResource page (GET /api/v0/replatforming/rogue-resources).
+// The posture routes classify portability through the pure portability
+// subpackage.
 //
-// Every route gates its read on one of this package's nine owned
+// Every route gates its read on one of this package's eleven owned
 // capabilities (DeadCapability, ManagementCapability,
 // ManagementStatusCapability, ManagementExplainCapability,
 // TerraformImportCapability, AWSRuntimeDriftFindingsCapability,
 // ResourcesCapability, ReplatformingOwnershipCapability,
-// ReplatformingRollupsCapability -- querycontract.CapabilityUnsupported) or on
+// ReplatformingRollupsCapability, ReplatformingPostureCapability,
+// ReplatformingRogueResourcesCapability -- querycontract.CapabilityUnsupported) or on
 // one of two capabilities this family's routes gate but does not own
 // (ReplatformingPlanReadinessCapability, ReplatformingSelectorInventoryCapability
 // -- registered in production by root's contract_replatforming.go, Part C);
@@ -56,7 +61,8 @@
 // disagree and fail. The live parity suite pins both the healthy-corpus
 // agreement and the failed-generation divergence.
 //
-// This package imports querycontract (profiles, envelopes, capability
+// This package imports portability (its pure classifier subpackage),
+// querycontract (profiles, envelopes, capability
 // registration, HTTP helpers, RepositoryAccessFilterFromContext,
 // DriftedAttributeView), selector (repository selector resolution),
 // tracing (the shared handler-span seam), auth (AuthContext, only in

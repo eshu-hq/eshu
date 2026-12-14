@@ -7,9 +7,11 @@ Layout:
 
 - `routes.go` — `Routes`: `/api/v0/infra/resources/search`,
   `/api/v0/infra/relationships`, `/api/v0/ecosystem/overview`,
-  `/api/v0/ecosystem/dependency-graph`, `/api/v0/ecosystem/graph-summary`,
-  `/api/v0/relationships/catalog`, and
-  `/api/v0/relationships/edges`.
+  `/api/v0/ecosystem/dependency-graph`, and `/api/v0/ecosystem/graph-summary`.
+- `relationships.go` — `Relationships`: `/api/v0/relationships/catalog` and
+  `/api/v0/relationships/edges` (including the additive endpoint-context
+  fields `source_label`, `source_repo_id`, `source_file_path`,
+  `target_label`, `target_repo_id`, and `target_file_path` on each edge).
 - `resource_aggregate.go` — `ResourceAggregate`:
   `GET /api/v0/infra/resources/count` and
   `GET /api/v0/infra/resources/inventory`.
@@ -34,8 +36,8 @@ None of these fragments import `openapi/schema`.
 
 `openapi/spec.go` concatenates these constants — plus every other
 `paths/<family>` leaf and the shared `openapi/schema` and `components`
-blocks — into the single JSON document `Spec()` returns. `Routes` and
-`ResourceAggregate` are joined as one group; `Kubernetes`, `KubernetesLive`,
+blocks — into the single JSON document `Spec()` returns. `Routes`,
+`Relationships`, and `ResourceAggregate` are joined as one group; `Kubernetes`, `KubernetesLive`,
 `SecretsIAM`, `ObservabilityCoverage`, and `ObservabilityAssets` are joined together later, next to the
 `service` and `supplychain` families. A dropped or misplaced constant here
 silently changes the published wire contract at `/api/v0/openapi.json`,

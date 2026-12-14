@@ -71,6 +71,8 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v0/replatforming/rollups", h.handleReplatformingRollups)
 	mux.HandleFunc("POST "+ReplatformingPlanRoute, h.handleReplatformingPlan)
 	mux.HandleFunc("POST /api/v0/replatforming/ownership-packets", h.handleReplatformingOwnershipPackets)
+	mux.HandleFunc("GET /api/v0/replatforming/posture", h.handleReplatformingPosture)
+	mux.HandleFunc("GET /api/v0/replatforming/rogue-resources", h.handleReplatformingRogueResources)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

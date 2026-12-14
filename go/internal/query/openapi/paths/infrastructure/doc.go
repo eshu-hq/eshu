@@ -3,7 +3,7 @@
 
 // Package infrastructure holds the OpenAPI 3.0 path fragments for the
 // infra-resource, Kubernetes, observability, and secrets/IAM
-// routes (Issue #6060, lane C): Routes, ResourceAggregate, Kubernetes,
+// routes (Issue #6060, lane C): Routes, Relationships, ResourceAggregate, Kubernetes,
 // KubernetesLive, ObservabilityCoverage, ObservabilityAssets, and SecretsIAM —
 // each an exported JSON string constant that openapi.Spec concatenates into
 // the published document.

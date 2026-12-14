@@ -58,6 +58,8 @@ func platformHandlerProbes() []handlerProbe {
 		route("platform_impact.context_overview", "ecosystem dependency graph", "/api/v0/ecosystem/dependency-graph", "", infraMount),
 		route("platform_impact.graph_summary_packet", "repository", "/api/v0/ecosystem/graph-summary", `{"repo_id":"repository:r"}`, infraMount),
 		route("platform_impact.relationships_catalog", "catalog", "/api/v0/relationships/catalog", `{}`, infraMount),
+		route("replatforming.posture", "default target", "/api/v0/replatforming/posture", "", iacPostureMount),
+		route("replatforming.rogue_resources", "first page", "/api/v0/replatforming/rogue-resources?limit=10", "", iacPostureMount),
 		route("platform_impact.infra_resource_aggregate", "count", "/api/v0/infra/resources/count", "", infraMount),
 		route("platform_impact.catalog", "catalog list", "/api/v0/catalog", "", repositoryMount),
 		route("platform_impact.catalog", "ecosystem overview", "/api/v0/ecosystem/overview", "", infraMount),
@@ -105,6 +107,12 @@ func compareMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 
 func infraMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
 	return wiredInfraHandler(sql, graph)
+}
+
+// iacPostureMount serves the graph-only replatforming posture routes on the
+// production-wired IaC handler.
+func iacPostureMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
+	return wiredIaCHandler(sql, graph)
 }
 
 func repositoryMount(sql *audit.Recorder, graph *audit.GraphRecorder) mounter {
