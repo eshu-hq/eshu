@@ -81,6 +81,17 @@ func TestWorkWakeListenerSeedsZeroBaselineOnInitialConnect(t *testing.T) {
 			t.Fatalf("%s = %d after initial connect, want 0 baseline", name, value)
 		}
 	}
+
+	// Nil-instruments safety: seedZeroBaseline must be a no-op when telemetry is unwired.
+	unwired, err := NewWorkWakeListener(ListenerConfig{
+		DSN:      "postgres://user:pass@127.0.0.1:1/eshu?sslmode=disable",
+		Stage:    StageProjector,
+		Channels: []string{ChannelProjector},
+	})
+	if err != nil {
+		t.Fatalf("NewWorkWakeListener (nil instruments): %v", err)
+	}
+	unwired.seedZeroBaseline(context.Background())
 }
 
 // findWorkWakeCounterForStage totals one int64 counter for datapoints matching

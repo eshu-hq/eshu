@@ -198,17 +198,6 @@ func newFallbackProberGate() *fallbackProberGate {
 	return g
 }
 
-// tryAcquire takes the prober token without blocking and reports whether the
-// caller became the active prober.
-func (g *fallbackProberGate) tryAcquire() bool {
-	select {
-	case <-g.sem:
-		return true
-	default:
-		return false
-	}
-}
-
 // release hands the prober token back so exactly one parked sibling can take
 // over probing. It must run once per successful acquisition.
 func (g *fallbackProberGate) release() {
@@ -216,45 +205,39 @@ func (g *fallbackProberGate) release() {
 }
 
 // waitConcurrentIdleGated waits for projector work while idle under push-wake.
-// It returns fallbackExpired=true only when this worker held the single
-// fallback timer to expiry, so the claim path can broadcastNow unconditionally
-// and wake burst siblings even while the pool is active.
-func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}, gate *fallbackProberGate) (fallbackExpired bool, err error) {
+// When this worker holds the single fallback timer to expiry it records the
+// fallback poll and sets *fallbackArmed = true so the claim path can
+// broadcastNow unconditionally and wake burst siblings even while active.
+func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty int, woken <-chan struct{}, gate *fallbackProberGate, fallbackArmed *bool) error {
 	if s.WorkWake == nil {
-		return false, s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
+		return s.waitIdle(ctx, projectorPollBackoff(s.pollInterval(), consecutiveEmpty), woken)
 	}
 	select {
 	case <-ctx.Done():
-		return false, ctx.Err()
+		return ctx.Err()
 	case <-woken:
-		return false, nil
+		return nil
 	default:
 	}
 	if gate == nil {
 		gate = newFallbackProberGate()
 	}
-	if !gate.tryAcquire() {
-		// Not the prober: park until the token is handed off, a push-wake
-		// arrives, or the context ends. Parking issues no Claim and records
-		// no fallback poll, which is what keeps idle probing O(1).
-		select {
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-woken:
-			return false, nil
-		case <-gate.sem:
-			// Handoff won: this worker is now the prober.
-		}
-		defer gate.release()
-		select {
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-woken:
-			return false, nil
-		default:
-		}
-	} else {
-		defer gate.release()
+	// Acquire the single prober token or park until handoff, push-wake, or
+	// shutdown. Parked siblings issue no Claim and record no fallback poll.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-woken:
+		return nil
+	case <-gate.sem:
+	}
+	defer gate.release()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-woken:
+		return nil
+	default:
 	}
 	interval := s.fallbackPollInterval()
 	if s.Wait == nil {
@@ -262,19 +245,22 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return false, ctx.Err()
+			return ctx.Err()
 		case <-woken:
-			return false, nil
+			return nil
 		case <-timer.C:
 			select {
 			case <-ctx.Done():
-				return false, ctx.Err()
+				return ctx.Err()
 			case <-woken:
-				return false, nil
+				return nil
 			default:
 			}
 			s.recordWorkWakeFallbackPoll(ctx)
-			return true, nil
+			if fallbackArmed != nil {
+				*fallbackArmed = true
+			}
+			return nil
 		}
 	}
 	sleepCtx, cancel := context.WithCancel(ctx)
@@ -287,22 +273,25 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 		case <-sleepCtx.Done():
 		}
 	}()
-	err = s.wait(sleepCtx, interval)
+	err := s.wait(sleepCtx, interval)
 	cancel()
 	<-watchDone
 	if ctx.Err() != nil {
-		return false, ctx.Err()
+		return ctx.Err()
 	}
 	select {
 	case <-woken:
-		return false, nil
+		return nil
 	default:
 	}
 	if err == nil {
 		s.recordWorkWakeFallbackPoll(ctx)
-		return true, nil
+		if fallbackArmed != nil {
+			*fallbackArmed = true
+		}
+		return nil
 	}
-	return false, err
+	return err
 }
 
 func (s Service) recordWorkWakeFallbackPoll(ctx context.Context) {

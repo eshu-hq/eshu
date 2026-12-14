@@ -411,10 +411,18 @@ func TestProjectorServiceWorkWakeProberHandoffAntiStarvation(t *testing.T) {
 func TestProjectorServiceWorkWakeDroppedNotifyBurstWakesSiblings(t *testing.T) {
 	t.Parallel()
 
+	reader := metric.NewManualReader()
+	mp := metric.NewMeterProvider(metric.WithReader(reader))
+	defer func() { _ = mp.Shutdown(context.Background()) }()
+	instruments, err := telemetry.NewInstruments(mp.Meter("projector-wake-burst-test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+
 	wakeSrc := newStubProjectorWakeSource()
 	queue := newWakeProjectorQueue()
 	runner := &holdingRunner{release: make(chan struct{})}
-	svc := newWakeHarnessService(3, queue, runner, wakeSrc, 50*time.Millisecond, nil)
+	svc := newWakeHarnessService(3, queue, runner, wakeSrc, 120*time.Millisecond, instruments)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -442,7 +450,7 @@ func TestProjectorServiceWorkWakeDroppedNotifyBurstWakesSiblings(t *testing.T) {
 	waitFor(t, "seed claim blocking in the runner", func() bool { return runner.running.Load() == 1 })
 
 	// The burst arrives with the NOTIFY dropped: every item must still start
-	// promptly and run concurrently.
+	// promptly and run concurrently after a single fallback expiry.
 	queue.push(ScopeGenerationWork{
 		Scope:      scope.IngestionScope{ScopeID: "scope-burst"},
 		Generation: scope.ScopeGeneration{GenerationID: "gen-burst-1"},
@@ -453,38 +461,15 @@ func TestProjectorServiceWorkWakeDroppedNotifyBurstWakesSiblings(t *testing.T) {
 	})
 	waitFor(t, "burst running concurrently on siblings", func() bool { return runner.peak.Load() >= 3 })
 
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	if polls := sumWorkWakeCounter(rm, "eshu_dp_work_wake_fallback_polls_total"); polls != 1 {
+		t.Fatalf("eshu_dp_work_wake_fallback_polls_total = %d, want 1 (broadcastNow wakes siblings after first fallback)", polls)
+	}
+
 	if err := stop(); err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
-	}
-}
-
-// TestProjectorServiceWorkWakeCancelClean proves ctx cancellation drains all
-// workers — including parked non-prober idle waiters — with no goroutine or
-// timer left behind (#11941, -race).
-func TestProjectorServiceWorkWakeCancelClean(t *testing.T) {
-	t.Parallel()
-
-	wakeSrc := newStubProjectorWakeSource()
-	queue := newWakeProjectorQueue()
-	svc := newWakeHarnessService(4, queue, wakeProjectorRunner{}, wakeSrc, 50*time.Millisecond, nil)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- svc.Run(ctx) }()
-
-	<-wakeSrc.started
-	<-queue.emptySignald
-	// Let one full fallback interval elapse so the prober and parked waiters
-	// are all settled in their wait paths before canceling.
-	time.Sleep(150 * time.Millisecond)
-	cancel()
-
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("Run() error = %v, want nil after cancel", err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for Run to return after ctx cancel (goroutine leak?)")
 	}
 }

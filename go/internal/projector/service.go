@@ -192,7 +192,7 @@ func (s Service) runConcurrent(ctx context.Context) error {
 		go func() {
 			defer wg.Done()
 			consecutiveEmpty := 0
-			fallbackArmed := false
+			var fallbackArmed bool
 			for {
 				if ctx.Err() != nil {
 					return
@@ -226,8 +226,8 @@ func (s Service) runConcurrent(ctx context.Context) error {
 					if activity.active() {
 						consecutiveEmpty = 1 // pool is active: poll at the base interval; the sequence restarts when it goes quiet
 					}
-					fellBack, err := s.waitConcurrentIdleGated(ctx, consecutiveEmpty, woken, proberGate)
-					fallbackArmed = fellBack
+					var fellBack bool
+					err = s.waitConcurrentIdleGated(ctx, consecutiveEmpty, woken, proberGate, &fellBack)
 					if err != nil {
 						if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 							return
@@ -238,24 +238,21 @@ func (s Service) runConcurrent(ctx context.Context) error {
 						cancel()
 						return
 					}
+					fallbackArmed = fellBack
 					continue
 				}
 
-				if s.WorkWake != nil {
-					wasIdle := activity.noteClaim()
-					if fallbackArmed {
-						// The fallback prober found work after a possibly
-						// dropped NOTIFY: wake every idle sibling at once, even
-						// while the pool is active, so a multi-item burst runs
-						// concurrently instead of serializing through one prober.
-						wake.broadcastNow()
-						if wasIdle {
-							s.recordIdleWake(ctx, workerID)
-						}
-					} else if wasIdle && wake.broadcast() {
+				wasIdle := activity.noteClaim()
+				if fallbackArmed {
+					// The fallback prober found work after a possibly
+					// dropped NOTIFY: wake every idle sibling at once, even
+					// while the pool is active, so a multi-item burst runs
+					// concurrently instead of serializing through one prober.
+					wake.broadcastNow()
+					if wasIdle {
 						s.recordIdleWake(ctx, workerID)
 					}
-				} else if activity.noteClaim() && wake.broadcast() {
+				} else if wasIdle && wake.broadcast() {
 					s.recordIdleWake(ctx, workerID)
 				}
 				fallbackArmed = false
