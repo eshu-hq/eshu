@@ -53,6 +53,26 @@ describe("demoFindingsFixtures via createDemoApiClient", () => {
     expect(badSort.error?.message).toBe(
       "sort must be one of severity, last_seen_desc, event_count_desc",
     );
+
+    // Go parity: exact finding_type, source_services membership, strict RFC 3339 since, and q on finding_id (not account_id).
+    const exactFt = await loadCloudFindingsPage(client, { findingType: "PACKAGE_VULNERABILITY" });
+    expect(exactFt.data.findings).toHaveLength(1);
+    const partialFt = await loadCloudFindingsPage(client, { findingType: "package_vuln" });
+    expect(partialFt.data.findings).toHaveLength(0);
+
+    const viaDedupedService = await loadCloudFindingsPage(client, { sourceService: "securityhub" });
+    expect(viaDedupedService.data.findings.map((f) => f.findingId)).toEqual([
+      "gd-demo-1",
+      "sh-demo-3",
+    ]);
+
+    const byFindingId = await loadCloudFindingsPage(client, { query: "gd-demo-1" });
+    expect(byFindingId.data.findings).toHaveLength(1);
+    const byAccountId = await loadCloudFindingsPage(client, { query: "111111111111" });
+    expect(byAccountId.data.findings).toHaveLength(0);
+
+    const badSince = await client.get("/api/v0/security/findings?since=2026-01-01");
+    expect(badSince.error?.message).toBe("since must be a valid RFC 3339 timestamp");
   });
 
   it("serves filter-bound cursor pagination for code scanning alerts and rejects mismatched cursors", async () => {

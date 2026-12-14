@@ -76,6 +76,9 @@ function decodeCursor(token: string, expectedHash: string): AlertCursorKey | nul
 
 function compareAlertOrder(a: AlertCursorKey, b: AlertCursorKey): number {
   if (a.providerUpdatedAt !== b.providerUpdatedAt) {
+    // Postgres orders `provider_updated_at DESC` with NULLS FIRST.
+    if (a.providerUpdatedAt === "") return -1;
+    if (b.providerUpdatedAt === "") return 1;
     return a.providerUpdatedAt > b.providerUpdatedAt ? -1 : 1;
   }
   for (const [x, y] of [

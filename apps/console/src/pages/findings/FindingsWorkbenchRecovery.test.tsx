@@ -19,7 +19,7 @@ const okTruth = {
 };
 
 describe("FindingsPage recovery & bucket guardrails", () => {
-  it("renders unattributed/unknown cloud summary buckets as non-clickable text and preserves offset on Retry", async () => {
+  it("keeps resource_type and uncategorized buckets non-clickable, stacks trimmed summary offsets, and preserves list offset on Retry", async () => {
     const calls: string[] = [];
     let failOffset25Once = true;
 
@@ -28,7 +28,57 @@ describe("FindingsPage recovery & bucket guardrails", () => {
       post: vi.fn(),
       get: vi.fn(async (path: string) => {
         calls.push(path);
+        const url = new URL(path, "http://example.test");
         if (path.startsWith("/api/v0/security/findings/summary")) {
+          const groupBy = url.searchParams.get("group_by") ?? "account_id";
+          const offset = Number(url.searchParams.get("offset") ?? "0");
+          if (groupBy === "category") {
+            return {
+              truth: okTruth,
+              error: null,
+              data: {
+                group_by: "category",
+                total_findings: 5,
+                groups:
+                  offset === 0
+                    ? [
+                        {
+                          key: "uncategorized",
+                          count: 2,
+                          by_severity: { MEDIUM: 2 },
+                          exploit_available_count: 0,
+                          fix_available_count: 0,
+                          cross_tool_deduped_count: 0,
+                        },
+                        {
+                          key: "vulnerability",
+                          count: 2,
+                          by_severity: { HIGH: 2 },
+                          exploit_available_count: 1,
+                          fix_available_count: 2,
+                          cross_tool_deduped_count: 0,
+                        },
+                      ]
+                    : [
+                        {
+                          key: "configuration",
+                          count: 1,
+                          by_severity: { LOW: 1 },
+                          exploit_available_count: 0,
+                          fix_available_count: 1,
+                          cross_tool_deduped_count: 0,
+                        },
+                      ],
+                count: offset === 0 ? 2 : 1,
+                limit: 25,
+                offset,
+                // Simulate Go's 4 KiB budget trimming returning only 2 buckets (next_offset=2, not 25).
+                next_offset: offset === 0 ? 2 : null,
+                totals: { exploit_available: 1, fix_available: 3, cross_tool_deduped: 0 },
+                truncated: offset === 0,
+              },
+            };
+          }
           return {
             truth: okTruth,
             error: null,
@@ -62,7 +112,6 @@ describe("FindingsPage recovery & bucket guardrails", () => {
             },
           };
         }
-        const url = new URL(path, "http://example.test");
         const offset = Number(url.searchParams.get("offset") ?? "0");
         if (offset === 25 && failOffset25Once) {
           failOffset25Once = false;
@@ -93,7 +142,7 @@ describe("FindingsPage recovery & bucket guardrails", () => {
             truncated: offset === 0,
             pagination: {
               total_count: 26,
-              total_count_accuracy: "exact",
+              total_count_accuracy: "lower_bound",
               ...(offset === 0 ? { next_args: { offset: 25 } } : {}),
             },
           },
@@ -108,9 +157,25 @@ describe("FindingsPage recovery & bucket guardrails", () => {
     );
 
     await screen.findByText("Cloud finding page 1");
+    // resource_type buckets are rollup-only (neither unattributed nor aws_ec2_instance is a button).
     expect(screen.getByText("unattributed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "unattributed" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "aws_ec2_instance" })).toBeInTheDocument();
+    expect(screen.getByText("aws_ec2_instance")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "aws_ec2_instance" })).not.toBeInTheDocument();
+    // lower_bound total wording is honest and does not mislabel total findings as pages.
+    expect(screen.getByText("1 cloud findings · page 1")).toBeInTheDocument();
+    expect(screen.getAllByText(/at least 26 matching/i).length).toBeGreaterThanOrEqual(1);
+
+    // Switch to category: uncategorized is non-clickable, vulnerability is clickable, and
+    // Previous buckets restores offset 0 after a 4 KiB-trimmed next_offset=2 jump.
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    await screen.findByText("uncategorized");
+    expect(screen.queryByRole("button", { name: "uncategorized" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "vulnerability" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next buckets" }));
+    await screen.findByRole("button", { name: "configuration" });
+    fireEvent.click(screen.getByRole("button", { name: "Previous buckets" }));
+    await screen.findByRole("button", { name: "vulnerability" });
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByRole("alert");

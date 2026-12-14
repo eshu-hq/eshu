@@ -192,9 +192,35 @@ export function validityTone(validity: string): "crit" | "teal" | "neutral" {
   return "neutral";
 }
 
+export const TAB_SCOPED_QUERY_KEYS: readonly string[] = [
+  "group_by",
+  "sort",
+  "status",
+  "severity",
+  "account_id",
+  "region",
+  "source_service",
+  "category",
+  "finding_type",
+  "resource",
+  "q",
+  "exploit_available",
+  "fix_available",
+  "deduped_only",
+  "repository_id",
+  "state",
+  "rule_id",
+  "secret_type",
+  "validity",
+  "resolution",
+  "provider",
+  "scope_id",
+  "limit",
+];
+
 export function isUnknownBucket(value: string): boolean {
   const norm = value.trim().toLowerCase();
-  return norm === "" || norm === "unknown" || norm === "unattributed";
+  return norm === "" || norm === "unknown" || norm === "unattributed" || norm === "uncategorized";
 }
 
 export function shortSha(sha: string): string {

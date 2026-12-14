@@ -14,10 +14,12 @@ export interface CloudFindingsDraft {
   readonly category: string;
   readonly dedupedOnly: boolean;
   readonly exploitAvailable: boolean;
+  readonly findingType: string;
   readonly fixAvailable: boolean;
   readonly limit: string;
   readonly query: string;
   readonly region: string;
+  readonly resource: string;
   readonly severity: string;
   readonly sort: string;
   readonly sourceService: string;
@@ -123,6 +125,28 @@ export function FindingsCloudFilters({
           placeholder="vulnerability, network_exposure"
           type="text"
           value={draft.category}
+        />
+      </label>
+      <label>
+        <span>Finding type</span>
+        <input
+          aria-label="Cloud finding type"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, findingType: e.target.value })}
+          placeholder="PACKAGE_VULNERABILITY"
+          type="text"
+          value={draft.findingType}
+        />
+      </label>
+      <label>
+        <span>Resource</span>
+        <input
+          aria-label="Cloud finding resource"
+          className="popover-input"
+          onChange={(e) => onChange({ ...draft, resource: e.target.value })}
+          placeholder="UID, resource ID, or ARN"
+          type="text"
+          value={draft.resource}
         />
       </label>
       <label>

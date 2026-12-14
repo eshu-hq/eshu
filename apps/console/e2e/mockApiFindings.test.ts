@@ -55,6 +55,38 @@ describe("mockApiFindings wire-faithful Go handlers", () => {
       expect(data.pagination.next_args?.offset).toBe(2);
       expect(data.truncated).toBe(true);
     }
+
+    // Go parity: exact finding_type, source_services membership, strict RFC 3339 since, q on finding_id (not account_id).
+    const badSince = buildCloudFindingsListResponse(new URLSearchParams("since=2026-01-01"));
+    expect(badSince.status).toBe(400);
+    if (badSince.status === 400) {
+      expect(badSince.error).toBe("since must be a valid RFC 3339 timestamp");
+    }
+
+    const partialFt = buildCloudFindingsListResponse(
+      new URLSearchParams("finding_type=package_vuln"),
+    );
+    expect(partialFt.status).toBe(200);
+    if (partialFt.status === 200) {
+      expect((partialFt.data as { findings: unknown[] }).findings).toHaveLength(0);
+    }
+
+    const viaSourceServices = buildCloudFindingsListResponse(
+      new URLSearchParams("source_service=securityhub"),
+    );
+    expect(viaSourceServices.status).toBe(200);
+    if (viaSourceServices.status === 200) {
+      const ids = (viaSourceServices.data as { findings: { finding_id: string }[] }).findings.map(
+        (f) => f.finding_id,
+      );
+      expect(ids).toEqual(["gd-e2e-1", "sh-e2e-3"]);
+    }
+
+    const qAccount = buildCloudFindingsListResponse(new URLSearchParams("q=111111111111"));
+    expect(qAccount.status).toBe(200);
+    if (qAccount.status === 200) {
+      expect((qAccount.data as { findings: unknown[] }).findings).toHaveLength(0);
+    }
   });
 
   it("enforces filter-bound SHA-256 cursors for code and secret scanning alerts", () => {

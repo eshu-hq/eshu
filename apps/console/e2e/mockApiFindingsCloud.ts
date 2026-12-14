@@ -18,6 +18,7 @@ const VALID_GROUPS = new Set([
   "resource_type",
   "category",
 ]);
+const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function q(params: URLSearchParams, key: string): string {
   return (params.get(key) ?? "").trim();
@@ -78,7 +79,7 @@ function parseSharedFilters(
     return { ok: false, error: "finding_type must be 1..256 characters" };
   }
   const since = q(params, "since");
-  if (params.has("since") && Number.isNaN(Date.parse(since))) {
+  if (params.has("since") && (!RFC3339_RE.test(since) || Number.isNaN(Date.parse(since)))) {
     return { ok: false, error: "since must be a valid RFC 3339 timestamp" };
   }
   const severity = q(params, "severity").toUpperCase();
@@ -133,15 +134,22 @@ function filterRows(
   query = "",
 ): readonly MockCloudFindingRow[] {
   const qLower = query.toLowerCase();
-  const ftLower = f.findingType.toLowerCase();
   const sinceMs = f.since ? Date.parse(f.since) : NaN;
+  const dedupDelegatedAdmin = f.dedupDelegatedAdmin ?? true;
   return rows.filter((r) => {
+    if (dedupDelegatedAdmin && r.delegated_admin_duplicate === true) return false;
     if (f.status !== "ALL" && r.record_state !== f.status) return false;
     if (f.accountId && r.account_id !== f.accountId) return false;
     if (f.region && r.region !== f.region) return false;
-    if (f.sourceService && r.source_service.toLowerCase() !== f.sourceService) return false;
+    if (
+      f.sourceService &&
+      r.source_service.toLowerCase() !== f.sourceService &&
+      !r.source_services.some((s) => s.toLowerCase() === f.sourceService)
+    ) {
+      return false;
+    }
     if (f.category && r.category.toLowerCase() !== f.category) return false;
-    if (ftLower && !r.finding_type.toLowerCase().includes(ftLower)) return false;
+    if (f.findingType && r.finding_type !== f.findingType) return false;
     if (f.severity && r.severity_label !== f.severity) return false;
     if (Number.isFinite(sinceMs) && Date.parse(r.last_seen_at) < sinceMs) return false;
     if (f.exploitAvailable !== null && Boolean(r.exploit_available) !== f.exploitAvailable) {
@@ -161,8 +169,7 @@ function filterRows(
       return false;
     }
     if (qLower) {
-      const hay =
-        `${r.title} ${r.finding_type} ${r.account_id} ${r.account_name} ${r.cve_id ?? ""}`.toLowerCase();
+      const hay = `${r.title} ${r.finding_type} ${r.cve_id ?? ""} ${r.finding_id}`.toLowerCase();
       if (!hay.includes(qLower)) return false;
     }
     return true;
@@ -212,32 +219,38 @@ export function buildCloudFindingsSummaryResponse(params: URLSearchParams): Mock
     }
   >();
   for (const row of matched) {
-    const key =
-      groupBy === "source_service"
-        ? row.source_service
-        : groupBy === "severity"
-          ? row.severity_label
-          : groupBy === "finding_type"
-            ? row.finding_type
-            : groupBy === "resource_type"
-              ? (row.affected_resources[0]?.resource_type ?? "unattributed")
-              : groupBy === "category"
-                ? row.category
-                : row.account_id;
-    const entry = grouped.get(key) ?? {
-      accountName: groupBy === "account_id" ? row.account_name : "",
-      count: 0,
-      bySev: {},
-      exploit: 0,
-      fix: 0,
-      dedup: 0,
-    };
-    entry.count += 1;
-    entry.bySev[row.severity_label] = (entry.bySev[row.severity_label] ?? 0) + 1;
-    if (row.exploit_available) entry.exploit += 1;
-    if (row.fix_available) entry.fix += 1;
-    if (row.source_services.length > 1) entry.dedup += 1;
-    grouped.set(key, entry);
+    const keys =
+      groupBy === "resource_type"
+        ? row.affected_resources.length > 0
+          ? row.affected_resources.map((ar) => ar.resource_type || "unattributed")
+          : ["unattributed"]
+        : [
+            groupBy === "source_service"
+              ? row.source_service
+              : groupBy === "severity"
+                ? row.severity_label
+                : groupBy === "finding_type"
+                  ? row.finding_type
+                  : groupBy === "category"
+                    ? row.category || "uncategorized"
+                    : row.account_id,
+          ];
+    for (const key of keys) {
+      const entry = grouped.get(key) ?? {
+        accountName: groupBy === "account_id" ? row.account_name : "",
+        count: 0,
+        bySev: {},
+        exploit: 0,
+        fix: 0,
+        dedup: 0,
+      };
+      entry.count += 1;
+      entry.bySev[row.severity_label] = (entry.bySev[row.severity_label] ?? 0) + 1;
+      if (row.exploit_available) entry.exploit += 1;
+      if (row.fix_available) entry.fix += 1;
+      if (row.source_services.length > 1) entry.dedup += 1;
+      grouped.set(key, entry);
+    }
   }
   const allGroups = Array.from(grouped.entries())
     .map(([key, g]) => ({
@@ -337,6 +350,7 @@ export function buildCloudFindingsListResponse(params: URLSearchParams): MockFin
         return (
           (b.event_count ?? 0) - (a.event_count ?? 0) ||
           b.severity_rank - a.severity_rank ||
+          cmpDesc(a.last_seen_at, b.last_seen_at) ||
           cmpAsc(a.uid, b.uid)
         );
       }

@@ -89,4 +89,23 @@ describe("FindingsPage 4-tab workbench (demo client)", () => {
     expect(inspector).toHaveTextContent("aws_access_key_id");
     expect(inspector).toHaveTextContent("scripts/deploy-stage.sh:L19");
   });
+
+  it("clears incompatible Cloud uppercase severity when switching to Code Scanning tab", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/findings?tab=cloud&severity=CRITICAL"]}>
+        <FindingsPage client={client} model={demoModel} />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Unprotected port probed on checkout-edge-01");
+    expect(
+      screen.queryByText("RDS DB instance should prohibit public access"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Code Scanning" }));
+    await screen.findByText("js/sql-injection");
+    expect(screen.getByText("go/ssrf")).toBeInTheDocument();
+    expect(screen.getByLabelText("Code scanning severity")).toHaveValue("");
+  });
 });

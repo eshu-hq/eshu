@@ -14,6 +14,7 @@ import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
 import { uiTruth } from "../../console/types";
 
 interface FindingsCloudSummaryPanelProps {
+  readonly canPrev: boolean;
   readonly error: string | null;
   readonly groupBy: SecurityFindingSummaryGroupBy;
   readonly loading: boolean;
@@ -29,6 +30,7 @@ interface FindingsCloudSummaryPanelProps {
 const SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"] as const;
 
 export function FindingsCloudSummaryPanel({
+  canPrev,
   error,
   groupBy,
   loading,
@@ -44,6 +46,7 @@ export function FindingsCloudSummaryPanel({
   const groups = data?.groups ?? [];
   const truncated = data?.truncated === true;
   const nextOffset = data?.nextOffset ?? null;
+  const isRollupOnlyDimension = groupBy === "resource_type";
 
   return (
     <div className="findings-summary-section">
@@ -94,7 +97,11 @@ export function FindingsCloudSummaryPanel({
           </div>
         }
         className="flush"
-        sub="GET /api/v0/security/findings/summary · click a bucket to filter the table below"
+        sub={
+          isRollupOnlyDimension
+            ? "GET /api/v0/security/findings/summary · resource_type buckets are rollup-only (list filters by resource UID, ID, or ARN)"
+            : "GET /api/v0/security/findings/summary · click a bucket to filter the table below"
+        }
         title={`Summary rollup (${groups.length} ${groups.length === 1 ? "bucket" : "buckets"})`}
       >
         {error !== null ? (
@@ -147,7 +154,7 @@ export function FindingsCloudSummaryPanel({
           </div>
         )}
 
-        {truncated || offset > 0 ? (
+        {truncated || canPrev ? (
           <div className="pager-row">
             <span className="t-mut findings-subcell">
               Offset {offset}
@@ -157,7 +164,7 @@ export function FindingsCloudSummaryPanel({
             </span>
             <button
               className="btn-ghost"
-              disabled={offset <= 0 || loading}
+              disabled={!canPrev || loading}
               onClick={onPrevOffset}
               type="button"
             >
@@ -190,15 +197,17 @@ function SummaryBucketRow({
   readonly onSelectBucket: (groupBy: SecurityFindingSummaryGroupBy, key: string) => void;
 }): React.JSX.Element {
   const unknown = isUnknownBucket(bucket.key);
+  const nonFilterable = groupBy === "resource_type" || unknown;
+  const nonFilterableTitle =
+    groupBy === "resource_type"
+      ? "Resource type rollup is informational only; cloud findings filter by resource UID, ID, or ARN"
+      : `Unattributed ${groupBy} bucket cannot be filtered directly`;
   return (
     <tr>
       <td className="t-name">
         <div className="cell-stack">
-          {unknown ? (
-            <span
-              className="mono t-mut"
-              title={`Unattributed ${groupBy} bucket cannot be filtered directly`}
-            >
+          {nonFilterable ? (
+            <span className="mono t-mut" title={nonFilterableTitle}>
               {bucket.key || "unattributed"}
             </span>
           ) : (

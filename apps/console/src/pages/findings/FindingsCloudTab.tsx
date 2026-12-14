@@ -45,6 +45,8 @@ function draftFromQuery(query: FindingsQueryState, syncedKey: string): CloudFind
     accountId: query.accountId,
     region: query.region,
     category: query.category,
+    findingType: query.findingType,
+    resource: query.resource,
     sort: query.sort,
     limit: query.limit,
     exploitAvailable: query.exploitAvailable,
@@ -77,15 +79,16 @@ export default function FindingsCloudTab({
   const [draft, setDraft] = useState<CloudFindingsDraft>(() => draftFromQuery(query, listScopeKey));
   if (draft.syncedKey !== listScopeKey) setDraft(draftFromQuery(query, listScopeKey));
 
-  const [summaryPaging, setSummaryPaging] = useState({
-    scope: summaryScopeKey,
-    offset: 0,
-    nonce: 0,
-  });
+  const [summaryPaging, setSummaryPaging] = useState<{
+    readonly history: readonly number[];
+    readonly nonce: number;
+    readonly scope: string;
+  }>({ scope: summaryScopeKey, history: [0], nonce: 0 });
   if (summaryPaging.scope !== summaryScopeKey) {
-    setSummaryPaging({ scope: summaryScopeKey, offset: 0, nonce: 0 });
+    setSummaryPaging({ scope: summaryScopeKey, history: [0], nonce: 0 });
   }
-  const summaryOffset = summaryPaging.scope === summaryScopeKey ? summaryPaging.offset : 0;
+  const summaryHistory = summaryPaging.scope === summaryScopeKey ? summaryPaging.history : [0];
+  const summaryOffset = summaryHistory[summaryHistory.length - 1] ?? 0;
 
   const [listPaging, setListPaging] = useState({ scope: listScopeKey, offset: 0, nonce: 0 });
   if (listPaging.scope !== listScopeKey) {
@@ -160,8 +163,15 @@ export default function FindingsCloudTab({
   const truncated = listResource.data?.data.truncated === true;
   const nextOffset = listResource.data?.data.nextOffset ?? null;
   const totalCount = listResource.data?.data.totalCount ?? null;
+  const totalCountAccuracy = listResource.data?.data.totalCountAccuracy ?? "";
   const inspected = findings.find((f) => f.uid === selectedUid) ?? null;
   const pageNum = Math.floor(listOffset / limit) + 1;
+  const totalSummaryLabel =
+    totalCount !== null
+      ? totalCountAccuracy === "lower_bound"
+        ? `at least ${totalCount} matching`
+        : `${totalCount} matching`
+      : "";
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
@@ -174,6 +184,8 @@ export default function FindingsCloudTab({
       account_id: draft.accountId || null,
       region: draft.region || null,
       category: draft.category || null,
+      finding_type: draft.findingType || null,
+      resource: draft.resource || null,
       sort: draft.sort || "severity",
       limit: draft.limit || "50",
       exploit_available: draft.exploitAvailable ? "true" : null,
@@ -209,7 +221,6 @@ export default function FindingsCloudTab({
     else if (groupBy === "severity") onPatchQuery({ severity: key });
     else if (groupBy === "finding_type") onPatchQuery({ finding_type: key });
     else if (groupBy === "category") onPatchQuery({ category: key });
-    else if (groupBy === "resource_type") onPatchQuery({ resource: key });
   }
 
   if (!canLoad) {
@@ -227,25 +238,30 @@ export default function FindingsCloudTab({
   return (
     <div className="findings-tab-body" data-testid="findings-cloud-tab">
       <FindingsCloudSummaryPanel
+        canPrev={summaryHistory.length > 1}
         error={summaryResource.error}
         groupBy={query.groupBy}
         loading={summaryResource.loading}
         offset={summaryOffset}
         onChangeGroupBy={(next) => onPatchQuery({ group_by: next })}
         onNextOffset={(next) =>
-          setSummaryPaging({ scope: summaryScopeKey, offset: next, nonce: summaryPaging.nonce })
+          setSummaryPaging({
+            scope: summaryScopeKey,
+            history: [...summaryHistory, next],
+            nonce: summaryPaging.nonce,
+          })
         }
         onPrevOffset={() =>
           setSummaryPaging({
             scope: summaryScopeKey,
-            offset: Math.max(0, summaryOffset - summaryLimit),
+            history: summaryHistory.length > 1 ? summaryHistory.slice(0, -1) : [0],
             nonce: summaryPaging.nonce,
           })
         }
         onRetry={() =>
           setSummaryPaging({
             scope: summaryScopeKey,
-            offset: summaryOffset,
+            history: summaryHistory,
             nonce: summaryPaging.nonce + 1,
           })
         }
@@ -267,8 +283,8 @@ export default function FindingsCloudTab({
           ) : null
         }
         className="flush"
-        sub="GET /api/v0/security/findings · offset-paginated cloud security findings"
-        title={`${findings.length} cloud findings (page ${pageNum}${totalCount !== null ? ` of ${totalCount}` : ""})`}
+        sub={`GET /api/v0/security/findings · offset-paginated cloud security findings${totalSummaryLabel ? ` (${totalSummaryLabel})` : ""}`}
+        title={`${findings.length} cloud findings · page ${pageNum}`}
       >
         {listResource.error !== null ? (
           <div className="findings-error-pad">
@@ -375,8 +391,8 @@ export default function FindingsCloudTab({
         {truncated || listOffset > 0 ? (
           <div className="pager-row">
             <span className="t-mut findings-subcell">
-              Page {pageNum} (offset {listOffset}
-              {totalCount !== null ? ` of ${totalCount}` : ""})
+              Page {pageNum} · offset {listOffset}
+              {totalSummaryLabel ? ` (${totalSummaryLabel})` : ""}
               {truncated ? " · more findings available" : ""}
             </span>
             <button

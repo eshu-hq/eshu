@@ -12,6 +12,7 @@ import {
   buildFindingsSearchParams,
   FINDINGS_WORKBENCH_TABS,
   queryStateFromSearch,
+  TAB_SCOPED_QUERY_KEYS,
   type FindingsWorkbenchTab,
 } from "./findings/findingsTabState";
 import { FindingsWorklistTab } from "./findings/FindingsWorklistTab";
@@ -79,7 +80,13 @@ function FindingsPageContent({
   }
 
   function selectTab(nextTab: FindingsWorkbenchTab): void {
-    if (nextTab !== query.tab) patchQuery({ tab: nextTab });
+    if (nextTab === query.tab) return;
+    // Clear tab-scoped filters on tab switch so incompatible filter domains
+    // (e.g. Cloud uppercase severity vs Code Scanning lowercase severity, or
+    // Code Scanning state vs Secret Scanning state) never leak across tabs.
+    const cleared: Record<string, string | null> = { tab: nextTab };
+    for (const key of TAB_SCOPED_QUERY_KEYS) cleared[key] = null;
+    patchQuery(cleared);
   }
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, idx: number): void {

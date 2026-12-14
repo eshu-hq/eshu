@@ -34,6 +34,7 @@ export interface DemoCloudFindingWireRow {
   readonly console_url?: string;
   readonly cve_id?: string;
   readonly dedup_key: string;
+  readonly delegated_admin_duplicate?: boolean;
   readonly detector_id?: string;
   readonly event_count?: number;
   readonly exploit_available?: boolean;
