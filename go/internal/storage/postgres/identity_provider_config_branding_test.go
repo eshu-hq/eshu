@@ -270,10 +270,12 @@ type brandingUpdateErrDB struct {
 	*providerConfigFakeDB
 	brandingErr error
 	commitErr   error
+	rolledBack  bool
 }
 
 type brandingUpdateErrTx struct {
 	db.Transaction
+	parent      *brandingUpdateErrDB
 	brandingErr error
 	commitErr   error
 }
@@ -292,12 +294,19 @@ func (tx *brandingUpdateErrTx) Commit() error {
 	return tx.Transaction.Commit()
 }
 
+func (tx *brandingUpdateErrTx) Rollback() error {
+	if tx.parent != nil {
+		tx.parent.rolledBack = true
+	}
+	return tx.Transaction.Rollback()
+}
+
 func (d *brandingUpdateErrDB) Begin(ctx context.Context) (db.Transaction, error) {
 	tx, err := d.providerConfigFakeDB.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &brandingUpdateErrTx{Transaction: tx, brandingErr: d.brandingErr, commitErr: d.commitErr}, nil
+	return &brandingUpdateErrTx{Transaction: tx, parent: d, brandingErr: d.brandingErr, commitErr: d.commitErr}, nil
 }
 
 // TestUpdateProviderConfigWrapsBrandingExecError ensures errors from
@@ -394,18 +403,27 @@ func TestUpdateProviderConfigBrandingValidationErrorsAndPresetOnly(t *testing.T)
 	if err != nil || !presetRes.Found || !presetRes.Changed {
 		t.Fatalf("preset-only UpdateProviderConfigBranding() = %+v, %v, want Changed=true", presetRes, err)
 	}
+	detail, found, err := store.GetProviderConfigDetail(context.Background(), "pc_brand", "default")
+	if err != nil || !found || detail.DisplayLabel != "Label A" || detail.BrandPreset != "oidc" {
+		t.Fatalf("after preset-only update detail = %+v, %v, %v, want Label A/oidc", detail, found, err)
+	}
 
 	execErr := errors.New("branding-only exec boom")
-	errStore := NewIdentitySubjectStore(&brandingUpdateErrDB{
+	errDB := &brandingUpdateErrDB{
 		providerConfigFakeDB: newProviderConfigFakeDB(),
 		brandingErr:          execErr,
-	})
+	}
+	errStore := NewIdentitySubjectStore(errDB)
 	errStore.SetProviderSecretKeyring(testKeyring(t))
 	createBrandedOIDC(t, errStore, "Label A", "okta")
+	errDB.rolledBack = false
 	if _, err := errStore.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
 		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
 	}); !errors.Is(err, execErr) {
 		t.Fatalf("exec error = %v, want wrapped %v", err, execErr)
+	}
+	if !errDB.rolledBack {
+		t.Fatal("failed UpdateProviderConfigBranding() did not roll back transaction")
 	}
 
 	commitErr := errors.New("branding-only commit boom")
