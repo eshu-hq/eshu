@@ -5,6 +5,7 @@ package facts
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -128,7 +129,6 @@ func TestDomainFamilyLegacyKinds(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.kind, func(t *testing.T) {
 			t.Parallel()
 			got, err := DomainFamilyForFactKind(tc.kind)
@@ -206,7 +206,6 @@ func TestDomainFamilyBoundaryDisambiguations(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := DomainFamilyForFactKind(tc.kind)
@@ -239,7 +238,6 @@ func TestDomainFamilyFailClosedOnUnknownAndBlankKinds(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := DomainFamilyForFactKind(tc.kind)
@@ -253,5 +251,102 @@ func TestDomainFamilyFailClosedOnUnknownAndBlankKinds(t *testing.T) {
 				t.Fatalf("DomainFamilyForFactKind(%q) error = %v, want errors.Is(ErrUnknownFactDomainFamily)", tc.kind, err)
 			}
 		})
+	}
+}
+
+// expectedDomainFamilyByADRRule independently derives the expected family from
+// the prefix and singleton ownership rules in
+// docs/internal/design/11944-fact-records-list-partitioning.md so any single
+// misclassified entry in factKindDomainFamilies fails tests (kills mutant M2).
+func expectedDomainFamilyByADRRule(kind string) (DomainFamily, bool) {
+	switch {
+	case strings.HasPrefix(kind, "reducer_"):
+		return DomainFamilyReducerDerived, true
+	case strings.HasPrefix(kind, "documentation_"), kind == "semantic.documentation_observation":
+		return DomainFamilyDocumentation, true
+	case strings.HasPrefix(kind, "aws_iam_"),
+		strings.HasPrefix(kind, "gcp_iam_"),
+		strings.HasPrefix(kind, "k8s_"),
+		strings.HasPrefix(kind, "secrets_iam_"),
+		strings.HasPrefix(kind, "vault_"),
+		kind == "eks_irsa_annotation",
+		kind == "eks_pod_identity_association",
+		kind == "s3_external_principal_grant":
+		return DomainFamilyIdentitySecrets, true
+	case strings.HasPrefix(kind, "kubernetes_live."),
+		strings.HasPrefix(kind, "oci_registry."),
+		strings.HasPrefix(kind, "ci."):
+		return DomainFamilyKubernetesRuntime, true
+	case strings.HasPrefix(kind, "vulnerability."),
+		strings.HasPrefix(kind, "sbom."),
+		strings.HasPrefix(kind, "attestation."),
+		strings.HasPrefix(kind, "package_registry."),
+		strings.HasPrefix(kind, "scanner_worker."),
+		strings.HasPrefix(kind, "security_alert."):
+		return DomainFamilySupplyChain, true
+	case strings.HasPrefix(kind, "incident."),
+		strings.HasPrefix(kind, "incident_routing."),
+		strings.HasPrefix(kind, "change."),
+		strings.HasPrefix(kind, "work_item."),
+		strings.HasPrefix(kind, "observability."),
+		strings.HasPrefix(kind, "service_catalog."):
+		return DomainFamilyOperations, true
+	case strings.HasPrefix(kind, "aws_"),
+		strings.HasPrefix(kind, "azure_"),
+		strings.HasPrefix(kind, "gcp_"),
+		strings.HasPrefix(kind, "cloud_"),
+		strings.HasPrefix(kind, "cloudflare_"),
+		strings.HasPrefix(kind, "terraform_state_"),
+		strings.HasPrefix(kind, "crossplane_"),
+		kind == "ec2_instance_posture",
+		kind == "rds_instance_posture",
+		kind == "s3_bucket_posture":
+		return DomainFamilyCloudInfra, true
+	case strings.HasPrefix(kind, "codeowners."),
+		strings.HasPrefix(kind, "ref_overlay."),
+		strings.HasPrefix(kind, "submodule."),
+		strings.HasPrefix(kind, "runtime_declaration."),
+		strings.HasPrefix(kind, "code_"),
+		kind == "repository",
+		kind == "repositoryFact",
+		kind == "file",
+		kind == "fileFact",
+		kind == "content",
+		kind == "content_entity",
+		kind == "content_entityFact",
+		kind == "parsed_file_data",
+		kind == "config_key_divergence",
+		kind == "semantic.code_hint":
+		return DomainFamilyCode, true
+	default:
+		return "", false
+	}
+}
+
+func TestDomainFamilyMatchesADRRulesForEveryRegisteredAndMappedKind(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range FactKindRegistry() {
+		want, ok := expectedDomainFamilyByADRRule(entry.Kind)
+		if !ok {
+			t.Fatalf("ADR rule oracle has no rule for registered kind %q", entry.Kind)
+		}
+		got, err := DomainFamilyForFactKind(entry.Kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v, want nil", entry.Kind, err)
+		}
+		if got != string(want) {
+			t.Fatalf("DomainFamilyForFactKind(%q) = %q, want %q per ADR rule", entry.Kind, got, want)
+		}
+	}
+
+	for kind, mapped := range factKindDomainFamilies {
+		want, ok := expectedDomainFamilyByADRRule(kind)
+		if !ok {
+			t.Fatalf("ADR rule oracle has no rule for mapped kind %q", kind)
+		}
+		if mapped != want {
+			t.Fatalf("factKindDomainFamilies[%q] = %q, want %q per ADR rule", kind, mapped, want)
+		}
 	}
 }

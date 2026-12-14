@@ -54,7 +54,7 @@ live Postgres proof can be executed without design ambiguity.
 
 ```mermaid
 flowchart TD
-    Write["Fact Envelope (fact_kind)"] --> Map["FactDomainFamily(fact_kind) [fail-closed]"]
+    Write["Fact Envelope (fact_kind)"] --> Map["DomainFamilyForFactKind(fact_kind) [fail-closed]"]
     Map -->|unmapped| Reject["Reject Write / CHECK Violation"]
     Map -->|mapped| Parent["fact_records (PARTITION BY LIST (domain_family))"]
     Parent --> P1["fact_records_code"]
