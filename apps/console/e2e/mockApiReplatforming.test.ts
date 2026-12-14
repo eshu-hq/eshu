@@ -59,6 +59,28 @@ describe("mockApiReplatforming", () => {
     });
   });
 
+  it("serves posture and rogue-resources endpoints with target cloud portability", () => {
+    const posture = buildReplatformingMockResponse(
+      "GET",
+      "/api/v0/replatforming/posture",
+      new URLSearchParams("target_cloud=azure"),
+      null,
+    );
+    expect(posture?.status).toBe(200);
+    const pData = (posture?.body as { data: Record<string, unknown> }).data;
+    expect(pData.target_cloud).toBe("azure");
+
+    const rogue = buildReplatformingMockResponse(
+      "GET",
+      "/api/v0/replatforming/rogue-resources",
+      new URLSearchParams("target_cloud=gcp&account_id=111111111111"),
+      null,
+    );
+    expect(rogue?.status).toBe(200);
+    const rData = (rogue?.body as { data: { resources: unknown[] } }).data;
+    expect(rData.resources.length).toBeGreaterThan(0);
+  });
+
   it("ignores routes outside the replatforming surface", () => {
     expect(buildReplatformingMockResponse("GET", "/api/v0/iac/resources", none, null)).toBeNull();
     expect(

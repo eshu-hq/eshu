@@ -53,7 +53,10 @@ function computeLayout(
   return pos;
 }
 
-function layeredCanvasDimensions(graph: GraphModel): {
+function layeredCanvasDimensions(
+  graph: GraphModel,
+  minHeight: number = VBH,
+): {
   readonly height: number;
   readonly width: number;
 } {
@@ -62,8 +65,9 @@ function layeredCanvasDimensions(graph: GraphModel): {
     nodesPerColumn.set(node.col, (nodesPerColumn.get(node.col) ?? 0) + 1);
   }
   const maxRows = Math.max(0, ...nodesPerColumn.values());
+  const floorHeight = minHeight < 560 ? Math.max(160, minHeight) : VBH;
   return {
-    height: Math.max(VBH, (maxRows + 1) * MIN_LAYER_ROW_HEIGHT),
+    height: Math.max(floorHeight, (maxRows + 1) * MIN_LAYER_ROW_HEIGHT),
     width: Math.max(VBW, nodesPerColumn.size * MIN_LAYER_COLUMN_WIDTH),
   };
 }
@@ -91,11 +95,12 @@ export function GraphCanvas({
   const [pan, setPan] = useState<{ ox: number; oy: number; sx: number; sy: number } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasDimensions = useMemo(
-    () => (layout === "layered" ? layeredCanvasDimensions(graph) : { height: VBH, width: VBW }),
-    [graph, layout],
+    () =>
+      layout === "layered" ? layeredCanvasDimensions(graph, height) : { height: VBH, width: VBW },
+    [graph, height, layout],
   );
   const { height: canvasHeight, width: canvasWidth } = canvasDimensions;
-  const scrollable = layout === "layered" && (canvasWidth > VBW || canvasHeight > VBH);
+  const scrollable = layout === "layered" && (canvasWidth > VBW || canvasHeight > height);
   const pos = useMemo(
     () => computeLayout(graph, layout, canvasWidth, canvasHeight),
     [canvasHeight, canvasWidth, graph, layout],

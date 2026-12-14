@@ -247,6 +247,22 @@ describe("loadTopologyNetworkData", () => {
     expect(data.truncation.upstreamBoundSections).toContain("dependents");
     expect(data.truncation.downstreamReadLimit).toBe(25);
   });
+
+  it("uses canonical serviceId as the /context path segment when provided", async () => {
+    const get = vi.fn(async () => ({
+      data: { name: "runner", instances: [], network_paths: [], entrypoints: [], hostnames: [] },
+      error: null,
+      truth: freshTruth,
+    }));
+    const client = { get } as unknown as EshuApiClient;
+
+    await loadTopologyNetworkData(client, "runner", {}, "workload:repository:r_abc123:runner");
+
+    expect(get).toHaveBeenCalledWith(
+      "/api/v0/services/workload%3Arepository%3Ar_abc123%3Arunner/context",
+      {},
+    );
+  });
 });
 
 describe("loadTopologyDependenciesData", () => {

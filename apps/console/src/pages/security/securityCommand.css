@@ -325,6 +325,14 @@
   white-space: nowrap;
 }
 
+.sec-pill-wrap {
+  white-space: normal;
+  border-radius: 8px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 .sec-pill-crit {
   border-color: color-mix(in oklab, var(--crit) 55%, var(--line));
   color: var(--crit);
@@ -441,7 +449,7 @@
 
 .sec-bar-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) minmax(90px, 1fr) auto;
+  grid-template-columns: minmax(0, 1.55fr) minmax(72px, 0.9fr) auto;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
@@ -451,6 +459,12 @@
   font-size: 0.8rem;
   cursor: pointer;
   transition: background 0.12s, box-shadow 0.12s;
+}
+
+.sec-bar-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sec-bar-row:hover {

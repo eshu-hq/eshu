@@ -8,7 +8,13 @@ import { Link } from "react-router";
 import { handleRowKeyDown, severityPillClass } from "./SecurityTriageTab";
 import type { EshuApiClient } from "../../api/client";
 import { loadHostBlastRadius, loadToxicHosts } from "../../api/securityCommand";
+import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
+
+function extractCveFromText(text: string): string | null {
+  const m = text.match(/CVE-\d{4}-\d{4,7}/i);
+  return m ? m[0].toUpperCase() : null;
+}
 
 export interface SecurityToxicBlastTabProps {
   readonly client: EshuApiClient | undefined;
@@ -107,12 +113,27 @@ export function SecurityToxicBlastTab({
         <div className="sec-kpi">
           <span className="sec-kpi-lbl">Selected Host</span>
           <span className="sec-kpi-val mono" style={{ fontSize: "1.05rem" }}>
-            {blast?.host.name ?? (selectedHostId || "—")}
+            {blast
+              ? formatResourceIdentity({
+                  id: blast.host.resource_id,
+                  instanceProfile: blast.host.instance_profile,
+                  name: blast.host.name,
+                }).primary
+              : selectedHostId || "—"}
           </span>
           <span className="sec-kpi-sub">
-            {blast?.host.account_name
-              ? `${blast.host.account_name} (${blast.host.account_id ?? ""})`
-              : (blast?.host.account_id ?? "Click any host row to trace blast radius")}
+            {blast
+              ? [
+                  formatResourceIdentity({
+                    id: blast.host.resource_id,
+                    instanceProfile: blast.host.instance_profile,
+                    name: blast.host.name,
+                  }).secondary,
+                  formatAccountDisplay(blast.host.account_id, blast.host.account_name).combined,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Click any host row to trace blast radius"}
           </span>
         </div>
         <div className="sec-kpi">
@@ -171,39 +192,49 @@ export function SecurityToxicBlastTab({
                     </td>
                   </tr>
                 ) : (
-                  filtered.slice(0, 80).map((h) => (
-                    <tr
-                      key={h.resource_id}
-                      tabIndex={0}
-                      aria-selected={selectedHostId === h.resource_id}
-                      className={selectedHostId === h.resource_id ? "selected" : ""}
-                      onClick={() => setSelectedHostId(h.resource_id)}
-                      onKeyDown={(e) => handleRowKeyDown(e, () => setSelectedHostId(h.resource_id))}
-                    >
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{h.name}</div>
-                        <div className="sec-muted mono">{h.resource_id}</div>
-                      </td>
-                      <td className="mono">
-                        {h.account_name ? `${h.account_name} (${h.account_id})` : h.account_id}
-                      </td>
-                      <td className="sec-num">
-                        <span className={severityPillClass(h.severity)}>{h.risk_score}</span>
-                      </td>
-                      <td className="mono sec-num">{h.hit_count}×</td>
-                      <td>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                          {(h.risk_factors.length > 0 ? h.risk_factors : h.rule_titles)
-                            .slice(0, 4)
-                            .map((sig) => (
-                              <span key={sig} className="sec-pill">
-                                {sig}
-                              </span>
-                            ))}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  filtered.slice(0, 80).map((h) => {
+                    const hostId = formatResourceIdentity({
+                      id: h.resource_id,
+                      instanceProfile: h.instance_profile,
+                      name: h.name,
+                    });
+                    const acct = formatAccountDisplay(h.account_id, h.account_name);
+                    return (
+                      <tr
+                        key={h.resource_id}
+                        tabIndex={0}
+                        aria-selected={selectedHostId === h.resource_id}
+                        className={selectedHostId === h.resource_id ? "selected" : ""}
+                        onClick={() => setSelectedHostId(h.resource_id)}
+                        onKeyDown={(e) =>
+                          handleRowKeyDown(e, () => setSelectedHostId(h.resource_id))
+                        }
+                      >
+                        <td>
+                          <div style={{ fontWeight: 700 }}>{hostId.primary}</div>
+                          {hostId.secondary ? (
+                            <div className="sec-muted mono">{hostId.secondary}</div>
+                          ) : null}
+                        </td>
+                        <td className="mono">{acct.combined}</td>
+                        <td className="sec-num">
+                          <span className={severityPillClass(h.severity)}>{h.risk_score}</span>
+                        </td>
+                        <td className="mono sec-num">{h.hit_count}×</td>
+                        <td>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {(h.risk_factors.length > 0 ? h.risk_factors : h.rule_titles)
+                              .slice(0, 4)
+                              .map((sig) => (
+                                <span key={sig} className="sec-pill sec-pill-wrap">
+                                  {sig}
+                                </span>
+                              ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -279,7 +310,12 @@ export function SecurityToxicBlastTab({
                     </div>
                     {blast.network_exposure.security_groups.map((sg) => (
                       <div key={sg.uid} className="mono">
-                        {sg.name}{" "}
+                        <Link
+                          className="sec-link"
+                          to={`/security?tab=edge&q=${encodeURIComponent(sg.name)}`}
+                        >
+                          {sg.name} ↗
+                        </Link>{" "}
                         {sg.risky_rules.length > 0 ? `(${sg.risky_rules.join(", ")})` : ""}
                       </div>
                     ))}
@@ -335,7 +371,19 @@ export function SecurityToxicBlastTab({
               <div className="sec-chain">
                 <div className="sec-hop">
                   <strong>1. Cloud Resource</strong>
-                  <div className="mono">{blast.host.resource_id}</div>
+                  <Link
+                    className="sec-link mono"
+                    to={`/cloud?q=${encodeURIComponent(blast.host.resource_id)}`}
+                  >
+                    {
+                      formatResourceIdentity({
+                        id: blast.host.resource_id,
+                        instanceProfile: blast.host.instance_profile,
+                        name: blast.host.name,
+                      }).combined
+                    }{" "}
+                    ↗
+                  </Link>
                 </div>
                 <div
                   className={`sec-hop ${blast.code_and_iac.terraform_state_address ? "" : "sec-hop-missing"}`}
@@ -400,7 +448,9 @@ export function SecurityToxicBlastTab({
                 ) : (
                   blast.forensic_logs.sinks.map((sink) => (
                     <div key={sink} className="mono">
-                      {sink}
+                      <Link className="sec-link" to={`/explorer?q=${encodeURIComponent(sink)}`}>
+                        {sink} ↗
+                      </Link>
                     </div>
                   ))
                 )}
@@ -415,15 +465,32 @@ export function SecurityToxicBlastTab({
                     NOT_OBSERVED — no active cloud findings attached directly to this host.
                   </span>
                 ) : (
-                  blast.active_findings.items.slice(0, 6).map((item) => (
-                    <div
-                      key={item.finding_id}
-                      style={{ display: "flex", gap: 6, alignItems: "center" }}
-                    >
-                      <span className={severityPillClass(item.severity)}>{item.severity}</span>
-                      <span>{item.title}</span>
-                    </div>
-                  ))
+                  blast.active_findings.items.slice(0, 6).map((item) => {
+                    const cveId = extractCveFromText(item.title);
+                    return (
+                      <div
+                        key={item.finding_id}
+                        style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}
+                      >
+                        <span className={severityPillClass(item.severity)}>{item.severity}</span>
+                        {cveId ? (
+                          <Link
+                            className="sec-link"
+                            to={`/vulnerabilities/${encodeURIComponent(cveId)}`}
+                          >
+                            {item.title} ↗
+                          </Link>
+                        ) : (
+                          <Link
+                            className="sec-link"
+                            to={`/security?tab=triage&q=${encodeURIComponent(item.title)}`}
+                          >
+                            {item.title} ↗
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>

@@ -31,6 +31,7 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 export interface TopologyDerivedTabProps {
   readonly client?: EshuApiClient;
   readonly searchParams: URLSearchParams;
+  readonly serviceId?: string;
   readonly serviceName: string;
   readonly setSearchParams: SetSearchParams;
 }
@@ -74,6 +75,7 @@ function DerivedTruncationBanner({
 export function TopologyDerivedTab({
   client,
   searchParams,
+  serviceId,
   serviceName,
   setSearchParams,
 }: TopologyDerivedTabProps): React.JSX.Element {
@@ -90,8 +92,8 @@ export function TopologyDerivedTab({
     (signal) =>
       client === undefined
         ? Promise.reject(new Error("Eshu API client unavailable"))
-        : loadTopologyDerivedData(client, serviceName, { signal }),
-    [client, serviceName, reloadNonce],
+        : loadTopologyDerivedData(client, serviceName, { signal }, serviceId),
+    [client, serviceId, serviceName, reloadNonce],
     {
       enabled: canFetch,
       fallbackError: "Failed to derive visualization lanes.",

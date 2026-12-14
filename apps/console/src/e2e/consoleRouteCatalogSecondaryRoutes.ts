@@ -7,11 +7,6 @@ import {
   routeOwnership,
 } from "./consoleRouteResponseOwnership";
 
-// The /replatforming workbench (#12820) mounts only its active tab, so the
-// retained submit and pagination steps prove the default Rollups tab request
-// alone; the lazy Plans and Ownership tabs issue nothing until selected.
-const replatformingResponses = [postResponse("/api/v0/replatforming/rollups")] as const;
-
 export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
   {
     path: "/operations",
@@ -175,40 +170,16 @@ export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
     path: "/replatforming",
     label: "Replatforming",
     area: "service",
-    workflow: {
-      id: "replatforming-retained-scope",
-      kind: "submit",
-      fields: [
-        {
-          requestKey: "account_id",
-          selector: 'input[aria-label="Account"]',
-          valueFromSelector: "#replatforming-accounts option",
-        },
-        {
-          requestKey: "region",
-          selector: 'input[aria-label="Region"]',
-          valueFromSelector: "#replatforming-regions option",
-        },
-      ],
-      role: "button",
-      name: "Review plan",
-      scopeSelector: ".replatforming-query",
-      expectedRequestPath: "/api/v0/replatforming/rollups",
-      expectedRequestMethod: "POST",
-      acceptedResponseStatuses: [200],
-      outcomeSelector: ".replatforming-truth",
-      additionalOutcomeSelectors: [
-        '[data-testid="replatforming-rollups-tab"] .replatforming-section',
-        '[data-testid="replatforming-page-window"]',
-      ],
-      pagination: {
-        nextName: "Next page",
-        previousName: "Previous page",
-        offsetQueryKey: "offset",
-        expectedRequests: replatformingResponses,
-      },
-      forbiddenSelectors: [".replatforming-page .src-err"],
-    },
+    workflow: liveState(
+      "replatforming-posture-and-rogue",
+      ['[data-testid="replatforming-posture-tab"]'],
+      ["IaC posture unavailable:"],
+      [],
+      routeOwnership(
+        getResponse("/api/v0/replatforming/posture"),
+        getResponse("/api/v0/replatforming/rogue-resources"),
+      ),
+    ),
   },
   {
     path: "/ci-cd/run-correlations",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { TopologyCanvas, TopologyInspector } from "./TopologyCanvasView";
@@ -421,5 +421,31 @@ describe("TopologyNetworkTab & TopologyDependenciesTab controls", () => {
     fireEvent.click(screen.getByRole("button", { name: /Edges/ }));
     expect(setSearchParams).toHaveBeenCalledTimes(1);
     expect((setSearchParams.mock.calls[0]?.[0] as URLSearchParams).get("list")).toBe("edges");
+  });
+
+  it("forwards canonical serviceId through TopologyNetworkTab /context requests", async () => {
+    const get = vi.fn(async () => ({
+      data: { name: "runner", entrypoints: [], hostnames: [], instances: [], network_paths: [] },
+      error: null,
+      truth: freshTruth,
+    }));
+    const client = { get } as unknown as EshuApiClient;
+
+    render(
+      <TopologyNetworkTab
+        client={client}
+        searchParams={new URLSearchParams()}
+        serviceId="workload:repository:r_1:runner"
+        serviceName="runner"
+        setSearchParams={vi.fn()}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/api/v0/services/workload%3Arepository%3Ar_1%3Arunner/context",
+        expect.anything(),
+      ),
+    );
   });
 });

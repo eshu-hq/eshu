@@ -10,10 +10,13 @@
   align-items: center;
   display: flex;
   gap: 9px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .topology-select > span {
   color: var(--subtle);
+  flex: none;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -28,8 +31,12 @@
   color: var(--bone);
   cursor: pointer;
   font: 600 0.88rem var(--font);
-  min-width: 260px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 9px 12px;
+  text-overflow: ellipsis;
+  width: min(380px, 100%);
 }
 
 .topology-stage {

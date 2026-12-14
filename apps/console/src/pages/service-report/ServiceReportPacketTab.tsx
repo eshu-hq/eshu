@@ -27,12 +27,14 @@ type NextCall = ServiceInvestigation["nextCalls"][number];
 export interface ServiceReportPacketTabProps {
   readonly active: boolean;
   readonly client?: EshuApiClient;
+  readonly serviceId?: string;
   readonly serviceName: string;
 }
 
 export function ServiceReportPacketTab({
   active,
   client,
+  serviceId,
   serviceName,
 }: ServiceReportPacketTabProps): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
@@ -50,7 +52,7 @@ export function ServiceReportPacketTab({
     setCallsPage(1);
   }
 
-  const packet = useServiceReportPacket(client, serviceName, active, nonce);
+  const packet = useServiceReportPacket(client, serviceName, active, nonce, serviceId);
   const result = packet.result;
 
   if (client === undefined) {

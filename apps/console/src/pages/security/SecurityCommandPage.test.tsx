@@ -400,4 +400,16 @@ describe("SecurityCommandPage", () => {
     expect(result.findings[2].delegated_admin_duplicates).toBe(1);
     expect(result.findings[2].affected_resources).toHaveLength(1);
   });
+
+  it("hydrates ?q= into the SecurityEdgeSecretsTab search input when deep-linking /security?tab=edge", async () => {
+    const client = createDemoApiClient();
+    render(
+      <MemoryRouter initialEntries={["/security?tab=edge&q=sg-0abc1234"]}>
+        <SecurityCommandPage client={client} />
+      </MemoryRouter>,
+    );
+
+    const searchInput = await screen.findByLabelText("Filter security groups");
+    expect(searchInput).toHaveValue("sg-0abc1234");
+  });
 });

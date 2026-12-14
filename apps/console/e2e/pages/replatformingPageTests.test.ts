@@ -22,22 +22,24 @@ describe("Replatforming workbench E2E page test", () => {
     expect(allTests).toContain(pageTest);
   });
 
-  it("verifies all 3 tabs, truncation disclosure, and no error banners", async () => {
+  it("verifies all 5 tabs, truncation disclosure, and no error banners", async () => {
     const full = {
       ".page-shell": 1,
-      "form.replatforming-query": 1,
-      '[role="tablist"] [role="tab"]': 3,
+      "form.replatforming-query-panel": 1,
+      '[role="tablist"] [role="tab"]': 5,
       '[data-testid="replatforming-rollups-tab"] .replatforming-truth': 1,
       '[data-testid="replatforming-rollups-tab"] .replatforming-truncated': 1,
       '[data-testid="replatforming-plans-tab"] tbody tr': 100,
       '[data-testid="replatforming-ownership-tab"] .replatforming-packets > div': 100,
+      '[data-testid="replatforming-posture-tab"]': 1,
+      '[data-testid="replatforming-migration-tab"]': 1,
       ".replatforming-page .src-err": 0,
     };
     await expect(pageTest.assert(stubPage(full))).resolves.toBeUndefined();
 
     await expect(
-      pageTest.assert(stubPage({ ...full, '[role="tablist"] [role="tab"]': 2 })),
-    ).rejects.toThrow("expected 3 Replatforming workbench tabs");
+      pageTest.assert(stubPage({ ...full, '[role="tablist"] [role="tab"]': 3 })),
+    ).rejects.toThrow("expected 5 Replatforming workbench tabs");
     await expect(
       pageTest.assert(stubPage({ ...full, '[data-testid="replatforming-plans-tab"] tbody tr': 1 })),
     ).rejects.toThrow("Migration plan table rendered only 1 rows");

@@ -10,6 +10,7 @@ import type {
 } from "./eshuGraphDeploymentWire";
 import { loadEntityMapGraph } from "./eshuGraphNeighborhood";
 import { cleanText, signalArgs } from "./eshuGraphShared";
+import { canonicalServiceIdParam, serviceContextPathSegment } from "./serviceSelector";
 import type { GraphModel } from "../console/types";
 
 export type {
@@ -47,6 +48,7 @@ export async function loadEntityStoryGraph(
   repoID?: string,
   detail: DeploymentGraphDetail = "summary",
   signal?: AbortSignal,
+  serviceId?: string,
 ): Promise<GraphModel> {
   const deploymentClient = client as EshuApiClient & {
     readonly get?: EshuApiClient["get"];
@@ -56,8 +58,9 @@ export async function loadEntityStoryGraph(
   }
   let contextEnvelope: EshuEnvelope<ServiceDeploymentContextResponse>;
   try {
+    const ctxSeg = encodeURIComponent(serviceContextPathSegment(name, serviceId));
     contextEnvelope = await deploymentClient.get<ServiceDeploymentContextResponse>(
-      `/api/v0/services/${encodeURIComponent(name)}/context`,
+      `/api/v0/services/${ctxSeg}/context`,
       ...signalArgs(signal),
     );
     if (contextEnvelope.error) throw new EshuEnvelopeError(contextEnvelope.error);
@@ -67,7 +70,14 @@ export async function loadEntityStoryGraph(
   }
 
   const context = contextEnvelope.data ?? {};
-  const serviceName = cleanText(context.name) || name;
+  const canonicalTraceId =
+    canonicalServiceIdParam(serviceId) ??
+    canonicalServiceIdParam(
+      typeof (context as Record<string, unknown>).id === "string"
+        ? ((context as Record<string, unknown>).id as string)
+        : undefined,
+    );
+  const serviceName = canonicalTraceId ?? (cleanText(context.name) || name);
   const traceEnvelope = await client.post<DeploymentTraceResponse>(
     "/api/v0/impact/trace-deployment-chain",
     {

@@ -71,12 +71,14 @@ export function useCodeGraphSelection({
     legacyCandidate !== undefined &&
     legacyRepositories.length > 1 &&
     repoParam === "";
+  const defaultRepository =
+    availableRepositories.find((repo) => !repo.name.startsWith(".")) ?? availableRepositories[0];
   const requestedRepoId =
     repoParam ||
     legacyRepository?.id ||
     (invalidLegacyCandidate || unavailableLegacyRepository || ambiguousLegacyRepository
       ? ""
-      : availableRepositories[0]?.id) ||
+      : defaultRepository?.id) ||
     "";
   const repository = availableRepositories.find(
     (repo) => repo.id === requestedRepoId || (repoParam !== "" && repo.name === requestedRepoId),

@@ -126,6 +126,7 @@ export interface TopologyDependencyEdgeRow {
 
 export interface TopologyDependenciesQuery {
   readonly downstreamReadLimit?: number;
+  readonly serviceId?: string;
 }
 
 export interface TopologyDependenciesData {

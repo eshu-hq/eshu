@@ -206,13 +206,20 @@ describe("App demo mode", () => {
       "Findings 1–40 of 40",
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Migration Plans" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Import Plans" }));
     expect(await screen.findByTestId("replatforming-plans-tab")).toBeInTheDocument();
     expect((await screen.findAllByText("security review required")).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("tab", { name: "Ownership Packets" }));
     expect(await screen.findByTestId("replatforming-ownership-tab")).toBeInTheDocument();
     expect(await screen.findByText(/composed 40 ownership packets/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Rogue & IaC Coverage" }));
+    expect(await screen.findByTestId("replatforming-posture-tab")).toBeInTheDocument();
+    expect((await screen.findAllByText(/demo-prod/i)).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cloud Migration Estimator" }));
+    expect(await screen.findByTestId("replatforming-migration-tab")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 

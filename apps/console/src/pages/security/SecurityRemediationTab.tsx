@@ -14,6 +14,7 @@ import {
   formatCsv,
   triggerBlobDownload,
 } from "../../api/securityWorkbookExport";
+import { formatAccountDisplay, formatResourceIdentity } from "../../console/identityFormat";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface SecurityRemediationTabProps {
@@ -194,8 +195,20 @@ export function SecurityRemediationTab({
               <div className="sec-drawer" aria-label="Resource code-to-cloud provenance">
                 <div className="sec-panel-hd">
                   <div>
-                    <strong>{selectedResource.resource_name}</strong>{" "}
-                    <span className="sec-muted mono">({selectedResource.resource_id})</span>
+                    <strong>
+                      {
+                        formatResourceIdentity({
+                          id: selectedResource.resource_id,
+                          name: selectedResource.resource_name,
+                        }).primary
+                      }
+                    </strong>{" "}
+                    {formatResourceIdentity({
+                      id: selectedResource.resource_id,
+                      name: selectedResource.resource_name,
+                    }).secondary ? (
+                      <span className="sec-muted mono">({selectedResource.resource_id})</span>
+                    ) : null}
                   </div>
                   <button
                     type="button"
@@ -267,48 +280,69 @@ export function SecurityRemediationTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {resources.slice(0, 100).map((r) => (
-                    <tr
-                      key={r.resource_id}
-                      tabIndex={0}
-                      aria-selected={selectedResource?.resource_id === r.resource_id}
-                      className={selectedResource?.resource_id === r.resource_id ? "selected" : ""}
-                      onClick={() => setSelectedResourceId(r.resource_id)}
-                      onKeyDown={(e) =>
-                        handleRowKeyDown(e, () => setSelectedResourceId(r.resource_id))
-                      }
-                    >
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{r.resource_name}</div>
-                        <div className="sec-muted mono">
-                          {r.resource_type} · {r.resource_id}
-                        </div>
-                      </td>
-                      <td className="mono">
-                        {r.account_name ? `${r.account_name} (${r.account_id})` : r.account_id}
-                      </td>
-                      <td
-                        className="mono sec-num"
-                        style={{ color: r.critical > 0 ? "var(--crit)" : undefined }}
+                  {resources.slice(0, 100).map((r) => {
+                    const resId = formatResourceIdentity({
+                      id: r.resource_id,
+                      name: r.resource_name,
+                    });
+                    const acct = formatAccountDisplay(r.account_id, r.account_name);
+                    return (
+                      <tr
+                        key={r.resource_id}
+                        tabIndex={0}
+                        aria-selected={selectedResource?.resource_id === r.resource_id}
+                        className={
+                          selectedResource?.resource_id === r.resource_id ? "selected" : ""
+                        }
+                        onClick={() => setSelectedResourceId(r.resource_id)}
+                        onKeyDown={(e) =>
+                          handleRowKeyDown(e, () => setSelectedResourceId(r.resource_id))
+                        }
                       >
-                        {r.critical}
-                      </td>
-                      <td
-                        className="mono sec-num"
-                        style={{ color: r.high > 0 ? "var(--high)" : undefined }}
-                      >
-                        {r.high}
-                      </td>
-                      <td className="mono sec-num">{r.total_findings}</td>
-                      <td className="mono sec-num">{r.toxic_risk_score ?? "—"}</td>
-                      <td>
-                        <div className="mono">{r.owning_repo_slug ?? "NOT_OBSERVED"}</div>
-                        {r.effective_owner ? (
-                          <div className="sec-muted mono">{r.effective_owner}</div>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
+                        <td>
+                          <div style={{ fontWeight: 700 }}>{resId.primary}</div>
+                          <div className="sec-muted mono">
+                            {resId.secondary
+                              ? `${r.resource_type} · ${resId.secondary}`
+                              : r.resource_type}
+                          </div>
+                        </td>
+                        <td className="mono">{acct.combined}</td>
+                        <td
+                          className="mono sec-num"
+                          style={{ color: r.critical > 0 ? "var(--crit)" : undefined }}
+                        >
+                          {r.critical}
+                        </td>
+                        <td
+                          className="mono sec-num"
+                          style={{ color: r.high > 0 ? "var(--high)" : undefined }}
+                        >
+                          {r.high}
+                        </td>
+                        <td className="mono sec-num">{r.total_findings}</td>
+                        <td className="mono sec-num">{r.toxic_risk_score ?? "—"}</td>
+                        <td>
+                          <div className="mono">{r.owning_repo_slug ?? "NOT_OBSERVED"}</div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 2 }}>
+                            {r.effective_owner ? (
+                              <span className="sec-muted mono">{r.effective_owner}</span>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="sec-link"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onInspectHost(r.resource_id);
+                              }}
+                            >
+                              Blast radius →
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -11,6 +11,7 @@ import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } 
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
+import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
 import { Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import { defaultServiceName } from "../console/defaultEntity";
@@ -98,6 +99,12 @@ export function ServiceReportPage({
   }
 
   const canLoad = client !== undefined && serviceName.length > 0;
+  const rawQueryServiceId = canonicalServiceIdParam(searchParams.get("service_id") ?? undefined);
+  const queryServiceId =
+    rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
+      ? rawQueryServiceId
+      : undefined;
+  const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
   const canSubmit = client !== undefined && input.trim().length > 0;
   const graphHref = canLoad ? `/service-story/${encodeURIComponent(serviceName)}` : undefined;
   const services = model.services.slice(0, 8);
@@ -146,7 +153,9 @@ export function ServiceReportPage({
                 key={service.id}
                 className={service.name === serviceName ? "srp-chip srp-chip-active" : "srp-chip"}
                 onClick={() => {
-                  void navigate(`/service-report/${encodeURIComponent(service.name)}`);
+                  const canonical = canonicalServiceIdParam(service.id);
+                  const suffix = canonical ? `?service_id=${encodeURIComponent(canonical)}` : "";
+                  void navigate(`/service-report/${encodeURIComponent(service.name)}${suffix}`);
                 }}
                 type="button"
               >
@@ -210,14 +219,24 @@ export function ServiceReportPage({
         role="tabpanel"
       >
         {activeTab === "packet" ? (
-          <ServiceReportPacketTab active client={client} serviceName={serviceName} />
+          <ServiceReportPacketTab
+            active
+            client={client}
+            serviceId={serviceId}
+            serviceName={serviceName}
+          />
         ) : activeTab === "context" ? (
           <Suspense
             fallback={
               <PageLoading message="Loading runtime context." title="Loading Runtime Context" />
             }
           >
-            <ServiceReportContextTab active client={client} serviceName={serviceName} />
+            <ServiceReportContextTab
+              active
+              client={client}
+              serviceId={serviceId}
+              serviceName={serviceName}
+            />
           </Suspense>
         ) : (
           <Suspense
@@ -225,7 +244,12 @@ export function ServiceReportPage({
               <PageLoading message="Loading evidence gaps." title="Loading Evidence Gaps" />
             }
           >
-            <ServiceReportGapsTab active client={client} serviceName={serviceName} />
+            <ServiceReportGapsTab
+              active
+              client={client}
+              serviceId={serviceId}
+              serviceName={serviceName}
+            />
           </Suspense>
         )}
       </div>

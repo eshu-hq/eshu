@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -378,5 +379,51 @@ describe("Explorer external ?q= navigation and match paging (#12816)", () => {
     expect(await screen.findByTestId("explorer-matches-total")).toHaveTextContent(
       "Showing 1–1 · 1 match (exact)",
     );
+  });
+
+  it("does not collapse duplicate-name services into an arbitrary catalog ID on Graph tab", async () => {
+    const { calls, client } = fixtureClient();
+    const dupModel = {
+      ...liveModel,
+      services: [
+        {
+          id: "workload:repository:r_1:checkout-service",
+          name: "checkout-service",
+          kind: "service",
+          lang: "Go",
+          repo: "repo-1",
+          status: "healthy",
+          environments: [],
+          truth: "exact" as const,
+          freshness: "fresh" as const,
+        },
+        {
+          id: "workload:repository:r_2:checkout-service",
+          name: "checkout-service",
+          kind: "service",
+          lang: "Go",
+          repo: "repo-2",
+          status: "healthy",
+          environments: [],
+          truth: "exact" as const,
+          freshness: "fresh" as const,
+        },
+      ],
+    };
+    render(
+      <MemoryRouter initialEntries={["/explorer?q=checkout-service"]}>
+        <Routes>
+          <Route element={<ExplorerPage client={client} model={dupModel} />} path="/explorer" />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(
+      calls.some(
+        (c) =>
+          c.path.includes("r_1%3Acheckout-service") || c.path.includes("r_2%3Acheckout-service"),
+      ),
+    ).toBe(false);
   });
 });

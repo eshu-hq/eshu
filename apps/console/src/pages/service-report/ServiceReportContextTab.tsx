@@ -20,12 +20,14 @@ import { useAsyncResource } from "../../hooks/useAsyncResource";
 export interface ServiceReportContextTabProps {
   readonly active: boolean;
   readonly client?: EshuApiClient;
+  readonly serviceId?: string;
   readonly serviceName: string;
 }
 
 export function ServiceReportContextTab({
   active,
   client,
+  serviceId,
   serviceName,
 }: ServiceReportContextTabProps): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
@@ -46,9 +48,9 @@ export function ServiceReportContextTab({
       if (client === undefined) {
         throw new Error("Connect to an Eshu API to read runtime context.");
       }
-      return loadServiceReportContext(client, trimmed, signal);
+      return loadServiceReportContext(client, trimmed, signal, serviceId);
     },
-    [client, trimmed, nonce],
+    [client, serviceId, trimmed, nonce],
     {
       enabled,
       fallbackError: "Service runtime context is unavailable.",

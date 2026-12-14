@@ -55,21 +55,25 @@ export function ReachablePageControls({
         </p>
       ) : null}
       {paging.error ? <p role="alert">{paging.error}</p> : null}
-      <button
-        type="button"
-        disabled={!clientAvailable || paging.loading || paging.index === 0}
-        onClick={() => void paging.loadPage("previous")}
-      >
-        Previous findings page
-      </button>
-      <button
-        type="button"
-        disabled={!clientAvailable || paging.loading || !paging.page?.truncated}
-        onClick={() => void paging.loadPage("next")}
-      >
-        Next findings page
-      </button>
-      {paging.loading ? <span role="status"> Loading findings page…</span> : null}
+      <div className="row wrap" style={{ marginTop: 8, marginBottom: 8 }}>
+        <button
+          className="btn ghost"
+          type="button"
+          disabled={!clientAvailable || paging.loading || paging.index === 0}
+          onClick={() => void paging.loadPage("previous")}
+        >
+          Previous findings page
+        </button>
+        <button
+          className="btn ghost"
+          type="button"
+          disabled={!clientAvailable || paging.loading || !paging.page?.truncated}
+          onClick={() => void paging.loadPage("next")}
+        >
+          Next findings page
+        </button>
+        {paging.loading ? <span role="status"> Loading findings page…</span> : null}
+      </div>
     </div>
   );
 }

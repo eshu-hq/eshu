@@ -17,6 +17,7 @@ import {
   resolveEntityHandle,
   type DeploymentGraphDetail,
 } from "../../api/eshuGraph";
+import { resolveCatalogServiceId } from "../../api/serviceSelector";
 import type { ConsoleModel, GraphModel, GraphNode } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { modeForNode, repoIDForNode } from "../ExplorerGraphHelpers";
@@ -199,9 +200,20 @@ async function loadGraphRequest(
   // a shared name (one symbol defined in many files) would land on whichever
   // definition ranks first, not the one that was resolved.
   const directHandle = resolved.id.startsWith(CONTENT_ENTITY_PREFIX) ? resolved.id : resolved.name;
+  const catalogServiceId =
+    resolveCatalogServiceId(model.services, request.query) ??
+    resolveCatalogServiceId(model.services, resolved.name) ??
+    resolved.id;
   const graph =
     mode === "neighborhood"
-      ? await loadEntityStoryGraph(client, resolved.name, resolved.repoId, request.detail, signal)
+      ? await loadEntityStoryGraph(
+          client,
+          resolved.name,
+          resolved.repoId,
+          request.detail,
+          signal,
+          catalogServiceId,
+        )
       : await loadEntityGraph(client, directHandle, signal);
   return {
     detail: request.detail,

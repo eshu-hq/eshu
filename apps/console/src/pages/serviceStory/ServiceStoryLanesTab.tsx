@@ -34,6 +34,7 @@ export interface ServiceStoryLanesTabProps {
   readonly onRetry: () => void;
   readonly reloadNonce: number;
   readonly searchParams: URLSearchParams;
+  readonly serviceId?: string;
   readonly serviceName: string;
   readonly setSearchParams: (
     next: URLSearchParams,
@@ -52,6 +53,7 @@ export function ServiceStoryLanesTab({
   onRetry,
   reloadNonce,
   searchParams,
+  serviceId,
   serviceName,
   setSearchParams,
 }: ServiceStoryLanesTabProps): React.JSX.Element {
@@ -71,7 +73,7 @@ export function ServiceStoryLanesTab({
     setDraft({ lane, list, size });
   }
 
-  const res = useServiceStoryResource(client, serviceName, reloadNonce);
+  const res = useServiceStoryResource(client, serviceName, reloadNonce, serviceId);
   const result = res.data;
   const packet = result?.packet ?? null;
 

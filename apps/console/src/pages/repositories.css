@@ -27,11 +27,16 @@
 }
 
 .repo-table th:first-child {
-  width: 52%;
+  width: 50%;
 }
 
 .repo-table th:nth-child(2) {
-  width: 30%;
+  width: 28%;
+}
+
+.repo-table th:nth-child(3) {
+  width: 22%;
+  white-space: nowrap;
 }
 
 .repo-table td {

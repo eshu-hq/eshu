@@ -132,8 +132,9 @@ export function SecurityCommandPage({ client }: SecurityCommandPageProps): React
         />
       ) : activeTab === "edge" ? (
         <SecurityEdgeSecretsTab
-          key={`edge-${refreshNonce}`}
+          key={`edge-${refreshNonce}-${queryParam}`}
           client={client}
+          initialQuery={queryParam}
           onInspectHost={(hostId) => selectTab("toxic", { host: hostId })}
         />
       ) : (

@@ -405,45 +405,18 @@ describe("consoleRoutes catalog", () => {
     });
   });
 
-  it("discovers Replatforming selectors and proves retained pagination", () => {
+  it("proves only the default Rogue & IaC Coverage tab requests for the lazy Replatforming workbench", () => {
     const workflow = consoleRoutes.find((route) => route.path === "/replatforming")?.workflow;
 
     expect(workflow).toMatchObject({
-      id: "replatforming-retained-scope",
-      kind: "submit",
-      fields: [
-        {
-          requestKey: "account_id",
-          valueFromSelector: "#replatforming-accounts option",
-        },
-        {
-          requestKey: "region",
-          valueFromSelector: "#replatforming-regions option",
-        },
+      id: "replatforming-posture-and-rogue",
+      kind: "state",
+      anySelectors: ['[data-testid="replatforming-posture-tab"]'],
+      forbiddenTexts: ["IaC posture unavailable:"],
+      requiredResponses: [
+        { path: "/api/v0/replatforming/posture", method: "GET", acceptedStatuses: [200] },
+        { path: "/api/v0/replatforming/rogue-resources", method: "GET", acceptedStatuses: [200] },
       ],
-      pagination: {
-        nextName: "Next page",
-        offsetQueryKey: "offset",
-        previousName: "Previous page",
-      },
     });
-  });
-
-  it("proves only the default Rollups tab request for the lazy Replatforming workbench", () => {
-    const workflow = consoleRoutes.find((route) => route.path === "/replatforming")?.workflow;
-    if (workflow?.kind !== "submit") throw new Error("expected a submit workflow");
-    const rollups = {
-      path: "/api/v0/replatforming/rollups",
-      method: "POST",
-      acceptedStatuses: [200],
-    };
-
-    expect(workflow.expectedRequestPath).toBe("/api/v0/replatforming/rollups");
-    expect(workflow.additionalExpectedRequests ?? []).toEqual([]);
-    expect(workflow.pagination?.expectedRequests).toEqual([rollups]);
-    expect(workflow.additionalOutcomeSelectors).toContain(
-      '[data-testid="replatforming-rollups-tab"] .replatforming-section',
-    );
-    expect(workflow.forbiddenSelectors).toEqual([".replatforming-page .src-err"]);
   });
 });

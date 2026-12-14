@@ -1,12 +1,15 @@
 // pages/replatforming/replatformingTabState.ts
-// Tab definitions and URL query helpers for the 3-tab /replatforming
-// workbench (#12820). The submitted scope (scope_kind, account_id, region,
-// scope_id, finding_kinds, limit) is shared across tabs; `offset` belongs to
-// the active tab and is cleared on every tab switch.
+// Tab definitions and URL query helpers for the 5-tab /replatforming workbench:
+//   1. posture   (default) — Rogue & IaC Coverage (GET /api/v0/replatforming/posture + rogue-resources)
+//   2. migration (lazy)    — Cloud Migration Estimator (GCP / Azure / Kubernetes target readiness)
+//   3. rollups   (lazy)    — AWS Drift Rollups (POST /api/v0/replatforming/rollups)
+//   4. plans     (lazy)    — Terraform Import Plans (POST /api/v0/replatforming/plans)
+//   5. ownership (lazy)    — Ownership Packets (POST /api/v0/replatforming/ownership-packets)
 
 import { REPLATFORMING_MAX_OFFSET, REPLATFORMING_PATHS } from "../../api/replatforming";
+import { REPLATFORMING_POSTURE_PATHS } from "../../api/replatformingPosture";
 
-export type ReplatformingTabId = "rollups" | "plans" | "ownership";
+export type ReplatformingTabId = "posture" | "migration" | "rollups" | "plans" | "ownership";
 
 export interface ReplatformingTabDef {
   readonly description: string;
@@ -16,14 +19,24 @@ export interface ReplatformingTabDef {
 
 export const REPLATFORMING_TABS: readonly ReplatformingTabDef[] = [
   {
-    description: `Bounded drift and readiness rollups by account, environment, and service (POST ${REPLATFORMING_PATHS.rollups})`,
+    description: `Rogue unmanaged cloud resources vs Terraform, Terragrunt, Crossplane, and Kubernetes coverage (GET ${REPLATFORMING_POSTURE_PATHS.posture})`,
+    id: "posture",
+    label: "Rogue & IaC Coverage",
+  },
+  {
+    description: `Cloud-to-cloud migration effort estimator (GCP, Azure, Kubernetes) across IaC-managed and rogue resources (GET ${REPLATFORMING_POSTURE_PATHS.posture})`,
+    id: "migration",
+    label: "Cloud Migration Estimator",
+  },
+  {
+    description: `Bounded AWS drift and readiness rollups by account, environment, and service (POST ${REPLATFORMING_PATHS.rollups})`,
     id: "rollups",
     label: "Rollups & Readiness",
   },
   {
-    description: `Migration packet items, import candidates, waves, and refusal reasons (POST ${REPLATFORMING_PATHS.plan})`,
+    description: `Migration packet items, Terraform import candidates, waves, and refusal reasons (POST ${REPLATFORMING_PATHS.plan})`,
     id: "plans",
-    label: "Migration Plans",
+    label: "Import Plans",
   },
   {
     description: `Owner, repository, and module candidates with missing evidence (POST ${REPLATFORMING_PATHS.ownership})`,
@@ -32,14 +45,35 @@ export const REPLATFORMING_TABS: readonly ReplatformingTabDef[] = [
   },
 ];
 
-export function parseReplatformingTab(raw: string | null): ReplatformingTabId {
+export function isDriftScopedTab(tab: ReplatformingTabId): boolean {
+  return tab === "rollups" || tab === "plans" || tab === "ownership";
+}
+
+export function parseReplatformingTab(
+  raw: string | null,
+  searchParams?: URLSearchParams,
+): ReplatformingTabId {
   switch (raw?.trim().toLowerCase()) {
+    case "posture":
+      return "posture";
+    case "migration":
+      return "migration";
+    case "rollups":
+      return "rollups";
     case "plans":
       return "plans";
     case "ownership":
       return "ownership";
     default:
-      return "rollups";
+      if (
+        searchParams &&
+        (searchParams.has("scope_kind") ||
+          searchParams.has("account_id") ||
+          searchParams.has("scope_id"))
+      ) {
+        return "rollups";
+      }
+      return "posture";
   }
 }
 
@@ -49,7 +83,8 @@ export function buildReplatformingTabSearch(
 ): URLSearchParams {
   const next = new URLSearchParams(current);
   next.delete("offset");
-  if (nextTab === "rollups") next.delete("tab");
+  const hasDriftAnchor = next.has("scope_kind") || next.has("account_id") || next.has("scope_id");
+  if (nextTab === "posture" && !hasDriftAnchor) next.delete("tab");
   else next.set("tab", nextTab);
   return next;
 }

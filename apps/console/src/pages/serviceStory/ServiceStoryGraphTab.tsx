@@ -32,6 +32,7 @@ export interface ServiceStoryGraphTabProps {
   readonly onOpenService?: (name: string) => void;
   readonly onRetry: () => void;
   readonly reloadNonce: number;
+  readonly serviceId?: string;
   readonly serviceName: string;
 }
 
@@ -40,10 +41,11 @@ export function ServiceStoryGraphTab({
   onOpenService,
   onRetry,
   reloadNonce,
+  serviceId,
   serviceName,
 }: ServiceStoryGraphTabProps): React.JSX.Element {
   const [selected, setSelected] = useState<EvidenceSelection | null>(null);
-  const res = useServiceStoryResource(client, serviceName, reloadNonce);
+  const res = useServiceStoryResource(client, serviceName, reloadNonce, serviceId);
   const result = res.data;
 
   return (

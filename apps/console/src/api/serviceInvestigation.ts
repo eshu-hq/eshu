@@ -1,5 +1,6 @@
 import { EshuApiHttpError, type EshuApiClient } from "./client";
 import type { EshuError, EshuTruth } from "./envelope";
+import { appendServiceIdQuery } from "./serviceSelector";
 
 // ServiceReportResult is the source-backed payload behind the report-mode page.
 // On any API failure it carries the error with an empty investigation, so the
@@ -23,11 +24,15 @@ export async function loadServiceInvestigation(
   client: EshuApiClient,
   serviceName: string,
   signal?: AbortSignal,
+  serviceId?: string,
 ): Promise<ServiceReportResult> {
   const trimmed = serviceName.trim();
   try {
     const env = await client.get<ServiceInvestigationResponse>(
-      `/api/v0/investigations/services/${encodeURIComponent(trimmed)}`,
+      appendServiceIdQuery(
+        `/api/v0/investigations/services/${encodeURIComponent(trimmed)}`,
+        serviceId,
+      ),
       { signal },
     );
     if (env.error !== null || env.data === null) {
