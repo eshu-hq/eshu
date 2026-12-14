@@ -19,6 +19,7 @@ import {
   KnowledgeHomePage,
   ProfilePage,
   RelationshipsPage,
+  ReplatformingPage,
   RepoSourcePage,
   RepositoriesPage,
   SbomPage,
@@ -52,7 +53,6 @@ import { IncidentContextPage } from "./pages/IncidentContextPage";
 import { NodesPage } from "./pages/NodesPage";
 import { ObservabilityPage } from "./pages/ObservabilityPage";
 import { OperationsPage } from "./pages/OperationsPage";
-import { ReplatformingPage } from "./pages/ReplatformingPage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
@@ -353,7 +353,15 @@ export function AppRoutes({
       />
       <Route
         path={APP_ROUTE_PATHS.replatforming}
-        element={<ReplatformingPage model={model} client={client} />}
+        element={
+          <Suspense
+            fallback={
+              <PageLoading title="Loading replatforming workbench" message="Loading live data." />
+            }
+          >
+            <ReplatformingPage model={model} client={client} />
+          </Suspense>
+        }
       />
       <Route
         path={APP_ROUTE_PATHS.security}

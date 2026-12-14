@@ -15,6 +15,7 @@ import {
   entityWorkbenchDemoResponse,
   invalidOr,
   numberParam,
+  replatformingDemoResponse,
   repoIdFromStatsPath,
   repoIdFromStoryPath,
   repoNameFromStatsPath,
@@ -493,6 +494,9 @@ export async function demoResponse(
     const { demoRelationshipsResult } = await import("./demoRelationshipsWorkbench");
     const result = demoRelationshipsResult(path, body);
     return result === null ? null : invalidOr(result.capability, result);
+  }
+  if (path.startsWith("/api/v0/replatforming/")) {
+    return replatformingDemoResponse(method, path, params, body);
   }
   return null;
 }

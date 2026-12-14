@@ -1,0 +1,122 @@
+/*
+ * Styles for the zero-useEffect 3-tab /replatforming workbench (#12820).
+ * Theme tokens only (no literal colors) so dark and light themes keep their
+ * WCAG AA contrast pairs from the shared token sheet.
+ */
+
+.replatforming-intro-link {
+  color: var(--bone);
+  font-size: 0.82rem;
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.replatforming-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.replatforming-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.replatforming-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.replatforming-tab:focus-visible {
+  outline: 2px solid var(--line-2);
+  outline-offset: 2px;
+}
+
+.replatforming-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.replatforming-panel {
+  margin-top: 14px;
+}
+
+.replatforming-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.replatforming-tab-loading {
+  color: var(--muted);
+  padding: 18px 4px;
+}
+
+.replatforming-tab-loading h1 {
+  color: var(--bone);
+  font-size: 0.95rem;
+  margin: 0 0 4px;
+}
+
+.replatforming-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 10px 0;
+  padding: 8px 12px;
+}
+
+.replatforming-pager {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.replatforming-pager .replatforming-pagination {
+  margin-top: 0;
+}
+
+.replatforming-truncated {
+  color: var(--med);
+  font-weight: 600;
+}
+
+.replatforming-partial-note {
+  background: color-mix(in oklab, var(--med) 10%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--med) 35%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 0.82rem;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.replatforming-non-goals {
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  gap: 6px 14px;
+  margin: 0;
+  padding-left: 18px;
+}

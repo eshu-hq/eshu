@@ -195,6 +195,27 @@ describe("App demo mode", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("lazy-loads /replatforming tabs with Go-parity demo fixtures and zero network fetches", async () => {
+    renderDemoRoute("/replatforming?scope_kind=account&account_id=123456789012");
+
+    expect(await screen.findByTestId("replatforming-rollups-tab")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/active AWS replatforming findings matched 123456789012/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("replatforming-page-window")).toHaveTextContent(
+      "Findings 1–40 of 40",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Migration Plans" }));
+    expect(await screen.findByTestId("replatforming-plans-tab")).toBeInTheDocument();
+    expect((await screen.findAllByText("security review required")).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ownership Packets" }));
+    expect(await screen.findByTestId("replatforming-ownership-tab")).toBeInTheDocument();
+    expect(await screen.findByText(/composed 40 ownership packets/)).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("lazy-loads /service-story with demo story, derive, and context fixtures and zero network fetches", async () => {
     renderDemoRoute("/service-story/checkout-service");
 

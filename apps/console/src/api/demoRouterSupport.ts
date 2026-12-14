@@ -50,6 +50,19 @@ export async function entityWorkbenchDemoResponse(
   return statusDoubleResult(demoEntityContext(decodeURIComponent(context[1] ?? "")));
 }
 
+// replatformingDemoResponse answers the /replatforming workbench (#12820):
+// selectors plus rollups, plans, and ownership packets.
+export async function replatformingDemoResponse(
+  method: string,
+  path: string,
+  params: URLSearchParams,
+  body: unknown,
+): Promise<DemoResult | null> {
+  const { demoReplatformingResponse } = await import("./demoReplatformingFixtures");
+  const result = demoReplatformingResponse(method, path, params, body);
+  return result === null ? null : invalidOr(result.capability, result);
+}
+
 export function unsupported(capability: string, message: string): DemoResult {
   return {
     capability,

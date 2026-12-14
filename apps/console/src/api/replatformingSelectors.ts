@@ -1,4 +1,4 @@
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 import type { ReplatformingScopeKind } from "./replatforming";
 
@@ -68,11 +68,17 @@ const supportedScopeKinds = new Set<ReplatformingSelectorScopeKind>([
   "service",
 ]);
 
+// Go replatformingSelectorMaxLimit: the console reads one bounded page at the
+// server maximum and discloses truncation rather than paging selectors.
+export const REPLATFORMING_SELECTOR_PATH = "/api/v0/replatforming/selectors?limit=200";
+
 export async function loadReplatformingSelectors(
   client: EshuApiClient,
+  options: EshuApiRequestOptions = {},
 ): Promise<ReplatformingSelectorInventory> {
   const envelope = await client.get<ReplatformingSelectorInventoryWire>(
-    "/api/v0/replatforming/selectors?limit=200",
+    REPLATFORMING_SELECTOR_PATH,
+    { signal: options.signal },
   );
   if (envelope.error) throw new EshuEnvelopeError(envelope.error);
   const data = envelope.data ?? {};

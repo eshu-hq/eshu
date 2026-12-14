@@ -4,18 +4,33 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { ReplatformingPage } from "./ReplatformingPage";
 import type { EshuApiClient } from "../api/client";
 import { emptySnapshot, modelFromSnapshot } from "../console/liveModel";
+import {
+  replatformingRollupsWire,
+  replatformingSelectorWire,
+  replatformingTruth,
+} from "../test/replatformingFixtures";
 
 describe("ReplatformingPage pagination", () => {
-  it("pages from the submitted review when draft filters have changed", async () => {
+  it("pages from the submitted scope when the draft filters have changed", async () => {
     const calls: Record<string, unknown>[] = [];
     const client = {
-      get: async () => selectorEnvelope(),
-      post: async (path: string, body: Record<string, unknown>) => {
+      get: async () => ({
+        data: replatformingSelectorWire(),
+        error: null,
+        truth: replatformingTruth("replatforming.selector_inventory"),
+      }),
+      post: async (_path: string, body: Record<string, unknown>) => {
         calls.push(body);
         return {
-          data: reviewSection(path),
+          data: replatformingRollupsWire({
+            next_offset: 125,
+            offset: 25,
+            rollup_findings_count: 100,
+            total_findings_count: 300,
+            truncated: true,
+          }),
           error: null,
-          truth: truthEnvelope(),
+          truth: replatformingTruth("replatforming.rollups.readiness"),
         };
       },
     } as unknown as EshuApiClient;
@@ -43,6 +58,7 @@ describe("ReplatformingPage pagination", () => {
 
     const next = await screen.findByRole("button", { name: "Next page" });
     await waitFor(() => expect(next).toBeEnabled());
+    expect(screen.queryByLabelText("Offset")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "210987654321" } });
     fireEvent.click(next);
 
@@ -54,6 +70,7 @@ describe("ReplatformingPage pagination", () => {
         true,
       ),
     );
+    expect(screen.getByLabelText("Account")).toHaveValue("123456789012");
   });
 });
 
@@ -62,60 +79,4 @@ function LocationProbe(): React.JSX.Element {
   return (
     <output data-testid="replatforming-location">{location.pathname + location.search}</output>
   );
-}
-
-function selectorEnvelope() {
-  return {
-    data: {
-      count: 2,
-      empty_scope_count: 0,
-      finding_kinds: [],
-      limit: 200,
-      page_sizes: [100],
-      readiness: { detail: "ready", next_action: "Choose a scope.", state: "ready" },
-      scopes: ["123456789012", "210987654321"].map((accountId) => ({
-        account_id: accountId,
-        finding_count: 1,
-        label: `lambda in us-east-1 (account ...${accountId.slice(-4)})`,
-        region: "us-east-1",
-        scope_id: `aws:${accountId}:us-east-1:lambda`,
-        service: "lambda",
-      })),
-      supported_scope_kinds: ["account", "region", "service"],
-      truncated: false,
-    },
-    error: null,
-    truth: truthEnvelope(),
-  };
-}
-
-function reviewSection(path: string): Record<string, unknown> {
-  if (path.endsWith("/plans")) {
-    return {
-      limit: 100,
-      next_offset: 125,
-      offset: 25,
-      plan: { items: [], non_goals: [], waves: [] },
-      story: "submitted review",
-      truncated: true,
-    };
-  }
-  if (path.endsWith("/rollups")) {
-    return {
-      dimensions: { account: [], environment: [], service: [] },
-      story: "submitted review",
-      truncated: false,
-    };
-  }
-  return { ownership_packets: [], story: "submitted review", truncated: false };
-}
-
-function truthEnvelope() {
-  return {
-    basis: "semantic_facts",
-    capability: "replatforming.plan.readiness",
-    freshness: { state: "fresh" },
-    level: "derived",
-    profile: "local_authoritative",
-  };
 }

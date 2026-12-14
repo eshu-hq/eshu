@@ -144,16 +144,6 @@ export async function handlePageRouteExt(
     return true;
   }
 
-  // ── Page-level: replatforming plans ──
-  if (method === "POST" && path.includes("/replatforming/plans")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope([], "replatforming.plans")),
-    });
-    return true;
-  }
-
   // ── Page-level: work items evidence ──
   if (method === "POST" && path.includes("/evidence/work-items")) {
     await route.fulfill({

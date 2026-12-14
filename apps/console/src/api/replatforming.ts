@@ -1,19 +1,31 @@
-import type { EshuApiClient } from "./client";
-import { EshuEnvelopeError, type EshuTruth } from "./envelope";
+// api/replatforming.ts
+// Console adapter for the Go replatforming read routes (#12820). Each loader
+// posts one bounded, strictly-decoded body (Go ReadJSON disallows unknown
+// fields) to one route, forwards the caller's AbortSignal, and throws the Go
+// envelope error so the workbench can clear stale rows and offer Retry:
+//   POST /api/v0/replatforming/rollups           (managementRequest)
+//   POST /api/v0/replatforming/plans             (replatformingPlanRequest)
+//   POST /api/v0/replatforming/ownership-packets (managementRequest)
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
+import { EshuEnvelopeError, type EshuEnvelope, type EshuTruth } from "./envelope";
+import { normalizeOwnership, normalizePlan, normalizeRollups, str } from "./replatformingNormalize";
 import type {
-  ReplatformingBlastRadiusSummaryWire,
-  ReplatformingImportCandidateWire,
-  ReplatformingOwnerCandidateWire,
-  ReplatformingOwnershipPacketWire,
   ReplatformingOwnershipWire,
-  ReplatformingPlanItemWire,
   ReplatformingPlanWire,
-  ReplatformingReadinessWire,
-  ReplatformingRollupBucketWire,
   ReplatformingRollupsWire,
-  ReplatformingSafetyGateWire,
-  ReplatformingWaveSummaryWire,
 } from "./replatformingWireTypes";
+
+// Go managementDefaultLimit / managementMaxLimit (go/internal/query/iac/handler.go).
+export const REPLATFORMING_DEFAULT_LIMIT = 100;
+export const REPLATFORMING_MAX_LIMIT = 500;
+// Console-side offset ceiling; Go clamps a negative offset to 0 and sets no cap.
+export const REPLATFORMING_MAX_OFFSET = 100000;
+
+export const REPLATFORMING_PATHS = {
+  ownership: "/api/v0/replatforming/ownership-packets",
+  plan: "/api/v0/replatforming/plans",
+  rollups: "/api/v0/replatforming/rollups",
+} as const;
 
 export type ReplatformingScopeKind =
   | "account"
@@ -38,28 +50,6 @@ export interface ReplatformingInput {
   readonly scopeKind?: ReplatformingScopeKind;
   readonly serviceName?: string;
   readonly workloadId?: string;
-}
-
-export interface ReplatformingReview {
-  readonly input: Required<ReplatformingInput>;
-  readonly ownership: ReplatformingSection<ReplatformingOwnership> | ReplatformingSkippedSection;
-  readonly plan: ReplatformingSection<ReplatformingPlan> | ReplatformingSkippedSection;
-  readonly rollups: ReplatformingSection<ReplatformingRollups> | ReplatformingSkippedSection;
-}
-
-export type ReplatformingSection<TData> =
-  | {
-      readonly data: TData;
-      readonly source: string;
-      readonly status: "ready";
-      readonly truth: EshuTruth | null;
-    }
-  | { readonly error: string; readonly source: string; readonly status: "unavailable" };
-
-export interface ReplatformingSkippedSection {
-  readonly reason: string;
-  readonly source: string;
-  readonly status: "skipped";
 }
 
 export interface ReplatformingReadiness {
@@ -176,76 +166,84 @@ export interface ReplatformingOwnershipPacket {
   readonly stableId: string;
 }
 
-const sourcePaths = {
-  ownership: "/api/v0/replatforming/ownership-packets",
-  plan: "/api/v0/replatforming/plans",
-  rollups: "/api/v0/replatforming/rollups",
-} as const;
+/** One loaded section page plus the truth envelope Go returned with it. */
+export interface ReplatformingSectionPage<TData> {
+  readonly data: TData;
+  readonly truth: EshuTruth | null;
+}
 
-export async function loadReplatformingReview(
+/**
+ * Returns the reason a request would be refused by Go's
+ * normalizeIaCManagementRequest anchor rule, or null when it is anchored.
+ */
+export function replatformingAnchorReason(input: ReplatformingInput): string | null {
+  const scopeId = str(input.scopeId);
+  const accountId = str(input.accountId);
+  if (scopeId !== "" || accountId !== "") return null;
+  if (str(input.region) !== "") return "region requires account_id or scope_id";
+  return "scope_id or account_id is required";
+}
+
+export function loadReplatformingRollups(
   client: EshuApiClient,
-  rawInput: ReplatformingInput,
-): Promise<ReplatformingReview> {
-  const input = normalizeInput(rawInput);
-  if (input.scopeId.length === 0 && input.accountId.length === 0) {
-    const reason =
-      input.region.length > 0
-        ? `region scope requires account_id or scope_id as an anchor — add account_id or scope_id to narrow by region.`
-        : "Add account_id or scope_id to load replatforming planning data.";
-    return {
-      input,
-      ownership: skipped(sourcePaths.ownership, reason),
-      plan: skipped(sourcePaths.plan, reason),
-      rollups: skipped(sourcePaths.rollups, reason),
-    };
-  }
-  const [rollups, plan, ownership] = await Promise.all([
-    loadSection(
-      sourcePaths.rollups,
-      () => client.post<ReplatformingRollupsWire>(sourcePaths.rollups, baseBody(input)),
-      normalizeRollups,
-    ),
-    loadSection(
-      sourcePaths.plan,
-      () => client.post<ReplatformingPlanWire>(sourcePaths.plan, planBody(input)),
-      normalizePlan,
-    ),
-    loadSection(
-      sourcePaths.ownership,
-      () => client.post<ReplatformingOwnershipWire>(sourcePaths.ownership, baseBody(input)),
-      normalizeOwnership,
-    ),
-  ]);
-  return { input, ownership, plan, rollups };
+  input: ReplatformingInput,
+  options: EshuApiRequestOptions = {},
+): Promise<ReplatformingSectionPage<ReplatformingRollups>> {
+  return loadSection(
+    input,
+    (normalized) =>
+      client.post<ReplatformingRollupsWire>(REPLATFORMING_PATHS.rollups, baseBody(normalized), {
+        signal: options.signal,
+      }),
+    normalizeRollups,
+  );
+}
+
+export function loadReplatformingPlan(
+  client: EshuApiClient,
+  input: ReplatformingInput,
+  options: EshuApiRequestOptions = {},
+): Promise<ReplatformingSectionPage<ReplatformingPlan>> {
+  return loadSection(
+    input,
+    (normalized) =>
+      client.post<ReplatformingPlanWire>(REPLATFORMING_PATHS.plan, planBody(normalized), {
+        signal: options.signal,
+      }),
+    normalizePlan,
+  );
+}
+
+export function loadReplatformingOwnership(
+  client: EshuApiClient,
+  input: ReplatformingInput,
+  options: EshuApiRequestOptions = {},
+): Promise<ReplatformingSectionPage<ReplatformingOwnership>> {
+  return loadSection(
+    input,
+    (normalized) =>
+      client.post<ReplatformingOwnershipWire>(REPLATFORMING_PATHS.ownership, baseBody(normalized), {
+        signal: options.signal,
+      }),
+    normalizeOwnership,
+  );
 }
 
 async function loadSection<TWire, TData>(
-  source: string,
-  load: () => Promise<{
-    readonly data: TWire | null;
-    readonly error: { readonly code: string; readonly message: string } | null;
-    readonly truth: EshuTruth | null;
-  }>,
+  rawInput: ReplatformingInput,
+  load: (input: Required<ReplatformingInput>) => Promise<EshuEnvelope<TWire>>,
   normalize: (wire: TWire) => TData,
-): Promise<ReplatformingSection<TData>> {
-  try {
-    const envelope = await load();
-    if (envelope.error !== null) throw new EshuEnvelopeError(envelope.error);
-    if (envelope.data === null) throw new Error("Eshu envelope success response is missing data");
-    return { data: normalize(envelope.data), source, status: "ready", truth: envelope.truth };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "request failed",
-      source,
-      status: "unavailable",
-    };
-  }
+): Promise<ReplatformingSectionPage<TData>> {
+  const anchorReason = replatformingAnchorReason(rawInput);
+  if (anchorReason !== null) throw new Error(anchorReason);
+  const envelope = await load(normalizeInput(rawInput));
+  if (envelope.error !== null) throw new EshuEnvelopeError(envelope.error);
+  if (envelope.data === null) throw new Error("Eshu envelope success response is missing data");
+  return { data: normalize(envelope.data), truth: envelope.truth };
 }
 
-function skipped(source: string, reason: string): ReplatformingSkippedSection {
-  return { reason, source, status: "skipped" };
-}
-
+// baseBody carries exactly Go's managementRequest keys; rollups and ownership
+// decode strictly, so a plan-only key here would answer HTTP 400.
 function baseBody(input: Required<ReplatformingInput>): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   add(body, "scope_id", input.scopeId);
@@ -281,8 +279,8 @@ function normalizeInput(input: ReplatformingInput): Required<ReplatformingInput>
     findingKinds: (input.findingKinds ?? [])
       .map((value) => str(value))
       .filter((value) => value.length > 0),
-    limit: clampInt(input.limit, 100, 1, 500),
-    offset: clampInt(input.offset, 0, 0, 100000),
+    limit: clampInt(input.limit, REPLATFORMING_DEFAULT_LIMIT, 1, REPLATFORMING_MAX_LIMIT),
+    offset: clampInt(input.offset, 0, 0, REPLATFORMING_MAX_OFFSET),
     region: str(input.region),
     repoId: str(input.repoId),
     resourceId: str(input.resourceId),
@@ -293,162 +291,7 @@ function normalizeInput(input: ReplatformingInput): Required<ReplatformingInput>
   };
 }
 
-function normalizeRollups(wire: ReplatformingRollupsWire): ReplatformingRollups {
-  return {
-    dimensions: {
-      account: normalizeBuckets(wire.dimensions?.account),
-      environment: normalizeBuckets(wire.dimensions?.environment),
-      service: normalizeBuckets(wire.dimensions?.service),
-    },
-    limit: wire.limit ?? 100,
-    nextOffset: wire.next_offset ?? null,
-    offset: wire.offset ?? 0,
-    readinessTotals: normalizeReadiness(wire.readiness_totals),
-    rollupFindingsCount: wire.rollup_findings_count ?? 0,
-    sourceStateTotals: wire.source_state_totals ?? {},
-    story: str(wire.story),
-    totalFindingsCount: wire.total_findings_count ?? 0,
-    truncated: wire.truncated ?? false,
-  };
-}
-
-function normalizeBuckets(
-  wire: readonly ReplatformingRollupBucketWire[] | undefined,
-): ReplatformingRollupBucket[] {
-  return (wire ?? []).map((bucket) => ({
-    key: str(bucket.key, "unattributed"),
-    readiness: normalizeReadiness(bucket.readiness),
-    sourceStateCounts: bucket.source_state_counts ?? {},
-    total: bucket.total ?? 0,
-  }));
-}
-
-function normalizeReadiness(wire: ReplatformingReadinessWire | undefined): ReplatformingReadiness {
-  return {
-    importReady: wire?.import_ready ?? 0,
-    needsReview: wire?.needs_review ?? 0,
-    refused: wire?.refused ?? 0,
-  };
-}
-
-function normalizePlan(wire: ReplatformingPlanWire): ReplatformingPlan {
-  const plan = wire.plan;
-  return {
-    blastRadiusSummaries: (wire.blast_radius_summaries ?? []).map(normalizeBlastRadiusSummary),
-    items: (plan?.items ?? []).map(normalizePlanItem),
-    itemsCount: wire.items_count ?? plan?.items?.length ?? 0,
-    limit: wire.limit ?? 100,
-    nextOffset: wire.next_offset ?? null,
-    nonGoals: plan?.non_goals ?? [],
-    offset: wire.offset ?? 0,
-    readyImportCount: wire.ready_import_count ?? 0,
-    refusedImportCount: wire.refused_import_count ?? 0,
-    story: str(wire.story),
-    totalFindingsCount: wire.total_findings_count ?? 0,
-    truncated: wire.truncated ?? false,
-    waveSummaries: (wire.wave_summaries ?? []).map(normalizeWaveSummary),
-  };
-}
-
-function normalizePlanItem(wire: ReplatformingPlanItemWire): ReplatformingPlanItem {
-  return {
-    blastRadiusGroup: str(wire.blast_radius_group),
-    importCandidate: normalizeImportCandidate(wire.import_candidate),
-    itemId: str(wire.item_id, "item"),
-    ownerCandidates: (wire.owner_candidates ?? []).map(normalizeOwnerCandidate),
-    provider: str(wire.provider),
-    resourceType: str(wire.resource_type),
-    safetyGate: normalizeSafetyGate(wire.safety_gate),
-    sourceState: str(wire.source_state, "unknown"),
-    stableId: str(wire.stable_id),
-    waveId: str(wire.wave_id),
-  };
-}
-
-function normalizeImportCandidate(
-  wire: ReplatformingImportCandidateWire | undefined,
-): ReplatformingImportCandidate {
-  return {
-    refusalReasons: wire?.refusal_reasons ?? [],
-    status: str(wire?.status, "unknown"),
-  };
-}
-
-function normalizeOwnerCandidate(
-  wire: ReplatformingOwnerCandidateWire,
-): ReplatformingOwnerCandidate {
-  return {
-    ambiguityReasons: wire.ambiguity_reasons ?? [],
-    confidence: str(wire.confidence),
-    kind: str(wire.kind),
-    value: str(wire.value),
-  };
-}
-
-function normalizeSafetyGate(
-  wire: ReplatformingSafetyGateWire | undefined,
-): ReplatformingSafetyGate {
-  return {
-    outcome: str(wire?.outcome),
-    refusedActions: wire?.refused_actions ?? [],
-    reviewRequired: wire?.review_required ?? false,
-  };
-}
-
-function normalizeWaveSummary(wire: ReplatformingWaveSummaryWire): ReplatformingWaveSummary {
-  return {
-    itemCount: wire.item_count ?? 0,
-    order: wire.order ?? 0,
-    waveId: str(wire.wave_id),
-  };
-}
-
-function normalizeBlastRadiusSummary(
-  wire: ReplatformingBlastRadiusSummaryWire,
-): ReplatformingBlastRadiusSummary {
-  return {
-    groupId: str(wire.group_id),
-    itemCount: wire.item_count ?? 0,
-    severity: str(wire.severity),
-  };
-}
-
-function normalizeOwnership(wire: ReplatformingOwnershipWire): ReplatformingOwnership {
-  return {
-    ambiguousCount: wire.ambiguous_count ?? 0,
-    limit: wire.limit ?? 100,
-    nextOffset: wire.next_offset ?? null,
-    offset: wire.offset ?? 0,
-    packets: (wire.ownership_packets ?? []).map(normalizeOwnershipPacket),
-    packetsCount: wire.packets_count ?? wire.ownership_packets?.length ?? 0,
-    rejectedCount: wire.rejected_count ?? 0,
-    story: str(wire.story),
-    totalFindingsCount: wire.total_findings_count ?? 0,
-    truncated: wire.truncated ?? false,
-    unattributedCount: wire.unattributed_count ?? 0,
-  };
-}
-
-function normalizeOwnershipPacket(
-  wire: ReplatformingOwnershipPacketWire,
-): ReplatformingOwnershipPacket {
-  return {
-    freshnessState: str(wire.freshness?.state, "fresh"),
-    itemId: str(wire.item_id, "packet"),
-    missingEvidence: wire.missing_evidence ?? [],
-    ownerCandidates: (wire.owner_candidates ?? []).map(normalizeOwnerCandidate),
-    provider: str(wire.provider),
-    safetyGate: normalizeSafetyGate(wire.safety_gate),
-    sourceState: str(wire.source_state, "unknown"),
-    stableId: str(wire.stable_id),
-  };
-}
-
 function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(max, Math.trunc(value)));
-}
-
-function str(...values: readonly (string | undefined)[]): string {
-  return values.find((value) => value !== undefined && value.trim().length > 0)?.trim() ?? "";
 }
