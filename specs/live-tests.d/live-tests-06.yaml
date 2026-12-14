@@ -37,6 +37,11 @@ tests:
     class: verified_scheduled
     reason: "#12776 postgres-scheduled disposable_storage concurrency proof for bootstrap credential generate/consume/reset under advisory lock 3456 with setup_completed_at migrations 500/500b"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/identity_external_provision_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12783 postgres-scheduled disposable_storage proof for EnsureExternalIdentityUser: concurrent same-subject convergence, stale-role revocation, no local-account adoption, future-dated and expired membership refusal, and synced roles resolving at MCP token time"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go
     tag: ~
     class: verified_scheduled

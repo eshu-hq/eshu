@@ -141,7 +141,7 @@ High-signal invariants for this package:
   browser sessions (with OIDC staleness and policy-revision rechecks), local
   identity bootstrap/invites/MFA/break-glass, and hash-only SAML SSO never store
   raw secrets, cookies, tokens, or IdP XML; active reads enforce status,
-  tombstone, expiry, and policy revision in SQL.
+  tombstone, expiry, and policy revision in SQL. `IdentitySubjectStore.EnsureExternalIdentityUser` (#12783) makes a GitHub or OIDC SSO subject durable for personal tokens under a per-subject advisory lock: it never writes a credential row, refuses a disabled, tombstoned, future-dated, expired, or local-password identity (`ErrExternalIdentityInactive`), syncs only roles that exist as active durable roles, and returns `ErrExternalIdentityNoDurableRoles` after committing revocations when none remain; `IdentityAPITokenResolution.AllScopes` is true only for a personal token whose user holds `owner`; proof is `identity_external_provision_live_test.go`.
 - Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)`
   and replace only fresh ref sets. Documentation finding reads retain three
   partial indexes (migrations 065, 066, and 003 for ACL-filtered aggregates).

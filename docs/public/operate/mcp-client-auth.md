@@ -138,6 +138,63 @@ GitHub provider config file remains the tenant boundary regardless of MCP
 credential posture (see `ESHU_AUTH_GITHUB_CONFIG_FILE` in the [Environment
 Variable Registry](../reference/env-registry/api-and-auth.md#api)).
 
+## Personal tokens for SSO users
+
+You do not need a local password account to mint a personal token. Sign in to
+the console with GitHub or Okta (OIDC), open `/profile` → **API tokens**, and
+list, create, rotate, or revoke your own tokens. A SAML sign-in works the same
+way, because a SAML user already has a durable identity.
+
+On the first create, and again on every rotate, from a GitHub or OIDC session:
+
+- Eshu records the SSO subject as a durable user. That user has no password
+  and no MFA factor, so it is never counted as a local account, never
+  completes a local password login, and never bypasses `require_sso`.
+- Eshu adds the user to the session's tenant and workspace and copies the
+  session's roles to durable role assignments. It copies only roles that
+  already exist as active roles in that tenant, and never creates one. If the
+  session maps to no such role, the create returns `403` instead of minting a
+  token that could not authenticate.
+- Roles an earlier sync copied that the session no longer holds are revoked,
+  and come back if the identity provider grants them again. Roles an
+  administrator assigned by hand are never changed, and a role an
+  administrator revokes stays revoked: a later sync does not bring it back.
+- A disabled, expired, or tombstoned user or membership returns `403` and is
+  never reactivated.
+
+When you present the token as `Authorization: Bearer ${ESHU_MCP_TOKEN}` on
+`POST /mcp/message` or `GET /sse`, Eshu resolves it from those durable
+assignments. The token's roles, permission grants, and scope and repository
+targets come from the roles the user holds at that moment. A personal token
+whose user holds the `owner` role resolves with `AllScopes`, the same owner
+shortcut an owner browser session gets. The built-in owner role has no scope
+or repository target rows to bound it, so without the flag an owner's token
+would read nothing. A token for any other role resolves only to the scope and
+repository targets those roles grant, and a service-principal token never
+carries `AllScopes`, even when it holds the owner role. The route policy
+for all-scope bearers on grant-bound routes (`hosted_multi_tenant`) still
+applies to it. Creating, using, and
+revoking a token emit the usual `token_lifecycle` and `api_mcp_authentication`
+audit events.
+
+Two limits to know about:
+
+- **Role changes reach a token at the next sync.** A role removed at the
+  identity provider stops reaching your tokens the next time you create or
+  rotate a token from a signed-in session, or when an administrator revokes the
+  assignment. Deactivating someone at the identity provider does not by itself
+  revoke tokens they already minted: disable their user or membership in Eshu,
+  or revoke the tokens, to cut them off immediately.
+- **File-configured grants have no durable roles.** A deployment that maps
+  groups to roles only through a static grant file, with no matching roles in
+  the database, cannot mint personal tokens from SSO sessions. Map the group to
+  an existing role in the admin provider settings instead.
+
+Self-service stays self-service: a non-admin SSO user can only create a
+personal token for themselves, and can only list, rotate, and revoke their own
+tokens. Asking for a service-principal token or another user's token returns
+`403`.
+
 ## Shared key
 
 The legacy shared `ESHU_API_KEY` is an admin/dev credential: full
