@@ -7,7 +7,8 @@ interface Fulfilled {
   readonly status: number;
   readonly body: {
     data: Record<string, unknown> | null;
-    error: { code: string; message: string } | null;
+    error: { code: string; message: string } | string | null;
+    detail?: string;
     truth: { capability: string } | null;
   };
 }
@@ -57,13 +58,18 @@ describe("mockApiNodes wire fidelity", () => {
     });
   });
 
-  it("returns the Go validation error envelope for bad input", async () => {
+  // The Go handlers answer bad input and unknown ids with
+  // querycontract.WriteError: a plain {"error": StatusText, "detail": msg}
+  // body, not an envelope.
+  it("returns Go's plain WriteError body for bad input", async () => {
     const kind = await serve("/api/v0/graph/entities", "kind=bogus");
     expect(kind.response?.status).toBe(400);
-    expect(kind.response?.body.data).toBeNull();
-    expect(kind.response?.body.error?.message).toBe("unsupported kind");
+    expect(kind.response?.body).toEqual({ error: "Bad Request", detail: "unsupported kind" });
     const limit = await serve("/api/v0/graph/entities", "kind=services&limit=500");
-    expect(limit.response?.body.error?.message).toBe("limit must be an integer in [1, 200]");
+    expect(limit.response?.body).toEqual({
+      error: "Bad Request",
+      detail: "limit must be an integer in [1, 200]",
+    });
   });
 
   it("serves entity context with the relationship cap and 404 for an unknown id", async () => {
@@ -75,7 +81,7 @@ describe("mockApiNodes wire fidelity", () => {
     });
     const missing = await serve("/api/v0/entities/workload%3Anope/context");
     expect(missing.response?.status).toBe(404);
-    expect(missing.response?.body.error?.message).toBe("entity not found");
+    expect(missing.response?.body).toEqual({ error: "Not Found", detail: "entity not found" });
   });
 
   it("leaves non-GET methods and other routes to the rest of the mock", async () => {

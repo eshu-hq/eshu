@@ -47,6 +47,58 @@ describe("demoNodesWorkbench inventory wire fidelity", () => {
     expect(last["pagination"]).toMatchObject({ has_more: false, total_count_accuracy: "exact" });
   });
 
+  // Mirrors pagination.OffsetLowerBound (go/internal/query/pagination): the
+  // four switch branches and calcTotalPages = ceil(total/limit), 0 when empty.
+  it("matches Go OffsetLowerBound pagination metadata on every branch", () => {
+    expect(ok("kind=services&limit=50&offset=0")["pagination"]).toEqual({
+      mode: "offset",
+      returned: 50,
+      limit: 50,
+      total_count: 51,
+      total_count_accuracy: "lower_bound",
+      total_pages: 2,
+      current_page: 1,
+      has_more: true,
+      next_args: { offset: 50 },
+    });
+    // Multi-page last page: exact total and exact page count.
+    expect(ok("kind=services&limit=50&offset=100")["pagination"]).toEqual({
+      mode: "offset",
+      returned: 20,
+      limit: 50,
+      total_count: 120,
+      total_count_accuracy: "exact",
+      total_pages: 3,
+      current_page: 3,
+      has_more: false,
+    });
+    // Past-end offset: no rows, so the total is unknown (lower bound 0).
+    expect(ok("kind=services&limit=50&offset=500")["pagination"]).toEqual({
+      mode: "offset",
+      returned: 0,
+      limit: 50,
+      total_count: 0,
+      total_count_accuracy: "lower_bound",
+      total_pages: 0,
+      current_page: 11,
+      has_more: false,
+    });
+    // Empty first page (no kind selected): exact zero, zero pages.
+    expect(ok("")["pagination"]).toMatchObject({
+      returned: 0,
+      total_count: 0,
+      total_count_accuracy: "exact",
+      total_pages: 0,
+      current_page: 1,
+      has_more: false,
+    });
+    expect(ok("kind=services&q=no-such-node")["pagination"]).toMatchObject({
+      total_count: 0,
+      total_count_accuracy: "exact",
+      total_pages: 0,
+    });
+  });
+
   it("filters by a case-insensitive name substring only within the selected kind", () => {
     const data = ok("kind=services&q=PAYMENTS");
     const rows = data["entities"] as { name: string }[];

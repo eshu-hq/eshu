@@ -2,8 +2,10 @@
 // Entity context and provenance inspector for the /nodes workbench (#12818).
 // One read: GET /api/v0/entities/{entity_id}/context. It shows the entity
 // identity, the truth envelope that backs the answer (level, freshness,
-// profile, basis), the capped relationship list with an honest disclosure of
-// the uncapped count, and any partial-evidence reasons. The panel mounts only
+// profile, basis), the capped relationship list (outgoing and incoming) with
+// an honest disclosure of the count, and any partial-evidence reasons. When the
+// upstream scan was incomplete the count is only a lower bound, so the
+// disclosure never claims "all" or an exact total. The panel mounts only
 // once a node is selected, so it never issues a request on its own.
 import { useState } from "react";
 
@@ -179,9 +181,7 @@ function ContextBody({
       <section aria-label="Relationships" className="nodes-section">
         <h4>Relationships</h4>
         <p className="t-mut nodes-disclosure" role="status">
-          {context.relationshipsTruncated
-            ? `Showing ${shown} of ${context.relationshipCount} relationships (server cap ${context.relationshipLimit}).`
-            : `Showing all ${shown} relationships.`}
+          {relationshipDisclosure(context)}
         </p>
         {!context.relationshipsComplete ? (
           <p className="nodes-warning" role="status">
@@ -195,34 +195,36 @@ function ContextBody({
             <thead>
               <tr>
                 <th>Type</th>
-                <th>Target</th>
+                <th>Direction</th>
+                <th>Peer</th>
               </tr>
             </thead>
             <tbody>
-              {context.relationships.map((rel) => (
-                <tr key={`${rel.type}|${rel.targetId}|${rel.targetName}`}>
+              {context.relationships.map((rel, index) => (
+                <tr key={`${index}|${rel.direction}|${rel.type}|${rel.peerId}|${rel.peerName}`}>
                   <td>
                     <Badge tone="neutral">{rel.type}</Badge>
                   </td>
+                  <td className="t-mut">{rel.direction}</td>
                   <td className="t-name">
-                    {rel.targetId !== "" ? (
+                    {rel.peerId !== "" ? (
                       <button
                         className="repo-row-btn"
-                        onClick={() => onSelectEntity(rel.targetId)}
+                        onClick={() => onSelectEntity(rel.peerId)}
                         type="button"
                       >
-                        {rel.targetName || rel.targetId}
+                        {rel.peerName || rel.peerId}
                       </button>
                     ) : (
-                      rel.targetName || "—"
+                      rel.peerName || "—"
                     )}
                   </td>
                 </tr>
               ))}
               {shown === 0 ? (
                 <tr>
-                  <td className="empty" colSpan={2}>
-                    No outgoing relationships recorded for this node.
+                  <td className="empty" colSpan={3}>
+                    No relationships recorded for this node.
                   </td>
                 </tr>
               ) : null}
@@ -232,6 +234,27 @@ function ContextBody({
       </section>
     </>
   );
+}
+
+// relationshipDisclosure states how many relationships are shown against what
+// the server reported. An exact total and the word "all" appear only for a
+// complete build; an incomplete build reports a lower bound, and the server
+// cap is named only when it actually dropped rows.
+function relationshipDisclosure(context: EntityContext): string {
+  const shown = context.relationships.length;
+  const count = context.relationshipCount;
+  const cap = context.relationshipLimit;
+  if (context.relationshipsComplete) {
+    return context.relationshipsCapped
+      ? `Showing ${shown} of ${count} relationships (server cap ${cap}).`
+      : `Showing all ${shown} relationships.`;
+  }
+  if (context.relationshipsCapped) {
+    return `Showing ${shown} of at least ${count} relationships (server cap ${cap}; upstream scan incomplete).`;
+  }
+  return shown === 0
+    ? "No relationships returned (upstream scan incomplete; more may exist)."
+    : `Showing ${shown} relationships (upstream scan incomplete; more may exist).`;
 }
 
 function MetadataRow({

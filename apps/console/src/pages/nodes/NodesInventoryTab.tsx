@@ -10,6 +10,7 @@
 import { lazy, Suspense, useState } from "react";
 
 import { chipLabel } from "./nodesTabs";
+import { useUrlSyncedValue } from "./useUrlSyncedValue";
 import type { EshuApiClient } from "../../api/client";
 import { GRAPH_ENTITY_DEFAULT_LIMIT, loadGraphEntities } from "../../api/graphEntities";
 import type { GraphEntityKindCount, GraphEntityPage } from "../../api/graphEntities";
@@ -34,9 +35,10 @@ export interface NodesInventoryTabProps {
   readonly client?: EshuApiClient;
   readonly sourceLabel: string;
   readonly kind: string | null;
-  // initialQuery seeds the search box from ?q=; the box then owns its value
-  // locally (a controlled input bound to router state can drop keystrokes)
-  // and mirrors each change back to the URL through onQueryChange.
+  // initialQuery is the URL's ?q=. The search box owns its value locally (a
+  // controlled input bound to router state can drop keystrokes) and mirrors
+  // each change back through onQueryChange; an external URL change (back,
+  // forward, a pasted link) is adopted during render (see useUrlSyncedValue).
   readonly initialQuery: string;
   readonly selectedId: string | null;
   readonly onSelectKind: (kind: string | null) => void;
@@ -54,7 +56,7 @@ export function NodesInventoryTab({
   onQueryChange,
   onSelectEntity,
 }: NodesInventoryTabProps): React.JSX.Element {
-  const [q, setQ] = useState(initialQuery);
+  const [q, setQ] = useUrlSyncedValue(initialQuery);
   const [limit, setLimit] = useState(GRAPH_ENTITY_DEFAULT_LIMIT);
   const [retry, setRetry] = useState(0);
   // The chips and tiles keep the last good facet counts while a page reloads
@@ -84,7 +86,7 @@ export function NodesInventoryTab({
   const rows = page?.entities ?? [];
   const kindCount = kinds.reduce((sum, row) => sum + row.count, 0);
   const cloudCount = kinds.find((row) => row.kind === "cloud_resources")?.count ?? null;
-  const showCounts = !unavailable && kinds.length > 0;
+  const showCounts = client !== undefined && !unavailable && kinds.length > 0;
 
   const sub = !client
     ? "unavailable"
@@ -260,23 +262,25 @@ export function NodesInventoryTab({
                   truncated.
                 </p>
               ) : null}
-              <PagerRow
-                label="Graph entities pagination"
-                summary={
-                  rows.length > 0
-                    ? `rows ${offset + 1}–${offset + rows.length}`
-                    : `offset ${offset}`
-                }
-                canPrevious={pages.depth > 0}
-                canNext={page.nextOffset !== null}
-                busy={res.loading}
-                onPrevious={pages.previous}
-                onNext={() => {
-                  if (page.nextOffset !== null) pages.next(page.nextOffset);
-                }}
-              />
             </>
           )}
+          {/* The pager sits outside the error/loading/table switch so a failed
+              later page keeps Previous reachable and busy reflects the read. */}
+          {client && !unavailable && kind !== null ? (
+            <PagerRow
+              label="Graph entities pagination"
+              summary={
+                rows.length > 0 ? `rows ${offset + 1}–${offset + rows.length}` : `offset ${offset}`
+              }
+              canPrevious={pages.depth > 0}
+              canNext={page !== null && page.nextOffset !== null}
+              busy={res.loading}
+              onPrevious={pages.previous}
+              onNext={() => {
+                if (page !== null && page.nextOffset !== null) pages.next(page.nextOffset);
+              }}
+            />
+          ) : null}
         </Panel>
 
         {selectedId ? (

@@ -2,11 +2,11 @@
 // is selected, the context inspector's provenance and truncation disclosure,
 // not-found recovery, and keyboard tab navigation.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { EshuApiClient } from "../api/client";
 import { DEMO_BUSY_NODE_ID } from "../api/demoNodesWorkbench";
-import { renderNodes, rowNames } from "../test/nodesPageHarness";
+import { param, renderNodes, rowNames } from "../test/nodesPageHarness";
 import { nodesWorkbenchClient } from "../test/nodesWorkbenchClient";
 
 const BUSY = encodeURIComponent(DEMO_BUSY_NODE_ID);
@@ -103,8 +103,17 @@ describe("Nodes context and provenance", () => {
     expect(await screen.findByText("Showing all 3 relationships.")).toBeInTheDocument();
   });
 
-  it("surfaces partial-evidence reasons and an incomplete relationship build", async () => {
-    const client = {
+  // incompleteClient answers the context read with Go's real wire shape for an
+  // incomplete relationship build: context_limits.go sets truncated=true
+  // whenever relationships_complete=false, and relationship_count is then only
+  // a lower bound on the true total.
+  function incompleteClient(shown: number, count: number): EshuApiClient {
+    const relationships = Array.from({ length: shown }, (_, i) => ({
+      type: "SELECTS",
+      target_name: `pod-${i}`,
+      target_id: `k8s:pod-${i}`,
+    }));
+    return {
       get: async () => ({
         error: null,
         truth: {
@@ -117,24 +126,78 @@ describe("Nodes context and provenance", () => {
           id: "workload:x",
           name: "x",
           labels: ["Workload"],
-          relationships: [],
+          relationships,
           relationships_complete: false,
           relationships_truncation_reason: "k8s_resource_candidate_scan_truncated_at_5000",
-          result_limits: { limit: 50, relationship_count: 0, truncated: false },
+          result_limits: { limit: 50, relationship_count: count, truncated: true },
           partial_reasons: ["content_store_unavailable"],
         },
       }),
     } as unknown as EshuApiClient;
-    renderNodes(client, "/nodes?tab=context&entity=workload%3Ax");
+  }
+
+  it("surfaces partial-evidence reasons and an incomplete relationship build", async () => {
+    renderNodes(incompleteClient(0, 0), "/nodes?tab=context&entity=workload%3Ax");
     expect(await screen.findByText(/Relationship build incomplete/)).toHaveTextContent(
       "k8s_resource_candidate_scan_truncated_at_5000",
     );
     expect(screen.getByLabelText("Partial evidence reasons")).toHaveTextContent(
       "content_store_unavailable",
     );
-    expect(
-      screen.getByText("No outgoing relationships recorded for this node."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No relationships recorded for this node.")).toBeInTheDocument();
+    const disclosure = screen.getByText(/upstream scan incomplete/);
+    expect(disclosure).not.toHaveTextContent(/Showing all|server cap|Showing at least 0/);
+  });
+
+  it("never blames the server cap for an incomplete build under the cap", async () => {
+    renderNodes(incompleteClient(3, 3), "/nodes?tab=context&entity=workload%3Ax");
+    const disclosure = await screen.findByText(/upstream scan incomplete/);
+    expect(disclosure).toHaveTextContent("Showing 3 relationships (upstream scan incomplete;");
+    expect(disclosure).not.toHaveTextContent(/Showing all|server cap|of 3/);
+  });
+
+  it("states only a lower bound for an incomplete build over the cap", async () => {
+    renderNodes(incompleteClient(50, 63), "/nodes?tab=context&entity=workload%3Ax");
+    const disclosure = await screen.findByText(/upstream scan incomplete/);
+    expect(disclosure).toHaveTextContent(
+      "Showing 50 of at least 63 relationships (server cap 50; upstream scan incomplete).",
+    );
+    expect(screen.queryByText("Showing 50 of 63 relationships (server cap 50).")).toBeNull();
+  });
+
+  it("shows incoming content-backed relationships by their source with unique row keys", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const client = {
+      get: async () => ({
+        error: null,
+        truth: null,
+        data: {
+          id: "content:button",
+          name: "Button",
+          relationships: [
+            { type: "REFERENCES", source_name: "App", source_id: "content:app" },
+            { type: "REFERENCES", source_name: "Shell", source_id: "content:shell" },
+            { type: "REFERENCES", target_name: "Icon", target_id: "content:icon" },
+          ],
+          result_limits: { limit: 50, relationship_count: 3, truncated: false },
+        },
+      }),
+    } as unknown as EshuApiClient;
+    renderNodes(client, "/nodes?tab=context&entity=content%3Abutton");
+    const relationships = await screen.findByLabelText("Relationships");
+    await within(relationships).findByRole("button", { name: "App" });
+    const rows = within(relationships).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "REFERENCESincomingApp",
+      "REFERENCESincomingShell",
+      "REFERENCESoutgoingIcon",
+    ]);
+    expect(within(relationships).queryByText("—")).toBeNull();
+    fireEvent.click(within(relationships).getByRole("button", { name: "Shell" }));
+    await waitFor(() => expect(screen.getByLabelText("Entity ID")).toHaveValue("content:shell"));
+    const keyWarnings = errors.mock.calls.filter((call) => String(call[0]).includes("same key"));
+    errors.mockRestore();
+    expect(keyWarnings).toEqual([]);
   });
 
   it("explains an unresolvable node and re-reads the same id on Retry", async () => {
@@ -170,6 +233,46 @@ describe("Nodes context and provenance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load context" }));
     await screen.findByText("Showing all 3 relationships.");
     expect(fake.contextCalls()).toEqual(["/api/v0/entities/workload%3Aledger-service/context"]);
+  });
+});
+
+describe("Nodes external URL navigation", () => {
+  it("adopts a new ?q= from the URL in the search box and the inventory read", async () => {
+    const fake = nodesWorkbenchClient();
+    const { container, navigate } = renderNodes(fake.client, "/nodes?kind=services&q=payments");
+    await waitFor(() => expect(rowNames(container)).toEqual(["payments-api"]));
+    navigate("/nodes?kind=services&q=ledger");
+    await waitFor(() => expect(screen.getByPlaceholderText(/Find a node/i)).toHaveValue("ledger"));
+    await waitFor(() => expect(param(fake.inventoryCalls().at(-1) ?? "", "q")).toBe("ledger"));
+    await waitFor(() => expect(rowNames(container)).toEqual(["ledger-service"]));
+  });
+
+  it("keeps the newest keystroke when typing fast", async () => {
+    const fake = nodesWorkbenchClient();
+    renderNodes(fake.client, "/nodes?kind=services");
+    const input = screen.getByPlaceholderText(/Find a node/i);
+    fireEvent.change(input, { target: { value: "l" } });
+    fireEvent.change(input, { target: { value: "le" } });
+    fireEvent.change(input, { target: { value: "led" } });
+    expect(input).toHaveValue("led");
+    await waitFor(() => expect(param(fake.inventoryCalls().at(-1) ?? "", "q")).toBe("led"));
+    expect(screen.getByTestId("location")).toHaveTextContent("q=led");
+    expect(input).toHaveValue("led");
+  });
+
+  it("adopts a new ?entity= from the URL in the Entity ID input", async () => {
+    const fake = nodesWorkbenchClient();
+    const { navigate } = renderNodes(
+      fake.client,
+      "/nodes?tab=context&entity=workload%3Apayments-api",
+    );
+    await screen.findByRole("heading", { name: "payments-api" });
+    expect(screen.getByLabelText("Entity ID")).toHaveValue("workload:payments-api");
+    navigate("/nodes?tab=context&entity=workload%3Aledger-service");
+    await screen.findByRole("heading", { name: "ledger-service" });
+    expect(screen.getByLabelText("Entity ID")).toHaveValue("workload:ledger-service");
+    navigate("/nodes?tab=context");
+    await waitFor(() => expect(screen.getByLabelText("Entity ID")).toHaveValue(""));
   });
 });
 

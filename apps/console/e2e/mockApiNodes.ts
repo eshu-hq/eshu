@@ -4,11 +4,19 @@
 // Delegates to the same wire-faithful responder the demo router uses
 // (src/api/demoNodesWorkbench.ts), so both doubles honour the Go paging
 // contract, validation messages, last-page signals, and the 50-row
-// relationship cap. Fixtures are synthetic.
+// relationship cap. Errors use Go's plain querycontract.WriteError body
+// ({"error": http.StatusText(status), "detail": message}), as the real
+// handlers do. Fixtures are synthetic.
 
 import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
 import { isNodesWorkbenchPath, nodesWorkbenchResponse } from "../src/api/demoNodesWorkbench.ts";
+
+// GO_STATUS_TEXT covers the statuses the /nodes responder emits.
+const GO_STATUS_TEXT: Readonly<Record<number, string>> = {
+  400: "Bad Request",
+  404: "Not Found",
+};
 
 /** Fulfills the /nodes workbench reads; returns false for anything else. */
 export async function handleNodesRoute(
@@ -26,7 +34,7 @@ export async function handleNodesRoute(
     body: JSON.stringify(
       result.status === 200
         ? envelope(result.data, result.capability)
-        : envelope(null, result.capability, { code: result.code, message: result.message }),
+        : { error: GO_STATUS_TEXT[result.status] ?? "Error", detail: result.message },
     ),
   });
   return true;

@@ -1,9 +1,13 @@
 // api/graphEntityContext.ts
 // Loader for one node's live entity context and provenance (#12818). Wraps
 // GET /api/v0/entities/{entity_id}/context (entity/context_handler.go). The
-// route is not paged: it returns one entity row, its distinct outgoing
-// relationships capped at 50, and a `result_limits` block that discloses the
-// uncapped relationship count and whether the cap truncated the list.
+// route is not paged: it returns one entity row, its relationships capped at
+// 50 (outgoing rows carry target_*, incoming content-backed rows carry
+// source_*), and a `result_limits` block that discloses the relationship
+// count. result_limits.truncated is true when the cap applied OR the upstream
+// relationship scan was incomplete (entity/context_limits.go), so the two are
+// tracked separately here: relationshipsCapped from the count, and
+// relationshipsComplete from relationships_complete.
 //
 // Failures throw so the inspector can show an honest error with Retry. A 404
 // (`entity not found`) is mapped to a plain-language message because some
@@ -14,10 +18,16 @@ import type { EshuApiClient } from "./client";
 import type { EshuTruth } from "./envelope";
 import { EshuEnvelopeError } from "./envelope";
 
+export type RelationshipDirection = "outgoing" | "incoming";
+
+// EntityRelationship is one edge as seen from the context entity: peerId and
+// peerName name the other end (target_* for an outgoing edge, source_* for an
+// incoming one).
 export interface EntityRelationship {
   readonly type: string;
-  readonly targetName: string;
-  readonly targetId: string;
+  readonly direction: RelationshipDirection;
+  readonly peerName: string;
+  readonly peerId: string;
 }
 
 export interface EntityMetadataEntry {
@@ -37,11 +47,15 @@ export interface EntityContext {
   readonly endLine: number;
   readonly semanticSummary: string;
   readonly relationships: readonly EntityRelationship[];
-  // relationshipCount is the uncapped total from result_limits; it is never
-  // smaller than the relationships actually returned.
+  // relationshipCount is the uncapped count from result_limits; it is never
+  // smaller than the relationships actually returned. It is exact only when
+  // relationshipsComplete is true; otherwise it is a lower bound.
   readonly relationshipCount: number;
   readonly relationshipLimit: number;
-  readonly relationshipsTruncated: boolean;
+  // relationshipsCapped is true only when the 50-row cap dropped rows
+  // (relationshipCount > relationships returned). It never reflects an
+  // incomplete scan, which result_limits.truncated folds in.
+  readonly relationshipsCapped: boolean;
   // relationshipsComplete is false only when the server reported an
   // incomplete relationship build (relationships_complete=false).
   readonly relationshipsComplete: boolean;
@@ -104,7 +118,15 @@ function relationshipsOf(value: unknown): readonly EntityRelationship[] {
     const row = rec(item);
     const type = str(row["type"]);
     if (type === "") continue;
-    rows.push({ type, targetName: str(row["target_name"]), targetId: str(row["target_id"]) });
+    const targetId = str(row["target_id"]);
+    const targetName = str(row["target_name"]);
+    const incoming = targetId === "" && targetName === "";
+    rows.push({
+      type,
+      direction: incoming ? "incoming" : "outgoing",
+      peerName: incoming ? str(row["source_name"]) : targetName,
+      peerId: incoming ? str(row["source_id"]) : targetId,
+    });
   }
   return rows;
 }
@@ -166,8 +188,7 @@ export async function loadEntityContext(
       relationships,
       relationshipCount,
       relationshipLimit: relationshipLimit > 0 ? relationshipLimit : relationships.length,
-      relationshipsTruncated:
-        limits["truncated"] === true || relationshipCount > relationships.length,
+      relationshipsCapped: relationshipCount > relationships.length,
       relationshipsComplete: data.relationships_complete !== false,
       truncationReason: str(data.relationships_truncation_reason),
       partialReasons: strings(data.partial_reasons),

@@ -100,6 +100,23 @@ describe("Nodes inventory offset paging", () => {
     await waitFor(() => expect(rowNames(container)).toEqual(firstPage));
   });
 
+  it("keeps Previous reachable from a failed later page without a successful Retry", async () => {
+    const fake = nodesWorkbenchClient({
+      pageCap: 20,
+      fail: (url) => param(url, "offset") === "20",
+    });
+    const { container } = renderNodes(fake.client, "/nodes?kind=services");
+    await waitFor(() => expect(rowNames(container)).toHaveLength(20));
+    const firstPage = rowNames(container);
+
+    await click("Next");
+    expect(await screen.findByRole("alert")).toHaveTextContent("backend_error: boom");
+    expect(pagerButton("Next")).toBeDisabled();
+    await click("Previous");
+    await waitFor(() => expect(rowNames(container)).toEqual(firstPage));
+    expect(fake.inventoryCalls().map((url) => param(url, "offset"))).toEqual(["0", "20", "0"]);
+  });
+
   it("resets to the first page when the page size or search changes", async () => {
     const fake = nodesWorkbenchClient();
     const { container } = renderNodes(fake.client, "/nodes?kind=services");

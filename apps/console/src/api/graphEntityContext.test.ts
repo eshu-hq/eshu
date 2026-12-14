@@ -49,12 +49,12 @@ describe("loadEntityContext", () => {
     );
     expect(context.labels).toEqual(["Workload"]);
     expect(context.relationships).toEqual([
-      { type: "DEPENDS_ON", targetName: "b", targetId: "cloud:b" },
+      { type: "DEPENDS_ON", direction: "outgoing", peerName: "b", peerId: "cloud:b" },
     ]);
     expect(context).toMatchObject({
       relationshipCount: 63,
       relationshipLimit: 50,
-      relationshipsTruncated: true,
+      relationshipsCapped: true,
       relationshipsComplete: false,
       truncationReason: "github_actions_source_cache_truncated",
       partialReasons: ["limited_evidence"],
@@ -77,8 +77,56 @@ describe("loadEntityContext", () => {
       "e",
     );
     expect(context.relationshipCount).toBe(1);
-    expect(context.relationshipsTruncated).toBe(false);
+    expect(context.relationshipsCapped).toBe(false);
     expect(context.relationshipsComplete).toBe(true);
+  });
+
+  // Go (entity/context_limits.go) sets result_limits.truncated=true whenever
+  // relationships_complete=false, even when the 50-row cap never applied. The
+  // cap is only what relationship_count says it is.
+  it("does not treat an incomplete-scan truncated flag as the server cap", async () => {
+    const context = await loadEntityContext(
+      clientOf(async () => ({
+        error: null,
+        truth,
+        data: {
+          relationships: [
+            { type: "SELECTS", target_name: "a", target_id: "k8s:a" },
+            { type: "SELECTS", target_name: "b", target_id: "k8s:b" },
+            { type: "SELECTS", target_name: "c", target_id: "k8s:c" },
+          ],
+          relationships_complete: false,
+          result_limits: { limit: 50, relationship_count: 3, truncated: true },
+        },
+      })),
+      "e",
+    );
+    expect(context.relationshipsCapped).toBe(false);
+    expect(context.relationshipsComplete).toBe(false);
+    expect(context.relationshipCount).toBe(3);
+  });
+
+  it("reads incoming content-backed relationships from source_id and source_name", async () => {
+    const context = await loadEntityContext(
+      clientOf(async () => ({
+        error: null,
+        truth,
+        data: {
+          relationships: [
+            { type: "REFERENCES", source_name: "App", source_id: "content:app", reason: "jsx" },
+            { type: "REFERENCES", source_name: "Shell", source_id: "content:shell" },
+            { type: "REFERENCES", target_name: "Button", target_id: "content:button" },
+          ],
+          result_limits: { limit: 50, relationship_count: 3, truncated: false },
+        },
+      })),
+      "e",
+    );
+    expect(context.relationships).toEqual([
+      { type: "REFERENCES", direction: "incoming", peerName: "App", peerId: "content:app" },
+      { type: "REFERENCES", direction: "incoming", peerName: "Shell", peerId: "content:shell" },
+      { type: "REFERENCES", direction: "outgoing", peerName: "Button", peerId: "content:button" },
+    ]);
   });
 
   it("maps a 404 (HTTP or envelope) to the plain-language not-found message", async () => {

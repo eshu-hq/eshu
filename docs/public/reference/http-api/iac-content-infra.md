@@ -77,7 +77,7 @@ Fixed totals may include historical records; `kind` adds a bounded visible page.
 `q`, `limit`, and `offset` apply only to that page and do not change counts.
 The console pages the list by `offset`, follows `next_offset` until `truncated`
 is false, and reads `GET /api/v0/entities/{entity_id}/context` only after an
-operator selects a row.
+operator selects a row or enters/deep-links an entity ID.
 
 The count phase makes one graph request containing eight scalar `CALL`
 subqueries. Each subquery is anchored on one concrete label and returns one

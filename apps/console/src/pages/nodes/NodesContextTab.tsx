@@ -2,10 +2,13 @@
 // Entity Context & Provenance tab of the /nodes workbench (#12818). The tab
 // shows one node's live context (GET /api/v0/entities/{entity_id}/context).
 // With no node selected it shows a prompt and issues zero requests; the node
-// is chosen from the Entity Inventory tab or typed in by entity id.
-import { lazy, Suspense, useState } from "react";
+// is chosen from the Entity Inventory tab or typed in by entity id. The Entity
+// ID input is a local draft that follows ?entity= whenever the URL changes
+// (a selection, Close, back/forward, or a pasted link) without an effect.
+import { lazy, Suspense } from "react";
 import type { FormEvent } from "react";
 
+import { useUrlSyncedValue } from "./useUrlSyncedValue";
 import type { EshuApiClient } from "../../api/client";
 import { Panel } from "../../components/atoms";
 import { LoadingState } from "../repositories/RepositoryPagerParts";
@@ -25,7 +28,9 @@ export function NodesContextTab({
   entityId,
   onSelectEntity,
 }: NodesContextTabProps): React.JSX.Element {
-  const [draft, setDraft] = useState(entityId ?? "");
+  // The draft reaches the URL only on submit, so a keystroke does not mark it
+  // as acknowledged; the next ?entity= change replaces it.
+  const [draft, setDraft] = useUrlSyncedValue(entityId ?? "", { mirrorToUrl: false });
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -57,14 +62,8 @@ export function NodesContextTab({
             client={client}
             entityId={entityId}
             key={entityId}
-            onClose={() => {
-              setDraft("");
-              onSelectEntity(null);
-            }}
-            onSelectEntity={(id) => {
-              setDraft(id);
-              onSelectEntity(id);
-            }}
+            onClose={() => onSelectEntity(null)}
+            onSelectEntity={onSelectEntity}
           />
         </Suspense>
       ) : (

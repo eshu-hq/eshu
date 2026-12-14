@@ -161,6 +161,45 @@ function readInt(
   return value;
 }
 
+// offsetLowerBound ports pagination.OffsetLowerBound
+// (go/internal/query/pagination/pagination.go) branch for branch, so the demo
+// and Playwright doubles emit the same pagination block the Go route does.
+function offsetLowerBound(
+  returned: number,
+  limit: number,
+  offset: number,
+  hasMore: boolean,
+): Record<string, unknown> {
+  let totalCount: number;
+  let accuracy: "exact" | "lower_bound";
+  let nextArgs: { offset: number } | null = null;
+  if (hasMore && returned > 0) {
+    totalCount = offset + returned + 1;
+    accuracy = "lower_bound";
+    nextArgs = { offset: offset + returned };
+  } else if (hasMore) {
+    totalCount = 0;
+    accuracy = "lower_bound";
+  } else if (offset === 0 || returned > 0) {
+    totalCount = offset + returned;
+    accuracy = "exact";
+  } else {
+    totalCount = 0;
+    accuracy = "lower_bound";
+  }
+  return {
+    mode: "offset",
+    returned,
+    limit,
+    total_count: totalCount,
+    total_count_accuracy: accuracy,
+    total_pages: limit <= 0 || totalCount <= 0 ? 0 : Math.ceil(totalCount / limit),
+    current_page: limit <= 0 ? 0 : Math.floor(offset / limit) + 1,
+    has_more: hasMore,
+    ...(nextArgs !== null ? { next_args: nextArgs } : {}),
+  };
+}
+
 function inventoryResponse(params: URLSearchParams): NodesDoubleResult {
   const kindKey = (params.get("kind") ?? "").trim();
   const selected = kindKey === "" ? null : DEMO_NODE_KINDS.find((spec) => spec.kind === kindKey);
@@ -209,17 +248,7 @@ function inventoryResponse(params: URLSearchParams): NodesDoubleResult {
     offset,
     truncated,
     next_offset: nextOffset,
-    pagination: {
-      mode: "offset",
-      returned: entities.length,
-      limit,
-      total_count: truncated ? offset + entities.length + 1 : offset + entities.length,
-      total_count_accuracy: truncated ? "lower_bound" : "exact",
-      total_pages: truncated ? Math.floor((offset + entities.length) / limit) + 1 : 1,
-      current_page: Math.floor(offset / limit) + 1,
-      has_more: truncated,
-      ...(truncated ? { next_args: { offset: offset + entities.length } } : {}),
-    },
+    pagination: offsetLowerBound(entities.length, limit, offset, truncated),
   };
   if (selected !== null) data["kind"] = selected.kind;
   return { status: 200, capability: INVENTORY_CAPABILITY, data };
