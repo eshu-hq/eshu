@@ -1,255 +1,142 @@
 // pages/ExplorerPage.tsx
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+// Graph Explorer workbench (#12816). Zero-effect, three-tab surface:
+//   - Graph Explorer (default): search, Direct/Neighborhood graph, inspector
+//   - Entity Matches: POST /api/v0/entities/resolve, paged by Go's next_offset
+//   - Context & Relations: GET /api/v0/entities/{entity_id}/context rows
+// Only the active tab mounts, so inactive tabs issue no requests. tab, q,
+// entity_id, offset, and limit live in the query string; outside a router the
+// same state lives in component state.
+import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
 
+import { ExplorerGraphTab } from "./explorer/ExplorerGraphTab";
 import {
-  DeploymentDetailButton,
-  EXPLORER_LAYERS,
-  ExplorerLayerFilters,
-} from "./ExplorerGraphControls";
-import {
-  currentCenterId,
-  hasDeploymentEvidence,
-  modeForNode,
-  repoIDForNode,
-} from "./ExplorerGraphHelpers";
-import { ExplorerInspector } from "./ExplorerInspector";
+  buildExplorerTabSearch,
+  EXPLORER_TABS,
+  parseExplorerTab,
+  withParams,
+  type ExplorerParamsControl,
+  type ExplorerTabId,
+} from "./explorer/explorerTabState";
+import "./explorer/explorerWorkbench.css";
 import type { EshuApiClient } from "../api/client";
-import { loadEntityGraph, loadEntityStoryGraph, resolveEntityHandle } from "../api/eshuGraph";
-import type { DeploymentGraphDetail } from "../api/eshuGraph";
-import type { EvidencePanelData } from "../components/EvidencePanel";
-import { GraphCanvas } from "../components/GraphCanvas";
-import { graphNodeEvidencePanelData } from "../components/graphEvidencePanel";
+import { PageLoading } from "../components/PageLoading";
 import { defaultServiceName } from "../console/defaultEntity";
-import type { ConsoleModel, GraphLayer, GraphModel, GraphNode } from "../console/types";
+import type { ConsoleModel } from "../console/types";
 
-export function ExplorerPage({
-  model,
-  client,
-  onOpenService,
-  title,
-  intro,
-  defaultQuery,
-}: {
+const ExplorerMatchesTab = lazy(() =>
+  import("./explorer/ExplorerMatchesTab").then((m) => ({ default: m.ExplorerMatchesTab })),
+);
+const ExplorerContextTab = lazy(() =>
+  import("./explorer/ExplorerContextTab").then((m) => ({ default: m.ExplorerContextTab })),
+);
+
+export interface ExplorerPageProps {
   readonly model: ConsoleModel;
   readonly client?: EshuApiClient;
   readonly onOpenService?: (name: string) => void;
   readonly title?: string;
   readonly intro?: string;
   readonly defaultQuery?: string;
-}): React.JSX.Element {
+}
+
+export function ExplorerPage(props: ExplorerPageProps): React.JSX.Element {
+  return useInRouterContext() ? (
+    <ExplorerPageRouted {...props} />
+  ) : (
+    <ExplorerPageStandalone {...props} />
+  );
+}
+
+function ExplorerPageRouted(props: ExplorerPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return (
+    <ExplorerWorkbench
+      {...props}
+      key={clientKey(props.client)}
+      params={{
+        searchParams,
+        setSearchParams: (next) => setSearchParams(next, { replace: true }),
+      }}
+    />
+  );
+}
+
+function ExplorerPageStandalone(props: ExplorerPageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <ExplorerWorkbench
+      {...props}
+      key={clientKey(props.client)}
+      params={{
+        searchParams,
+        setSearchParams: (next) => setSearchParams(new URLSearchParams(next)),
+      }}
+    />
+  );
+}
+
+// clientKey gives each API client a stable identity so a client switch
+// remounts the workbench: the previous source's graph, selection, and
+// in-flight reads are discarded instead of reset by an effect.
+const clientKeys = new WeakMap<object, number>();
+let nextClientKey = 1;
+function clientKey(client: EshuApiClient | undefined): string {
+  if (!client) return "no-client";
+  let key = clientKeys.get(client);
+  if (key === undefined) {
+    key = nextClientKey;
+    nextClientKey += 1;
+    clientKeys.set(client, key);
+  }
+  return `client-${key}`;
+}
+
+function ExplorerWorkbench({
+  client,
+  defaultQuery,
+  intro,
+  model,
+  onOpenService,
+  params,
+  title,
+}: ExplorerPageProps & { readonly params: ExplorerParamsControl }): React.JSX.Element {
+  const { searchParams, setSearchParams } = params;
   const live = model.source === "live" && !!client;
+  const activeTab = parseExplorerTab(searchParams.get("tab"));
   const [layout, setLayout] = useState<"layered" | "radial">("layered");
-  const [mode, setMode] = useState<"direct" | "neighborhood">("direct");
-  const [deploymentDetail, setDeploymentDetail] = useState<DeploymentGraphDetail>("summary");
-  const [on, setOn] = useState<Record<GraphLayer, boolean>>(
-    () =>
-      Object.fromEntries(EXPLORER_LAYERS.map((layer) => [layer, true])) as Record<
-        GraphLayer,
-        boolean
-      >,
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Auto-load a sensible default on open: an explicit deep link (?q=) or a
+  // caller-provided defaultQuery wins; otherwise the first live catalog
+  // service, so the explorer renders a graph instead of an empty canvas.
+  const seed = live ? (searchParams.get("q") ?? defaultQuery ?? defaultServiceName(model)) : "";
+
+  function selectTab(nextTab: ExplorerTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildExplorerTabSearch(searchParams, nextTab));
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = EXPLORER_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = EXPLORER_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
+
+  const lazyFallback = (
+    <PageLoading className="explorer-tab-loading" message="Loading tab." title="Loading" />
   );
-  const [sel, setSel] = useState<GraphNode | undefined>(model.graph.nodes.find((n) => n.hero));
-  // evidence holds the inline evidence-panel data for the node or edge the
-  // operator is inspecting, or null when no element is open. It is decoupled from
-  // sel (the centered node) so opening edge evidence does not recenter the graph.
-  const [evidence, setEvidence] = useState<EvidencePanelData | null>(null);
-  const [liveGraph, setLiveGraph] = useState<GraphModel | null>(null);
-  const [searchParams] = useSearchParams();
-  const [query, setQuery] = useState(() => searchParams.get("q") ?? defaultQuery ?? "");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  // hint surfaces a non-error explanation (e.g. a code-empty service that should
-  // try Neighborhood) without the scary red error banner. See issue #1725.
-  const [hint, setHint] = useState("");
-  // Deep-link support: when another page links here with ?q=<entity id> (e.g. the
-  // Cloud inventory page), seed the search box and expand it once the client is
-  // live. seededRef guards against re-expanding on every render or layer toggle.
-  const seededRef = useRef(false);
-  // modePinnedRef tracks whether the user manually chose a mode. While unpinned,
-  // a search auto-selects the mode by the resolved entity kind (code → Direct,
-  // service/infra → Neighborhood) so the search lands on the view that has data.
-  // A manual toggle pins the choice and disables auto-selection. See issue #1725.
-  const modePinnedRef = useRef(false);
-  const latestRequestRef = useRef(0);
-  const mountedRef = useRef(false);
-  const activeClientRef = useRef(client);
-  const previousClientRef = useRef(client);
-  activeClientRef.current = client;
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (previousClientRef.current === client) return;
-    previousClientRef.current = client;
-    latestRequestRef.current += 1;
-    seededRef.current = false;
-    setLiveGraph(null);
-    setSel(undefined);
-    setEvidence(null);
-    setBusy(false);
-    setErr("");
-    setHint("");
-    setDeploymentDetail("summary");
-  }, [client]);
-
-  function pickMode(m: "direct" | "neighborhood"): void {
-    modePinnedRef.current = true;
-    setMode(m);
-  }
-
-  function requestIsCurrent(requestID: number, requestClient: EshuApiClient): boolean {
-    return (
-      mountedRef.current &&
-      requestID === latestRequestRef.current &&
-      activeClientRef.current === requestClient
-    );
-  }
-
-  const base = useMemo(
-    () => (live ? (liveGraph ?? { nodes: [], edges: [] }) : model.graph),
-    [live, liveGraph, model.graph],
-  );
-
-  const graph = useMemo(() => {
-    const edges = base.edges.filter((e) => on[e.layer]);
-    const keep = new Set<string>();
-    const incident = new Set<string>();
-    base.edges.forEach((e) => {
-      incident.add(e.s);
-      incident.add(e.t);
-    });
-    edges.forEach((e) => {
-      keep.add(e.s);
-      keep.add(e.t);
-    });
-    base.nodes.forEach((n) => {
-      if (n.hero) keep.add(n.id);
-    });
-    return {
-      nodes: base.nodes.filter((n) => keep.has(n.id) || !incident.has(n.id)),
-      edges,
-    };
-  }, [base, on]);
-  async function expand(
-    name: string,
-    forcedMode?: "direct" | "neighborhood",
-    forcedDetail?: DeploymentGraphDetail,
-  ): Promise<void> {
-    if (!client) return;
-    const requestClient = client;
-    const requestID = latestRequestRef.current + 1;
-    latestRequestRef.current = requestID;
-    setBusy(true);
-    setErr("");
-    setHint("");
-    try {
-      // Resolve the typed name to a canonical entity + kind first
-      // (entities/resolve). When the user has not pinned a mode, follow the
-      // kind-recommended mode so a service/infra search lands on Neighborhood
-      // (which has data) instead of Direct's code-only relationships. A toggle
-      // click passes forcedMode so the new view applies before state settles.
-      const resolved = await resolveEntityHandle(client, resolverInputForModel(model, name));
-      if (!requestIsCurrent(requestID, requestClient)) return;
-      if (resolved.id === "") {
-        setLiveGraph({ nodes: [], edges: [] });
-        setSel(undefined);
-        setEvidence(null);
-        setHint(`No indexed entity matched "${name}".`);
-        return;
-      }
-      const effectiveMode = forcedMode ?? (modePinnedRef.current ? mode : resolved.mode);
-      const effectiveDetail = forcedDetail ?? deploymentDetail;
-      if (effectiveMode !== mode) setMode(effectiveMode);
-      if (effectiveDetail !== deploymentDetail) setDeploymentDetail(effectiveDetail);
-      const g =
-        effectiveMode === "neighborhood"
-          ? await loadEntityStoryGraph(client, resolved.name, resolved.repoId, effectiveDetail)
-          : await loadEntityGraph(client, resolved.name);
-      if (!requestIsCurrent(requestID, requestClient)) return;
-      setLiveGraph(g);
-      setSel(g.nodes.find((n) => n.hero));
-      setEvidence(null);
-      // Direct mode with only the center and no edges means the entity has no
-      // indexed code relationships (e.g. a service). Nudge toward Neighborhood
-      // instead of leaving a blank canvas. See issue #1725.
-      if (effectiveMode === "direct" && g.edges.length === 0) {
-        setHint("No direct code relationships for this entity — try Neighborhood.");
-      }
-    } catch (e) {
-      if (!requestIsCurrent(requestID, requestClient)) return;
-      setLiveGraph(null);
-      setSel(undefined);
-      setEvidence(null);
-      setErr(e instanceof Error ? e.message : "Explorer data is unavailable");
-    } finally {
-      if (requestIsCurrent(requestID, requestClient)) setBusy(false);
-    }
-  }
-
-  function onSelect(n: GraphNode): void {
-    setSel(n);
-    setEvidence(graphNodeEvidencePanelData(n));
-    if ((n.kind === "service" || n.kind === "workload") && onOpenService) onOpenService(n.label);
-  }
-
-  async function centerOnNode(node: GraphNode): Promise<void> {
-    if (!client || node.id === currentCenterId(base)) return;
-    const requestClient = client;
-    const requestID = latestRequestRef.current + 1;
-    latestRequestRef.current = requestID;
-    const nextMode = modeForNode(node);
-    setBusy(true);
-    setErr("");
-    setHint("");
-    setQuery(node.label);
-    if (nextMode !== mode) setMode(nextMode);
-    try {
-      const handle = node.id.trim() !== "" ? node.id : node.label;
-      const g =
-        nextMode === "neighborhood"
-          ? await loadEntityStoryGraph(client, handle, repoIDForNode(node), deploymentDetail)
-          : await loadEntityGraph(client, handle);
-      if (!requestIsCurrent(requestID, requestClient)) return;
-      setLiveGraph(g);
-      setSel(g.nodes.find((n) => n.hero) ?? node);
-      setEvidence(null);
-      if (nextMode === "direct" && g.edges.length === 0) {
-        setHint("No direct code relationships for this entity — try Neighborhood.");
-      }
-    } catch (e) {
-      if (!requestIsCurrent(requestID, requestClient)) return;
-      setLiveGraph(null);
-      setSel(undefined);
-      setEvidence(null);
-      setErr(e instanceof Error ? e.message : "failed");
-    } finally {
-      if (requestIsCurrent(requestID, requestClient)) setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    // Auto-load a sensible default on open: an explicit deep-link (?q=) or
-    // caller-provided defaultQuery wins; otherwise fall back to a real service
-    // from the live catalog so the explorer renders a graph immediately instead
-    // of an empty canvas. The search box still overrides.
-    const seed = searchParams.get("q") ?? defaultQuery ?? defaultServiceName(model);
-    if (!seed || !live || seededRef.current) return;
-    seededRef.current = true;
-    setQuery(seed);
-    void expand(seed);
-    // expand is stable for a given client/mode; intentionally only re-run when the
-    // deep-link param or live state changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, defaultQuery, searchParams, live, model]);
 
   return (
-    <div className="page" style={{ maxWidth: "none" }}>
+    <div className="page explorer-page" style={{ maxWidth: "none" }}>
       <div
         className="page-intro row"
         style={{
@@ -268,120 +155,95 @@ export function ExplorerPage({
                 : "Pan, zoom and drill into the relationship graph. Toggle layers, then select a node.")}
           </p>
         </div>
-        <div className="seg">
-          <button
-            className={layout === "layered" ? "active" : ""}
-            onClick={() => setLayout("layered")}
-          >
-            Layered
-          </button>
-          <button
-            className={layout === "radial" ? "active" : ""}
-            onClick={() => setLayout("radial")}
-          >
-            Radial
-          </button>
-        </div>
-      </div>
-
-      {live ? (
-        <div className="explorer-filters" style={{ gap: 8 }}>
-          <div className="searchbox" style={{ minWidth: 280, height: 36, margin: 0 }}>
-            <input
-              placeholder="Entity / symbol / service name…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && query) void expand(query);
-              }}
-            />
-          </div>
-          <button
-            className="btn-ghost active"
-            onClick={() => {
-              if (query) void expand(query);
-            }}
-            disabled={busy}
-          >
-            {busy ? "Loading…" : "Load"}
-          </button>
+        {activeTab === "graph" ? (
           <div className="seg">
             <button
-              className={mode === "direct" ? "active" : ""}
-              onClick={() => {
-                pickMode("direct");
-                if (query) void expand(query, "direct");
-              }}
+              className={layout === "layered" ? "active" : ""}
+              onClick={() => setLayout("layered")}
+              type="button"
             >
-              Direct
+              Layered
             </button>
             <button
-              className={mode === "neighborhood" ? "active" : ""}
-              onClick={() => {
-                pickMode("neighborhood");
-                if (query) void expand(query, "neighborhood");
-              }}
+              className={layout === "radial" ? "active" : ""}
+              onClick={() => setLayout("radial")}
+              type="button"
             >
-              Neighborhood
+              Radial
             </button>
           </div>
-          <DeploymentDetailButton
-            busy={busy || query.trim() === ""}
-            detail={deploymentDetail}
-            onToggle={() => {
-              const nextDetail = deploymentDetail === "summary" ? "expanded" : "summary";
-              void expand(query, "neighborhood", nextDetail);
-            }}
-            visible={mode === "neighborhood" && hasDeploymentEvidence(base)}
-          />
-          {err ? (
-            <span className="src-err" role="alert" style={{ marginTop: 0 }}>
-              ⚠ {err}
-            </span>
-          ) : null}
-          {!err && hint ? (
-            <span className="t-mut" style={{ marginTop: 0, fontSize: ".78rem" }}>
-              {hint}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
-      <ExplorerLayerFilters
-        enabled={on}
-        onToggle={(layer) => setOn((current) => ({ ...current, [layer]: !current[layer] }))}
-      />
+      <div aria-label="Graph explorer workbench" className="explorer-tabs" role="tablist">
+        {EXPLORER_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
+            <button
+              aria-controls={`explorer-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "explorer-tab active" : "explorer-tab"}
+              id={`explorer-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              ref={(node) => {
+                tabRefs.current[tab.id] = node;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-      <div className="explorer-layout">
-        <div className="gcanvas-shell">
-          <GraphCanvas
-            graph={graph}
+      <div
+        aria-labelledby={`explorer-tab-${activeTab}`}
+        id={`explorer-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "graph" ? (
+          <ExplorerGraphTab
+            client={client}
             layout={layout}
-            height={640}
-            onSelect={onSelect}
-            selectedId={sel?.id}
+            live={live}
+            model={model}
+            onOpenService={onOpenService}
+            onSearch={(query) => setSearchParams(withParams(searchParams, { q: query }))}
+            seed={seed}
           />
-        </div>
-        <ExplorerInspector
-          base={base}
-          busy={busy}
-          evidence={evidence}
-          live={live}
-          onCenter={(node) => void centerOnNode(node)}
-          onEvidenceChange={setEvidence}
-          relationships={model.relationships}
-          selected={sel}
-        />
+        ) : activeTab === "matches" ? (
+          <Suspense fallback={lazyFallback}>
+            <ExplorerMatchesTab
+              client={client}
+              onExplore={(query) =>
+                setSearchParams(
+                  withParams(searchParams, { tab: null, q: query, offset: null, limit: null }),
+                )
+              }
+              onOpenContext={(entityId) =>
+                setSearchParams(
+                  withParams(searchParams, {
+                    tab: "context",
+                    entity_id: entityId,
+                    offset: null,
+                    limit: null,
+                  }),
+                )
+              }
+              params={params}
+            />
+          </Suspense>
+        ) : (
+          <Suspense fallback={lazyFallback}>
+            <ExplorerContextTab client={client} params={params} />
+          </Suspense>
+        )}
       </div>
     </div>
   );
-}
-
-function resolverInputForModel(model: ConsoleModel, query: string): string {
-  const needle = query.trim().toLowerCase();
-  if (needle === "" || needle.startsWith("workload:")) return query;
-  const service = model.services.find(
-    (row) => row.id.toLowerCase() === needle || row.name.toLowerCase() === needle,
-  );
-  return service ? `workload:${service.name}` : query;
 }

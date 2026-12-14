@@ -9,7 +9,7 @@ import type {
   ServiceDeploymentContextResponse,
 } from "./eshuGraphDeploymentWire";
 import { loadEntityMapGraph } from "./eshuGraphNeighborhood";
-import { cleanText } from "./eshuGraphShared";
+import { cleanText, signalArgs } from "./eshuGraphShared";
 import type { GraphModel } from "../console/types";
 
 export type {
@@ -46,20 +46,24 @@ export async function loadEntityStoryGraph(
   name: string,
   repoID?: string,
   detail: DeploymentGraphDetail = "summary",
+  signal?: AbortSignal,
 ): Promise<GraphModel> {
   const deploymentClient = client as EshuApiClient & {
     readonly get?: EshuApiClient["get"];
   };
-  if (typeof deploymentClient.get !== "function") return loadEntityMapGraph(client, name);
+  if (typeof deploymentClient.get !== "function") {
+    return loadEntityMapGraph(client, name, { signal });
+  }
   let contextEnvelope: EshuEnvelope<ServiceDeploymentContextResponse>;
   try {
     contextEnvelope = await deploymentClient.get<ServiceDeploymentContextResponse>(
       `/api/v0/services/${encodeURIComponent(name)}/context`,
+      ...signalArgs(signal),
     );
     if (contextEnvelope.error) throw new EshuEnvelopeError(contextEnvelope.error);
   } catch (error) {
     if (!shouldFallbackFromServiceContext(error)) throw error;
-    return loadFallbackStoryGraph(deploymentClient, name, repoID, detail);
+    return loadFallbackStoryGraph(deploymentClient, name, repoID, detail, signal);
   }
 
   const context = contextEnvelope.data ?? {};
@@ -72,6 +76,7 @@ export async function loadEntityStoryGraph(
       max_depth: 2,
       service_name: serviceName,
     },
+    ...signalArgs(signal),
   );
   if (traceEnvelope.error) throw new EshuEnvelopeError(traceEnvelope.error);
 
@@ -81,7 +86,7 @@ export async function loadEntityStoryGraph(
     traceTruth: traceEnvelope.truth,
   });
   if (graph.nodes.length > 1 || graph.edges.length > 0) return graph;
-  return loadFallbackStoryGraph(deploymentClient, name, repoID, detail);
+  return loadFallbackStoryGraph(deploymentClient, name, repoID, detail, signal);
 }
 
 async function loadFallbackStoryGraph(
@@ -89,10 +94,17 @@ async function loadFallbackStoryGraph(
   name: string,
   repoID: string | undefined,
   detail: DeploymentGraphDetail,
+  signal?: AbortSignal,
 ): Promise<GraphModel> {
-  const repositoryGraph = await loadRepositoryDeploymentStoryGraph(client, name, repoID, detail);
+  const repositoryGraph = await loadRepositoryDeploymentStoryGraph(
+    client,
+    name,
+    repoID,
+    detail,
+    signal,
+  );
   if (repositoryGraph !== null) return repositoryGraph;
-  return loadEntityMapGraph(client, name);
+  return loadEntityMapGraph(client, name, { signal });
 }
 
 async function loadRepositoryDeploymentStoryGraph(
@@ -100,12 +112,14 @@ async function loadRepositoryDeploymentStoryGraph(
   name: string,
   repoID: string | undefined,
   detail: DeploymentGraphDetail,
+  signal?: AbortSignal,
 ): Promise<GraphModel | null> {
   const id = cleanText(repoID);
   if (id === "") return null;
   try {
     const envelope = await client.get<RepositoryDeploymentContextResponse>(
       `/api/v0/repositories/${encodeURIComponent(id)}/context`,
+      ...signalArgs(signal),
     );
     if (envelope.error) throw new EshuEnvelopeError(envelope.error);
     const data = envelope.data ?? {};

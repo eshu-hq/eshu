@@ -3,7 +3,7 @@ import { EshuApiHttpError } from "./client";
 import { resolveEntity } from "./entityResolution";
 import { EshuEnvelopeError } from "./envelope";
 import { codeRelationshipsToGraph, type CodeRelationshipsResponse } from "./eshuGraphCode";
-import { cleanText, kindFor, layerFor } from "./eshuGraphShared";
+import { cleanText, kindFor, layerFor, signalArgs } from "./eshuGraphShared";
 import type { GraphEdge, GraphModel, GraphNode } from "../console/types";
 
 interface RelEntity {
@@ -81,8 +81,12 @@ export function relationshipsToGraph(data: RelationshipsResponse, name: string):
 }
 
 // Resolves one entity and expands direct code relationships around it.
-export async function loadEntityGraph(client: EshuApiClient, name: string): Promise<GraphModel> {
-  const resolved = await resolveEntity({ client, name, limit: 1 });
+export async function loadEntityGraph(
+  client: EshuApiClient,
+  name: string,
+  signal?: AbortSignal,
+): Promise<GraphModel> {
+  const resolved = await resolveEntity({ client, name, limit: 1, signal });
   const top = resolved.candidates[0];
   const entityID = top?.id ?? "";
   const displayName = top?.name ?? name;
@@ -91,10 +95,11 @@ export async function loadEntityGraph(client: EshuApiClient, name: string): Prom
 
   let env;
   try {
-    env = await client.post<CodeRelationshipsResponse>("/api/v0/code/relationships", {
-      entity_id: entityID,
-      max_depth: 1,
-    });
+    env = await client.post<CodeRelationshipsResponse>(
+      "/api/v0/code/relationships",
+      { entity_id: entityID, max_depth: 1 },
+      ...signalArgs(signal),
+    );
   } catch (error) {
     if (error instanceof EshuApiHttpError && error.status === 404) {
       return centerOnlyGraph(entityID, displayName, centerType);
@@ -165,12 +170,14 @@ export interface ResolvedHandle {
 export async function resolveEntityHandle(
   client: EshuApiClient,
   query: string,
+  signal?: AbortSignal,
 ): Promise<ResolvedHandle> {
   const canonical = canonicalResolutionQuery(query);
   const result = await resolveEntity({
     client,
     name: canonical.name,
     limit: 1,
+    signal,
     type: canonical.type,
   });
   const top = result.candidates[0];

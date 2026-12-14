@@ -2,11 +2,10 @@
   "version": "v1",
   "description": "Shrink-only ESLint ratchet baseline for console pages/admin raw side-effect primitives and eslint-disable comments (#12038). Counts may only decrease.",
   "eslintDisable": {
-    "maxTotal": 8,
+    "maxTotal": 7,
     "files": {
       "apps/console/src/App.tsx": 1,
       "apps/console/src/pages/AskPage.tsx": 1,
-      "apps/console/src/pages/ExplorerPage.tsx": 1,
       "apps/console/src/pages/SetupPage.tsx": 1,
       "apps/console/src/pages/useReachableFindingPage.ts": 4
     }
@@ -42,9 +41,6 @@
       "apps/console/src/pages/DashboardPage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/ExplorerPage.tsx": {
-        "useEffect": 3
       },
       "apps/console/src/pages/FreshnessCausalityPage.tsx": {
         "useEffect": 1

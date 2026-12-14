@@ -11,6 +11,7 @@ import { handleCatalogWorkbenchRoute } from "./mockApiCatalogWorkbench.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
 import { handleDeadCodeRoute } from "./mockApiDeadCode.ts";
+import { handleEntityWorkbenchRoute } from "./mockApiEntityWorkbench.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleCodeWorkbenchRoute } from "./mockApiCodeWorkbench.ts";
 import { handleExposureRoute } from "./mockApiExposure.ts";
@@ -369,6 +370,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // ── Page: Relationships workbench (verb catalog + cursor-paginated edges) ──
     if (await handleRelationshipsRoute(route, path, method)) {
+      return;
+    }
+
+    // ── Page: /explorer companion tabs (entity resolve + entity context) ──
+    if (await handleEntityWorkbenchRoute(route, path, method)) {
       return;
     }
 

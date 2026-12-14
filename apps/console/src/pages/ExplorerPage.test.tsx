@@ -276,6 +276,46 @@ describe("ExplorerPage mode-by-kind (issue #1725)", () => {
     );
   });
 
+  it("renders the inspector source links as plain anchors without a router", async () => {
+    const client = {
+      postJson: async () => ({
+        entities: [
+          {
+            id: "content-entity:e1",
+            name: "lookupWidget",
+            labels: ["Function"],
+            type: "Function",
+          },
+        ],
+      }),
+      post: async () => ({
+        data: {
+          entity_id: "content-entity:e1",
+          name: "lookupWidget",
+          labels: ["Function"],
+          repo_id: "repository:demo-repo",
+          repo_name: "demo-repo",
+          file_path: "src/widgets/lookup.ts",
+          start_line: 40,
+          end_line: 52,
+          incoming: [],
+          outgoing: [],
+        },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    render(<ExplorerPage model={liveModel} client={client} defaultQuery="lookupWidget" />);
+
+    const href =
+      "/repositories/repository%3Ademo-repo/source?path=src%2Fwidgets%2Flookup.ts&lineStart=40&lineEnd=52";
+    expect(
+      await screen.findByRole("link", { name: "src/widgets/lookup.ts:40-52" }),
+    ).toHaveAttribute("href", href);
+    expect(screen.getByRole("link", { name: "Open source" })).toHaveAttribute("href", href);
+  });
+
   it("uses a live default query when the page has no search parameter", async () => {
     const calls: string[] = [];
     const client = {

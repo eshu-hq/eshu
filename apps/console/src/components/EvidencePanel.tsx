@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Link } from "react-router";
 
 import { Badge, FreshDot, TruthChip } from "./atoms";
+import { RouterSafeLink } from "./RouterSafeLink";
 import type { EshuTruth } from "../api/envelope";
 import { uiFresh, uiTruth } from "../console/types";
 import "./evidencePanel.css";
@@ -206,9 +206,9 @@ function SourceSection({
       {label !== undefined && label.length > 0 ? (
         <p className="evp-source-path mono">{label}</p>
       ) : null}
-      <Link className="evp-source-link mono" to={href}>
+      <RouterSafeLink className="evp-source-link mono" to={href}>
         Open source
-      </Link>
+      </RouterSafeLink>
     </section>
   );
 }

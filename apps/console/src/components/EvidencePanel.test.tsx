@@ -93,6 +93,14 @@ describe("EvidencePanel", () => {
     );
   });
 
+  it("renders the source link as a plain anchor outside a router", () => {
+    render(<EvidencePanel data={dataFrom()} onClose={vi.fn()} />);
+    expect(screen.getByRole("link", { name: /Open source/i })).toHaveAttribute(
+      "href",
+      "/repositories/up-1/source?path=go.mod&lineStart=12",
+    );
+  });
+
   it("stays explicit when truth, facts, and source are all absent", () => {
     renderPanel({
       kindLabel: "Node evidence",
