@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -196,6 +197,7 @@ func resetInitialCredential(
 	resetErr := store.ResetBootstrapCredential(ctx, pgstorage.ResetBootstrapCredentialInput{
 		TenantID:               pgstorage.BootstrapAdminTenantID,
 		WorkspaceID:            pgstorage.BootstrapAdminWorkspaceID,
+		UsernameHash:           identityHash(username),
 		SealedCredential:       sealed,
 		KeyID:                  keyID,
 		PasswordHash:           string(passwordHash),
@@ -211,6 +213,11 @@ func resetInitialCredential(
 				"no bootstrap credential exists for this deployment (the admin was seeded from ESHU_ADMIN_USERNAME/PASSWORD and has no generated envelope, or ESHU_AUTH_BOOTSTRAP_MODE is sso-only/disabled); there is nothing to reset",
 			)
 		}
+		if errors.Is(resetErr, pgstorage.ErrBootstrapCredentialUsernameMismatch) {
+			return BootstrapCredentialPayload{}, auditKeyID, errors.New(
+				"the supplied --username does not match the deployment's current bootstrap owner username (for example, if the super-user was renamed during first-run setup); pass --username with the current login username",
+			)
+		}
 		return BootstrapCredentialPayload{}, auditKeyID, fmt.Errorf("reset bootstrap credential: %w", resetErr)
 	}
 
@@ -219,6 +226,62 @@ func resetInitialCredential(
 		Password:     password,
 		RecoveryCode: recoveryCode,
 	}, auditKeyID, nil
+}
+
+// ReopenSetup clears setup_completed_at on the bootstrap credential row so
+// the first-run setup wizard can be entered again (issue #12776). It fails
+// closed unless BOTH allowReopen (parsed from ESHU_AUTH_SETUP_REOPEN=true by
+// cmd/eshu) AND confirm (--confirm) are true, appends a durable governance
+// audit event (`setup_reopened` on success, `setup_reopen_denied` on policy
+// refusal, `setup_reopen_failed` on store error) on every call, and surfaces
+// any audit-append error instead of silently swallowing it.
+func ReopenSetup(
+	ctx context.Context,
+	database db.ExecQueryer,
+	allowReopen bool,
+	confirm bool,
+) error {
+	auditAppender := newAdminCredentialAuditAppender(database)
+	reason, reopenErr := reopenSetup(ctx, database, allowReopen, confirm)
+	decision := governanceaudit.DecisionAllowed
+	if reopenErr != nil {
+		decision = governanceaudit.DecisionDenied
+	}
+	auditErr := auditSetupReopened(ctx, auditAppender, reason, decision)
+	if reopenErr != nil {
+		if auditErr != nil {
+			return errors.Join(reopenErr, fmt.Errorf("record %s governance audit event: %w", reason, auditErr))
+		}
+		return reopenErr
+	}
+	if auditErr != nil {
+		return fmt.Errorf("first-run setup reopened, but failed to record %s governance audit event: %w", reason, auditErr)
+	}
+	return nil
+}
+
+func reopenSetup(
+	ctx context.Context,
+	database db.ExecQueryer,
+	allowReopen bool,
+	confirm bool,
+) (string, error) {
+	if !allowReopen {
+		return setupAuditReasonReopenDenied, errors.New("reopening first-run setup is disabled; set ESHU_AUTH_SETUP_REOPEN=true and pass --confirm")
+	}
+	if !confirm {
+		return setupAuditReasonReopenDenied, errors.New("reopening first-run setup requires explicit confirmation; pass --confirm alongside ESHU_AUTH_SETUP_REOPEN=true")
+	}
+	store := pgstorage.NewIdentitySubjectStore(database)
+	if err := store.ReopenSetup(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID); err != nil {
+		if errors.Is(err, pgstorage.ErrBootstrapCredentialNotFound) {
+			return setupAuditReasonReopenFailed, errors.New(
+				"no bootstrap credential row exists for this deployment (the admin was seeded from ESHU_ADMIN_USERNAME/PASSWORD, or ESHU_AUTH_BOOTSTRAP_MODE is sso-only/disabled); there is no setup wizard state to reopen",
+			)
+		}
+		return setupAuditReasonReopenFailed, fmt.Errorf("reopen setup: %w", err)
+	}
+	return setupAuditReasonReopened, nil
 }
 
 // openBootstrapCredentialPayload retrieves and opens the sealed bootstrap

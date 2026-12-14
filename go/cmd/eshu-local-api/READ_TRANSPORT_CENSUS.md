@@ -119,7 +119,7 @@ reorders; the drift test pins only coverage, not the mapping.
 | ServiceCatalog | 1 | read | Native anytime | Reader ports only |
 | ServiceIntelHTTP | 1 | read | Native now | Reader ports only; already `wireAPI`-isolated |
 | SessionList | 1 | read | Native anytime | Reader ports only |
-| Setup | 4 | read+mutation | Never satellite | Bootstrap stores; first-run flow via SetupAdmission |
+| Setup | 5 | read+mutation | Never satellite | Bootstrap stores; first-run flow via SetupAdmission |
 | SignInPolicyMutations | 1 | mutation | Never satellite | Sign-in-policy store; via admission contract |
 | SignInPolicyReads | 2 | read | Native now | Reader ports only; already `wireAPI`-isolated |
 | SSMHostInventory | 1 | read | Native anytime | Reader ports only |

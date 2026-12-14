@@ -345,6 +345,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 499 (#12774) adds nullable display_label and brand_preset
 	// columns to identity_provider_configs.
 	"identity_provider_configs_branding",
+	// Migrations 500-500b (#12776) add the permanent setup_completed_at seal on
+	// identity_bootstrap_credentials (DDL only) and idempotently backfill
+	// pre-existing consumed rows (DML only per #7961).
+	"identity_bootstrap_setup_completed_at",
+	"identity_bootstrap_setup_completed_at_backfill",
 }
 
 var orderedBootstrapDefinitionNames = append(

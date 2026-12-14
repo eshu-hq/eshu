@@ -109,6 +109,16 @@ Credential side:
 - `RetrieveInitialCredential`, `ResetInitialCredential` — take an open
   `pgstorage.ExecQueryer` and a resolved `*secretcrypto.Keyring`, return a
   `BootstrapCredentialPayload`
+- `ReopenSetup` — clears `setup_completed_at` on the bootstrap credential row
+  when both `allowReopen` (`ESHU_AUTH_SETUP_REOPEN=true`) and `confirm`
+  (`--confirm`) are true, appending a durable `setup_reopened` /
+  `setup_reopen_denied` / `setup_reopen_failed` governance audit event and
+  surfacing any audit-append error. When `ESHU_SETUP_TOKEN[_FILE]` is not
+  configured, operators run `eshu admin reset-initial-credential --username
+  <current-username>` next to issue a fresh bootstrap credential and complete
+  setup in the `/setup` wizard — they must **not** sign in via `/login` with the
+  reset credential, because `/login` consumes and re-seals the bootstrap
+  credential.
 - `BootstrapCredentialPayload` — the plaintext bundle (username, password,
   recovery code) sealed inside the credential envelope
 

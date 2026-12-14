@@ -326,6 +326,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `POST /api/v0/auth/saml/providers/{provider_id}/acs` | SAML | paths/auth/routes.go | mutation | writer: login-state/session stores | wireAPI |
 | `POST /api/v0/auth/setup/admin` | Setup | paths/auth/setup.go | mutation | writer: bootstrap stores | wireAPI |
 | `POST /api/v0/auth/setup/claim` | Setup | paths/auth/setup.go | mutation | writer: bootstrap stores | wireAPI |
+| `POST /api/v0/auth/setup/complete` | Setup | paths/auth/setup.go | mutation | writer: bootstrap stores | wireAPI |
 | `POST /api/v0/auth/setup/mfa` | Setup | paths/auth/setup.go | mutation | writer: bootstrap stores | wireAPI |
 | `POST /api/v0/aws/runtime-drift/findings` | IaC | paths/cloud/aws_runtime_drift.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `POST /api/v0/cloud/runtime-drift/findings` | CloudRuntimeDrift | paths/cloud/runtime_drift.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

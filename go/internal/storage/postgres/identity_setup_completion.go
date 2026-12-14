@@ -13,13 +13,19 @@ import (
 )
 
 // CompleteSetupMFAInput carries the caller-hashed recovery codes and owner
-// identity the first-run setup wizard's final step (#4965, #4990) needs to
-// atomically rotate MFA and consume the bootstrap credential.
+// identity the first-run setup wizard's MFA step (#4965, #4990, #12776) needs
+// to atomically rotate MFA and consume (and optionally permanently seal) the
+// bootstrap credential.
 type CompleteSetupMFAInput struct {
 	TenantID      string
 	WorkspaceID   string
 	SubjectIDHash string
-	MFA           LocalIdentityMFAReset
+	// DeferSeal, when true, rotates MFA and consumes the one-time bootstrap
+	// credential WITHOUT setting setup_completed_at, allowing Step 4 of the
+	// 4-step wizard to finish provider configuration before sealing via
+	// CompleteSetup (issue #12776).
+	DeferSeal bool
+	MFA       LocalIdentityMFAReset
 }
 
 // CompleteSetupMFA atomically rotates the wizard owner's MFA recovery-code
@@ -66,14 +72,14 @@ func (s *IdentitySubjectStore) CompleteSetupMFA(
 	if _, err := tx.ExecContext(ctx, bootstrapCredentialLockQuery); err != nil {
 		return false, fmt.Errorf("lock bootstrap credential: %w", err)
 	}
-	consumed, err := selectBootstrapCredentialConsumedState(ctx, tx, in.TenantID, in.WorkspaceID, in.SubjectIDHash)
+	setupCompleted, consumed, err := selectBootstrapSetupCompletedState(ctx, tx, in.TenantID, in.WorkspaceID, in.SubjectIDHash)
 	if err != nil {
 		return false, err
 	}
-	if consumed {
-		// A concurrent completion already won the race inside this same
-		// advisory-locked critical section. Roll back without touching MFA
-		// — there is nothing to orphan because nothing was written yet.
+	if setupCompleted || consumed {
+		// A concurrent completion or an earlier defer_seal=true MFA enrollment
+		// already won the race inside this advisory-locked critical section.
+		// Roll back without touching MFA so recovery codes are never orphaned.
 		return false, nil
 	}
 
@@ -102,7 +108,11 @@ func (s *IdentitySubjectStore) CompleteSetupMFA(
 		return false, err
 	}
 
-	result, err := tx.ExecContext(ctx, consumeBootstrapCredentialQuery, in.TenantID, in.WorkspaceID, in.SubjectIDHash, mfa.ResetAt)
+	updateQuery := completeSetupSealQuery
+	if in.DeferSeal {
+		updateQuery = consumeSetupBootstrapCredentialDeferredQuery
+	}
+	result, err := tx.ExecContext(ctx, updateQuery, in.TenantID, in.WorkspaceID, in.SubjectIDHash, mfa.ResetAt)
 	if err != nil {
 		return false, fmt.Errorf("consume bootstrap credential: %w", err)
 	}
@@ -111,9 +121,9 @@ func (s *IdentitySubjectStore) CompleteSetupMFA(
 		return false, fmt.Errorf("consume bootstrap credential: %w", err)
 	}
 	if affected == 0 {
-		// Unreachable in practice given the consumed check above ran inside
-		// the same transaction under the same lock, but fail closed rather
-		// than commit MFA rotation without the matching consume.
+		// Unreachable in practice given the state check above ran inside the
+		// same transaction under the same lock, but fail closed rather than
+		// commit MFA rotation without the matching consume/seal.
 		return false, nil
 	}
 
@@ -124,32 +134,29 @@ func (s *IdentitySubjectStore) CompleteSetupMFA(
 	return true, nil
 }
 
-// selectBootstrapCredentialConsumedState reports whether the bootstrap
-// credential row for (tenant, workspace, subject) is already consumed. A
-// missing row is treated as "already consumed" (fails closed) since
-// CompleteSetupMFA's caller only ever calls this after already resolving an
-// owner from an existing row in the same request.
-func selectBootstrapCredentialConsumedState(
+// selectBootstrapSetupCompletedState reports whether the bootstrap credential
+// row for (tenant, workspace, subject) is already permanently sealed or already
+// consumed. A missing row is treated as already sealed (fails closed).
+func selectBootstrapSetupCompletedState(
 	ctx context.Context,
 	database db.ExecQueryer,
 	tenantID, workspaceID, subjectIDHash string,
-) (bool, error) {
-	rows, err := database.QueryContext(ctx, selectBootstrapCredentialConsumedStateQuery, tenantID, workspaceID, subjectIDHash)
+) (setupCompleted bool, consumed bool, err error) {
+	rows, err := database.QueryContext(ctx, selectBootstrapSetupCompletedStateQuery, tenantID, workspaceID, subjectIDHash)
 	if err != nil {
-		return false, fmt.Errorf("select bootstrap credential consumed state: %w", err)
+		return false, false, fmt.Errorf("select bootstrap setup state: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return false, fmt.Errorf("select bootstrap credential consumed state: %w", err)
+			return false, false, fmt.Errorf("select bootstrap setup state: %w", err)
 		}
-		return true, nil
+		return true, true, nil
 	}
-	var consumed bool
-	if err := rows.Scan(&consumed); err != nil {
-		return false, fmt.Errorf("select bootstrap credential consumed state: %w", err)
+	if err := rows.Scan(&setupCompleted, &consumed); err != nil {
+		return false, false, fmt.Errorf("select bootstrap setup state: %w", err)
 	}
-	return consumed, rows.Err()
+	return setupCompleted, consumed, rows.Err()
 }
 
 func normalizeCompleteSetupMFAInput(in CompleteSetupMFAInput) CompleteSetupMFAInput {

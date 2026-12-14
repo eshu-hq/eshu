@@ -89,20 +89,23 @@ func TestContractShapesLane4Auth(t *testing.T) {
 		// Owner: setup_handler.go SetupStateResponse and the claim/admin
 		// step maps; setup_mfa_handler.go SetupCompleteResponse.
 		setupState := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/setup-state", "get", "200"), "setup-state")
-		lane4RequireExactKeys(t, setupState, "setup-state", "needs_setup", "bootstrap_mode")
-		lane4RequireDescribed(t, setupState, "setup-state", "needs_setup", "bootstrap_mode")
+		lane4RequireExactKeys(t, setupState, "setup-state", "needs_setup", "bootstrap_mode", "claim_mode")
+		lane4RequireDescribed(t, setupState, "setup-state", "needs_setup", "bootstrap_mode", "claim_mode")
 		claim := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/setup/claim", "post", "200"), "claim")
 		lane4RequireExactKeys(t, claim, "claim", "status")
 		lane4RequireDescribed(t, claim, "claim", "status")
 		setupAdmin := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/setup/admin", "post", "200"), "setup-admin")
-		lane4RequireExactKeys(t, setupAdmin, "setup-admin", "status", "tenant_id", "workspace_id")
-		lane4RequireDescribed(t, setupAdmin, "setup-admin", "status", "tenant_id", "workspace_id")
+		lane4RequireExactKeys(t, setupAdmin, "setup-admin", "status", "tenant_id", "workspace_id", "username")
+		lane4RequireDescribed(t, setupAdmin, "setup-admin", "status", "tenant_id", "workspace_id", "username")
 		setupMFA := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/setup/mfa", "post", "200"), "setup-mfa")
 		lane4RequireExactKeys(t, setupMFA, "setup-mfa",
 			"status", "recovery_codes", "auth", "csrf_token",
 			"idle_expires_at", "absolute_expires_at")
 		lane4RequireDescribed(t, setupMFA, "setup-mfa",
 			"status", "auth", "csrf_token", "idle_expires_at", "absolute_expires_at")
+		setupComplete := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/setup/complete", "post", "200"), "setup-complete")
+		lane4RequireExactKeys(t, setupComplete, "setup-complete", "status", "setup_completed_at")
+		lane4RequireDescribed(t, setupComplete, "setup-complete", "status", "setup_completed_at")
 		policy := lane4PropsOf(t, lane4SchemaAt(t, paths, "/api/v0/auth/sign-in-policy", "get", "200"), "sign-in-policy")
 		lane4RequireExactKeys(t, policy, "sign-in-policy", "require_sso")
 		lane4RequireDescribed(t, policy, "sign-in-policy", "require_sso")

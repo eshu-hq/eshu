@@ -839,6 +839,9 @@ var migrationShippedChecksums = map[string]string{
 	"498_supply_chain_read_models_browse_indexes.sql": "3cb42cd86a274e3b4aac594ed3618e2360dff6de8106fa1a34a747229c4cb31c",
 	// #12774: Operator-configurable display_label and brand_preset on identity_provider_configs.
 	"499_identity_provider_configs_branding.sql": "b29da749efba8ded801c8eb1bc161df66352223c92ad72fc8166faf5a11e3908",
+	// #12776: Permanent setup_completed_at seal on identity_bootstrap_credentials (DDL + #7961 DML backfill split).
+	"500_identity_bootstrap_setup_completed_at.sql":           "0ffc6cabaa8048fe2122cc4f2d5e447ea18389220868c4719c18325a6255a494",
+	"500b_identity_bootstrap_setup_completed_at_backfill.sql": "89786d8aa4bb91e987a7f5fd6e00f4bd370efe0702d6bc2baf0402c86342c91c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -51,6 +51,28 @@ func TestDefaultRegistryIncludesAuthSAMLAndDefaultTenant(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryIncludesSetupTokenAndReopenSettings(t *testing.T) {
+	t.Parallel()
+	r := Default()
+	for _, tc := range []struct {
+		name     string
+		typeOf   VarType
+		defValue string
+	}{
+		{"ESHU_SETUP_TOKEN", VarString, ""},
+		{"ESHU_SETUP_TOKEN_FILE", VarString, ""},
+		{"ESHU_AUTH_SETUP_REOPEN", VarBool, "false"},
+	} {
+		entry, ok := r.Lookup(tc.name)
+		if !ok {
+			t.Fatalf("%s missing from default registry", tc.name)
+		}
+		if entry.Type != tc.typeOf || entry.Subsystem != "auth" || entry.Default != tc.defValue {
+			t.Fatalf("%s metadata = (%q, %q, %q), want (%q, auth, %q)", tc.name, entry.Type, entry.Subsystem, entry.Default, tc.typeOf, tc.defValue)
+		}
+	}
+}
+
 func TestDefaultRegistryIncludesPostgresReaderSettings(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

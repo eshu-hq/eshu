@@ -33,10 +33,14 @@ func TestSetupHandlersNameUnknownField(t *testing.T) {
 	t.Parallel()
 
 	const canary = "CANARY-SECRET-VALUE"
-	cases := []struct{ name, path, body string }{
-		{"claim", "/api/v0/auth/setup/claim", `{"username":"admin","password":"` + canary + `","passwrod":"` + canary + `"}`},
-		{"admin", "/api/v0/auth/setup/admin", `{"username":"admin","password":"` + canary + `","new_password":"` + canary + `","new_passwrod":"` + canary + `"}`},
-		{"mfa", "/api/v0/auth/setup/mfa", `{"username":"admin","password":"` + canary + `","passwrod":"` + canary + `"}`},
+	cases := []struct {
+		name, path, body string
+		withOwnerAuth    bool
+	}{
+		{"claim", "/api/v0/auth/setup/claim", `{"username":"admin","password":"` + canary + `","passwrod":"` + canary + `"}`, false},
+		{"admin", "/api/v0/auth/setup/admin", `{"username":"admin","password":"` + canary + `","new_password":"` + canary + `","new_passwrod":"` + canary + `"}`, false},
+		{"mfa", "/api/v0/auth/setup/mfa", `{"username":"admin","password":"` + canary + `","passwrod":"` + canary + `"}`, false},
+		{"complete", "/api/v0/auth/setup/complete", `{"extra":"` + canary + `"}`, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,6 +50,15 @@ func TestSetupHandlersNameUnknownField(t *testing.T) {
 			mux := http.NewServeMux()
 			handler.Mount(mux)
 			req := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
+			if tc.withOwnerAuth {
+				req = req.WithContext(ContextWithAuthContext(req.Context(), AuthContext{
+					Mode:          AuthModeBrowserSession,
+					TenantID:      "default",
+					WorkspaceID:   "default",
+					SubjectIDHash: "sha256:owner",
+					AllScopes:     true,
+				}))
+			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
 			if rec.Code != http.StatusBadRequest {

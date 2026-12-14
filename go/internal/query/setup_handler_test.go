@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
 )
@@ -17,11 +18,14 @@ import (
 type fakeSetupStore struct {
 	needsSetup        bool
 	needsSetupErr     error
+	claimClosed       bool
+	claimOpenErr      error
 	validUsername     string
 	validPassword     string
 	verifyErr         error
 	owner             SetupOwner
 	resolveOwnerErr   error
+	updatedAdmin      SetupAdminUpdate
 	rotatedPassword   LocalIdentityPasswordReset
 	rotatePasswordErr error
 	// completeMFAInput/completeMFACalls capture every CompleteSetupMFA
@@ -30,14 +34,25 @@ type fakeSetupStore struct {
 	// this true explicitly (the zero value models a losing racer / already-
 	// consumed credential, matching CompleteSetupMFA's real "false with no
 	// error" contract for a concurrent completion, #4990).
-	completeMFAInput  CompleteSetupMFAInput
-	completeMFACalls  int
-	completeMFAResult bool
-	completeMFAErr    error
+	completeMFAInput    CompleteSetupMFAInput
+	completeMFACalls    int
+	completeMFAResult   bool
+	completeMFAErr      error
+	completeSetupCalls  int
+	completeSetupAt     time.Time
+	completeSetupResult bool
+	completeSetupErr    error
 }
 
 func (s *fakeSetupStore) SetupNeeded(_ context.Context) (bool, error) {
 	return s.needsSetup, s.needsSetupErr
+}
+
+func (s *fakeSetupStore) SetupClaimOpen(_ context.Context) (bool, error) {
+	if s.claimOpenErr != nil {
+		return false, s.claimOpenErr
+	}
+	return s.needsSetup && !s.claimClosed, nil
 }
 
 func (s *fakeSetupStore) VerifyBootstrapCredential(_ context.Context, username, password string) (bool, error) {
@@ -51,8 +66,9 @@ func (s *fakeSetupStore) ResolveSetupOwner(_ context.Context) (SetupOwner, error
 	return s.owner, s.resolveOwnerErr
 }
 
-func (s *fakeSetupStore) RotateSetupPassword(_ context.Context, reset LocalIdentityPasswordReset) error {
-	s.rotatedPassword = reset
+func (s *fakeSetupStore) UpdateSetupAdmin(_ context.Context, update SetupAdminUpdate) error {
+	s.updatedAdmin = update
+	s.rotatedPassword = update.Password
 	return s.rotatePasswordErr
 }
 
@@ -63,6 +79,15 @@ func (s *fakeSetupStore) CompleteSetupMFA(_ context.Context, in CompleteSetupMFA
 		return false, s.completeMFAErr
 	}
 	return s.completeMFAResult, nil
+}
+
+func (s *fakeSetupStore) CompleteSetup(_ context.Context, completedAt time.Time) (bool, error) {
+	s.completeSetupCalls++
+	s.completeSetupAt = completedAt
+	if s.completeSetupErr != nil {
+		return false, s.completeSetupErr
+	}
+	return s.completeSetupResult, nil
 }
 
 func TestSetupStateReportsNeedsSetupAndBootstrapMode(t *testing.T) {
@@ -258,6 +283,6 @@ func TestSetupCreateAdminRejectsShortPassword(t *testing.T) {
 		t.Fatalf("body = %s, want a minimum-length message", rec.Body.String())
 	}
 	if store.rotatedPassword.UserID != "" {
-		t.Fatal("RotateSetupPassword must not run for a rejected new_password")
+		t.Fatal("UpdateSetupAdmin must not run for a rejected new_password")
 	}
 }

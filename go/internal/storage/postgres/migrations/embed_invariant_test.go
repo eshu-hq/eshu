@@ -589,9 +589,11 @@ import (
 // cicd_runs_current, and cicd_deployments_current (523 = 522 + 1).
 // 499 (#12774) adds nullable display_label and brand_preset branding columns
 // to identity_provider_configs (524 = 523 + 1).
+// 500-500b (#12776) add setup_completed_at on identity_bootstrap_credentials
+// and idempotently backfill pre-existing consumed rows (526 = 524 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "864d06b1f89ee9594935b0a14042e1cbfa9f054f6e9c9f9d9150c35cb0e38c3a"
-	goldenBootstrapDefinitionsCount  = 524
+	goldenBootstrapDefinitionsDigest = "e7e98f4f40ae26f0f703239d7ccea8eca80d6ee7a379cfe18c383dd4db8b7c61"
+	goldenBootstrapDefinitionsCount  = 526
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

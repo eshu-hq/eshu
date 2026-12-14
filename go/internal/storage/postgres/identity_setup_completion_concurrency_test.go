@@ -164,18 +164,87 @@ WHERE user_id = $1 AND status = 'active' AND revoked_at IS NULL
 
 	var sealedCredential string
 	var consumedAt sql.NullTime
+	var setupCompletedAt sql.NullTime
 	credRow := db.QueryRowContext(ctx, `
-SELECT sealed_credential, consumed_at
+SELECT sealed_credential, consumed_at, setup_completed_at
 FROM identity_bootstrap_credentials
 WHERE tenant_id = $1 AND workspace_id = $2
 `, tenantID, workspaceID)
-	if err := credRow.Scan(&sealedCredential, &consumedAt); err != nil {
+	if err := credRow.Scan(&sealedCredential, &consumedAt, &setupCompletedAt); err != nil {
 		t.Fatalf("read final bootstrap credential row: %v", err)
 	}
-	if !consumedAt.Valid || sealedCredential != "" {
+	if !consumedAt.Valid || !setupCompletedAt.Valid || sealedCredential != "" {
 		t.Fatalf(
-			"bootstrap credential not cleanly consumed after exactly one completion: consumed_at.Valid=%t sealed_credential=%q",
-			consumedAt.Valid, sealedCredential,
+			"bootstrap credential not cleanly sealed after exactly one completion: consumed_at.Valid=%t setup_completed_at.Valid=%t sealed_credential=%q",
+			consumedAt.Valid, setupCompletedAt.Valid, sealedCredential,
 		)
+	}
+}
+
+// TestCompleteSetupConcurrencyGateExactlyOneSeals proves that N concurrent
+// CompleteSetup calls against a live Postgres row serialize on advisory lock
+// 3456 and exactly one caller wins the permanent setup_completed_at seal.
+func TestCompleteSetupConcurrencyGateExactlyOneSeals(t *testing.T) {
+	dsn := bootstrapCredentialProofDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_BOOTSTRAP_CREDENTIAL_PROOF_DSN or ESHU_POSTGRES_DSN to run the setup-complete concurrency gate")
+	}
+
+	ctx := context.Background()
+	ownerDB, schemaName := openBootstrapCredentialSchemaFixture(t, ctx, dsn)
+	now := time.Now().UTC()
+	const (
+		tenantID      = "tenant-complete-0"
+		workspaceID   = "workspace-complete-0"
+		userID        = "user-complete-0"
+		subjectIDHash = "sha256:subject-complete-0"
+	)
+	seedBootstrapCredentialFixture(t, ctx, ownerDB, tenantID, workspaceID, userID, subjectIDHash, now)
+	ownerStore := NewIdentitySubjectStore(SQLDB{DB: ownerDB})
+	if _, err := ownerStore.GenerateBootstrapCredential(ctx, BootstrapCredentialSeal{
+		TenantID:         tenantID,
+		WorkspaceID:      workspaceID,
+		SubjectIDHash:    subjectIDHash,
+		UsernameHash:     "sha256:username-complete",
+		SealedCredential: "ESK1.key1.nonce.ciphertext",
+		KeyID:            "key1",
+		GeneratedAt:      now,
+	}); err != nil {
+		t.Fatalf("seed GenerateBootstrapCredential() error = %v", err)
+	}
+
+	const racers = 5
+	var wg sync.WaitGroup
+	results := make(chan bool, racers)
+	errs := make(chan error, racers)
+	for i := 0; i < racers; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			conn := openBootstrapCredentialConn(t, ctx, dsn, schemaName)
+			defer func() { _ = conn.Close() }()
+			completed, err := NewIdentitySubjectStore(SQLDB{DB: conn}).CompleteSetup(ctx, tenantID, workspaceID, time.Now().UTC())
+			if err != nil {
+				errs <- fmt.Errorf("racer[%d]: %w", i, err)
+				return
+			}
+			results <- completed
+		}()
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	won := 0
+	for c := range results {
+		if c {
+			won++
+		}
+	}
+	if won != 1 {
+		t.Fatalf("CompleteSetup winners = %d across %d racers, want exactly 1", won, racers)
 	}
 }

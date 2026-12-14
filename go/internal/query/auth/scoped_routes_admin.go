@@ -115,7 +115,8 @@ func ScopedAuthAdminMutationRoute(r *http.Request) bool {
 		switch r.URL.Path {
 		case "/api/v0/auth/admin/role-assignments",
 			"/api/v0/auth/admin/role-assignments/revoke",
-			"/api/v0/auth/admin/idp-group-mappings":
+			"/api/v0/auth/admin/idp-group-mappings",
+			"/api/v0/auth/setup/complete":
 			return true
 		}
 		if scopedInvitationRevokeRoute(r.URL.Path) {

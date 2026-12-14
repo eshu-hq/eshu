@@ -27,10 +27,25 @@ tests:
     tag: ~
     class: scheduled
     reason: "untagged Postgres-only single-connection rotation proof for #7499 gated by ESHU_POSTGRES_DSN Skip; ~4.3s locally including full bootstrap migration; promote to blocking with timing evidence"
+  - file: go/internal/storage/postgres/identity_bootstrap_credential_concurrency_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12776 postgres-scheduled disposable_storage concurrency proof for bootstrap credential generate/consume/reset under advisory lock 3456 with setup_completed_at migrations 500/500b"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12776 postgres-scheduled disposable_storage concurrency proof for RotateLocalIdentityPassword under advisory lock with setup_completed_at migrations 500/500b"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_saml_single_connection_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#11863 postgres-scheduled disposable_storage single-connection pool (SetMaxOpenConns=1) proof for ResolveSAMLExternalSubject over pgx/v5/stdlib + SQLDB + boundederr"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/identity_setup_seal_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12776 untagged Postgres-only setup seal live proofs (deferred-then-immediate CompleteSetupMFA, mixed defer/immediate advisory lock 3456 race, ReopenSetup + ConsumeBootstrapCredential no-op, UpdateSetupAdmin post-consume fail-closed) gated by ESHU_POSTGRES_DSN"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_mapping_pagination_live_test.go
     tag: ~

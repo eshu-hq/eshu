@@ -22,10 +22,11 @@ import (
 // query substrings, tailored to postgresSetupAdapter's read/write shapes
 // (string-valued columns, unlike fakeSeedDB's int-only fakeSeedRows).
 type fakeSetupAdapterDB struct {
+	setupNeededRow   []any // SELECT EXISTS (... setup_completed_at IS NULL) (bool)
 	credentialRow    []any // sealed_credential, key_id — nil means "not found"
 	subjectHashRow   []any // subject_id_hash
 	ownerRow         []any // user_id
-	consumedStateRow []any // consumed_at IS NOT NULL (bool) — nil means "no matching row" (fails closed to consumed=true)
+	consumedStateRow []any // (setup_completed_at IS NOT NULL, consumed_at IS NOT NULL) — nil means "no matching row" (fails closed)
 	execs            []string
 	execArgs         [][]any
 }
@@ -61,7 +62,12 @@ func (tx *fakeSetupAdapterTx) Rollback() error { return nil }
 
 func (f *fakeSetupAdapterDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
 	switch {
-	case strings.Contains(query, "SELECT consumed_at IS NOT NULL"):
+	case strings.Contains(query, "SELECT EXISTS") && strings.Contains(query, "setup_completed_at IS NULL"):
+		if f.setupNeededRow == nil {
+			return &fakeSetupRows{}, nil
+		}
+		return &fakeSetupRows{rows: [][]any{f.setupNeededRow}}, nil
+	case strings.Contains(query, "setup_completed_at IS NOT NULL") && strings.Contains(query, "consumed_at IS NOT NULL"):
 		if f.consumedStateRow == nil {
 			return &fakeSetupRows{}, nil
 		}
@@ -133,7 +139,7 @@ func TestSetupAdapterSetupNeededReflectsCredentialRow(t *testing.T) {
 
 	adapter := &postgresSetupAdapter{
 		store: pgstorage.NewIdentitySubjectStore(&fakeSetupAdapterDB{
-			credentialRow: []any{"ESK1.key1.nonce.ciphertext", "key1"},
+			setupNeededRow: []any{true},
 		}),
 	}
 	needed, err := adapter.SetupNeeded(context.Background())
@@ -246,10 +252,10 @@ func TestSetupAdapterCompleteSetupMFADelegatesToAtomicStoreMethod(t *testing.T) 
 	t.Parallel()
 
 	database := &fakeSetupAdapterDB{
-		// selectBootstrapCredentialConsumedState (the first QueryContext
-		// inside CompleteSetupMFA's transaction, run under the advisory
-		// lock): not yet consumed.
-		consumedStateRow: []any{false},
+		// selectBootstrapSetupState (the first QueryContext inside
+		// CompleteSetupMFA's transaction, run under the advisory lock):
+		// neither sealed nor consumed.
+		consumedStateRow: []any{false, false},
 	}
 	adapter := &postgresSetupAdapter{store: pgstorage.NewIdentitySubjectStore(database)}
 

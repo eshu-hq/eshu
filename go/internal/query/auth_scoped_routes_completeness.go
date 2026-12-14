@@ -289,6 +289,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"POST /api/v0/auth/local/invitations/{invite_id}/revoke":                        scopedRouteIdentityBound,
 	"POST /api/v0/auth/local/mfa/totp/begin":                                        scopedRouteIdentityBound,
 	"POST /api/v0/auth/local/mfa/totp/confirm":                                      scopedRouteIdentityBound,
+	"POST /api/v0/auth/setup/complete":                                              scopedRouteIdentityBound,
 	"POST /api/v0/aws/runtime-drift/findings":                                       scopedRouteGrantBound,
 	"POST /api/v0/cloud/runtime-drift/findings":                                     scopedRouteGrantBound,
 	"GET /api/v0/terraform/modules":                                                 scopedRouteGrantBound,

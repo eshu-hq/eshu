@@ -88,9 +88,10 @@ func plannerExcludedSurfaces() map[string]struct{} {
 		// First-run setup wizard routes (#4965): guided claim->admin->MFA flow
 		// that authenticates and provisions the first admin identity rather
 		// than returning repository, graph, runtime, or cloud facts.
-		"POST /api/v0/auth/setup/admin": {}, // wizard step 2: sets the admin password
-		"POST /api/v0/auth/setup/claim": {}, // wizard step 1: verifies the bootstrap credential
-		"POST /api/v0/auth/setup/mfa":   {}, // wizard step 3: enrolls MFA and issues a session
+		"POST /api/v0/auth/setup/admin":    {}, // wizard step 2: sets the admin password and optional username
+		"POST /api/v0/auth/setup/claim":    {}, // wizard step 1: verifies the bootstrap credential or setup token
+		"POST /api/v0/auth/setup/complete": {}, // wizard step 4: permanently seals setup_completed_at
+		"POST /api/v0/auth/setup/mfa":      {}, // wizard step 3: enrolls MFA and issues a session
 		// OIDC SSO handshake routes: redirect the browser and consume the IdP
 		// callback; neither returns repository, graph, runtime, or cloud facts.
 		"GET /api/v0/auth/oidc/callback": {}, // consumes the OIDC IdP callback

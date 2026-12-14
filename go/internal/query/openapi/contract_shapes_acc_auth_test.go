@@ -325,10 +325,17 @@ func TestContractShapesAccAuth(t *testing.T) {
 		// setup_mfa_handler.go answers 409 on concurrent completion and
 		// 500 on code generation, session, and commit failures.
 		requireCode(t, "/api/v0/auth/setup-state", "get", "500")
+		requireCode(t, "/api/v0/auth/setup/claim", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/claim", "post", "500")
+		requireCode(t, "/api/v0/auth/setup/admin", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/admin", "post", "500")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "409")
 		requireCode(t, "/api/v0/auth/setup/mfa", "post", "500")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "401")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "403")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "409")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "410")
+		requireCode(t, "/api/v0/auth/setup/complete", "post", "500")
 	})
 
 	t.Run("provider enable names revision races", func(t *testing.T) {

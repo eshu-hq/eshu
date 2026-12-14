@@ -110,6 +110,37 @@ func (h *SetupHandler) auditSetup(r *http.Request, decision governanceaudit.Deci
 	_ = h.Audit.Append(r.Context(), []governanceaudit.Event{event})
 }
 
+// auditSetupActor records one governance audit event for an authenticated
+// setup step (POST /api/v0/auth/setup/complete, issue #12776).
+func (h *SetupHandler) auditSetupActor(
+	r *http.Request,
+	authCtx AuthContext,
+	decision governanceaudit.Decision,
+	reasonCode string,
+) {
+	if h.Audit == nil {
+		return
+	}
+	actorIDHash := authCtx.SubjectIDHash
+	actorClass := governanceaudit.ActorClassOperator
+	if actorIDHash == "" {
+		actorIDHash = localIdentityHash("setup_wizard")
+		actorClass = governanceaudit.ActorClassSystem
+	}
+	event := governanceaudit.Event{
+		Type:        governanceaudit.EventTypeBootstrap,
+		ActorClass:  actorClass,
+		ActorIDHash: actorIDHash,
+		ScopeClass:  governanceaudit.ScopeClassAdmin,
+		Decision:    decision,
+		ReasonCode:  reasonCode,
+		OccurredAt:  h.now(),
+		TenantID:    authCtx.TenantID,
+		WorkspaceID: authCtx.WorkspaceID,
+	}
+	_ = h.Audit.Append(r.Context(), []governanceaudit.Event{event})
+}
+
 // recordOutcome records one eshu_dp_auth_setup_wizard_total observation for
 // the bounded step_result value (e.g. "claim_allowed", "admin_denied").
 func (h *SetupHandler) recordOutcome(r *http.Request, stepResult string) {

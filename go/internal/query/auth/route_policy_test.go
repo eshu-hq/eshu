@@ -200,3 +200,14 @@ func TestScopedSecurityPostureProgressTrustedAdvisorAndSSMSummaryRoutes(t *testi
 		}
 	}
 }
+
+func TestScopedAuthAdminMutationRouteIncludesSetupComplete(t *testing.T) {
+	t.Parallel()
+
+	if !ScopedAuthAdminMutationRoute(request(http.MethodPost, "/api/v0/auth/setup/complete")) {
+		t.Fatal("POST /api/v0/auth/setup/complete must be classified as ScopedAuthAdminMutationRoute")
+	}
+	if ScopedAuthAdminMutationRoute(request(http.MethodGet, "/api/v0/auth/setup/complete")) {
+		t.Fatal("GET /api/v0/auth/setup/complete must not be classified as ScopedAuthAdminMutationRoute")
+	}
+}
