@@ -181,8 +181,10 @@ export interface ContextResponse {
   readonly repo_id?: string;
   readonly repo_name?: string;
   readonly deployment_overview?: {
+    readonly cloud_resource_count?: number;
     readonly environments?: readonly string[];
   };
+  readonly dependents_truncated?: boolean;
   readonly environments?: readonly string[];
   readonly counts?: Readonly<Record<string, number>>;
   readonly result_limits?: Readonly<Record<string, unknown>>;

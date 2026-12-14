@@ -21,6 +21,7 @@ export interface ServiceContextResultLimits {
   readonly infrastructureCount: number | null;
   readonly infrastructureTruncated: boolean;
   readonly rawCounts: Readonly<Record<string, number>>;
+  readonly truncated: boolean;
 }
 
 export interface ServiceReportContext {
@@ -33,6 +34,7 @@ export interface ServiceReportContext {
   readonly infrastructure: readonly ServiceContextInfraRow[];
   readonly limitations: readonly string[];
   readonly partialReasons: readonly string[];
+  readonly requestedServiceName: string;
   readonly resultLimits: ServiceContextResultLimits;
   readonly serviceName: string;
   readonly truth: EshuTruth | null;
@@ -66,6 +68,7 @@ export const emptyResultLimits: ServiceContextResultLimits = {
   infrastructureCount: null,
   infrastructureTruncated: false,
   rawCounts: {},
+  truncated: false,
 };
 
 export const emptyServiceReportContext: ServiceReportContext = {
@@ -78,6 +81,7 @@ export const emptyServiceReportContext: ServiceReportContext = {
   infrastructure: [],
   limitations: [],
   partialReasons: [],
+  requestedServiceName: "",
   resultLimits: emptyResultLimits,
   serviceName: "",
   truth: null,
@@ -88,23 +92,51 @@ function readOptionalInt(record: Readonly<Record<string, unknown>>, key: string)
   return typeof val === "number" && Number.isFinite(val) ? Math.trunc(val) : null;
 }
 
-function readResultLimits(response: ContextResponse): ServiceContextResultLimits {
+function readResultLimits(
+  response: ContextResponse,
+  infraRowCount: number,
+  cloudRowCount: number,
+  reasons: readonly string[],
+): ServiceContextResultLimits {
   const rl = response.result_limits ?? {};
   const rawCounts: Record<string, number> = {};
   for (const [k, v] of Object.entries(rl)) {
-    if (typeof v === "number" && Number.isFinite(v)) {
+    if (k.endsWith("_count") && typeof v === "number" && Number.isFinite(v)) {
       rawCounts[k] = Math.trunc(v);
     }
   }
+  const infrastructureCount = readOptionalInt(rl, "infrastructure_count");
+  const infrastructureTruncated =
+    reasons.includes("infrastructure_rows_truncated") ||
+    reasons.includes("infrastructure_truncated") ||
+    (infrastructureCount !== null && infrastructureCount > infraRowCount);
+  const overviewCount =
+    typeof response.deployment_overview?.cloud_resource_count === "number" &&
+    Number.isFinite(response.deployment_overview.cloud_resource_count)
+      ? Math.trunc(response.deployment_overview.cloud_resource_count)
+      : null;
+  const cloudResourcesTruncated =
+    response.uncorrelated_cloud_resources_truncated === true ||
+    reasons.includes("cloud_resources_truncated") ||
+    (overviewCount !== null && overviewCount > cloudRowCount);
+  const dependentsCount = readOptionalInt(rl, "dependent_count");
+  const dependentsTruncated =
+    response.dependents_truncated === true || reasons.includes("dependents_truncated");
+  const truncated =
+    rl.truncated === true ||
+    infrastructureTruncated ||
+    cloudResourcesTruncated ||
+    dependentsTruncated;
   return {
-    cloudResourceCount: readOptionalInt(rl, "cloud_resource_count"),
-    cloudResourcesTruncated: rl.cloud_resources_truncated === true,
-    dependentsCount: readOptionalInt(rl, "dependents_count"),
-    dependentsTruncated: rl.dependents_truncated === true,
+    cloudResourceCount: overviewCount,
+    cloudResourcesTruncated,
+    dependentsCount,
+    dependentsTruncated,
     downstreamReadLimit: readOptionalInt(rl, "downstream_read_limit"),
-    infrastructureCount: readOptionalInt(rl, "infrastructure_count"),
-    infrastructureTruncated: rl.infrastructure_truncated === true,
+    infrastructureCount,
+    infrastructureTruncated,
     rawCounts,
+    truncated,
   };
 }
 
@@ -151,6 +183,7 @@ export async function loadServiceReportContext(
       return {
         ...emptyServiceReportContext,
         error: env.error ?? { code: "request_failed", message: "Service context request failed." },
+        requestedServiceName: trimmed,
         serviceName: trimmed,
       };
     }
@@ -162,6 +195,7 @@ export async function loadServiceReportContext(
     return {
       ...emptyServiceReportContext,
       error: errorFromThrown(error),
+      requestedServiceName: trimmed,
       serviceName: trimmed,
     };
   }
@@ -173,9 +207,38 @@ export function normalizeServiceReportContext(
   truth: EshuTruth | null,
 ): ServiceReportContext {
   if (response === undefined) {
-    return { ...emptyServiceReportContext, serviceName: fallbackName, truth };
+    return {
+      ...emptyServiceReportContext,
+      requestedServiceName: fallbackName,
+      serviceName: fallbackName,
+      truth,
+    };
   }
-  const resultLimits = readResultLimits(response);
+  const limitations = uniqueStrings(asList(response.limitations));
+  const partialReasons = uniqueStrings(asList(response.partial_reasons));
+  const combinedReasons = uniqueStrings([...limitations, ...partialReasons]);
+  const infrastructure = asList<NonNullable<ContextResponse["infrastructure"]>[number]>(
+    response.infrastructure,
+  ).map((row) => ({
+    detail: text(row.file_path ?? row.relative_path ?? row.config_path),
+    kind: text(row.kind ?? row.type ?? row.resource_category),
+    name: text(row.name ?? row.terraform_source),
+    provider: text(row.provider),
+  }));
+  const cloudResources = asList<NonNullable<ContextResponse["cloud_resources"]>[number]>(
+    response.cloud_resources,
+  ).map((row) => ({
+    environment: text(row.environment),
+    kind: text(row.kind ?? row.resource_type),
+    name: text(row.name ?? row.resource_id),
+    provider: text(row.provider),
+  }));
+  const resultLimits = readResultLimits(
+    response,
+    infrastructure.length,
+    cloudResources.length,
+    combinedReasons,
+  );
   const overviewEnvs = asList(response.deployment_overview?.environments);
   const instanceEnvs = asList<NonNullable<ContextResponse["instances"]>[number]>(
     response.instances,
@@ -189,14 +252,7 @@ export function normalizeServiceReportContext(
       ? { ...resultLimits.rawCounts }
       : { ...(response.counts ?? {}) };
   return {
-    cloudResources: asList<NonNullable<ContextResponse["cloud_resources"]>[number]>(
-      response.cloud_resources,
-    ).map((row) => ({
-      environment: text(row.environment),
-      kind: text(row.kind ?? row.resource_type),
-      name: text(row.name ?? row.resource_id),
-      provider: text(row.provider),
-    })),
+    cloudResources,
     counts,
     entrypoints: asList<NonNullable<ContextResponse["entrypoints"]>[number]>(
       response.entrypoints,
@@ -212,16 +268,10 @@ export function normalizeServiceReportContext(
         name: text(row.hostname),
       }),
     ),
-    infrastructure: asList<NonNullable<ContextResponse["infrastructure"]>[number]>(
-      response.infrastructure,
-    ).map((row) => ({
-      detail: text(row.file_path ?? row.relative_path ?? row.config_path),
-      kind: text(row.kind ?? row.type ?? row.resource_category),
-      name: text(row.name ?? row.terraform_source),
-      provider: text(row.provider),
-    })),
-    limitations: uniqueStrings(asList(response.limitations)),
-    partialReasons: uniqueStrings(asList(response.partial_reasons)),
+    infrastructure,
+    limitations,
+    partialReasons,
+    requestedServiceName: fallbackName,
     resultLimits,
     serviceName: text(response.name) || fallbackName,
     truth,

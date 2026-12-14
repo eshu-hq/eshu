@@ -61,9 +61,22 @@ export function demoServiceReportResponse(
         ok: false,
       };
     }
+    const limitParsed = parseDownstreamReadLimit(params.get("downstream_read_limit"));
+    if (!limitParsed.ok) {
+      return {
+        capability: "platform_impact.context_overview",
+        code: "invalid_argument",
+        detail: limitParsed.detail,
+        ok: false,
+      };
+    }
     return {
       capability: "platform_impact.context_overview",
-      data: demoServiceContext(name, params),
+      data: demoServiceContext(
+        name,
+        limitParsed.value,
+        params.get("evidence_detail") === "handles",
+      ),
       ok: true,
     };
   }
@@ -135,9 +148,11 @@ function demoInvestigationPacket(name: string): Record<string, unknown> {
   };
 }
 
-function demoServiceContext(name: string, params: URLSearchParams): Record<string, unknown> {
-  const downstreamLimit = parseDownstreamReadLimit(params.get("downstream_read_limit"));
-  const handles = params.get("evidence_detail") === "handles";
+function demoServiceContext(
+  name: string,
+  downstreamLimit: number,
+  handles: boolean,
+): Record<string, unknown> {
   const allDependents = [
     { name: "gateway-edge", relationship_type: "CALLS", repo_id: "repository:gateway-edge" },
     { name: "orders-worker", relationship_type: "DEPENDS_ON", repo_id: "repository:orders-worker" },
@@ -145,6 +160,7 @@ function demoServiceContext(name: string, params: URLSearchParams): Record<strin
   const dependents = allDependents.slice(0, downstreamLimit);
   const allConsumers = ["repository:gateway-edge", "repository:orders-worker"];
   const consumerRepositories = allConsumers.slice(0, downstreamLimit);
+  const dependentsTruncated = dependents.length < allDependents.length;
   const infrastructure = [
     {
       config_path: "deploy/demo.tf",
@@ -169,13 +185,18 @@ function demoServiceContext(name: string, params: URLSearchParams): Record<strin
       provider: "demo",
     },
   ];
+  const limitations = [
+    "demo fixture omits provisioning chains",
+    ...(dependentsTruncated ? ["dependents_truncated"] : []),
+  ];
+  const partialReasons = [...new Set(limitations)].sort();
   return {
     cloud_resources: cloudResources,
     consumer_repositories: consumerRepositories,
     dependents,
+    dependents_truncated: dependentsTruncated,
     deployment_evidence: handles
-      ? { artifacts: [] }
-      : {
+      ? {
           artifacts: [
             {
               artifact_family: "container_image",
@@ -183,8 +204,22 @@ function demoServiceContext(name: string, params: URLSearchParams): Record<strin
               relationship_type: "RUNS_IMAGE",
             },
           ],
+        }
+      : {
+          artifacts: [
+            {
+              artifact_family: "container_image",
+              artifact_name: `demo-registry/${name}:latest`,
+              id: `demo:${name}:artifact`,
+              relationship_type: "RUNS_IMAGE",
+              source_tool: "docker",
+            },
+          ],
         },
-    deployment_overview: { environments: ["demo-prod"] },
+    deployment_overview: {
+      cloud_resource_count: cloudResources.length,
+      environments: ["demo-prod"],
+    },
     entrypoints: [
       {
         environment: "demo-prod",
@@ -197,27 +232,40 @@ function demoServiceContext(name: string, params: URLSearchParams): Record<strin
       { environment: "demo-prod", hostname: `${name}.example.test`, reason: "demo hostname" },
     ],
     infrastructure,
-    limitations: ["demo fixture omits provisioning chains"],
+    limitations,
     name,
-    partial_reasons: [],
+    partial_reasons: partialReasons,
     repo_name: `${name}-repo`,
     result_limits: {
-      cloud_resource_count: cloudResources.length,
-      cloud_resources_truncated: false,
-      dependents_count: allDependents.length,
-      dependents_truncated: dependents.length < allDependents.length,
+      artifact_count: 1,
+      consumer_count: allConsumers.length,
+      dependent_count: allDependents.length,
       downstream_read_limit: downstreamLimit,
+      downstream_render_limit: Math.max(50, downstreamLimit),
+      entrypoint_candidate_count: 0,
+      entrypoint_count: 1,
+      hostname_count: 1,
       infrastructure_count: infrastructure.length,
-      infrastructure_truncated: false,
+      instance_count: 1,
+      limit: 50,
+      network_path_count: 0,
+      ordering: "deterministic",
+      truncated: dependentsTruncated,
     },
   };
 }
 
-function parseDownstreamReadLimit(raw: string | null): number {
+function parseDownstreamReadLimit(
+  raw: string | null,
+): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly detail: string } {
   const trimmed = raw?.trim() ?? "";
-  if (trimmed === "") return 25;
-  if (!/^-?\d+$/.test(trimmed)) return 25;
+  if (trimmed === "") return { ok: true, value: 25 };
+  if (!/^-?\d+$/.test(trimmed)) {
+    return { detail: `invalid downstream_read_limit: "${trimmed}"`, ok: false };
+  }
   const parsed = Number.parseInt(trimmed, 10);
-  if (parsed < 0) return 25;
-  return Math.min(100, parsed);
+  if (parsed < 1) {
+    return { detail: "downstream_read_limit must be >= 1", ok: false };
+  }
+  return { ok: true, value: Math.min(100, parsed) };
 }

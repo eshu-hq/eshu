@@ -49,12 +49,30 @@ describe("demoServiceReportFixtures", () => {
     if (bounded?.ok !== true) return;
     const boundedData = bounded.data as Record<string, unknown>;
     expect((boundedData["dependents"] as unknown[]).length).toBe(1);
+    expect(boundedData["dependents_truncated"]).toBe(true);
     expect((boundedData["infrastructure"] as unknown[]).length).toBe(3);
-    expect(
-      ((boundedData["deployment_evidence"] as Record<string, unknown>)["artifacts"] as unknown[])
-        .length,
-    ).toBe(0);
+    expect(boundedData["partial_reasons"]).toEqual([
+      "demo fixture omits provisioning chains",
+      "dependents_truncated",
+    ]);
+    const rl = boundedData["result_limits"] as Record<string, unknown>;
+    expect(rl["dependent_count"]).toBe(2);
+    expect(rl["truncated"]).toBe(true);
+    expect(rl["cloud_resource_count"]).toBeUndefined();
+    const overview = boundedData["deployment_overview"] as Record<string, unknown>;
+    expect(overview["cloud_resource_count"]).toBe(2);
+    const handlesArtifacts = (boundedData["deployment_evidence"] as Record<string, unknown>)[
+      "artifacts"
+    ] as Record<string, unknown>[];
+    expect(handlesArtifacts).toHaveLength(1);
+    expect(handlesArtifacts[0]?.["source_tool"]).toBeUndefined();
     expect(JSON.stringify(boundedData)).not.toMatch(/123456789012|999999999999|arn:aws:iam/);
+
+    const badLimit = demoServiceReportResponse(
+      "/api/v0/services/checkout-service/context",
+      new URLSearchParams("downstream_read_limit=0"),
+    );
+    expect(badLimit).toMatchObject({ code: "invalid_argument", ok: false });
   });
 
   it("rejects unknown demo services with Go-parity not_found error", async () => {

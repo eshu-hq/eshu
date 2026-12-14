@@ -436,25 +436,38 @@ describe("ServiceReportPage", () => {
     expect(screen.queryByText("ECS service declared")).not.toBeInTheDocument();
   });
 
-  it("surfaces Context tab 404/thrown errors with Retry recovery and clears stale rows", async () => {
+  it("surfaces Context tab 404/thrown errors with Retry recovery, clears stale rows, and renders Go result_limits caps", async () => {
     let contextCall = 0;
     const client = {
       get: vi.fn(async (path: string) => {
         if (path.includes("/context")) {
           contextCall += 1;
           if (contextCall === 1) {
+            return {
+              data: {
+                deployment_overview: { environments: ["prod"] },
+                infrastructure: [{ kind: "terraform", name: "stale-infra-row", provider: "demo" }],
+                name: "payments",
+              },
+              error: null,
+              truth: null,
+            };
+          }
+          if (contextCall === 2) {
             throw new EshuApiHttpError(404, { code: "not_found", message: "context missing" });
           }
           return {
             data: {
               deployment_overview: { environments: ["prod"] },
               infrastructure: [{ kind: "terraform", name: "recovered-infra", provider: "demo" }],
-              limitations: ["provisioning chains omitted"],
+              limitations: ["infrastructure_rows_truncated", "provisioning chains omitted"],
               name: "payments",
-              partial_reasons: ["infrastructure_read_degraded"],
+              partial_reasons: ["infrastructure_rows_truncated", "provisioning chains omitted"],
               result_limits: {
+                downstream_read_limit: 25,
                 infrastructure_count: 87,
-                infrastructure_truncated: true,
+                limit: 50,
+                truncated: true,
               },
             },
             error: null,
@@ -466,17 +479,50 @@ describe("ServiceReportPage", () => {
     } as unknown as EshuApiClient;
 
     renderAt("/service-report/payments?tab=context", client);
+    expect(await screen.findByText("stale-infra-row")).toBeInTheDocument();
+
+    // Switch to another service whose context 404s; stale rows must clear.
+    fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "orders-api" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open report" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Runtime Context & Infrastructure" }));
     expect(await screen.findByTestId("srp-context-error")).toHaveTextContent(
       "not_found: context missing",
     );
-    expect(screen.queryByText("No infrastructure rows returned.")).not.toBeInTheDocument();
+    expect(screen.queryByText("stale-infra-row")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("recovered-infra")).toBeInTheDocument();
     expect(screen.getByTestId("srp-context-degraded")).toHaveTextContent(
-      "infrastructure_read_degraded",
+      "infrastructure_rows_truncated",
     );
     expect(screen.getByTestId("srp-infrastructure")).toHaveTextContent(/87 total/);
+    // Cloud resources had no cloud-specific degradation reason.
+    expect(screen.getByTestId("srp-cloud-resources")).toHaveTextContent(
+      "No cloud resources returned.",
+    );
+  });
+
+  it("renders Context tab cleanly when Go resolves a workload:<name> handle to its canonical name", async () => {
+    const client = {
+      get: vi.fn(async (path: string) => {
+        if (path.includes("/context")) {
+          return {
+            data: {
+              deployment_overview: { environments: ["prod"] },
+              infrastructure: [{ kind: "terraform", name: "canonical-infra", provider: "demo" }],
+              name: "payments",
+            },
+            error: null,
+            truth: null,
+          };
+        }
+        return reportEnvelope(fullReport());
+      }),
+    } as unknown as EshuApiClient;
+
+    renderAt("/service-report/workload:payments?tab=context", client);
+    expect(await screen.findByText("canonical-infra")).toBeInTheDocument();
+    expect(screen.queryByText("No context loaded for this service yet.")).not.toBeInTheDocument();
   });
 
   it("enables Open report when the user types a service name even if the catalog is empty", () => {

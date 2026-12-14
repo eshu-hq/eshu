@@ -20,42 +20,54 @@ function clientReturning(data: unknown, error: unknown = null) {
 }
 
 describe("loadServiceReportContext", () => {
-  it("applies server-side bounds and normalizes deployment_overview.environments and result_limits", async () => {
+  it("applies server-side bounds and normalizes Go result_limits, deployment_overview, and handle aliases", async () => {
     const { calls, client } = clientReturning({
-      deployment_overview: { environments: ["prod", "staging"] },
+      dependents_truncated: true,
+      deployment_overview: { cloud_resource_count: 12, environments: ["prod", "staging"] },
       infrastructure: [{ kind: "terraform", name: "demo-infra", provider: "demo" }],
-      limitations: ["graph read truncated"],
+      limitations: ["infrastructure_rows_truncated"],
       name: "payments",
-      partial_reasons: ["infrastructure_read_degraded"],
+      partial_reasons: ["infrastructure_rows_truncated"],
       result_limits: {
-        cloud_resource_count: 12,
-        cloud_resources_truncated: false,
+        dependent_count: 40,
+        downstream_read_limit: 25,
+        downstream_render_limit: 50,
         infrastructure_count: 87,
-        infrastructure_truncated: true,
+        limit: 50,
+        truncated: true,
       },
     });
-    const context = await loadServiceReportContext(client, "payments");
+    const context = await loadServiceReportContext(client, "workload:payments");
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe(
-      "/api/v0/services/payments/context?downstream_read_limit=25&evidence_detail=handles",
+      "/api/v0/services/workload%3Apayments/context?downstream_read_limit=25&evidence_detail=handles",
     );
     expect(SERVICE_CONTEXT_READ_LIMIT).toBe(25);
     expect(SERVICE_CONTEXT_PAGE_SIZE).toBeGreaterThan(0);
     expect(context.error).toBeNull();
+    expect(context.requestedServiceName).toBe("workload:payments");
     expect(context.serviceName).toBe("payments");
     expect(context.environments).toEqual(["prod", "staging"]);
     expect(context.infrastructure).toHaveLength(1);
-    expect(context.partialReasons).toEqual(["infrastructure_read_degraded"]);
-    expect(context.limitations).toEqual(["graph read truncated"]);
+    expect(context.partialReasons).toEqual(["infrastructure_rows_truncated"]);
+    expect(context.limitations).toEqual(["infrastructure_rows_truncated"]);
     expect(context.resultLimits.infrastructureCount).toBe(87);
     expect(context.resultLimits.infrastructureTruncated).toBe(true);
+    expect(context.resultLimits.cloudResourceCount).toBe(12);
+    expect(context.resultLimits.cloudResourcesTruncated).toBe(true);
+    expect(context.resultLimits.dependentsCount).toBe(40);
+    expect(context.resultLimits.dependentsTruncated).toBe(true);
+    expect(context.resultLimits.truncated).toBe(true);
+    // Non-count limit parameters must not pollute counts.
+    expect(context.counts).toEqual({ dependent_count: 40, infrastructure_count: 87 });
   });
 
-  it("preserves typed HTTP error codes on thrown EshuApiHttpError and envelope errors", async () => {
+  it("preserves typed HTTP error codes on thrown EshuApiHttpError, bodyless 404/403, envelope errors, and rethrows AbortError", async () => {
     const { client } = clientReturning(null, { code: "not_found", message: "missing" });
     const context = await loadServiceReportContext(client, "ghost");
     expect(context.error).toEqual({ code: "not_found", message: "missing" });
     expect(context.infrastructure).toEqual([]);
+    expect(context.requestedServiceName).toBe("ghost");
     expect(context.serviceName).toBe("ghost");
 
     const throwingClient = {
@@ -65,6 +77,35 @@ describe("loadServiceReportContext", () => {
     } as unknown as EshuApiClient;
     const ambiguous = await loadServiceReportContext(throwingClient, "api");
     expect(ambiguous.error).toEqual({ code: "ambiguous", message: "multiple services match" });
+
+    const bodyless404 = {
+      get: vi.fn(async () => {
+        throw new EshuApiHttpError(404, null);
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadServiceReportContext(bodyless404, "missing")).error).toMatchObject({
+      code: "not_found",
+    });
+
+    const bodyless403 = {
+      get: vi.fn(async () => {
+        throw new EshuApiHttpError(403, null);
+      }),
+    } as unknown as EshuApiClient;
+    expect((await loadServiceReportContext(bodyless403, "secret")).error).toMatchObject({
+      code: "forbidden",
+    });
+
+    const controller = new AbortController();
+    const abortingClient = {
+      get: vi.fn(async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      }),
+    } as unknown as EshuApiClient;
+    await expect(
+      loadServiceReportContext(abortingClient, "payments", controller.signal),
+    ).rejects.toThrow("aborted");
   });
 
   it("rejects an empty service name without a request", async () => {

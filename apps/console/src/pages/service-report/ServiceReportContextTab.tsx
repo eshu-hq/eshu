@@ -57,7 +57,7 @@ export function ServiceReportContextTab({
     },
   );
   const context =
-    resource.data !== null && resource.data.serviceName === trimmed ? resource.data : null;
+    resource.data !== null && resource.data.requestedServiceName === trimmed ? resource.data : null;
 
   if (client === undefined) {
     return <p className="srp-muted">Connect to an Eshu API to read runtime context.</p>;
@@ -132,6 +132,8 @@ export function ServiceReportContextTab({
     rl.cloudResourcesTruncated,
   );
   const hasDegradation = context.partialReasons.length > 0 || context.limitations.length > 0;
+  const infraDegraded = hasSectionDegradation(context.partialReasons, "infra");
+  const cloudDegraded = hasSectionDegradation(context.partialReasons, "cloud");
 
   return (
     <div className="srp-tab-body" data-testid="srp-context-tab">
@@ -226,7 +228,7 @@ export function ServiceReportContextTab({
             <h3>Infrastructure</h3>
             {infraRows.length === 0 ? (
               <p className="srp-muted">
-                {context.partialReasons.length > 0
+                {infraDegraded
                   ? "Infrastructure read was degraded; see limitations above."
                   : "No infrastructure rows returned."}
               </p>
@@ -268,7 +270,7 @@ export function ServiceReportContextTab({
             <h3>Cloud resources</h3>
             {cloudRows.length === 0 ? (
               <p className="srp-muted">
-                {context.partialReasons.length > 0
+                {cloudDegraded
                   ? "Cloud resource read was degraded; see limitations above."
                   : "No cloud resources returned."}
               </p>
@@ -380,6 +382,19 @@ function Pager({
       </button>
     </div>
   );
+}
+
+function hasSectionDegradation(reasons: readonly string[], section: "infra" | "cloud"): boolean {
+  return reasons.some((reason) => {
+    const lower = reason.toLowerCase();
+    if (lower.includes("graph") || lower.includes("context_read")) return true;
+    return section === "infra"
+      ? lower.includes("infra")
+      : lower.includes("cloud") ||
+          lower.includes("aws") ||
+          lower.includes("gcp") ||
+          lower.includes("azure");
+  });
 }
 
 function humanLabel(value: string): string {
