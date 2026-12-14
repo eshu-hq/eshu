@@ -837,6 +837,8 @@ var migrationShippedChecksums = map[string]string{
 	"497_supply_chain_read_models.sql": "2bafb9aa97a06dc282950b37974b8158b342fda488c9243967e730851d7dee5f",
 	// #12259: Browse keyset indexes for scanning alerts and CI/CD runs/deployments.
 	"498_supply_chain_read_models_browse_indexes.sql": "3cb42cd86a274e3b4aac594ed3618e2360dff6de8106fa1a34a747229c4cb31c",
+	// #12774: Operator-configurable display_label and brand_preset on identity_provider_configs.
+	"499_identity_provider_configs_branding.sql": "b29da749efba8ded801c8eb1bc161df66352223c92ad72fc8166faf5a11e3908",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

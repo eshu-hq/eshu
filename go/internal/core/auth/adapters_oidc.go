@@ -173,6 +173,8 @@ func newCoreOIDCLoginHandler(
 			telemetry.EventAttr("auth.oidc.db_providers.keyring_unconfigured"),
 		)
 	}
+	serviceOptions = append(serviceOptions,
+		oidclogin.WithDefaultTenantID(query.ResolveDefaultTenantID(EnvOrEmpty(getenv, coreEnvDefaultTenantID))))
 	service := oidclogin.NewService(
 		config,
 		store,

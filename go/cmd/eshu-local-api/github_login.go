@@ -29,6 +29,7 @@ const (
 	envAuthGitHubProviderID           = "ESHU_AUTH_GITHUB_PROVIDER_ID"
 	envAuthGitHubStateTTL             = "ESHU_AUTH_GITHUB_STATE_TTL"
 	envAuthGitHubSessionRefreshWindow = "ESHU_AUTH_GITHUB_SESSION_REFRESH_WINDOW"
+	envDefaultTenantID                = "ESHU_DEFAULT_TENANT_ID"
 )
 
 type postgresGitHubStoreAdapter struct {
@@ -190,6 +191,8 @@ func newGitHubLoginHandler(
 	if resolver := newGitHubDBProviderResolver(database, providerSecretKeyring); resolver != nil {
 		serviceOptions = append(serviceOptions, githublogin.WithDBProviderResolver(resolver))
 	}
+	serviceOptions = append(serviceOptions,
+		githublogin.WithDefaultTenantID(query.ResolveDefaultTenantID(getenv(envDefaultTenantID))))
 	// Explicit login client (status-quo-ante, no dial guard yet): login
 	// fails closed without one, so a bare factory would disable GitHub login.
 	loginClient := &http.Client{Timeout: 15 * time.Second}

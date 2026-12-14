@@ -31,6 +31,8 @@ const (
 	coreEnvAuthGitHubStateTTL              = "ESHU_AUTH_GITHUB_STATE_TTL"
 	coreEnvAuthGitHubSessionRefreshWindow  = "ESHU_AUTH_GITHUB_SESSION_REFRESH_WINDOW"
 	coreEnvSAMLProvidersJSON               = "ESHU_SAML_PROVIDERS_JSON"
+	coreEnvAuthSAMLEnabled                 = "ESHU_AUTH_SAML_ENABLED"
+	coreEnvDefaultTenantID                 = "ESHU_DEFAULT_TENANT_ID"
 )
 
 // EnvOrEmpty reads one operator variable, trimmed. A nil getenv reads as

@@ -342,6 +342,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 498 (#12259) adds browse keyset indexes on the migration 497
 	// scanning-alert and CI/CD run/deployment read models.
 	"supply_chain_read_models_browse_indexes",
+	// Migration 499 (#12774) adds nullable display_label and brand_preset
+	// columns to identity_provider_configs.
+	"identity_provider_configs_branding",
 }
 
 var orderedBootstrapDefinitionNames = append(

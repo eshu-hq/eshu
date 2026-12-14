@@ -283,6 +283,12 @@ func providerConfigDetailJSON(detail Detail) map[string]any {
 		"created_at":              detail.CreatedAt,
 		"updated_at":              detail.UpdatedAt,
 	}
+	if detail.DisplayLabel != "" {
+		row["display_label"] = detail.DisplayLabel
+	}
+	if detail.BrandPreset != "" {
+		row["brand_preset"] = detail.BrandPreset
+	}
 	if detail.SecretFingerprint != "" {
 		row["secret_fingerprint"] = detail.SecretFingerprint
 	}

@@ -382,7 +382,8 @@ func wireAPI(
 	}
 	router.GitHubLogin = githubLoginHandler
 	authProviders := &query.AuthProviderListHandler{
-		Store: newAuthProviderListStore(rawDB, samlHandler, oidcLoginHandler, githubLoginHandler),
+		Store:           newAuthProviderListStore(rawDB, samlHandler, oidcLoginHandler, githubLoginHandler),
+		DefaultTenantID: query.ResolveDefaultTenantID(getenv(envDefaultTenantID)),
 	}
 	if browserSessionAdapter != nil {
 		// browserSessionAdapter already implements query.SignInPolicyReadStore

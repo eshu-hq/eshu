@@ -82,7 +82,13 @@ type ProviderConfigCreate struct {
 	ConfigurationHash string
 	MetadataHash      string
 	PlaintextSecret   string
-	Now               time.Time
+	// DisplayLabel and BrandPreset are the optional login-button branding
+	// (#12774); "" stores NULL. The query layer validates both with
+	// internal/authbrand before they reach this store, and migration 499's
+	// CHECK constraints bound them again.
+	DisplayLabel string
+	BrandPreset  string
+	Now          time.Time
 }
 
 // ProviderConfigUpdate is the input to UpdateProviderConfig: it always
@@ -103,7 +109,14 @@ type ProviderConfigUpdate struct {
 	ConfigurationHash string
 	MetadataHash      string
 	PlaintextSecret   string
-	Now               time.Time
+	// DisplayLabel and BrandPreset are independent optional branding edits
+	// (#12774): nil keeps the stored value, a non-nil pointer replaces it, and
+	// a pointer to "" clears it back to NULL. Branding lives on the provider
+	// row, not on a revision, so it is not rolled back by
+	// RevertProviderConfig.
+	DisplayLabel *string
+	BrandPreset  *string
+	Now          time.Time
 }
 
 // ProviderConfigRevert activates a prior revision, restoring its sealed
@@ -167,8 +180,12 @@ type ProviderConfigDetail struct {
 	HasSecret         bool
 	SecretFingerprint string
 	SecretKeyID       string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// DisplayLabel and BrandPreset are the stored login-button branding
+	// (#12774); "" means unset (NULL).
+	DisplayLabel string
+	BrandPreset  string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // ProviderConfigRevisionItem is one row of a provider config's revision

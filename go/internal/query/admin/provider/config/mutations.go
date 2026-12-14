@@ -210,6 +210,8 @@ func (h *MutationHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 		ConfigurationHash: audit.IdentityHash(built.configurationJSON),
 		MetadataHash:      audit.IdentityHash(built.metadataForHash),
 		PlaintextSecret:   built.secretJSON,
+		DisplayLabel:      built.createDisplayLabel(),
+		BrandPreset:       built.createBrandPreset(),
 		Now:               h.now(),
 	})
 	if err != nil {
@@ -267,6 +269,8 @@ func (h *MutationHandler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		ConfigurationHash: audit.IdentityHash(built.configurationJSON),
 		MetadataHash:      audit.IdentityHash(built.metadataForHash),
 		PlaintextSecret:   built.secretJSON,
+		DisplayLabel:      built.displayLabel,
+		BrandPreset:       built.brandPreset,
 		Now:               h.now(),
 	})
 	if err != nil {

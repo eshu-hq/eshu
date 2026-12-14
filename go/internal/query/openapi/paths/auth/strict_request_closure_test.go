@@ -112,3 +112,38 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthProvidersRouteSchemaIncludesOktaIconHint(t *testing.T) {
+	t.Parallel()
+
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes), ",")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
+		t.Fatalf("Routes fragment is not valid JSON: %v", err)
+	}
+	route := doc["/api/v0/auth/providers"].(map[string]any)
+	getOp := route["get"].(map[string]any)
+	params := getOp["parameters"].([]any)
+	foundOptionalTenant := false
+	for _, rawParam := range params {
+		param := rawParam.(map[string]any)
+		if param["name"] == "tenant_id" && param["required"] == false {
+			foundOptionalTenant = true
+		}
+	}
+	if !foundOptionalTenant {
+		t.Fatal("/api/v0/auth/providers must keep tenant_id as an optional query parameter")
+	}
+	schema := getOp["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+	props := schema["properties"].(map[string]any)["providers"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+	iconEnum := props["icon_hint"].(map[string]any)["enum"].([]any)
+	hasOkta := false
+	for _, val := range iconEnum {
+		if val == "okta" {
+			hasOkta = true
+		}
+	}
+	if !hasOkta {
+		t.Fatalf("icon_hint enum = %#v, want okta included", iconEnum)
+	}
+}

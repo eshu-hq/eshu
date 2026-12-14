@@ -18,7 +18,7 @@ const Routes = `
       "get": {
         "tags": ["auth"],
         "summary": "Derive the tenant's pre-auth sign-in posture (issue #5165)",
-        "description": "Public pre-auth endpoint scoped to a single tenant. Returns the tenant's derived AuthPosture: the configured OIDC/SAML providers available for interactive browser login, whether the local username/password form is offered, and whether self-service personal API tokens are offered — one discovery call for the console login picker instead of separate provider and sign-in-policy fetches. This is the single reusable posture derivation (query.DeriveAuthPosture) issue #5163 (F-2)'s MCP OAuth-discovery route also consumes to decide enablement. Provider entries expose only the opaque provider_config_id (required by the redirect endpoints), a safe generic display label, and a generic icon hint derived from the protocol class (never an IdP hostname, issuer, or operator-specific name). No secrets or private IdP configuration are ever returned. When tenant_id is absent or empty the safe zero-configuration default is returned (empty providers array, local login offered, self-service tokens offered) — the endpoint never performs a global cross-tenant scan. When no providers are configured for the tenant an empty array is returned. The response carries Cache-Control: public, max-age=60 — an admin enabling or disabling a provider is reflected on the tenant's NEXT (uncached) load, no restart required.",
+        "description": "Public pre-auth endpoint scoped to a single tenant. Returns the tenant's derived AuthPosture: the configured OIDC/SAML providers available for interactive browser login, whether the local username/password form is offered, and whether self-service personal API tokens are offered — one discovery call for the console login picker instead of separate provider and sign-in-policy fetches. This is the single reusable posture derivation (query.DeriveAuthPosture) issue #5163 (F-2)'s MCP OAuth-discovery route also consumes to decide enablement. Provider entries expose only the opaque provider_config_id (required by the redirect endpoints), a login-button display label, and an icon hint. The label is the operator-chosen display_label when one is set (validated, at most 64 characters, no angle brackets or control characters) and otherwise a generic protocol label; the icon hint is the operator-chosen brand_preset (github, okta, oidc, or saml) when set and otherwise the protocol class. Neither ever carries an IdP hostname, issuer, domain, or organization name. No secrets or private IdP configuration are ever returned. When tenant_id is absent or empty the server uses its configured default tenant (ESHU_DEFAULT_TENANT_ID, default \"default\") — the endpoint never performs a global cross-tenant scan. An unknown or unconfigured tenant yields the safe zero-configuration default (empty providers array, local login offered, self-service tokens offered). When no providers are configured for the tenant an empty array is returned. The response carries Cache-Control: public, max-age=60 — an admin enabling or disabling a provider is reflected on the tenant's NEXT (uncached) load, no restart required.",
         "operationId": "listAuthProviders",
         "security": [],
         "parameters": [
@@ -27,14 +27,14 @@ const Routes = `
             "in": "query",
             "required": false,
             "schema": {"type": "string"},
-            "description": "Tenant to derive the sign-in posture for. When absent or empty the response is always the safe zero-configuration default — no global cross-tenant scan is performed."
+            "description": "Tenant to derive the sign-in posture for. When absent or empty the server's default tenant (ESHU_DEFAULT_TENANT_ID, default \"default\") is used — no global cross-tenant scan is performed. An explicit tenant_id always scopes the response to that tenant."
           },
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}, "description": "Maximum provider entries to return (1-500, default 100)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}, "description": "Zero-based provider offset for paging (0-10000, default 0)."}
         ],
         "responses": {
           "200": {
-            "description": "The tenant's derived sign-in posture. Empty providers array when tenant_id is absent or no providers are configured.",
+            "description": "The tenant's derived sign-in posture. Empty providers array when no providers are configured for the (explicit or default) tenant.",
             "headers": {
               "Cache-Control": {
                 "description": "Always set to 'public, max-age=60'.",
@@ -61,7 +61,7 @@ const Routes = `
                           },
                           "display_label": {
                             "type": "string",
-                            "description": "Safe generic label for the login button. Always a generic protocol-class label (e.g. 'Single sign-on (OIDC)'). Never echoes a domain, org name, or IdP identifier."
+                            "description": "Label for the login button. The operator-chosen display_label when one is set and valid; otherwise a generic protocol-class label ('Single sign-on (OIDC)', 'Single sign-on (SAML)', or 'GitHub'). Never echoes a domain, org name, or IdP identifier."
                           },
                           "provider_kind": {
                             "type": "string",
@@ -70,8 +70,8 @@ const Routes = `
                           },
                           "icon_hint": {
                             "type": "string",
-                            "enum": ["oidc", "saml", "github"],
-                            "description": "Generic icon selector for the login button, derived from provider_kind. For oidc/saml this carries no IdP brand information — only the protocol class; github is the one exception (see provider_kind's description)."
+                            "enum": ["oidc", "saml", "github", "okta"],
+                            "description": "Icon selector for the login button. The operator-chosen brand_preset (github, okta, oidc, or saml) when one is set and fits the provider kind; otherwise the protocol class derived from provider_kind. A closed set of icon keys — never an IdP hostname, issuer, or organization name."
                           }
                         }
                       }
@@ -108,7 +108,7 @@ const Routes = `
         "operationId": "startOIDCLogin",
         "parameters": [
           {"name": "provider_config_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional opaque provider config id. Defaults to the configured default provider."},
-          {"name": "tenant_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional tenant id; must match the selected provider config."},
+          {"name": "tenant_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional tenant id; must match the selected provider config. When omitted the server's default tenant (ESHU_DEFAULT_TENANT_ID, default \"default\") is used for DB-backed providers; env-file providers resolve their own tenant."},
           {"name": "workspace_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional workspace id; must match the selected provider config."},
           {"name": "return_to", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional same-origin return path after callback. Absolute URLs and protocol-relative paths are ignored."}
         ],
@@ -173,7 +173,7 @@ const Routes = `
         "operationId": "startGitHubLogin",
         "parameters": [
           {"name": "provider_config_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional opaque provider config id. Defaults to the configured default provider."},
-          {"name": "tenant_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional tenant id; must match the selected provider config."},
+          {"name": "tenant_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional tenant id; must match the selected provider config. When omitted the server's default tenant (ESHU_DEFAULT_TENANT_ID, default \"default\") is used for DB-backed providers; env-file providers resolve their own tenant."},
           {"name": "workspace_id", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional workspace id; must match the selected provider config."},
           {"name": "return_to", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Optional same-origin return path after callback. Absolute URLs and protocol-relative paths are ignored."}
         ],

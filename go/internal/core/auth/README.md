@@ -68,6 +68,13 @@ It lives outside `internal/query` because
   secrets without the DEK and is disabled (one
   `auth.<family>.db_providers.keyring_unconfigured` warning per wired login
   path); env-file providers are unaffected.
+
+- SAML activation (#12774): `ESHU_AUTH_SAML_ENABLED=true` mounts the SAML
+  routes with DB-backed providers only (no `ESHU_SAML_PROVIDERS_JSON`);
+  `false` disables SAML even when the JSON is set; an unparsable value fails
+  startup; unset keeps the JSON-alone trigger. `ESHU_DEFAULT_TENANT_ID`
+  (default `default`) feeds the OIDC and GitHub login services and the
+  pre-auth provider list, so an omitted `tenant_id` resolves to that tenant.
 - Malformed DEK (bad base64, short key, unreadable or set-but-empty file):
   `BuildWiring` fails with `configure provider secret keyring` in every
   mode. The DEK variables are documented in `internal/secretcrypto`.

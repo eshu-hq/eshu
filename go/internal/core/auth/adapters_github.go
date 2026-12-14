@@ -187,6 +187,8 @@ func newCoreGitHubLoginHandler(
 			telemetry.EventAttr("auth.github.db_providers.keyring_unconfigured"),
 		)
 	}
+	serviceOptions = append(serviceOptions,
+		githublogin.WithDefaultTenantID(query.ResolveDefaultTenantID(EnvOrEmpty(getenv, coreEnvDefaultTenantID))))
 	service := githublogin.NewService(
 		config,
 		store,

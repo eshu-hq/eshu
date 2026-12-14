@@ -30,6 +30,27 @@ func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryIncludesAuthSAMLAndDefaultTenant(t *testing.T) {
+	t.Parallel()
+	r := Default()
+
+	saml, ok := r.Lookup("ESHU_AUTH_SAML_ENABLED")
+	if !ok {
+		t.Fatal("ESHU_AUTH_SAML_ENABLED missing from default registry")
+	}
+	if saml.Type != VarBool || saml.Default != "false" || saml.Subsystem != "api" {
+		t.Fatalf("ESHU_AUTH_SAML_ENABLED metadata = (%q, %q, %q), want (bool, false, api)", saml.Type, saml.Default, saml.Subsystem)
+	}
+
+	tenant, ok := r.Lookup("ESHU_DEFAULT_TENANT_ID")
+	if !ok {
+		t.Fatal("ESHU_DEFAULT_TENANT_ID missing from default registry")
+	}
+	if tenant.Type != VarString || tenant.Default != "default" || tenant.Subsystem != "api" {
+		t.Fatalf("ESHU_DEFAULT_TENANT_ID metadata = (%q, %q, %q), want (string, default, api)", tenant.Type, tenant.Default, tenant.Subsystem)
+	}
+}
+
 func TestDefaultRegistryIncludesPostgresReaderSettings(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/eshu-hq/eshu/go/internal/authbrand"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -120,19 +121,14 @@ func (s *coreAuthProviderListStore) ListLoginProvidersPage(
 		}
 		result := make([]query.AuthProviderItem, 0, min(len(dbItems), limit))
 		for _, item := range dbItems {
-			label := displayLabelForCoreProviderKind(item.ProviderKind)
-			if label == "" {
+			providerItem, ok := coreLoginProviderItem(item)
+			if !ok {
 				continue
 			}
 			if len(result) == limit {
 				return result, true, nil
 			}
-			result = append(result, query.AuthProviderItem{
-				ProviderConfigID: item.ProviderConfigID,
-				DisplayLabel:     label,
-				ProviderKind:     canonicalCoreProviderKind(item.ProviderKind),
-				IconHint:         iconHintForCoreProviderKind(item.ProviderKind),
-			})
+			result = append(result, providerItem)
 		}
 		return result, false, nil
 	}
@@ -157,20 +153,15 @@ func (s *coreAuthProviderListStore) ListLoginProvidersPage(
 			if item.ProviderKind == "external_github" && !s.githubRuntimeEnabled {
 				continue
 			}
-			label := displayLabelForCoreProviderKind(item.ProviderKind)
-			if label == "" {
+			providerItem, ok := coreLoginProviderItem(item)
+			if !ok {
 				continue
 			}
 			if _, dup := seen[item.ProviderConfigID]; dup {
 				continue
 			}
 			seen[item.ProviderConfigID] = struct{}{}
-			result = append(result, query.AuthProviderItem{
-				ProviderConfigID: item.ProviderConfigID,
-				DisplayLabel:     label,
-				ProviderKind:     canonicalCoreProviderKind(item.ProviderKind),
-				IconHint:         iconHintForCoreProviderKind(item.ProviderKind),
-			})
+			result = append(result, providerItem)
 			if len(result) >= target {
 				break
 			}
@@ -262,19 +253,29 @@ func (s *coreAuthProviderListStore) appendEnvLoginProviders(
 	return result
 }
 
-// displayLabelForCoreProviderKind returns a safe generic label. It never
+// coreLoginProviderItem builds the pre-auth view of one DB-backed provider
+// row. The label and icon come from authbrand, which uses the operator's
+// display_label and brand_preset only while they still pass today's
+// validation and otherwise falls back to the generic protocol label and icon
+// (#12774). ok is false for a kind that is not login-facing. Env-registered
+// providers carry no DB branding and use the generic helpers below.
+func coreLoginProviderItem(row pgstatus.LoginProviderItem) (query.AuthProviderItem, bool) {
+	label := authbrand.DisplayLabel(row.ProviderKind, row.DisplayLabel)
+	if label == "" {
+		return query.AuthProviderItem{}, false
+	}
+	return query.AuthProviderItem{
+		ProviderConfigID: row.ProviderConfigID,
+		DisplayLabel:     label,
+		ProviderKind:     canonicalCoreProviderKind(row.ProviderKind),
+		IconHint:         authbrand.IconHint(row.ProviderKind, row.BrandPreset),
+	}, true
+}
+
+// displayLabelForCoreProviderKind returns the generic protocol label. It never
 // echoes a domain, metadata URL, org name, or IdP identifier.
 func displayLabelForCoreProviderKind(kind string) string {
-	switch kind {
-	case "external_oidc", "oidc":
-		return "Single sign-on (OIDC)"
-	case "external_saml", "saml":
-		return "Single sign-on (SAML)"
-	case "external_github", "github":
-		return "GitHub"
-	default:
-		return ""
-	}
+	return authbrand.DisplayLabel(kind, "")
 }
 
 // canonicalCoreProviderKind normalises the DB provider_kind to the short API
@@ -292,16 +293,8 @@ func canonicalCoreProviderKind(kind string) string {
 	}
 }
 
-// iconHintForCoreProviderKind returns a generic protocol-class glyph key.
+// iconHintForCoreProviderKind returns the protocol-class glyph key; a DB row
+// with a brand_preset uses authbrand.IconHint with it instead.
 func iconHintForCoreProviderKind(kind string) string {
-	switch kind {
-	case "external_oidc", "oidc":
-		return "oidc"
-	case "external_saml", "saml":
-		return "saml"
-	case "external_github", "github":
-		return "github"
-	default:
-		return ""
-	}
+	return authbrand.IconHint(kind, "")
 }

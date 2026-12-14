@@ -160,7 +160,7 @@ func (f *authProvidersFakeDB) QueryContext(_ context.Context, query string, args
 		slice := f.dbRows[start:end]
 		data := make([][]any, 0, len(slice))
 		for _, row := range slice {
-			data = append(data, []any{row.ProviderConfigID, row.ProviderKind})
+			data = append(data, []any{row.ProviderConfigID, row.ProviderKind, row.DisplayLabel, row.BrandPreset})
 		}
 		return &authProvidersFakeRows{data: data}, nil
 	case strings.Contains(query, "provider_kind = 'external_saml'"),

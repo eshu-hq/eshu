@@ -21,6 +21,8 @@ const componentsProviderConfigs = `      "AdminProviderConfig": {
           "has_secret": {"type": "boolean", "description": "Whether a sealed secret is stored, emitted by config.providerConfigDetailJSON; never the secret itself."},
           "secret_fingerprint": {"type": "string", "description": "Non-reversible short hash of the sealed secret envelope, emitted by config.providerConfigDetailJSON; present only when a secret is stored."},
           "key_id": {"type": "string", "description": "Key identifier for the sealed secret, emitted by config.providerConfigDetailJSON; present only when a secret is stored."},
+          "display_label": {"type": "string", "description": "Operator-chosen login-button label (at most 64 characters), emitted by config.providerConfigDetailJSON; omitted when unset (#12774)."},
+          "brand_preset": {"type": "string", "enum": ["github", "okta", "oidc", "saml"], "description": "Operator-chosen login-button icon preset, emitted by config.providerConfigDetailJSON; omitted when unset (#12774)."},
           "shadowed_by_environment": {"type": "boolean", "description": "True when an env/file-registered provider already occupies this provider_config_id; the env config is authoritative and this row's sealed secret is never consulted for login."},
           "managed_by": {"type": "string", "enum": ["database", "environment"], "description": "\"database\" for a normal DB-backed row; \"environment\" for a row shadowed by (or synthesized from) an env/file-registered provider."},
           "created_at": {"type": "string", "format": "date-time", "description": "Config creation timestamp emitted by config.providerConfigDetailJSON."},
@@ -51,6 +53,8 @@ const componentsProviderConfigs = `      "AdminProviderConfig": {
           "sp_certificate": {"type": "string", "description": "Write-only PEM. Required on every create and update for saml."},
           "base_url": {"type": "string", "description": "GitHub only (issue #5166). GitHub Enterprise Server host, e.g. https://github.example.com. Optional — defaults to https://github.com."},
           "api_base_url": {"type": "string", "description": "GitHub only (issue #5166). GitHub Enterprise Server REST API host, e.g. https://github.example.com/api/v3. Optional — defaults to https://api.github.com."},
+          "display_label": {"type": "string", "maxLength": 64, "description": "Optional login-button label shown on the pre-auth login page (#12774). Trimmed; rejected with 400 when longer than 64 characters or when it contains angle brackets or control characters. On update, omitted keeps the stored label and an empty string clears it."},
+          "brand_preset": {"type": "string", "enum": ["", "github", "okta", "oidc", "saml"], "description": "Optional login-button icon preset (#12774). github is valid only for provider_kind github, saml only for saml, oidc only for oidc, and okta for oidc or saml. On update, omitted keeps the stored preset and an empty string clears it."},
           "allowed_orgs": {"type": "array", "items": {"type": "string"}, "description": "GitHub only (issue #5166). Required and non-empty: the GitHub organizations a user must have an active membership in to sign in. A GitHub OAuth App can authenticate any GitHub account, so this org allow-list is the connector's only tenant boundary."}
         }
       },

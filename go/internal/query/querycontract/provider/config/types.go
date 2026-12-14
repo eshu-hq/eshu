@@ -28,8 +28,13 @@ type Detail struct {
 	SecretKeyID           string
 	ShadowedByEnvironment bool
 	ManagedBy             string // "database" | "environment"
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
+	// DisplayLabel and BrandPreset are the operator-chosen login-button
+	// branding (#12774); "" means unset. They are not secret and are also
+	// served, re-validated, on the public provider discovery route.
+	DisplayLabel string
+	BrandPreset  string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // RevisionItem is one row of a provider config's revision
@@ -83,7 +88,11 @@ type CreateRequest struct {
 	ConfigurationHash string
 	MetadataHash      string
 	PlaintextSecret   string
-	Now               time.Time
+	// DisplayLabel and BrandPreset are the already-validated branding (#12774);
+	// "" stores NULL.
+	DisplayLabel string
+	BrandPreset  string
+	Now          time.Time
 }
 
 // UpdateRequest is the store-facing update request.
@@ -98,7 +107,12 @@ type UpdateRequest struct {
 	ConfigurationHash string
 	MetadataHash      string
 	PlaintextSecret   string
-	Now               time.Time
+	// DisplayLabel and BrandPreset are independent branding edits (#12774):
+	// nil keeps the stored value, a pointer to "" clears it, any other value
+	// replaces it (already validated by the handler).
+	DisplayLabel *string
+	BrandPreset  *string
+	Now          time.Time
 }
 
 // RevertRequest is the store-facing revert request.

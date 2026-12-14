@@ -311,6 +311,8 @@ func (a *providerConfigReadAdapter) toAdminDetail(ctx context.Context, detail pg
 		SecretKeyID:           detail.SecretKeyID,
 		ShadowedByEnvironment: shadowed,
 		ManagedBy:             managedBy,
+		DisplayLabel:          detail.DisplayLabel,
+		BrandPreset:           detail.BrandPreset,
 		CreatedAt:             detail.CreatedAt,
 		UpdatedAt:             detail.UpdatedAt,
 	}

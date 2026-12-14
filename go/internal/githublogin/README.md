@@ -88,6 +88,12 @@ which trusts the IdP's own tenant boundary, a GitHub OAuth App can
 authenticate any GitHub account on `BaseURL` — the org allow-list is the
 only tenant boundary this connector has.
 
+Default tenant (#12774): `WithDefaultTenantID` sets the tenant used for the
+DB-backed provider lookup when a login request carries no `tenant_id`. An
+explicit tenant still wins, and an env-file provider keeps its own tenant.
+With no default configured, an omitted tenant fails closed without calling
+the DB resolver. The hosts pass `ESHU_DEFAULT_TENANT_ID` (default `default`).
+
 Team membership is only resolved, and only fed into grant resolution, for
 teams whose org is in `AllowedOrgs` — a team in a non-allowed org is dropped
 before hashing, so a stray mapping row can never grant access through an org

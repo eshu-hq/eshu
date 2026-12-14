@@ -8,7 +8,9 @@
 // persisted vector rows over active curated search documents. `auto_hash`
 // selects one governed search_documents provider profile when configured and
 // otherwise falls back to local hash query embeddings.
-// `ESHU_SAML_PROVIDERS_JSON` optionally enables SAML service-provider metadata,
+// `ESHU_SAML_PROVIDERS_JSON` or `ESHU_AUTH_SAML_ENABLED=true` (DB-backed
+// providers only; `false` disables SAML even with the JSON set) enables SAML
+// service-provider metadata,
 // login, and ACS routes using IdP metadata loaded from a private environment
 // handle and hash-only request/replay/session storage.
 //

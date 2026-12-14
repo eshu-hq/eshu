@@ -587,9 +587,11 @@ import (
 // run/deployment read models (522 = 521 + 1).
 // 498 (#12259) adds browse keyset indexes on security_scanning_alerts_current,
 // cicd_runs_current, and cicd_deployments_current (523 = 522 + 1).
+// 499 (#12774) adds nullable display_label and brand_preset branding columns
+// to identity_provider_configs (524 = 523 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "443c65273ffefb12ab2ad6cdf879f5f8c877b8fb16247d59b2146aa7e22b69a2"
-	goldenBootstrapDefinitionsCount  = 523
+	goldenBootstrapDefinitionsDigest = "864d06b1f89ee9594935b0a14042e1cbfa9f054f6e9c9f9d9150c35cb0e38c3a"
+	goldenBootstrapDefinitionsCount  = 524
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
