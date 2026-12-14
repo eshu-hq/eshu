@@ -425,6 +425,8 @@ export async function handlePageRoute(
       path.slice(path.indexOf("/services/") + "/services/".length, path.indexOf("/context")),
     );
     const shortName = rawName.replace(/^(workload|service):/, "") || "checkout-service";
+    const ctxData = demoServiceContext(shortName, params).data;
+    const ctxOverview = ctxData.deployment_overview as Record<string, unknown>;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -432,33 +434,17 @@ export async function handlePageRoute(
         envelope(
           {
             // Row lists, totals, and cut reasons come from the shared wire-faithful
-            // fixture so /service-story's Context tab pages real bounded rows
-            // (#12802); the ingress keys below stay as the /exposure tab expects.
-            ...contextRowLists(demoServiceContext(shortName).data),
+            // fixture so /service-story and /service-report share bounded rows (#12802/#12803);
+            // the ingress/cloud keys below keep /exposure and /service-report E2E happy.
+            ...contextRowLists(ctxData),
             name: shortName,
             repo_name: shortName,
             deployment_overview: {
+              ...ctxOverview,
               cloud_resource_count: 1,
-              environments: ["prod-us-east-1"],
             },
-            dependents_truncated: false,
+            dependents_truncated: Boolean(ctxData.dependents_truncated),
             environments: ["prod-us-east-1"],
-            result_limits: {
-              artifact_count: 0,
-              consumer_count: 0,
-              dependent_count: 0,
-              downstream_read_limit: 25,
-              downstream_render_limit: 50,
-              entrypoint_candidate_count: 0,
-              entrypoint_count: 1,
-              hostname_count: 0,
-              infrastructure_count: 1,
-              instance_count: 1,
-              limit: 50,
-              network_path_count: 0,
-              ordering: "deterministic",
-              truncated: false,
-            },
             entities: [
               { id: `service:${shortName}`, kind: "service", name: shortName },
               { id: `deployment:${shortName}`, kind: "deployment", name: shortName },

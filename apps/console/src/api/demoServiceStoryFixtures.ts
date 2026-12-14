@@ -305,9 +305,18 @@ function capRows<T>(rows: readonly T[]): { readonly cut: boolean; readonly rows:
 }
 
 // demoServiceContext mirrors GET /services/{name}/context: instance and
-// dependents lists cut at 50 with the pre-cut totals reported on result_limits.
-export function demoServiceContext(serviceName: string): DemoServiceStoryResult {
+// dependents lists cut at 50 with the pre-cut totals reported on result_limits,
+// plus cloud_resources, infrastructure, and deployment_evidence shared with /service-report.
+export function demoServiceContext(
+  serviceName: string,
+  params?: URLSearchParams,
+): DemoServiceStoryResult {
   const name = serviceName.trim() || "checkout-service";
+  const handles = params?.get("evidence_detail") === "handles";
+  const rawDownstream = params?.get("downstream_read_limit")?.trim() ?? "";
+  const parsedDownstream = /^\d+$/.test(rawDownstream) ? Number.parseInt(rawDownstream, 10) : 0;
+  const downstreamReadLimit =
+    parsedDownstream > 0 ? Math.min(100, parsedDownstream) : DEMO_DOWNSTREAM_READ_LIMIT;
   const large = isLargeService(name);
   const instanceTotal = large ? 55 : 6;
   const dependentTotal = large ? 55 : 4;
@@ -348,14 +357,61 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
     repo_id: `repo:consumer-config-${pad(i)}`,
     repository: `consumer-config-${pad(i)}`,
   }));
+  const infrastructure = [
+    {
+      config_path: "deploy/demo.tf",
+      kind: "terraform",
+      name: `demo-${name}-service`,
+      provider: "demo",
+    },
+    { config_path: "deploy/demo.tf", kind: "ecs_service", name: `demo-${name}`, provider: "demo" },
+    { config_path: "k8s/demo.yaml", kind: "deployment", name: `demo-${name}`, provider: "demo" },
+  ];
+  const cloudResources = [
+    { environment: "demo-prod", kind: "ecs_service", name: `demo-${name}-svc`, provider: "demo" },
+    { environment: "demo-prod", kind: "load_balancer", name: `demo-${name}-alb`, provider: "demo" },
+  ];
+  const deploymentEvidence = handles
+    ? {
+        artifacts: [
+          {
+            artifact_family: "container_image",
+            id: `demo:${name}:artifact`,
+            relationship_type: "RUNS_IMAGE",
+          },
+        ],
+      }
+    : {
+        artifacts: [
+          {
+            artifact_family: "container_image",
+            artifact_name: `demo-registry/${name}:latest`,
+            id: `demo:${name}:artifact`,
+            relationship_type: "RUNS_IMAGE",
+            source_tool: "docker",
+          },
+        ],
+      };
   const cappedInstances = capRows(instances);
-  const cappedDependents = capRows(dependents);
+  const upstreamDependentsBound = parsedDownstream > 0 && dependents.length > downstreamReadLimit;
+  const cappedDependents =
+    parsedDownstream > 0
+      ? {
+          cut: upstreamDependentsBound,
+          rows: dependents.slice(0, downstreamReadLimit),
+        }
+      : capRows(dependents);
+  const cappedConsumers =
+    parsedDownstream > 0 ? consumers.slice(0, downstreamReadLimit) : consumers;
   const limitations = cappedDependents.cut ? ["dependents_truncated"] : [];
   return {
     capability: DEMO_CONTEXT_CAPABILITY,
     data: {
-      consumer_repositories: consumers,
+      cloud_resources: cloudResources,
+      consumer_repositories: cappedConsumers,
       dependents: cappedDependents.rows,
+      dependents_truncated: upstreamDependentsBound,
+      deployment_evidence: deploymentEvidence,
       entrypoints: [
         {
           environment: "prod-us-east-1",
@@ -365,6 +421,7 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
         },
       ],
       deployment_overview: {
+        cloud_resource_count: cloudResources.length,
         environment_count: 2,
         environments: ["prod-us-east-1", "staging-us-east-1"],
         instance_count: instanceTotal,
@@ -383,6 +440,7 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
           relative_path: "values/staging.yaml",
         },
       ],
+      infrastructure,
       instances: cappedInstances.rows,
       limitations,
       name,
@@ -399,12 +457,15 @@ export function demoServiceContext(serviceName: string): DemoServiceStoryResult 
         },
       ],
       partial_reasons: limitations,
+      repo_name: `${name}-repo`,
       result_limits: {
+        artifact_count: 1,
         consumer_count: consumers.length,
         dependent_count: dependentTotal,
-        downstream_read_limit: DEMO_DOWNSTREAM_READ_LIMIT,
+        downstream_read_limit: downstreamReadLimit,
         entrypoint_count: 1,
         hostname_count: 2,
+        infrastructure_count: infrastructure.length,
         instance_count: instanceTotal,
         limit: DEMO_CONTEXT_ROW_CAP,
         network_path_count: 1,
