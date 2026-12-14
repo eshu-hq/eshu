@@ -50,7 +50,9 @@ describe("replatforming selector adapter", () => {
 
     const inventory = await loadReplatformingSelectors(client);
 
-    expect(get).toHaveBeenCalledWith("/api/v0/replatforming/selectors?limit=200");
+    expect(get).toHaveBeenCalledWith("/api/v0/replatforming/selectors?limit=200", {
+      signal: undefined,
+    });
     expect(inventory.scopes).toHaveLength(2);
     expect(inventory.scopes[1]).toMatchObject({
       findingCount: 0,

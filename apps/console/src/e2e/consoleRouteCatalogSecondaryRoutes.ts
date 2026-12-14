@@ -7,11 +7,10 @@ import {
   routeOwnership,
 } from "./consoleRouteResponseOwnership";
 
-const replatformingResponses = [
-  postResponse("/api/v0/replatforming/rollups"),
-  postResponse("/api/v0/replatforming/plans"),
-  postResponse("/api/v0/replatforming/ownership-packets"),
-] as const;
+// The /replatforming workbench (#12820) mounts only its active tab, so the
+// retained submit and pagination steps prove the default Rollups tab request
+// alone; the lazy Plans and Ownership tabs issue nothing until selected.
+const replatformingResponses = [postResponse("/api/v0/replatforming/rollups")] as const;
 
 export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
   {
@@ -197,11 +196,10 @@ export const secondaryConsoleRoutes: readonly ConsoleRoute[] = [
       expectedRequestPath: "/api/v0/replatforming/rollups",
       expectedRequestMethod: "POST",
       acceptedResponseStatuses: [200],
-      additionalExpectedRequests: replatformingResponses.slice(1),
       outcomeSelector: ".replatforming-truth",
       additionalOutcomeSelectors: [
-        ".replatforming-grid .replatforming-section",
-        ".replatforming-page > .mt .replatforming-section",
+        '[data-testid="replatforming-rollups-tab"] .replatforming-section',
+        '[data-testid="replatforming-page-window"]',
       ],
       pagination: {
         nextName: "Next page",

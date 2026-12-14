@@ -462,16 +462,6 @@ export async function handlePageRoute(
     return true;
   }
 
-  // ── Page-level: replatforming ──
-  if (method === "POST" && path.includes("/replatforming/")) {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(envelope({ rollups: [] }, "replatforming.rollups")),
-    });
-    return true;
-  }
-
   // Delegate overflow handlers (incidents, admin, impact paths, code,
   // repo, freshness, ask, SBOM) to the companion module.
   return handlePageRouteExt(route, path, method);

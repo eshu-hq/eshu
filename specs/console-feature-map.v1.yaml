@@ -242,10 +242,10 @@
     { "id": "replatforming", "name": "Replatforming",
       "route": "/replatforming", "entry": "/replatforming", "catalog_workflow": "replatforming-retained-scope",
       "interactions": [
-        {"action": "fill", "target": "input[aria-label=\"Account\"]", "value": "demo-account", "purpose": "Choose the account"},
+        {"action": "fill", "target": "input[aria-label=\"Account\"]", "value": "123456789012", "purpose": "Choose the account"},
         {"action": "fill", "target": "input[aria-label=\"Region\"]", "value": "us-east-1", "purpose": "Choose the region"},
         {"action": "click", "target": ".replatforming-query >> role=button[name=\"Review plan\"]", "purpose": "Review the plan"}],
-      "invariants": {"visible": [".replatforming-page", "form.replatforming-query"], "requests": ["GET /api/v0/replatforming/selectors"]},
+      "invariants": {"visible": [".replatforming-page", "form.replatforming-query", "role=tablist[name=\"Replatforming workbench views\"]"], "requests": ["GET /api/v0/replatforming/selectors"]},
       "capture": {"target": ".replatforming-page", "artifact": "replatforming"} },
     { "id": "findings", "name": "Findings",
       "route": "/findings", "entry": "/findings", "catalog_workflow": "findings-live-worklist",

@@ -46,7 +46,7 @@
 
 .replatforming-boundary {
   background: var(--bg-panel);
-  border: 1px solid color-mix(in oklab, var(--warn) 38%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--med) 38%, var(--line));
   border-radius: var(--radius);
   display: flex;
   flex-wrap: wrap;
@@ -60,7 +60,7 @@
 }
 
 .replatforming-boundary strong {
-  color: var(--warn);
+  color: var(--med);
 }
 
 .replatforming-boundary span {
@@ -153,7 +153,9 @@
 .replatforming-state-derived,
 .replatforming-state-exact {
   border-color: color-mix(in oklab, var(--teal) 42%, transparent);
-  color: var(--teal-bright);
+  /* --teal, not --teal-bright: light-theme --teal-bright is 3.74:1 on the
+     white panel (axe color-contrast, #12820); --teal clears AA in both themes. */
+  color: var(--teal);
 }
 
 .replatforming-import-refused,

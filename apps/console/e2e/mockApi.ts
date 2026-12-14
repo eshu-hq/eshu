@@ -22,6 +22,7 @@ import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRelationshipsRoute } from "./mockApiRelationships.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
+import { handleReplatformingRoute } from "./mockApiReplatforming.ts";
 import { handleSbomRoute } from "./mockApiSbom.ts";
 import { handleSecretsIamRoute } from "./mockApiSecretsIam.ts";
 import { handleVulnDetailRoute } from "./mockApiVulnDetail.ts";
@@ -275,6 +276,9 @@ export async function installMockApi(page: Page): Promise<void> {
     if (await handleDeadCodeRoute(route, path, method)) {
       return;
     }
+
+    // ── Page: replatforming workbench (selectors, rollups, plans, ownership) ──
+    if (await handleReplatformingRoute(route, path, method, params)) return;
 
     // ── Page: /vulnerabilities/:id workbench (advisory detail, scoped findings, packet, CVE correlation) ──
     if (await handleVulnDetailRoute(route, path, method, params)) {

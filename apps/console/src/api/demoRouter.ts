@@ -21,6 +21,7 @@ import {
   repoNameFromStoryPath,
   statusDoubleResult,
   unsupported,
+  workbenchTailDemoResponse,
 } from "./demoRouterSupport";
 import type { EshuEnvelope } from "./envelope";
 
@@ -486,13 +487,5 @@ export async function demoResponse(
     const result = demoDeadCodeResponse(path, body);
     return result === null ? null : invalidOr(result.capability, result);
   }
-  if (
-    method === "POST" &&
-    (path === "/api/v0/relationships/catalog" || path === "/api/v0/relationships/edges")
-  ) {
-    const { demoRelationshipsResult } = await import("./demoRelationshipsWorkbench");
-    const result = demoRelationshipsResult(path, body);
-    return result === null ? null : invalidOr(result.capability, result);
-  }
-  return null;
+  return workbenchTailDemoResponse(method, path, params, body);
 }

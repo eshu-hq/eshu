@@ -42,6 +42,12 @@ export const DeadCodePage = lazy(() =>
   import("./pages/DeadCodePage").then((module) => ({ default: module.DeadCodePage })),
 );
 
+// ReplatformingPage is code-split (#12820): its 3-tab workbench and the
+// per-tab plan/ownership chunks stay out of the eagerly loaded console shell.
+export const ReplatformingPage = lazy(() =>
+  import("./pages/ReplatformingPage").then((module) => ({ default: module.ReplatformingPage })),
+);
+
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
 // query-playbooks live surface stays out of the eagerly loaded main bundle.
 export const GuidedQuestionsPage = lazy(() =>

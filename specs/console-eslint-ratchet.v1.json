@@ -12,7 +12,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 62,
+      "useEffect": 57,
       "setTimeout": 9,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -65,9 +65,6 @@
       },
       "apps/console/src/pages/ProfilePage.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/ReplatformingPage.tsx": {
-        "useEffect": 2
       },
       "apps/console/src/pages/SemanticRepositorySelector.tsx": {
         "useEffect": 1

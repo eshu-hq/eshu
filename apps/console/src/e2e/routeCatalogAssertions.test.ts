@@ -428,4 +428,22 @@ describe("consoleRoutes catalog", () => {
       },
     });
   });
+
+  it("proves only the default Rollups tab request for the lazy Replatforming workbench", () => {
+    const workflow = consoleRoutes.find((route) => route.path === "/replatforming")?.workflow;
+    if (workflow?.kind !== "submit") throw new Error("expected a submit workflow");
+    const rollups = {
+      path: "/api/v0/replatforming/rollups",
+      method: "POST",
+      acceptedStatuses: [200],
+    };
+
+    expect(workflow.expectedRequestPath).toBe("/api/v0/replatforming/rollups");
+    expect(workflow.additionalExpectedRequests ?? []).toEqual([]);
+    expect(workflow.pagination?.expectedRequests).toEqual([rollups]);
+    expect(workflow.additionalOutcomeSelectors).toContain(
+      '[data-testid="replatforming-rollups-tab"] .replatforming-section',
+    );
+    expect(workflow.forbiddenSelectors).toEqual([".replatforming-page .src-err"]);
+  });
 });
