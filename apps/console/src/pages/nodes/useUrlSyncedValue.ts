@@ -7,33 +7,51 @@
 // "adjust state while rendering" pattern, the same idiom as
 // repositories/usePageHistory.ts, so no effect is needed.
 //
-// A local edit records its own value as the acknowledged URL value. The
-// router echo of that edit then matches and is ignored, so the echo of an
-// older keystroke can never clobber a newer one typed in the same render.
+// A local edit appends its value to pendingEchoes while keeping lastUrl pinned
+// to the last URL prop observed. When React Router commits a transition echo
+// for an earlier keystroke, the hook consumes that echo without clobbering a
+// newer local keystroke, while any unrelated URL change replaces local state.
 import { useState } from "react";
 
 interface SyncedState {
-  // fromUrl is the URL value this state last adopted or wrote.
-  readonly fromUrl: string;
+  // lastUrl is strictly the last urlValue prop observed by this hook.
+  readonly lastUrl: string;
+  readonly pendingEchoes: readonly string[];
   readonly value: string;
 }
 
-// useUrlSyncedValue returns the current local value and a setter. setValue
-// marks the new value as already acknowledged, so pass `mirrorToUrl: false`
-// for a draft that is written to the URL only later (on submit): the URL then
-// stays the source of truth until it changes.
+// useUrlSyncedValue returns the current local value and a setter. Pass
+// `mirrorToUrl: false` for a draft that is written to the URL only later (on
+// submit): local edits do not enqueue URL echoes, and any URL change adopts the
+// new URL value.
 export function useUrlSyncedValue(
   urlValue: string,
   options: { readonly mirrorToUrl?: boolean } = {},
 ): readonly [string, (next: string) => void] {
   const mirror = options.mirrorToUrl ?? true;
-  const [state, setState] = useState<SyncedState>({ fromUrl: urlValue, value: urlValue });
+  const [state, setState] = useState<SyncedState>({
+    lastUrl: urlValue,
+    pendingEchoes: [],
+    value: urlValue,
+  });
   let current = state;
-  if (state.fromUrl !== urlValue) {
-    current = { fromUrl: urlValue, value: urlValue };
+  if (urlValue !== state.lastUrl) {
+    const echoIndex = mirror ? state.pendingEchoes.indexOf(urlValue) : -1;
+    current =
+      echoIndex >= 0
+        ? {
+            lastUrl: urlValue,
+            pendingEchoes: state.pendingEchoes.slice(echoIndex + 1),
+            value: state.value,
+          }
+        : { lastUrl: urlValue, pendingEchoes: [], value: urlValue };
     setState(current);
   }
   const setValue = (next: string): void =>
-    setState((prev) => ({ fromUrl: mirror ? next : prev.fromUrl, value: next }));
+    setState((prev) => ({
+      lastUrl: prev.lastUrl,
+      pendingEchoes: mirror ? [...prev.pendingEchoes, next] : prev.pendingEchoes,
+      value: next,
+    }));
   return [current.value, setValue] as const;
 }

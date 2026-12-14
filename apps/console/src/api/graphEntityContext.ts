@@ -120,12 +120,14 @@ function relationshipsOf(value: unknown): readonly EntityRelationship[] {
     if (type === "") continue;
     const targetId = str(row["target_id"]);
     const targetName = str(row["target_name"]);
-    const incoming = targetId === "" && targetName === "";
+    const sourceId = str(row["source_id"]);
+    const sourceName = str(row["source_name"]);
+    const incoming = targetId === "" && targetName === "" && (sourceId !== "" || sourceName !== "");
     rows.push({
       type,
       direction: incoming ? "incoming" : "outgoing",
-      peerName: incoming ? str(row["source_name"]) : targetName,
-      peerId: incoming ? str(row["source_id"]) : targetId,
+      peerName: incoming ? sourceName : targetName,
+      peerId: incoming ? sourceId : targetId,
     });
   }
   return rows;
