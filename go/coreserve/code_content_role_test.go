@@ -73,6 +73,17 @@ func TestCodeContentReaderRoleLive(t *testing.T) {
 	if _, err := store.SearchEntityContentAnyRepo(ctx, "zzz-no-such-token-coreserve-role", 5); err != nil {
 		assertNoInsufficientPrivilege(t, err, "SearchEntityContentAnyRepo")
 	}
+	dcRows, dcErr := pool.QueryContext(ctx,
+		`SELECT payload->>'callee_entity_id' FROM shared_projection_intents WHERE repository_id = $1 AND projection_domain = 'code_calls' AND completed_at IS NOT NULL LIMIT 1`,
+		"repo:zzz-no-such-coreserve-role",
+	)
+	if dcErr == nil {
+		_ = dcRows.Close()
+		dcErr = dcRows.Err()
+	}
+	if dcErr != nil {
+		assertNoInsufficientPrivilege(t, dcErr, "shared_projection_intents dead-code read")
+	}
 
 	// The manifest materializes as explicit grants, not via PUBLIC: the
 	// catalog pins an explicit EXECUTE on each readiness-chain function
@@ -81,6 +92,7 @@ func TestCodeContentReaderRoleLive(t *testing.T) {
 	assertExplicitFunctionGrant(t, c, role, "eshu_require_content_substring_indexes_ready")
 	assertExplicitFunctionGrant(t, c, role, "eshu_content_substring_indexes_valid")
 	assertExplicitColumnGrants(t, c, role, "content_substring_index_state", []string{"singleton", "state"})
+	assertExplicitColumnGrants(t, c, role, "shared_projection_intents", wantCodeContentColumns["shared_projection_intents"])
 
 	// Without the state-table row the readiness call and the gated read
 	// fail closed with SQLSTATE 42501: tables grant nothing to PUBLIC,
