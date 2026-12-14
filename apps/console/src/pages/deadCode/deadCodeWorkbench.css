@@ -15,12 +15,11 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
   padding: 7px 12px;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .dead-code-tab:hover {
@@ -126,6 +125,47 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.dead-code-scan-toolbar {
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dead-code-scan-inputs {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dead-code-scan-inputs .searchbox {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+
+.dead-code-scan-inputs .dead-code-scan-field {
+  flex: 1 1 160px;
+  min-width: 150px;
+}
+
+.dead-code-scan-inputs .dead-code-scan-select {
+  flex: 0 0 auto;
+  min-width: 108px;
+  width: auto;
+}
+
+.dead-code-scan-pills {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dead-code-table td {
+  overflow-wrap: anywhere;
 }
 
 .dead-code-table tr.selected {

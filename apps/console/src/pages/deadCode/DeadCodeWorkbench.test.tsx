@@ -153,8 +153,45 @@ describe("DeadCodePage 3-tab workbench", () => {
     );
   });
 
-  it("renders safely standalone without a surrounding Router", () => {
-    render(<DeadCodePage model={{ ...demoModel, findings: [] }} />);
+  it("renders safely standalone without a surrounding Router, including Cross-Repo and Investigation inspectors", async () => {
+    const { client } = mockDeadCodeClient();
+    const repoCatalog = readyRepositoryCatalog([
+      {
+        groupKey: "sample",
+        groupKind: "product",
+        groupReason: "demo",
+        groupSource: "demo_fixture",
+        groupTruth: "exact",
+        id: "repository:checkout-service",
+        isDependency: false,
+        name: "checkout-service",
+        remoteUrl: "",
+        repoSlug: "sample/checkout-service",
+      },
+    ]);
+    render(
+      <DeadCodePage
+        client={client}
+        model={{ ...demoModel, findings: [] }}
+        repositoryCatalog={repoCatalog}
+      />,
+    );
     expect(screen.getByRole("tablist", { name: "Dead-code workbench views" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Cross-Repo Liveness" }));
+    fireEvent.click(await screen.findByRole("button", { name: /legacyDiscount/ }));
+    expect(await screen.findByTestId("dead-code-cross-repo-inspector")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open code graph" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/code-graph"),
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Investigation Packet" }));
+    fireEvent.click(await screen.findByRole("button", { name: /reconcileBatchV1/ }));
+    expect(await screen.findByTestId("dead-code-investigation-inspector")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open code graph" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/code-graph"),
+    );
   });
 });

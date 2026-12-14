@@ -1,7 +1,7 @@
 // pages/deadCode/DeadCodeCrossRepoInspector.tsx
 // Side inspector for a selected cross-repo dead-code candidate (#12806).
 
-import { Link } from "react-router";
+import { Link, useInRouterContext } from "react-router";
 
 import {
   codeGraphLinkForEntity,
@@ -38,6 +38,7 @@ export function DeadCodeCrossRepoInspector({
     repoId: row.repoId,
     startLine: row.startLine,
   });
+  const inRouter = useInRouterContext();
   const usingBoundary = row.consumerEvidenceSource === "repository_boundary";
   const displayedEvidence = usingBoundary ? boundaryEvidence : row.consumerEvidence;
 
@@ -181,13 +182,25 @@ export function DeadCodeCrossRepoInspector({
 
         <div className="dead-code-inspector-links">
           {sourceHref ? (
-            <Link className="btn-ghost" to={sourceHref}>
-              Open source
-            </Link>
+            inRouter ? (
+              <Link className="btn-ghost" to={sourceHref}>
+                Open source
+              </Link>
+            ) : (
+              <a className="btn-ghost" href={sourceHref}>
+                Open source
+              </a>
+            )
           ) : null}
-          <Link className="btn-ghost" to={codeGraphLinkForEntity(row.repoId, row.entityId)}>
-            Open code graph
-          </Link>
+          {inRouter ? (
+            <Link className="btn-ghost" to={codeGraphLinkForEntity(row.repoId, row.entityId)}>
+              Open code graph
+            </Link>
+          ) : (
+            <a className="btn-ghost" href={codeGraphLinkForEntity(row.repoId, row.entityId)}>
+              Open code graph
+            </a>
+          )}
         </div>
       </Panel>
     </div>

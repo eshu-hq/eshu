@@ -1,7 +1,7 @@
 // pages/deadCode/DeadCodeInvestigationInspector.tsx
 // Side inspector for a selected candidate in the Dead-Code Investigation Packet (#12806).
 
-import { Link } from "react-router";
+import { Link, useInRouterContext } from "react-router";
 
 import {
   codeGraphLinkForEntity,
@@ -31,6 +31,7 @@ export function DeadCodeInvestigationInspector({
     startLine: row.startLine,
   });
 
+  const inRouter = useInRouterContext();
   const matchingCalls = recommendedNextCalls.filter(
     (call) => call.arguments.entity_id === undefined || call.arguments.entity_id === row.entityId,
   );
@@ -118,13 +119,25 @@ export function DeadCodeInvestigationInspector({
 
         <div className="dead-code-inspector-links">
           {sourceHref ? (
-            <Link className="btn-ghost" to={sourceHref}>
-              Open source
-            </Link>
+            inRouter ? (
+              <Link className="btn-ghost" to={sourceHref}>
+                Open source
+              </Link>
+            ) : (
+              <a className="btn-ghost" href={sourceHref}>
+                Open source
+              </a>
+            )
           ) : null}
-          <Link className="btn-ghost" to={codeGraphLinkForEntity(row.repoId, row.entityId)}>
-            Open code graph
-          </Link>
+          {inRouter ? (
+            <Link className="btn-ghost" to={codeGraphLinkForEntity(row.repoId, row.entityId)}>
+              Open code graph
+            </Link>
+          ) : (
+            <a className="btn-ghost" href={codeGraphLinkForEntity(row.repoId, row.entityId)}>
+              Open code graph
+            </a>
+          )}
           {row.repoId ? (
             <button
               className="btn-ghost"

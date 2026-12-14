@@ -67,7 +67,8 @@ export function buildCrossRepoDeadCodeResponse(body: unknown): MockDeadCodeRespo
         ? entry.consumer_evidence.filter((ev) => consumers.includes(ev.consumer_repo_id))
         : entry.consumer_evidence;
     if (entry.consumer_evidence_source === "repository_boundary") boundaryUsed = true;
-    const shaped = detail === "handles" ? shapeHandles(filteredEvidence) : filteredEvidence;
+    const groupedHandles = detail === "handles" ? shapeHandles(filteredEvidence) : null;
+    const shaped = groupedHandles ? groupedHandles.items : filteredEvidence;
     const row: Record<string, unknown> = {
       ...stripInternal(entry.candidate),
       classification:
@@ -83,7 +84,10 @@ export function buildCrossRepoDeadCodeResponse(body: unknown): MockDeadCodeRespo
       consumer_evidence_source: entry.consumer_evidence_source,
       source_handle: handleOf(entry.candidate),
     };
-    if (detail === "handles") row.consumer_evidence_group_count = shaped.length;
+    if (groupedHandles) {
+      row.consumer_evidence_group_count = groupedHandles.totalGroups;
+      if (groupedHandles.truncated) row.consumer_evidence_handles_truncated = true;
+    }
     if (entry.hidden_consumer_evidence_count) {
       row.hidden_consumer_evidence_count = entry.hidden_consumer_evidence_count;
     }
@@ -137,7 +141,6 @@ export function buildCrossRepoDeadCodeResponse(body: unknown): MockDeadCodeRespo
         dead: dead.length,
         live_by_consumer: liveByConsumer.length,
         suppressed: suppressed.length,
-        suppressed_truncated: false,
         unknown: unknown.length,
       },
       candidate_buckets: { dead, live_by_consumer: liveByConsumer, suppressed, unknown },
@@ -157,7 +160,7 @@ export function buildCrossRepoDeadCodeResponse(body: unknown): MockDeadCodeRespo
       consumer_repo_ids: consumers,
       display_truncated: displayTruncated,
       docstring_clip_bytes: 512,
-      docstring_clipped_rows: 0,
+      docstring_clipped_rows: page.filter((e) => e.candidate.docstring_clipped === true).length,
       evidence_detail: detail,
       ...(detail === "handles"
         ? {
@@ -220,14 +223,19 @@ export function buildDeadCodeInvestigationResponse(body: unknown): MockDeadCodeR
   const cleanupReady: Record<string, unknown>[] = [];
   const ambiguous: Record<string, unknown>[] = [];
   for (const row of page) {
-    const isJsTs = row.language === "typescript" || row.language === "javascript";
-    if (row.classification === "unused" && !isJsTs) {
+    const isTs = row.language === "typescript";
+    const isJs = row.language === "javascript";
+    if (row.classification === "unused" && !isTs && !isJs) {
       cleanupReady.push({ ...stripInternal(row), source_handle: handleOf(row) });
     } else {
       ambiguous.push({
         ...stripInternal(row),
         ambiguity_reasons: row.ambiguity_reasons ?? [
-          isJsTs ? "typescript_dead_code_precision_unvalidated" : "derived_dead_code_truth",
+          isTs
+            ? "typescript_dead_code_precision_unvalidated"
+            : isJs
+              ? "javascript_dead_code_precision_unvalidated"
+              : "derived_dead_code_truth",
         ],
         classification: "ambiguous",
         source_handle: handleOf(row),
@@ -255,7 +263,6 @@ export function buildDeadCodeInvestigationResponse(body: unknown): MockDeadCodeR
         ambiguous: ambiguous.length,
         cleanup_ready: cleanupReady.length,
         suppressed: suppressed.length,
-        suppressed_truncated: false,
       },
       candidate_buckets: { ambiguous, cleanup_ready: cleanupReady, suppressed },
       candidate_scan_limit: 2500,
@@ -418,14 +425,33 @@ export function normalizeLang(lang: string): string {
   return lower === "c#" || lower === "csharp" ? "c_sharp" : lower;
 }
 
-function shapeHandles(items: readonly MockCrossRepoEvidence[]): readonly Record<string, unknown>[] {
-  return items.slice(0, 5).map((ev) => ({
-    confidence_label: ev.confidence_label,
-    consumer_repo_id: ev.consumer_repo_id,
-    evidence_family: ev.evidence_family,
-    item_count: 1,
-    relationship_type: ev.relationship_type,
-  }));
+function shapeHandles(items: readonly MockCrossRepoEvidence[]): {
+  readonly items: readonly Record<string, unknown>[];
+  readonly totalGroups: number;
+  readonly truncated: boolean;
+} {
+  const map = new Map<string, Record<string, unknown> & { item_count: number }>();
+  for (const ev of items) {
+    const key = `${ev.consumer_repo_id}|${ev.relationship_type}|${ev.evidence_family}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, {
+        confidence_label: ev.confidence_label,
+        consumer_repo_id: ev.consumer_repo_id,
+        evidence_family: ev.evidence_family,
+        item_count: 1,
+        relationship_type: ev.relationship_type,
+      });
+    } else {
+      existing.item_count += 1;
+    }
+  }
+  const all = [...map.values()];
+  return {
+    items: all.slice(0, 5),
+    totalGroups: all.length,
+    truncated: all.length > 5,
+  };
 }
 
 function filterLangMap<T>(

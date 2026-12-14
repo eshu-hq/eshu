@@ -55,108 +55,113 @@ export function DeadCodeScanToolbar({
   repositoryCatalog,
 }: DeadCodeScanToolbarProps): React.JSX.Element {
   return (
-    <div className="repo-toolbar">
-      <div className="searchbox repo-search">
-        <input
-          aria-label="Find dead-code candidate"
-          onChange={(event) => onChangeQuery(event.target.value)}
-          placeholder="Find a symbol, file or repo..."
-          value={query}
-        />
+    <div className="repo-toolbar dead-code-scan-toolbar">
+      <div className="dead-code-scan-inputs">
+        <div className="searchbox repo-search">
+          <input
+            aria-label="Find dead-code candidate"
+            onChange={(event) => onChangeQuery(event.target.value)}
+            placeholder="Find a symbol, file or repo..."
+            value={query}
+          />
+        </div>
+        {liveEnabled ? (
+          <>
+            <input
+              aria-label="Repository selector"
+              className="popover-input mono dead-code-scan-field"
+              list="dead-code-repository-options"
+              onChange={(event) => onChangeDraft({ repoId: event.target.value })}
+              placeholder="Repository name or ID"
+              value={draft.repoId}
+            />
+            <datalist id="dead-code-repository-options">
+              {(repositoryCatalog?.repositories ?? []).map((repository) => (
+                <option key={repository.id} value={repository.id}>
+                  {repository.name} · {repository.id}
+                </option>
+              ))}
+            </datalist>
+            <input
+              aria-label="Language selector"
+              className="popover-input mono dead-code-scan-field"
+              list="dead-code-language-options"
+              onChange={(event) => onChangeDraft({ language: event.target.value })}
+              placeholder="Language (go, ts...)"
+              value={draft.language}
+            />
+            <datalist id="dead-code-language-options">
+              {languages.map((language) => (
+                <option key={language} value={language} />
+              ))}
+            </datalist>
+            <input
+              aria-label="Exclude decorators"
+              className="popover-input mono dead-code-scan-field"
+              onChange={(event) => onChangeDraft({ excludeDecorators: event.target.value })}
+              placeholder="Exclude decorators"
+              value={draft.excludeDecorators}
+            />
+            <select
+              aria-label="Scan page size"
+              className="popover-input mono dead-code-scan-select"
+              onChange={(event) => onChangeDraft({ limit: Number(event.target.value) })}
+              value={draft.limit}
+            >
+              <option value={10}>10 / page</option>
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+            </select>
+            <button className="btn-ghost active" disabled={busy} onClick={onApply} type="button">
+              Apply
+            </button>
+            <button className="btn-ghost" disabled={busy} onClick={onReset} type="button">
+              Reset
+            </button>
+          </>
+        ) : null}
       </div>
-      {liveEnabled ? (
-        <>
-          <input
-            aria-label="Repository selector"
-            className="popover-input mono"
-            list="dead-code-repository-options"
-            onChange={(event) => onChangeDraft({ repoId: event.target.value })}
-            placeholder="Search repository name or identifier"
-            value={draft.repoId}
-          />
-          <datalist id="dead-code-repository-options">
-            {(repositoryCatalog?.repositories ?? []).map((repository) => (
-              <option key={repository.id} value={repository.id}>
-                {repository.name} · {repository.id}
-              </option>
-            ))}
-          </datalist>
-          {repositoryCatalog?.kind === "unavailable" ? (
-            <span className="t-mut" role="status">
-              Repository choices unavailable; enter a canonical identifier.
-            </span>
-          ) : repositoryCatalog?.kind === "ready" &&
-            repositoryCatalog.completeness === "truncated" ? (
-            <span className="t-mut" role="status">
-              Repository choices are incomplete: {repositoryCatalog.warning}
-            </span>
-          ) : null}
-          <input
-            aria-label="Language selector"
-            className="popover-input mono"
-            list="dead-code-language-options"
-            onChange={(event) => onChangeDraft({ language: event.target.value })}
-            placeholder="Search language"
-            value={draft.language}
-          />
-          <datalist id="dead-code-language-options">
-            {languages.map((language) => (
-              <option key={language} value={language} />
-            ))}
-          </datalist>
-          <input
-            aria-label="Exclude decorators"
-            className="popover-input mono"
-            onChange={(event) => onChangeDraft({ excludeDecorators: event.target.value })}
-            placeholder="Exclude decorators (comma-sep)"
-            value={draft.excludeDecorators}
-          />
-          <select
-            aria-label="Scan page size"
-            className="popover-input mono"
-            onChange={(event) => onChangeDraft({ limit: Number(event.target.value) })}
-            value={draft.limit}
-          >
-            <option value={10}>10 / page</option>
-            <option value={25}>25 / page</option>
-            <option value={50}>50 / page</option>
-            <option value={100}>100 / page</option>
-          </select>
-          <button className="btn-ghost active" disabled={busy} onClick={onApply} type="button">
-            Apply
-          </button>
-          <button className="btn-ghost" disabled={busy} onClick={onReset} type="button">
-            Reset
-          </button>
-        </>
+      {liveEnabled && repositoryCatalog?.kind === "unavailable" ? (
+        <span className="t-mut" role="status">
+          Repository choices unavailable; enter a canonical identifier.
+        </span>
+      ) : liveEnabled &&
+        repositoryCatalog?.kind === "ready" &&
+        repositoryCatalog.completeness === "truncated" ? (
+        <span className="t-mut" role="status">
+          Repository choices are incomplete: {repositoryCatalog.warning}
+        </span>
       ) : null}
-      <div aria-label="Dead-code kind filter" className="seg">
-        {[ANY, ...kinds].map((value) => (
-          <button
-            aria-pressed={kind === value}
-            className={kind === value ? "active" : ""}
-            key={value}
-            onClick={() => onSelectKind(value)}
-            type="button"
-          >
-            {value === ANY
-              ? "All kinds"
-              : `${value} · ${all.filter((finding) => kindFromFinding(finding) === value).length}`}
-          </button>
-        ))}
-      </div>
-      <div aria-label="Dead-code classification filter" className="seg">
-        {[ANY, ...classifications].map((value) => (
-          <button
-            aria-pressed={classification === value}
-            className={classification === value ? "active" : ""}
-            key={value}
-            onClick={() => onChangeClassification(value)}
-            type="button"
-          >
-            {value === ANY ? "Any" : value}
-          </button>
-        ))}
+      <div className="dead-code-scan-pills">
+        <div aria-label="Dead-code kind filter" className="seg">
+          {[ANY, ...kinds].map((value) => (
+            <button
+              aria-pressed={kind === value}
+              className={kind === value ? "active" : ""}
+              key={value}
+              onClick={() => onSelectKind(value)}
+              type="button"
+            >
+              {value === ANY
+                ? "All kinds"
+                : `${value} · ${all.filter((finding) => kindFromFinding(finding) === value).length}`}
+            </button>
+          ))}
+        </div>
+        <div aria-label="Dead-code classification filter" className="seg">
+          {[ANY, ...classifications].map((value) => (
+            <button
+              aria-pressed={classification === value}
+              className={classification === value ? "active" : ""}
+              key={value}
+              onClick={() => onChangeClassification(value)}
+              type="button"
+            >
+              {value === ANY ? "Any" : value}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

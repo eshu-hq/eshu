@@ -80,8 +80,9 @@ export function handleDemoCrossRepo(req: Readonly<Record<string, unknown>>): Dem
     if (entry.consumer_evidence_source === "repository_boundary") {
       boundaryUsed = true;
     }
-    const shapedEvidence =
-      evidenceDetail === "handles" ? groupEvidenceHandles(filteredEvidence) : filteredEvidence;
+    const groupedHandles =
+      evidenceDetail === "handles" ? groupEvidenceHandles(filteredEvidence) : null;
+    const shapedEvidence = groupedHandles ? groupedHandles.items : filteredEvidence;
     const row: Record<string, unknown> = {
       ...stripInternalFields(entry.candidate),
       classification:
@@ -97,8 +98,9 @@ export function handleDemoCrossRepo(req: Readonly<Record<string, unknown>>): Dem
       consumer_evidence_source: entry.consumer_evidence_source,
       source_handle: sourceHandle(entry.candidate),
     };
-    if (evidenceDetail === "handles") {
-      row.consumer_evidence_group_count = shapedEvidence.length;
+    if (groupedHandles) {
+      row.consumer_evidence_group_count = groupedHandles.totalGroups;
+      if (groupedHandles.truncated) row.consumer_evidence_handles_truncated = true;
     }
     if (entry.hidden_consumer_evidence_count) {
       row.hidden_consumer_evidence_count = entry.hidden_consumer_evidence_count;
@@ -153,7 +155,6 @@ export function handleDemoCrossRepo(req: Readonly<Record<string, unknown>>): Dem
         dead: dead.length,
         live_by_consumer: liveByConsumer.length,
         suppressed: suppressed.length,
-        suppressed_truncated: false,
         unknown: unknown.length,
       },
       candidate_buckets: { dead, live_by_consumer: liveByConsumer, suppressed, unknown },
@@ -245,14 +246,19 @@ export function handleDemoInvestigate(req: Readonly<Record<string, unknown>>): D
   const cleanupReady: Record<string, unknown>[] = [];
   const ambiguous: Record<string, unknown>[] = [];
   for (const row of page) {
-    const isJsTs = row.language === "typescript" || row.language === "javascript";
-    if (row.classification === "unused" && !isJsTs) {
+    const isTs = row.language === "typescript";
+    const isJs = row.language === "javascript";
+    if (row.classification === "unused" && !isTs && !isJs) {
       cleanupReady.push({ ...stripInternalFields(row), source_handle: sourceHandle(row) });
     } else {
       ambiguous.push({
         ...stripInternalFields(row),
         ambiguity_reasons: row.ambiguity_reasons ?? [
-          isJsTs ? "typescript_dead_code_precision_unvalidated" : "derived_dead_code_truth",
+          isTs
+            ? "typescript_dead_code_precision_unvalidated"
+            : isJs
+              ? "javascript_dead_code_precision_unvalidated"
+              : "derived_dead_code_truth",
         ],
         classification: "ambiguous",
         source_handle: sourceHandle(row),
@@ -295,7 +301,6 @@ export function handleDemoInvestigate(req: Readonly<Record<string, unknown>>): D
         ambiguous: ambiguous.length,
         cleanup_ready: cleanupReady.length,
         suppressed: suppressed.length,
-        suppressed_truncated: false,
       },
       candidate_buckets: { ambiguous, cleanup_ready: cleanupReady, suppressed },
       candidate_scan_limit: 2500,
@@ -376,9 +381,11 @@ function sourceHandle(row: DemoDeadCodeCandidateWire): Record<string, unknown> {
   };
 }
 
-function groupEvidenceHandles(
-  items: readonly DemoCrossRepoEvidenceWire[],
-): readonly Record<string, unknown>[] {
+function groupEvidenceHandles(items: readonly DemoCrossRepoEvidenceWire[]): {
+  readonly items: readonly Record<string, unknown>[];
+  readonly totalGroups: number;
+  readonly truncated: boolean;
+} {
   const map = new Map<
     string,
     {
@@ -410,8 +417,12 @@ function groupEvidenceHandles(
       }
     }
   }
-  return [...map.values()]
-    .sort((a, b) => b.confidence - a.confidence || b.item_count - a.item_count)
-    .slice(0, 5)
-    .map(({ confidence: _c, ...rest }) => rest);
+  const allGroups = [...map.values()].sort(
+    (a, b) => b.confidence - a.confidence || b.item_count - a.item_count,
+  );
+  return {
+    items: allGroups.slice(0, 5).map(({ confidence: _c, ...rest }) => rest),
+    totalGroups: allGroups.length,
+    truncated: allGroups.length > 5,
+  };
 }
