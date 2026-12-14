@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 83,
+      "useEffect": 81,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -48,9 +48,6 @@
       "apps/console/src/pages/DashboardPage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/DeadCodePage.tsx": {
-        "useEffect": 2
       },
       "apps/console/src/pages/ExplorerPage.tsx": {
         "useEffect": 3

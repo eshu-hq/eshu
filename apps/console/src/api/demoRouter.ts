@@ -428,6 +428,16 @@ export async function demoResponse(
     const result = demoCatalogWorkbenchResponse(path, params);
     return result === null ? null : invalidOr(result.capability, result);
   }
+  if (
+    method === "POST" &&
+    (path === "/api/v0/code/dead-code" ||
+      path === "/api/v0/code/dead-code/cross-repo" ||
+      path === "/api/v0/code/dead-code/investigate")
+  ) {
+    const { demoDeadCodeResponse } = await import("./demoDeadCodeFixtures");
+    const result = demoDeadCodeResponse(path, body);
+    return result === null ? null : invalidOr(result.capability, result);
+  }
   return null;
 }
 

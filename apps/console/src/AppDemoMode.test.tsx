@@ -168,9 +168,23 @@ describe("App demo mode", () => {
     expect(await screen.findByText("demo-checkout-service-svc")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /dead-code?tab=cross-repo and /dead-code?tab=investigate with demo fixtures and zero network fetches", async () => {
+    const first = renderDemoRoute("/dead-code?tab=cross-repo&repo_id=repository:checkout-service");
+
+    expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
+    expect(await screen.findByText("legacyDiscount")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    first.unmount();
+
+    renderDemoRoute("/dead-code?tab=investigate");
+    expect(await screen.findByTestId("dead-code-investigation-tab")).toBeInTheDocument();
+    expect(await screen.findByText("reconcileBatchV1")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
-function renderDemoRoute(path: string): void {
+function renderDemoRoute(path: string): ReturnType<typeof render> {
   window.localStorage.setItem(
     "eshu.console.environment",
     JSON.stringify({ mode: "demo", apiBaseUrl: "", recentApiBaseUrls: [] }),
@@ -181,7 +195,7 @@ function renderDemoRoute(path: string): void {
       throw new Error("demo must not call network fetch");
     }),
   );
-  render(
+  return render(
     <MemoryRouter initialEntries={[path]}>
       <App />
     </MemoryRouter>,

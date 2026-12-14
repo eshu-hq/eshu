@@ -163,4 +163,54 @@ describe("deadCode", () => {
       "unsupported_capability: dead-code analysis unavailable",
     );
   });
+
+  it("forwards offset, exclude_decorated_with, and AbortSignal and normalizes next_offset bounds", async () => {
+    const controller = new AbortController();
+    const post = vi.fn(async () => ({
+      data: {
+        analysis: {},
+        candidate_scan_limit: 2500,
+        candidate_scan_pages: 2,
+        candidate_scan_rows: 120,
+        display_truncated: true,
+        docstring_clipped_rows: 1,
+        limit: 25,
+        next_offset: 50,
+        offset: 25,
+        pagination: { has_more: true, limit: 25, next_args: { offset: 50 }, offset: 25 },
+        results: [],
+        truncated: true,
+      },
+      error: null,
+      truth: {
+        capability: "code_quality.dead_code",
+        freshness: { state: "fresh" },
+        level: "derived",
+        profile: "production",
+      },
+    }));
+    const client = { post } as unknown as EshuApiClient;
+
+    const page = await loadDeadCodePage(
+      client,
+      {
+        excludeDecoratedWith: ["deprecated", " "],
+        limit: 25,
+        offset: 25,
+      },
+      undefined,
+      { signal: controller.signal },
+    );
+
+    expect(post).toHaveBeenCalledWith(
+      "/api/v0/code/dead-code",
+      { exclude_decorated_with: ["deprecated"], limit: 25, offset: 25 },
+      { signal: controller.signal },
+    );
+    expect(page.offset).toBe(25);
+    expect(page.nextOffset).toBe(50);
+    expect(page.hasMore).toBe(true);
+    expect(page.candidateScanRows).toBe(120);
+    expect(page.docstringClippedRows).toBe(1);
+  });
 });

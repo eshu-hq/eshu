@@ -10,6 +10,7 @@ import { handleBootRouteExt } from "./mockApiBootExt.ts";
 import { handleCatalogWorkbenchRoute } from "./mockApiCatalogWorkbench.ts";
 import { handleCicdRoute } from "./mockApiCicd.ts";
 import { handleCloudRoute } from "./mockApiCloud.ts";
+import { handleDeadCodeRoute } from "./mockApiDeadCode.ts";
 import { handleDependencyRoute } from "./mockApiDependencies.ts";
 import { handleExposureRoute } from "./mockApiExposure.ts";
 import { handleFindingsRoute } from "./mockApiFindings.ts";
@@ -284,29 +285,9 @@ export async function installMockApi(page: Page): Promise<void> {
 
     if (await handleBootRouteExt(route, path, method, params)) return;
 
-    // ── Boot: dead code ──
-    if (method === "POST" && path.includes("/code/dead-code")) {
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(
-          envelope(
-            {
-              results: [
-                {
-                  entity_id: "content-entity:legacy-discount",
-                  name: "legacyDiscount",
-                  file_path: "src/discounts.ts",
-                  classification: "unused",
-                  repo_id: "repository:checkout-service",
-                  repo_name: "sample/checkout-service",
-                },
-              ],
-            },
-            "code.dead_code",
-          ),
-        ),
-      });
+    // ── Boot + page: dead code workbench (scan, cross-repo, investigate) ──
+    if (await handleDeadCodeRoute(route, path, method)) {
+      return;
     }
 
     // ── Page: /vulnerabilities/:id workbench (advisory detail, scoped findings, packet, CVE correlation) ──

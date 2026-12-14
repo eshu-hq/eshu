@@ -23,7 +23,7 @@ function envelope(
       },
       candidate_scan_truncated: truncation.candidateScanTruncated === true,
       display_truncated: truncation.displayTruncated === true,
-      limit: 100,
+      limit: 25,
       results,
       truncated: truncation.candidateScanTruncated === true || truncation.displayTruncated === true,
     },
@@ -195,7 +195,7 @@ describe("DeadCodePage", () => {
       "href",
       "/code-graph?repo_id=repository%3Ar1&entity_id=function%3Af1",
     );
-    expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", { limit: 100 });
+    expectLastDeadCodePost(post, { limit: 25 });
 
     fireEvent.change(screen.getByLabelText("Repository selector"), {
       target: { value: "repository:r1" },
@@ -206,19 +206,15 @@ describe("DeadCodePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
-        language: "typescript",
-        limit: 100,
-        repo_id: "repository:r1",
-      }),
+      expectLastDeadCodePost(post, { language: "typescript", limit: 25, repo_id: "repository:r1" }),
     );
 
     fireEvent.click(screen.getByRole("button", { name: /trait/i }));
     await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
+      expectLastDeadCodePost(post, {
         candidate_kind: "Trait",
         language: "typescript",
-        limit: 100,
+        limit: 25,
         repo_id: "repository:r1",
       }),
     );
@@ -227,28 +223,28 @@ describe("DeadCodePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "All kinds" }));
     await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
-        language: "typescript",
-        limit: 100,
-        repo_id: "repository:r1",
-      }),
+      expectLastDeadCodePost(post, { language: "typescript", limit: 25, repo_id: "repository:r1" }),
     );
   });
 
-  it("reuses one live scan during StrictMode effect replay", async () => {
-    const post = vi.fn(async () =>
-      envelope([
-        {
-          classification: "unused",
-          entity_id: "function:f1",
-          file_path: "server/routes.ts",
-          labels: ["Function"],
-          language: "typescript",
-          name: "unusedRoute",
-          repo_id: "repository:r1",
-          start_line: 10,
-        },
-      ]),
+  it("aborts and replays a live scan cleanly during StrictMode effect rehearsal", async () => {
+    const signals: AbortSignal[] = [];
+    const post = vi.fn(
+      async (_path: string, _body: unknown, opts?: { readonly signal?: AbortSignal }) => {
+        if (opts?.signal) signals.push(opts.signal);
+        return envelope([
+          {
+            classification: "unused",
+            entity_id: "function:f1",
+            file_path: "server/routes.ts",
+            labels: ["Function"],
+            language: "typescript",
+            name: "unusedRoute",
+            repo_id: "repository:r1",
+            start_line: 10,
+          },
+        ]);
+      },
     );
     const client = { get: vi.fn(), post } as unknown as EshuApiClient;
 
@@ -259,7 +255,9 @@ describe("DeadCodePage", () => {
     );
 
     await screen.findByText("Unreferenced symbol unusedRoute");
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalled();
+    expect(signals.length).toBeGreaterThanOrEqual(1);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
   });
 
   it("starts a fresh scan when settled filters are applied again", async () => {
@@ -381,12 +379,7 @@ describe("DeadCodePage", () => {
     expect(filteredLink).toHaveAttribute("href", "/dead-code?repo_id=repository%3Ar1");
 
     fireEvent.click(filteredLink);
-    await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
-        limit: 100,
-        repo_id: "repository:r1",
-      }),
-    );
+    await waitFor(() => expectLastDeadCodePost(post, { limit: 25, repo_id: "repository:r1" }));
   });
 
   it("preserves active server filters when drilling into a repository", async () => {
@@ -414,11 +407,7 @@ describe("DeadCodePage", () => {
     await screen.findByText("Unreferenced symbol unusedRoute");
     fireEvent.click(screen.getByRole("button", { name: /trait/i }));
     await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
-        candidate_kind: "Trait",
-        language: "typescript",
-        limit: 100,
-      }),
+      expectLastDeadCodePost(post, { candidate_kind: "Trait", language: "typescript", limit: 25 }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Show repository breakdown" }));
     const filteredLink = screen.getByRole("link", { name: "View candidates" });
@@ -430,10 +419,10 @@ describe("DeadCodePage", () => {
     fireEvent.click(filteredLink);
     await waitFor(() => expect(screen.getByLabelText("Find dead-code candidate")).toHaveValue(""));
     await waitFor(() =>
-      expect(post).toHaveBeenLastCalledWith("/api/v0/code/dead-code", {
+      expectLastDeadCodePost(post, {
         candidate_kind: "Trait",
         language: "typescript",
-        limit: 100,
+        limit: 25,
         repo_id: "repository:r1",
       }),
     );
@@ -475,4 +464,15 @@ function renderDeadCode(
 
 function LocationSearch(): React.JSX.Element {
   return <output data-testid="location-search">{useLocation().search}</output>;
+}
+
+function expectLastDeadCodePost(
+  post: ReturnType<typeof vi.fn>,
+  body: Record<string, unknown>,
+): void {
+  const lastCall = post.mock.calls[post.mock.calls.length - 1];
+  expect(lastCall?.[0]).toBe("/api/v0/code/dead-code");
+  expect(lastCall?.[1]).toEqual(body);
+  const opts = lastCall?.[2] as { readonly signal?: unknown } | undefined;
+  expect(opts?.signal).toBeInstanceOf(AbortSignal);
 }

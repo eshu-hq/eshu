@@ -1,0 +1,160 @@
+// pages/deadCode/DeadCodeWorkbench.test.tsx
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import type { EshuApiClient } from "../../api/client";
+import { demoDeadCodeResponse } from "../../api/demoDeadCodeFixtures";
+import { demoModel } from "../../console/demoModel";
+import { readyRepositoryCatalog } from "../../repositoryCatalogLifecycle";
+import { DeadCodePage } from "../DeadCodePage";
+
+function mockDeadCodeClient() {
+  const calls: Array<{ readonly body: Record<string, unknown>; readonly path: string }> = [];
+  const post = vi.fn(async (path: string, body: Record<string, unknown>) => {
+    calls.push({ body, path });
+    const res = demoDeadCodeResponse(path, body);
+    if (!res) {
+      return { data: null, error: { code: "not_found", message: "unknown route" }, truth: null };
+    }
+    if (!res.ok) {
+      return { data: null, error: { code: "invalid_argument", message: res.detail }, truth: null };
+    }
+    return {
+      data: res.data,
+      error: null,
+      truth: {
+        capability: res.capability,
+        freshness: { state: "fresh" },
+        level: "derived",
+        profile: "production",
+      },
+    };
+  });
+  return { calls, client: { get: vi.fn(), post } as unknown as EshuApiClient, post };
+}
+
+const CATALOG = readyRepositoryCatalog([
+  {
+    groupKey: "",
+    groupKind: "",
+    groupReason: "",
+    groupSource: "",
+    groupTruth: "",
+    id: "repository:checkout-service",
+    isDependency: false,
+    name: "checkout-service",
+    remoteUrl: "",
+    repoSlug: "sample/checkout-service",
+  },
+]);
+
+describe("DeadCodePage 3-tab workbench", () => {
+  it("issues ZERO requests for inactive tabs and supports roving tabindex keyboard navigation", async () => {
+    const { calls, client } = mockDeadCodeClient();
+    render(
+      <MemoryRouter initialEntries={["/dead-code"]}>
+        <DeadCodePage
+          client={client}
+          model={{ ...demoModel, findings: [], source: "live" }}
+          repositoryCatalog={CATALOG}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Unreferenced symbol legacyDiscount")).toBeInTheDocument();
+    expect(calls.every((c) => c.path === "/api/v0/code/dead-code")).toBe(true);
+    expect(calls.some((c) => c.path.includes("/cross-repo"))).toBe(false);
+    expect(calls.some((c) => c.path.includes("/investigate"))).toBe(false);
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[0]).toHaveAttribute("tabindex", "0");
+    expect(tabs[1]).toHaveAttribute("tabindex", "-1");
+
+    const firstTab = tabs[0];
+    if (firstTab) fireEvent.keyDown(firstTab, { key: "ArrowRight" });
+    expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+
+    const secondTab = tabs[1];
+    if (secondTab) fireEvent.keyDown(secondTab, { key: "End" });
+    expect(await screen.findByTestId("dead-code-investigation-tab")).toBeInTheDocument();
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+
+    const thirdTab = tabs[2];
+    if (thirdTab) fireEvent.keyDown(thirdTab, { key: "Home" });
+    expect(await screen.findByTestId("dead-code-scan-tab")).toBeInTheDocument();
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("loads Cross-Repo Liveness tab with consumer coverage, inspector, and handles-to-full switch", async () => {
+    const { calls, client } = mockDeadCodeClient();
+    render(
+      <MemoryRouter
+        initialEntries={["/dead-code?tab=cross-repo&repo_id=repository:checkout-service"]}
+      >
+        <DeadCodePage
+          client={client}
+          model={{ ...demoModel, findings: [], source: "live" }}
+          repositoryCatalog={CATALOG}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("dead-code-consumer-coverage")).toBeInTheDocument();
+    expect(await screen.findByText("applyLegacyPromoFallback")).toBeInTheDocument();
+
+    // Inactive tabs must NOT be queried.
+    expect(calls.every((c) => c.path === "/api/v0/code/dead-code/cross-repo")).toBe(true);
+    expect(calls[0]?.body.evidence_detail).toBe("handles");
+
+    fireEvent.click(screen.getByRole("button", { name: /applyLegacyPromoFallback/ }));
+    expect(await screen.findByTestId("dead-code-cross-repo-inspector")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to full evidence" }));
+    await waitFor(() => expect(calls.some((c) => c.body.evidence_detail === "full")).toBe(true));
+  });
+
+  it("loads Investigation Packet tab with policy disclosure, inspector, and cross-repo handoff", async () => {
+    const { calls, client } = mockDeadCodeClient();
+    render(
+      <MemoryRouter initialEntries={["/dead-code?tab=investigate"]}>
+        <DeadCodePage
+          client={client}
+          model={{ ...demoModel, findings: [], source: "live" }}
+          repositoryCatalog={CATALOG}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("dead-code-investigation-tab")).toBeInTheDocument();
+    expect(await screen.findByText("reconcileBatchV1")).toBeInTheDocument();
+    expect(calls.every((c) => c.path === "/api/v0/code/dead-code/investigate")).toBe(true);
+
+    fireEvent.click(screen.getByText(/Root policy, language maturity/));
+    expect(screen.getByText("go: derived")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /reconcileBatchV1/ }));
+    expect(await screen.findByTestId("dead-code-investigation-inspector")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check cross-repo liveness" }));
+    expect(await screen.findByTestId("dead-code-cross-repo-tab")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.path === "/api/v0/code/dead-code/cross-repo" &&
+            c.body.repo_id === "repository:ledger-service",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("renders safely standalone without a surrounding Router", () => {
+    render(<DeadCodePage model={{ ...demoModel, findings: [] }} />);
+    expect(screen.getByRole("tablist", { name: "Dead-code workbench views" })).toBeInTheDocument();
+  });
+});

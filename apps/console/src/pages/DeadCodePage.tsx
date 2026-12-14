@@ -1,458 +1,192 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+// pages/DeadCodePage.tsx
+// Zero-useEffect 3-tab Dead Code Workbench (#12806):
+//   - Tab 1 (default): Repository Scan (POST /api/v0/code/dead-code)
+//   - Tab 2 (lazy): Cross-Repo Liveness (POST /api/v0/code/dead-code/cross-repo)
+//   - Tab 3 (lazy): Investigation Packet (POST /api/v0/code/dead-code/investigate)
 
+import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
+import { useInRouterContext, useSearchParams } from "react-router";
+
+import { DeadCodeScanTab } from "./deadCode/DeadCodeScanTab";
 import {
-  classificationFromFinding,
-  deadCodeLanguages,
-  deadCodeScanLabel,
-  groupDeadCodeByRepository,
-  kindFromFinding,
-  locFromFinding,
-  matchesDeadCodeQuery,
-  uniqueStrings,
-} from "./deadCodePresentation";
-import type { EshuApiClient } from "../api/client";
-import { loadDeadCodePage } from "../api/deadCode";
-import type { DeadCodePage as LiveDeadCodePage } from "../api/deadCode";
-import { Panel, StatTile } from "../components/atoms";
-import type { ConsoleModel } from "../console/types";
-import { fmt } from "../console/types";
-import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
+  buildDeadCodeTabSearch,
+  DEAD_CODE_TABS,
+  parseDeadCodeTab,
+  type DeadCodeTabId,
+} from "./deadCode/deadCodeTabState";
+import "./deadCode/deadCodeWorkbench.css";
 import "./liveInventory.css";
+import type { EshuApiClient } from "../api/client";
+import { PageLoading } from "../components/PageLoading";
+import type { ConsoleModel } from "../console/types";
+import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 
-const RepositoryCoverageTile = lazy(() =>
-  import("./DeadCodeRepositoryCoverageTile").then((module) => ({
-    default: module.RepositoryCoverageTile,
+const DeadCodeCrossRepoTab = lazy(() =>
+  import("./deadCode/DeadCodeCrossRepoTab").then((m) => ({
+    default: m.DeadCodeCrossRepoTab,
   })),
 );
 
-const DeadCodeRepositoryBreakdown = lazy(() =>
-  import("./DeadCodeRepositoryBreakdown").then((module) => ({
-    default: module.DeadCodeRepositoryBreakdown,
+const DeadCodeInvestigationTab = lazy(() =>
+  import("./deadCode/DeadCodeInvestigationTab").then((m) => ({
+    default: m.DeadCodeInvestigationTab,
   })),
 );
 
-const DeadCodeTableRows = lazy(() =>
-  import("./DeadCodeTableRows").then((module) => ({
-    default: module.DeadCodeTableRows,
-  })),
-);
-
-const ANY = "all";
-const LIVE_LIMIT = 100;
-const DEAD_CODE_CANDIDATE_KINDS = [
-  "Function",
-  "Class",
-  "Struct",
-  "Interface",
-  "Trait",
-  "SqlFunction",
-] as const;
-
-interface DeadCodeFilters {
-  readonly candidateKind: string;
-  readonly language: string;
-  readonly repoId: string;
-}
-
-interface DeadCodeLoad {
-  readonly client: EshuApiClient;
-  readonly filtersKey: string;
-  readonly promise: Promise<LiveDeadCodePage>;
-}
-
-const EMPTY_FILTERS: DeadCodeFilters = { candidateKind: "", language: "", repoId: "" };
-
-export function DeadCodePage({
-  client,
-  model,
-  repositoryCatalog,
-}: {
+export interface DeadCodePageProps {
   readonly client?: EshuApiClient;
   readonly model: ConsoleModel;
   readonly repositoryCatalog?: RepositoryCatalogState;
-}): React.JSX.Element {
+}
+
+export function DeadCodePage(props: DeadCodePageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? <DeadCodePageRouted {...props} /> : <DeadCodePageStandalone {...props} />;
+}
+
+function DeadCodePageRouted(props: DeadCodePageProps): React.JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialFilters = filtersFromSearchParams(searchParams);
-  const [livePage, setLivePage] = useState<LiveDeadCodePage | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [draft, setDraft] = useState<DeadCodeFilters>(initialFilters);
-  const [applied, setApplied] = useState<DeadCodeFilters>(initialFilters);
-  const [showRepositoryBreakdown, setShowRepositoryBreakdown] = useState(false);
-  const [classification, setClassification] = useState(ANY);
-  const [kind, setKind] = useState(initialFilters.candidateKind.toLowerCase() || ANY);
-  const routeQuery = searchParams.get("q") ?? "";
-  const [query, setQuery] = useState(routeQuery);
-  const routeRepoId = searchParams.get("repo_id") ?? "";
-  const routeLanguage = searchParams.get("language") ?? "";
-  const routeCandidateKind = candidateKindFromValue(searchParams.get("candidate_kind"));
-  const loadRef = useRef<DeadCodeLoad | null>(null);
-  const liveClient = model.source === "live" ? client : undefined;
-
-  useEffect(() => {
-    setDraft((current) => withRouteScope(current, routeCandidateKind, routeLanguage, routeRepoId));
-    setApplied((current) =>
-      withRouteScope(current, routeCandidateKind, routeLanguage, routeRepoId),
-    );
-    setKind(routeCandidateKind.toLowerCase() || ANY);
-    setQuery(routeQuery);
-  }, [routeCandidateKind, routeLanguage, routeQuery, routeRepoId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!liveClient) {
-      setLivePage(null);
-      setBusy(false);
-      setErr("");
-      return;
-    }
-    setLivePage(null);
-    setBusy(true);
-    setErr("");
-    const filters = {
-      candidateKind: applied.candidateKind || undefined,
-      language: applied.language || undefined,
-      limit: LIVE_LIMIT,
-      repoId: applied.repoId || undefined,
-    };
-    const filtersKey = JSON.stringify(filters);
-    const load =
-      loadRef.current?.client === liveClient && loadRef.current.filtersKey === filtersKey
-        ? loadRef.current
-        : {
-            client: liveClient,
-            filtersKey,
-            promise: loadDeadCodePage(liveClient, filters),
-          };
-    loadRef.current = load;
-    void load.promise
-      .then((page) => {
-        if (loadRef.current === load) loadRef.current = null;
-        if (!cancelled) {
-          setLivePage(page);
-          setBusy(false);
-        }
-      })
-      .catch((error) => {
-        if (loadRef.current === load) loadRef.current = null;
-        if (!cancelled) {
-          setLivePage(null);
-          setBusy(false);
-          setErr(error instanceof Error ? error.message : "failed to load dead-code candidates");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applied, liveClient]);
-
-  const all = (liveClient ? (livePage?.rows ?? []) : model.findings).filter(
-    (finding) => finding.type === "Dead code",
+  return (
+    <DeadCodeWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next, opts) => setSearchParams(next, opts)}
+    />
   );
-  const repositoryNames = useMemo(
-    () => new Map(repositoryCatalog?.repositories.map((repo) => [repo.id, repo.name]) ?? []),
-    [repositoryCatalog?.repositories],
-  );
-  const classifications = uniqueStrings(all.map(classificationFromFinding).filter(Boolean));
-  const kinds = uniqueStrings([
-    ...DEAD_CODE_CANDIDATE_KINDS.map((candidateKind) => candidateKind.toLowerCase()),
-    ...all.map(kindFromFinding).filter(Boolean),
-  ]);
-  const filtered = all.filter(
-    (finding) =>
-      (classification === ANY || classificationFromFinding(finding) === classification) &&
-      (kind === ANY || kindFromFinding(finding) === kind) &&
-      matchesDeadCodeQuery(finding, query, repositoryNames.get(finding.repoId ?? "")),
-  );
-  const grouped = groupDeadCodeByRepository(filtered, repositoryNames);
-  const repositoryGroups = groupDeadCodeByRepository(all, repositoryNames);
-  const languages = deadCodeLanguages(livePage, all);
-  const totalLoc = all.reduce((sum, finding) => sum + locFromFinding(finding), 0);
-  const highConfidence = all.filter(
-    (finding) => finding.classification === "unused" || finding.truth === "exact",
-  ).length;
-  const source = liveClient ? (busy ? "loading" : err ? "unavailable" : "live") : model.source;
-  const scanLabel = deadCodeScanLabel(livePage, liveClient !== undefined);
+}
 
-  function applyFilters(): void {
-    const next = {
-      candidateKind: applied.candidateKind,
-      language: draft.language.trim(),
-      repoId: draft.repoId.trim(),
-    };
-    setApplied(next);
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      setOrDelete(params, "repo_id", next.repoId);
-      setOrDelete(params, "language", next.language);
-      setOrDelete(params, "candidate_kind", next.candidateKind);
-      setOrDelete(params, "q", query.trim());
-      return params;
-    });
+function DeadCodePageStandalone(props: DeadCodePageProps): React.JSX.Element {
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  return (
+    <DeadCodeWorkbenchShell
+      {...props}
+      searchParams={searchParams}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function DeadCodeWorkbenchShell({
+  client,
+  model,
+  repositoryCatalog,
+  searchParams,
+  setSearchParams,
+}: DeadCodePageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: (
+    next: URLSearchParams,
+    options?: { readonly replace?: boolean },
+  ) => void;
+}): React.JSX.Element {
+  const activeTab = parseDeadCodeTab(searchParams.get("tab"));
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  function selectTab(nextTab: DeadCodeTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildDeadCodeTabSearch(searchParams, nextTab), { replace: true });
   }
 
-  function resetLiveFilters(): void {
-    setDraft(EMPTY_FILTERS);
-    setApplied(EMPTY_FILTERS);
-    setKind(ANY);
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      params.delete("repo_id");
-      params.delete("language");
-      params.delete("candidate_kind");
-      setOrDelete(params, "q", query.trim());
-      return params;
-    });
-  }
-
-  function selectKind(value: string): void {
-    setKind(value);
-    const candidateKind = candidateKindFromValue(value);
-    setApplied((current) => ({ ...current, candidateKind }));
-    setSearchParams((current) => {
-      const params = new URLSearchParams(current);
-      setOrDelete(params, "candidate_kind", candidateKind);
-      setOrDelete(params, "q", query.trim());
-      return params;
-    });
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = DEAD_CODE_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = DEAD_CODE_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
   }
 
   return (
-    <div className="page">
+    <div className="page dead-code-page">
       <div className="page-intro">
         <h2>Dead code</h2>
         <p>
           Graph-backed dead-code candidates from{" "}
-          <span className="mono">POST /api/v0/code/dead-code</span>. Candidates are grouped by
-          repository and stay empty when the API has no analyzer output. Select a location to open
-          the source file.
+          <span className="mono">POST /api/v0/code/dead-code</span>, cross-repo liveness, and
+          bounded investigation packets. Candidates are grouped by repository and stay empty when
+          the API has no analyzer output. Select a location to open the source file.
         </p>
       </div>
 
-      <div className="grid g-4">
-        <StatTile
-          label="Candidates shown"
-          value={all.length}
-          color="var(--ember)"
-          sub="current bounded response"
-        />
-        <Suspense
-          fallback={
-            <StatTile
-              label="Repositories represented"
-              value={repositoryGroups.length}
-              sub="current result window"
-            />
-          }
-        >
-          <RepositoryCoverageTile
-            count={repositoryGroups.length}
-            expanded={showRepositoryBreakdown}
-            onToggle={() => setShowRepositoryBreakdown((current) => !current)}
-          />
-        </Suspense>
-        <StatTile
-          label="Est. LOC shown"
-          value={fmt(totalLoc)}
-          color="var(--violet)"
-          sub="current result window"
-        />
-        <StatTile
-          label="High confidence shown"
-          value={highConfidence}
-          color="var(--teal)"
-          sub={scanLabel}
-        />
-      </div>
-      <Suspense fallback={null}>
-        <DeadCodeRepositoryBreakdown
-          currentCandidateKind={applied.candidateKind}
-          currentLanguage={applied.language}
-          groups={repositoryGroups}
-          visible={showRepositoryBreakdown}
-        />
-      </Suspense>
-      <p className="dead-code-scan-status mt" role="status">
-        {scanLabel}. All summary counts describe this returned result window, not the corpus.
-      </p>
-
-      <div className="repo-toolbar mt">
-        <div className="searchbox repo-search">
-          <input
-            aria-label="Find dead-code candidate"
-            placeholder="Find a symbol, file or repo..."
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        {liveClient ? (
-          <>
-            <input
-              aria-label="Repository selector"
-              className="popover-input mono"
-              list="dead-code-repository-options"
-              placeholder="Search repository name or identifier"
-              value={draft.repoId}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, repoId: event.target.value }))
-              }
-            />
-            <datalist id="dead-code-repository-options">
-              {(repositoryCatalog?.repositories ?? []).map((repository) => (
-                <option key={repository.id} value={repository.id}>
-                  {repository.name} · {repository.id}
-                </option>
-              ))}
-            </datalist>
-            {repositoryCatalog?.kind === "unavailable" ? (
-              <span className="t-mut" role="status">
-                Repository choices unavailable; enter a canonical identifier.
-              </span>
-            ) : repositoryCatalog?.kind === "ready" &&
-              repositoryCatalog.completeness === "truncated" ? (
-              <span className="t-mut" role="status">
-                Repository choices are incomplete: {repositoryCatalog.warning}
-              </span>
-            ) : null}
-            <input
-              aria-label="Language selector"
-              className="popover-input mono"
-              list="dead-code-language-options"
-              placeholder="Search language"
-              value={draft.language}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, language: event.target.value }))
-              }
-            />
-            <datalist id="dead-code-language-options">
-              {languages.map((language) => (
-                <option key={language} value={language} />
-              ))}
-            </datalist>
-            <button className="btn-ghost active" disabled={busy} onClick={applyFilters}>
-              Apply
-            </button>
-            <button className="btn-ghost" disabled={busy} onClick={resetLiveFilters}>
-              Reset
-            </button>
-          </>
-        ) : null}
-        <div className="seg" aria-label="Dead-code kind filter">
-          {[ANY, ...kinds].map((value) => (
+      <div aria-label="Dead-code workbench views" className="dead-code-tabs" role="tablist">
+        {DEAD_CODE_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
             <button
-              aria-pressed={kind === value}
-              key={value}
-              className={kind === value ? "active" : ""}
-              onClick={() => selectKind(value)}
+              aria-controls={`dead-code-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "dead-code-tab active" : "dead-code-tab"}
+              id={`dead-code-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
             >
-              {value === ANY
-                ? "All kinds"
-                : `${value} · ${all.filter((finding) => kindFromFinding(finding) === value).length}`}
+              {tab.label}
             </button>
-          ))}
-        </div>
-        <div className="seg" aria-label="Dead-code classification filter">
-          {[ANY, ...classifications].map((value) => (
-            <button
-              aria-pressed={classification === value}
-              key={value}
-              className={classification === value ? "active" : ""}
-              onClick={() => setClassification(value)}
-            >
-              {value === ANY ? "Any" : value}
-            </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      <div className="evidence-workbench mt" aria-label="Dead-code workbench">
-        <Panel
-          className="flush"
-          title={`${filtered.length} candidates`}
-          sub={`Grouped by repository · ${source}`}
-        >
-          <div className="table-scroll">
-            <table className="tbl wide">
-              <thead>
-                <tr>
-                  <th>Symbol</th>
-                  <th>Kind</th>
-                  <th>Language</th>
-                  <th>Location</th>
-                  <th>Refs</th>
-                  <th>LOC</th>
-                  <th>Confidence</th>
-                  <th>Why dead</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <Suspense
-                  fallback={
-                    <tr>
-                      <td colSpan={9} className="empty">
-                        Loading candidate rows...
-                      </td>
-                    </tr>
-                  }
-                >
-                  <DeadCodeTableRows groups={grouped} />
-                </Suspense>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="empty">
-                      {err
-                        ? `Failed to load: ${err}`
-                        : busy
-                          ? "Loading dead-code candidates..."
-                          : "No dead-code candidates from this source."}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+      <div
+        aria-labelledby={`dead-code-tab-${activeTab}`}
+        id={`dead-code-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "scan" ? (
+          <DeadCodeScanTab
+            client={client}
+            model={model}
+            repositoryCatalog={repositoryCatalog}
+            searchParams={searchParams}
+            setSearchParams={setSearchParams}
+          />
+        ) : activeTab === "cross-repo" ? (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading cross-repo liveness classification."
+                title="Loading Cross-Repo Liveness"
+              />
+            }
+          >
+            <DeadCodeCrossRepoTab
+              client={client}
+              repositoryCatalog={repositoryCatalog}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              <PageLoading
+                message="Loading dead-code investigation packet."
+                title="Loading Investigation Packet"
+              />
+            }
+          >
+            <DeadCodeInvestigationTab
+              client={client}
+              repositoryCatalog={repositoryCatalog}
+              searchParams={searchParams}
+              setSearchParams={setSearchParams}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );
-}
-
-function withRouteScope(
-  current: DeadCodeFilters,
-  candidateKind: string,
-  language: string,
-  repoId: string,
-): DeadCodeFilters {
-  if (
-    current.candidateKind === candidateKind &&
-    current.language === language &&
-    current.repoId === repoId
-  ) {
-    return current;
-  }
-  return { candidateKind, language, repoId };
-}
-
-function filtersFromSearchParams(params: URLSearchParams): DeadCodeFilters {
-  return {
-    candidateKind: candidateKindFromValue(params.get("candidate_kind")),
-    language: params.get("language")?.trim() ?? "",
-    repoId: params.get("repo_id")?.trim() ?? "",
-  };
-}
-
-function candidateKindFromValue(value: string | null | undefined): string {
-  const normalized = value?.trim() ?? "";
-  return (
-    DEAD_CODE_CANDIDATE_KINDS.find(
-      (candidateKind) => candidateKind.toLowerCase() === normalized.toLowerCase(),
-    ) ?? ""
-  );
-}
-
-function setOrDelete(params: URLSearchParams, name: string, value: string): void {
-  if (value === "") params.delete(name);
-  else params.set(name, value);
 }
