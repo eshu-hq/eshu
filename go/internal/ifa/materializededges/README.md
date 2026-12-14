@@ -287,11 +287,19 @@ exact wording and fails if they drift.
   generation 2 and checks the exact one-record survivor.
 
 - `LoadDocumentationExpectedEdges` (`documentation.go`,
-  #5994) loads the exact three-edge DOCUMENTS set used by the live CLI
-  assertion. Both live matrices drive the documentation cassette and
-  exact-assert its three DOCUMENTS edges in baseline and domain-scoped recovery
-  cells; the fault delta cell keeps those full graph records exact through its
-  collateral comparison rather than a separate documentation assertion.
+  #5994) loads the exact five-edge set used by the live CLI assertion: three
+  DOCUMENTS edges and two DOCUMENTS_REPO edges (#12263). The offline guard
+  derives the DOCUMENTS_REPO edges from repository mentions (`match_basis`
+  `repository_id`) and from `documentation_link` rows resolved against each
+  Repository's normalized remote URL (`match_basis` `remote_url`). When both
+  reach one section-repository pair, `repository_id` wins. Both live matrices
+  drive the documentation cassette and exact-assert the five edges in baseline
+  and domain-scoped recovery cells; the fault delta cell keeps those full
+  graph records exact through its collateral comparison rather than a separate
+  documentation assertion.
+  `MaterializedEdgeDomainEdgeTypes("documentation_edges")` resolves to the
+  two-type set {DOCUMENTS, DOCUMENTS_REPO} through
+  `node.DocumentationMaterializedEdgeTypes`, not the single-type fallback.
 
 ## Symbol-runtime trio — proven live on both gates
 
@@ -341,7 +349,8 @@ architecturally unique.
 `grants_secret_read` (#6228 remainder), `assumes_iam_role` and
 `uses_service_account` (#6228 leaves), share one graph writer
 (`SecretsIAMGraphProjectionHandler`) behind the live-cell flag, each with
-one cassette/Odù and expected-edge-set fixture (2, 3, 3, 2, and 2 edges).
+one cassette/Odù and expected-edge-set fixture (3, 3, 3, 2, and 3 edges; #12263
+moved `authenticates_vault_role` and `uses_service_account` from 2 to 3).
 Both live gates drive each family's own cassette and exact-assert its edge
 set; the fault gate additionally recovers each family through its own
 MERGE-anchored graph-write-failure cell, marker-asserted and drained with
@@ -362,3 +371,11 @@ lanes prove restraint by absence, and its second bound Vault role proves
 duplicate delivery converges on one edge. The uses fixture's orders/billing
 exact lanes prove both attachment mechanisms; its fingerprint-only,
 workload-less, and tombstoned lanes prove restraint by absence.
+The Vault Kubernetes chain (#12263) is why some lanes that fail the AWS trust
+still produce edges: a Vault auth role that binds the service account exactly
+gives `SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE` and
+`SECRETS_IAM_USES_SERVICE_ACCOUNT` without an AWS hop. Those lanes carry a
+pod-template observation for their workload and need no `aws_resource`. The
+shared live edge sets are 21 `authenticates_vault_role` edges
+(`TestVaultSharedCellLiveEdgeSets`) and 20 `uses_service_account` edges (the
+`-live` expected-edges fixture).

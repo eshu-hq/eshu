@@ -350,7 +350,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"ContainerImageIndex", "ContainerImageTagObservation", "CrossplaneClaim",
 	"CrossplaneComposition", "CrossplaneXRD", "DNSRecord", "DashboardAsset", "DataAsset",
 	"DataColumn", "DataContract", "DataOwner", "DataQualityCheck",
-	"DockerfileInstall", "Enum", "EscalationPolicy",
+	"DockerfileInstall", "DocumentationDocument", "DocumentationSection", "Enum", "EscalationPolicy",
 	"ExternalPrincipal", "File", "FluxBucket", "FluxGitRepository",
 	"FluxHelmRelease", "FluxHelmRepository", "FluxKustomization",
 	"FluxOCIRepository", "Function", "GitlabJob", "GitlabPipeline", "GrafanaDashboard",
@@ -378,7 +378,7 @@ var neo4jEntityUIDAnchorLabels = []string{
 	"TerraformRemovedBlock", "TerraformResource", "TerraformStateResource",
 	"TerraformVariable", "TerragruntConfig", "TerragruntDependency",
 	"TerragruntInput", "TerragruntLocal", "ToxicCombinationFinding", "Trait", "TrustedAdvisorCheck", "TypeAlias",
-	"TypeAnnotation", "Typedef", "Union", "Variable",
+	"TypeAnnotation", "Typedef", "Union", "Variable", "WorkItem",
 }
 
 // neo4jEntityIDAnchorLabels is every label the graph schema keys by an id
@@ -395,12 +395,12 @@ var neo4jEntityIDAnchorLabels = []string{
 
 // neo4jEntityUIDIndexAnchorLabels is every label MERGEd on uid that carries a
 // uid RANGE index but no uid constraint (schema_tables_indexes.go). Rationale
-// and DocumentationSection uids reach callers as the source_id of EXPLAINS and
-// DOCUMENTS neighbours on the relationships row, so following one must resolve
-// (#7057). TestNeo4jEntityIDAnchorLabelsMatchSchema pins this list to the
+// uids reach callers as the source_id of EXPLAINS neighbours on the
+// relationships row, so following one must resolve (#7057). DocumentationSection
+// moved to the uid constraint list when #12263 gave it a uid constraint. TestNeo4jEntityIDAnchorLabelsMatchSchema pins this list to the
 // schema, and TestNeo4jEntityIDAnchorCoversEveryUIDWriter fails when a writer
 // MERGEs a uid-keyed label that none of the three lists covers.
-var neo4jEntityUIDIndexAnchorLabels = []string{"DocumentationSection", "Rationale"}
+var neo4jEntityUIDIndexAnchorLabels = []string{"Rationale"}
 
 var (
 	neo4jEntityUIDAnchorDisjunction      = strings.Join(neo4jEntityUIDAnchorLabels, "|")

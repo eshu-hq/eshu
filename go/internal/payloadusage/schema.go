@@ -348,16 +348,18 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindObservabilityContactPoint":         "observability.contact_point.v1.schema.json",
 	"FactKindObservabilityActiveAlert":          "observability.active_alert.v1.schema.json",
 	"FactKindObservabilityServiceGraphEdge":     "observability.service_graph_edge.v1.schema.json",
-	// documentation family (Wave 4e): only the two kinds a reducer decode seam
-	// wrapper actually decodes (factschema_decode_documentation.go) are mapped,
-	// so the gate covers exactly what the reducer reads through the typed
-	// seam. The other six documentation kinds (source, section, link,
-	// claim_candidate, finding, evidence_packet) have no reducer or projector
+	// documentation family (Wave 4e, link added by #12263): only the kinds a
+	// reducer decode seam wrapper actually decodes
+	// (factschema_decode_documentation.go) are mapped, so the gate covers
+	// exactly what the reducer reads through the typed seam. The other five
+	// documentation kinds (source, section, claim_candidate, finding,
+	// evidence_packet) have no reducer or projector
 	// decode call — finding/evidence_packet are read only by the query
 	// layer's raw SQL, out of scope for this gate — so they are intentionally
 	// absent here (documentation/v1/README.md).
 	"FactKindDocumentationDocument":      "documentation_document.v1.schema.json",
 	"FactKindDocumentationEntityMention": "documentation_entity_mention.v1.schema.json",
+	"FactKindDocumentationLink":          "documentation_link.v1.schema.json",
 	// codeowners family (issue #5419 Phase 3): codeowners.ownership is a
 	// directly-emitted fact decoded by the reducer through the typed seam
 	// (factschema_decode_codeowners.go).

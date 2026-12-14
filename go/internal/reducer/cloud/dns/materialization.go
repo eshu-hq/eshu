@@ -163,7 +163,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
 
-	accounts := collectDistinctProviderAccounts(decodedDNS)
+	accounts := expandGCPProviderAccountAliases(collectDistinctProviderAccounts(decodedDNS), envelopes)
 	pendingSiblings, err := h.listPendingSiblingScopes(ctx, intent.ScopeID, accounts)
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -245,26 +245,6 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		),
 		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
-}
-
-func (h Handler) buildDNSJoinIndex(
-	ctx context.Context,
-	scopeID string,
-	envelopes []facts.Envelope,
-	accounts []providerAccountKey,
-) (*resourceJoinIndex, error) {
-	joinIdx := newResourceJoinIndex()
-	for _, env := range envelopes {
-		joinIdx.indexEnvelope(env)
-	}
-	for _, pair := range accounts {
-		accountResources, err := h.Store.LoadActiveAccountResources(ctx, pair.provider, pair.accountID)
-		if err != nil {
-			return nil, fmt.Errorf("load active account resources for dns join (%s/%s): %w", pair.provider, pair.accountID, err)
-		}
-		joinIdx.indexAccountResourceFacts(accountResources, scopeID)
-	}
-	return joinIdx, nil
 }
 
 func (h Handler) syncGraph(

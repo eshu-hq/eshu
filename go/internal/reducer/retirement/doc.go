@@ -12,6 +12,18 @@
 // each row; a row whose reason cannot name one is a guess and does not
 // belong here.
 //
+// Work item and documentation graph ownership (#12263) is scope-keyed, not
+// repository-keyed. DocumentationDocument and WorkItem nodes carry one owning
+// scope_id and evidence_source. The writers remove them only through a fenced
+// tombstone or a complete-generation sweep, and repository retirement purges
+// the scope with no later generation, so neither can run again. The G5s
+// cascade (storage/cypher BuildRetirementScopeNodeRetractStatements)
+// DETACH DELETEs both labels per tombstone scope, and the 2z census counts
+// them. WorkItem scopes are Jira site scopes that a repository tombstone never
+// captures, so the WorkItem arm is a no-op that keeps the census truthful. The
+// documentation edges domain retracts both DOCUMENTS and DOCUMENTS_REPO over
+// the tombstone scopes.
+//
 // Supply-chain graph ownership is bounded by anchor (#12258). CIRun,
 // CIDeployment, and SecurityAlert nodes carry the owning repository_id and
 // retire with that repository through the G5w cascade. SBOMDocument and

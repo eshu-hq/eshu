@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Reducer-materialized content/runtime edge retract coverage (C-14 #4367
-// retract axis): EXECUTES_SHELL, DOCUMENTS, CORRELATES_DEPLOYABLE_UNIT, and
-// TAINT_FLOWS_TO.
+// retract axis): EXECUTES_SHELL, DOCUMENTS, DOCUMENTS_REPO (#12263),
+// CORRELATES_DEPLOYABLE_UNIT, and TAINT_FLOWS_TO.
 //
 // EXECUTES_SHELL and the documentation delta retract dispatched multiple
 // statements through ExecuteGroup — one managed Bolt transaction — which
@@ -67,8 +67,8 @@ const (
 )
 
 // TestReducerContentEdgeRetractGraphTruth proves the EXECUTES_SHELL,
-// DOCUMENTS (delta scope), and CORRELATES_DEPLOYABLE_UNIT retract paths delete
-// only the in-scope edges on a real NornicDB. It is the failing-then-green
+// DOCUMENTS and DOCUMENTS_REPO (delta scope), and CORRELATES_DEPLOYABLE_UNIT
+// retract paths delete only the in-scope edges on a real NornicDB. It is the failing-then-green
 // regression for the grouped-transaction defect in the shell-exec and
 // documentation-delta retract executors.
 func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
@@ -121,6 +121,18 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 			"scope_id": ctScopeOut, "document_id": ctDocumentOut, "mention_kind": "exact",
 		}},
 	})
+	// A repository mention routes to the DOCUMENTS_REPO template (#12263); the
+	// delta retract's `[rel:DOCUMENTS|DOCUMENTS_REPO]` pattern must remove it.
+	write(reducercontract.DomainDocumentationEdges, ctDocSource, []sharedintent.Row{
+		{IntentID: "docrepo-in", RepositoryID: ctInRepo, ScopeID: ctScopeIn, Payload: map[string]any{
+			"section_uid": ctSection, "target_entity_id": ctInRepo, "target_kind": "repository",
+			"scope_id": ctScopeIn, "document_id": ctDocumentIn, "mention_kind": "exact",
+		}},
+		{IntentID: "docrepo-out", RepositoryID: ctOutRepo, ScopeID: ctScopeOut, Payload: map[string]any{
+			"section_uid": ctSectionOut, "target_entity_id": ctDepOutTgt, "target_kind": "repository",
+			"scope_id": ctScopeOut, "document_id": ctDocumentOut, "mention_kind": "exact",
+		}},
+	})
 	write(reducercontract.DomainDeployableUnitEdges, ctDepSource, []sharedintent.Row{
 		{IntentID: "dep-in", RepositoryID: ctInRepo, Payload: map[string]any{
 			"repo_id": ctInRepo, "deployment_repo_id": ctDepTarget,
@@ -134,6 +146,7 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 
 	shellQ := "MATCH (:Function {uid: $f})-[r:EXECUTES_SHELL]->(:ShellCommand {uid: $c}) RETURN count(r)"
 	docQ := "MATCH (:DocumentationSection {uid: $s})-[r:DOCUMENTS]->(:Function {uid: $f}) RETURN count(r)"
+	docRepoQ := "MATCH (:DocumentationSection {uid: $s})-[r:DOCUMENTS_REPO]->(:Repository {id: $t}) RETURN count(r)"
 	depQ := "MATCH (:Repository {id: $s})-[r:CORRELATES_DEPLOYABLE_UNIT]->(:Repository {id: $t}) RETURN count(r)"
 	cmdNodeQ := "MATCH (n:ShellCommand {uid: $u}) RETURN count(n)"
 
@@ -141,6 +154,8 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 	outShell := map[string]any{"f": ctFnShellOut, "c": ctCmdOut}
 	inDoc := map[string]any{"s": ctSection, "f": ctFnDoc}
 	outDoc := map[string]any{"s": ctSectionOut, "f": ctFnDocOut}
+	inDocRepo := map[string]any{"s": ctSection, "t": ctInRepo}
+	outDocRepo := map[string]any{"s": ctSectionOut, "t": ctDepOutTgt}
 	inDep := map[string]any{"s": ctInRepo, "t": ctDepTarget}
 	outDep := map[string]any{"s": ctDepOutSrc, "t": ctDepOutTgt}
 
@@ -148,6 +163,8 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 	assertEdgeCount(ctx, t, exec, shellQ, outShell, 1, "write: out-of-scope EXECUTES_SHELL present")
 	assertEdgeCount(ctx, t, exec, docQ, inDoc, 1, "write: in-scope DOCUMENTS present")
 	assertEdgeCount(ctx, t, exec, docQ, outDoc, 1, "write: out-of-scope DOCUMENTS present")
+	assertEdgeCount(ctx, t, exec, docRepoQ, inDocRepo, 1, "write: in-scope DOCUMENTS_REPO present")
+	assertEdgeCount(ctx, t, exec, docRepoQ, outDocRepo, 1, "write: out-of-scope DOCUMENTS_REPO present")
 	assertEdgeCount(ctx, t, exec, depQ, inDep, 1, "write: in-scope CORRELATES_DEPLOYABLE_UNIT present")
 	assertEdgeCount(ctx, t, exec, depQ, outDep, 1, "write: out-of-scope CORRELATES_DEPLOYABLE_UNIT present")
 
@@ -180,10 +197,12 @@ func TestReducerContentEdgeRetractGraphTruth(t *testing.T) {
 	assertEdgeCount(ctx, t, exec, shellQ, inShell, 0, "retract: in-scope EXECUTES_SHELL gone")
 	assertEdgeCount(ctx, t, exec, cmdNodeQ, map[string]any{"u": ctCmd}, 0, "retract: orphan ShellCommand cleaned")
 	assertEdgeCount(ctx, t, exec, docQ, inDoc, 0, "retract: in-scope DOCUMENTS gone")
+	assertEdgeCount(ctx, t, exec, docRepoQ, inDocRepo, 0, "retract: in-scope DOCUMENTS_REPO gone")
 	assertEdgeCount(ctx, t, exec, depQ, inDep, 0, "retract: in-scope CORRELATES_DEPLOYABLE_UNIT gone")
 	// Scoped retracts, not wipes.
 	assertEdgeCount(ctx, t, exec, shellQ, outShell, 1, "retract: out-of-scope EXECUTES_SHELL survives")
 	assertEdgeCount(ctx, t, exec, docQ, outDoc, 1, "retract: out-of-scope DOCUMENTS survives")
+	assertEdgeCount(ctx, t, exec, docRepoQ, outDocRepo, 1, "retract: out-of-scope DOCUMENTS_REPO survives")
 	assertEdgeCount(ctx, t, exec, depQ, outDep, 1, "retract: out-of-scope CORRELATES_DEPLOYABLE_UNIT survives")
 	// Non-orphan endpoints survive.
 	for _, q := range []struct {

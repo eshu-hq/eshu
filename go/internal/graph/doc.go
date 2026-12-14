@@ -19,7 +19,10 @@
 // translation inside the schema dialect and label-naming helpers. NornicDB
 // drops direct composite uniqueness syntax, so canonical writers rely on
 // projector-derived uid identity for those labels while Neo4j keeps the direct
-// composite constraint. SchemaApplicationForBackend exposes the fingerprint and
+// composite constraint. The uid constraints include WorkItem,
+// DocumentationDocument, and DocumentationSection (#12263), and Neo4j drops
+// the retired documentation_section_uid index before it creates them.
+// SchemaApplicationForBackend exposes the fingerprint and
 // explicit compatibility list that graph-writing runtimes check before startup.
 // HasUIDUniquenessConstraint exposes the uid-constrained label set to readers,
 // so a by-id read can anchor on the uid index only where the schema creates it.

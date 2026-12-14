@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
@@ -90,6 +91,9 @@ func ensureBootstrapGraphSchemaWithOpener(
 		if err = refuseUnmigratedModules(ctx, handle.reader); err != nil {
 			return err
 		}
+		if err = refuseUnbackfilledRepositories(ctx, handle.reader); err != nil {
+			return err
+		}
 	}
 
 	app, err := graph.SchemaApplicationForBackend(backend)
@@ -142,6 +146,65 @@ func refuseUnmigratedModules(ctx context.Context, reader graphRowReader) error {
 		"and %d IMPORTS edges on semantic Modules written by a release before #8168; stop every writer from that release, "+
 		"run eshu-bootstrap-data-plane (it migrates them), then rerun bootstrap-index (%s)",
 		unkeyed, adopted, moduleImportKeyRunbook)
+}
+
+const (
+	repositoryNormalizedRemoteURLPendingPageSize = 100
+	repositoryNormalizedRemoteURLPendingCypher   = `MATCH (r:Repository)
+WHERE r.id > $after
+  AND r.normalized_remote_url IS NULL
+  AND r.remote_url IS NOT NULL AND r.remote_url <> ''
+RETURN r.id AS id, r.remote_url AS remote_url
+ORDER BY r.id
+LIMIT $limit`
+)
+
+// refuseUnbackfilledRepositories mirrors refuseUnmigratedModules for the
+// #12263 Repository.normalized_remote_url backfill: bootstrap-index is a
+// one-shot seeder and never mutates populated-graph nodes during schema
+// initialization. On Neo4j, if any existing Repository carries a normalizable
+// remote_url without normalized_remote_url (within graph.MaxIndexKeyBytes), it
+// refuses to write the #12263 schema marker and directs the operator to
+// eshu-bootstrap-data-plane.
+func refuseUnbackfilledRepositories(ctx context.Context, reader graphRowReader) error {
+	if reader == nil {
+		return errors.New("bootstrap-index graph schema: no graph reader for the Repository normalized_remote_url check; refusing to write the schema marker")
+	}
+	after := ""
+	for {
+		rows, err := reader.Run(ctx, repositoryNormalizedRemoteURLPendingCypher, map[string]any{
+			"after": after, "limit": int64(repositoryNormalizedRemoteURLPendingPageSize),
+		})
+		if err != nil {
+			return fmt.Errorf("bootstrap-index Repository normalized_remote_url check: %w", err)
+		}
+		var pending int64
+		lastID := ""
+		for i, row := range rows {
+			id, ok := row["id"].(string)
+			if !ok || id == "" {
+				return fmt.Errorf("bootstrap-index Repository normalized_remote_url check: row %d has no string Repository id; refusing to write the schema marker", i)
+			}
+			lastID = id
+			raw, ok := row["remote_url"].(string)
+			if !ok {
+				continue
+			}
+			norm := repositoryidentity.NormalizeRemoteURL(raw)
+			if norm != "" && len(norm) <= graph.MaxIndexKeyBytes {
+				pending++
+			}
+		}
+		if pending > 0 {
+			return fmt.Errorf("bootstrap-index will not write the graph schema marker: the graph holds at least %d Repository nodes "+
+				"missing normalized_remote_url written by a release before #12263; run eshu-bootstrap-data-plane (it backfills them), "+
+				"then rerun bootstrap-index (%s)", pending, moduleImportKeyRunbook)
+		}
+		if len(rows) < repositoryNormalizedRemoteURLPendingPageSize {
+			return nil
+		}
+		after = lastID
+	}
 }
 
 func openBootstrapGraphSchema(

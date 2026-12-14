@@ -676,6 +676,9 @@ coverage:
   - {surface: retractable_edge:DOCUMENTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CORRELATES_DEPLOYABLE_UNIT, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:TAINT_FLOWS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  # Documentation repository link edge (#12263): the delta retract's DOCUMENTS|DOCUMENTS_REPO
+  # pattern removes the in-scope DOCUMENTS_REPO edge and leaves the out-of-scope one.
+  - {surface: retractable_edge:DOCUMENTS_REPO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
   # Cloud-correlation edges (C-14 #4367 retract-depth backfill): each writer
   # dispatched its single (or double, for SG reachability) retract statement
   # through ExecuteGroup whenever the executor implements GroupExecutor -- the
@@ -858,6 +861,11 @@ coverage:
   - {surface: retractable_node:KubernetesGatewayRoute, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_node:KubernetesGitOpsApplication, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:OWNS_WORKLOAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
+  # Work item and documentation document graph writers (#12263): fenced tombstone
+  # DETACH DELETE (and the documentation complete-generation sweep) on live Neo4j,
+  # with an older-fence negative and an unrelated survivor.
+  - {surface: retractable_node:WorkItem, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/edge/writer/workitem/writer_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_node:DocumentationDocument, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/edge/writer/document/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:ROUTES_TO_SERVICE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:SELECTS_POD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:SCHEDULED_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}

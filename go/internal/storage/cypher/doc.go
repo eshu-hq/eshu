@@ -71,7 +71,9 @@
 // filter. Terraform evidence labels, including backend, import, moved, removed,
 // check, and lockfile-provider nodes, stay in the same label-anchored cleanup
 // path as other canonical entities. Repository writes clear current identity
-// nodes in a dedicated cleanup phase before their MERGE phase. Directory and
+// nodes in a dedicated cleanup phase before their MERGE phase, and the MERGE
+// sets normalized_remote_url (#12263), the canonical HTTPS remote that URL
+// bridges match, or clears it when the remote is empty. Directory and
 // File nodes update in place because replacing them with DETACH DELETE is too
 // expensive on local graph backends; missing nested files use a guarded MERGE
 // through their parent Directory, while repository-root files use a

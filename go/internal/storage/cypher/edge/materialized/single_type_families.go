@@ -78,11 +78,6 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		IdentityCypher:     node.BatchCanonicalSubmodulePinEdgeCypher,
 		IdentityProperties: []string{"path"},
 	},
-	"documentation_edges": {
-		EdgeTypes:      map[string]string{"DOCUMENTS": "doc-section-to-entity edge (BatchCanonicalDocumentationEntityEdgeCypher)"},
-		RetractCypher:  node.RetractDocumentationEdgesCypher,
-		IdentityCypher: node.BatchCanonicalDocumentationEntityEdgeCypher,
-	},
 	"rationale_edges": {
 		EdgeTypes:      map[string]string{"EXPLAINS": "rationale-to-entity edge (BatchCanonicalRationaleExplainsEdgeCypher)"},
 		RetractCypher:  node.RetractRationaleEdgesCypher,

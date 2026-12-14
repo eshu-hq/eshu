@@ -144,6 +144,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				Instruments:          handlers.Instruments,
 				ScopeRepos:           handlers.ScopeRepos,
 				WorkloadLookup:       handlers.WorkloadSiblingLookup,
+				DocumentGraph:        handlers.DocumentGraphProjector,
 			}
 		case DomainRationaleMaterialization:
 			def.Handler = RationaleEdgeMaterializationHandler{

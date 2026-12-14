@@ -147,6 +147,22 @@ var schemaConstraints = []string{
 	"CREATE INDEX ci_run_repository_id IF NOT EXISTS FOR (r:CIRun) ON (r.repository_id)",
 	"CREATE INDEX ci_deployment_repository_id IF NOT EXISTS FOR (d:CIDeployment) ON (d.repository_id)",
 	"CREATE INDEX security_alert_repository_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.repository_id)",
+	// Work item graph anchors (#12263). CHILD_OF, BLOCKS, and RELATES_TO
+	// name their WorkItem target by work_item_key; the parent's inbound
+	// CHILD_OF reconcile seeks children by parent_key; repository
+	// retirement's G5s cascade and its 2z census seek a tombstone scope's
+	// WorkItems by scope_id (storage/cypher/retractable_node_labels.go). Each
+	// is a NodeIndexSeek, never a WorkItem label scan.
+	"CREATE INDEX work_item_key IF NOT EXISTS FOR (w:WorkItem) ON (w.work_item_key)",
+	"CREATE INDEX work_item_parent_key IF NOT EXISTS FOR (w:WorkItem) ON (w.parent_key)",
+	"CREATE INDEX work_item_scope_id IF NOT EXISTS FOR (w:WorkItem) ON (w.scope_id)",
+	// Documentation document graph anchors (#12263). The AlertRule
+	// DOCUMENTED_IN bridge seeks AlertRules by runbook_url and counts
+	// documents sharing a source_url; the complete-generation sweep seeks a
+	// scope's documents by scope_id.
+	"CREATE INDEX documentation_document_source_url IF NOT EXISTS FOR (d:DocumentationDocument) ON (d.source_url)",
+	"CREATE INDEX documentation_document_scope_id IF NOT EXISTS FOR (d:DocumentationDocument) ON (d.scope_id)",
+	"CREATE INDEX alert_rule_runbook_url IF NOT EXISTS FOR (a:AlertRule) ON (a.runbook_url)",
 
 	// Cloud action identity — the closed-catalog action a Function invokes via an
 	// AWS SDK call (#2723). Keyed by id so the inline INVOKES_CLOUD_ACTION MERGE
@@ -223,6 +239,13 @@ var uidConstraintLabels = []string{
 	"DataContract",
 	"DataOwner",
 	"DataQualityCheck",
+	// DocumentationDocument and DocumentationSection back the uid MERGE in
+	// canonical/node/documentation_edges.go (#12263). DocumentationSection
+	// carried only the Neo4j-only #7057 documentation_section_uid RANGE index
+	// before; the uniqueness constraint replaces it on Neo4j and gives
+	// NornicDB a seek for the same MERGE.
+	"DocumentationDocument",
+	"DocumentationSection",
 	"Enum",
 	// EscalationPolicy backs the uid MERGE for live PagerDuty escalation
 	// policies (#12236 observability/PagerDuty topology).
@@ -371,6 +394,9 @@ var uidConstraintLabels = []string{
 	"Trait",
 	"Union",
 	"Variable",
+	// WorkItem backs the uid MERGE for Jira work items projected from winning
+	// work_items_current rows (#12263, storage/cypher/edge/writer/workitem).
+	"WorkItem",
 	"Component",
 	"OciImageDescriptor",
 	"OciImageIndex",

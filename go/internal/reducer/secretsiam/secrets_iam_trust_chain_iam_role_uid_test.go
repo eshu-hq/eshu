@@ -211,10 +211,17 @@ func TestBuildSecretsIAMTrustChainReadModelsQuarantinesPrincipalMissingAccountID
 	}
 
 	// With its only principal quarantined, the role resolves no valid principal,
-	// so the build emits a missing_iam_principal gap rather than a chain: no chain
-	// is ever resolved against a zero-value identity.
-	if len(models.IdentityTrustChains) != 0 {
-		t.Fatalf("IdentityTrustChains len = %d, want 0; a role whose lone principal was quarantined must not form a chain", len(models.IdentityTrustChains))
+	// so the build emits a missing_iam_principal gap rather than an AWS chain: no
+	// chain is ever resolved against a zero-value IAM identity. The Vault
+	// Kubernetes auth role still binds the ServiceAccount exactly, so the
+	// Vault-Kubernetes chain (no IAM hop) is the only chain allowed (#12263).
+	for _, chain := range models.IdentityTrustChains {
+		if chain.IAMRoleFingerprint != "" || chain.IAMRoleCloudResourceUID != "" {
+			t.Fatalf("chain %q carries an IAM identity; a role whose lone principal was quarantined must not form an AWS chain", chain.ChainID)
+		}
+		if want := secretsIAMID(secretsIAMVaultK8sChainKind, chain.ServiceAccountJoinKey, chain.WorkloadObjectID, chain.VaultRoleJoinKey); chain.ChainID != want {
+			t.Fatalf("ChainID = %q, want Vault-Kubernetes chain %q", chain.ChainID, want)
+		}
 	}
 	if !secretsIAMHasGap(models, "missing_iam_principal") {
 		t.Fatal("want a missing_iam_principal posture gap for the role whose only principal was quarantined")

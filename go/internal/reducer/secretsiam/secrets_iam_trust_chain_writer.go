@@ -22,6 +22,7 @@ const (
 	secretsIAMPrivilegePostureObservationFactKind = "reducer_secrets_iam_privilege_posture_observation"
 	secretsIAMSecretAccessPathFactKind            = "reducer_secrets_iam_secret_access_path"
 	secretsIAMPostureGapFactKind                  = "reducer_secrets_iam_posture_gap"
+	secretsIAMVaultCloudBridgeFactKind            = "reducer_secrets_iam_vault_cloud_bridge"
 )
 
 // Exported read-model fact kinds for Ifá family-Odù fixtures (#6228). The
@@ -74,6 +75,12 @@ func (w PostgresSecretsIAMTrustChainWriter) WriteSecretsIAMTrustChainReadModels(
 	}
 	for _, gap := range write.Models.PostureGaps {
 		if err := w.writePayload(ctx, now, write, secretsIAMPostureGapFactKind, gap.GapID, secretsIAMPostureGapPayload(write, gap)); err != nil {
+			return SecretsIAMTrustChainWriteResult{}, err
+		}
+		factsWritten++
+	}
+	for _, bridge := range write.Models.VaultCloudBridges {
+		if err := w.writePayload(ctx, now, write, secretsIAMVaultCloudBridgeFactKind, bridge.BridgeID, secretsIAMVaultCloudBridgePayload(write, bridge)); err != nil {
 			return SecretsIAMTrustChainWriteResult{}, err
 		}
 		factsWritten++
@@ -191,6 +198,27 @@ func secretsIAMIdentityTrustChainPayload(
 	return payload
 }
 
+func secretsIAMVaultCloudBridgePayload(
+	write SecretsIAMTrustChainWrite,
+	bridge SecretsIAMVaultCloudBridge,
+) map[string]any {
+	payload := secretsIAMBasePayload(write, "vault_cloud_bridge")
+	payload["bridge_id"] = bridge.BridgeID
+	payload["state"] = string(bridge.State)
+	payload["confidence"] = bridge.Confidence
+	payload["vault_role_join_key"] = bridge.VaultRoleJoinKey
+	payload["vault_mount_join_key"] = bridge.VaultMountJoinKey
+	payload["vault_policy_join_keys"] = payloadcore.UniqueSortedStrings(bridge.VaultPolicyJoinKeys)
+	payload["cloud_resource_uid"] = bridge.CloudResourceUID
+	payload["principal_kind"] = bridge.PrincipalKind
+	payload["auth_method"] = bridge.AuthMethod
+	payload["match_basis"] = bridge.MatchBasis
+	payload["evidence_fact_ids"] = payloadcore.UniqueSortedStrings(bridge.EvidenceFactIDs)
+	payload["source_scopes"] = payloadcore.UniqueSortedStrings(bridge.SourceScopes)
+	payload["source_generations"] = payloadcore.UniqueSortedStrings(bridge.SourceGenerations)
+	return payload
+}
+
 func secretsIAMPrivilegePostureObservationPayload(
 	write SecretsIAMTrustChainWrite,
 	observation SecretsIAMPrivilegePostureObservation,
@@ -222,6 +250,8 @@ func secretsIAMSecretAccessPathPayload(
 	payload["cloud_provider"] = path.CloudProvider
 	payload["cloud_secret_resource_fingerprint"] = path.CloudSecretResourceFingerprint
 	payload["capabilities"] = payloadcore.UniqueSortedStrings(path.Capabilities)
+	payload["match_basis"] = path.MatchBasis
+	payload["access_segment"] = path.AccessSegment
 	payload["evidence_fact_ids"] = payloadcore.UniqueSortedStrings(path.EvidenceFactIDs)
 	return payload
 }

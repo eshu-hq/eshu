@@ -20,6 +20,12 @@
 // ambiguous owner sets Ambiguous=true, a single owner returns its repository
 // id, and any other error propagates.
 //
+// PostgresActiveIncidentURLLoader.ListActiveIncidentURLs runs
+// ListActiveIncidentURLsQuery for the #12263 TRACKED_BY bridge: the id and
+// sanitized URL (sanitized_html_url, else source_url) of every active,
+// non-tombstoned incident.record fact across scopes. The work item graph
+// projector fingerprints the URLs in Go.
+//
 // The query text is a permanent raw-SQL decision (#4683): its
 // resource_class='service' predicate and provider_object_id ordering must stay
 // in the query text verbatim so the partial expression index

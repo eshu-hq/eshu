@@ -21,8 +21,10 @@ import (
 // trust-chain handler's input). They meet only at the edge set: two exact
 // chains (IRSA web-identity for the orders workload, EKS Pod Identity for
 // the billing workload) each yield one workload -> service-account edge,
-// while the fingerprint-only stale lane and the workload-less orphan lane
-// resolve to nothing.
+// and the fingerprint-only stale lane yields a third through its exact
+// Vault Kubernetes binding. The workload-less orphan lane and the wildcard
+// lane (failed AWS trust plus a wildcard Vault selector) resolve to
+// nothing.
 //
 // A cassette that stopped decoding against its contracts, or that silently
 // lost a fact, would understate the live proof the coverage row will one
@@ -39,9 +41,9 @@ func TestUsesServiceAccountCassetteDrivesTheExpectedEdgeSet(t *testing.T) {
 	if loaded.Name != ifa.UsesServiceAccountFamilyOduName {
 		t.Fatalf("cassette projects Odù %q, want %q", loaded.Name, ifa.UsesServiceAccountFamilyOduName)
 	}
-	const wantFacts = 27
+	const wantFacts = 34
 	if len(loaded.Facts) != wantFacts {
-		t.Fatalf("cassette carries %d facts, want %d (two exact lanes, two non-producer lanes, two pod-template observations, two aws_resource observations)", len(loaded.Facts), wantFacts)
+		t.Fatalf("cassette carries %d facts, want %d (two exact AWS lanes, the Vault-only stale lane, two non-producer lanes, three pod-template observations, two aws_resource observations)", len(loaded.Facts), wantFacts)
 	}
 	for i, env := range loaded.Facts {
 		if strings.HasPrefix(env.FactKind, "reducer_") {

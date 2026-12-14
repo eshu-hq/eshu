@@ -55,12 +55,22 @@ type IncidentReadModelProjector interface {
 	ProbeScope(ctx context.Context, scopeID, generationID string) (incidentreadmodel.ScopeProbe, error)
 }
 
+// WorkItemTracking re-resolves (:Incident)-[:TRACKED_BY]->(:WorkItem) for the
+// work items whose links name an incident of a committed generation (#12263).
+// *graphmodel.Projector (reducer/workitem/graphmodel) implements it.
+type WorkItemTracking interface {
+	ReconcileIncidentTracking(ctx context.Context, scopeID, generationID string, records []facts.Envelope) error
+}
+
 // IncidentRoutingMaterializationHandler reduces one PagerDuty incident-routing
 // materialization intent into exact graph evidence rows.
 type IncidentRoutingMaterializationHandler struct {
-	Loader               IncidentRoutingEvidenceLoader
-	Writer               IncidentRoutingEvidenceWriter
-	ReadModelProjector   IncidentReadModelProjector
+	Loader             IncidentRoutingEvidenceLoader
+	Writer             IncidentRoutingEvidenceWriter
+	ReadModelProjector IncidentReadModelProjector
+	// WorkItemTracking, when set, runs after the graph phase of every
+	// non-superseded generation. Its error fails the intent.
+	WorkItemTracking     WorkItemTracking
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Instruments          *telemetry.Instruments
 	// Clock times the graph phase for the completion log. Nil falls back
@@ -129,6 +139,11 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		return h.supersededResult(intent, "incident routing: generation superseded at the fenced read-model write; no graph write"), nil
 	}
 	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
+	if h.WorkItemTracking != nil {
+		if err := h.WorkItemTracking.ReconcileIncidentTracking(ctx, intent.ScopeID, intent.GenerationID, raw.Facts); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("reconcile incident work item tracking: %w", err)
+		}
+	}
 	if zeroRefresh {
 		// The fenced read-model prune and the graph phase both landed;
 		// count refreshed exactly once.

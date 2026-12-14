@@ -12,15 +12,17 @@ import (
 
 // appendUsesEndpointObservations appends the endpoint observations the live
 // projection's cross-scope readiness gate requires: pod-template facts for
-// the exact-chain lanes' workloads and aws_resource facts for the
-// exact-chain lanes' IAM roles. See appendAuthEndpointObservations for why
-// the family carries its own observations and why only exact-chain lanes
-// need them.
+// the producing lanes' workloads and aws_resource facts for the exact AWS
+// lanes' IAM roles. See appendAuthEndpointObservations for why the family
+// carries its own observations and why lane F's Vault Kubernetes chain
+// needs a pod template but no aws_resource.
 func appendUsesEndpointObservations(factsForOdu *[]facts.Envelope, oduName, scopeID, generationID string) {
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("a"), "a", "uses-app-a")
 	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
 		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("b"), "b", "uses-app-b")
+	appendVaultWorkloadPodTemplate(factsForOdu, oduName, scopeID, generationID,
+		"eshu-fixture-uses", usesVaultPolicyFamilyWorkloadID("f"), "f", "uses-app-f")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNA, "uses-app-a")
 	appendVaultIAMRoleResource(factsForOdu, oduName, scopeID, generationID, usesFamilyRoleARNB, "uses-app-b")
 }
@@ -180,7 +182,7 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 	const oduName = UsesVaultPolicyFamilyOduName
 	const scopeID = usesVaultPolicyFamilyScopeID
 	const generationID = usesVaultPolicyFamilyGenerationID
-	factsForOdu := make([]facts.Envelope, 0, 39)
+	factsForOdu := make([]facts.Envelope, 0, 40)
 
 	addServiceAccount := func(joinKey string) {
 		factsForOdu = append(factsForOdu, newSecretsIAMFixtureEnvelope(
@@ -274,8 +276,10 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 	appendUsesVaultPolicyVaultRole(&factsForOdu, oduName, scopeID, generationID,
 		usesFamilyVaultRole3, []string{"sha256:sa-uses-ghost"}, false, nil)
 
-	// Lane D, NO EDGE: wildcard web-identity subject trust never matches
-	// exactly, so the role's trust cannot anchor a chain.
+	// Lane D, NO EDGE: the lane binds no Vault role at all, so neither the
+	// AWS chain nor the Vault Kubernetes chain has a Vault hop to take. Its
+	// wildcard web-identity subject trust also never matches exactly, so the
+	// role's trust cannot anchor an AWS chain.
 	addServiceAccount(usesFamilyServiceAccountD)
 	addWorkloadUse(usesFamilyServiceAccountD, "d")
 	addIRSA(usesFamilyServiceAccountD, usesFamilyRoleARND, usesFamilySubjectD)
@@ -292,7 +296,11 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 	appendUsesVaultPolicyVaultRole(&factsForOdu, oduName, scopeID, generationID,
 		usesFamilyVaultRole4, []string{usesFamilyServiceAccountE}, true, nil)
 
-	// Lane F, NO EDGE: a Deny trust statement grants nothing.
+	// Lane F, NO USES_VAULT_POLICY EDGE: the Deny trust statement blocks the AWS
+	// chain and the lane's Vault role carries no policy. Its exact Vault
+	// Kubernetes binding still produces the AUTHENTICATES_TO_VAULT_ROLE and
+	// USES_SERVICE_ACCOUNT edges, because Vault Kubernetes auth does not
+	// depend on the AWS trust, so its workload carries a pod template.
 	addServiceAccount(usesFamilyServiceAccountF)
 	addWorkloadUse(usesFamilyServiceAccountF, "f")
 	addIRSA(usesFamilyServiceAccountF, usesFamilyRoleARNF, usesFamilySubjectF)
@@ -305,6 +313,6 @@ func UsesVaultPolicyFamilyOdu() CatalogOdu {
 
 	return CatalogOdu{
 		Odu:    Odu{Name: UsesVaultPolicyFamilyOduName, Facts: factsForOdu},
-		Detail: "thirty-nine facts for the direct-materialization uses_vault_policy family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose roles carry three token policies producing three edges, five deliberate non-producers covering the missing-Vault-hop, ghost-bound-role, wildcard-trust, wildcard-Vault-selector, and Deny branches, and four endpoint observations (pod templates for the exact lanes' workloads and aws_resource facts for the exact lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault policy use and restraint",
+		Detail: "forty facts for the direct-materialization uses_vault_policy family: two exact chains with Vault hops across both identity mechanisms (IRSA web-identity and EKS Pod Identity) whose roles carry three token policies producing three edges, five deliberate non-producers covering the missing-Vault-hop, ghost-bound-role, no-Vault-role, wildcard-Vault-selector, and policy-less Vault Kubernetes branches, and five endpoint observations (pod templates for the producing lanes' workloads and aws_resource facts for the exact AWS lanes' IAM roles) so the live projection's endpoint-readiness gate finds the cross-scope endpoints no other scope commits, so the expected set proves both Vault policy use and restraint",
 	}
 }

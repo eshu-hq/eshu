@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -33,6 +34,13 @@ func (w *CanonicalNodeWriter) buildRepositoryStatements(mat canonical.CanonicalM
 		"has_remote":    r.HasRemote,
 		"scope_id":      mat.ScopeID,
 		"generation_id": mat.GenerationID,
+	}
+	// normalized_remote_url is the canonical HTTPS form URL bridges match
+	// on. nil removes the property when the remote goes away, so a
+	// re-projection never leaves a stale value behind.
+	params["normalized_remote_url"] = nil
+	if normalized := repositoryidentity.NormalizeRemoteURL(r.RemoteURL); normalized != "" {
+		params["normalized_remote_url"] = normalized
 	}
 	return []Statement{{
 		Operation:  OperationCanonicalUpsert,

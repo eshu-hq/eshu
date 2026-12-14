@@ -621,6 +621,41 @@
           "stable_fact_key": "wl-uses-b"
         },
         {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-uses",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-uses-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "init": false,
+                "name": "uses-app-f-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-uses-f"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-uses-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            ],
+            "labels": {
+              "app": "uses-app-f"
+            },
+            "name": "uses-app-f",
+            "namespace": "default",
+            "object_id": "wl-uses-f",
+            "selector": {
+              "app": "uses-app-f"
+            },
+            "service_account": "uses-app-f"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-uses-f"
+        },
+        {
           "collector_kind": "aws",
           "fact_kind": "aws_resource",
           "fencing_token": 1,

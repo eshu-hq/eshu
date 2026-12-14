@@ -25,6 +25,8 @@ var cypherScanBuildTags = []string{
 }
 
 var cypherCallBoundaries = map[string]struct{}{
+	"CountedWriteExecutor.ExecuteCountedWrite":                     {},
+	"CountedWriteGroupExecutor.ExecuteCountedWriteGroup":           {},
 	"CypherReader.QueryCypherExists":                               {},
 	"Executor.Execute":                                             {},
 	"GroupExecutor.ExecuteGroup":                                   {},

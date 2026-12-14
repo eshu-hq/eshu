@@ -143,6 +143,12 @@ var schemaPerformanceIndexes = []string{
 	// guarded bridge falls back to a label scan; they mirror the
 	// single-property lookup pattern used for the KubernetesWorkload pair.
 	"CREATE INDEX repository_remote_url IF NOT EXISTS FOR (r:Repository) ON (r.remote_url)",
+	// Repository.normalized_remote_url is the canonical HTTPS form of the
+	// raw remote the projector writes (#12263). URL bridges match it: the
+	// documentation DOCUMENTS_REPO link and the observability runbook
+	// DOCUMENTED_IN bridge, whose link targets are normalized while the raw
+	// remote keeps the collector's .git or SCP form.
+	"CREATE INDEX repository_normalized_remote_url IF NOT EXISTS FOR (r:Repository) ON (r.normalized_remote_url)",
 	"CREATE INDEX pagerduty_service_provider_id IF NOT EXISTS FOR (s:PagerDutyService) ON (s.provider_id)",
 	"CREATE INDEX alert_rule_name IF NOT EXISTS FOR (a:AlertRule) ON (a.name)",
 	// KubernetesNamespace lookup indexes back the planned env-state read
@@ -465,19 +471,19 @@ var neo4jRetirementLookupIndexes = []string{
 }
 
 // neo4jUIDLookupIndexes are uid RANGE indexes applied on Neo4j only, the
-// mirror of the NornicDB-only lookup lists above. Rationale and
-// DocumentationSection are MERGEd on uid (canonical/node/rationale_edges.go,
-// canonical/node/documentation_edges.go) but carry no uid uniqueness constraint.
-// Their uids reach API callers as the source_id of EXPLAINS / DOCUMENTS
+// mirror of the NornicDB-only lookup lists above. Rationale is MERGEd on uid
+// (canonical/node/rationale_edges.go) but carries no uid uniqueness
+// constraint. Its uids reach API callers as the source_id of EXPLAINS
 // neighbours on the relationships row, and the Neo4j entity-id anchor
-// (codemodel.Neo4jEntityIDAnchor) seeks them through these indexes instead of
-// scanning every node (#7057). NornicDB readers resolve the label first and
+// (codemodel.Neo4jEntityIDAnchor) seeks them through this index instead of
+// scanning every node (#7057). DocumentationSection carried a sibling
+// documentation_section_uid index until #12263 gave it a uid uniqueness
+// constraint (uidConstraintLabels), whose backing index replaces it. NornicDB readers resolve the label first and
 // never use that anchor, so these stay off the NornicDB dialect: a NornicDB
 // fingerprint bump would force a full schema re-apply on every existing store,
 // and re-issued property indexes re-backfill there (nornicdb-pitfalls.md).
 var neo4jUIDLookupIndexes = []string{
 	"CREATE INDEX rationale_uid IF NOT EXISTS FOR (r:Rationale) ON (r.uid)",
-	"CREATE INDEX documentation_section_uid IF NOT EXISTS FOR (s:DocumentationSection) ON (s.uid)",
 }
 
 // neo4jInfraSearchKeyIndexes is the Neo4j-only #7245 FULLTEXT index over the

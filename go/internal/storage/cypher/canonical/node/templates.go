@@ -196,7 +196,9 @@ DETACH DELETE n`
 
 const RepositoryUpsertCypher = `MERGE (r:Repository {id: $repo_id})
 SET r.name = $name, r.path = $path, r.local_path = $local_path,
-    r.remote_url = $remote_url, r.repo_slug = $repo_slug,
+    r.remote_url = $remote_url,
+    r.normalized_remote_url = $normalized_remote_url,
+    r.repo_slug = $repo_slug,
     r.has_remote = $has_remote, r.scope_id = $scope_id,
     r.generation_id = $generation_id,
     r.evidence_source = 'projector/canonical'`

@@ -30,6 +30,10 @@ contract.
   (RUNS_ON, #6671). `assert-edges` then counts that pair's multiplicity across
   all `evidence_source` stamps. If distinct stamps are distinct edges by
   design, leave it false.
+- `documentation_edges` is no longer a single-type family here (#12263). It
+  owns `DOCUMENTS` and `DOCUMENTS_REPO`, so its type set lives beside its
+  templates (`node.DocumentationMaterializedEdgeTypes`) and this package keeps
+  only its empty identity entry in `family_identity.go`.
 - Keep the repo-dependency alternation derived, not relisted
   (`TestRepoDependencyRegistryDerivesTheAlternationRatherThanRelistingIt`).
 - The predicate-scoped family (`predicate_families.go`, #8358) holds writer

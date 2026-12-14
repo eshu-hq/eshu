@@ -30,8 +30,8 @@ const (
 	secretsIAMScaleS3Budget            = 360 * time.Second
 	secretsIAMScaleMaxLoad1            = 8.0
 	secretsIAMScaleTimingPlanCacheMode = "force_generic_plan"
-	secretsIAMScaleFirstParamTypes     = "text[], text[], text[], text[], text[], text[], text[], text, text, int"
-	secretsIAMScaleCursorParamTypes    = "text[], text[], text[], text[], text[], text[], text[], text, text, timestamptz, text, int"
+	secretsIAMScaleFirstParamTypes     = "text[], text[], text[], text[], text[], text[], text[], text[], text, text, int"
+	secretsIAMScaleCursorParamTypes    = "text[], text[], text[], text[], text[], text[], text[], text[], text, text, timestamptz, text, int"
 )
 
 // TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive is the scaled
@@ -479,6 +479,7 @@ func secretsIAMScaleExecuteArgs(
 		secretsIAMScaleTextArrayLiteral(anchors.vaultKVPathFingerprints.values()),
 		secretsIAMScaleTextArrayLiteral(anchors.gcpPrincipalFingerprints.values()),
 		secretsIAMScaleTextArrayLiteral(anchors.gcpServiceAccountEmailDigests.values()),
+		secretsIAMScaleTextArrayLiteral(anchors.vaultKVClusterMounts.values()),
 		"'" + seedScope + "'",
 		"'" + seedGen + "'",
 	}, ", ") + ", " + cursorPrefix + strconv.Itoa(listFactsByKindPageSize)

@@ -374,7 +374,10 @@ const (
 	// lock-only gating volume/wait, and how often?" at 3 AM. The #12258
 	// supply-chain graph counter (eshu_dp_supply_chain_graph_writes_total)
 	// reuses it for sbom_attestation_graph, cicd_graph,
-	// security_alert_graph, and advisory_group_impact.
+	// security_alert_graph, and advisory_group_impact. The #12263 graph
+	// bridge counter (eshu_dp_graph_bridge_writes_total) reuses it for
+	// work_item_graph, incident_work_item_tracking, and
+	// documentation_document_graph.
 	MetricDimensionOwnershipFamily = "family"
 	// MetricDimensionCoverageSignal labels the observability coverage correlation
 	// counter (eshu_dp_observability_coverage_correlations_total) with the closed

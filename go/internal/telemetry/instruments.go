@@ -4468,6 +4468,11 @@ type Instruments struct {
 	// outcomes by closed family and outcome. Registered by
 	// registerSupplyChainGraphInstruments.
 	SupplyChainGraphWrites metric.Int64Counter
+	// GraphBridgeWrites counts #12263 graph bridge projection outcomes
+	// (eshu_dp_graph_bridge_writes_total{family, outcome}): the WorkItem
+	// graph, the Incident TRACKED_BY bridge, and the documentation document
+	// graph.
+	GraphBridgeWrites metric.Int64Counter
 	// WorkflowClaimPlaneRequests counts #8875 collector requests to the
 	// workflow claim plane by operation and outcome. Registered by
 	// registerClaimPlaneInstruments.

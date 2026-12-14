@@ -23,8 +23,8 @@ import "testing"
 func TestAssumesIAMRoleFamilyOduStableKeysAreUnique(t *testing.T) {
 	t.Parallel()
 	odu := AssumesIAMRoleFamilyOdu().Odu
-	if len(odu.Facts) != 41 {
-		t.Fatalf("assumes_iam_role Odù carries %d facts, want 41 (two exact lanes plus four non-producing controls plus four endpoint observations)", len(odu.Facts))
+	if len(odu.Facts) != 45 {
+		t.Fatalf("assumes_iam_role Odù carries %d facts, want 45 (two exact lanes plus four ASSUMES_IAM_ROLE non-producers plus eight endpoint observations, lanes C-F's Vault Kubernetes chains adding pod templates)", len(odu.Facts))
 	}
 	seen := make(map[string]string, len(odu.Facts))
 	for _, env := range odu.Facts {

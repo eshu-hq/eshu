@@ -614,6 +614,41 @@
           "stable_fact_key": "wl-auth-b"
         },
         {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-authenticates",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-auth-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "init": false,
+                "name": "auth-app-f-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-auth-f"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-auth-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            ],
+            "labels": {
+              "app": "auth-app-f"
+            },
+            "name": "auth-app-f",
+            "namespace": "default",
+            "object_id": "wl-auth-f",
+            "selector": {
+              "app": "auth-app-f"
+            },
+            "service_account": "auth-app-f"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-auth-f"
+        },
+        {
           "collector_kind": "aws",
           "fact_kind": "aws_resource",
           "fencing_token": 1,

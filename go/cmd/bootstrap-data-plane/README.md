@@ -201,6 +201,68 @@ canonical nodes are deleted after their edges move) and was approved for
 canonical duplicates only. NornicDB is not supported for deployment and gets
 no populated-store migration; a fresh NornicDB graph needs none.
 
+## Repository normalized_remote_url backfill
+
+On Neo4j only, after the Module import_key migration and before the marker
+(and in `neo4jAdoptionGate` on the adoption path),
+`backfillRepositoryNormalizedRemoteURLs` fills
+`Repository.normalized_remote_url` on nodes a pre-#12263 projector wrote. The
+AlertRule to Repository `DOCUMENTED_IN` bridge and the `DOCUMENTS_REPO` URL
+bridge match on that property, and only the canonical Repository upsert writes
+it, so a Repository that never re-projects would never match, and the first
+complete observability generation's stale sweep would delete its edges for
+good.
+
+The value comes from `repositoryidentity.NormalizeRemoteURL`, the call the
+canonical writer makes. A remote that normalizes to `""` (whitespace only, a
+bare `/`) or is not a string is left null and counted as
+`skipped_unnormalizable`, as the writer leaves it. The read pages by
+`WHERE r.id > $after ... ORDER BY r.id LIMIT 500`, which the `repository_id`
+uniqueness constraint's index serves, and returns only nodes with a non-empty
+`remote_url` and a null `normalized_remote_url`. Expected cardinality is one
+node per indexed repository: thousands to tens of thousands, so a handful to
+a few dozen pages. Each page's write is a compare-and-set:
+
+```cypher
+UNWIND $rows AS row
+MATCH (r:Repository {id: row.id})
+WHERE r.normalized_remote_url IS NULL AND r.remote_url = row.remote_url
+SET r.normalized_remote_url = row.normalized_remote_url
+```
+
+The rows go through `graph.GuardIndexKeyWrites` first, as every production
+writer's do through `InstrumentedExecutor`: a normalized value over
+`graph.MaxIndexKeyBytes` would make Neo4j reject the page on every rerun, so
+that row is left null and counted as `skipped_oversized`. A projector that
+wrote the node after the read wins, and the row counts as `cas_skipped`. There is no `evidence_source` filter. Every read and write is its
+own auto-commit statement bounded by `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT`.
+Any error returns, leaves the marker unset, and the next run resumes, because
+committed pages no longer match the read.
+
+Upgrade note: bootstrap-data-plane backfills `Repository.normalized_remote_url`
+after the graph DDL and before the schema marker. Run it to completion before
+rolling reducers. A reducer that runs a complete observability generation
+before the backfill deletes AlertRule to Repository `DOCUMENTED_IN` edges; they
+return on the first observability generation after the backfill. A Repository
+written by a pre-#12263 projector during rollout has no `normalized_remote_url`
+until a #12263 projector projects it or bootstrap-data-plane runs again with
+`ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`. A run that finds the current marker
+skips the graph phase, and the backfill with it.
+
+Performance characteristics: the backfill adds one id-ordered
+read per 500 candidate Repository nodes plus one compare-and-set write per
+non-empty page, only on a run that applies the graph schema. The read is
+seeked by the `repository_id` constraint and stops after the first short page.
+A rerun after completion reads only the null, non-empty, unnormalizable
+remotes and writes nothing.
+
+Observability signals: one structured log,
+`bootstrap.graph.repository_normalized_remote_url.backfilled`, carries
+`scanned`, `set`, `skipped_unnormalizable`, `skipped_oversized`,
+`cas_skipped`, `pages`, `page_size`, and `duration_seconds`. A failed read or write returns an error
+naming the stage, logged as `runtime.startup.failed`. There is no span,
+because this binary registers no trace provider (see Telemetry).
+
 ## Telemetry
 
 Uses the shared telemetry bootstrap and the structured logger scoped to
@@ -230,7 +292,10 @@ probe refuses, `bootstrap.graph.infra_search_key.label_backfilled` per label
 `runbook`) when the verify refuses the marker. `imports_on_duplicates` counts
 the IMPORTS edges found on the deleted duplicates; each was moved to the
 keeper or folded into the keeper's own edge from that file, so it is not a
-count of edges created.
+count of edges created. The Repository backfill emits
+`bootstrap.graph.repository_normalized_remote_url.backfilled` (`scanned`,
+`set`, `skipped_unnormalizable`, `skipped_oversized`, `cas_skipped`, `pages`,
+`page_size`, `duration_seconds`).
 With adoption-only enabled, an incomplete catalog also returns a bounded
 refusal error; `runtime.startup.failed` records that error at the top level.
 Postgres bootstrap uses this runtime's structured logger for each started and

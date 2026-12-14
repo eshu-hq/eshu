@@ -29,7 +29,7 @@ func TestLiveWorkItemsPlans(t *testing.T) {
 WITH s AS (SELECT scope_id, row_number() OVER (ORDER BY scope_id) - 1 AS n FROM ingestion_scopes WHERE scope_id LIKE 'jira-plan-%')
 INSERT INTO work_items_current (scope_id, provider, provider_work_item_id, work_item_key, generation_id, fencing_token,
   fact_id, project_key, issue_type, status, priority, summary, epic_key, sprint_name, sprint_state, labels,
-  linked_repository_ids, updated_at, observed_at)
+  linked_repository_ids, external_links, updated_at, observed_at)
 SELECT s.scope_id, 'jira', g::text, 'P' || (g % 200) || '-' || g, 'gen-' || s.scope_id, 1, 'fact-' || g,
   'P' || (g % 200), (ARRAY['Bug','Story','Task','Epic','Sub-task'])[1 + g % 5],
   (ARRAY['To Do','In Progress','In Review','Done'])[1 + g % 4], (ARRAY['Highest','High','Medium','Low'])[1 + g % 4],
@@ -38,6 +38,7 @@ SELECT s.scope_id, 'jira', g::text, 'P' || (g % 200) || '-' || g, 'gen-' || s.sc
   CASE WHEN g % 2 = 0 THEN 'Sprint ' || (g % 60) ELSE '' END,
   CASE WHEN g % 2 = 0 THEN (ARRAY['active','closed','future'])[1 + g % 3] ELSE '' END,
   ARRAY['label-' || (g % 150)], ARRAY['repository:r_' || (g % 500)],
+  jsonb_build_array(jsonb_build_object('url_fingerprint', 'fp-' || (g % 500))),
   now() - (g || ' minutes')::interval, now()
 FROM generate_series(1, 20000) AS g JOIN s ON s.n = g % 40`)
 	mustExecLive(ctx, t, db, `VACUUM ANALYZE work_items_current`)
@@ -53,6 +54,7 @@ FROM generate_series(1, 20000) AS g JOIN s ON s.n = g % 40`)
 		"work_items_current_sprint_idx":                    `SELECT work_item_key FROM work_items_current WHERE sprint_name = 'Sprint 4' AND sprint_state = 'closed'`,
 		"work_items_current_labels_gin_idx":                `SELECT work_item_key FROM work_items_current WHERE labels @> ARRAY['label-3']::text[]`,
 		"work_items_current_linked_repository_ids_gin_idx": `SELECT work_item_key FROM work_items_current WHERE linked_repository_ids @> ARRAY['repository:r_3']::text[]`,
+		"work_items_current_external_links_gin":            `SELECT work_item_key FROM work_items_current WHERE external_links @> jsonb_build_array(jsonb_build_object('url_fingerprint', 'fp-3'))`,
 		"work_items_current_summary_fts_idx":               `SELECT work_item_key FROM work_items_current WHERE to_tsvector('english'::regconfig, summary || ' ' || work_item_key) @@ plainto_tsquery('english', 'alpha5')`,
 	}
 	rows, err := db.QueryContext(ctx, `SELECT indexname FROM pg_indexes WHERE tablename = $1 ORDER BY indexname`, readmodel.Table)

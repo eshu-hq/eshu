@@ -34,6 +34,9 @@ graph/
   schema.go      — SchemaBackend, EnsureSchema, EnsureSchemaWithBackend
                    and EnsureSchemaWithBackendStrict
   schema_application.go — schema fingerprint and compatibility policy helpers
+  schema_predecessors.go — current-to-predecessor fingerprint chain
+  schema_fingerprint_history.go — older fingerprints, moved out of
+                   schema_application.go to keep it under the line cap
   schema_execution.go — schema DDL progress logging and context-budget handling
   schema_statements.go — ordered schema statement inspection helpers
   schema_labels.go — schema label naming helpers
@@ -389,6 +392,30 @@ relies on for every other label in `uidConstraintLabels`.
   anchored
   (#7097).
   Its fingerprint moved and the previous one stays compatible.
+- The #12263 work item and documentation graph adds `WorkItem`,
+  `DocumentationDocument`, and `DocumentationSection` uid uniqueness
+  constraints (`uidConstraintLabels`). It adds `work_item_key`,
+  `work_item_parent_key`, `work_item_scope_id`,
+  `documentation_document_source_url`, `documentation_document_scope_id`,
+  `alert_rule_runbook_url`, and `repository_normalized_remote_url` indexes.
+  Neo4j refuses a uniqueness constraint on a (label, property) pair that
+  already has an index, so Neo4j runs `DROP INDEX documentation_section_uid IF
+  EXISTS` (`neo4jRetiredUIDIndexDrops`, applied by `retiredUIDIndexDrops`)
+  immediately before the uid constraints, and `neo4jUIDLookupIndexes` no
+  longer lists that index. The change is additive: the fingerprint moved and
+  the prior tip (`...PreWorkItemDocumentationGraphFingerprint`) stays
+  compatible in `schema_predecessors.go`.
+  Upgrade note: on Neo4j, bootstrap-data-plane backfills
+  `Repository.normalized_remote_url` after the graph DDL and before the schema
+  marker. Run it to completion before rolling reducers. A reducer that runs a
+  complete observability generation before the backfill deletes AlertRule to
+  Repository `DOCUMENTED_IN` edges; they return on the first observability
+  generation after the backfill. A Repository written by a pre-#12263
+  projector during rollout has no `normalized_remote_url` until a #12263
+  projector projects it or bootstrap-data-plane runs again with
+  `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true`; a run that finds the current marker
+  skips the graph phase, the backfill included. See
+  `go/cmd/bootstrap-data-plane/README.md`.
 - The schema contract is the checked-in Go-owned truth for node labels,
   constraints, performance indexes, and full-text indexes. Changes here must
   update the active ADR chunk status row.

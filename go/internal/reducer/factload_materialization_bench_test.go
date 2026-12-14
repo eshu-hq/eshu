@@ -50,6 +50,13 @@ func benchFactloadCorpusEnvelopes(n int) []facts.Envelope {
 				},
 			},
 			facts.Envelope{
+				FactKind: docs.LinkFactKind,
+				FactID:   fmt.Sprintf("fact-link-%d", i),
+				Payload: map[string]any{
+					"document_id": fmt.Sprintf("doc:git:bench-repo:docs/doc-%d.md", i),
+				},
+			},
+			facts.Envelope{
 				FactKind: factload.FactKindContentEntity,
 				FactID:   fmt.Sprintf("fact-entity-%d", i),
 				Payload:  map[string]any{"repo_id": "bench-repo"},

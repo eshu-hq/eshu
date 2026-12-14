@@ -44,7 +44,7 @@ func secretsIAMExactChains(index secretsIAMIndex) (
 		hasGCPBinding := len(index.gcpK8sBindings[serviceAccountKey]) > 0
 		roles := index.irsa[serviceAccountKey]
 		vaultRoles := index.vaultRoles[serviceAccountKey]
-		if len(roles) == 0 || len(vaultRoles) == 0 {
+		if len(vaultRoles) == 0 {
 			if len(gcpChains) > 0 || hasGCPBinding {
 				continue
 			}
@@ -59,6 +59,9 @@ func secretsIAMExactChains(index secretsIAMIndex) (
 			))
 			continue
 		}
+		// covered records the (workload, Vault role) pairs an exact AWS chain
+		// carries, so the Vault-Kubernetes chain below fills only the rest.
+		covered := map[string]bool{}
 		for _, roleEvidence := range roles {
 			roleARN := roleEvidence.roleARN
 			principals := index.iamPrincipals[roleARN]
@@ -92,12 +95,17 @@ func secretsIAMExactChains(index secretsIAMIndex) (
 				for _, workload := range workloads {
 					chain := secretsIAMChain(serviceAccountKey, workload, roleEvidence, trust, vaultRole, roleUID)
 					chains = append(chains, chain)
+					covered[secretsIAMVaultPairKey(chain.WorkloadObjectID, chain.VaultRoleJoinKey)] = true
 					chainPaths, pathGaps := secretsIAMVaultPaths(chain, vaultRole, index)
 					paths = append(paths, chainPaths...)
 					gaps = append(gaps, pathGaps...)
 				}
 			}
 		}
+		k8sChains, k8sPaths, k8sGaps := secretsIAMVaultK8sChainsForServiceAccount(serviceAccountKey, workloads, vaultRoles, covered, index)
+		chains = append(chains, k8sChains...)
+		paths = append(paths, k8sPaths...)
+		gaps = append(gaps, k8sGaps...)
 	}
 	return chains, paths, gaps
 }
@@ -175,75 +183,6 @@ func secretsIAMChain(
 		SourceScopes:            payloadcore.UniqueSortedStrings([]string{workload.env.ScopeID, roleEvidence.env.ScopeID, trust.ScopeID, vaultRole.env.ScopeID}),
 		SourceGenerations:       payloadcore.UniqueSortedStrings([]string{workload.env.GenerationID, roleEvidence.env.GenerationID, trust.GenerationID, vaultRole.env.GenerationID}),
 	}
-}
-
-func secretsIAMVaultPaths(
-	chain SecretsIAMIdentityTrustChain,
-	vaultRole secretsIAMVaultRole,
-	index secretsIAMIndex,
-) ([]SecretsIAMSecretAccessPath, []SecretsIAMPostureGap) {
-	var paths []SecretsIAMSecretAccessPath
-	var gaps []SecretsIAMPostureGap
-	for _, policyKey := range vaultRole.decoded.TokenPolicyJoinKeys {
-		policies := index.vaultPolicies[policyKey]
-		if len(policies) == 0 {
-			gaps = append(gaps, secretsIAMGap(
-				"missing_vault_policy",
-				SecretsIAMTrustChainStateUnresolved,
-				"Vault auth role references a policy that was not collected",
-				chain.ServiceAccountJoinKey,
-				[]string{vaultRole.env.FactID},
-				[]string{"vault_acl_policy"},
-				nil,
-			))
-			continue
-		}
-		for _, policy := range policies {
-			for _, rule := range vaultPolicyRules(policy) {
-				if !secretsIAMContainsLower(rule.capabilities, "read") {
-					continue
-				}
-				kv := index.vaultKV[rule.pathFingerprint]
-				if len(kv) == 0 {
-					gaps = append(gaps, secretsIAMGap(
-						"missing_vault_kv_metadata",
-						SecretsIAMTrustChainStateUnresolved,
-						"Vault ACL policy rule has no matching KV metadata path fingerprint",
-						chain.ServiceAccountJoinKey,
-						[]string{policy.env.FactID},
-						[]string{"vault_kv_metadata"},
-						nil,
-					))
-					continue
-				}
-				for _, metadata := range kv {
-					paths = append(paths, SecretsIAMSecretAccessPath{
-						PathID:             secretsIAMID("secret_access_path", chain.ChainID, policyKey, rule.pathFingerprint),
-						ChainID:            chain.ChainID,
-						State:              SecretsIAMTrustChainStateExact,
-						Confidence:         "exact",
-						KVPathFingerprint:  rule.pathFingerprint,
-						VaultMountJoinKey:  metadata.decoded.MountJoinKey,
-						VaultPolicyJoinKey: policyKey,
-						Capabilities:       payloadcore.UniqueSortedStrings(rule.capabilities),
-						EvidenceFactIDs:    secretsIAMPathEvidence(chain, vaultRole, policy, metadata),
-					})
-				}
-			}
-		}
-	}
-	return paths, gaps
-}
-
-func secretsIAMPathEvidence(
-	chain SecretsIAMIdentityTrustChain,
-	vaultRole secretsIAMVaultRole,
-	policy secretsIAMVaultPolicy,
-	metadata secretsIAMVaultKV,
-) []string {
-	evidence := append([]string{}, chain.EvidenceFactIDs...)
-	evidence = append(evidence, vaultRole.env.FactID, policy.env.FactID, metadata.env.FactID)
-	return payloadcore.UniqueSortedStrings(evidence)
 }
 
 func secretsIAMCoverageGaps(envelopes []facts.Envelope) []SecretsIAMPostureGap {

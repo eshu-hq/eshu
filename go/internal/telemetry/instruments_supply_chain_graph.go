@@ -52,7 +52,8 @@ const (
 )
 
 // registerSupplyChainGraphInstruments registers the #12258 graph write
-// counter on inst, labeled only by the closed family and outcome sets.
+// counter and the #12263 graph bridge counter on inst, labeled only by the
+// closed family and outcome sets.
 func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.SupplyChainGraphWrites, err = meter.Int64Counter(
@@ -61,7 +62,24 @@ func registerSupplyChainGraphInstruments(meter metric.Meter, inst *Instruments) 
 	); err != nil {
 		return fmt.Errorf("register SupplyChainGraphWrites counter: %w", err)
 	}
+	if inst.GraphBridgeWrites, err = meter.Int64Counter(
+		"eshu_dp_graph_bridge_writes_total",
+		metric.WithDescription("#12263 graph bridge projection outcomes by family (work_item_graph, incident_work_item_tracking, documentation_document_graph) and the supply-chain graph outcome set (edges_desired, ambiguous_skipped, undecodable_skipped, unresolved_skipped, nodes_created, nodes_deleted, edges_created, edges_deleted, fence_rejected, failed)"),
+	); err != nil {
+		return fmt.Errorf("register GraphBridgeWrites counter: %w", err)
+	}
 	return nil
+}
+
+// RecordGraphBridgeWrites adds count to GraphBridgeWrites (#12263) for a
+// closed family (work_item_graph, incident_work_item_tracking,
+// documentation_document_graph) and a SupplyChainGraphOutcome* outcome. A
+// non-positive count records nothing.
+func (i *Instruments) RecordGraphBridgeWrites(ctx context.Context, family, outcome string, count int64) {
+	if i == nil || i.GraphBridgeWrites == nil || count <= 0 {
+		return
+	}
+	i.GraphBridgeWrites.Add(ctx, count, metric.WithAttributes(AttrOwnershipFamily(family), AttrOutcome(outcome)))
 }
 
 // RecordSupplyChainGraphWrites adds count to SupplyChainGraphWrites for a

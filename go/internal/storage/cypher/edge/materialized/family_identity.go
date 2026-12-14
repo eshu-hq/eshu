@@ -7,10 +7,11 @@ import (
 	"fmt"
 )
 
-// materializedEdgeIdentityByFamily declares identity for the four
+// materializedEdgeIdentityByFamily declares identity for the five
 // reducer.MaterializedEdgeFamilies() entries NOT covered by
-// singleTypeMaterializedEdgeFamilies: code_calls, sql_relationships, and
-// inheritance_edges keep their own multi-type registries next to their
+// singleTypeMaterializedEdgeFamilies: code_calls, sql_relationships,
+// inheritance_edges, and documentation_edges keep their own multi-type
+// registries next to their
 // writers (see the package doc comment in families.go), and repo_dependency shares
 // the DEPENDS_ON type with workload_dependency. Three declare an explicit
 // empty identity because their relationship MERGEs key on endpoint nodes alone.
@@ -35,6 +36,10 @@ var materializedEdgeIdentityByFamily = map[string]map[string][]string{
 	"code_calls":        {},
 	"sql_relationships": {},
 	"inheritance_edges": {},
+	// documentation_edges became multi-type in #12263 (DOCUMENTS,
+	// DOCUMENTS_REPO); each MERGE keys on its section
+	// and target endpoints alone.
+	"documentation_edges": {},
 }
 
 // MaterializedEdgeIdentityProperties returns a copy of the relationship

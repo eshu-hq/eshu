@@ -422,8 +422,9 @@ func TestEnsureSchemaFulltextFallback(t *testing.T) {
 		}
 	}
 	// EnsureSchema is the Neo4j dialect, which also creates the Neo4j-only
-	// #7245 infra_search_key_ft index.
-	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes); fallbackCount != want {
+	// #7245 infra_search_key_ft and #12263
+	// documentation_document_referenced_work_item_keys_ft indexes.
+	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes) + len(neo4jDocumentationWorkItemKeyIndexes); fallbackCount != want {
 		t.Fatalf("fallback fulltext calls = %d, want %d", fallbackCount, want)
 	}
 }

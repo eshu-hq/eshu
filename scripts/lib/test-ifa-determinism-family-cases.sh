@@ -168,13 +168,13 @@ post_delta_dump_line="$(rg -n --fixed-strings -- 'log "N=${n}: canonicalize post
 	|| fail "every N cell must exact-assert code_calls, documentation, rationale exact-one, and the delta-generation Charge survivor after the shared delta drain and before its graph dump"
 
 # documentation_edges (#5994): every N cell must drive the committed cassette
-# and assert its hand-derived three-edge set (Function, Class, and the
-# SqlTable-target case, batchCanonicalDocumentationEntityEdgeCypher's MATCH
-# label alternation). Digest equality cannot detect empty == empty.
+# and assert its hand-derived five-edge set (DOCUMENTS to a Function, a Class,
+# and the SqlTable-target case, batchCanonicalDocumentationEntityEdgeCypher's
+# MATCH label alternation, plus the two DOCUMENTS_REPO edges of #12263). Digest equality cannot detect empty == empty.
 require_documentation_lib "documentation cassette drive" 'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"'
 require_documentation_lib "documentation assert-edges domain" "-domain documentation_edges"
 require_documentation_lib "documentation expected-set argument" '-expected "${expected_edges}"'
-require_documentation_lib "documentation non-vacuity framing" "three-edge exact set"
+require_documentation_lib "documentation non-vacuity framing" "five-edge exact set"
 require_code "post-delta rationale durable generation" '"${ifa_rationale_delta_generation_id}"'
 require_code "post-delta rationale durable tuple" '"${ifa_rationale_delta_expected_tuple}"'
 delta_function="$(rg -U --pcre2 --only-matching -- '(?ms)^ifa_det_run_sql_delta_live\(\) \{.*?^\}' "${delta_lib}")"

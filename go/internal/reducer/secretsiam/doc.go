@@ -11,11 +11,30 @@
 // packet, runs [BuildSecretsIAMTrustChainReadModels] over it, and publishes
 // four durable fact kinds through a [SecretsIAMTrustChainWriter] —
 // identity trust chains, privilege posture observations, secret access paths,
-// and posture gaps. [SecretsIAMGraphProjectionHandler] serves
+// and posture gaps — plus one Vault cloud bridge fact per exact bridge.
+// [SecretsIAMGraphProjectionHandler] serves
 // reducercontract.DomainSecretsIAMGraphProjection: it re-reads those derived
 // facts, runs [ExtractSecretsIAMGraphRows] to turn the exact ones into four
-// node families and five SECRETS_IAM_* edge families, and writes them through a
-// [SecretsIAMGraphWriter].
+// node families and five SECRETS_IAM_* edge types, and writes them through a
+// [SecretsIAMGraphWriter]. That writer has six edge methods because
+// SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE has two sources: a ServiceAccount
+// and, for a Vault cloud bridge, a CloudResource.
+//
+// # Vault chains and cloud bridges
+//
+// A Vault Kubernetes auth role that binds a ServiceAccount join key exactly
+// gives its workloads a chain with no AWS hop; an exact AWS chain to the same
+// role takes precedence. A Vault AWS or GCP auth role that binds one principal
+// exactly becomes a [SecretsIAMVaultCloudBridge] to that principal's
+// CloudResource. Wildcard, uncollected, and ambiguous principals yield posture
+// gaps, not edges. Secret access paths match ACL rules to KV entries by
+// plaintext glob over the full KV v2 request path when both sides carry
+// plaintext, and by fingerprint otherwise. A policy reaches its own and its
+// child namespaces. Rules combine across the role's policies the way Vault
+// compiles one ACL: the highest-priority path wins, and one path held by
+// several policies unions their capabilities. A rule that governs only the
+// KV v2 metadata endpoint never projects SECRETS_IAM_GRANTS_SECRET_READ, and
+// a winning deny yields a gap and no path.
 //
 // # Partial is a first-class answer
 //
@@ -37,8 +56,8 @@
 //
 // Cross-scope endpoint presence is the second. Before writing, the handler asks
 // [gpphase.EndpointPresenceLookup] whether every KubernetesWorkload and
-// CloudResource uid its edges reference is already committed. If any is
-// missing it returns a retryable error classified
+// CloudResource uid its edges reference, bridge edges included, is already
+// committed. If any is missing it returns a retryable error classified
 // [SecretsIAMEndpointNotReadyFailureClass], so the queue re-runs the intent
 // once those endpoints commit rather than committing a projection with edges
 // silently dropped (issue #1380). A nil lookup disables the gate.

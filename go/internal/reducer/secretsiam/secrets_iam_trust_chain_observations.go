@@ -85,6 +85,7 @@ func secretsIAMGap(
 }
 
 type vaultPolicyRule struct {
+	path            string
 	pathFingerprint string
 	capabilities    []string
 }
@@ -102,6 +103,7 @@ func vaultPolicyRules(policy secretsIAMVaultPolicy) []vaultPolicyRule {
 	out := make([]vaultPolicyRule, 0, len(policy.decoded.Rules))
 	for _, rule := range policy.decoded.Rules {
 		out = append(out, vaultPolicyRule{
+			path:            stringOrEmpty(rule.Path),
 			pathFingerprint: stringOrEmpty(rule.PathFingerprint),
 			capabilities:    rule.Capabilities,
 		})

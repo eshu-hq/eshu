@@ -94,6 +94,11 @@ func ensureSchemaWithBackend(
 			return err
 		}
 	}
+	if dialect.includeDocumentationWorkItemKeyIndex {
+		if err := apply("neo4j_documentation_work_item_key_index", neo4jDocumentationWorkItemKeyIndexes); err != nil {
+			return err
+		}
+	}
 	if dialect.includeRetirementLookupIndexes {
 		if err := apply("neo4j_retirement_lookup_indexes", neo4jRetirementLookupIndexes); err != nil {
 			return err
@@ -116,6 +121,11 @@ func ensureSchemaWithBackend(
 		if err := apply("nornicdb_uid_lookup_index_drops", nornicDBUIDLookupIndexDrops()); err != nil {
 			return err
 		}
+	}
+
+	if err := apply(string(dialect.backend)+"_retired_uid_index_drops",
+		dialect.retiredUIDIndexDrops); err != nil {
+		return err
 	}
 
 	for _, label := range uidConstraintLabels {
@@ -242,6 +252,9 @@ func schemaStatementTotal(dialect schemaDialect) int {
 	if dialect.includeInfraSearchKeyIndex {
 		total += len(neo4jInfraSearchKeyIndexes)
 	}
+	if dialect.includeDocumentationWorkItemKeyIndex {
+		total += len(neo4jDocumentationWorkItemKeyIndexes)
+	}
 	if dialect.includeRetirementLookupIndexes {
 		total += len(neo4jRetirementLookupIndexes)
 	}
@@ -251,6 +264,7 @@ func schemaStatementTotal(dialect schemaDialect) int {
 	if dialect.dropUIDLookupIndexes {
 		total += len(nornicDBUIDLookupIndexDrops())
 	}
+	total += len(dialect.retiredUIDIndexDrops)
 	total += len(uidConstraintLabels)
 	for _, ft := range schemaFulltextIndexes {
 		total += len(dialect.fulltextForms(ft))

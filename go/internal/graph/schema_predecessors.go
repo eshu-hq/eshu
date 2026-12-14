@@ -223,12 +223,35 @@ const (
 	// of those labels and no existing MERGE or MATCH identity changes.
 	graphSchemaNeo4jPreSupplyChainGraphFingerprint    = "2508a6b44ac9cfcfc0f6efa77edf8f5bf966ec15d798b0c78b9799072eef6865"
 	graphSchemaNornicDBPreSupplyChainGraphFingerprint = "967397d15ffe2acad2b8f6cc476d13025a06c66c7fbf8837683be6f906070d9c"
+
+	// #12263: immediate pre-work-item/documentation-graph tips (the #12258
+	// tip). The WorkItem, DocumentationDocument, and DocumentationSection uid
+	// constraints, the work item, document, AlertRule runbook_url, and
+	// Repository normalized_remote_url indexes, and the Neo4j drop of the
+	// documentation_section_uid RANGE index the new constraint replaces are
+	// additive: an older writer emits no WorkItem or DocumentationDocument
+	// nodes and already MERGEs DocumentationSection on uid, so no existing
+	// MERGE or MATCH identity changes. An older projector leaves
+	// normalized_remote_url unset. On Neo4j, bootstrap-data-plane backfills
+	// Repository.normalized_remote_url after the graph DDL and before the
+	// schema marker. Run it to completion before rolling reducers. A reducer
+	// that runs a complete observability generation before the backfill
+	// deletes AlertRule to Repository DOCUMENTED_IN edges; they return on the
+	// first observability generation after the backfill. A Repository written
+	// by a pre-#12263 projector during rollout has no normalized_remote_url
+	// until a #12263 projector projects it or bootstrap-data-plane runs again
+	// with ESHU_GRAPH_SCHEMA_FORCE_REAPPLY=true (a run that finds the current
+	// marker skips the graph phase, the backfill included).
+	graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint    = "8b27a615de6e6b7d516bfa9cdb6fccf4140f9ef547a247b1245b55750b152050"
+	graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint = "eb9fae8f8d7d0da905b780d24541629047fd864fc82f9f4a03307319a49d6090"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #12263: additive work item and documentation graph constraints and indexes on top of #12258.
+		graphSchemaNeo4jFingerprint:                              {graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint},
+		graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint: {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
 		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
-		graphSchemaNeo4jFingerprint:                    {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
 		graphSchemaNeo4jPreSupplyChainGraphFingerprint: {graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
 		graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint: {graphSchemaNeo4jPreCloudPostureBridgesFingerprint},
@@ -278,8 +301,9 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	},
 	SchemaBackendNornicDB: {
 		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
-		graphSchemaNornicDBFingerprint:                    {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
-		graphSchemaNornicDBPreSupplyChainGraphFingerprint: {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
+		graphSchemaNornicDBFingerprint:                              {graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint},
+		graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint: {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
+		graphSchemaNornicDBPreSupplyChainGraphFingerprint:           {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
 		graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint: {graphSchemaNornicDBPreCloudPostureBridgesFingerprint},
 		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck

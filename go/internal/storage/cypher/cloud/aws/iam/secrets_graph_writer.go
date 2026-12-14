@@ -104,6 +104,27 @@ SET rel.scope_id = row.scope_id,
     rel.confidence = row.confidence,
     rel.evidence_fact_ids = row.evidence_fact_ids`
 
+	// SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher links a cloud
+	// principal CloudResource (AWS IAM role/user or GCP service account) to the
+	// Vault auth role that binds it exactly (#12263). Both endpoints are
+	// uid-constrained and MATCH-only: a missing CloudResource is a no-op and is
+	// never created. RetractScope also runs an explicit CloudResource-anchored
+	// edge retract so stale edges are deleted even when another scope overwrote
+	// SecretsIAMVaultAuthRole.scope_id.
+	// #nosec G101 -- Cypher template; const name contains "Secret"/"Vault" but the value is a parameterized graph-write query, not a credential literal
+	SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher = `UNWIND $rows AS row
+MATCH (c:CloudResource {uid: row.cloud_resource_uid})
+MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
+MERGE (c)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)
+SET rel.principal_kind = row.principal_kind,
+    rel.auth_method = row.auth_method,
+    rel.match_basis = row.match_basis,
+    rel.scope_id = row.scope_id,
+    rel.generation_id = row.generation_id,
+    rel.evidence_source = row.evidence_source,
+    rel.confidence = row.confidence,
+    rel.evidence_fact_ids = row.evidence_fact_ids`
+
 	// #nosec G101 -- Cypher template; const name contains "Secret"/"Policy" but the value is a parameterized graph-write query, not a credential literal
 	SecretsIAMUsesVaultPolicyEdgeUpsertCypher = `UNWIND $rows AS row
 MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
@@ -162,6 +183,15 @@ DETACH DELETE n`
 	// DETACH DELETE its target in one managed transaction.
 	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
 	secretsIAMUsesServiceAccountEdgeRetractCypher = `MATCH (:KubernetesWorkload)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->()
+WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
+DELETE rel`
+
+	// Explicit CloudResource-anchored edge retract for Vault cloud auth bridges
+	// (#12263): a shared SecretsIAMVaultAuthRole node can have its scope_id
+	// overwritten by another scope's upsert, so relying solely on the node
+	// DETACH DELETE would leave stale cloud-auth edges behind.
+	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DELETE query with bound parameters, not a credential literal
+	secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher = `MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()
 WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
 DELETE rel`
 )
@@ -249,6 +279,13 @@ func (w *SecretsIAMGraphWriter) WriteAuthenticatesVaultRoleEdges(ctx context.Con
 	return w.writeBatched(ctx, SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher, "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", rows)
 }
 
+// WriteCloudAuthenticatesVaultRoleEdges upserts CloudResource->VaultAuthRole
+// edges for exact Vault cloud bridges. The CloudResource endpoint is MATCHed,
+// never created.
+func (w *SecretsIAMGraphWriter) WriteCloudAuthenticatesVaultRoleEdges(ctx context.Context, rows []map[string]any) error {
+	return w.writeBatched(ctx, SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher, "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", rows)
+}
+
 // WriteUsesVaultPolicyEdges upserts VaultAuthRole->VaultPolicy edges.
 func (w *SecretsIAMGraphWriter) WriteUsesVaultPolicyEdges(ctx context.Context, rows []map[string]any) error {
 	return w.writeBatched(ctx, SecretsIAMUsesVaultPolicyEdgeUpsertCypher, "SECRETS_IAM_USES_VAULT_POLICY", rows)
@@ -287,6 +324,7 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 		{secretsIAMNodeVaultPolicy, SecretsIAMVaultPolicyNodeRetractCypher},
 		{secretsIAMNodeSecretMetadataPath, secretsIAMSecretMetadataPathNodeRetractCypher},
 		{"SECRETS_IAM_USES_SERVICE_ACCOUNT", secretsIAMUsesServiceAccountEdgeRetractCypher},
+		{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher},
 	}
 	stmts := make([]sourcecypher.Statement, 0, len(retracts)*len(scopeIDs))
 	for _, scopeID := range scopeIDs {

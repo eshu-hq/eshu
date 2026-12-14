@@ -310,7 +310,7 @@ cell_baseline_uses_service_account() {
 	run_drain_gate baseline_uses_service_account
 	assert_no_dead_letters baseline_uses_service_account
 	ifa_uses_service_account_assert "baseline_uses_service_account" "${bin_dir}" "${uses_service_account_expected_edges}" \
-		|| die "baseline-uses-service-account: fault-free graph does not match the two-edge exact set"
+		|| die "baseline-uses-service-account: fault-free graph does not match the three-edge exact set"
 	baseline_uses_service_account_retried="$(ifa_fault_count_retry_attempts "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "secrets_iam_graph_projection")" \
 		|| die "baseline-uses-service-account: could not count the fault-free secrets_iam_graph_projection retry-attempt baseline"
 	printf 'baseline-uses-service-account: fault-free secrets_iam_graph_projection retry-attempt baseline: %s\n' "${baseline_uses_service_account_retried}"
@@ -323,7 +323,7 @@ cell_baseline_uses_service_account() {
 # cell_failgraphwrite_uses_service_account fails the live
 # SECRETS_IAM_USES_SERVICE_ACCOUNT MERGE exactly once, proves the
 # fault decorator's durable marker names that write, and requires the
-# fault-free two-edge set to converge without dead letters. Anchor read off
+# fault-free three-edge set to converge without dead letters. Anchor read off
 # EXECUTED statement text, not source text: the writer's template bakes the
 # static token directly into secretsIAMUsesServiceAccountEdgeUpsertCypher
 # (go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go:74), so
@@ -351,7 +351,7 @@ cell_failgraphwrite_uses_service_account() {
 	run_drain_gate failgraphwriteuseserviceaccount
 	assert_no_dead_letters failgraphwriteuseserviceaccount
 	ifa_uses_service_account_assert "failgraphwriteuseserviceaccount" "${bin_dir}" "${uses_service_account_expected_edges}" \
-		|| die "fail-graph-write-once-then-succeed-uses-service-account: recovered graph does not match the two-edge exact set"
+		|| die "fail-graph-write-once-then-succeed-uses-service-account: recovered graph does not match the three-edge exact set"
 	ifa_det_pg "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" \
 		"SELECT count(*) AS total, count(*) FILTER (WHERE status = 'succeeded') AS succeeded FROM fact_work_items WHERE stage = 'reducer' AND domain = 'secrets_iam_graph_projection';" \
 		"${compose_file}" | sed 's/^/  secrets_iam_graph_projection work-item window: /'
@@ -385,7 +385,7 @@ cell_failgraphwrite_uses_service_account() {
 # kills the worker with kill -9 while held (lease-expiry reclaim path, the
 # same recovery the authenticates table_lock kill exercises from the
 # pre-retract fact-load window), then restarts unfaulted and requires the
-# full two-edge set to converge with zero dead letters against the family
+# full three-edge set to converge with zero dead letters against the family
 # baseline digest.
 #
 # The hold engages at the ExecuteGroup seam: the secrets writer's dispatch
@@ -483,7 +483,7 @@ cell_kill_uses_service_account() {
 	run_drain_gate killuseserviceaccount
 	assert_no_dead_letters killuseserviceaccount
 	ifa_uses_service_account_assert "killuseserviceaccount" "${bin_dir}" "${uses_service_account_expected_edges}" \
-		|| die "kill-statement-hold-uses-service-account: recovered graph does not match the two-edge exact set"
+		|| die "kill-statement-hold-uses-service-account: recovered graph does not match the three-edge exact set"
 	ifa_fault_assert_retry_attempts_above "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" \
 		"${baseline_uses_service_account_retried}" 15 "secrets_iam_graph_projection" \
 		|| die "kill-statement-hold-uses-service-account: secrets_iam_graph_projection did not re-execute above its fault-free retry-attempt baseline"

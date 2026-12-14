@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
+	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 )
 
 // TestRetirementGraphRetractLive is the #8659 acceptance proof for step 2c
@@ -48,6 +50,13 @@ func TestRetirementGraphRetractLive(t *testing.T) {
 	// coverage uses the parent shape the product schema admits.
 	rootSharedChild := rootShared + "/child"
 	retirementID := "rr_" + tag
+	// #12263 scope-owned nodes: the retired repository's tombstone scope
+	// holds a DocumentationDocument (with an AlertRule DOCUMENTED_IN edge)
+	// and a WorkItem; a live scope holds a document with the same
+	// source_url and a WorkItem, which must survive G5s.
+	scopeRetired := "s-a-" + tag
+	scopeLive := "s-b-" + tag
+	docURL := "https://wiki.invalid/runbook-" + tag
 
 	exec := &boltTestExecutor{runner: runner}
 	// The retract runs on the product schema: the statements the schema
@@ -69,6 +78,9 @@ func TestRetirementGraphRetractLive(t *testing.T) {
 		`CREATE INDEX ci_run_repository_id IF NOT EXISTS FOR (r:CIRun) ON (r.repository_id)`,
 		`CREATE INDEX ci_deployment_repository_id IF NOT EXISTS FOR (d:CIDeployment) ON (d.repository_id)`,
 		`CREATE INDEX security_alert_repository_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.repository_id)`,
+		`CREATE INDEX documentation_document_scope_id IF NOT EXISTS FOR (d:DocumentationDocument) ON (d.scope_id)`,
+		`CREATE INDEX documentation_document_source_url IF NOT EXISTS FOR (d:DocumentationDocument) ON (d.source_url)`,
+		`CREATE INDEX work_item_scope_id IF NOT EXISTS FOR (w:WorkItem) ON (w.scope_id)`,
 	} {
 		if isNornicDB && strings.Contains(ddl, "parameter_unique") {
 			continue
@@ -110,7 +122,13 @@ CREATE (saa)-[:FLAGS_REPOSITORY]->(ra)
 CREATE (rb)-[:RUNS_PIPELINE]->(crb)
 CREATE (rb)-[dep:DEPENDS_ON {evidence_source: 'other/canonical'}]->(ra)
 CREATE (ra)-[def:DEFINES {evidence_source: 'reducer/workload'}]->(wa)
-CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
+CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)
+CREATE (dra:DocumentationDocument {uid: $docRetired, scope_id: $scopeRetired, source_url: $docURL, evidence_source: $docEvidence})
+CREATE (drb:DocumentationDocument {uid: $docLive, scope_id: $scopeLive, source_url: $docURL, evidence_source: $docEvidence})
+CREATE (ar:AlertRule {uid: $alertRule, runbook_url: $docURL})
+CREATE (ar)-[:DOCUMENTED_IN {evidence_source: $bridgeEvidence, scope_id: $scopeRetired}]->(dra)
+CREATE (wia:WorkItem {uid: $workItemRetired, scope_id: $scopeRetired, evidence_source: $workItemEvidence})
+CREATE (wib:WorkItem {uid: $workItemLive, scope_id: $scopeLive, evidence_source: $workItemEvidence})`
 	if err := runner.runCypherSingle(ctx, Statement{Cypher: seed, Parameters: map[string]any{
 		"repoRetired": repoRetired, "repoLive": repoLive, "repoNoNode": repoNoNode,
 		"repoSharedRetired": repoSharedRetired, "repoSharedLive": repoSharedLive,
@@ -119,6 +137,11 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 		"pathDGo": rootSharedChild + "/d.go", "pathEGo": rootShared + "/e.go",
 		"wlA": "wl-a-" + tag, "wliA": "wli-a-" + tag, "epA": "ep-a-" + tag, "wlB": "wl-b-" + tag,
 		"runA": "run-a-" + tag, "deployA": "deploy-a-" + tag, "alertA": "alert-a-" + tag, "runB": "run-b-" + tag,
+		"scopeRetired": scopeRetired, "scopeLive": scopeLive, "docURL": docURL,
+		"docRetired": "doc-a-" + tag, "docLive": "doc-b-" + tag, "alertRule": "alert-rule-" + tag,
+		"workItemRetired": "wi-a-" + tag, "workItemLive": "wi-b-" + tag,
+		"docEvidence": docgraph.EvidenceSourceDocument, "bridgeEvidence": docgraph.EvidenceSourceAlertRule,
+		"workItemEvidence": workitemgraph.EvidenceSourceWorkItem,
 	}}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -140,6 +163,16 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 				Parameters: map[string]any{"repos": []string{repoRetired, repoLive}},
 			})
 		}
+		for _, label := range []string{"DocumentationDocument", "WorkItem"} {
+			_ = runner.runCypherSingle(cleanupCtx, Statement{
+				Cypher:     fmt.Sprintf(`MATCH (n:%s) WHERE n.scope_id IN $scopes DETACH DELETE n`, label),
+				Parameters: map[string]any{"scopes": []string{scopeRetired, scopeLive}},
+			})
+		}
+		_ = runner.runCypherSingle(cleanupCtx, Statement{
+			Cypher:     `MATCH (n:AlertRule) WHERE n.runbook_url = $url DETACH DELETE n`,
+			Parameters: map[string]any{"url": docURL},
+		})
 		_ = runner.runCypherSingle(cleanupCtx, Statement{
 			Cypher: `MATCH (n:Repository) WHERE n.id IN $repos DETACH DELETE n`,
 			Parameters: map[string]any{
@@ -223,6 +256,18 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 	retireOne(repoRetired, rootA, false)
 	retireOne(repoNoNode, rootA, false)
 	retireOne(repoSharedRetired, rootSharedChild, true)
+	// G5s: the scope-owned cascade over the retired repository's tombstone
+	// scopes. The purge deletes the scope with no later generation, so the
+	// document sweep and the work item tombstone can never reach these.
+	g5s, err := BuildRetirementScopeNodeRetractStatements([]string{scopeRetired})
+	if err != nil {
+		t.Fatalf("G5s build: %v", err)
+	}
+	for _, stmt := range g5s {
+		if err := exec.Execute(ctx, stmt); err != nil {
+			t.Fatalf("G5s: %v", err)
+		}
+	}
 
 	// Exact P10 acceptance: no projector-owned node carries the retired id.
 	// A bare aggregation always yields one row (count 0 on empty input),
@@ -256,7 +301,7 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 		t.Fatalf("demoted generation = %v, want the retired sentinel", demoted[0]["generation_id"])
 	}
 	// Anchored census arms agree with P10.
-	checks, err := BuildRetirementResidueCensus(repoRetired, rootA, nil, true)
+	checks, err := BuildRetirementResidueCensus(repoRetired, rootA, nil, []string{scopeRetired}, true)
 	if err != nil {
 		t.Fatalf("census build: %v", err)
 	}
@@ -290,6 +335,31 @@ CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)`
 	assertRetirementBoltCount(t, ctx, runner,
 		`MATCH (:Repository {id: $repo_id})-[:RUNS_PIPELINE]->(r:CIRun) WHERE r.repository_id = $repo_id RETURN count(r) AS count`,
 		map[string]any{"repo_id": repoLive}, 1, "live repository CIRun survives")
+	// #12263 G5s: the retired scope's document, its DOCUMENTED_IN edge,
+	// and its WorkItem are gone; the live scope's document is now the only
+	// holder of the shared source_url (the AlertRule bridge's
+	// exactly-one-holder precondition), and the live WorkItem stays.
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (d:DocumentationDocument) WHERE d.scope_id = $scope RETURN count(d) AS count`,
+		map[string]any{"scope": scopeRetired}, 0, "retired scope DocumentationDocument")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (w:WorkItem) WHERE w.scope_id = $scope RETURN count(w) AS count`,
+		map[string]any{"scope": scopeRetired}, 0, "retired scope WorkItem")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (a:AlertRule)-[e:DOCUMENTED_IN]->() WHERE a.runbook_url = $url RETURN count(e) AS count`,
+		map[string]any{"url": docURL}, 0, "retired document DOCUMENTED_IN edge")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (d:DocumentationDocument) WHERE d.source_url = $url AND d.scope_id = $scope RETURN count(d) AS count`,
+		map[string]any{"url": docURL, "scope": scopeLive}, 1, "live scope DocumentationDocument survives")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (d:DocumentationDocument) WHERE d.source_url = $url RETURN count(d) AS count`,
+		map[string]any{"url": docURL}, 1, "source_url has exactly one holder")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (w:WorkItem) WHERE w.scope_id = $scope RETURN count(w) AS count`,
+		map[string]any{"scope": scopeLive}, 1, "live scope WorkItem survives")
+	assertRetirementBoltCount(t, ctx, runner,
+		`MATCH (a:AlertRule) WHERE a.runbook_url = $url RETURN count(a) AS count`,
+		map[string]any{"url": docURL}, 1, "AlertRule survives its retired document")
 }
 
 // retirementBoltRepoIDCount sums the nodes carrying repoID across the

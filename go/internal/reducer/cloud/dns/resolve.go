@@ -48,6 +48,10 @@ type resourceJoinIndex struct {
 	awsRepoByUID        map[string]string
 	gcpZones            map[string]map[string]struct{}
 	gcpZoneNames        map[string]string
+	gcpZoneProjectKeys  map[string]map[string]struct{}
+	gcpProjectAliases   map[string]map[string]struct{}
+	gcpTargets          map[string]map[string]struct{}
+	gcpBuckets          map[string]map[string]struct{}
 	azureZones          map[string]map[string]struct{}
 	azureZoneNames      map[string]string
 	cloudflareZones     map[string]map[string]struct{}
@@ -63,6 +67,10 @@ func newResourceJoinIndex() *resourceJoinIndex {
 		awsRepoByUID:        make(map[string]string),
 		gcpZones:            make(map[string]map[string]struct{}),
 		gcpZoneNames:        make(map[string]string),
+		gcpZoneProjectKeys:  make(map[string]map[string]struct{}),
+		gcpProjectAliases:   make(map[string]map[string]struct{}),
+		gcpTargets:          make(map[string]map[string]struct{}),
+		gcpBuckets:          make(map[string]map[string]struct{}),
 		azureZones:          make(map[string]map[string]struct{}),
 		azureZoneNames:      make(map[string]string),
 		cloudflareZones:     make(map[string]map[string]struct{}),
@@ -205,6 +213,7 @@ func (idx *resourceJoinIndex) addAWSHostVariant(accountID, host, uid string, inc
 
 func (idx *resourceJoinIndex) indexGCPResource(resource gcpv1.Resource) {
 	if resource.AssetType != gcpDNSAssetPrefix+gcpDNSManagedZoneKind {
+		idx.indexGCPTarget(resource)
 		return
 	}
 	fullName := strings.TrimSpace(resource.FullResourceName)
@@ -215,9 +224,10 @@ func (idx *resourceJoinIndex) indexGCPResource(resource gcpv1.Resource) {
 	location := strings.TrimSpace(payloadcore.DerefString(resource.Location))
 	uid := payloadcore.CloudResourceUID(rawProjectID, location, resource.AssetType, fullName)
 
-	projectKey := payloadcore.FirstNonBlank(rawProjectID, gcpProjectIDFromFullName(fullName))
+	projectKey := payloadcore.FirstNonBlank(usableGCPProject(rawProjectID), gcpProjectIDFromFullName(fullName))
 	addSetEntry(idx.gcpZones, accountKey(projectKey, fullName), uid)
 	addSetEntry(idx.gcpZones, accountKey("", fullName), uid)
+	idx.recordGCPZoneProjectKeys(uid, gcpResourceProjectKeys(resource))
 
 	zoneName := payloadcore.FirstNonBlank(
 		strings.TrimSpace(payloadcore.DerefString(resource.DisplayName)),

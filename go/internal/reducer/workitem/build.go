@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 )
@@ -189,7 +190,8 @@ func collectLink(links map[string][]pgworkitem.ExternalLink, env facts.Envelope)
 		SanitizedURL: deref(link.SanitizedURL), LinkedRepositoryID: deref(link.LinkedRepositoryID),
 		RepositoryURL: deref(link.RepositoryURL), CommitSHA: deref(link.CommitSHA),
 		BranchName: deref(link.BranchName), PullRequestURL: deref(link.PullRequestURL),
-		LinkSource: deref(link.LinkSource),
+		LinkSource:     deref(link.LinkSource),
+		URLFingerprint: graphmodel.TrackingFingerprint(deref(link.SanitizedURL), deref(link.URLFingerprint)),
 	})
 	return nil
 }

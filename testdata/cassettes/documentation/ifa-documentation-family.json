@@ -24,7 +24,8 @@
           "payload": {
             "repo_id": "repo-ifa-documentation-family",
             "source_run_id": "run-ifa-documentation-family-1",
-            "local_path": "/repo-ifa-documentation-family"
+            "local_path": "/repo-ifa-documentation-family",
+            "remote_url": "https://github.com/eshu-hq/ifa-documentation-family.git"
           }
         },
         {
@@ -274,6 +275,165 @@
                 "kind": "table"
               }
             ]
+          }
+        },
+        {
+          "fact_kind": "documentation_entity_mention",
+          "stable_fact_key": "documentation_entity_mention:doc-platform-guide:sec-overview:9-repository",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "section_id": "sec-overview",
+            "resolution_status": "exact",
+            "mention_kind": "repository",
+            "mention_text": "ifa-documentation-family",
+            "candidate_refs": [
+              {
+                "id": "repo-ifa-documentation-family",
+                "kind": "repository"
+              }
+            ]
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:1-overview-repo",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-1-overview-repo",
+            "target_uri": "https://github.com/eshu-hq/ifa-documentation-family/blob/main/README.md",
+            "section_id": "sec-overview",
+            "target_kind": "repository"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:2-deploy-repo",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-2-deploy-repo",
+            "target_uri": "https://github.com/Eshu-HQ/ifa-documentation-family",
+            "section_id": "sec-deploy",
+            "target_kind": "repository"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:3-jira-key",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-3-jira-key",
+            "target_uri": "jira://OPS-12",
+            "section_id": "sec-overview",
+            "target_kind": "work_item"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:4-no-section",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-4-no-section",
+            "target_uri": "https://github.com/eshu-hq/ifa-documentation-family",
+            "target_kind": "repository"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:5-external",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-5-external",
+            "target_uri": "https://example.invalid/runbook",
+            "section_id": "sec-overview",
+            "target_kind": "external_uri"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:6-jira-search",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-6-jira-search",
+            "target_uri": "jira://search?jql=project%3DOPS",
+            "section_id": "sec-overview",
+            "target_kind": "work_item"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:7-non-jira-work-item",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-7-non-jira-work-item",
+            "target_uri": "https://tracker.invalid/browse/OPS-1",
+            "section_id": "sec-overview",
+            "target_kind": "work_item"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:8-owner-only",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-8-owner-only",
+            "target_uri": "https://github.com/eshu-hq",
+            "section_id": "sec-overview",
+            "target_kind": "repository"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:9-deploy-repo-duplicate",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-9-deploy-repo-duplicate",
+            "target_uri": "https://github.com/eshu-hq/ifa-documentation-family.git",
+            "section_id": "sec-deploy",
+            "target_kind": "repository"
+          }
+        },
+        {
+          "fact_kind": "documentation_link",
+          "stable_fact_key": "documentation_link:doc-platform-guide:10-absent-repo",
+          "schema_version": "1.0.0",
+          "collector_kind": "git",
+          "source_confidence": "observed",
+          "payload": {
+            "document_id": "doc-platform-guide",
+            "link_id": "link-10-absent-repo",
+            "target_uri": "https://github.com/eshu-hq/not-in-this-graph",
+            "section_id": "sec-overview",
+            "target_kind": "repository"
           }
         },
         {

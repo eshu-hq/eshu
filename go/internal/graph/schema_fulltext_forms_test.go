@@ -82,8 +82,9 @@ func TestEnsureSchemaNeverAttemptsTheRemovedProcedureOnNeo4j(t *testing.T) {
 			modern++
 		}
 	}
-	// The Neo4j-only #7245 infra_search_key_ft index is a modern form too.
-	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes); modern != want {
+	// The Neo4j-only #7245 infra_search_key_ft and #12263
+	// documentation_document_referenced_work_item_keys_ft indexes are modern forms too.
+	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes) + len(neo4jDocumentationWorkItemKeyIndexes); modern != want {
 		t.Fatalf("Neo4j apply attempted %d modern full-text forms, want %d", modern, want)
 	}
 }

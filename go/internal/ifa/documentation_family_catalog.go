@@ -65,6 +65,10 @@ func documentationFamilyOdu() familyodu.CatalogOdu {
 				"repo_id":       documentationFamilyRepoID,
 				"source_run_id": "run-ifa-documentation-family-1",
 				"local_path":    "/" + documentationFamilyRepoID,
+				// The collector's raw .git form: the projector normalizes it
+				// into Repository.normalized_remote_url, which the link
+				// template matches (#12263).
+				"remote_url": "https://github.com/eshu-hq/ifa-documentation-family.git",
 			}),
 			documentationCatalogFact("file", "file:"+documentationFamilyRepoID+":app/payments.py", map[string]any{
 				"repo_id":       documentationFamilyRepoID,
@@ -191,21 +195,67 @@ func documentationFamilyOdu() familyodu.CatalogOdu {
 					map[string]any{"id": "content-entity:sql-tbl-payments", "kind": "table"},
 				},
 			}),
-			documentationCatalogFact("shared_followup", "shared_followup:"+documentationFamilyRepoID+":documentation_materialization", map[string]any{
-				"reducer_domain": "documentation_materialization",
-				"entity_key":     "repo:" + documentationFamilyRepoID,
-				"reason":         "documentation source emitted documentation materialization follow-up",
-				"repo_id":        documentationFamilyRepoID,
+			// EDGE 4 (DOCUMENTS_REPO, repository_id basis): an exact mention of
+			// the fixture's own repository by canonical id (#12263).
+			documentationCatalogMention("9-repository", map[string]any{
+				"document_id":       documentationFamilyDocID,
+				"section_id":        documentationFamilySectionID,
+				"resolution_status": docs.MentionResolutionExact,
+				"mention_kind":      "repository",
+				"mention_text":      "ifa-documentation-family",
+				"candidate_refs": []any{
+					map[string]any{"id": documentationFamilyRepoID, "kind": "repository"},
+				},
 			}),
+			// The repository-link facts follow the mentions, in fixture order.
 		},
 	}
+	odu.Facts = append(odu.Facts, documentationFamilyLinkFacts()...)
+	odu.Facts = append(odu.Facts,
+		documentationCatalogFact("shared_followup", "shared_followup:"+documentationFamilyRepoID+":documentation_materialization", map[string]any{
+			"reducer_domain": "documentation_materialization",
+			"entity_key":     "repo:" + documentationFamilyRepoID,
+			"reason":         "documentation source emitted documentation materialization follow-up",
+			"repo_id":        documentationFamilyRepoID,
+		}),
+	)
 	return familyodu.CatalogOdu{
 		Odu: odu,
 		Detail: "one documentation section with three resolvable entity mentions " +
 			"(function, class, and table) deriving exactly three DOCUMENTS edges, " +
 			"plus five mentions that must derive none: a duplicate section->target " +
 			"pair, an ambiguous resolution, a two-candidate 'exact', a service-kind " +
-			"target, and a whitespace-only section_id",
+			"target, and a whitespace-only section_id; and two DOCUMENTS_REPO edges, " +
+			"one from an exact repository mention whose repository_id basis survives " +
+			"a same-section URL link, one from a second section's URL link, plus " +
+			"eight links that must derive none",
+	}
+}
+
+// documentationFamilyLinkFacts returns the fixture's documentation_link facts:
+// the two DOCUMENTS_REPO URL edges and the eight links that must derive none
+// (#12263). The order is part of the fixture and must not change.
+func documentationFamilyLinkFacts() []facts.Envelope {
+	return []facts.Envelope{
+		// The same edge again by URL: the repository_id basis must win.
+		documentationCatalogLink("1-overview-repo", documentationFamilySectionID, "https://github.com/eshu-hq/ifa-documentation-family/blob/main/README.md", "repository"),
+		// EDGE 5 (DOCUMENTS_REPO, remote_url basis): a second section links
+		// the repository by a mixed-case URL.
+		documentationCatalogLink("2-deploy-repo", "sec-deploy", "https://github.com/Eshu-HQ/ifa-documentation-family", "repository"),
+		// NOT AN EDGE, one per early return in LinkEdgeRows and
+		// resolveLinkTarget: a jira key (REFERENCES_WORK_ITEM is not
+		// routed until work-item-side convergence lands), a link outside
+		// any section, an external URI, a jira search, a non-jira work
+		// item URI, an owner-only repository URL, a duplicate of EDGE 5,
+		// and a repository no Repository in the graph carries.
+		documentationCatalogLink("3-jira-key", documentationFamilySectionID, "jira://OPS-12", "work_item"),
+		documentationCatalogLink("4-no-section", "", "https://github.com/eshu-hq/ifa-documentation-family", "repository"),
+		documentationCatalogLink("5-external", documentationFamilySectionID, "https://example.invalid/runbook", "external_uri"),
+		documentationCatalogLink("6-jira-search", documentationFamilySectionID, "jira://search?jql=project%3DOPS", "work_item"),
+		documentationCatalogLink("7-non-jira-work-item", documentationFamilySectionID, "https://tracker.invalid/browse/OPS-1", "work_item"),
+		documentationCatalogLink("8-owner-only", documentationFamilySectionID, "https://github.com/eshu-hq", "repository"),
+		documentationCatalogLink("9-deploy-repo-duplicate", "sec-deploy", "https://github.com/eshu-hq/ifa-documentation-family.git", "repository"),
+		documentationCatalogLink("10-absent-repo", documentationFamilySectionID, "https://github.com/eshu-hq/not-in-this-graph", "repository"),
 	}
 }
 
@@ -233,6 +283,21 @@ func documentationCatalogMention(stableKeySuffix string, payload map[string]any)
 		"documentation_entity_mention:"+documentationFamilyDocID+":"+documentationFamilySectionID+":"+stableKeySuffix,
 		payload,
 	)
+}
+
+// documentationCatalogLink builds one documentation_link envelope. An empty
+// section omits section_id, the link-outside-a-section negative.
+func documentationCatalogLink(n, section, targetURI, targetKind string) facts.Envelope {
+	payload := map[string]any{
+		"document_id": documentationFamilyDocID,
+		"link_id":     "link-" + n,
+		"target_uri":  targetURI,
+		"target_kind": targetKind,
+	}
+	if section != "" {
+		payload["section_id"] = section
+	}
+	return documentationCatalogFact(docs.LinkFactKind, "documentation_link:"+documentationFamilyDocID+":"+n, payload)
 }
 
 // documentationCatalogContentEntityFact builds one content_entity envelope for

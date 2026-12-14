@@ -38,13 +38,13 @@ IFA_FAMILY_PIN_BLOCKER_KIND="ack_barrier"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 IFA_FAMILY_PIN_WAIT_KEY="documentation_materialization"
 
-# go/internal/storage/cypher/canonical/node/documentation_edges.go:17-32 (entity
-# target) and :34-49 (workload target) are the two DOCUMENTS write
-# templates; both end in the IDENTICAL final MERGE line, so the substring is
-# unambiguous across either template (matches
+# go/internal/storage/cypher/canonical/node/documentation_edges.go's entity,
+# workload, and cloud-resource DOCUMENTS write templates all end in the
+# IDENTICAL final MERGE line, so the substring is unambiguous across them; the
+# #12263 DOCUMENTS_REPO templates MERGE `[rel:DOCUMENTS_REPO]`, which this
+# substring does not match. The value matches
 # scripts/verify-ifa-fault-injection.sh's documentation_edge_operation_match
-# documentation_edge_operation_match, and
-# scripts/lib/test-ifa-fault-injection-documentation-cases.sh:25's own pin).
+# and scripts/lib/test-ifa-fault-injection-documentation-cases.sh's own pin.
 # shared_cell: scripts/lib/ifa_fault_injection_driver.sh:99-100 drives it
 # unconditionally in drive_all_cassettes, and the registry-driven
 # determinism loop runs its drive/assert every N. cell_kind:

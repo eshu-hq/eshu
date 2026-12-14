@@ -47,7 +47,7 @@
       ]
     },
     "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go": {
-      "sha256": "d306c65426fb12a085aeb86d37e064081080244ba7b9d338c4e5148686916325",
+      "sha256": "0cd0ca3f0585509b6626d7f29b399845d0b6848c524d8543df1183190230150f",
       "tests": [
         "TestReducerContentEdgeRetractGraphTruth",
         "TestCodeInterprocTaintEdgeRetractGraphTruth"

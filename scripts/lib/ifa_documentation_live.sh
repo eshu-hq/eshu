@@ -19,12 +19,18 @@ ifa_documentation_drive() {
 }
 
 # ifa_documentation_assert rejects an empty, incomplete, duplicated, or
-# spurious live materialization. The committed expectation is a three-edge
-# exact set: a Function target, a Class target, and a SqlTable target, all
-# from the same DocumentationSection (proving the section->target dedup
-# identity the extractor's `seen` map enforces), plus five mentions that must
-# derive no edge at all (duplicate pair, ambiguous resolution, multi-candidate,
-# service-kind target, blank section_id).
+# spurious live materialization. The committed expectation is a five-edge
+# exact set. Three are DOCUMENTS edges: a Function target, a Class target, and
+# a SqlTable target, all from the same DocumentationSection (proving the
+# section->target dedup identity the extractor's `seen` map enforces). Two are
+# DOCUMENTS_REPO edges (#12263): a repository mention (match_basis
+# repository_id, which a second link to the same repository by URL must not
+# overwrite) and a repository link resolved by normalized remote URL
+# (match_basis remote_url). Five mentions must derive no edge at all
+# (duplicate pair, ambiguous resolution, multi-candidate, service-kind target,
+# blank section_id), and eight links must derive no edge (jira key, no
+# section, external URI, jira search, non-jira work item, owner-only URL,
+# duplicate URL, absent repository).
 #
 # The SqlTable edge closes issue #5994's production-truth gap:
 # batchCanonicalDocumentationEntityEdgeCypher's MATCH label alternation
@@ -40,7 +46,7 @@ ifa_documentation_drive() {
 # against; this fix does not close that class.
 ifa_documentation_assert() {
 	local label="$1" bin_dir="$2" expected_edges="$3"
-	printf '\n=== %s: assert documentation materialized edges (three-edge exact set) ===\n' "${label}"
+	printf '\n=== %s: assert documentation materialized edges (five-edge exact set) ===\n' "${label}"
 	"${bin_dir}/eshu-ifa" assert-edges \
 		-domain documentation_edges \
 		-expected "${expected_edges}"

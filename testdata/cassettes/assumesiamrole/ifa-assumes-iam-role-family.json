@@ -647,6 +647,146 @@
           "stable_fact_key": "wl-assumes-b"
         },
         {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-assumes",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-assumes-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "init": false,
+                "name": "assumes-app-c-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-assumes-c"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-assumes-app-c@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            ],
+            "labels": {
+              "app": "assumes-app-c"
+            },
+            "name": "assumes-app-c",
+            "namespace": "default",
+            "object_id": "wl-assumes-c",
+            "selector": {
+              "app": "assumes-app-c"
+            },
+            "service_account": "assumes-app-c"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-assumes-c"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-assumes",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-assumes-app-d@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "init": false,
+                "name": "assumes-app-d-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-assumes-d"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-assumes-app-d@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            ],
+            "labels": {
+              "app": "assumes-app-d"
+            },
+            "name": "assumes-app-d",
+            "namespace": "default",
+            "object_id": "wl-assumes-d",
+            "selector": {
+              "app": "assumes-app-d"
+            },
+            "service_account": "assumes-app-d"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-assumes-d"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-assumes",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-assumes-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "init": false,
+                "name": "assumes-app-e-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-assumes-e"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-assumes-app-e@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            ],
+            "labels": {
+              "app": "assumes-app-e"
+            },
+            "name": "assumes-app-e",
+            "namespace": "default",
+            "object_id": "wl-assumes-e",
+            "selector": {
+              "app": "assumes-app-e"
+            },
+            "service_account": "assumes-app-e"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-assumes-e"
+        },
+        {
+          "collector_kind": "kubernetes_live",
+          "fact_kind": "kubernetes_live.pod_template",
+          "fencing_token": 1,
+          "payload": {
+            "cluster_id": "eshu-fixture-assumes",
+            "containers": [
+              {
+                "image": "ghcr.io/eshu-hq/eshu-fixture-assumes-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "init": false,
+                "name": "assumes-app-f-c0"
+              }
+            ],
+            "correlation_anchors": [
+              "wl-assumes-f"
+            ],
+            "group_version_resource": "apps/v1/deployments",
+            "image_refs": [
+              "ghcr.io/eshu-hq/eshu-fixture-assumes-app-f@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            ],
+            "labels": {
+              "app": "assumes-app-f"
+            },
+            "name": "assumes-app-f",
+            "namespace": "default",
+            "object_id": "wl-assumes-f",
+            "selector": {
+              "app": "assumes-app-f"
+            },
+            "service_account": "assumes-app-f"
+          },
+          "schema_version": "1.4.0",
+          "source_confidence": "observed",
+          "stable_fact_key": "wl-assumes-f"
+        },
+        {
           "collector_kind": "aws",
           "fact_kind": "aws_resource",
           "fencing_token": 1,

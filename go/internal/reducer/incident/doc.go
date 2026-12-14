@@ -50,6 +50,13 @@
 // routing evidence writer requires. Node rows carry sanitized structural
 // identifiers only — never on-call contact details or routing keys.
 //
+// When [IncidentRoutingMaterializationHandler].WorkItemTracking is set, the
+// handler calls [WorkItemTracking] after the graph phase of every
+// non-superseded generation so Incident TRACKED_BY WorkItem edges re-resolve
+// (#12263). The call passes the generation's raw facts, and an error fails the
+// intent. The production implementation is the work item graph projector in
+// reducer/workitem/graphmodel.
+//
 // A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
 // routing handler when a complete pagerduty or terraform_state generation
 // carried no incident, incident-context, or incident-routing facts.

@@ -78,6 +78,10 @@ func (secretsIAMWiringGraphWriter) WriteGrantsSecretReadEdges(context.Context, [
 	return nil
 }
 
+func (secretsIAMWiringGraphWriter) WriteCloudAuthenticatesVaultRoleEdges(context.Context, []map[string]any) error {
+	return nil
+}
+
 func (secretsIAMWiringGraphWriter) RetractScope(context.Context, []string, string) error {
 	return nil
 }

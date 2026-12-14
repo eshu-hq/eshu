@@ -296,7 +296,7 @@ cell_baseline_authenticates_vault_role() {
 	run_drain_gate baseline_authenticates_vault_role
 	assert_no_dead_letters baseline_authenticates_vault_role
 	ifa_authenticates_vault_role_assert "baseline_authenticates_vault_role" "${bin_dir}" "${authenticates_vault_role_expected_edges}" \
-		|| die "baseline-authenticates-vault-role: fault-free graph does not match the two-edge exact set"
+		|| die "baseline-authenticates-vault-role: fault-free graph does not match the three-edge exact set"
 	baseline_authenticates_vault_role_retried="$(ifa_fault_count_retry_attempts "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" "secrets_iam_graph_projection")" \
 		|| die "baseline-authenticates-vault-role: could not count the fault-free secrets_iam_graph_projection retry-attempt baseline"
 	printf 'baseline-authenticates-vault-role: fault-free secrets_iam_graph_projection retry-attempt baseline: %s\n' "${baseline_authenticates_vault_role_retried}"
@@ -355,7 +355,7 @@ cell_killworker_authenticates_vault_role() {
 	run_drain_gate killworkerauthenticatesvaultrole
 	assert_no_dead_letters killworkerauthenticatesvaultrole
 	ifa_authenticates_vault_role_assert "killworkerauthenticatesvaultrole" "${bin_dir}" "${authenticates_vault_role_expected_edges}" \
-		|| die "kill-worker-after-claim-authenticates-vault-role: recovered graph does not match the two-edge exact set"
+		|| die "kill-worker-after-claim-authenticates-vault-role: recovered graph does not match the three-edge exact set"
 	ifa_fault_assert_retry_attempts_above "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" "${compose_file}" \
 		"${baseline_authenticates_vault_role_retried}" 15 "secrets_iam_graph_projection" \
 		|| die "kill-worker-after-claim-authenticates-vault-role: secrets_iam_graph_projection did not re-execute above its fault-free retry-attempt baseline"
@@ -369,7 +369,7 @@ cell_killworker_authenticates_vault_role() {
 # cell_failgraphwrite_authenticates_vault_role fails the live
 # SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE MERGE exactly once, proves the
 # fault decorator's durable marker names that write, and requires the full
-# two-edge set to converge without dead letters. Anchor read off EXECUTED
+# three-edge set to converge without dead letters. Anchor read off EXECUTED
 # statement text, not source text: the writer's template bakes the static
 # token directly into SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher
 # (go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go:97), so
@@ -395,7 +395,7 @@ cell_failgraphwrite_authenticates_vault_role() {
 	run_drain_gate failgraphwriteauthenticatesvaultrole
 	assert_no_dead_letters failgraphwriteauthenticatesvaultrole
 	ifa_authenticates_vault_role_assert "failgraphwriteauthenticatesvaultrole" "${bin_dir}" "${authenticates_vault_role_expected_edges}" \
-		|| die "fail-graph-write-once-then-succeed-authenticates-vault-role: recovered graph does not match the two-edge exact set"
+		|| die "fail-graph-write-once-then-succeed-authenticates-vault-role: recovered graph does not match the three-edge exact set"
 	ifa_det_pg "${FAULT_COMPOSE_PROJECT}" "${use_compose}" "${ESHU_POSTGRES_DSN}" \
 		"SELECT count(*) AS total, count(*) FILTER (WHERE status = 'succeeded') AS succeeded FROM fact_work_items WHERE stage = 'reducer' AND domain = 'secrets_iam_graph_projection';" \
 		"${compose_file}" | sed 's/^/  secrets_iam_graph_projection work-item window: /'

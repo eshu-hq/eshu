@@ -24,13 +24,17 @@ import (
 func appendIncidentAndCodeEvidenceAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.IncidentRoutingEvidenceLoader != nil && handlers.IncidentRoutingEvidenceWriter != nil {
 		incidentRouting := incidentRoutingMaterializationDomainDefinition()
-		incidentRouting.Handler = incident.IncidentRoutingMaterializationHandler{
+		handler := incident.IncidentRoutingMaterializationHandler{
 			Loader:               handlers.IncidentRoutingEvidenceLoader,
 			Writer:               handlers.IncidentRoutingEvidenceWriter,
 			ReadModelProjector:   handlers.IncidentReadModelProjector,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
 			Instruments:          handlers.Instruments,
 		}
+		if handlers.WorkItemGraphProjector != nil {
+			handler.WorkItemTracking = handlers.WorkItemGraphProjector
+		}
+		incidentRouting.Handler = handler
 		definitions = append(definitions, incidentRouting)
 	}
 	if handlers.CodeTaintEvidenceLoader != nil && handlers.CodeTaintEvidenceWriter != nil {
@@ -94,11 +98,15 @@ func appendIncidentAndCodeEvidenceAdditiveDomains(definitions []DomainDefinition
 	}
 	if handlers.FactLoader != nil && handlers.WorkItemReadModelWriter != nil {
 		workItems := workitem.DomainDefinition()
-		workItems.Handler = workitem.Handler{
+		handler := workitem.Handler{
 			FactLoader:  handlers.FactLoader,
 			Writer:      handlers.WorkItemReadModelWriter,
 			Instruments: handlers.Instruments,
 		}
+		if handlers.WorkItemGraphProjector != nil {
+			handler.GraphProjector = handlers.WorkItemGraphProjector
+		}
+		workItems.Handler = handler
 		definitions = append(definitions, workItems)
 	}
 	if handlers.DeployableUnitCorrelationHandler != nil {

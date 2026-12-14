@@ -62,7 +62,7 @@ cell_baseline() {
 	ifa_code_call_assert "baseline" "${bin_dir}" "${code_call_expected_edges}" \
 		|| die "baseline: code-call family materialized edge set did not match the five-edge exact set"
 	ifa_documentation_assert "baseline" "${bin_dir}" "${documentation_expected_edges}" \
-		|| die "baseline: documentation family materialized edge set did not match the three-edge exact set"
+		|| die "baseline: documentation family materialized edge set did not match the five-edge exact set"
 	# Snapshot the fault-free retry count so cell_failgraphwrite can prove its
 	# injected fault ADDED a retry this identical drive did not produce on
 	# its own (guards the non-vacuity check against a natural counting-class

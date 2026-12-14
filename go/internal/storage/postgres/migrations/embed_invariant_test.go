@@ -594,9 +594,11 @@ import (
 // 501 (#12262) adds the work_items_current and vault_inventory_current read
 // models (527 = 526 + 1).
 // 502 (#12262) adds the gcp_iam_bindings_current read model (528 = 527 + 1).
+// 503 (#12263) adds the work_items_current external_links containment index
+// (529 = 528 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "ebf2827eac392ecb2e2ddde1b45ccadbe3656d625d48cd939b2848189fa9437a"
-	goldenBootstrapDefinitionsCount  = 528
+	goldenBootstrapDefinitionsDigest = "6d9563603b7aaac72278f7e15621745a8b7a8af0007b2042471c9b2e21b84f81"
+	goldenBootstrapDefinitionsCount  = 529
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

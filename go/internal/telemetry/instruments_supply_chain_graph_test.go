@@ -63,3 +63,43 @@ func TestSupplyChainGraphWritesContract(t *testing.T) {
 		t.Fatalf("recorded total = %d, want 3 (a zero count must not record)", total)
 	}
 }
+
+// TestGraphBridgeWritesContract pins that NewInstruments registers the
+// #12263 graph bridge counter and that a record lands with its family and
+// outcome labels.
+func TestGraphBridgeWritesContract(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	instruments, err := NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	if instruments.GraphBridgeWrites == nil {
+		t.Fatal("GraphBridgeWrites counter not registered")
+	}
+	instruments.RecordGraphBridgeWrites(context.Background(), "work_item_graph", SupplyChainGraphOutcomeAmbiguousSkipped, 2)
+	instruments.RecordGraphBridgeWrites(context.Background(), "work_item_graph", SupplyChainGraphOutcomeFailed, 0)
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	var total int64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "eshu_dp_graph_bridge_writes_total" {
+				continue
+			}
+			for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				family, _ := point.Attributes.Value(MetricDimensionOwnershipFamily)
+				outcome, _ := point.Attributes.Value(MetricDimensionOutcome)
+				if family.AsString() != "work_item_graph" || outcome.AsString() != SupplyChainGraphOutcomeAmbiguousSkipped {
+					t.Fatalf("unexpected point labels family=%q outcome=%q", family.AsString(), outcome.AsString())
+				}
+				total += point.Value
+			}
+		}
+	}
+	if total != 2 {
+		t.Fatalf("recorded total = %d, want 2 (a zero count must not record)", total)
+	}
+}

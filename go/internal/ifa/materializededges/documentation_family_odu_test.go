@@ -47,7 +47,7 @@ func TestDocumentationFamilyIsCatalogedAndResolvable(t *testing.T) {
 	if !ok {
 		t.Fatalf("documentation_edges resolver rejected the cataloged Odù: %s", detail)
 	}
-	if !strings.Contains(detail, "expected 3-edge set exactly") {
+	if !strings.Contains(detail, "expected 5-edge set exactly") {
 		t.Fatalf("resolver detail = %q, want it to name the exact edge count it proved", detail)
 	}
 }
@@ -79,19 +79,21 @@ func TestDocumentationFamilyCassetteDerivesTheExpectedEdgeSet(t *testing.T) {
 }
 
 // TestDocumentationEdgesFamilyResolvesLiveEdgeTypes proves
-// MaterializedEdgeDomainEdgeTypes resolves "documentation_edges" through the
-// SingleTypeMaterializedEdgeTypes fallback (materialized_edge_families.go:84
-// registers it), which is what backs `eshu-ifa assert-edges -domain
-// documentation_edges` actually knowing which live graph edges belong to this
-// family.
+// MaterializedEdgeDomainEdgeTypes resolves "documentation_edges" through its
+// multi-type registry beside the writer
+// (node.DocumentationMaterializedEdgeTypes, #12263), which is what backs
+// `eshu-ifa assert-edges -domain documentation_edges` actually knowing which
+// live graph edges belong to this family.
 func TestDocumentationEdgesFamilyResolvesLiveEdgeTypes(t *testing.T) {
 	t.Parallel()
 	types, err := MaterializedEdgeDomainEdgeTypes("documentation_edges")
 	if err != nil {
 		t.Fatalf("MaterializedEdgeDomainEdgeTypes(documentation_edges) = error %v, want it to resolve", err)
 	}
-	if _, ok := types["DOCUMENTS"]; !ok || len(types) != 1 {
-		t.Fatalf("MaterializedEdgeDomainEdgeTypes(documentation_edges) = %v, want exactly {DOCUMENTS}", types)
+	_, documents := types["DOCUMENTS"]
+	_, documentsRepo := types["DOCUMENTS_REPO"]
+	if !documents || !documentsRepo || len(types) != 2 {
+		t.Fatalf("MaterializedEdgeDomainEdgeTypes(documentation_edges) = %v, want exactly {DOCUMENTS, DOCUMENTS_REPO}", types)
 	}
 }
 

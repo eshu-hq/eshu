@@ -53,6 +53,7 @@ type SecretsIAMTrustChainReadModels struct {
 	PrivilegePostureObservations []SecretsIAMPrivilegePostureObservation
 	SecretAccessPaths            []SecretsIAMSecretAccessPath
 	PostureGaps                  []SecretsIAMPostureGap
+	VaultCloudBridges            []SecretsIAMVaultCloudBridge
 }
 
 // SecretsIAMIdentityTrustChain is an explainable workload-to-identity chain.
@@ -117,7 +118,16 @@ type SecretsIAMSecretAccessPath struct {
 	CloudProvider                  string
 	CloudSecretResourceFingerprint string
 	Capabilities                   []string
-	EvidenceFactIDs                []string
+	// MatchBasis is plaintext_glob when the ACL rule's plaintext path matched
+	// the KV mount and secret path, or fingerprint_exact for the legacy
+	// fingerprint join used when either side lacks plaintext. Empty on cloud
+	// secret paths.
+	MatchBasis string
+	// AccessSegment is the KV v2 endpoint the winning rule governs: data or
+	// metadata. Metadata access never projects GRANTS_SECRET_READ. Empty for a
+	// legacy fingerprint match or a cloud secret path.
+	AccessSegment   string
+	EvidenceFactIDs []string
 }
 
 // SecretsIAMPostureGap records missing, stale, hidden, or unsupported evidence

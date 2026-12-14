@@ -18,7 +18,11 @@
 // are missing, the inspected existing objects are skipped before DDL reaches
 // the backend, so an additive migration applies only its missing delta. Graph DDL statements run under
 // a per-statement deadline so startup failures name the stuck schema phase
-// instead of waiting for the outer Kubernetes or Compose deadline. After every
+// instead of waiting for the outer Kubernetes or Compose deadline. On Neo4j,
+// after the DDL (or a complete adoption) and before the marker, it runs the
+// migration-owned data steps: the infra search key backfill, the Module
+// import_key migration, and the Repository normalized_remote_url backfill
+// (#12263), each resumable so a failed run leaves the marker unset. After every
 // graph statement succeeds, Postgres records the backend/schema fingerprint so
 // preserved-volume restarts can skip already-applied graph DDL. Postgres
 // migration receipts let later runs skip completed SQL; an untracked existing

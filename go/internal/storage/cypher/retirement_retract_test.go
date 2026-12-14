@@ -113,7 +113,7 @@ func TestRetirementNestedPrefixesNormalized(t *testing.T) {
 		t.Fatalf("nested_root_prefixes = %v, want [/r/shared/ /r/kept/] (blank and slash entries dropped)", stmt.Parameters["nested_root_prefixes"])
 	}
 
-	checks, err := BuildRetirementResidueCensus("repo-retired", "/r/retired", []string{"/r/shared"}, true)
+	checks, err := BuildRetirementResidueCensus("repo-retired", "/r/retired", []string{"/r/shared"}, []string{"scope-a"}, true)
 	if err != nil {
 		t.Fatalf("BuildRetirementResidueCensus: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestRetirementFilesystemRootFailsClosed(t *testing.T) {
 	if _, _, err := RetirementNestedRootsQuery("repo-x", "/"); err == nil {
 		t.Error("nested roots query on / must fail closed")
 	}
-	if _, err := BuildRetirementResidueCensus("repo-x", "/", nil, true); err == nil {
+	if _, err := BuildRetirementResidueCensus("repo-x", "/", nil, []string{"scope-a"}, true); err == nil {
 		t.Error("residue census on / must fail closed")
 	}
 }
@@ -174,7 +174,7 @@ func TestRetirementFilesystemRootFailsClosed(t *testing.T) {
 func TestRetirementCensusArmsOwnTheirParams(t *testing.T) {
 	t.Parallel()
 
-	checks, err := BuildRetirementResidueCensus("repo-x", "/r/retired", nil, false)
+	checks, err := BuildRetirementResidueCensus("repo-x", "/r/retired", nil, []string{"scope-a"}, false)
 	if err != nil {
 		t.Fatalf("BuildRetirementResidueCensus: %v", err)
 	}
@@ -183,8 +183,25 @@ func TestRetirementCensusArmsOwnTheirParams(t *testing.T) {
 	}
 	checks[0].Parameters["repo_id"] = "repo-y"
 	for _, c := range checks[1:] {
-		if c.Parameters["repo_id"] != "repo-x" {
-			t.Fatalf("arm %s shares its parameter map: repo_id = %v", c.Name, c.Parameters["repo_id"])
+		if got, ok := c.Parameters["repo_id"]; ok && got != "repo-x" {
+			t.Fatalf("arm %s shares its parameter map: repo_id = %v", c.Name, got)
+		}
+	}
+	// The scope-owned arms carry no repo_id; each owns its scope_ids slice
+	// too, so retargeting one arm's scopes cannot retarget another's.
+	var scoped []RetirementResidueCheck
+	for _, c := range checks {
+		if _, ok := c.Parameters["scope_ids"]; ok {
+			scoped = append(scoped, c)
+		}
+	}
+	if len(scoped) < 2 {
+		t.Fatalf("want at least two scope-owned census arms, got %d", len(scoped))
+	}
+	scoped[0].Parameters["scope_ids"].([]string)[0] = "scope-y"
+	for _, c := range scoped[1:] {
+		if got := c.Parameters["scope_ids"].([]string)[0]; got != "scope-a" {
+			t.Fatalf("arm %s shares its scope_ids slice: scope_ids[0] = %v", c.Name, got)
 		}
 	}
 }
@@ -241,7 +258,7 @@ func TestBuildRetirementRepositoryDemoteStatement(t *testing.T) {
 func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 	t.Parallel()
 
-	checks, err := BuildRetirementResidueCensus("repo-retired", "/repo/retired", nil, true)
+	checks, err := BuildRetirementResidueCensus("repo-retired", "/repo/retired", nil, []string{"scope-a"}, true)
 	if err != nil {
 		t.Fatalf("BuildRetirementResidueCensus: %v", err)
 	}
@@ -252,7 +269,7 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 			t.Errorf("arm %s carries a plan operator, not Cypher", check.Name)
 		}
 	}
-	for _, want := range []string{"file_residue", "directory_residue", "function_residue", "parameter_residue", "repository_outgoing_edges", "workload_residue", "workload_instance_residue", "endpoint_residue", "ci_run_residue", "ci_deployment_residue", "security_alert_residue"} {
+	for _, want := range []string{"file_residue", "directory_residue", "function_residue", "parameter_residue", "repository_outgoing_edges", "workload_residue", "workload_instance_residue", "endpoint_residue", "ci_run_residue", "ci_deployment_residue", "security_alert_residue", "documentation_document_residue", "work_item_residue"} {
 		found := false
 		for _, name := range names {
 			if name == want {
@@ -286,7 +303,7 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 		}
 	}
 
-	shared, err := BuildRetirementResidueCensus("repo-retired", "/repo/retired", []string{"/repo/live/"}, false)
+	shared, err := BuildRetirementResidueCensus("repo-retired", "/repo/retired", []string{"/repo/live/"}, []string{"scope-a"}, false)
 	if err != nil {
 		t.Fatalf("BuildRetirementResidueCensus shared root: %v", err)
 	}
@@ -296,10 +313,10 @@ func TestBuildRetirementResidueCensusPinsAnchoredArms(t *testing.T) {
 		}
 	}
 
-	if _, err := BuildRetirementResidueCensus("", "/repo/retired", nil, true); err == nil {
+	if _, err := BuildRetirementResidueCensus("", "/repo/retired", nil, []string{"scope-a"}, true); err == nil {
 		t.Error("empty repo_id must fail closed")
 	}
-	if _, err := BuildRetirementResidueCensus("repo-retired", "", nil, true); err == nil {
+	if _, err := BuildRetirementResidueCensus("repo-retired", "", nil, []string{"scope-a"}, true); err == nil {
 		t.Error("empty root must fail closed when Parameters are included")
 	}
 }

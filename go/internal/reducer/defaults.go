@@ -12,12 +12,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
+	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -585,6 +587,17 @@ type DefaultHandlers struct {
 	// also project their facts into the #12258 Neo4j supply-chain graph. Nil
 	// leaves those domains unchanged.
 	SupplyChainGraphProjector *graphmodel.Projector
+
+	// WorkItemGraphProjector, when non-nil, makes work_item_read_model also
+	// project its committed rows into the #12263 WorkItem graph, and makes
+	// incident_routing_materialization re-resolve TRACKED_BY. Nil leaves both
+	// domains unchanged.
+	WorkItemGraphProjector *workitemgraph.Projector
+
+	// DocumentGraphProjector makes documentation_materialization also write
+	// the generation's #12263 DocumentationDocument nodes and their AlertRule
+	// DOCUMENTED_IN bridge. Nil writes no document nodes.
+	DocumentGraphProjector *docgraph.Projector
 
 	// AdvisoryGroupImpactWriter, when non-nil, makes advisory_group_projection
 	// also reconcile the #12258 AFFECTED_BY_IMAGE and AFFECTED_BY_WORKLOAD

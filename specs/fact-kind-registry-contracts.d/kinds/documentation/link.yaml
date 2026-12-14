@@ -7,7 +7,6 @@ payload_schema: sdk/go/factschema/schema/documentation_link.v1.schema.json
 payload_schema_registered: true
 producers:
     - git-document-core
-disposition: read_only
-no_reducer_reason: Consumed by read surfaces only; no reducer domain decodes it.
-no_reducer_evidence: read consumption in go/internal/query
+reducer_bindings:
+    - graphmodel/graphmodel_link_edge_rows
 declaration: go/internal/facts/docs/documentation.go:344

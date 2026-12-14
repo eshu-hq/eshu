@@ -104,7 +104,8 @@ func TestExtractTopologyBlankDatasourceIdentitySkipped(t *testing.T) {
 // TestExtractTopologyRunbookURLSanitizedAndCanonical covers the adversarial
 // P1 redaction leak (credentials in the raw runbook_url must never reach a
 // node property) and the deep-review blocking P2 (DOCUMENTED_IN must key on
-// the canonical repository URL exactly as Repository.remote_url is stored).
+// the canonical repository URL exactly as Repository.normalized_remote_url is
+// stored).
 func TestExtractTopologyRunbookURLSanitizedAndCanonical(t *testing.T) {
 	t.Parallel()
 

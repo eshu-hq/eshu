@@ -9,13 +9,13 @@ import (
 	"testing"
 )
 
-// unconstrainedUIDIndexStatements are the #7057 uid indexes on the two
-// uid-keyed labels that carry no uid constraint. Their uids reach API callers
+// unconstrainedUIDIndexStatements are the #7057 uid indexes on the uid-keyed
+// labels that carry no uid constraint. DocumentationSection left this list in
+// #12263 when it gained a uid uniqueness constraint. Their uids reach API callers
 // as relationship neighbour ids, and the Neo4j entity-id anchor seeks them
 // through these indexes instead of scanning every node.
 var unconstrainedUIDIndexStatements = []string{
 	"CREATE INDEX rationale_uid IF NOT EXISTS FOR (r:Rationale) ON (r.uid)",
-	"CREATE INDEX documentation_section_uid IF NOT EXISTS FOR (s:DocumentationSection) ON (s.uid)",
 }
 
 // TestSchemaUnconstrainedUIDIndexesAreNeo4jOnly pins the indexes to the Neo4j

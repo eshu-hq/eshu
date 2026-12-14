@@ -19,7 +19,10 @@ and telemetry. Reducer handlers own workload-endpoint resolution,
 
 - `BuildReducerIntent` builds the
   `workload_cloud_relationship_materialization` intent, anchored to the first
-  `aws_resource` fact observed in the generation.
+  `aws_resource` fact observed in the generation. A generation with no
+  `aws_resource` fact but a `gcp_cloud_resource` fact gets the same domain
+  keyed `gcp_resource_materialization:<scope>` (#12263), so the handler gates
+  on the GCP CloudResource node commit and reads `eshu-workload` labels.
 
 See `doc.go` for the full godoc contract.
 

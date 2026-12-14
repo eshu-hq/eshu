@@ -15,14 +15,18 @@ them, and nothing else in the reducer depends on its internals.
 | `SecretsIAMTrustChainHandler` | `secrets_iam_trust_chain.go` | the reducer handler for `secrets_iam_trust_chain` |
 | `BuildSecretsIAMTrustChainReadModels` | `secrets_iam_trust_chain_build.go` | joins the evidence packet into the four read models |
 | identity resolution | `secrets_iam_trust_chain_resolve.go` | matches service accounts to IAM roles, Vault roles and GCP identities |
+| Vault Kubernetes chain | `secrets_iam_trust_chain_vault_k8s.go` | emits a `vault_k8s_identity_trust_chain` for each (workload, Vault auth role) pair that no AWS chain already covers, when the role binds the ServiceAccount join key exactly |
+| Vault ACL matching | `secrets_iam_vault_paths.go`, `secrets_iam_vault_policy_match.go` | resolves a role's token policies to secret access paths with Vault `+` and trailing `*` glob matching, and Vault's cross-policy precedence (highest-priority path wins, one path unions its capabilities) |
+| Vault cloud bridge | `secrets_iam_vault_cloud_bridge.go` | resolves a Vault AWS or GCP auth role to the one `CloudResource` principal it binds exactly |
 | observation builders | `secrets_iam_trust_chain_observations.go` | turns resolved state into posture observations and gaps |
 | IAM role identity | `secrets_iam_trust_chain_iam_role.go` | derives the AWS IAM role `CloudResource` uid the graph joins on |
 | GCP workload identity | `secrets_iam_trust_chain_gcp.go` | the GCP service-account and binding lane |
 | external trust posture | `secrets_iam_external_trust.go` | flags `sts:AssumeRole` trust without `sts:ExternalId` |
 | `TrustChainDomainDefinition` | `secrets_iam_trust_chain_domain.go` | the additive domain definition the root registers |
-| `PostgresSecretsIAMTrustChainWriter` | `secrets_iam_trust_chain_writer.go` | persists the four derived fact kinds |
+| `PostgresSecretsIAMTrustChainWriter` | `secrets_iam_trust_chain_writer.go` | persists the four derived fact kinds plus `reducer_secrets_iam_vault_cloud_bridge` |
 | `SecretsIAMGraphProjectionHandler` | `secrets_iam_graph_projection.go` | the reducer handler for `secrets_iam_graph_projection` |
 | `ExtractSecretsIAMGraphRows` | `secrets_iam_graph_projection_extract.go` | turns exact read models into node and edge rows |
+| Vault cloud bridge rows | `secrets_iam_graph_projection_bridge.go` | turns a bridge fact into the `VaultAuthRole` node, its policy nodes and edges, and the `CloudResource` authenticates edge |
 | endpoint readiness gate | `secrets_iam_graph_projection_readiness.go` | defers the write until cross-scope endpoints commit |
 
 ## Exported surface
@@ -30,10 +34,12 @@ them, and nothing else in the reducer depends on its internals.
 | symbol | what it is |
 |---|---|
 | `SecretsIAMTrustChainState` + 6 state constants | how completely one chain resolved |
-| `SecretsIAMTrustChainReadModels` | the four read models one intent produces |
+| `SecretsIAMTrustChainReadModels` | the four read models one intent produces, plus the Vault cloud bridges |
 | `SecretsIAMIdentityTrustChain` | one resolved workload-to-identity chain |
 | `SecretsIAMPrivilegePostureObservation` | one privilege-posture finding |
-| `SecretsIAMSecretAccessPath` | one resolved identity-to-secret path |
+| `SecretsIAMSecretAccessPath` | one resolved identity-to-secret path; carries `MatchBasis` and `AccessSegment` for Vault paths |
+| `SecretsIAMVaultCloudBridge` | one Vault AWS or GCP auth role bound exactly to one `CloudResource` principal |
+| `GCPServiceAccountEmailDigest` | the redaction-safe digest a Vault GCP role's bound email joins on |
 | `SecretsIAMPostureGap` | why a chain or path could not be completed |
 | `SecretsIAMTrustChainLoadStats` | what the bounded evidence load actually read |
 | `SecretsIAMTrustChainEvidenceLoader` | loads the bounded source-fact packet |
@@ -43,7 +49,7 @@ them, and nothing else in the reducer depends on its internals.
 | `BuildSecretsIAMTrustChainReadModels` | the pure read-model builder |
 | `SecretsIAMTrustChainBuildFactKinds` | the fact kinds that builder consumes; the expansion loader derives its cross-scope kind list from it |
 | `TrustChainDomainDefinition` | the trust-chain additive domain definition |
-| `SecretsIAMGraphWriter` | the four node and five edge write methods, plus scope retract |
+| `SecretsIAMGraphWriter` | the four node and six edge write methods, plus scope retract |
 | `SecretsIAMGraphProjectionHandler` | the graph projection reducer handler |
 | `GraphProjectionDomainDefinition` | the projection additive domain definition |
 | `ExtractSecretsIAMGraphRows` | the pure extractor from facts to graph rows |
@@ -65,6 +71,37 @@ model with a `SecretsIAMPostureGap` naming what was missing, which is what lets
 an operator tell "no such path exists" apart from "we could not see far enough
 to tell."
 
+## Vault chains and the cloud bridge
+
+A Vault Kubernetes auth role that binds a ServiceAccount join key exactly
+(no wildcard) gives that ServiceAccount's workloads a
+`vault_k8s_identity_trust_chain`, with no AWS trust needed. The projection
+turns it into `SECRETS_IAM_USES_SERVICE_ACCOUNT` and
+`SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE` edges. An exact AWS
+chain to the same Vault role wins, so a workload never gets two chains to one
+role.
+
+A Vault AWS or GCP auth role that binds one principal exactly becomes a
+`SecretsIAMVaultCloudBridge`, persisted as `reducer_secrets_iam_vault_cloud_bridge`
+and projected as `CloudResource -[SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->
+VaultAuthRole`. A wildcard binding, an uncollected principal, or a principal
+that resolves to more than one `CloudResource` yields a posture gap, never an
+edge. GCP Workload Identity chains also write `SECRETS_IAM_ASSUMES_IAM_ROLE` edges
+with `assume_mode=workload_identity` to the GCP service account `CloudResource`.
+
+Secret access paths match ACL rules to KV entries by plaintext path when both
+sides carry one (`match_basis=plaintext_glob`), and by fingerprint otherwise
+(`fingerprint_exact`). A plaintext rule is globbed against the full KV v2
+request path (`<child namespace>/<mount>/data|metadata/<path>`), so `+` or `*`
+may cover the mount or the endpoint segment. A policy reaches KV entries in its
+own namespace and its child namespaces on the same cluster. Rules combine
+across all of the role's policies the way Vault compiles one ACL: the
+highest-priority rule path wins, and one path held by several policies unions
+their capabilities. If that winning union holds `deny`, the role gets a
+`vault_policy_denied` gap and no path. A winning rule that governs only the KV
+v2 `metadata` endpoint never projects `SECRETS_IAM_GRANTS_SECRET_READ`; it counts
+as the skip reason `metadata_access_segment`.
+
 ## Two gates keep the graph honest
 
 **Registration.** The reducer root registers the projection domain only when
@@ -76,7 +113,8 @@ package.
 
 **Cross-scope endpoint presence.** Before writing, the handler asks
 `gpphase.EndpointPresenceLookup` whether every `KubernetesWorkload` and
-`CloudResource` uid its edges reference is already committed. If any is missing
+`CloudResource` uid its edges reference (including the bridge edges' source
+`CloudResource`) is already committed. If any is missing
 it returns a retryable error classified `SecretsIAMEndpointNotReadyFailureClass`
 so the queue re-runs the intent once those endpoints commit, instead of
 committing a projection whose edges were silently dropped (issue #1380). A nil

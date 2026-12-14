@@ -107,6 +107,7 @@ func TestCompletionEdgesExposeCatalogExactly(t *testing.T) {
 		{Producer: reducercontract.DomainContainerImageIdentity, Consumer: reducercontract.DomainCloudResourceOwnershipCorrelation},
 		{Producer: reducercontract.DomainContainerImageIdentity, Consumer: reducercontract.DomainSupplyChainImpact},
 		{Producer: reducercontract.DomainGCPResourceMaterialization, Consumer: reducercontract.DomainCloudflareResourceMaterialization},
+		{Producer: reducercontract.DomainGCPResourceMaterialization, Consumer: reducercontract.DomainDNSRecordMaterialization},
 		{Producer: reducercontract.DomainIAMCanPerformMaterialization, Consumer: reducercontract.DomainCodeValueFlowRefresh},
 		{Producer: reducercontract.DomainWorkloadCloudRelationshipMaterialization, Consumer: reducercontract.DomainCloudResourceOwnershipCorrelation},
 		{Producer: reducercontract.DomainWorkloadCloudRelationshipMaterialization, Consumer: reducercontract.DomainCodeValueFlowRefresh},

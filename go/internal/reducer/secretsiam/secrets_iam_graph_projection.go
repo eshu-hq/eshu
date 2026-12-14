@@ -37,6 +37,10 @@ type SecretsIAMGraphWriter interface {
 	WriteAuthenticatesVaultRoleEdges(ctx context.Context, rows []map[string]any) error
 	WriteUsesVaultPolicyEdges(ctx context.Context, rows []map[string]any) error
 	WriteGrantsSecretReadEdges(ctx context.Context, rows []map[string]any) error
+	// WriteCloudAuthenticatesVaultRoleEdges writes CloudResource ->
+	// VaultAuthRole edges from exact Vault cloud bridges. The CloudResource
+	// endpoint is MATCH-only; it is never created.
+	WriteCloudAuthenticatesVaultRoleEdges(ctx context.Context, rows []map[string]any) error
 	RetractScope(ctx context.Context, scopeIDs []string, evidenceSource string) error
 }
 
@@ -121,6 +125,7 @@ func (h SecretsIAMGraphProjectionHandler) Handle(ctx context.Context, intent red
 	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, []string{
 		secretsIAMIdentityTrustChainFactKind,
 		secretsIAMSecretAccessPathFactKind,
+		secretsIAMVaultCloudBridgeFactKind,
 	})
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for secrets/iam graph projection: %w", err)
@@ -161,7 +166,8 @@ func (h SecretsIAMGraphProjectionHandler) Handle(ctx context.Context, intent red
 
 	h.recordTally(ctx, rows.Tally)
 	nodeCount := totalRows(rows.ServiceAccountNodes, rows.VaultAuthRoleNodes, rows.VaultPolicyNodes, rows.SecretMetadataPathNodes)
-	edgeCount := totalRows(rows.UsesServiceAccountEdges, rows.AssumesIAMRoleEdges, rows.AuthenticatesVaultRoleEdges, rows.UsesVaultPolicyEdges, rows.GrantsSecretReadEdges)
+	edgeCount := totalRows(rows.UsesServiceAccountEdges, rows.AssumesIAMRoleEdges, rows.AuthenticatesVaultRoleEdges,
+		rows.UsesVaultPolicyEdges, rows.GrantsSecretReadEdges, rows.CloudAuthenticatesVaultRoleEdges)
 	h.logCompleted(ctx, intent, nodeCount, edgeCount, rows.Tally, skipRetract,
 		loadDuration, extractDuration, retractDuration, writeDuration, time.Since(totalStart))
 
@@ -203,6 +209,7 @@ func (h SecretsIAMGraphProjectionHandler) writeRows(ctx context.Context, rows Se
 		{h.Writer.WriteAuthenticatesVaultRoleEdges, rows.AuthenticatesVaultRoleEdges},
 		{h.Writer.WriteUsesVaultPolicyEdges, rows.UsesVaultPolicyEdges},
 		{h.Writer.WriteGrantsSecretReadEdges, rows.GrantsSecretReadEdges},
+		{h.Writer.WriteCloudAuthenticatesVaultRoleEdges, rows.CloudAuthenticatesVaultRoleEdges},
 	}
 	for _, w := range edgeWrites {
 		if err := w.fn(ctx, w.rows); err != nil {

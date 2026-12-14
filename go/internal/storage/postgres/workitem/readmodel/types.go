@@ -44,6 +44,12 @@ type ExternalLink struct {
 	BranchName         string `json:"branch_name,omitempty"`
 	PullRequestURL     string `json:"pull_request_url,omitempty"`
 	LinkSource         string `json:"link_source,omitempty"`
+	// URLFingerprint is the link's tracking fingerprint (#12263):
+	// "sha256:" + hex(sha256(sanitized URL)), computed from SanitizedURL when
+	// it is set and otherwise the collector's own url_fingerprint. It is a
+	// one-way hash, never the URL itself. The graph TRACKED_BY bridge joins it
+	// to an Incident's sanitized URL fingerprint.
+	URLFingerprint string `json:"url_fingerprint,omitempty"`
 }
 
 // WorkItem is one work_items_current row. Fence is the source
@@ -78,6 +84,14 @@ type WorkItem struct {
 	CreatedAt           *time.Time
 	UpdatedAt           *time.Time
 	ResolvedAt          *time.Time
+}
+
+// CurrentItem is one stored work_items_current row read back with its scope.
+// The embedded WorkItem carries the stored row's own fence, so a graph
+// projection from it writes exactly the winning row.
+type CurrentItem struct {
+	ScopeID string
+	WorkItem
 }
 
 // Deletion removes one row on tombstone evidence. The row is removed only

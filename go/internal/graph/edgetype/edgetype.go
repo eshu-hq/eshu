@@ -375,6 +375,8 @@ var registered = []EdgeType{
 	AffectedByImage, AffectedByWorkload, ContainsComponent, DeployedToEnvironment,
 	FlagsRepository, HasAttestation, HasSBOM, ProducesImage, ReferencesAdvisory,
 	RunsPipeline,
+	// Work item and documentation graph (#12263); see workitem.go.
+	Blocks, ChildOf, DocumentsRepo, LinkedToRepo, ReferencesWorkItem, RelatesTo, TrackedBy,
 }
 
 // set indexes registered edge-type strings for O(1) membership checks.

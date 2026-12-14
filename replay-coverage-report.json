@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 533,
-    "covered": 519,
+    "total": 536,
+    "covered": 522,
     "uncovered": 1,
     "unresolved": 0,
     "exempt": 13,
@@ -93,18 +93,18 @@
     },
     {
       "registry": "retractable_edge_type",
-      "total": 91,
-      "covered": 90,
+      "total": 92,
+      "covered": 91,
       "uncovered": 1,
       "unresolved": 0,
       "exempt": 0,
       "proof_off": 0,
-      "percent_satisfied": 98.9
+      "percent_satisfied": 98.91
     },
     {
       "registry": "retractable_type",
-      "total": 114,
-      "covered": 113,
+      "total": 116,
+      "covered": 115,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
@@ -155,13 +155,13 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 206,
-      "covered": 204,
+      "total": 209,
+      "covered": 207,
       "uncovered": 1,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.51
+      "percent_satisfied": 99.52
     },
     {
       "scenario_type": "fault",
@@ -3558,6 +3558,16 @@
     },
     {
       "registry": "retractable_edge_type",
+      "key": "retractable_edge:DOCUMENTS_REPO",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "proof_gate": "replay-tier",
+      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_edge_type",
       "key": "retractable_edge:EVIDENCES_REPOSITORY_RELATIONSHIP",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -4518,6 +4528,16 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:DocumentationDocument",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/edge/writer/document/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/edge/writer/document/writer_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:Enum",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5342,6 +5362,16 @@
       "ref": "go/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:WorkItem",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/storage/cypher/edge/writer/workitem/writer_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/storage/cypher/edge/writer/workitem/writer_live_test.go"
     },
     {
       "registry": "surface_inventory",
