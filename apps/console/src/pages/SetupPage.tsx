@@ -225,6 +225,9 @@ export function SetupPage({
         setSubmitting(false);
       }
     })();
+    // Intentionally keyed only on step and mfaAttempt: one-shot MFA enrollment
+    // runs on entering step "mfa" or clicking Retry, and client/proof/callback
+    // identity changes must not trigger a second POST /api/v0/auth/setup/mfa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, mfaAttempt]);
 

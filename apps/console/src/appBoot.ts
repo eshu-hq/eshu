@@ -36,7 +36,11 @@ async function isSetupSealPending(
   try {
     const state = await getSetupState(client);
     return state.needs_setup === true;
-  } catch {
+  } catch (err: unknown) {
+    console.warn(
+      "[eshu] GET /api/v0/auth/setup-state failed during boot — skipping seal resume",
+      err,
+    );
     return false;
   }
 }
