@@ -42,7 +42,7 @@ providers:
     client_secret_file: /run/secrets/okta_client_secret
     group_role_mappings:
       - external_group: Eshu Admins
-        role_id: admin
+        role_id: owner
 ```
 
 At each boot the reconciler first validates every enabled entry, ensures

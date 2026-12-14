@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,14 +43,27 @@ func liveDSN(t *testing.T) string {
 func openLiveSchema(t *testing.T, ctx context.Context, dsn string) (*sql.DB, string) {
 	t.Helper()
 	schemaName := fmt.Sprintf("declarative_live_%d", time.Now().UnixNano())
-	database := openLiveConn(t, ctx, dsn, schemaName)
-	if _, err := database.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+	adminDB, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres admin: %v", err)
+	}
+	t.Cleanup(func() { _ = adminDB.Close() })
+	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = database.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
+		_, _ = adminDB.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
 	})
-	for _, defName := range []string{"ingestion_scopes", "tenant_workspace_grants", "identity_subjects", "provider_config_sealed_secret"} {
+	database := openLiveConn(t, ctx, dsn, schemaName)
+	for _, defName := range []string{
+		"ingestion_scopes",
+		"tenant_workspace_grants",
+		"governance_audit_events",
+		"identity_subjects",
+		"identity_oidc_login",
+		"provider_config_sealed_secret",
+		"identity_provider_configs_branding",
+	} {
 		if _, err := database.ExecContext(ctx, pgstatus.MigrationSQL(defName)); err != nil {
 			t.Fatalf("apply migration %q: %v", defName, err)
 		}
@@ -56,19 +71,38 @@ func openLiveSchema(t *testing.T, ctx context.Context, dsn string) (*sql.DB, str
 	return database, schemaName
 }
 
-// openLiveConn opens a small-pool pgx handle pinned to schemaName.
+// openLiveConn opens a pgx handle pinned to schemaName on every pooled
+// connection via the DSN search_path parameter (falling back to single-conn
+// SET search_path for non-URI key=value DSNs).
 func openLiveConn(t *testing.T, ctx context.Context, dsn, schemaName string) *sql.DB {
 	t.Helper()
-	database, err := sql.Open("pgx", dsn)
+	connDSN := dsn
+	pinnedInDSN := false
+	if parsed, err := url.Parse(dsn); err == nil && (parsed.Scheme == "postgres" || parsed.Scheme == "postgresql") {
+		q := parsed.Query()
+		q.Set("search_path", schemaName)
+		parsed.RawQuery = q.Encode()
+		connDSN = parsed.String()
+		pinnedInDSN = true
+	} else if !strings.Contains(dsn, "search_path=") {
+		connDSN = dsn + " search_path=" + schemaName
+		pinnedInDSN = true
+	}
+	database, err := sql.Open("pgx", connDSN)
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	database.SetMaxOpenConns(4)
-	database.SetMaxIdleConns(4)
-	t.Cleanup(func() { _ = database.Close() })
-	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
-		t.Fatalf("set search_path: %v", err)
+	if pinnedInDSN {
+		database.SetMaxOpenConns(4)
+		database.SetMaxIdleConns(4)
+	} else {
+		database.SetMaxOpenConns(1)
+		database.SetMaxIdleConns(1)
+		if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+			t.Fatalf("set search_path: %v", err)
+		}
 	}
+	t.Cleanup(func() { _ = database.Close() })
 	return database
 }
 
@@ -97,7 +131,7 @@ func liveGitHubFile(secretPath, label string) string {
       "client_id": "Iv1.example",
       "client_secret_file": ` + quoteJSON(secretPath) + `,
       "allowed_orgs": ["example-org"],
-      "group_role_mappings": [{"external_group": "example-org/platform", "role_id": "admin"}]
+      "group_role_mappings": [{"external_group": "example-org/platform", "role_id": "owner"}]
     },
     {
       "provider_config_id": "pc_okta_oidc",
@@ -107,7 +141,7 @@ func liveGitHubFile(secretPath, label string) string {
       "issuer": "https://idp.example.com/oauth2/default",
       "client_id": "okta-client",
       "client_secret_file": ` + quoteJSON(secretPath) + `,
-      "group_role_mappings": [{"external_group": "Eshu Admins", "role_id": "admin"}]
+      "group_role_mappings": [{"external_group": "Eshu Admins", "role_id": "owner"}]
     }
   ]}`
 }

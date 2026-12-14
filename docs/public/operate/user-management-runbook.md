@@ -182,7 +182,7 @@ providers:
     group_claim: groups
     group_role_mappings:
       - external_group: Eshu Admins
-        role_id: admin
+        role_id: owner
 ```
 
 Supported kinds are `github` (with `allowed_orgs` and team handles such as
