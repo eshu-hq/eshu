@@ -99,6 +99,19 @@ describe("App demo mode", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("lazy-loads /findings with client wiring in demo mode without a live fetch", async () => {
+    renderDemoRoute("/findings?tab=cloud");
+
+    expect(
+      await screen.findByText("Unprotected port probed on checkout-edge-01"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Cloud Security Findings" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   // Regression coverage for issue #4746: guided questions run LIVE playbooks
   // against the live query-playbooks API, which is a distinct surface from the
   // demo_fixture provenance path exercised by every test above. Demo mode must
