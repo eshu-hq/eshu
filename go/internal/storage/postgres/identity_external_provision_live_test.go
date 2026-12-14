@@ -25,7 +25,7 @@ import (
 // disabled user is refused rather than reactivated.
 //
 // Skipped unless a DSN is provided, matching the package's other real-Postgres
-// proofs (see identity_local_rotate_concurrency_test.go).
+// proofs (see identity_local_rotate_concurrency_live_test.go).
 func TestEnsureExternalIdentityUserConcurrentProvisioningConverges(t *testing.T) {
 	dsn := rotationConcurrencyProofDSN()
 	if dsn == "" {

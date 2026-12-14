@@ -4,9 +4,12 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -18,12 +21,13 @@ import (
 // query constant.
 type externalProvisionFaultDB struct {
 	*externalProvisionFakeDB
-	execErr   map[string]error
-	queryErr  map[string]error
-	emptyRows map[string]bool
-	scanErr   map[string]error
-	rowsErr   map[string]error
-	commitErr error
+	execErr      map[string]error
+	insertResult sql.Result
+	queryErr     map[string]error
+	emptyRows    map[string]bool
+	scanErr      map[string]error
+	rowsErr      map[string]error
+	commitErr    error
 }
 
 type externalProvisionFaultRows struct {
@@ -45,6 +49,10 @@ func (f *externalProvisionFaultDB) ExecContext(ctx context.Context, query string
 	if err := f.execErr[query]; err != nil {
 		f.record(query, args)
 		return nil, err
+	}
+	if query == insertExternalIdentityUserQuery && f.insertResult != nil {
+		f.record(query, args)
+		return f.insertResult, nil
 	}
 	return f.externalProvisionFakeDB.ExecContext(ctx, query, args...)
 }
@@ -197,5 +205,44 @@ func TestEnsureExternalIdentityUserOIDCSourceIsAccepted(t *testing.T) {
 				t.Fatalf("role assignment source = %v, want %s", got, ExternalIdentitySourceOIDC)
 			}
 		}
+	}
+}
+
+type externalProvisionResult struct {
+	rows int64
+	err  error
+}
+
+func (r externalProvisionResult) LastInsertId() (int64, error) { return 0, nil }
+func (r externalProvisionResult) RowsAffected() (int64, error) { return r.rows, r.err }
+
+// TestEnsureExternalIdentityUserLogsProvisionedOnlyWhenRowInserted pins the
+// slog.InfoContext gate on insertExternalIdentityUserQuery RowsAffected() == (n>0, nil).
+func TestEnsureExternalIdentityUserLogsProvisionedOnlyWhenRowInserted(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	for _, tc := range []struct {
+		name    string
+		result  sql.Result
+		wantLog bool
+	}{
+		{name: "row inserted", result: externalProvisionResult{rows: 1}, wantLog: true},
+		{name: "existing row zero affected", result: externalProvisionResult{rows: 0}, wantLog: false},
+		{name: "rows affected error", result: externalProvisionResult{rows: 1, err: errors.New("rows affected boom")}, wantLog: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			fake := newExternalProvisionFaultDB()
+			fake.insertResult = tc.result
+			if _, err := NewIdentitySubjectStore(fake).EnsureExternalIdentityUser(context.Background(), validExternalProvision()); err != nil {
+				t.Fatalf("EnsureExternalIdentityUser() error = %v", err)
+			}
+			gotLog := strings.Contains(buf.String(), "external identity user provisioned")
+			if gotLog != tc.wantLog {
+				t.Fatalf("logged = %v, want %v (output=%q)", gotLog, tc.wantLog, buf.String())
+			}
+		})
 	}
 }
