@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { demoDeadCodeResponse } from "./demoDeadCodeFixtures";
+import { groupEvidenceHandles } from "./demoDeadCodeHandlers";
 
 describe("demoDeadCodeFixtures", () => {
   it("supports paginated dead-code scan and Go-exact validation errors", () => {
@@ -86,5 +87,39 @@ describe("demoDeadCodeFixtures", () => {
       expect(data.next_offset).toBe(5);
       expect(data.recommended_next_calls.length).toBeGreaterThan(0);
     }
+  });
+
+  it("reports pre-cap group count, truncation flag, and confidence ordering when >5 handle groups exist", () => {
+    const evidence = Array.from({ length: 7 }, (_, idx) => ({
+      ambiguous: false,
+      citation: `src/c${idx}.ts:10`,
+      confidence: (idx + 1) * 0.1,
+      confidence_label: idx >= 4 ? "high" : "medium",
+      consumer_entity_id: `entity:c${idx}`,
+      consumer_repo_id: `repository:consumer-${idx}`,
+      consumer_repo_name: `consumer-${idx}`,
+      depth: 1,
+      evidence_family: "code_call",
+      generation_id: "gen-1",
+      generation_status: "active",
+      observed_at: "2026-01-01T00:00:00Z",
+      relationship_type: "CALLS",
+      resolution_method: "static_import",
+    }));
+    const grouped = groupEvidenceHandles([
+      ...evidence,
+      { ...evidence[6]!, citation: "src/c6-dup.ts:20" },
+    ]);
+    expect(grouped.totalGroups).toBe(7);
+    expect(grouped.truncated).toBe(true);
+    expect(grouped.items).toHaveLength(5);
+    expect(grouped.items[0]).toMatchObject({
+      consumer_repo_id: "repository:consumer-6",
+      item_count: 2,
+    });
+    expect(grouped.items[4]).toMatchObject({
+      consumer_repo_id: "repository:consumer-2",
+      item_count: 1,
+    });
   });
 });

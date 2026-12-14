@@ -6,6 +6,7 @@ import {
   buildDeadCodeInvestigationResponse,
   buildDeadCodeScanResponse,
 } from "./mockApiDeadCode.ts";
+import { shapeHandles } from "./mockApiDeadCodeCrossRepo.ts";
 
 describe("mockApiDeadCode", () => {
   it("builds paginated scan responses and enforces Go-exact validation errors", () => {
@@ -64,5 +65,36 @@ describe("mockApiDeadCode", () => {
     });
     const ok = buildDeadCodeInvestigationResponse({ limit: 4, offset: 0 });
     expect(ok.status).toBe(200);
+  });
+
+  it("caps grouped cross-repo handles at 5 sorted by confidence while reporting total pre-cap group count", () => {
+    const evidence = Array.from({ length: 7 }, (_, idx) => ({
+      ambiguous: false,
+      citation: `src/c${idx}.ts:10`,
+      confidence: (idx + 1) * 0.1,
+      confidence_label: idx >= 4 ? "high" : "medium",
+      consumer_entity_id: `entity:c${idx}`,
+      consumer_repo_id: `repository:consumer-${idx}`,
+      consumer_repo_name: `consumer-${idx}`,
+      depth: 1,
+      evidence_family: "code_call",
+      generation_id: "gen-1",
+      generation_status: "active",
+      observed_at: "2026-01-01T00:00:00Z",
+      relationship_type: "CALLS",
+      resolution_method: "static_import",
+    }));
+    const grouped = shapeHandles([...evidence, { ...evidence[6]!, citation: "src/c6-dup.ts:20" }]);
+    expect(grouped.totalGroups).toBe(7);
+    expect(grouped.truncated).toBe(true);
+    expect(grouped.items).toHaveLength(5);
+    expect(grouped.items[0]).toMatchObject({
+      consumer_repo_id: "repository:consumer-6",
+      item_count: 2,
+    });
+    expect(grouped.items[4]).toMatchObject({
+      consumer_repo_id: "repository:consumer-2",
+      item_count: 1,
+    });
   });
 });

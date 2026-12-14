@@ -425,17 +425,28 @@ export function normalizeLang(lang: string): string {
   return lower === "c#" || lower === "csharp" ? "c_sharp" : lower;
 }
 
-function shapeHandles(items: readonly MockCrossRepoEvidence[]): {
+export function shapeHandles(items: readonly MockCrossRepoEvidence[]): {
   readonly items: readonly Record<string, unknown>[];
   readonly totalGroups: number;
   readonly truncated: boolean;
 } {
-  const map = new Map<string, Record<string, unknown> & { item_count: number }>();
+  const map = new Map<
+    string,
+    {
+      confidence: number;
+      confidence_label: string;
+      consumer_repo_id: string;
+      evidence_family: string;
+      item_count: number;
+      relationship_type: string;
+    }
+  >();
   for (const ev of items) {
     const key = `${ev.consumer_repo_id}|${ev.relationship_type}|${ev.evidence_family}`;
     const existing = map.get(key);
     if (!existing) {
       map.set(key, {
+        confidence: ev.confidence,
         confidence_label: ev.confidence_label,
         consumer_repo_id: ev.consumer_repo_id,
         evidence_family: ev.evidence_family,
@@ -444,11 +455,17 @@ function shapeHandles(items: readonly MockCrossRepoEvidence[]): {
       });
     } else {
       existing.item_count += 1;
+      if (ev.confidence > existing.confidence) {
+        existing.confidence = ev.confidence;
+        existing.confidence_label = ev.confidence_label;
+      }
     }
   }
-  const all = [...map.values()];
+  const all = [...map.values()].sort(
+    (a, b) => b.confidence - a.confidence || b.item_count - a.item_count,
+  );
   return {
-    items: all.slice(0, 5),
+    items: all.slice(0, 5).map(({ confidence: _c, ...rest }) => rest),
     totalGroups: all.length,
     truncated: all.length > 5,
   };

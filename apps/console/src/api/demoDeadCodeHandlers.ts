@@ -381,7 +381,7 @@ function sourceHandle(row: DemoDeadCodeCandidateWire): Record<string, unknown> {
   };
 }
 
-function groupEvidenceHandles(items: readonly DemoCrossRepoEvidenceWire[]): {
+export function groupEvidenceHandles(items: readonly DemoCrossRepoEvidenceWire[]): {
   readonly items: readonly Record<string, unknown>[];
   readonly totalGroups: number;
   readonly truncated: boolean;

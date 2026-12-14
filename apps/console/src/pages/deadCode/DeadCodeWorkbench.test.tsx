@@ -185,6 +185,10 @@ describe("DeadCodePage 3-tab workbench", () => {
       "href",
       expect.stringContaining("/code-graph"),
     );
+    expect(screen.getByRole("link", { name: "Open source" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/repositories/"),
+    );
 
     fireEvent.click(screen.getByRole("tab", { name: "Investigation Packet" }));
     fireEvent.click(await screen.findByRole("button", { name: /reconcileBatchV1/ }));
