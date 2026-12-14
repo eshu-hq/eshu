@@ -120,6 +120,7 @@ func Spec() string {
 			status.WorkflowRetireUnclaimed+
 			status.CollectorTerminalFailureAcknowledgement+
 			infrastructure.Routes+
+			infrastructure.Relationships+
 			search.GraphEntities+
 			infrastructure.ResourceAggregate+
 			cloud.Routes+

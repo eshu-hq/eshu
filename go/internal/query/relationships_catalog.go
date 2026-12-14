@@ -57,6 +57,21 @@ type relationshipEdge struct {
 	TargetName string `json:"target_name"`
 	Evidence   string `json:"evidence,omitempty"`
 	SourceTool string `json:"source_tool,omitempty"`
+	// SourceLabel is the source node's first graph label (the multi-anchor
+	// branch label when the node label is unavailable).
+	SourceLabel string `json:"source_label,omitempty"`
+	// SourceRepoID is the source node's repo_id when it carries one.
+	SourceRepoID string `json:"source_repo_id,omitempty"`
+	// SourceFilePath is the source node's relative_path or path, omitted when
+	// it repeats SourceName.
+	SourceFilePath string `json:"source_file_path,omitempty"`
+	// TargetLabel is the target node's first graph label.
+	TargetLabel string `json:"target_label,omitempty"`
+	// TargetRepoID is the target node's repo_id when it carries one.
+	TargetRepoID string `json:"target_repo_id,omitempty"`
+	// TargetFilePath is the target node's relative_path or path, omitted when
+	// it repeats TargetName.
+	TargetFilePath string `json:"target_file_path,omitempty"`
 }
 
 type relationshipEdgesRequest struct {
@@ -423,14 +438,7 @@ func (h *InfraHandler) relationshipEdges(
 	}
 	edges := make([]relationshipEdge, 0, len(rows))
 	for _, row := range rows {
-		edges = append(edges, relationshipEdge{
-			SourceID:   StringVal(row, "source_id"),
-			SourceName: StringVal(row, "source_name"),
-			TargetID:   StringVal(row, "target_id"),
-			TargetName: StringVal(row, "target_name"),
-			Evidence:   StringVal(row, "evidence"),
-			SourceTool: StringVal(row, "source_tool"),
-		})
+		edges = append(edges, relationshipEdgeFromRow(row))
 	}
 	var nextCursor string
 	if truncated && len(rows) > 0 {
@@ -441,4 +449,34 @@ func (h *InfraHandler) relationshipEdges(
 		nextCursor = token
 	}
 	return edges, truncated, nextCursor, nil
+}
+
+// relationshipEdgeFromRow decodes one edge-slice row, including the additive
+// endpoint context. A file path equal to its endpoint name (File nodes) is
+// dropped so the response does not repeat it.
+func relationshipEdgeFromRow(row map[string]any) relationshipEdge {
+	edge := relationshipEdge{
+		SourceID:       StringVal(row, "source_id"),
+		SourceName:     StringVal(row, "source_name"),
+		TargetID:       StringVal(row, "target_id"),
+		TargetName:     StringVal(row, "target_name"),
+		Evidence:       StringVal(row, "evidence"),
+		SourceTool:     StringVal(row, "source_tool"),
+		SourceLabel:    StringVal(row, "source_node_label"),
+		SourceRepoID:   StringVal(row, "source_repo_id"),
+		SourceFilePath: StringVal(row, "source_file_path"),
+		TargetLabel:    StringVal(row, "target_node_label"),
+		TargetRepoID:   StringVal(row, "target_repo_id"),
+		TargetFilePath: StringVal(row, "target_file_path"),
+	}
+	if edge.SourceLabel == "" {
+		edge.SourceLabel = StringVal(row, "source_label")
+	}
+	if edge.SourceFilePath == edge.SourceName {
+		edge.SourceFilePath = ""
+	}
+	if edge.TargetFilePath == edge.TargetName {
+		edge.TargetFilePath = ""
+	}
+	return edge
 }

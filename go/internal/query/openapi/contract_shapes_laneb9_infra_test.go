@@ -240,9 +240,11 @@ func TestContractShapesLaneB9Infrastructure(t *testing.T) {
 		eprops := propsOf(t, items, where+" edges[]")
 		// Owner: query.relationshipEdge.
 		requireExactKeys(t, eprops, where+" edges[]",
-			"source_id", "source_name", "target_id", "target_name", "evidence", "source_tool")
+			"source_id", "source_name", "target_id", "target_name", "evidence", "source_tool",
+			"source_label", "source_repo_id", "source_file_path", "target_label", "target_repo_id", "target_file_path")
 		requireDescribed(t, eprops, where+" edges[]",
-			"source_id", "source_name", "target_id", "target_name", "evidence", "source_tool")
+			"source_id", "source_name", "target_id", "target_name", "evidence", "source_tool",
+			"source_label", "source_repo_id", "source_file_path", "target_label", "target_repo_id", "target_file_path")
 	})
 
 	t.Run("infra resource aggregates", func(t *testing.T) {

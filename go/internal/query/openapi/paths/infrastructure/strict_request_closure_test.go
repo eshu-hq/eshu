@@ -35,6 +35,7 @@ func TestStrictRequestSchemasClosed(t *testing.T) {
 		where string
 	}{
 		{Routes, "Routes"},
+		{Relationships, "Relationships"},
 	} {
 		for path, node := range fragment(t, tc.raw, tc.where) {
 			if _, dup := doc[path]; dup {

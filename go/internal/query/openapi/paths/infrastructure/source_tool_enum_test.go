@@ -44,10 +44,10 @@ func sourceToolEnums(node any, out *[][]string) {
 func TestRoutesSourceToolEnumMatchesTheCanonicalVocabulary(t *testing.T) {
 	t.Parallel()
 
-	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes), ",")
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes+Relationships), ",")
 	var doc map[string]any
 	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
-		t.Fatalf("Routes is not valid JSON: %v", err)
+		t.Fatalf("Routes+Relationships is not valid JSON: %v", err)
 	}
 	var enums [][]string
 	sourceToolEnums(doc, &enums)
@@ -79,14 +79,15 @@ func TestRoutesSourceToolEnumMatchesTheCanonicalVocabulary(t *testing.T) {
 
 // TestRoutesRelationshipEdgesDeclaresCursorAndHasMore pins the keyset cursor
 // request field and has_more/next_cursor response fields on
-// POST /api/v0/relationships/edges directly in the infrastructure fragment.
+// POST /api/v0/relationships/edges directly in the infrastructure fragment,
+// plus the additive endpoint-context fields on each edge item.
 func TestRoutesRelationshipEdgesDeclaresCursorAndHasMore(t *testing.T) {
 	t.Parallel()
 
-	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes), ",")
+	trimmed := strings.TrimSuffix(strings.TrimSpace(Routes+Relationships), ",")
 	var doc map[string]any
 	if err := json.Unmarshal([]byte("{"+trimmed+"}"), &doc); err != nil {
-		t.Fatalf("Routes is not valid JSON: %v", err)
+		t.Fatalf("Routes+Relationships is not valid JSON: %v", err)
 	}
 	post := doc["/api/v0/relationships/edges"].(map[string]any)["post"].(map[string]any)
 	reqProps := post["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
@@ -98,5 +99,14 @@ func TestRoutesRelationshipEdgesDeclaresCursorAndHasMore(t *testing.T) {
 		if _, ok := respProps[field]; !ok {
 			t.Fatalf("POST /api/v0/relationships/edges 200 schema missing %q", field)
 		}
+	}
+	itemProps := respProps["edges"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"source_label", "source_repo_id", "source_file_path", "target_label", "target_repo_id", "target_file_path"} {
+		if _, ok := itemProps[field]; !ok {
+			t.Fatalf("POST /api/v0/relationships/edges edges[] schema missing %q", field)
+		}
+	}
+	if strings.Contains(Routes, "/api/v0/relationships/edges") {
+		t.Fatal("relationships paths must live only in the Relationships fragment")
 	}
 }
