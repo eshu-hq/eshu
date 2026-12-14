@@ -20,7 +20,6 @@ import { CloudDriftPage } from "./pages/CloudDriftPage";
 import { CloudPage } from "./pages/CloudPage";
 import { CollectorReadinessPage } from "./pages/CollectorReadinessPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { DeadCodePage } from "./pages/DeadCodePage";
 import { DependenciesPage } from "./pages/DependenciesPage";
 import { FreshnessCausalityPage } from "./pages/FreshnessCausalityPage";
 import { IacPage } from "./pages/IacPage";
@@ -72,6 +71,10 @@ const ExposurePathPage = lazy(() =>
 );
 const CatalogPage = lazy(() =>
   import("./pages/CatalogPage").then((m) => ({ default: m.CatalogPage })),
+);
+
+const DeadCodePage = lazy(() =>
+  import("./pages/DeadCodePage").then((module) => ({ default: module.DeadCodePage })),
 );
 
 // GuidedQuestionsPage is code-split via React.lazy (issue #4746) so its
@@ -421,7 +424,13 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.deadCode}
         element={
-          <DeadCodePage client={client} model={model} repositoryCatalog={repositoryCatalog} />
+          <Suspense
+            fallback={
+              <PageLoading title="Loading dead-code workbench" message="Loading live data." />
+            }
+          >
+            <DeadCodePage client={client} model={model} repositoryCatalog={repositoryCatalog} />
+          </Suspense>
         }
       />
       <Route

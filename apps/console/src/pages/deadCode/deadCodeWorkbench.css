@@ -1,0 +1,290 @@
+/* pages/deadCode/deadCodeWorkbench.css
+ * Styles for the zero-useEffect 3-tab /dead-code workbench (#12806).
+ * Uses only canonical design tokens defined in styles.css.
+ */
+
+.dead-code-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.dead-code-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.dead-code-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.dead-code-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.dead-code-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dead-code-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  padding: 12px 14px;
+}
+
+.dead-code-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dead-code-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dead-code-filter-field input[type="text"],
+.dead-code-filter-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.dead-code-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.dead-code-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+}
+
+@media (max-width: 1080px) {
+  .dead-code-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dead-code-row-btn {
+  background: transparent;
+  border: none;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  text-align: left;
+}
+
+.dead-code-row-btn:hover {
+  color: var(--ember);
+  text-decoration: underline;
+}
+
+.dead-code-subcell {
+  font-size: 12px;
+}
+
+.dead-code-badge-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dead-code-scan-toolbar {
+  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dead-code-scan-inputs {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dead-code-scan-inputs .searchbox {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+
+.dead-code-scan-inputs .dead-code-scan-field {
+  flex: 1 1 160px;
+  min-width: 150px;
+}
+
+.dead-code-scan-inputs .dead-code-scan-select {
+  flex: 0 0 auto;
+  min-width: 108px;
+  width: auto;
+}
+
+.dead-code-scan-pills {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dead-code-table td {
+  overflow-wrap: anywhere;
+}
+
+.dead-code-table tr.selected {
+  background: color-mix(in oklab, var(--ember) 10%, transparent);
+}
+
+.dead-code-error-pad {
+  padding: 12px 14px 0;
+}
+
+.dead-code-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.dead-code-coverage-banner {
+  background: var(--bg-panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.dead-code-coverage-banner.warn {
+  border-color: color-mix(in oklab, var(--med) 45%, var(--line));
+}
+
+.dead-code-kv {
+  display: grid;
+  gap: 8px 12px;
+  grid-template-columns: 140px minmax(0, 1fr);
+  margin: 0 0 12px;
+}
+
+.dead-code-kv dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dead-code-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dead-code-subsec {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.dead-code-subsec h4 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.dead-code-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dead-code-evidence-item {
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+.dead-code-inspector-links {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.dead-code-disclosure {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+
+.dead-code-disclosure > summary {
+  color: var(--bone);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dead-code-policy-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin-top: 12px;
+}
+
+/* Ensure WCAG AA (>= 4.5:1) contrast for critical and violet badges on dark surfaces */
+:root:not([data-theme="light"]) .dead-code-page .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .dead-code-page .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

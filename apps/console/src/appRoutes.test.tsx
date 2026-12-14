@@ -118,7 +118,7 @@ describe("AppRoutes /admin capability gating (#4969)", () => {
 });
 
 describe("AppRoutes /dead-code performance boundary", () => {
-  it("renders the route shell synchronously without a route-level lazy hop", () => {
+  it("keeps the DeadCodePage workbench behind a route-level lazy loading state", async () => {
     render(
       <MemoryRouter initialEntries={["/dead-code"]}>
         <AppRoutes
@@ -131,7 +131,10 @@ describe("AppRoutes /dead-code performance boundary", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { level: 2, name: "Dead code" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Loading dead-code workbench" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Dead code" })).toBeInTheDocument();
   });
 });
 

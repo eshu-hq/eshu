@@ -10,9 +10,16 @@ function page(
 ): DeadCodePage {
   return {
     analysis: {},
+    candidateScanLimit: 2500,
+    candidateScanPages: 1,
+    candidateScanRows: 0,
     candidateScanTruncated: false,
     displayTruncated: false,
+    docstringClippedRows: 0,
+    hasMore: false,
     limit: 100,
+    nextOffset: null,
+    offset: 0,
     rows: [],
     truncated: false,
     truth: { freshness: "fresh", level: "derived", profile: "production" },
