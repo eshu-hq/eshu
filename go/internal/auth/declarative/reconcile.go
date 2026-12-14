@@ -27,10 +27,12 @@ const (
 const mappingListPageSize = 500
 
 // convergeProvider brings one provider row to the desired revision and
-// leaves it active. The flow never opens a sealed secret: convergence is
-// decided by comparing the stored active revision id with the desired
-// deterministic revision id, which already hashes the configuration,
-// secret, and branding inputs.
+// leaves it active. The flow never opens a sealed secret: revision
+// convergence is decided by comparing the stored active revision id
+// with the desired deterministic revision id, which MACs the
+// configuration and secret. Branding is not part of the revision id; it
+// is converged separately on the provider row, because
+// RevertProviderConfig never writes branding columns.
 //
 // Boot-time enable deliberately runs no live IdP connection probe (the
 // Admin API's test-connection gate protects interactive edits). The
@@ -47,24 +49,27 @@ func (r *Reconciler) convergeProvider(ctx context.Context, desired desiredProvid
 			ErrProviderKindConflict, desired.providerConfigID, desired.tenantID, detail.ProviderKind, desired.kind)
 	}
 	if found && detail.ActiveRevisionID == desired.revisionID {
+		changed := false
 		if detail.DisplayLabel != desired.displayLabel || detail.BrandPreset != desired.brandPreset {
-			// Branding lives on the provider row, and every write path
-			// that changes it also creates a new revision, so drift under
-			// a converged revision means out-of-band database edits. The
-			// login-relevant revision content is already correct; surface
-			// the drift and leave the row alone instead of failing boot.
-			r.logWarn(ctx, "declarative provider branding drifted under converged revision; leaving stored branding in place",
-				slog.String("event", "auth.declarative.branding_drift"),
-				slog.String("provider_config_id", desired.providerConfigID),
-				slog.String("tenant_id", desired.tenantID))
+			// Branding drift under a converged revision (Admin UI edit,
+			// or a branding-only flip in the file): the declarative file
+			// is authoritative, so write the declared branding back.
+			brandingChanged, err := r.convergeBranding(ctx, desired)
+			if err != nil {
+				return outcomeUnchanged, err
+			}
+			changed = brandingChanged
 		}
-		if detail.Status == "active" {
-			return outcomeUnchanged, nil
+		if detail.Status != "active" {
+			if err := r.enableProvider(ctx, desired); err != nil {
+				return outcomeUnchanged, err
+			}
+			changed = true
 		}
-		if err := r.enableProvider(ctx, desired); err != nil {
-			return outcomeUnchanged, err
+		if changed {
+			return outcomeUpdated, nil
 		}
-		return outcomeUpdated, nil
+		return outcomeUnchanged, nil
 	}
 	if !found {
 		created, err := r.createProvider(ctx, desired)
@@ -94,15 +99,27 @@ func (r *Reconciler) convergeProvider(ctx context.Context, desired desiredProvid
 				ErrProviderKindConflict, desired.providerConfigID, desired.tenantID, detail.ProviderKind, desired.kind)
 		}
 		if detail.ActiveRevisionID == desired.revisionID && detail.Status == "active" {
+			if detail.DisplayLabel != desired.displayLabel || detail.BrandPreset != desired.brandPreset {
+				if _, err := r.convergeBranding(ctx, desired); err != nil {
+					return outcomeUnchanged, err
+				}
+				return outcomeUpdated, nil
+			}
 			return outcomeUnchanged, nil
 		}
 	}
-	if err := r.updateProvider(ctx, desired); err != nil {
+	brandingWritten, err := r.updateProvider(ctx, desired)
+	if err != nil {
 		// A concurrent replica applying the same change can make this
 		// write lose the revision-insert race. One convergence re-read
 		// distinguishes that benign outcome from a real failure.
 		detail, found, gerr := r.Store.GetProviderConfigDetail(ctx, desired.providerConfigID, desired.tenantID)
 		if gerr == nil && found && detail.ActiveRevisionID == desired.revisionID {
+			if detail.DisplayLabel != desired.displayLabel || detail.BrandPreset != desired.brandPreset {
+				if _, err := r.convergeBranding(ctx, desired); err != nil {
+					return outcomeUnchanged, err
+				}
+			}
 			if detail.Status == "active" {
 				return outcomeUpdated, nil
 			}
@@ -113,10 +130,38 @@ func (r *Reconciler) convergeProvider(ctx context.Context, desired desiredProvid
 		}
 		return outcomeUnchanged, err
 	}
+	if !brandingWritten {
+		// Revert path: RevertProviderConfig never writes branding, so a
+		// flip back (A -> B -> A) must restore the declared branding
+		// explicitly or the row keeps B forever.
+		if _, err := r.convergeBranding(ctx, desired); err != nil {
+			return outcomeUnchanged, err
+		}
+	}
 	if err := r.enableProvider(ctx, desired); err != nil {
 		return outcomeUnchanged, err
 	}
 	return outcomeUpdated, nil
+}
+
+// convergeBranding writes the declared display label and brand preset to
+// the provider row and reports whether the stored branding changed. The
+// store compares under its row lock, so calling this when branding is
+// already correct writes nothing.
+func (r *Reconciler) convergeBranding(ctx context.Context, desired desiredProvider) (bool, error) {
+	result, err := r.Store.UpdateProviderConfigBranding(ctx, pgstatus.ProviderConfigBrandingUpdate{
+		ProviderConfigID: desired.providerConfigID,
+		TenantID:         desired.tenantID,
+		DisplayLabel:     desired.displayLabel,
+		BrandPreset:      desired.brandPreset,
+	})
+	if err != nil {
+		return false, fmt.Errorf("update provider branding: %w", err)
+	}
+	if !result.Found {
+		return false, fmt.Errorf("update provider branding: %w", pgstatus.ErrProviderConfigNotFound)
+	}
+	return result.Changed, nil
 }
 
 // createProvider inserts the provider and its first revision. It reports
@@ -150,11 +195,13 @@ func (r *Reconciler) createProvider(ctx context.Context, desired desiredProvider
 // updateProvider moves an existing provider to the desired revision,
 // reactivating the existing revision row when this exact desired state was
 // stored before (secret flipped back) and inserting a new revision
-// otherwise.
-func (r *Reconciler) updateProvider(ctx context.Context, desired desiredProvider) error {
+// otherwise. brandingWritten is true only on the new-revision path, whose
+// UpdateProviderConfig carries branding in the same transaction; the
+// revert path reports false so the caller converges branding explicitly.
+func (r *Reconciler) updateProvider(ctx context.Context, desired desiredProvider) (bool, error) {
 	revisions, err := r.Store.ListProviderConfigRevisions(ctx, desired.providerConfigID, desired.tenantID)
 	if err != nil {
-		return fmt.Errorf("list provider config revisions: %w", err)
+		return false, fmt.Errorf("list provider config revisions: %w", err)
 	}
 	for _, revision := range revisions {
 		if revision.RevisionID == desired.revisionID {
@@ -165,12 +212,12 @@ func (r *Reconciler) updateProvider(ctx context.Context, desired desiredProvider
 				Now:              r.now(),
 			})
 			if err != nil {
-				return fmt.Errorf("revert provider config: %w", err)
+				return false, fmt.Errorf("revert provider config: %w", err)
 			}
 			if !result.Found {
-				return fmt.Errorf("revert provider config: %w", pgstatus.ErrProviderConfigNotFound)
+				return false, fmt.Errorf("revert provider config: %w", pgstatus.ErrProviderConfigNotFound)
 			}
-			return nil
+			return false, nil
 		}
 	}
 	result, err := r.Store.UpdateProviderConfig(ctx, pgstatus.ProviderConfigUpdate{
@@ -187,12 +234,12 @@ func (r *Reconciler) updateProvider(ctx context.Context, desired desiredProvider
 		Now:               r.now(),
 	})
 	if err != nil {
-		return fmt.Errorf("update provider config: %w", err)
+		return false, fmt.Errorf("update provider config: %w", err)
 	}
 	if !result.Found {
-		return fmt.Errorf("update provider config: %w", pgstatus.ErrProviderConfigNotFound)
+		return false, fmt.Errorf("update provider config: %w", pgstatus.ErrProviderConfigNotFound)
 	}
-	return nil
+	return true, nil
 }
 
 // enableProvider activates the desired revision under the store's
@@ -216,15 +263,32 @@ func (r *Reconciler) enableProvider(ctx context.Context, desired desiredProvider
 }
 
 // syncMappings converges one declared provider's group-role mappings: it
-// creates every desired mapping (idempotently, stamped with the
-// declarative source) and tombstones active mappings for the same
-// provider that the file no longer declares. For a declared provider the
-// file is authoritative for mappings, including ones an admin added
-// through the Admin UI; mappings of undeclared providers are never
-// touched. It returns the numbers created and deleted by this run.
+// lists the existing mappings first, creates only the desired mappings
+// that are not already active (stamped with the declarative source), and
+// tombstones active mappings for the same provider that the file no
+// longer declares. An unchanged restart therefore issues zero mapping
+// writes, preserving effective_at, updated_at, and any admin-set
+// expires_at on rows it did not need to touch — the store's create is an
+// upsert that would restamp all three. For a declared provider the file
+// is authoritative for mappings, including ones an admin added through
+// the Admin UI; mappings of undeclared providers are never touched. It
+// returns the numbers created and deleted by this run.
 func (r *Reconciler) syncMappings(ctx context.Context, desired desiredProvider) (int, int, error) {
+	existing, err := r.listProviderMappings(ctx, desired)
+	if err != nil {
+		return 0, 0, err
+	}
+	activeRefs := make(map[string]struct{}, len(existing))
+	for _, item := range existing {
+		if item.Status == "active" {
+			activeRefs[item.MappingRef] = struct{}{}
+		}
+	}
 	created := 0
 	for _, mapping := range desired.mappings {
+		if _, active := activeRefs[mapping.ref]; active {
+			continue
+		}
 		result, err := r.Store.CreateAdminIdPGroupMapping(ctx, pgstatus.AdminIdPGroupMappingCreate{
 			ProviderConfigID:   desired.providerConfigID,
 			ExternalGroupHash:  mapping.externalGroupHash,
@@ -244,9 +308,10 @@ func (r *Reconciler) syncMappings(ctx context.Context, desired desiredProvider) 
 		if !result.RoleValid {
 			return created, 0, fmt.Errorf("%w: role_id %q in tenant %q (provider %q)", ErrUnknownRole, mapping.roleID, desired.tenantID, desired.providerConfigID)
 		}
-		if result.Created {
-			created++
-		}
+		// Count every mapping this run made active: fresh inserts and
+		// reactivations of tombstoned rows alike (the store's upsert
+		// reports Created only for brand-new rows).
+		created++
 	}
 
 	desiredRefs := make(map[string]struct{}, len(desired.mappings))
@@ -254,65 +319,95 @@ func (r *Reconciler) syncMappings(ctx context.Context, desired desiredProvider) 
 		desiredRefs[mapping.ref] = struct{}{}
 	}
 	deleted := 0
-	afterRef := ""
-	for {
-		page, err := r.Store.ListAdminIdPGroupMappingsPage(ctx, desired.tenantID, desired.workspaceID, afterRef, mappingListPageSize)
+	for _, item := range existing {
+		if item.Status != "active" {
+			continue
+		}
+		if _, want := desiredRefs[item.MappingRef]; want {
+			continue
+		}
+		result, err := r.Store.DeleteAdminIdPGroupMapping(ctx, pgstatus.AdminIdPGroupMappingDelete{
+			MappingRef:  item.MappingRef,
+			TenantID:    desired.tenantID,
+			WorkspaceID: desired.workspaceID,
+			RevokedAt:   r.now(),
+		})
 		if err != nil {
-			return created, deleted, fmt.Errorf("list group role mappings: %w", err)
+			return created, deleted, fmt.Errorf("delete stale group role mapping: %w", err)
 		}
-		for _, item := range page {
-			afterRef = item.MappingRef
-			if item.ProviderConfigID != desired.providerConfigID || item.Status != "active" {
-				continue
-			}
-			if _, want := desiredRefs[item.MappingRef]; want {
-				continue
-			}
-			result, err := r.Store.DeleteAdminIdPGroupMapping(ctx, pgstatus.AdminIdPGroupMappingDelete{
-				MappingRef:  item.MappingRef,
-				TenantID:    desired.tenantID,
-				WorkspaceID: desired.workspaceID,
-				RevokedAt:   r.now(),
-			})
-			if err != nil {
-				return created, deleted, fmt.Errorf("delete stale group role mapping: %w", err)
-			}
-			if result.Deleted {
-				deleted++
-			}
-		}
-		if len(page) < mappingListPageSize {
-			break
+		if result.Deleted {
+			deleted++
 		}
 	}
 	return created, deleted, nil
 }
 
-// auditOutcome records one governance audit event for a provider this run
-// created or changed. Unchanged providers emit nothing, so a steady-state
-// restart leaves no audit noise. Emission is best-effort: an audit append
-// failure is logged, never allowed to fail startup after the provider has
-// already converged. The event carries ids and counts only, never secrets
-// or raw group names.
-func (r *Reconciler) auditOutcome(ctx context.Context, desired desiredProvider, outcome providerOutcome) {
-	if r.Audit == nil || outcome == outcomeUnchanged {
+// listProviderMappings pages through the tenant/workspace mapping list
+// and returns only this provider's rows.
+func (r *Reconciler) listProviderMappings(ctx context.Context, desired desiredProvider) ([]pgstatus.AdminIdPGroupMappingListItem, error) {
+	var out []pgstatus.AdminIdPGroupMappingListItem
+	afterRef := ""
+	for {
+		page, err := r.Store.ListAdminIdPGroupMappingsPage(ctx, desired.tenantID, desired.workspaceID, afterRef, mappingListPageSize)
+		if err != nil {
+			return nil, fmt.Errorf("list group role mappings: %w", err)
+		}
+		for _, item := range page {
+			afterRef = item.MappingRef
+			if item.ProviderConfigID == desired.providerConfigID {
+				out = append(out, item)
+			}
+		}
+		if len(page) < mappingListPageSize {
+			return out, nil
+		}
+	}
+}
+
+// auditOutcome records governance audit events for what this run changed:
+// the provider outcome, plus mapping creates and revokes even when the
+// provider revision itself was unchanged (a mappings-only file edit is a
+// grant change an auditor must see). A fully unchanged provider emits
+// nothing, so a steady-state restart leaves no audit noise. Emission is
+// best-effort: an audit append failure is logged, never allowed to fail
+// startup after the provider has already converged. Events carry ids
+// only, never secrets or raw group names.
+func (r *Reconciler) auditOutcome(ctx context.Context, desired desiredProvider, outcome providerOutcome, mappingsCreated, mappingsDeleted int) {
+	if r.Audit == nil {
 		return
 	}
-	reason := ReasonProviderUpdated
-	if outcome == outcomeCreated {
-		reason = ReasonProviderCreated
+	var events []governanceaudit.Event
+	appendEvent := func(reason string) {
+		events = append(events, governanceaudit.Event{
+			Type:          governanceaudit.EventTypeIDPConfigChange,
+			ActorClass:    governanceaudit.ActorClassSystem,
+			ScopeClass:    governanceaudit.ScopeClassAdmin,
+			Decision:      governanceaudit.DecisionAllowed,
+			ReasonCode:    reason,
+			CorrelationID: "provider:" + desired.providerConfigID,
+			OccurredAt:    r.now(),
+			TenantID:      desired.tenantID,
+			WorkspaceID:   desired.workspaceID,
+		})
 	}
-	err := r.Audit.Append(ctx, []governanceaudit.Event{{
-		Type:          governanceaudit.EventTypeIDPConfigChange,
-		ActorClass:    governanceaudit.ActorClassSystem,
-		ScopeClass:    governanceaudit.ScopeClassAdmin,
-		Decision:      governanceaudit.DecisionAllowed,
-		ReasonCode:    reason,
-		CorrelationID: "provider:" + desired.providerConfigID,
-		OccurredAt:    r.now(),
-		TenantID:      desired.tenantID,
-		WorkspaceID:   desired.workspaceID,
-	}})
+	switch outcome {
+	case outcomeCreated:
+		appendEvent(ReasonProviderCreated)
+	case outcomeUpdated:
+		appendEvent(ReasonProviderUpdated)
+	case outcomeUnchanged:
+		// No provider event; mapping-only changes still audit below.
+	}
+	if mappingsCreated > 0 {
+		appendEvent(ReasonMappingCreated)
+	}
+	if mappingsDeleted > 0 {
+		appendEvent(ReasonMappingRevoked)
+	}
+	if len(events) == 0 {
+		return
+	}
+	err := r.Audit.Append(ctx, events)
 	if err != nil {
 		r.logWarn(ctx, "declarative provider audit append failed",
 			slog.String("event", "auth.declarative.audit_failed"),

@@ -318,3 +318,43 @@ func TestUpdateProviderConfigWrapsBrandingExecError(t *testing.T) {
 		t.Fatalf("UpdateProviderConfig() error = %v, want wrapped %v", err, brandingErr)
 	}
 }
+
+// TestUpdateProviderConfigBrandingChangesOnlyBranding proves the
+// branding-only write repairs drift without a new revision or status
+// change, and reports Changed=false when branding already matches.
+func TestUpdateProviderConfigBrandingChangesOnlyBranding(t *testing.T) {
+	t.Parallel()
+	store, _ := newBrandingStore(t)
+	createBrandedOIDC(t, store, "Label A", "okta")
+
+	result, err := store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	})
+	if err != nil || !result.Found || !result.Changed {
+		t.Fatalf("UpdateProviderConfigBranding() = %+v, %v", result, err)
+	}
+	if result.RevisionID != "rev_1" || result.Status != "draft" {
+		t.Fatalf("result = %+v, want rev_1/draft untouched", result)
+	}
+	detail, found, err := store.GetProviderConfigDetail(context.Background(), "pc_brand", "default")
+	if err != nil || !found || detail.DisplayLabel != "Label B" {
+		t.Fatalf("detail = %+v, %v, %v", detail, found, err)
+	}
+	revisions, err := store.ListProviderConfigRevisions(context.Background(), "pc_brand", "default")
+	if err != nil || len(revisions) != 1 {
+		t.Fatalf("revisions = %+v, %v, want still one revision", revisions, err)
+	}
+
+	result, err = store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	})
+	if err != nil || !result.Found || result.Changed {
+		t.Fatalf("unchanged UpdateProviderConfigBranding() = %+v, %v, want Changed=false", result, err)
+	}
+	result, err = store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_missing", TenantID: "default", DisplayLabel: "X", BrandPreset: "okta",
+	})
+	if err != nil || result.Found {
+		t.Fatalf("missing UpdateProviderConfigBranding() = %+v, %v, want Found=false", result, err)
+	}
+}

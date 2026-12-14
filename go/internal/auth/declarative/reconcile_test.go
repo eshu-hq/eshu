@@ -100,11 +100,14 @@ func TestReconcileCreatesEnablesAndMaps(t *testing.T) {
 	if detail.DisplayLabel != "GitHub" || detail.BrandPreset != "github" {
 		t.Fatalf("branding = %q/%q", detail.DisplayLabel, detail.BrandPreset)
 	}
-	if len(audit.events) != 1 || audit.events[0].Type != governanceaudit.EventTypeIDPConfigChange {
-		t.Fatalf("audit events = %+v, want one idp_config_change", audit.events)
+	if len(audit.events) != 2 || audit.events[0].Type != governanceaudit.EventTypeIDPConfigChange {
+		t.Fatalf("audit events = %+v, want provider + mapping idp_config_change events", audit.events)
 	}
 	if audit.events[0].ReasonCode != ReasonProviderCreated {
 		t.Fatalf("reason = %q, want %q", audit.events[0].ReasonCode, ReasonProviderCreated)
+	}
+	if audit.events[1].ReasonCode != ReasonMappingCreated {
+		t.Fatalf("mapping reason = %q, want %q", audit.events[1].ReasonCode, ReasonMappingCreated)
 	}
 
 	summary, err = r.ReconcileFromEnv(context.Background(), getenv)
@@ -117,7 +120,11 @@ func TestReconcileCreatesEnablesAndMaps(t *testing.T) {
 	if store.creates != 1 || store.updates != 0 || store.enables != 1 {
 		t.Fatalf("second run wrote: creates=%d updates=%d enables=%d", store.creates, store.updates, store.enables)
 	}
-	if len(audit.events) != 1 {
+	if store.mapCreateCalls != 1 || store.mapDels != 0 || store.brandingWrites != 0 {
+		t.Fatalf("second run must issue zero mapping/branding writes: mapCalls=%d mapDels=%d branding=%d",
+			store.mapCreateCalls, store.mapDels, store.brandingWrites)
+	}
+	if len(audit.events) != 2 {
 		t.Fatalf("unchanged run must not audit again: %d events", len(audit.events))
 	}
 }

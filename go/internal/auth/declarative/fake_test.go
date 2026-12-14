@@ -27,13 +27,16 @@ type fakeStore struct {
 	mappings  []pgstatus.AdminIdPGroupMappingListItem
 	roles     map[string]bool
 
-	creates  int
-	updates  int
-	reverts  int
-	enables  int
-	mapAdds  int
-	mapDels  int
-	failNext error
+	creates        int
+	updates        int
+	reverts        int
+	enables        int
+	ensures        int
+	brandingWrites int
+	mapAdds        int
+	mapCreateCalls int
+	mapDels        int
+	failNext       error
 }
 
 // newFakeStore returns an empty fake where the admin and viewer catalog
@@ -56,6 +59,33 @@ func (f *fakeStore) injected() error {
 	err := f.failNext
 	f.failNext = nil
 	return err
+}
+
+func (f *fakeStore) EnsureTenantCatalogForDeclarativeProviders(_ context.Context, _, _, _ string, _ time.Time) error {
+	if err := f.injected(); err != nil {
+		return err
+	}
+	f.ensures++
+	return nil
+}
+
+func (f *fakeStore) UpdateProviderConfigBranding(_ context.Context, b pgstatus.ProviderConfigBrandingUpdate) (pgstatus.ProviderConfigWriteResult, error) {
+	if err := f.injected(); err != nil {
+		return pgstatus.ProviderConfigWriteResult{}, err
+	}
+	k := key(b.TenantID, b.ProviderConfigID)
+	d, ok := f.details[k]
+	if !ok {
+		return pgstatus.ProviderConfigWriteResult{Found: false}, nil
+	}
+	changed := d.DisplayLabel != b.DisplayLabel || d.BrandPreset != b.BrandPreset
+	if changed {
+		f.brandingWrites++
+		d.DisplayLabel = b.DisplayLabel
+		d.BrandPreset = b.BrandPreset
+		f.details[k] = d
+	}
+	return pgstatus.ProviderConfigWriteResult{ProviderConfigID: b.ProviderConfigID, RevisionID: d.ActiveRevisionID, Status: d.Status, Found: true, Changed: changed}, nil
 }
 
 func (f *fakeStore) GetProviderConfigDetail(_ context.Context, providerConfigID, tenantID string) (pgstatus.ProviderConfigDetail, bool, error) {
@@ -180,6 +210,7 @@ func (f *fakeStore) ListProviderConfigRevisions(_ context.Context, providerConfi
 }
 
 func (f *fakeStore) CreateAdminIdPGroupMapping(_ context.Context, c pgstatus.AdminIdPGroupMappingCreate) (pgstatus.AdminIdPGroupMappingCreateResult, error) {
+	f.mapCreateCalls++
 	if err := f.injected(); err != nil {
 		return pgstatus.AdminIdPGroupMappingCreateResult{}, err
 	}
@@ -278,6 +309,16 @@ func testKeyring(t *testing.T) *secretcrypto.Keyring {
 		t.Fatalf("KeyringFromEnv: %v", err)
 	}
 	return kr
+}
+
+// testRevisionMAC returns the revision-id MAC buildDesired expects, over
+// the same throwaway key testKeyring uses.
+func testRevisionMAC(t *testing.T) func(string) string {
+	t.Helper()
+	kr := testKeyring(t)
+	return func(payload string) string {
+		return kr.MACWithPurpose(revisionMACPurpose, []byte(payload))
+	}
 }
 
 // testReconciler assembles a reconciler with a fixed clock and quiet logger.

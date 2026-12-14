@@ -6,7 +6,9 @@ package declarative
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"unicode"
@@ -16,11 +18,12 @@ import (
 
 // LoadFile reads and validates one declarative providers document. The
 // format is sniffed from the first non-space byte: '{' means JSON,
-// anything else is parsed as YAML (JSON is a YAML subset, but the JSON
-// path gives stricter duplicate-key and trailing-data behavior). Both
-// parsers reject unknown fields, so a typo or an inline secret key fails
-// the load instead of being silently ignored. Parse errors name the file
-// and the rule; they never echo document contents.
+// anything else is parsed as YAML. Both parsers reject unknown fields,
+// so a typo or an inline secret key fails the load instead of being
+// silently ignored. Parse errors name the file and the rule; they never
+// echo document contents. An empty, whitespace-only, or comments-only
+// file is a valid empty document: zero providers, so the deployment
+// stays in local-user mode exactly as if no file were configured.
 func LoadFile(path string) (File, error) {
 	data, err := os.ReadFile(path) // #nosec G304 -- path is operator-controlled via ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE, not request input
 	if err != nil {
@@ -40,7 +43,7 @@ func LoadFile(path string) (File, error) {
 func parseFile(data []byte) (File, error) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
-		return File{}, fmt.Errorf("file is empty")
+		return File{}, nil
 	}
 	var file File
 	if trimmed[0] == '{' {
@@ -57,6 +60,10 @@ func parseFile(data []byte) (File, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&file); err != nil {
+		if errors.Is(err, io.EOF) {
+			// Comments-only YAML: no document at all, same as empty.
+			return File{}, nil
+		}
 		return File{}, fmt.Errorf("parse YAML: %w", err)
 	}
 	return file, nil

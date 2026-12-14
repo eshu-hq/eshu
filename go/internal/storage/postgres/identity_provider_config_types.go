@@ -130,6 +130,20 @@ type ProviderConfigRevert struct {
 	Now              time.Time
 }
 
+// ProviderConfigBrandingUpdate replaces only the provider row's login
+// branding (display label and brand preset), without creating a revision.
+// It exists for reconciliation paths that converge branding independently
+// of the configuration/secret revision: UpdateProviderConfig always
+// creates a revision and RevertProviderConfig never touches branding, so
+// neither can repair branding drift under an already-correct revision.
+// An empty value clears the column back to NULL.
+type ProviderConfigBrandingUpdate struct {
+	ProviderConfigID string
+	TenantID         string
+	DisplayLabel     string
+	BrandPreset      string
+}
+
 // ProviderConfigEnable transitions a provider config from draft to active.
 // The caller (query-layer handler) is responsible for confirming a passing
 // test-connection result before calling this — this store does not run or

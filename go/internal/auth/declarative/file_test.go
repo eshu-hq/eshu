@@ -204,3 +204,26 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+// TestLoadFileEmptyDocumentsAreValid proves 0-byte, whitespace-only, and
+// comments-only files load as an empty provider list, so a configured but
+// empty file leaves the deployment in local-user mode instead of failing
+// startup.
+func TestLoadFileEmptyDocumentsAreValid(t *testing.T) {
+	for name, body := range map[string]string{
+		"zero byte":       "",
+		"whitespace only": "  \n\t\n",
+		"comments only":   "# providers managed elsewhere\n# nothing declared yet\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeTempFile(t, "providers.yaml", body)
+			file, err := LoadFile(path)
+			if err != nil {
+				t.Fatalf("LoadFile: %v", err)
+			}
+			if len(file.Providers) != 0 || len(file.EnabledProviders()) != 0 {
+				t.Fatalf("file = %+v, want zero providers", file)
+			}
+		})
+	}
+}

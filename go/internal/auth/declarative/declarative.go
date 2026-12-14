@@ -38,6 +38,8 @@ const MappingSourceDeclarative = "declarative"
 const (
 	ReasonProviderCreated = "declarative_provider_created"
 	ReasonProviderUpdated = "declarative_provider_updated"
+	ReasonMappingCreated  = "declarative_mapping_created"
+	ReasonMappingRevoked  = "declarative_mapping_revoked"
 )
 
 // Sentinel errors. Every failure path in this package wraps one of these
@@ -158,9 +160,11 @@ func (f File) EnabledProviders() []Provider {
 // consumption point, so unit tests can substitute a fake without a
 // database.
 type Store interface {
+	EnsureTenantCatalogForDeclarativeProviders(ctx context.Context, tenantID, workspaceID, policyRevisionHash string, now time.Time) error
 	GetProviderConfigDetail(ctx context.Context, providerConfigID, tenantID string) (pgstatus.ProviderConfigDetail, bool, error)
 	CreateProviderConfig(ctx context.Context, create pgstatus.ProviderConfigCreate) (pgstatus.ProviderConfigWriteResult, error)
 	UpdateProviderConfig(ctx context.Context, update pgstatus.ProviderConfigUpdate) (pgstatus.ProviderConfigWriteResult, error)
+	UpdateProviderConfigBranding(ctx context.Context, branding pgstatus.ProviderConfigBrandingUpdate) (pgstatus.ProviderConfigWriteResult, error)
 	RevertProviderConfig(ctx context.Context, revert pgstatus.ProviderConfigRevert) (pgstatus.ProviderConfigWriteResult, error)
 	EnableProviderConfig(ctx context.Context, enable pgstatus.ProviderConfigEnable) (pgstatus.ProviderConfigWriteResult, error)
 	ListProviderConfigRevisions(ctx context.Context, providerConfigID, tenantID string) ([]pgstatus.ProviderConfigRevisionItem, error)
@@ -187,8 +191,9 @@ type Summary struct {
 	MappingsDeleted int
 }
 
-// Reconciler converges declared providers into the Store. Keyring is used
-// only as a configured-or-not signal here: the Store performs the actual
+// Reconciler converges declared providers into the Store. Keyring gates
+// reconciliation (enabled providers fail closed without one) and keys
+// the deterministic revision-id MAC; the Store performs the actual
 // sealing with the keyring wiring installed via
 // IdentitySubjectStore.SetProviderSecretKeyring. Logger, Audit, and Now
 // are optional; Now defaults to time.Now.
@@ -198,6 +203,20 @@ type Reconciler struct {
 	Logger  *slog.Logger
 	Audit   AuditAppender
 	Now     func() time.Time
+}
+
+// revisionMACPurpose separates the revision-id key from every other use
+// of the DEK. The revision id is HMAC-SHA256 over the canonical desired
+// payload (configuration + secret, never branding) keyed by the DEK via
+// secretcrypto MACWithPurpose: deterministic across restarts with the
+// same DEK, but an Admin API reader who sees revision ids cannot test
+// secret guesses offline the way an unkeyed SHA-256 would allow.
+const revisionMACPurpose = "eshu-declarative-revision-v1"
+
+// revisionMAC computes the keyed revision digest for one canonical
+// desired-state payload. Callers guarantee Keyring is non-nil.
+func (r *Reconciler) revisionMAC(payload string) string {
+	return r.Keyring.MACWithPurpose(revisionMACPurpose, []byte(payload))
 }
 
 // now returns the reconciler clock reading in UTC.
@@ -254,14 +273,38 @@ func (r *Reconciler) Reconcile(ctx context.Context, file File) (Summary, error) 
 	if r.Keyring == nil {
 		return summary, fmt.Errorf("%w: %w", ErrKeyringRequired, secretcrypto.ErrKeyNotConfigured)
 	}
+	// Build and validate every entry before writing anything, so one
+	// invalid later entry can never leave earlier providers half-applied.
+	desiredAll := make([]desiredProvider, 0, len(enabled))
 	for _, provider := range enabled {
-		desired, err := buildDesired(provider)
+		desired, err := buildDesired(provider, r.revisionMAC)
 		if err != nil {
 			return summary, fmt.Errorf("provider %q: %w", provider.ProviderConfigID, err)
 		}
+		desiredAll = append(desiredAll, desired)
+	}
+	// Ensure every declared tenant slot exists with its built-in role
+	// catalog before the first provider write. In sso-only/disabled
+	// bootstrap modes no local bootstrap created the default tenant, and
+	// the identity_provider_configs tenant FK would otherwise fail raw.
+	ensured := make(map[string]struct{})
+	for _, desired := range desiredAll {
+		slot := desired.tenantID + "\x00" + desired.workspaceID
+		if _, done := ensured[slot]; done {
+			continue
+		}
+		ensured[slot] = struct{}{}
+		if err := r.Store.EnsureTenantCatalogForDeclarativeProviders(
+			ctx, desired.tenantID, desired.workspaceID,
+			policyRevisionHash(desired.tenantID, desired.workspaceID), r.now(),
+		); err != nil {
+			return summary, fmt.Errorf("provider %q: ensure tenant %q: %w", desired.providerConfigID, desired.tenantID, err)
+		}
+	}
+	for _, desired := range desiredAll {
 		outcome, err := r.convergeProvider(ctx, desired)
 		if err != nil {
-			return summary, fmt.Errorf("provider %q: %w", provider.ProviderConfigID, err)
+			return summary, fmt.Errorf("provider %q: %w", desired.providerConfigID, err)
 		}
 		switch outcome {
 		case outcomeCreated:
@@ -273,11 +316,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, file File) (Summary, error) 
 		}
 		created, deleted, err := r.syncMappings(ctx, desired)
 		if err != nil {
-			return summary, fmt.Errorf("provider %q: %w", provider.ProviderConfigID, err)
+			return summary, fmt.Errorf("provider %q: %w", desired.providerConfigID, err)
 		}
 		summary.MappingsCreated += created
 		summary.MappingsDeleted += deleted
-		r.auditOutcome(ctx, desired, outcome)
+		r.auditOutcome(ctx, desired, outcome, created, deleted)
 	}
 	r.logInfo(ctx, "declarative provider reconciliation complete",
 		slog.String("event", "auth.declarative.complete"),

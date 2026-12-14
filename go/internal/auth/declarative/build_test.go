@@ -56,7 +56,7 @@ func TestBuildGitHubDesired(t *testing.T) {
 		},
 	}
 
-	desired, err := buildDesired(p)
+	desired, err := buildDesired(p, testRevisionMAC(t))
 	if err != nil {
 		t.Fatalf("buildDesired: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestBuildGitHubDesired(t *testing.T) {
 		t.Fatalf("keyHash = %q, want admin-path %q", desired.keyHash, want)
 	}
 
-	again, err := buildDesired(p)
+	again, err := buildDesired(p, testRevisionMAC(t))
 	if err != nil {
 		t.Fatalf("buildDesired again: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestBuildOIDCDesiredPreservesGroupCase(t *testing.T) {
 		},
 	}
 
-	desired, err := buildDesired(p)
+	desired, err := buildDesired(p, testRevisionMAC(t))
 	if err != nil {
 		t.Fatalf("buildDesired: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestBuildSAMLDesired(t *testing.T) {
 		SPCertificateFile:       certPath,
 	}
 
-	desired, err := buildDesired(p)
+	desired, err := buildDesired(p, testRevisionMAC(t))
 	if err != nil {
 		t.Fatalf("buildDesired: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestBuildDesiredValidationErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := base
 			tc.mutate(&p)
-			_, err := buildDesired(p)
+			_, err := buildDesired(p, testRevisionMAC(t))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("buildDesired error = %v, want %v", err, tc.want)
 			}
@@ -235,7 +235,7 @@ func TestBuildGitHubRequiresAllowedOrgs(t *testing.T) {
 		WorkspaceID:      "default",
 		ClientID:         "Iv1.example",
 		ClientSecretFile: secretPath,
-	})
+	}, testRevisionMAC(t))
 	if !errors.Is(err, ErrInvalidProvider) {
 		t.Fatalf("buildDesired error = %v, want ErrInvalidProvider", err)
 	}
@@ -250,7 +250,7 @@ func TestBuildDesiredSecretFileUnreadable(t *testing.T) {
 		Issuer:           "https://idp.example.com",
 		ClientID:         "c",
 		ClientSecretFile: filepath.Join(t.TempDir(), "absent"),
-	})
+	}, testRevisionMAC(t))
 	if !errors.Is(err, ErrSecretFileUnreadable) {
 		t.Fatalf("buildDesired error = %v, want ErrSecretFileUnreadable", err)
 	}
@@ -270,7 +270,7 @@ func TestBuildSAMLRequiresMetadataSource(t *testing.T) {
 		EntityID:          "https://idp.example.com",
 		SPPrivateKeyFile:  keyPath,
 		SPCertificateFile: certPath,
-	})
+	}, testRevisionMAC(t))
 	if !errors.Is(err, ErrInvalidProvider) {
 		t.Fatalf("buildDesired error = %v, want ErrInvalidProvider", err)
 	}
@@ -287,5 +287,93 @@ func TestMappingRefMatchesStoreFormula(t *testing.T) {
 	}
 	if len(got) != 64 {
 		t.Fatalf("mappingRef len = %d, want 64 hex chars", len(got))
+	}
+}
+
+// TestBuildSAMLRejectsGroupRoleMappings proves SAML entries cannot declare
+// mappings SAML login would never consult.
+func TestBuildSAMLRejectsGroupRoleMappings(t *testing.T) {
+	keyPath := writeTempFile(t, "sp.key", "k")
+	certPath := writeTempFile(t, "sp.crt", "c")
+	_, err := buildDesired(Provider{
+		ProviderConfigID:  "pc_saml",
+		ProviderKind:      "saml",
+		TenantID:          "default",
+		WorkspaceID:       "default",
+		EntityID:          "https://idp.example.com",
+		MetadataURL:       "https://idp.example.com/metadata",
+		SPPrivateKeyFile:  keyPath,
+		SPCertificateFile: certPath,
+		GroupRoleMappings: []Mapping{{ExternalGroup: "admins", RoleID: "admin"}},
+	}, testRevisionMAC(t))
+	if !errors.Is(err, ErrInvalidProvider) {
+		t.Fatalf("buildDesired error = %v, want ErrInvalidProvider", err)
+	}
+	if !strings.Contains(err.Error(), "external subjects") {
+		t.Fatalf("error must explain the SAML membership path: %v", err)
+	}
+}
+
+// TestBuildGitHubMappingValidation proves GitHub mapping handles must be
+// org/team shaped and their org must be allowed to sign in.
+func TestBuildGitHubMappingValidation(t *testing.T) {
+	secretPath := writeTempFile(t, "secret", "value")
+	for name, group := range map[string]string{
+		"no team":         "example-org",
+		"empty team":      "example-org/",
+		"extra segment":   "example-org/team/sub",
+		"org not allowed": "other-org/platform",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := buildDesired(Provider{
+				ProviderConfigID:  "pc_gh",
+				ProviderKind:      "github",
+				TenantID:          "default",
+				WorkspaceID:       "default",
+				ClientID:          "Iv1.example",
+				ClientSecretFile:  secretPath,
+				AllowedOrgs:       []string{"example-org"},
+				GroupRoleMappings: []Mapping{{ExternalGroup: group, RoleID: "admin"}},
+			}, testRevisionMAC(t))
+			if !errors.Is(err, ErrInvalidProvider) {
+				t.Fatalf("buildDesired error = %v, want ErrInvalidProvider", err)
+			}
+		})
+	}
+}
+
+// TestRevisionIDExcludesBrandingAndIsKeyed proves a branding-only change
+// keeps the same revision id (branding converges on the provider row) and
+// the id is not the unkeyed SHA-256 an offline guesser could use.
+func TestRevisionIDExcludesBrandingAndIsKeyed(t *testing.T) {
+	secretPath := writeTempFile(t, "secret", "gh-secret")
+	base := Provider{
+		ProviderConfigID: "pc_gh",
+		ProviderKind:     "github",
+		TenantID:         "default",
+		WorkspaceID:      "default",
+		DisplayLabel:     "Label A",
+		BrandPreset:      "github",
+		ClientID:         "Iv1.example",
+		ClientSecretFile: secretPath,
+		AllowedOrgs:      []string{"example-org"},
+	}
+	a, err := buildDesired(base, testRevisionMAC(t))
+	if err != nil {
+		t.Fatalf("buildDesired A: %v", err)
+	}
+	base.DisplayLabel = "Label B"
+	b, err := buildDesired(base, testRevisionMAC(t))
+	if err != nil {
+		t.Fatalf("buildDesired B: %v", err)
+	}
+	if a.revisionID != b.revisionID {
+		t.Fatalf("branding-only change must keep revision id: %q vs %q", a.revisionID, b.revisionID)
+	}
+	unkeyed := "rev_" + sha256Hex(strings.Join([]string{
+		a.providerConfigID, a.kind, a.tenantID, a.configurationJSON, a.secretJSON,
+	}, "|"))
+	if a.revisionID == unkeyed {
+		t.Fatal("revision id must be keyed, not an unkeyed SHA-256 over the secret")
 	}
 }

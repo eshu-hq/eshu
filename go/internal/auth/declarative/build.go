@@ -115,7 +115,7 @@ type githubConfigurationFields struct {
 // path so a declarative entry can never store a shape the admin path would
 // reject. Errors wrap ErrInvalidProvider, ErrSecretFileUnreadable, or the
 // authbrand sentinels; none of them echo secret or file contents.
-func buildDesired(p Provider) (desiredProvider, error) {
+func buildDesired(p Provider, revisionMAC func(payload string) string) (desiredProvider, error) {
 	desired := desiredProvider{
 		providerConfigID: p.ProviderConfigID,
 		tenantID:         p.TenantID,
@@ -155,18 +155,21 @@ func buildDesired(p Provider) (desiredProvider, error) {
 			desired.mappings[i].roleID, desired.mappings[i].externalGroupHash)
 	}
 
-	// The revision id hashes every stored input the reconciler controls,
-	// so identical desired state always names the same revision. That is
-	// what makes a re-run a no-op and lets a flip back to an older secret
+	// The revision id is a keyed MAC over the login-relevant desired
+	// state (configuration and secret), so identical desired state
+	// always names the same revision under the same DEK. That is what
+	// makes a re-run a no-op and lets a flip back to an older secret
 	// reactivate its existing revision instead of duplicating it.
-	desired.revisionID = "rev_" + sha256Hex(strings.Join([]string{
+	// Branding is deliberately excluded: it lives on the provider row,
+	// RevertProviderConfig never restores it, and the reconciler
+	// converges it separately — including it here would strand a
+	// branding-only A -> B -> A flip on a revert that cannot write it.
+	desired.revisionID = "rev_" + revisionMAC(strings.Join([]string{
 		desired.providerConfigID,
 		desired.kind,
 		desired.tenantID,
 		desired.configurationJSON,
 		desired.secretJSON,
-		desired.displayLabel,
-		desired.brandPreset,
 	}, "|"))
 	return desired, nil
 }
@@ -210,6 +213,9 @@ func buildOIDCDesired(p Provider, desired *desiredProvider) error {
 }
 
 func buildSAMLDesired(p Provider, desired *desiredProvider) error {
+	if len(p.GroupRoleMappings) > 0 {
+		return fmt.Errorf("%w: group_role_mappings is not supported for saml providers: SAML login resolves access through linked external subjects and tenant membership roles, not identity_provider_group_role_mappings, so declared mappings would never grant anything; remove group_role_mappings and manage SAML users' roles through tenant memberships", ErrInvalidProvider)
+	}
 	entityID := strings.TrimSpace(p.EntityID)
 	metadataURL := strings.TrimSpace(p.MetadataURL)
 	if entityID == "" {
@@ -326,10 +332,18 @@ func buildGitHubDesired(p Provider, desired *desiredProvider) error {
 // buildMappings normalizes and hashes the declared group mappings.
 // Normalization must match each login path exactly or grants silently
 // never resolve: GitHub team handles are lowercased before hashing
-// (githublogin hashTeamHandles), while OIDC and SAML group values keep
-// their case (oidclogin hashStrings). Exact (hash, role) duplicates
+// (githublogin hashTeamHandles), while OIDC group values keep their case
+// (oidclogin hashStrings). SAML entries never reach here with mappings:
+// buildSAMLDesired rejects them because SAML login does not consult
+// identity_provider_group_role_mappings. Exact (hash, role) duplicates
 // collapse; the result is sorted for deterministic processing.
 func buildMappings(p Provider, kind string) ([]desiredMapping, error) {
+	allowedOrgs := map[string]struct{}{}
+	if kind == kindGitHub {
+		for _, org := range cleanLowerSorted(p.AllowedOrgs) {
+			allowedOrgs[org] = struct{}{}
+		}
+	}
 	seen := make(map[string]struct{}, len(p.GroupRoleMappings))
 	mappings := make([]desiredMapping, 0, len(p.GroupRoleMappings))
 	for _, m := range p.GroupRoleMappings {
@@ -340,6 +354,13 @@ func buildMappings(p Provider, kind string) ([]desiredMapping, error) {
 		}
 		if kind == kindGitHub {
 			group = strings.ToLower(group)
+			org, team, ok := strings.Cut(group, "/")
+			if !ok || org == "" || team == "" || strings.Contains(team, "/") {
+				return nil, fmt.Errorf("%w: github group_role_mappings external_group must be an org/team handle", ErrInvalidProvider)
+			}
+			if _, ok := allowedOrgs[org]; !ok {
+				return nil, fmt.Errorf("%w: github group_role_mappings org %q is not in allowed_orgs, so its members can never sign in through this provider", ErrInvalidProvider, org)
+			}
 		}
 		hash := identityHash(group)
 		key := hash + "|" + roleID
@@ -359,11 +380,10 @@ func buildMappings(p Provider, kind string) ([]desiredMapping, error) {
 }
 
 // readSecretFile reads one operator-supplied file reference and trims
-// surrounding whitespace, matching how the admin write path treats secret
-// text (trailing newlines from mounted secret files are never part of the
-// secret). An unset path is an entry error; an unreadable or empty file
-// fails closed. The field name and path are safe to report; contents are
-// never included in any error.
+// surrounding whitespace, because mounted secret files routinely end in
+// a newline that is not part of the secret. An unset path is an entry
+// error; an unreadable or empty file fails closed. The field name and
+// path are safe to report; contents are never included in any error.
 func readSecretFile(field, path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {

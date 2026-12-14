@@ -290,3 +290,25 @@ func TestEnvelopeKeyIDReturnsEmptyForMalformedInput(t *testing.T) {
 		})
 	}
 }
+
+// TestMACWithPurposeIsKeyedAndPurposeSeparated proves the digest is
+// deterministic for one keyring, differs across keys and purposes, and is
+// never the unkeyed SHA-256 of the message.
+func TestMACWithPurposeIsKeyedAndPurposeSeparated(t *testing.T) {
+	krA := mustKeyring(t, "k1", map[secretcrypto.KeyID][]byte{"k1": testKey(t, 1)})
+	krB := mustKeyring(t, "k1", map[secretcrypto.KeyID][]byte{"k1": testKey(t, 9)})
+	msg := []byte("secret-bearing payload")
+	got := krA.MACWithPurpose("purpose-a", msg)
+	if again := krA.MACWithPurpose("purpose-a", msg); again != got {
+		t.Fatalf("MAC must be deterministic: %q vs %q", again, got)
+	}
+	if len(got) != 64 {
+		t.Fatalf("MAC len = %d, want 64 hex chars", len(got))
+	}
+	if other := krA.MACWithPurpose("purpose-b", msg); other == got {
+		t.Fatal("different purposes must produce different MACs")
+	}
+	if other := krB.MACWithPurpose("purpose-a", msg); other == got {
+		t.Fatal("different keys must produce different MACs")
+	}
+}

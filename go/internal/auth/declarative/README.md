@@ -45,21 +45,40 @@ providers:
         role_id: admin
 ```
 
-At each boot the reconciler creates missing providers, moves changed ones to
-a new revision, enables the desired revision, and converges that provider's
-group mappings. For a declared provider the file is authoritative for
-mappings: a mapping that leaves the file is tombstoned at the next boot,
-including one an admin added for that provider. Providers the file does not
-declare are never touched, and removing a provider from the file does not
-delete it; disable or remove it through the Admin UI.
+At each boot the reconciler first validates every enabled entry, ensures
+each declared tenant slot exists with its built-in role catalog (the
+`tenants`/`workspaces` rows the provider FK needs may be missing on a fresh
+database in `sso-only` or `disabled` bootstrap mode), then creates missing
+providers, moves changed ones to a new revision, enables the desired
+revision, converges branding on the provider row, and converges that
+provider's group mappings. Revision ids are a DEK-keyed HMAC over the
+configuration and secret only — never branding, and never an unkeyed hash a
+reader of the Admin API could use to test secret guesses. An unchanged
+restart writes nothing: mappings already active are skipped rather than
+re-upserted, so their timestamps and admin-set expirations survive. For a
+declared provider the file is authoritative for mappings: a mapping that
+leaves the file is tombstoned at the next boot, including one an admin added
+for that provider. Providers the file does not declare are never touched,
+and removing a provider from the file does not delete it; disable or remove
+it through the Admin UI.
+
+`group_role_mappings` is accepted for `github` and `oidc` entries only. SAML
+login resolves access through linked external subjects and tenant
+membership roles and never consults `identity_provider_group_role_mappings`,
+so a `saml` entry that declares mappings fails validation with an actionable
+error. GitHub mapping groups must be `org/team` handles whose org appears in
+`allowed_orgs`. Entries that omit `tenant_id` land in the `default` tenant:
+keep `ESHU_DEFAULT_TENANT_ID` aligned with that or set `tenant_id` explicitly
+in non-default deployments.
 
 ## Telemetry
 
 Each wiring site opens an `auth.declarative_reconcile` span. The reconciler
 logs a completion line with created, updated, unchanged, skipped, and
-mapping counts, and writes one `idp_config_change` governance audit event per
-provider it created or changed. Secret values, file contents, and raw group
-names never appear in either signal.
+mapping counts, and writes `idp_config_change` governance audit events for
+each provider it created or changed and for mapping creates and revokes
+(including mappings-only edits against an unchanged revision). Secret
+values, file contents, and raw group names never appear in either signal.
 
 ## Failure behavior
 

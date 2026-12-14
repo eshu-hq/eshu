@@ -26,7 +26,10 @@
 //
 // The conflict domain is one identity_provider_configs row per
 // (tenant_id, provider_config_id): the underlying store serializes
-// concurrent writers with a row lock, and deterministic revision ids
-// (a hash of the full desired state) make concurrent replica boots and
-// plain restarts converge instead of churning revisions.
+// concurrent writers with a row lock, duplicate creates resolve through
+// the store's conflict-safe insert plus a convergence re-read, and
+// deterministic revision ids (a DEK-keyed HMAC over the configuration
+// and secret; branding converges separately on the provider row) make
+// concurrent replica boots and plain restarts converge instead of
+// churning revisions.
 package declarative

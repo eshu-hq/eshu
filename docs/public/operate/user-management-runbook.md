@@ -190,14 +190,11 @@ Supported kinds are `github` (with `allowed_orgs` and team handles such as
 `saml` (including Okta SAML; fields `entity_id`, `metadata_url` or
 `metadata_xml_file`, `service_provider_entity_id`,
 `service_provider_acs_url`, `sp_private_key_file`, `sp_certificate_file`).
-`tenant_id` and `workspace_id` default to `default`; `enabled: false` skips
-an entry entirely.
+`group_role_mappings` applies to `github`/`oidc` only: SAML login resolves via external subjects and memberships, so SAML mappings fail startup. GitHub groups must be `org/team` handles in `allowed_orgs`. `tenant_id`/`workspace_id` default to `default` (align `ESHU_DEFAULT_TENANT_ID`); `enabled: false` skips an entry.
 
 Operator rules:
 
-1. Re-running startup with an unchanged document and secret files is a
-   no-op. Changing a non-secret field or rotating a secret file activates a
-   new provider revision at the next boot; existing sessions are untouched.
+1. Re-running startup unchanged writes nothing, so mapping timestamps and admin-set expirations survive restarts. Field or secret changes activate a new revision at the next boot; branding-only changes do not. Fresh databases in `sso-only`/`disabled` modes work: startup creates tenant and roles first.
 2. For a declared provider the document is authoritative for group
    mappings: a mapping that leaves the document is removed at the next boot.
    Undeclared providers are never touched, and removing a provider from the

@@ -6,8 +6,11 @@ package secretcrypto
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -146,6 +149,21 @@ func (k *Keyring) Open(envelope string, aad []byte) ([]byte, error) {
 		return nil, ErrDecrypt
 	}
 	return plaintext, nil
+}
+
+// MACWithPurpose returns the lowercase hex HMAC-SHA256 of message under a
+// purpose-separated key derived from the primary DEK
+// (derived = HMAC(primary, purpose)). Callers that need a deterministic
+// keyed digest over secret-bearing material — for example a revision id
+// that must change when a secret changes but must never let a reader of
+// the digest test secret guesses offline — use this instead of an
+// unkeyed hash. The raw key never leaves the keyring.
+func (k *Keyring) MACWithPurpose(purpose string, message []byte) string {
+	derive := hmac.New(sha256.New, k.keys[k.primary])
+	derive.Write([]byte(purpose))
+	mac := hmac.New(sha256.New, derive.Sum(nil))
+	mac.Write(message)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // newGCM builds an AES-256-GCM AEAD from a raw key. key must already be

@@ -173,7 +173,7 @@ func (database *providerConfigFakeDB) QueryContext(_ context.Context, query stri
 		if row.activeRevisionID != "" {
 			activeRevisionID = row.activeRevisionID
 		}
-		return &scalarRows{data: [][]any{{providerConfigID, row.providerKind, row.status, activeRevisionID}}}, nil
+		return &scalarRows{data: [][]any{{providerConfigID, row.providerKind, row.status, activeRevisionID, row.displayLabel, row.brandPreset}}}, nil
 	case selectProviderConfigRevisionExistsQuery:
 		providerConfigID := args[0].(string)
 		revisionID := args[1].(string)
