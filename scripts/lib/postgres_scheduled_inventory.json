@@ -13,6 +13,7 @@
     "postgres_scheduled_inventory.d/containerimage.json",
     "postgres_scheduled_inventory.d/coordinator.json",
     "postgres_scheduled_inventory.d/crossplane.json",
+    "postgres_scheduled_inventory.d/declarative_auth.json",
     "postgres_scheduled_inventory.d/deploy_config.json",
     "postgres_scheduled_inventory.d/disposable_gate.json",
     "postgres_scheduled_inventory.d/disposable_query.json",

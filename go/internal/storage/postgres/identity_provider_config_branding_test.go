@@ -269,18 +269,36 @@ func TestListActiveLoginProvidersWrapsScanError(t *testing.T) {
 type brandingUpdateErrDB struct {
 	*providerConfigFakeDB
 	brandingErr error
+	commitErr   error
+	rolledBack  bool
 }
 
 type brandingUpdateErrTx struct {
 	db.Transaction
+	parent      *brandingUpdateErrDB
 	brandingErr error
+	commitErr   error
 }
 
 func (tx *brandingUpdateErrTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if query == setProviderConfigBrandingQuery {
+	if query == setProviderConfigBrandingQuery && tx.brandingErr != nil {
 		return nil, tx.brandingErr
 	}
 	return tx.Transaction.ExecContext(ctx, query, args...)
+}
+
+func (tx *brandingUpdateErrTx) Commit() error {
+	if tx.commitErr != nil {
+		return tx.commitErr
+	}
+	return tx.Transaction.Commit()
+}
+
+func (tx *brandingUpdateErrTx) Rollback() error {
+	if tx.parent != nil {
+		tx.parent.rolledBack = true
+	}
+	return tx.Transaction.Rollback()
 }
 
 func (d *brandingUpdateErrDB) Begin(ctx context.Context) (db.Transaction, error) {
@@ -288,7 +306,7 @@ func (d *brandingUpdateErrDB) Begin(ctx context.Context) (db.Transaction, error)
 	if err != nil {
 		return nil, err
 	}
-	return &brandingUpdateErrTx{Transaction: tx, brandingErr: d.brandingErr}, nil
+	return &brandingUpdateErrTx{Transaction: tx, parent: d, brandingErr: d.brandingErr, commitErr: d.commitErr}, nil
 }
 
 // TestUpdateProviderConfigWrapsBrandingExecError ensures errors from
@@ -316,5 +334,111 @@ func TestUpdateProviderConfigWrapsBrandingExecError(t *testing.T) {
 	})
 	if !errors.Is(err, brandingErr) {
 		t.Fatalf("UpdateProviderConfig() error = %v, want wrapped %v", err, brandingErr)
+	}
+}
+
+// TestUpdateProviderConfigBrandingChangesOnlyBranding proves the
+// branding-only write repairs drift without a new revision or status
+// change, and reports Changed=false when branding already matches.
+func TestUpdateProviderConfigBrandingChangesOnlyBranding(t *testing.T) {
+	t.Parallel()
+	store, _ := newBrandingStore(t)
+	createBrandedOIDC(t, store, "Label A", "okta")
+
+	result, err := store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	})
+	if err != nil || !result.Found || !result.Changed {
+		t.Fatalf("UpdateProviderConfigBranding() = %+v, %v", result, err)
+	}
+	if result.RevisionID != "rev_1" || result.Status != "draft" {
+		t.Fatalf("result = %+v, want rev_1/draft untouched", result)
+	}
+	detail, found, err := store.GetProviderConfigDetail(context.Background(), "pc_brand", "default")
+	if err != nil || !found || detail.DisplayLabel != "Label B" {
+		t.Fatalf("detail = %+v, %v, %v", detail, found, err)
+	}
+	revisions, err := store.ListProviderConfigRevisions(context.Background(), "pc_brand", "default")
+	if err != nil || len(revisions) != 1 {
+		t.Fatalf("revisions = %+v, %v, want still one revision", revisions, err)
+	}
+
+	result, err = store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	})
+	if err != nil || !result.Found || result.Changed {
+		t.Fatalf("unchanged UpdateProviderConfigBranding() = %+v, %v, want Changed=false", result, err)
+	}
+	result, err = store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_missing", TenantID: "default", DisplayLabel: "X", BrandPreset: "okta",
+	})
+	if err != nil || result.Found {
+		t.Fatalf("missing UpdateProviderConfigBranding() = %+v, %v, want Found=false", result, err)
+	}
+}
+
+// TestUpdateProviderConfigBrandingValidationErrorsAndPresetOnly covers nil DB,
+// blank identifiers, preset-only drift, exec error wrapping, and commit error
+// wrapping on UpdateProviderConfigBranding.
+func TestUpdateProviderConfigBrandingValidationErrorsAndPresetOnly(t *testing.T) {
+	t.Parallel()
+	if _, err := NewIdentitySubjectStore(nil).UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default",
+	}); err == nil {
+		t.Fatal("nil db UpdateProviderConfigBranding() error = nil, want error")
+	}
+	store, _ := newBrandingStore(t)
+	createBrandedOIDC(t, store, "Label A", "okta")
+	for name, in := range map[string]ProviderConfigBrandingUpdate{
+		"blank provider id": {ProviderConfigID: " ", TenantID: "default"},
+		"blank tenant id":   {ProviderConfigID: "pc_brand", TenantID: " "},
+	} {
+		if _, err := store.UpdateProviderConfigBranding(context.Background(), in); err == nil {
+			t.Fatalf("%s: UpdateProviderConfigBranding() error = nil, want error", name)
+		}
+	}
+	presetRes, err := store.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label A", BrandPreset: "oidc",
+	})
+	if err != nil || !presetRes.Found || !presetRes.Changed {
+		t.Fatalf("preset-only UpdateProviderConfigBranding() = %+v, %v, want Changed=true", presetRes, err)
+	}
+	detail, found, err := store.GetProviderConfigDetail(context.Background(), "pc_brand", "default")
+	if err != nil || !found || detail.DisplayLabel != "Label A" || detail.BrandPreset != "oidc" {
+		t.Fatalf("after preset-only update detail = %+v, %v, %v, want Label A/oidc", detail, found, err)
+	}
+
+	execErr := errors.New("branding-only exec boom")
+	errDB := &brandingUpdateErrDB{
+		providerConfigFakeDB: newProviderConfigFakeDB(),
+		brandingErr:          execErr,
+	}
+	errStore := NewIdentitySubjectStore(errDB)
+	errStore.SetProviderSecretKeyring(testKeyring(t))
+	createBrandedOIDC(t, errStore, "Label A", "okta")
+	errDB.rolledBack = false
+	if _, err := errStore.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	}); !errors.Is(err, execErr) {
+		t.Fatalf("exec error = %v, want wrapped %v", err, execErr)
+	}
+	if !errDB.rolledBack {
+		t.Fatal("failed UpdateProviderConfigBranding() did not roll back transaction")
+	}
+
+	commitErr := errors.New("branding-only commit boom")
+	seedFake := newProviderConfigFakeDB()
+	seedStore := NewIdentitySubjectStore(seedFake)
+	seedStore.SetProviderSecretKeyring(testKeyring(t))
+	createBrandedOIDC(t, seedStore, "Label A", "okta")
+	commitStore := NewIdentitySubjectStore(&brandingUpdateErrDB{
+		providerConfigFakeDB: seedFake,
+		commitErr:            commitErr,
+	})
+	commitStore.SetProviderSecretKeyring(testKeyring(t))
+	if _, err := commitStore.UpdateProviderConfigBranding(context.Background(), ProviderConfigBrandingUpdate{
+		ProviderConfigID: "pc_brand", TenantID: "default", DisplayLabel: "Label B", BrandPreset: "okta",
+	}); !errors.Is(err, commitErr) {
+		t.Fatalf("commit error = %v, want wrapped %v", err, commitErr)
 	}
 }

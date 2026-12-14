@@ -54,6 +54,19 @@ class PostgresScheduledContractTests(unittest.TestCase):
         )
         self.assertEqual(missing, [])
 
+    def test_declarative_auth_group_and_contract_entries(self) -> None:
+        self.assertEqual(
+            CONTRACT.PACKAGES["declarative_auth"],
+            "github.com/eshu-hq/eshu/go/internal/auth/declarative",
+        )
+        self.assertEqual(CONTRACT.DSNS["declarative_auth"], "ESHU_POSTGRES_DSN")
+        self.assertEqual(
+            CONTRACT.DATABASES["declarative_auth"],
+            "eshu_declarative_auth_scheduled",
+        )
+        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["declarative_auth"], (1, 5))
+        self.assert_enrolled_globs("go/internal/auth/declarative/*.go")
+
     def test_supply_chain_index_group_and_contract_entries(self) -> None:
         self.assertEqual(
             CONTRACT.PACKAGES["supply_chain_index"],

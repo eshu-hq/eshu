@@ -42,6 +42,8 @@ type lockedProviderConfig struct {
 	providerKind     string
 	status           string
 	activeRevisionID string
+	displayLabel     string
+	brandPreset      string
 }
 
 // lockProviderConfig row-locks and reads the provider config for the
@@ -62,7 +64,7 @@ func lockProviderConfig(ctx context.Context, tx db.Transaction, providerConfigID
 	var current lockedProviderConfig
 	var activeRevisionID sql.NullString
 	var providerConfigIDOut string
-	if err := rows.Scan(&providerConfigIDOut, &current.providerKind, &current.status, &activeRevisionID); err != nil {
+	if err := rows.Scan(&providerConfigIDOut, &current.providerKind, &current.status, &activeRevisionID, &current.displayLabel, &current.brandPreset); err != nil {
 		return lockedProviderConfig{}, false, fmt.Errorf("scan locked provider config: %w", err)
 	}
 	if activeRevisionID.Valid {

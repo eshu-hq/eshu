@@ -17,6 +17,8 @@ workflows:
   - go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
   - go/go.mod
   - go/go.sum
+  - go/internal/auth/declarative/*.go
+  - go/internal/auth/declarative/reconcile_live_test.go
   - go/internal/collector/extensionhost/awscarry/*.go
   - go/internal/coordinator/aws/freshness/*.go
   - go/internal/coordinator/component/activation/*.go

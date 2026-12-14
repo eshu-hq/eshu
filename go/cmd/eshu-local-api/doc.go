@@ -13,6 +13,10 @@
 // service-provider metadata,
 // login, and ACS routes using IdP metadata loaded from a private environment
 // handle and hash-only request/replay/session storage.
+// `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` optionally names a JSON or YAML
+// document of GitHub, OIDC, or SAML providers that startup reconciles into
+// active DB-backed provider configs (see go/internal/auth/declarative);
+// unset keeps the deployment in local-user mode.
 //
 // When invoked with --version or -v, it prints the embedded application
 // version through the test-covered printAPIVersionFlag helper and exits before

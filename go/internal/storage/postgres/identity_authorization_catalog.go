@@ -54,6 +54,59 @@ func (s *IdentitySubjectStore) ReconcileBuiltInAuthorizationCatalog(ctx context.
 	return len(tenants), nil
 }
 
+// ensureDeclarativeTenantQuery and ensureDeclarativeWorkspaceQuery insert
+// the tenant/workspace slot only when missing. Unlike the bootstrap
+// upserts they never update an existing row: declarative reconciliation
+// runs on every startup and must not clobber an operator's tenant status
+// or policy revision hash just to satisfy the provider-config FK.
+const ensureDeclarativeTenantQuery = `
+INSERT INTO tenants (tenant_id, status, display_handle_hash, policy_revision_hash, created_at, updated_at, tombstoned_at)
+VALUES ($1, 'active', NULL, $2, $3, $3, NULL)
+ON CONFLICT (tenant_id) DO NOTHING
+`
+
+const ensureDeclarativeWorkspaceQuery = `
+INSERT INTO workspaces (tenant_id, workspace_id, status, display_handle_hash, policy_revision_hash, created_at, updated_at, tombstoned_at)
+VALUES ($1, $2, 'active', NULL, $3, $4, $4, NULL)
+ON CONFLICT (tenant_id, workspace_id) DO NOTHING
+`
+
+// EnsureTenantCatalogForDeclarativeProviders makes one tenant/workspace
+// slot safe for declarative provider writes on a completely fresh
+// database: it inserts the tenants and workspaces rows when missing
+// (never updating existing rows) and seeds the built-in authorization
+// catalog so group-role mapping role validation succeeds. This is the
+// sso-only/disabled bootstrap-mode path, where BootstrapLocalIdentity —
+// the usual creator of the default tenant — is skipped. Every statement
+// is conflict-safe, so concurrent replicas may call it at once.
+func (s *IdentitySubjectStore) EnsureTenantCatalogForDeclarativeProviders(
+	ctx context.Context,
+	tenantID string,
+	workspaceID string,
+	policyRevisionHash string,
+	now time.Time,
+) error {
+	if s.database == nil {
+		return errors.New("identity subject store database is required")
+	}
+	tenantID = strings.TrimSpace(tenantID)
+	workspaceID = strings.TrimSpace(workspaceID)
+	policyRevisionHash = strings.TrimSpace(policyRevisionHash)
+	if tenantID == "" || workspaceID == "" || policyRevisionHash == "" {
+		return errors.New("tenant_id, workspace_id, and policy_revision_hash are required")
+	}
+	if _, err := s.database.ExecContext(ctx, ensureDeclarativeTenantQuery, tenantID, policyRevisionHash, now.UTC()); err != nil {
+		return fmt.Errorf("ensure tenant for declarative providers: %w", err)
+	}
+	if _, err := s.database.ExecContext(ctx, ensureDeclarativeWorkspaceQuery, tenantID, workspaceID, policyRevisionHash, now.UTC()); err != nil {
+		return fmt.Errorf("ensure workspace for declarative providers: %w", err)
+	}
+	if err := s.SeedBuiltInAuthorizationCatalog(ctx, tenantID, policyRevisionHash, now.UTC()); err != nil {
+		return fmt.Errorf("seed authorization catalog for declarative providers: %w", err)
+	}
+	return nil
+}
+
 // SeedBuiltInAuthorizationCatalog inserts the generated catalog's built-in
 // roles and grants for one tenant. Inserts are conflict-safe and never update
 // an existing role or grant, so retries do not overwrite operator changes.

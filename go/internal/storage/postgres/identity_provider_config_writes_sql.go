@@ -11,9 +11,14 @@ package postgres
 // is documented as internal-only.
 
 // insertProviderConfigQuery creates the provider-config row in draft status.
-// ON CONFLICT on the tenant/kind/key partial unique index (WHERE tombstoned_at
-// IS NULL) makes a duplicate create a no-op instead of a 500; the caller
-// distinguishes a fresh insert from a conflict via the RETURNING inserted flag.
+// ON CONFLICT DO NOTHING (no inference target, so ANY unique violation —
+// the tenant/kind/key partial unique index OR the provider_config_id
+// primary key) makes a duplicate create a no-op instead of a raw 23505;
+// that matters when two replicas insert the same declared
+// provider_config_id at startup, where the loser must fall into the
+// caller's duplicate-key re-read path, never fail with a PK error. The
+// caller distinguishes a fresh insert from a conflict via the RETURNING
+// inserted flag.
 const insertProviderConfigQuery = `
 INSERT INTO identity_provider_configs (
     provider_config_id,
@@ -34,9 +39,7 @@ INSERT INTO identity_provider_configs (
     display_label,
     brand_preset
 ) VALUES ($1, $2, $3, $4, 'draft', $5, $6, $7, $8, NULL, NULL, NULL, $9, $9, NULL, $10, $11)
-ON CONFLICT (tenant_id, provider_kind, provider_key_hash)
-    WHERE tombstoned_at IS NULL
-    DO NOTHING
+ON CONFLICT DO NOTHING
 RETURNING provider_config_id
 `
 
@@ -96,7 +99,8 @@ RETURNING status
 // ever active (concurrency-deadlock-rigor: the conflict domain is one
 // identity_provider_configs row).
 const selectProviderConfigForUpdateQuery = `
-SELECT provider_config_id, provider_kind, status, active_revision_id
+SELECT provider_config_id, provider_kind, status, active_revision_id,
+       COALESCE(display_label, ''), COALESCE(brand_preset, '')
 FROM identity_provider_configs
 WHERE provider_config_id = $1 AND tenant_id = $2 AND tombstoned_at IS NULL
 FOR UPDATE

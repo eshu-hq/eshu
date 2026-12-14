@@ -30,6 +30,23 @@ func TestDefaultRegistryIncludesStatusDiagnosticReport(t *testing.T) {
 	}
 }
 
+// TestDefaultRegistryIncludesDeclarativeProvidersFile pins the #12777
+// boot-time reconciler variable: a string file path in the auth subsystem
+// with no default, so an unset deployment stays in local-user mode.
+func TestDefaultRegistryIncludesDeclarativeProvidersFile(t *testing.T) {
+	t.Parallel()
+	entry, ok := Default().Lookup("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE")
+	if !ok {
+		t.Fatal("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE missing from default registry")
+	}
+	if entry.Type != VarString || entry.Subsystem != "auth" || entry.Default != "" {
+		t.Fatalf("ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE metadata = (%q, %q, %q), want (string, auth, empty)", entry.Type, entry.Subsystem, entry.Default)
+	}
+	if findings := Default().Validate(map[string]string{"ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE": "/etc/eshu/providers.yaml"}, true); len(findings) != 0 {
+		t.Fatalf("registered declarative providers file rejected: %+v", findings)
+	}
+}
+
 func TestDefaultRegistryIncludesAuthSAMLAndDefaultTenant(t *testing.T) {
 	t.Parallel()
 	r := Default()

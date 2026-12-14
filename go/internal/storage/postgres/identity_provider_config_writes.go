@@ -424,6 +424,63 @@ func (s *IdentitySubjectStore) RevertProviderConfig(
 	}, nil
 }
 
+// UpdateProviderConfigBranding replaces the provider row's branding under
+// the same row lock as Update/Revert, without creating a revision or
+// changing status. Changed reports whether the stored branding actually
+// differed, so a caller converging already-correct branding stays a true
+// no-op (the lock-read compares first and skips the UPDATE).
+func (s *IdentitySubjectStore) UpdateProviderConfigBranding(
+	ctx context.Context,
+	branding ProviderConfigBrandingUpdate,
+) (ProviderConfigWriteResult, error) {
+	if s.database == nil {
+		return ProviderConfigWriteResult{}, errors.New("identity subject store database is required")
+	}
+	branding.ProviderConfigID = strings.TrimSpace(branding.ProviderConfigID)
+	branding.TenantID = strings.TrimSpace(branding.TenantID)
+	if branding.ProviderConfigID == "" || branding.TenantID == "" {
+		return ProviderConfigWriteResult{}, errors.New("provider_config_id and tenant_id are required")
+	}
+	tx, err := s.beginLocalIdentityTx(ctx)
+	if err != nil {
+		return ProviderConfigWriteResult{}, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	current, found, err := lockProviderConfig(ctx, tx, branding.ProviderConfigID, branding.TenantID)
+	if err != nil {
+		return ProviderConfigWriteResult{}, err
+	}
+	if !found {
+		return ProviderConfigWriteResult{Found: false}, nil
+	}
+	changed := current.displayLabel != branding.DisplayLabel || current.brandPreset != branding.BrandPreset
+	if changed {
+		if _, err := tx.ExecContext(ctx, setProviderConfigBrandingQuery,
+			branding.ProviderConfigID, branding.TenantID,
+			true, nullTextParam(branding.DisplayLabel),
+			true, nullTextParam(branding.BrandPreset),
+		); err != nil {
+			return ProviderConfigWriteResult{}, fmt.Errorf("update provider config branding: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ProviderConfigWriteResult{}, fmt.Errorf("commit provider config branding update: %w", err)
+	}
+	committed = true
+	return ProviderConfigWriteResult{
+		ProviderConfigID: branding.ProviderConfigID,
+		RevisionID:       current.activeRevisionID,
+		Status:           current.status,
+		Found:            true,
+		Changed:          changed,
+	}, nil
+}
+
 // See identity_provider_config_writes_helpers.go for sealProviderSecret,
 // providerSecretAAD, lockedProviderConfig/lockProviderConfig, scanInsertedID,
 // scanExists, and nullTextParam.

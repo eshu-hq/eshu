@@ -3,6 +3,7 @@
 PACKAGES = {
     "admin": "github.com/eshu-hq/eshu/go/internal/query/admin",
     "completion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion",
+    "declarative_auth": "github.com/eshu-hq/eshu/go/internal/auth/declarative",
     "reachability": "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability",
     "secret_lines": "github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines",
     "crossplane": "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane",
@@ -84,6 +85,7 @@ GROUP_PREAMBLES = {
 DSNS = {
     "admin": "ESHU_POSTGRES_DSN",
     "completion": "ESHU_POSTGRES_DSN",
+    "declarative_auth": "ESHU_POSTGRES_DSN",
     "reachability": "ESHU_POSTGRES_DSN",
     "crossplane": "ESHU_CROSSPLANE_REDRIVE_PROOF_DSN",
     "infra_inventory": "ESHU_POSTGRES_DSN",
@@ -119,6 +121,7 @@ DSNS = {
 DATABASES = {
     "admin": "eshu_admin_scheduled",
     "completion": "eshu_completion_scheduled",
+    "declarative_auth": "eshu_declarative_auth_scheduled",
     "reachability": "eshu_reachability_scheduled",
     "crossplane": "eshu_crossplane_scheduled",
     "infra_inventory": "eshu_inventory_scheduled",
@@ -184,6 +187,7 @@ IMAGE = (
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "admin": (6, 8),
     "completion": (1, 1),
+    "declarative_auth": (1, 5),
     "reachability": (1, 6),
     "secret_lines": (10, 30),
     "crossplane": (5, 9),
@@ -243,6 +247,7 @@ PR_PATHS = {
     ".github/actions/postgres-scheduled-readiness/action.yml",
     ".github/actions/postgres-scheduled-storage/action.yml",
     ".github/workflows/postgres-scheduled-live.yml",
+    "go/internal/auth/declarative/*.go",
     "go/internal/storage/postgres/freshness/links/testdata/7127-ledger-retention-timing.sh",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",

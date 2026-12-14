@@ -279,5 +279,17 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             WORKFLOW.GROUP_PREAMBLES = original
 
 
+class DeclarativeAuthWorkflowTests(unittest.TestCase):
+    """The declarative_auth group runs in the bulk leg, DB created first."""
+
+    def test_declarative_auth_steps_in_bulk_leg_create_before_run(self) -> None:
+        steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
+        create = "Create fresh declarative_auth database"
+        run = "Run declarative_auth proofs"
+        self.assertIn(create, steps)
+        self.assertIn(run, steps)
+        self.assertLess(steps.index(create), steps.index(run))
+
+
 if __name__ == "__main__":
     unittest.main()

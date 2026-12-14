@@ -1,0 +1,13 @@
+{
+  "go/internal/auth/declarative/reconcile_live_test.go": {
+    "group": "declarative_auth",
+    "package": "github.com/eshu-hq/eshu/go/internal/auth/declarative",
+    "tests": [
+      "TestDeclarativeReconcileConcurrentReplicasLive",
+      "TestDeclarativeReconcileFreshDatabaseLive",
+      "TestDeclarativeReconcileMappingLifecycleLive",
+      "TestDeclarativeReconcileRotationAndBrandingLive",
+      "TestDeclarativeReconcileUnchangedRestartNoOpLive"
+    ]
+  }
+}

@@ -377,3 +377,58 @@ func TestBootstrapLocalIdentityWrapsAuthorizationCatalogSeedError(t *testing.T) 
 		t.Fatalf("BootstrapLocalIdentity() error = %v, want wrapped %v", err, seedErr)
 	}
 }
+
+func TestEnsureTenantCatalogForDeclarativeProvidersValidationAndErrors(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
+	if err := NewIdentitySubjectStore(nil).EnsureTenantCatalogForDeclarativeProviders(
+		context.Background(), "default", "default", "sha256:policy", now,
+	); err == nil {
+		t.Fatal("nil db EnsureTenantCatalogForDeclarativeProviders() error = nil, want error")
+	}
+	for name, tc := range map[string][3]string{
+		"blank tenant":    {" ", "default", "sha256:policy"},
+		"blank workspace": {"default", " ", "sha256:policy"},
+		"blank policy":    {"default", "default", " "},
+	} {
+		if err := NewIdentitySubjectStore(&fakeExecQueryer{}).EnsureTenantCatalogForDeclarativeProviders(
+			context.Background(), tc[0], tc[1], tc[2], now,
+		); err == nil {
+			t.Fatalf("%s: EnsureTenantCatalogForDeclarativeProviders() error = nil, want error", name)
+		}
+	}
+
+	tenantErr := errors.New("tenant insert boom")
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{tenantErr}}).
+		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, tenantErr) {
+		t.Fatalf("tenant error = %v, want wrapped %v", err, tenantErr)
+	}
+
+	workspaceErr := errors.New("workspace insert boom")
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{nil, workspaceErr}}).
+		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, workspaceErr) {
+		t.Fatalf("workspace error = %v, want wrapped %v", err, workspaceErr)
+	}
+
+	seedErr := errors.New("catalog seed boom")
+	if err := NewIdentitySubjectStore(&fakeExecQueryer{execErrors: []error{nil, nil, seedErr}}).
+		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); !errors.Is(err, seedErr) {
+		t.Fatalf("seed error = %v, want wrapped %v", err, seedErr)
+	}
+
+	happyDB := &fakeExecQueryer{}
+	if err := NewIdentitySubjectStore(happyDB).
+		EnsureTenantCatalogForDeclarativeProviders(context.Background(), "default", "default", "sha256:policy", now); err != nil {
+		t.Fatalf("happy EnsureTenantCatalogForDeclarativeProviders() error = %v", err)
+	}
+	if len(happyDB.execs) < 3 {
+		t.Fatalf("execs = %d, want tenant + workspace + catalog statements", len(happyDB.execs))
+	}
+	if !strings.Contains(happyDB.execs[0].query, "ON CONFLICT (tenant_id) DO NOTHING") {
+		t.Fatalf("tenant query must be conflict-safe DO NOTHING: %s", happyDB.execs[0].query)
+	}
+	if !strings.Contains(happyDB.execs[1].query, "ON CONFLICT (tenant_id, workspace_id) DO NOTHING") {
+		t.Fatalf("workspace query must be conflict-safe DO NOTHING: %s", happyDB.execs[1].query)
+	}
+}

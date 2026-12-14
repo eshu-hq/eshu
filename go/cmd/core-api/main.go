@@ -40,8 +40,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -315,10 +313,8 @@ func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.
 		return fmt.Errorf("wire auth handlers: %w", err)
 	}
 
-	if err := SeedCoreAdminBootstrap(
-		ctx, db.ExecQueryer(pgstatus.SQLDB{DB: rawDB}), getenv, instruments, logger, appender,
-	); err != nil {
-		return fmt.Errorf("seed initial admin: %w", err)
+	if err := seedCoreIdentities(ctx, rawDB, getenv, instruments, logger, appender); err != nil {
+		return err
 	}
 
 	// The ask engine dispatches inner tool calls through the fully-wrapped
