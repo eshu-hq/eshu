@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,11 +16,16 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/auth/declarative"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -193,4 +199,77 @@ func printBootstrapBanner(lines bannerLines) {
 	b.WriteString("This banner will not be shown again. Save these values now.\n")
 	b.WriteString("==============================================================================\n")
 	_, _ = fmt.Fprint(bootstrapBannerWriter, b.String())
+}
+
+// Startup identity helpers for wireAPI live in this file alongside the
+// seeding helpers above because cmd/eshu-local-api is at its directory
+// file-growth cap (verify-dirgate); both helpers below run once, in order,
+// inside wireAPI's boot sequence.
+
+// providerSecretKeyringFromEnv builds the provider-config secret keyring
+// (#4966, epic #4962). ErrKeyNotConfigured is non-fatal at boot and yields
+// a nil keyring: a deployment that never creates a DB-backed provider
+// config with a secret does not need a DEK. Any OTHER error (malformed
+// key, wrong length) is fatal — a misconfigured DEK must not silently
+// degrade to "no encryption" for a feature that seals secrets. See
+// secretcrypto/README.md's "Behavior when unset: FAIL CLOSED" section.
+// wireAPI calls this before newOIDCLoginHandler because the OIDC login
+// runtime needs the keyring to open DB-backed provider secrets at
+// token-exchange time.
+func providerSecretKeyringFromEnv(getenv func(string) string, logger *slog.Logger) (*secretcrypto.Keyring, error) {
+	keyring, err := secretcrypto.KeyringFromEnv(getenv)
+	if err != nil && !errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
+		return nil, fmt.Errorf("configure provider secret keyring: %w", err)
+	}
+	if errors.Is(err, secretcrypto.ErrKeyNotConfigured) {
+		if logger != nil {
+			logger.Info(
+				"provider config secret encryption key not configured; provider-config secret writes will fail closed until ESHU_AUTH_SECRET_ENC_KEY(_FILE) is set",
+				telemetry.EventAttr("auth.provider_config.keyring_unconfigured"),
+			)
+		}
+		return nil, nil
+	}
+	return keyring, nil
+}
+
+// reconcileDeclarativeProviders runs the declarative identity-provider
+// reconciler (#12777) once per startup. wireAPI calls it after
+// reconcileAuthorizationCatalog, seedInitialAdmin, and the provider-secret
+// keyring are in place, so declared group-to-role mappings resolve against
+// seeded catalog roles and secrets seal under the same DEK every other
+// provider-config write uses. With ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE
+// unset it returns immediately and the deployment stays in local-user
+// mode.
+func reconcileDeclarativeProviders(
+	ctx context.Context,
+	identityDB db.ExecQueryer,
+	getenv func(string) string,
+	keyring *secretcrypto.Keyring,
+	logger *slog.Logger,
+	auditAppender query.GovernanceAuditAppender,
+) error {
+	if strings.TrimSpace(getenv(declarative.FileEnv)) == "" {
+		return nil
+	}
+	tracer := otel.Tracer(telemetry.DefaultSignalName)
+	ctx, span := tracer.Start(ctx, "auth.declarative_reconcile")
+	defer span.End()
+
+	store := pgstorage.NewIdentitySubjectStore(identityDB)
+	store.SetProviderSecretKeyring(keyring)
+	reconciler := &declarative.Reconciler{
+		Store:   store,
+		Keyring: keyring,
+		Logger:  logger,
+	}
+	if auditAppender != nil {
+		reconciler.Audit = auditAppender
+	}
+	if _, err := reconciler.ReconcileFromEnv(ctx, getenv); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return fmt.Errorf("reconcile declarative auth providers: %w", err)
+	}
+	return nil
 }
