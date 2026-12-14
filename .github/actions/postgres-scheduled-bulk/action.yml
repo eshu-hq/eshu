@@ -214,6 +214,29 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh declarative_auth database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_declarative_auth_scheduled'
+    - name: Run declarative_auth proofs
+      shell: bash
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_declarative_auth_scheduled?sslmode=disable
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group declarative_auth)"
+        go test -json -race -count=1 -timeout=6m ./internal/auth/declarative -run "${selector}" | tee "${RUNNER_TEMP}/declarative_auth.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/declarative_auth.jsonl" --group declarative_auth
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run secret_lines proofs
       shell: bash
       working-directory: go
@@ -620,6 +643,7 @@ runs:
         path: |
           ${{ runner.temp }}/admin.jsonl
           ${{ runner.temp }}/completion.jsonl
+          ${{ runner.temp }}/declarative_auth.jsonl
           ${{ runner.temp }}/reachability.jsonl
           ${{ runner.temp }}/secret_lines.jsonl
           ${{ runner.temp }}/crossplane.jsonl

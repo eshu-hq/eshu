@@ -1,8 +1,9 @@
 tests:
   - file: go/internal/auth/declarative/reconcile_live_test.go
     tag: ~
-    class: ci
-    reason: "#12777 untagged DSN-gated live proof for declarative provider reconciliation against the real IdentitySubjectStore (fresh-DB tenant ensure, no-op restart, rotation/branding, mapping lifecycle, concurrent replicas); skips without ESHU_POSTGRES_DSN in package CI and runs for real in the orchestrator live-Postgres proof; promote to verified_scheduled when a postgres-scheduled group exists for internal/auth/declarative (disposable_storage is bound to internal/storage/postgres)"
+    class: verified_scheduled
+    reason: "#12777 postgres-scheduled declarative_auth proof for declarative provider reconciliation against the real IdentitySubjectStore (fresh-DB tenant ensure, no-op restart, rotation/branding, mapping lifecycle, concurrent replicas)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/issue7033_scoped_rollout_legacy_live_test.go
     tag: issue7033_rollout
     class: scheduled
