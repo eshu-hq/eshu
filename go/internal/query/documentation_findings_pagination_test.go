@@ -156,6 +156,8 @@ func TestDocumentationMetadataFilterSQL(t *testing.T) {
 		Limit:         10,
 	})
 	for _, want := range []string{
+		"CROSS JOIN LATERAL",
+		"ingestion_scopes.scope_kind IN ('documentation_source', 'documentation', 'repository')",
 		"fact_records.source_system = $1 OR fact_records.payload->>'source_system' = $1",
 		"fact_records.payload->>'space_key' = $2",
 		"fact_records.payload->>'document_class' = $3",
@@ -164,8 +166,8 @@ func TestDocumentationMetadataFilterSQL(t *testing.T) {
 			t.Fatalf("facts SQL missing %q:\n%s", want, factsSQL)
 		}
 	}
-	if len(factsArgs) != 5 {
-		t.Fatalf("len(factsArgs) = %d, want 5", len(factsArgs))
+	if len(factsArgs) != 6 {
+		t.Fatalf("len(factsArgs) = %d, want 6", len(factsArgs))
 	}
 
 	findingsSQL, findingsArgs := buildDocumentationFindingsSQL(documentationFindingFilter{

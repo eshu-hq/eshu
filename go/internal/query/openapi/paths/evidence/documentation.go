@@ -297,7 +297,7 @@ const Documentation = `
       "get": {
         "tags": ["documentation"],
         "summary": "Search documentation facts and sections",
-        "description": "Searches bounded, cursor-paged documentation documents and sections across Confluence and Git documentation sources. Reuses the documentation repository and scope access filter for scoped tokens and binds to each scope's active generation unless generation_id is explicitly provided.",
+        "description": "Searches bounded, cursor-paged documentation documents and sections across canonical Confluence and Git documentation sources (documentation_source, documentation, and default-branch repository scopes; non-default-branch repository_ref snapshots require an explicit scope_id). Unscoped fleet text and metadata searches return deterministic scope-major order (dedicated documentation sources before repository scopes, ordered by scope_id DESC, and observed_at DESC, fact_id DESC within each scope); scope-bound, explicit-generation, and target-anchored reads order by observed_at DESC, fact_id DESC. Reuses the documentation repository and scope access filter for scoped tokens and binds to each scope's active generation unless generation_id is explicitly provided.",
         "operationId": "searchDocumentation",
         "x-scoped-token-support": true,
         "parameters": [
