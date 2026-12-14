@@ -4,15 +4,16 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // externalProvisionFaultDB wraps externalProvisionFakeDB and injects a failure
@@ -219,9 +220,6 @@ func (r externalProvisionResult) RowsAffected() (int64, error) { return r.rows, 
 // TestEnsureExternalIdentityUserLogsProvisionedOnlyWhenRowInserted pins the
 // slog.InfoContext gate on insertExternalIdentityUserQuery RowsAffected() == (n>0, nil).
 func TestEnsureExternalIdentityUserLogsProvisionedOnlyWhenRowInserted(t *testing.T) {
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-
 	for _, tc := range []struct {
 		name    string
 		result  sql.Result
@@ -232,8 +230,9 @@ func TestEnsureExternalIdentityUserLogsProvisionedOnlyWhenRowInserted(t *testing
 		{name: "rows affected error", result: externalProvisionResult{rows: 1, err: errors.New("rows affected boom")}, wantLog: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var buf bytes.Buffer
-			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+				return slog.NewTextHandler(w, nil)
+			})
 			fake := newExternalProvisionFaultDB()
 			fake.insertResult = tc.result
 			if _, err := NewIdentitySubjectStore(fake).EnsureExternalIdentityUser(context.Background(), validExternalProvision()); err != nil {
