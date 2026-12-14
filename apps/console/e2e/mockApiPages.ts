@@ -13,6 +13,7 @@ import type { Route } from "playwright";
 import { envelope } from "./mockApi.ts";
 import { handleCloudDriftRoute } from "./mockApiCloudDrift.ts";
 import { handlePageRouteExt } from "./mockApiPagesExt.ts";
+import { demoServiceContext } from "../src/api/demoServiceStoryFixtures.ts";
 
 export async function handlePageRoute(
   route: Route,
@@ -430,6 +431,10 @@ export async function handlePageRoute(
       body: JSON.stringify(
         envelope(
           {
+            // Row lists, totals, and cut reasons come from the shared wire-faithful
+            // fixture so /service-story's Context tab pages real bounded rows
+            // (#12802); the ingress keys below stay as the /exposure tab expects.
+            ...contextRowLists(demoServiceContext(shortName).data),
             name: shortName,
             repo_name: shortName,
             deployment_overview: {
@@ -575,4 +580,20 @@ export async function handlePageRoute(
   // Delegate overflow handlers (incidents, admin, impact paths, code,
   // repo, freshness, ask, SBOM) to the companion module.
   return handlePageRouteExt(route, path, method);
+}
+
+// contextRowLists keeps only the bounded row lists, totals, and cut reasons of
+// the shared service-context fixture; entrypoints and network_paths stay owned
+// by the exposure ingress mock above.
+function contextRowLists(data: Record<string, unknown>): Record<string, unknown> {
+  const keys = [
+    "consumer_repositories",
+    "dependents",
+    "hostnames",
+    "instances",
+    "limitations",
+    "partial_reasons",
+    "result_limits",
+  ];
+  return Object.fromEntries(keys.map((key) => [key, data[key]]));
 }

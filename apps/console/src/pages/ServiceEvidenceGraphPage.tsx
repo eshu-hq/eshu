@@ -1,104 +1,139 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+// pages/ServiceEvidenceGraphPage.tsx
+// Service Story workbench (#12802). Zero-useEffect, three-tab console surface:
+//   - Story & Evidence Graph: GET /services/{name}/story + POST /visualizations/derive
+//   - Derived Lanes: the derive packet's nodes and edges grouped into lanes
+//   - Context & Instances: GET /services/{name}/context rows and instances
+// Each tab owns its own resource and mounts only when active, so inactive tabs
+// issue no requests. The service name lives in the route path; tab, list, lane,
+// section, offset, and limit live in the query string.
 
-import type { AnswerNextCall } from "../api/answerPacket";
-import type { VisualizationNode } from "../api/answerVisualization";
-import type { EshuApiClient } from "../api/client";
+import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  loadServiceEvidenceGraph,
-  type ServiceEvidenceGraphResult,
-} from "../api/serviceEvidenceGraph";
-import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
-import type { EvidenceSelection } from "../components/EvidenceDrawer";
-import { EvidencePanel } from "../components/EvidencePanel";
-import { GraphCanvas } from "../components/GraphCanvas";
-import { ServiceStoryRelationshipList } from "../components/ServiceStoryRelationshipList";
-import { visualizationEvidencePanelData } from "../components/visualizationEvidencePanel";
+  Navigate,
+  useInRouterContext,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+
+import { ServiceStoryGraphTab } from "./serviceStory/ServiceStoryGraphTab";
+import {
+  buildServiceStoryTabSearch,
+  parseServiceStoryTab,
+  SERVICE_STORY_TABS,
+  type ServiceStoryTabId,
+} from "./serviceStory/serviceStoryTabState";
+import "./serviceEvidenceGraph.css";
+import "./serviceStory/serviceStoryWorkbench.css";
+import type { EshuApiClient } from "../api/client";
+import { Panel } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
 import { defaultServiceName } from "../console/defaultEntity";
 import type { ConsoleModel } from "../console/types";
-import { uiFresh, uiTruth } from "../console/types";
-import "./serviceEvidenceGraph.css";
 
-type Selection = EvidenceSelection;
+const ServiceStoryLanesTab = lazy(() =>
+  import("./serviceStory/ServiceStoryLanesTab").then((m) => ({ default: m.ServiceStoryLanesTab })),
+);
+const ServiceStoryContextTab = lazy(() =>
+  import("./serviceStory/ServiceStoryContextTab").then((m) => ({
+    default: m.ServiceStoryContextTab,
+  })),
+);
 
-// ServiceEvidenceGraphPage renders the bounded service-story visualization
-// packet as an interactive code-to-cloud graph. Every node, edge, truth label,
-// limitation, and truncation note is driven by the derive route; the page never
-// invents topology and surfaces empty, unsupported, truncated, and error states
-// as first-class UI.
-export function ServiceEvidenceGraphPage({
-  client,
-  model,
-  onOpenService,
-}: {
+type SetSearchParams = (next: URLSearchParams, options?: { readonly replace?: boolean }) => void;
+
+export interface ServiceEvidenceGraphPageProps {
   readonly client?: EshuApiClient;
   readonly model: ConsoleModel;
   readonly onOpenService?: (name: string) => void;
-}): React.JSX.Element {
+}
+
+// ServiceEvidenceGraphPage renders the bounded service-story packet as a tabbed
+// workbench. Every node, edge, truth label, limitation, and truncation note is
+// driven by the Go routes; the page never invents topology and surfaces empty,
+// unsupported, truncated, and error states as first-class UI.
+export function ServiceEvidenceGraphPage(props: ServiceEvidenceGraphPageProps): React.JSX.Element {
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <ServiceEvidenceGraphPageRouted {...props} />
+  ) : (
+    <ServiceEvidenceGraphPageStandalone {...props} />
+  );
+}
+
+function ServiceEvidenceGraphPageRouted(props: ServiceEvidenceGraphPageProps): React.JSX.Element {
   const params = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const routeName = (params.serviceName ?? searchParams.get("service") ?? "").trim();
-  const [input, setInput] = useState(routeName);
-  const [result, setResult] = useState<ServiceEvidenceGraphResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<Selection | null>(null);
-  const loadedRef = useRef<string | null>(null);
-  // Monotonic load token so a slow in-flight request for a previously selected
-  // service can never overwrite the result of a newer one. Without it, a late
-  // A response could replace B's graph and present a stale, wrong-service graph.
-  const loadTokenRef = useRef(0);
-
-  const runLoad = useCallback(
-    async (serviceName: string) => {
-      const trimmed = serviceName.trim();
-      if (!client || trimmed.length === 0) {
-        return;
-      }
-      const token = (loadTokenRef.current += 1);
-      setBusy(true);
-      setSelected(null);
-      try {
-        const loaded = await loadServiceEvidenceGraph(client, trimmed);
-        if (token === loadTokenRef.current) {
-          setResult(loaded);
-        }
-      } finally {
-        if (token === loadTokenRef.current) {
-          setBusy(false);
-        }
-      }
-    },
-    [client],
+  const fallback = props.client ? defaultServiceName(props.model) : "";
+  // Auto-load a sensible default on open: when the live catalog has a service,
+  // redirect the bare route to it so the page renders evidence immediately.
+  if (routeName.length === 0 && fallback.length > 0) {
+    return <Navigate replace to={`/service-story/${encodeURIComponent(fallback)}`} />;
+  }
+  const tab = searchParams.get("tab");
+  return (
+    <ServiceStoryShell
+      {...props}
+      key={routeName}
+      searchParams={searchParams}
+      selectService={(name) => {
+        const search = tab === null ? "" : `?tab=${encodeURIComponent(tab)}`;
+        void navigate(`/service-story/${encodeURIComponent(name)}${search}`);
+      }}
+      serviceName={routeName}
+      setSearchParams={(next, options) => setSearchParams(next, options)}
+    />
   );
+}
 
-  useEffect(() => {
-    // Both /service-story and /service-story/:serviceName render the same page
-    // instance, so navigating back to the bare route must clear the prior graph
-    // rather than leave a stale, no-longer-selected service on screen.
-    if (routeName.length === 0) {
-      // Auto-load a sensible default on open: when the live catalog has a
-      // service, redirect the bare route to it so the page renders evidence
-      // immediately instead of an empty form. The form/picker still overrides.
-      const fallback = client ? defaultServiceName(model) : "";
-      if (fallback.length > 0) {
-        void navigate(`/service-story/${encodeURIComponent(fallback)}`, { replace: true });
-        return;
-      }
-      loadedRef.current = null;
-      loadTokenRef.current += 1;
-      setResult(null);
-      setSelected(null);
-      setInput("");
-      return;
-    }
-    if (routeName === loadedRef.current) {
-      return;
-    }
-    loadedRef.current = routeName;
-    setInput(routeName);
-    void runLoad(routeName);
-  }, [client, model, navigate, routeName, runLoad]);
+function ServiceEvidenceGraphPageStandalone(
+  props: ServiceEvidenceGraphPageProps,
+): React.JSX.Element {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useState(() => new URLSearchParams());
+  const fallback = props.client ? defaultServiceName(props.model) : "";
+  const serviceName = picked ?? fallback;
+  return (
+    <ServiceStoryShell
+      {...props}
+      key={serviceName}
+      searchParams={searchParams}
+      selectService={(name) => {
+        setPicked(name);
+        setSearchParams(new URLSearchParams());
+      }}
+      serviceName={serviceName}
+      setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
+    />
+  );
+}
+
+function ServiceStoryShell({
+  client,
+  model,
+  onOpenService,
+  searchParams,
+  selectService,
+  serviceName,
+  setSearchParams,
+}: ServiceEvidenceGraphPageProps & {
+  readonly searchParams: URLSearchParams;
+  readonly selectService: (name: string) => void;
+  readonly serviceName: string;
+  readonly setSearchParams: SetSearchParams;
+}): React.JSX.Element {
+  const activeTab = parseServiceStoryTab(searchParams.get("tab"));
+  const [input, setInput] = useState(serviceName);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const services = model.services.slice(0, 8);
+  const hasService = serviceName.length > 0;
+
+  function retry(): void {
+    setReloadNonce((n) => n + 1);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -106,18 +141,38 @@ export function ServiceEvidenceGraphPage({
     if (next.length === 0) {
       return;
     }
-    if (next === routeName) {
-      loadedRef.current = null;
-      void runLoad(next);
+    if (next === serviceName) {
+      retry();
       return;
     }
-    void navigate(`/service-story/${encodeURIComponent(next)}`);
+    selectService(next);
   }
 
-  const services = model.services.slice(0, 8);
+  function selectTab(nextTab: ServiceStoryTabId): void {
+    if (nextTab === activeTab) return;
+    setSearchParams(buildServiceStoryTabSearch(searchParams, nextTab), { replace: true });
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = SERVICE_STORY_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = SERVICE_STORY_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
+
+  const tabProps = { client, onRetry: retry, reloadNonce, serviceName };
+  const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
   return (
-    <div className="seg-page">
+    <div className="seg-page service-story-workbench">
       <Panel
         title="Service evidence graph"
         sub="Render the bounded service-story visualization packet with source-backed truth labels."
@@ -139,8 +194,8 @@ export function ServiceEvidenceGraphPage({
               <option key={service.id} value={service.name} />
             ))}
           </datalist>
-          <button className="btn" disabled={busy || !client} type="submit">
-            {busy ? "Loading…" : "Show evidence graph"}
+          <button className="btn" disabled={!client} type="submit">
+            Show evidence graph
           </button>
         </form>
         {services.length > 0 ? (
@@ -149,9 +204,7 @@ export function ServiceEvidenceGraphPage({
               <button
                 key={service.id}
                 className="seg-chip"
-                onClick={() => {
-                  void navigate(`/service-story/${encodeURIComponent(service.name)}`);
-                }}
+                onClick={() => selectService(service.name)}
                 type="button"
               >
                 {service.name}
@@ -164,246 +217,61 @@ export function ServiceEvidenceGraphPage({
         ) : null}
       </Panel>
 
-      {result !== null ? (
-        <ServiceEvidenceResult
-          onOpenService={onOpenService}
-          onSelect={setSelected}
-          result={result}
-          selected={selected}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function ServiceEvidenceResult({
-  onOpenService,
-  onSelect,
-  result,
-  selected,
-}: {
-  readonly onOpenService?: (name: string) => void;
-  readonly onSelect: (selection: Selection | null) => void;
-  readonly result: ServiceEvidenceGraphResult;
-  readonly selected: Selection | null;
-}): React.JSX.Element {
-  const { graph, packet, serviceName, storyError, truth } = result;
-
-  if (storyError !== null) {
-    return (
-      <Panel title={serviceName || "Service"} className="seg-result">
-        <div className="seg-state seg-error" role="alert">
-          <strong>
-            {storyError.code}: {storyError.message}
-          </strong>
-          <p>
-            No service-story evidence is shown because the source route did not return a packet.
-          </p>
-        </div>
-      </Panel>
-    );
-  }
-
-  if (packet === null) {
-    return (
-      <Panel title={serviceName || "Service"} className="seg-result">
-        <div className="seg-state" role="status">
-          <strong>No visualization packet returned.</strong>
-        </div>
-      </Panel>
-    );
-  }
-
-  const title = packet.title || serviceName || "Service story";
-  const nodeTypes = uniqueNodeTypes(packet.nodes);
-
-  return (
-    <Panel
-      className="seg-result"
-      title={title}
-      action={
-        onOpenService !== undefined && serviceName.length > 0 ? (
-          <button className="btn ghost" onClick={() => onOpenService(serviceName)} type="button">
-            Open service
-          </button>
-        ) : undefined
-      }
-    >
-      <div className="seg-truth">
-        {truth === null ? (
-          <Badge tone="warn">truth unavailable</Badge>
-        ) : (
-          <>
-            {truth.capability ? <span className="mono">{truth.capability}</span> : null}
-            <TruthChip level={uiTruth(truth.level)} />
-            <FreshDot state={uiFresh(truth.freshness.state)} />
-          </>
-        )}
-      </div>
-
-      {packet.supported && packet.truncation.truncated ? (
-        <div className="seg-trunc" role="status">
-          {truncationMessage(packet.truncation)}
-        </div>
-      ) : null}
-
-      {!packet.supported ? (
-        <div className="seg-state" role="status">
-          <strong>No renderable subgraph for this service story.</strong>
-          <p>
-            The derive route returned an unsupported packet; nothing is invented to fill the gap.
-          </p>
-          <StateList title="Limitations" values={packet.limitations} />
-          <NextCalls calls={packet.recommendedNextCalls} />
-        </div>
-      ) : graph.nodes.length === 0 ? (
-        <div className="seg-state" role="status">
-          <strong>No graph rows returned for this service story.</strong>
-          <p>The packet is supported but carried no nodes to render.</p>
-          <StateList title="Limitations" values={packet.limitations} />
-        </div>
-      ) : (
+      {hasService ? (
         <>
-          <p className="seg-limits">
-            {limitsLine(packet.limits, graph.nodes.length, graph.edges.length)}
-          </p>
-          <NodeTypeLegend types={nodeTypes} />
-          <GraphCanvas
-            graph={graph}
-            height={420}
-            onSelect={(node) => onSelect({ kind: "node", id: node.id })}
-            selectedId={selected?.kind === "node" ? selected.id : undefined}
-          />
-          <ServiceStoryRelationshipList
-            edges={packet.edges}
-            nodes={packet.nodes}
-            onSelect={onSelect}
-            selected={selected}
-          />
-          <SelectedEvidence packet={packet} selected={selected} onClose={() => onSelect(null)} />
-          <StateList title="Limitations" values={packet.limitations} />
-          <NextCalls calls={packet.recommendedNextCalls} />
+          <div aria-label="Service story views" className="seg-tabs" role="tablist">
+            {SERVICE_STORY_TABS.map((tab, index) => {
+              const isSelected = tab.id === activeTab;
+              return (
+                <button
+                  aria-controls={`service-story-panel-${tab.id}`}
+                  aria-selected={isSelected}
+                  className={isSelected ? "seg-tab active" : "seg-tab"}
+                  id={`service-story-tab-${tab.id}`}
+                  key={tab.id}
+                  onClick={() => selectTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, index)}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  role="tab"
+                  tabIndex={isSelected ? 0 : -1}
+                  title={tab.description}
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            aria-labelledby={`service-story-tab-${activeTab}`}
+            id={`service-story-panel-${activeTab}`}
+            role="tabpanel"
+          >
+            {activeTab === "story" ? (
+              <ServiceStoryGraphTab {...tabProps} onOpenService={onOpenService} />
+            ) : activeTab === "lanes" ? (
+              <Suspense fallback={lazyFallback}>
+                <ServiceStoryLanesTab
+                  {...tabProps}
+                  searchParams={searchParams}
+                  setSearchParams={setSearchParams}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={lazyFallback}>
+                <ServiceStoryContextTab
+                  {...tabProps}
+                  searchParams={searchParams}
+                  setSearchParams={setSearchParams}
+                />
+              </Suspense>
+            )}
+          </div>
         </>
-      )}
-    </Panel>
-  );
-}
-
-function truncationMessage(
-  truncation: NonNullable<ServiceEvidenceGraphResult["packet"]>["truncation"],
-): string {
-  if (truncation.droppedNodeCount === 0 && truncation.droppedEdgeCount === 0) {
-    return "Source story was already truncated; this visualization is a bounded subset.";
-  }
-  return `Subgraph truncated to stay within bounds — ${truncation.droppedNodeCount} nodes and ${truncation.droppedEdgeCount} edges dropped.`;
-}
-
-// SelectedEvidence renders the shared inline evidence panel for the selected
-// graph node or evidence-lane relationship pill. It maps the packet selection
-// into the packet-agnostic EvidencePanelData contract and renders nothing when
-// nothing is selected or the selection is absent from the packet.
-function SelectedEvidence({
-  onClose,
-  packet,
-  selected,
-}: {
-  readonly onClose: () => void;
-  readonly packet: NonNullable<ServiceEvidenceGraphResult["packet"]>;
-  readonly selected: Selection | null;
-}): React.JSX.Element | null {
-  if (selected === null) {
-    return null;
-  }
-  const panelData = visualizationEvidencePanelData(packet, selected);
-  if (panelData === null) {
-    return null;
-  }
-  return <EvidencePanel data={panelData} onClose={onClose} />;
-}
-
-function NodeTypeLegend({
-  types,
-}: {
-  readonly types: readonly string[];
-}): React.JSX.Element | null {
-  if (types.length === 0) {
-    return null;
-  }
-  return (
-    <div className="seg-legend" aria-label="Node types present">
-      <span className="seg-legend-label">Node types:</span>
-      {types.map((type) => (
-        <span key={type} className={`seg-kind seg-kind-${type}`}>
-          {type}
-        </span>
-      ))}
+      ) : null}
     </div>
   );
-}
-
-function NextCalls({
-  calls,
-}: {
-  readonly calls: readonly AnswerNextCall[];
-}): React.JSX.Element | null {
-  if (calls.length === 0) {
-    return null;
-  }
-  return (
-    <section className="seg-next" aria-label="Recommended next calls">
-      <h3>Recommended next calls</h3>
-      <ul>
-        {calls.map((call, index) => (
-          <li key={`${call.tool}-${call.route ?? ""}-${index}`}>
-            <span className="mono">{call.tool || call.route}</span>
-            {call.reason.length > 0 ? <span className="seg-next-reason">{call.reason}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function StateList({
-  title,
-  values,
-}: {
-  readonly title: string;
-  readonly values: readonly string[];
-}): React.JSX.Element | null {
-  const unique = [
-    ...new Set(values.map((value) => value.trim()).filter((value) => value.length > 0)),
-  ];
-  if (unique.length === 0) {
-    return null;
-  }
-  return (
-    <section className="seg-statelist">
-      <h3>{title}</h3>
-      <ul>
-        {unique.map((value) => (
-          <li key={value}>{value}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-// limitsLine reports how much of the bounded subgraph is shown. It only asserts
-// an "up to N" cap when the server actually returned one, so the UI never claims
-// a false bound (e.g. "of up to 0 nodes") when the limits block is omitted.
-function limitsLine(
-  limits: NonNullable<ServiceEvidenceGraphResult["packet"]>["limits"],
-  nodesShown: number,
-  edgesShown: number,
-): string {
-  const nodeCount = limits.nodeCount || nodesShown;
-  const edgeCount = limits.edgeCount || edgesShown;
-  const nodeCap = limits.maxNodes > 0 ? `of up to ${limits.maxNodes} ` : "";
-  const edgeCap = limits.maxEdges > 0 ? `of up to ${limits.maxEdges} ` : "";
-  return `Showing ${nodeCount} ${nodeCap}nodes and ${edgeCount} ${edgeCap}edges.`;
-}
-
-function uniqueNodeTypes(nodes: readonly VisualizationNode[]): readonly string[] {
-  return [...new Set(nodes.map((node) => node.type).filter((type) => type.length > 0))].sort();
 }

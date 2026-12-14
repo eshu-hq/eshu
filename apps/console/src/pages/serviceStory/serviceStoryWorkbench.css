@@ -1,0 +1,149 @@
+/* pages/serviceStory/serviceStoryWorkbench.css
+ * Tabbed /service-story workbench chrome (#12802). Tokens come from styles.css
+ * only; the base .seg-* card styles live in ../serviceEvidenceGraph.css.
+ */
+
+.seg-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.seg-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  /* >= 4.5:1 against the dark surface (WCAG 2.0 AA). */
+  color: color-mix(in oklab, var(--bone) 78%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.seg-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.seg-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.seg-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.seg-chip.active {
+  background: var(--bg-panel);
+  border-color: var(--teal);
+  color: var(--bone);
+}
+
+.seg-lane-summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seg-lane-chip {
+  align-items: center;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.seg-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  padding: 12px 14px;
+}
+
+.seg-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.seg-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.seg-filter-field select {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.seg-filter-actions {
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.seg-inline-field {
+  align-items: center;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.seg-pager {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 10px 14px;
+}
+
+.seg-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.seg-error-line {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+/* Keep critical and violet badges >= 4.5:1 on dark surfaces (WCAG 2.0 AA). */
+:root:not([data-theme="light"]) .service-story-workbench .badge-crit {
+  color: color-mix(in oklab, var(--crit) 62%, var(--bone));
+}
+
+:root:not([data-theme="light"]) .service-story-workbench .badge-violet {
+  color: color-mix(in oklab, var(--violet) 52%, var(--bone));
+}

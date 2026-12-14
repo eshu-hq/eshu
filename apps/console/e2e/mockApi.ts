@@ -16,6 +16,7 @@ import { handleCodeWorkbenchRoute } from "./mockApiCodeWorkbench.ts";
 import { handleExposureRoute } from "./mockApiExposure.ts";
 import { handleFindingsRoute } from "./mockApiFindings.ts";
 import { handleIacRoute } from "./mockApiIac.ts";
+import { handleServiceStoryRoute } from "./mockApiServiceStory.ts";
 import { handleImagesRoute } from "./mockApiImages.ts";
 import { handleImpactRoute } from "./mockApiImpact.ts";
 import { handleRepositoriesRoute } from "./mockApiRepositories.ts";
@@ -385,6 +386,11 @@ export async function installMockApi(page: Page): Promise<void> {
 
     // Delegate remaining (page-level) endpoints to the separate module.
     if (await handlePageRoute(route, path, method, params)) {
+      return;
+    }
+
+    // ── Page: /service-story workbench (service story dossier + visualization derive) ──
+    if (await handleServiceStoryRoute(route, path, method)) {
       return;
     }
 

@@ -3,9 +3,10 @@ import {
   normalizeVisualizationPacket,
   serviceStoryVisualizationRequest,
   type VisualizationDeriveResponseWire,
+  type VisualizationNode,
   type VisualizationPacket,
 } from "./answerVisualization";
-import { EshuApiHttpError, type EshuApiClient } from "./client";
+import { EshuApiHttpError, type EshuApiClient, type EshuApiRequestOptions } from "./client";
 import type { EshuError, EshuTruth } from "./envelope";
 import type { GraphEdge, GraphModel, GraphNode } from "../console/types";
 import { uiTruth } from "../console/types";
@@ -49,6 +50,22 @@ const ROLE_LABEL: Record<string, string> = {
 };
 const UNCATEGORIZED_COLUMN = 5;
 
+// SERVICE_STORY_LANES names the graph columns in display order so the Lanes
+// tab groups the same bounded packet nodes the graph canvas lays out.
+export const SERVICE_STORY_LANES: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "upstream", label: "Upstream sources" },
+  { id: "deployment", label: "Deployment" },
+  { id: "service", label: "Service" },
+  { id: "runtime", label: "Runtime" },
+  { id: "downstream", label: "Downstream consumers" },
+  { id: "other", label: "Uncategorized" },
+];
+
+// serviceStoryLaneIndex returns the column (lane) a packet node belongs to.
+export function serviceStoryLaneIndex(node: VisualizationNode): number {
+  return ROLE_COLUMN[node.role] ?? CATEGORY_COLUMN[node.category] ?? UNCATEGORIZED_COLUMN;
+}
+
 // Node types the derive route emits map onto the console KIND_COLOR vocabulary.
 // "repository" is the dossier's spelling; the console palette keys it as "repo".
 const KIND_ALIASES: Record<string, string> = {
@@ -65,11 +82,13 @@ const KIND_ALIASES: Record<string, string> = {
 export async function loadServiceEvidenceGraph(
   client: EshuApiClient,
   serviceName: string,
+  options: EshuApiRequestOptions = {},
 ): Promise<ServiceEvidenceGraphResult> {
   const trimmed = serviceName.trim();
   try {
     const story = await client.get<Record<string, unknown>>(
       `/api/v0/services/${encodeURIComponent(trimmed)}/story`,
+      options,
     );
     if (story.error !== null || story.data === null) {
       return emptyResult(trimmed, story.error ?? requestFailedError());
@@ -78,6 +97,7 @@ export async function loadServiceEvidenceGraph(
     const derived = await client.post<VisualizationDeriveResponseWire>(
       "/api/v0/visualizations/derive",
       serviceStoryVisualizationRequest(story.data, story.truth),
+      options,
     );
     if (derived.error !== null || derived.data === null) {
       return emptyResult(trimmed, derived.error ?? requestFailedError());
@@ -121,7 +141,7 @@ export function serviceStoryGraph(packet: VisualizationPacket | null): GraphMode
   const nodes: GraphNode[] = packet.nodes
     .filter((node) => node.id.length > 0)
     .map((node) => ({
-      col: ROLE_COLUMN[node.role] ?? CATEGORY_COLUMN[node.category] ?? UNCATEGORIZED_COLUMN,
+      col: serviceStoryLaneIndex(node),
       hero:
         node.role === "workload" ||
         (node.role.length === 0 && node.type === "service" && node.category === "service"),

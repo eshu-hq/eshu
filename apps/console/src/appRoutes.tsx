@@ -33,7 +33,6 @@ import { ReplatformingPage } from "./pages/ReplatformingPage";
 import { RepositoriesPage } from "./pages/RepositoriesPage";
 import { RepoSourcePage } from "./pages/RepoSourcePage";
 import { SecretsIamPage } from "./pages/SecretsIamPage";
-import { ServiceEvidenceGraphPage } from "./pages/ServiceEvidenceGraphPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SurfaceInventoryPage } from "./pages/SurfaceInventoryPage";
 import { TopologyPage } from "./pages/TopologyPage";
@@ -64,6 +63,12 @@ const SbomPage = lazy(() =>
 
 const FindingsPage = lazy(() =>
   import("./pages/FindingsPage").then((module) => ({ default: module.FindingsPage })),
+);
+
+const ServiceEvidenceGraphPage = lazy(() =>
+  import("./pages/ServiceEvidenceGraphPage").then((module) => ({
+    default: module.ServiceEvidenceGraphPage,
+  })),
 );
 
 const ExposurePathPage = lazy(() =>
@@ -272,13 +277,21 @@ export function AppRoutes({
       <Route
         path={APP_ROUTE_PATHS.serviceStory}
         element={
-          <ServiceEvidenceGraphPage model={model} client={client} onOpenService={onOpenService} />
+          <Suspense
+            fallback={<PageLoading title="Loading service story" message="Loading live data." />}
+          >
+            <ServiceEvidenceGraphPage model={model} client={client} onOpenService={onOpenService} />
+          </Suspense>
         }
       />
       <Route
         path={APP_ROUTE_PATHS.serviceStoryDetail}
         element={
-          <ServiceEvidenceGraphPage model={model} client={client} onOpenService={onOpenService} />
+          <Suspense
+            fallback={<PageLoading title="Loading service story" message="Loading live data." />}
+          >
+            <ServiceEvidenceGraphPage model={model} client={client} onOpenService={onOpenService} />
+          </Suspense>
         }
       />
       <Route

@@ -194,6 +194,18 @@ describe("App demo mode", () => {
     expect(await screen.findByText("reconcileBatchV1")).toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  it("lazy-loads /service-story with demo story, derive, and context fixtures and zero network fetches", async () => {
+    renderDemoRoute("/service-story/checkout-service");
+
+    expect(await screen.findByTestId("service-story-graph-tab")).toBeInTheDocument();
+    expect((await screen.findAllByText("consumer-app-01")).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Context & Instances" }));
+    expect(await screen.findByText("Showing 1–25 of 50")).toBeInTheDocument();
+    expect(screen.getByText(/server cap 50 rows per list/)).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
 });
 
 function renderDemoRoute(path: string): ReturnType<typeof render> {

@@ -13,7 +13,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 76,
+      "useEffect": 75,
       "setTimeout": 10,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -89,9 +89,6 @@
         "useEffect": 3
       },
       "apps/console/src/pages/ServiceCodeInvestigationPanel.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/ServiceEvidenceGraphPage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/SetupMFAStep.tsx": {

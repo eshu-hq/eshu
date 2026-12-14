@@ -27,7 +27,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--line, #2a2f37);
-  background: var(--panel-2, #11151b);
+  background: var(--bg-raised);
   color: inherit;
 }
 

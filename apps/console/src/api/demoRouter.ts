@@ -57,6 +57,18 @@ export async function demoResponse(
       },
     };
   }
+  const serviceRead = /^\/api\/v0\/services\/([^/]+)\/(story|context)$/.exec(path);
+  if (method === "GET" && serviceRead !== null) {
+    const fixtures = await import("./demoServiceStoryFixtures");
+    const serviceName = decodeURIComponent(serviceRead[1] ?? "");
+    return serviceRead[2] === "story"
+      ? fixtures.demoServiceStory(serviceName)
+      : fixtures.demoServiceContext(serviceName);
+  }
+  if (method === "POST" && path === "/api/v0/visualizations/derive") {
+    const { demoServiceDerive } = await import("./demoServiceStoryFixtures");
+    return demoServiceDerive(body);
+  }
   if (method === "GET" && path.endsWith("/stats")) {
     return {
       capability: "repositories.stats",
