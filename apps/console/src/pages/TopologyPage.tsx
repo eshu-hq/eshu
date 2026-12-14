@@ -97,6 +97,7 @@ function TopologyWorkbenchShell({
   );
   const [catalogFilter, setCatalogFilter] = useState("");
   const [catalogReloadNonce, setCatalogReloadNonce] = useState(0);
+  const [catalogRepoFallback, setCatalogRepoFallback] = useState(false);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const hasExplicitCatalogPaging = Boolean(
@@ -111,16 +112,21 @@ function TopologyWorkbenchShell({
   const shouldFetchCatalog =
     canServerPage && (snapshotServices.length === 0 || hasExplicitCatalogPaging);
 
+  const effectiveRepoFallback = catalogOffset === 0 ? true : catalogRepoFallback;
   const catalogRes = useAsyncResource(
     (signal) =>
       client === undefined
         ? Promise.reject(new Error("Eshu API client unavailable"))
         : loadTopologyCatalogPage(
             client,
-            { limit: catalogLimit, offset: catalogOffset },
+            {
+              allowRepositoryFallback: effectiveRepoFallback,
+              limit: catalogLimit,
+              offset: catalogOffset,
+            },
             { signal },
           ),
-    [client, catalogLimit, catalogOffset, catalogReloadNonce],
+    [client, catalogLimit, catalogOffset, catalogReloadNonce, effectiveRepoFallback],
     {
       enabled: shouldFetchCatalog,
       fallbackError: "Failed to load catalog services.",
@@ -163,7 +169,12 @@ function TopologyWorkbenchShell({
     (shouldFetchCatalog && catalogPage !== null && catalogPage.truncated) || snapshotTruncated;
   const catalogPageNumber = Math.floor(catalogOffset / catalogLimit) + 1;
 
-  function commitCatalogPaging(nextLimit: number, nextOffset: number): void {
+  function commitCatalogPaging(
+    nextLimit: number,
+    nextOffset: number,
+    allowRepoFallback: boolean = catalogRepoFallback,
+  ): void {
+    setCatalogRepoFallback(nextOffset > 0 && allowRepoFallback);
     setSearchParams(
       withParams(searchParams, {
         catalog_limit: String(nextLimit),
@@ -263,7 +274,7 @@ function TopologyWorkbenchShell({
                   clearCatalogPaging();
                   return;
                 }
-                commitCatalogPaging(parseCatalogPageSize(event.target.value), 0);
+                commitCatalogPaging(parseCatalogPageSize(event.target.value), 0, false);
               }}
               value={shouldFetchCatalog ? String(catalogLimit) : ""}
             >
@@ -315,7 +326,11 @@ function TopologyWorkbenchShell({
                   disabled={!catalogHasMore || catalogRes.loading}
                   onClick={() => {
                     if (catalogPage?.nextOffset !== null && catalogPage?.nextOffset !== undefined) {
-                      commitCatalogPaging(catalogLimit, catalogPage.nextOffset);
+                      commitCatalogPaging(
+                        catalogLimit,
+                        catalogPage.nextOffset,
+                        catalogPage.source === "repositories",
+                      );
                     }
                   }}
                   type="button"

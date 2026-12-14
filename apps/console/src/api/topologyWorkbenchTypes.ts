@@ -7,6 +7,7 @@ import type { ServiceContextSectionId } from "./serviceContextWorkbench";
 import type { ServiceTopology } from "./serviceTopology";
 
 export interface TopologyCatalogQuery {
+  readonly allowRepositoryFallback?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }

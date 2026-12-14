@@ -336,6 +336,51 @@ describe("TopologyPage", () => {
     expect(screen.queryByRole("option", { name: "iac-network" })).not.toBeInTheDocument();
   });
 
+  it("advances Next catalog page on repositories-only catalogs when truncated", async () => {
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/catalog?limit=50&offset=0")) {
+        return catalogEnvelope([], {
+          limit: 50,
+          nextOffset: 50,
+          offset: 0,
+          repositories: [{ id: "repo-1", name: "alpha-repo" }],
+          truncated: true,
+          workloadsTruncated: false,
+        });
+      }
+      if (path.includes("/catalog?limit=50&offset=50")) {
+        return catalogEnvelope([], {
+          limit: 50,
+          offset: 50,
+          repositories: [{ id: "repo-2", name: "beta-repo" }],
+          truncated: false,
+          workloadsTruncated: false,
+        });
+      }
+      return { data: {}, error: null, truth: freshTruth };
+    });
+    const client = { get } as unknown as EshuApiClient;
+
+    render(
+      <MemoryRouter initialEntries={["/topology"]}>
+        <TopologyPage client={client} model={emptyModel()} onOpenService={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "alpha-repo" })).toBeInTheDocument(),
+    );
+    expect(screen.getByText("catalog truncated")).toBeInTheDocument();
+    const nextBtn = screen.getByRole("button", { name: "Next catalog page" });
+    expect(nextBtn).toBeEnabled();
+
+    fireEvent.click(nextBtn);
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "beta-repo" })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Next catalog page" })).toBeDisabled();
+  });
+
   it("shows loading state while catalog is being fetched", async () => {
     let resolveCatalog!: (v: unknown) => void;
     const catalogPromise = new Promise((resolve) => {

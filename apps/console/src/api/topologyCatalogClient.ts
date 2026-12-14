@@ -103,27 +103,30 @@ export async function loadTopologyCatalogPage(
   try {
     const response = await client.get<TopologyCatalogWire>(path, options);
     const { data, truth } = unwrapCatalogResponse(response);
+    const allowRepoFallback = query.allowRepositoryFallback ?? offset === 0;
     const hasServiceEntries = (data.services?.length ?? 0) > 0 || (data.workloads?.length ?? 0) > 0;
     const usedRepositoryFallback =
-      !hasServiceEntries && offset === 0 && (data.repositories?.length ?? 0) > 0;
+      !hasServiceEntries && allowRepoFallback && (data.repositories?.length ?? 0) > 0;
     const source: "workloads" | "repositories" = usedRepositoryFallback
       ? "repositories"
       : "workloads";
     const services = mapTopologyCatalogRecords(data, {
-      allowRepositoryFallback: offset === 0,
+      allowRepositoryFallback: allowRepoFallback,
     });
     const effectiveLimit = num(data.limit, limit);
     const workloadsTruncated =
       data.workloads_truncated !== undefined
         ? data.workloads_truncated === true
         : hasServiceEntries && data.truncated === true;
-    const hasMore = source === "workloads" && hasServiceEntries && workloadsTruncated;
-    const truncated = source === "repositories" ? data.truncated === true : hasMore;
-    const nextOffset = hasMore
-      ? typeof data.next_offset === "number" && Number.isFinite(data.next_offset)
+    const rawHasMore =
+      source === "repositories" ? data.truncated === true : hasServiceEntries && workloadsTruncated;
+    const candidateNext =
+      typeof data.next_offset === "number" && Number.isFinite(data.next_offset)
         ? Math.trunc(data.next_offset)
-        : offset + effectiveLimit
-      : null;
+        : offset + effectiveLimit;
+    const hasMore = rawHasMore && candidateNext <= TOPOLOGY_CATALOG_MAX_OFFSET;
+    const truncated = source === "repositories" ? data.truncated === true : rawHasMore;
+    const nextOffset = hasMore ? candidateNext : null;
     return {
       count: num(data.count, services.length),
       hasMore,
