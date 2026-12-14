@@ -1,4 +1,5 @@
 // e2e/mockApiFindings.test.ts
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -110,6 +111,16 @@ describe("mockApiFindings wire-faithful Go handlers", () => {
     expect(d1.alerts).toHaveLength(2);
     expect(d1.truncated).toBe(true);
     expect(d1.next_cursor).toBeTruthy();
+
+    // Filter digest matches Go's alertFilterDigest: sha256(json.Marshal([]string{...}))[:12] hex.
+    const expectedDigest = createHash("sha256")
+      .update(JSON.stringify(["code_scanning", "", "open", "", "", "", "", "", "", ""]))
+      .digest("hex")
+      .slice(0, 24);
+    const decodedCursor = JSON.parse(
+      Buffer.from(d1.next_cursor!, "base64url").toString("utf8"),
+    ) as { f: string };
+    expect(decodedCursor.f).toBe(expectedDigest);
 
     const p2 = buildScanningAlertsResponse(
       new URLSearchParams(`state=open&limit=2&cursor=${encodeURIComponent(d1.next_cursor!)}`),

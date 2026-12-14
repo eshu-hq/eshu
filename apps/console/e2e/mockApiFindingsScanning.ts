@@ -30,7 +30,8 @@ interface AlertCursorKey {
 }
 
 function filterHash(parts: readonly string[]): string {
-  return createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 24);
+  // Matches Go's alertFilterDigest in cursor.go: sha256(json.Marshal([]string{...}))[:12] hex.
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 24);
 }
 
 function encodeCursor(hash: string, key: AlertCursorKey): string {

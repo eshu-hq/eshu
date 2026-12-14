@@ -220,7 +220,9 @@ export function handleDemoCloudSummary(params: URLSearchParams): DemoFindingsRes
     const keys =
       groupBy === "resource_type"
         ? row.affected_resources.length > 0
-          ? row.affected_resources.map((ar) => ar.resource_type || "unattributed")
+          ? Array.from(
+              new Set(row.affected_resources.map((ar) => ar.resource_type || "unattributed")),
+            )
           : ["unattributed"]
         : [
             groupBy === "source_service"

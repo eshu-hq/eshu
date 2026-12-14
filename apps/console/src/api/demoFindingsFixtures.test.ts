@@ -81,6 +81,13 @@ describe("demoFindingsFixtures via createDemoApiClient", () => {
     expect(p1.data.truncated).toBe(true);
     expect(p1.data.nextCursor).toBeTruthy();
 
+    // Demo cursor embeds a 24-hex-char hashed digest, never raw filter strings.
+    const decoded = JSON.parse(atob(p1.data.nextCursor!.replace(/-/g, "+").replace(/_/g, "/"))) as {
+      f: string;
+    };
+    expect(decoded.f).toMatch(/^[0-9a-f]{24}$/);
+    expect(decoded.f).not.toContain("open");
+
     const p2 = await loadCodeScanningAlertsPage(client, {
       state: "open",
       limit: 2,

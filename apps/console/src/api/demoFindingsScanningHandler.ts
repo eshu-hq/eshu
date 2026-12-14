@@ -1,7 +1,9 @@
 // api/demoFindingsScanningHandler.ts
-// Wire-faithful demo handler for GET /api/v0/supply-chain/code-scanning/alerts
+// Browser-safe demo handler for GET /api/v0/supply-chain/code-scanning/alerts
 // and GET /api/v0/supply-chain/secret-scanning/alerts (#12791), mirroring Go
-// validation, code-unit alert ordering, and filter-bound opaque keyset cursors.
+// validation, code-unit alert ordering, and filter-bound pagination using
+// synchronous demo-local opaque cursor tokens (hashed filter fingerprint, not
+// claiming SHA-256 byte-parity with Go's cursor.go).
 
 import type { DemoFindingsResult } from "./demoFindingsFixtures";
 import { demoCodeScanningAlertRows, demoSecretScanningAlertRows } from "./demoFindingsScanningData";
@@ -22,6 +24,20 @@ interface AlertCursorKey {
   readonly providerUpdatedAt: string;
   readonly repositoryId: string;
   readonly scopeId: string;
+}
+
+function demoFilterDigest(parts: readonly string[]): string {
+  const input = JSON.stringify(parts);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  let h3 = 0x85ebca6b;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 0x27d4eb2d) >>> 0;
+    h3 = Math.imul(h3 ^ (ch * 31 + i), 0x165667b1) >>> 0;
+  }
+  return [h1, h2, h3].map((n) => n.toString(16).padStart(8, "0")).join("");
 }
 
 function encodeAlertCursor(fingerprint: string, k: AlertCursorKey): string {
@@ -115,7 +131,7 @@ export function handleDemoScanningAlerts(
   const resolution = q(params, "resolution");
   const provider = q(params, "provider");
   const scopeId = q(params, "scope_id");
-  const fingerprint = JSON.stringify([
+  const fingerprint = demoFilterDigest([
     kind,
     repo,
     state,
