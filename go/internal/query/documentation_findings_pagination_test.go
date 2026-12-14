@@ -57,7 +57,7 @@ func (s *recordingDocumentationSearchStore) DocumentationFindings(_ context.Cont
 	return documentationFindingListReadModel{}, nil
 }
 
-func TestDocumentationSearchAndMetadataFilters(t *testing.T) {
+func TestSearchDocumentationAndMetadataFilters(t *testing.T) {
 	t.Parallel()
 
 	store := &recordingDocumentationSearchStore{

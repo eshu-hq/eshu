@@ -29,8 +29,8 @@ type Handler struct {
 // Mount registers work-item evidence and current-state read-model routes.
 func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/work-items/evidence", h.listWorkItemEvidence)
-	mux.HandleFunc(workItemsListRoute, h.listWorkItems)
-	mux.HandleFunc(workItemDetailRoute, h.getWorkItemDetail)
+	mux.HandleFunc("GET /api/v0/work-items", h.listWorkItems)
+	mux.HandleFunc("GET /api/v0/work-items/{work_item_key}", h.getWorkItemDetail)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

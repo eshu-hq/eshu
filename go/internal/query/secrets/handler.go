@@ -86,7 +86,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/secrets-iam/secret-access-paths", h.listSecretAccessPaths)
 	mux.HandleFunc("GET /api/v0/secrets-iam/posture-gaps", h.listPostureGaps)
 	mux.HandleFunc("GET /api/v0/secrets-iam/posture-summary", h.summary)
-	mux.HandleFunc(vaultInventoryRoute, h.listVaultInventory)
+	mux.HandleFunc("GET /api/v0/vault/inventory", h.listVaultInventory)
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {
