@@ -31,7 +31,7 @@ import (
 // go/internal/runtime/deploy_checkout_test.go: every helper fails closed on
 // any other commit, so a skew between the pins surfaces as a test failure,
 // not a silent drift.
-const expectedDeployCheckoutCommit = "05b456d3c10100a6d03116853ad12c165d34dc77"
+const expectedDeployCheckoutCommit = "d4c7a26aacb0421b57af514f685e984263966391"
 
 // deployCheckoutForContract resolves the eshu-deploy checkout the census rule
 // test reads observability rule files from. It fails closed: an absent
