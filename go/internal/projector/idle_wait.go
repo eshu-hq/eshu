@@ -267,6 +267,8 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 			return false, nil
 		case <-timer.C:
 			select {
+			case <-ctx.Done():
+				return false, ctx.Err()
 			case <-woken:
 				return false, nil
 			default:
@@ -295,9 +297,6 @@ func (s Service) waitConcurrentIdleGated(ctx context.Context, consecutiveEmpty i
 	case <-woken:
 		return false, nil
 	default:
-	}
-	if err != nil && sleepCtx.Err() != nil {
-		return false, nil
 	}
 	if err == nil {
 		s.recordWorkWakeFallbackPoll(ctx)
