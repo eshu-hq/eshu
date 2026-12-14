@@ -171,8 +171,9 @@ shortcut an owner browser session gets. The built-in owner role has no scope
 or repository target rows to bound it, so without the flag an owner's token
 would read nothing. A token for any other role resolves only to the scope and
 repository targets those roles grant, and a service-principal token never
-carries `AllScopes`, even when it holds the owner role. `hosted_multi_tenant`
-still refuses an all-scope bearer on grant-bound routes. Creating, using, and
+carries `AllScopes`, even when it holds the owner role. The route policy
+for all-scope bearers on grant-bound routes (`hosted_multi_tenant`) still
+applies to it. Creating, using, and
 revoking a token emit the usual `token_lifecycle` and `api_mcp_authentication`
 audit events.
 

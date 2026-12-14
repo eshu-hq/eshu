@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 )
 
 // TestIdentityAPITokenResolutionAllScopesOnlyForPersonalOwner pins #12783:
@@ -56,5 +58,39 @@ func TestIdentityAPITokenResolutionAllScopesOnlyForPersonalOwner(t *testing.T) {
 				t.Fatalf("AllScopes = %v, want %v for %s with roles %v", resolution.AllScopes, tc.want, tc.tokenClass, tc.roles)
 			}
 		})
+	}
+}
+
+// TestSeededOwnerRoleHoldsEveryFeatureOtherBuiltInRolesHold pins why an owner
+// token can stay catalog-enforced while carrying AllScopes (#12783): the
+// authorization catalog seeds owner with every permission family any other
+// built-in role holds, so AllScopes widens scope without narrowing features.
+func TestSeededOwnerRoleHoldsEveryFeatureOtherBuiltInRolesHold(t *testing.T) {
+	t.Parallel()
+	catalog, err := capabilitycatalog.Load()
+	if err != nil {
+		t.Fatalf("capabilitycatalog.Load() error = %v", err)
+	}
+	// Only permission-family names gate a route. A role grant whose action has
+	// no family (sensitive.data.read today) is seeded under its action name and
+	// no handler checks it, so it is not a gating feature.
+	gating := make(map[string]struct{}, len(catalog.Authorization.PermissionFamilies))
+	for _, family := range catalog.Authorization.PermissionFamilies {
+		gating[family.Family] = struct{}{}
+	}
+	snapshot := catalogPermissionSnapshot(catalog.Authorization)
+	owner := snapshot["owner"]
+	if len(owner) == 0 {
+		t.Fatal("owner role has no seeded grants")
+	}
+	for role, features := range snapshot {
+		for feature := range features {
+			if _, isGating := gating[feature]; !isGating {
+				continue
+			}
+			if _, ok := owner[feature]; !ok {
+				t.Errorf("owner is missing feature %q that built-in role %q holds", feature, role)
+			}
+		}
 	}
 }
