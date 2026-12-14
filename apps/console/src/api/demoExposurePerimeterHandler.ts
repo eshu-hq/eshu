@@ -65,9 +65,9 @@ export function demoSecurityGroupsResponse(
   const region = (params.get("region") ?? "").trim();
   const query = (params.get("q") ?? "").trim();
   const risk = (params.get("risk") ?? "").trim().toLowerCase();
-  if (accountId.length > 128) return { ok: false, detail: "account_id exceeds max length of 128" };
-  if (region.length > 64) return { ok: false, detail: "region exceeds max length of 64" };
-  if (query.length > 128) return { ok: false, detail: "q exceeds max length of 128" };
+  if (accountId.length > 128) return { ok: false, detail: "account_id must be 1..128 characters" };
+  if (region.length > 64) return { ok: false, detail: "region must be 1..64 characters" };
+  if (query.length > 128) return { ok: false, detail: "q must be 1..128 characters" };
   if (risk !== "" && !VALID_RISKS.has(risk)) {
     return {
       ok: false,
@@ -197,8 +197,8 @@ export function demoCloudflareEdgeResponse(
   const bypassState = (params.get("origin_bypass_state") ?? "").trim().toLowerCase();
   const section = (params.get("section") ?? "all").trim().toLowerCase() || "all";
 
-  if (accountId.length > 128) return { ok: false, detail: "account_id exceeds max length of 128" };
-  if (query.length > 128) return { ok: false, detail: "q exceeds max length of 128" };
+  if (accountId.length > 128) return { ok: false, detail: "account_id must be 1..128 characters" };
+  if (query.length > 128) return { ok: false, detail: "q must be 1..128 characters" };
   if (bypassState !== "" && !VALID_BYPASS_STATES.has(bypassState)) {
     return {
       ok: false,
@@ -307,14 +307,34 @@ export function demoCloudflareEdgeResponse(
   const accessApps = invSlice("access_apps", allAccess, accessOffset.value);
 
   const topKey = section === "all" ? "dns_records" : section;
-  const topPage =
+  const baseTop =
     sectionPages[topKey] ?? buildSectionPage(topKey, 0, limit.value, offset.value, 0, false);
+  const topPagination: Record<string, unknown> = {
+    ...(baseTop.pagination as Record<string, unknown>),
+  };
+  // Mirror Go edge_cloudflare.go:225-232: when section=all and DNS is not
+  // truncated but an inventory section is, adopt that section's next_args on
+  // top-level pagination while keeping top-level next_offset omitted.
+  if (section === "all" && baseTop.truncated !== true && truncated) {
+    for (const sec of ["zones", "waf_rulesets", "access_apps"] as const) {
+      const sp = sectionPages[sec];
+      if (sp?.truncated === true) {
+        topPagination.has_more = true;
+        topPagination.total_count_accuracy = "lower_bound";
+        topPagination.next_args = (sp.pagination as Record<string, unknown>).next_args;
+        break;
+      }
+    }
+  }
+  // Synthetic demo DNS rows reference disjoint origins, so summing
+  // downstream_toxic_host_count across the page matches distinct toxic hosts.
+  const downstreamToxicHosts = dnsPage.reduce((sum, r) => sum + r.downstream_toxic_host_count, 0);
 
   return {
     ok: true,
     data: {
       access_apps: accessApps,
-      count: Number(topPage.count ?? 0),
+      count: Number(baseTop.count ?? 0),
       dns_records: dnsPage,
       filters: {
         ...(accountId ? { account_id: accountId } : {}),
@@ -325,14 +345,14 @@ export function demoCloudflareEdgeResponse(
         ...(section !== "all" ? { section } : {}),
       },
       limit: limit.value,
-      ...(typeof topPage.next_offset === "number" ? { next_offset: topPage.next_offset } : {}),
-      offset: Number(topPage.offset ?? offset.value),
-      pagination: topPage.pagination,
+      ...(typeof baseTop.next_offset === "number" ? { next_offset: baseTop.next_offset } : {}),
+      offset: Number(baseTop.offset ?? offset.value),
+      pagination: topPagination,
       scoped: false,
       section_pagination: sectionPages,
       summary: {
         access_apps_count: accessApps.length,
-        downstream_toxic_hosts: dnsPage.reduce((sum, r) => sum + r.downstream_toxic_host_count, 0),
+        downstream_toxic_hosts: downstreamToxicHosts,
         origin_bypass_risks: matchedDns.filter((r) => r.origin_bypass_risk).length,
         protected_records: matchedDns.filter((r) => r.origin_bypass_state === "protected").length,
         proxied_records: matchedDns.filter((r) => r.proxied).length,

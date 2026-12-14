@@ -93,6 +93,16 @@ describe("demoExposureFixtures", () => {
       detail: "risk must be one of public_non_web, public_all_egress, ssh, db_ports, unused",
       ok: false,
     });
+
+    const longRegion = demoExposureResponse(
+      "/api/v0/security/network/security-groups",
+      new URLSearchParams(`region=${"a".repeat(65)}`),
+    );
+    expect(longRegion).toEqual({
+      capability: "security.network.security_groups",
+      detail: "region must be 1..64 characters",
+      ok: false,
+    });
   });
 
   it("handles Cloudflare edge sections, section_pagination, origin bypass filters, and router dispatch", async () => {

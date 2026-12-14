@@ -10,7 +10,11 @@ import {
   type SelectedEdgeItem,
 } from "./ExposureCloudflareEdgeInspector";
 import {
-  bypassStateTone,
+  CloudflareDnsPanel,
+  CloudflareInventoryPanel,
+  CloudflareWafPanel,
+} from "./ExposureCloudflareEdgePanels";
+import {
   CLOUDFLARE_SECTION_OPTIONS,
   parseCloudflareSection,
   parseNonNegativeOffset,
@@ -18,12 +22,8 @@ import {
   parsePositiveLimit,
 } from "./exposureTabState";
 import type { EshuApiClient } from "../../api/client";
-import {
-  loadCloudflareEdgePage,
-  type CloudflareEdgeSection,
-  type CloudflareResourceRefRow,
-} from "../../api/exposureWorkbench";
-import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { loadCloudflareEdgePage, type CloudflareEdgeSection } from "../../api/exposureWorkbench";
+import { StatTile, TruthChip } from "../../components/atoms";
 import { uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -99,6 +99,7 @@ export function ExposureCloudflareEdgeTab({
       enabled: canLoad,
       fallbackError: "Failed to load Cloudflare edge posture.",
       initialLoading: canLoad,
+      resetDataOnReload: true,
     },
   );
 
@@ -147,13 +148,36 @@ export function ExposureCloudflareEdgeTab({
   const summary = data?.summary ?? null;
   const activeSectionKey = applied.section === "all" ? "dns_records" : applied.section;
   const activePageInfo = data?.sectionPagination[activeSectionKey];
-  const canNext = Boolean(
-    (activePageInfo?.truncated && activePageInfo.nextOffset !== null) ||
-    (data?.truncated && data.nextOffset !== null),
-  );
-  const nextPageOffset = activePageInfo?.nextOffset ?? data?.nextOffset ?? null;
+  // Never fall back to top-level next_offset/truncated when section=all if
+  // section_pagination.dns_records is present: Go copies inventory next_args
+  // onto top-level pagination when DNS is complete but zones/WAF/Access are truncated.
+  const canNext = activePageInfo
+    ? activePageInfo.truncated && activePageInfo.nextOffset !== null
+    : Boolean(data?.truncated && data.nextOffset !== null);
+  const nextPageOffset = activePageInfo ? activePageInfo.nextOffset : (data?.nextOffset ?? null);
   const showSection = (sec: Exclude<CloudflareEdgeSection, "all">): boolean =>
     applied.section === "all" || applied.section === sec;
+  const secCount = (sec: "zones" | "waf_rulesets" | "access_apps", n: number): string =>
+    data?.sectionPagination[sec]?.truncated ? `${n}+` : String(n);
+  const wafFetched = showSection("waf_rulesets");
+  const zonesFetched = showSection("zones");
+  const accessFetched = showSection("access_apps");
+  const wafTileValue = !summary
+    ? "—"
+    : wafFetched
+      ? secCount("waf_rulesets", summary.wafRulesetsCount)
+      : "—";
+  const wafTileSub = !summary
+    ? "edge controls"
+    : !wafFetched && !zonesFetched && !accessFetched
+      ? `not fetched in ${applied.section} view`
+      : [
+          zonesFetched ? `${secCount("zones", summary.zonesCount)} zones` : null,
+          accessFetched ? `${secCount("access_apps", summary.accessAppsCount)} Access apps` : null,
+        ]
+          .filter(Boolean)
+          .concat(["on page"])
+          .join(" · ");
   const hasActiveFilters = Boolean(
     applied.section !== "all" ||
     applied.accountId ||
@@ -163,6 +187,26 @@ export function ExposureCloudflareEdgeTab({
     applied.query ||
     applied.limit !== 25,
   );
+
+  function focusSectionAtOffset(
+    sec: Exclude<CloudflareEdgeSection, "all">,
+    nextOffset: number,
+  ): void {
+    const updated = { ...applied, section: sec };
+    setDraft(updated);
+    commitParams(updated, nextOffset);
+  }
+
+  function sectionMoreHandler(
+    sec: "zones" | "waf_rulesets" | "access_apps",
+  ): (() => void) | undefined {
+    const sp = data?.sectionPagination[sec];
+    if (applied.section !== "all" || !sp?.truncated || sp.nextOffset === null) {
+      return undefined;
+    }
+    const nextOff = sp.nextOffset;
+    return () => focusSectionAtOffset(sec, nextOff);
+  }
 
   return (
     <div className="exposure-tab-body" data-testid="exposure-edge-tab">
@@ -189,13 +233,9 @@ export function ExposureCloudflareEdgeTab({
         />
         <StatTile
           color="var(--blue)"
-          label="WAF & Access"
-          sub={
-            summary
-              ? `${summary.zonesCount} zones · ${summary.accessAppsCount} Access apps`
-              : "edge controls"
-          }
-          value={summary ? summary.wafRulesetsCount : "—"}
+          label="WAF rulesets (page)"
+          sub={wafTileSub}
+          value={wafTileValue}
         />
       </div>
 
@@ -247,144 +287,40 @@ export function ExposureCloudflareEdgeTab({
       <div className={selected ? "exposure-split" : undefined}>
         <div className="exposure-edge-stack">
           {showSection("dns_records") && data ? (
-            <div data-testid="exposure-edge-dns-panel">
-              <Panel
-                className="flush"
-                sub="GET /api/v0/security/edge/cloudflare · click a record to inspect origin bypass evidence"
-                title={`DNS records (${data.dnsRecords.length})`}
-              >
-                <div className="table-scroll">
-                  <table className="tbl exposure-table">
-                    <thead>
-                      <tr>
-                        <th>Hostname</th>
-                        <th>Bypass state</th>
-                        <th>Proxy</th>
-                        <th>Toxic hosts</th>
-                        <th>Origin reason</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.dnsRecords.map((rec) => {
-                        const isSelected =
-                          selected?.kind === "dns" && selected.record.uid === rec.uid;
-                        return (
-                          <tr className={isSelected ? "selected" : undefined} key={rec.uid}>
-                            <td className="t-name">
-                              <button
-                                aria-pressed={isSelected}
-                                className="exposure-row-btn"
-                                onClick={() =>
-                                  setSelected(isSelected ? null : { kind: "dns", record: rec })
-                                }
-                                type="button"
-                              >
-                                <span className="mono">{rec.name || rec.resourceId}</span>
-                                <span className="t-mut exposure-subcell">{rec.accountId}</span>
-                              </button>
-                            </td>
-                            <td>
-                              <Badge
-                                tone={bypassStateTone(rec.originBypassState, rec.originBypassRisk)}
-                              >
-                                {rec.originBypassState || "unknown"}
-                              </Badge>
-                            </td>
-                            <td>
-                              <Badge tone={rec.proxied ? "teal" : "warn"}>
-                                {rec.proxied ? "proxied" : "direct"}
-                              </Badge>
-                            </td>
-                            <td className="mono">{rec.downstreamToxicHostCount}</td>
-                            <td className="t-mut">{rec.originBypassReason || "—"}</td>
-                          </tr>
-                        );
-                      })}
-                      {data.dnsRecords.length === 0 ? (
-                        <tr>
-                          <td className="empty" colSpan={5}>
-                            No Cloudflare DNS records matched the active filters.
-                          </td>
-                        </tr>
-                      ) : null}
-                    </tbody>
-                  </table>
-                </div>
-              </Panel>
-            </div>
+            <CloudflareDnsPanel
+              onSelect={setSelected}
+              records={data.dnsRecords}
+              selected={selected}
+            />
           ) : null}
 
           {showSection("waf_rulesets") && data ? (
-            <div data-testid="exposure-edge-waf-panel">
-              <Panel
-                className="flush"
-                sub="Click a WAF ruleset to inspect phase, action counts, and expression fingerprints"
-                title={`WAF rulesets (${data.wafRulesets.length})`}
-              >
-                <div className="table-scroll">
-                  <table className="tbl exposure-table">
-                    <thead>
-                      <tr>
-                        <th>Ruleset</th>
-                        <th>Zone</th>
-                        <th>Phase</th>
-                        <th>Rules (enabled / total)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.wafRulesets.map((rs) => {
-                        const isSelected =
-                          selected?.kind === "waf" && selected.ruleset.uid === rs.uid;
-                        return (
-                          <tr className={isSelected ? "selected" : undefined} key={rs.uid}>
-                            <td className="t-name">
-                              <button
-                                aria-pressed={isSelected}
-                                className="exposure-row-btn"
-                                onClick={() =>
-                                  setSelected(isSelected ? null : { kind: "waf", ruleset: rs })
-                                }
-                                type="button"
-                              >
-                                <span className="mono">{rs.name || rs.resourceId}</span>
-                                <span className="t-mut exposure-subcell">{rs.accountId}</span>
-                              </button>
-                            </td>
-                            <td className="mono">{rs.zoneName || rs.zoneId || "—"}</td>
-                            <td className="mono">{rs.phase || "—"}</td>
-                            <td className="mono">
-                              {rs.enabledRuleCount ?? 0} / {rs.ruleCount ?? 0}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {data.wafRulesets.length === 0 ? (
-                        <tr>
-                          <td className="empty" colSpan={4}>
-                            No Cloudflare WAF rulesets matched.
-                          </td>
-                        </tr>
-                      ) : null}
-                    </tbody>
-                  </table>
-                </div>
-              </Panel>
-            </div>
+            <CloudflareWafPanel
+              onMore={sectionMoreHandler("waf_rulesets")}
+              onSelect={setSelected}
+              rulesets={data.wafRulesets}
+              selected={selected}
+              title={`WAF rulesets (${secCount("waf_rulesets", data.wafRulesets.length)})`}
+            />
           ) : null}
 
           {showSection("zones") && data ? (
-            <InventoryTablePanel
+            <CloudflareInventoryPanel
               emptyText="No Cloudflare zones matched."
               items={data.zones}
-              title={`Zones (${data.zones.length})`}
+              moreLabel="More zones →"
+              onMore={sectionMoreHandler("zones")}
+              title={`Zones (${secCount("zones", data.zones.length)})`}
             />
           ) : null}
 
           {showSection("access_apps") && data ? (
-            <InventoryTablePanel
+            <CloudflareInventoryPanel
               emptyText="No Cloudflare Access applications matched."
               items={data.accessApps}
-              title={`Access applications (${data.accessApps.length})`}
+              moreLabel="More Access apps →"
+              onMore={sectionMoreHandler("access_apps")}
+              title={`Access applications (${secCount("access_apps", data.accessApps.length)})`}
             />
           ) : null}
 
@@ -420,53 +356,5 @@ export function ExposureCloudflareEdgeTab({
         ) : null}
       </div>
     </div>
-  );
-}
-
-function InventoryTablePanel({
-  emptyText,
-  items,
-  title,
-}: {
-  readonly emptyText: string;
-  readonly items: readonly CloudflareResourceRefRow[];
-  readonly title: string;
-}): React.JSX.Element {
-  return (
-    <Panel className="flush" title={title}>
-      <div className="table-scroll">
-        <table className="tbl exposure-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Resource ID</th>
-              <th>Account</th>
-              <th>State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.uid}>
-                <td className="t-name mono">{item.name || item.resourceId}</td>
-                <td className="mono">{item.resourceId || "—"}</td>
-                <td className="mono">{item.accountId || "—"}</td>
-                <td>
-                  <Badge tone={item.state === "active" ? "teal" : "neutral"}>
-                    {item.state || "—"}
-                  </Badge>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 ? (
-              <tr>
-                <td className="empty" colSpan={4}>
-                  {emptyText}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
   );
 }

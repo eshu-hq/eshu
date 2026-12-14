@@ -71,8 +71,7 @@ export function ExposureComputeTab({
   const groupBy = parseComputeGroupBy(searchParams.get("group_by"));
   const applied = draftFromParams(searchParams);
   const offset = parseNonNegativeOffset(searchParams.get("offset"));
-  const filterSig = [
-    groupBy,
+  const listFilterSig = [
     applied.accountId,
     applied.env,
     applied.region,
@@ -86,19 +85,26 @@ export function ExposureComputeTab({
     applied.fixAvailable,
     String(applied.limit),
   ].join("|");
+  const summaryFilterSig = `${groupBy}|${listFilterSig}`;
 
-  const [prevFilterSig, setPrevFilterSig] = useState(filterSig);
+  const [prevListSig, setPrevListSig] = useState(listFilterSig);
+  const [prevSummarySig, setPrevSummarySig] = useState(summaryFilterSig);
   const [draft, setDraft] = useState<ComputeFilterDraft>(() => applied);
   const [summaryNav, setSummaryNav] = useState<SummaryNavState>({ history: [], offset: 0 });
+  const [listOffsetHistory, setListOffsetHistory] = useState<readonly number[]>([]);
   const [summaryRetry, setSummaryRetry] = useState(0);
   const [listRetry, setListRetry] = useState(0);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  if (prevFilterSig !== filterSig) {
-    setPrevFilterSig(filterSig);
+  if (prevListSig !== listFilterSig) {
+    setPrevListSig(listFilterSig);
     setDraft(applied);
-    setSummaryNav({ history: [], offset: 0 });
+    setListOffsetHistory([]);
     setSelectedKey(null);
+  }
+  if (prevSummarySig !== summaryFilterSig) {
+    setPrevSummarySig(summaryFilterSig);
+    setSummaryNav({ history: [], offset: 0 });
   }
 
   const sharedQuery = {
@@ -123,22 +129,24 @@ export function ExposureComputeTab({
         { ...sharedQuery, groupBy, limit: 50, offset: summaryNav.offset },
         { signal },
       ),
-    [client, filterSig, summaryNav.offset, summaryRetry],
+    [client, summaryFilterSig, summaryNav.offset, summaryRetry],
     {
       enabled: canLoad,
       fallbackError: "Failed to load compute exposure posture summary.",
       initialLoading: canLoad,
+      resetDataOnReload: true,
     },
   );
 
   const listRes = useAsyncResource(
     (signal) =>
       loadComputePosturePage(client!, { ...sharedQuery, limit: applied.limit, offset }, { signal }),
-    [client, filterSig, offset, listRetry],
+    [client, listFilterSig, offset, listRetry],
     {
       enabled: canLoad,
       fallbackError: "Failed to load compute exposure posture list.",
       initialLoading: canLoad,
+      resetDataOnReload: true,
     },
   );
 
@@ -417,7 +425,16 @@ export function ExposureComputeTab({
                 <button
                   className="btn-ghost"
                   disabled={offset <= 0 || listRes.loading}
-                  onClick={() => commitParams(applied, Math.max(0, offset - applied.limit))}
+                  onClick={() => {
+                    if (listOffsetHistory.length > 0) {
+                      const nextHistory = [...listOffsetHistory];
+                      const prevOffset = nextHistory.pop() ?? 0;
+                      setListOffsetHistory(nextHistory);
+                      commitParams(applied, prevOffset);
+                    } else {
+                      commitParams(applied, Math.max(0, offset - applied.limit));
+                    }
+                  }}
                   type="button"
                 >
                   Previous
@@ -426,7 +443,10 @@ export function ExposureComputeTab({
                   className="btn-ghost"
                   disabled={!listData.truncated || listData.nextOffset === null || listRes.loading}
                   onClick={() => {
-                    if (listData.nextOffset !== null) commitParams(applied, listData.nextOffset);
+                    if (listData.nextOffset !== null) {
+                      setListOffsetHistory((prev) => [...prev, offset]);
+                      commitParams(applied, listData.nextOffset);
+                    }
                   }}
                   type="button"
                 >

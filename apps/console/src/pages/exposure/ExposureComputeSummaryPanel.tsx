@@ -46,9 +46,10 @@ export function ExposureComputeSummaryPanel({
   page,
 }: ExposureComputeSummaryPanelProps): React.JSX.Element {
   const data = page?.data ?? null;
-  const groups = data?.groups ?? [];
-  const truncated = data?.truncated === true;
-  const nextOffset = data?.nextOffset ?? null;
+  const groupsMatch = data !== null && data.groupBy.toLowerCase() === groupBy.toLowerCase();
+  const groups = groupsMatch ? data.groups : [];
+  const truncated = groupsMatch && data.truncated === true;
+  const nextOffset = groupsMatch ? data.nextOffset : null;
   const rollupOnly = isRollupOnlyComputeGroup(groupBy);
 
   return (

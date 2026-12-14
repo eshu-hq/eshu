@@ -65,5 +65,25 @@ describe("mockApiExposure wire fidelity", () => {
     if (bad.status === 400) {
       expect(bad.error).toBe("origin_bypass_state must be one of bypass_risk, protected, unknown");
     }
+
+    const longQuery = buildCloudflareEdgeResponse(new URLSearchParams(`q=${"x".repeat(129)}`));
+    expect(longQuery.status).toBe(400);
+    if (longQuery.status === 400) {
+      expect(longQuery.error).toBe("q must be 1..128 characters");
+    }
+
+    // Mirrors Go edge_cloudflare.go:225-232: when section=all and DNS is complete
+    // while zones truncates, top-level pagination adopts zones' next_args and
+    // top-level next_offset stays omitted.
+    const invTrunc = buildCloudflareEdgeResponse(
+      new URLSearchParams("section=all&q=checkout&limit=1"),
+    );
+    expect(invTrunc.status).toBe(200);
+    if (invTrunc.status === 200) {
+      expect(invTrunc.data.truncated).toBe(true);
+      expect(invTrunc.data.next_offset).toBeUndefined();
+      const pg = invTrunc.data.pagination as { readonly next_args?: Record<string, unknown> };
+      expect(pg.next_args).toEqual({ limit: 1, offset: 1, section: "zones" });
+    }
   });
 });

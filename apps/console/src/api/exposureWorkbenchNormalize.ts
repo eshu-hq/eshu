@@ -95,10 +95,18 @@ export function extractExposureWorkbenchError(err: unknown, fallback: string): s
 function readNextOffset(
   rec: Record<string, unknown>,
   pg: Record<string, unknown> | null,
+  allowCrossSectionNextArgs = false,
 ): number | null {
   const direct = optNum(rec.next_offset);
   if (direct !== null) return direct;
   const nextArgs = asRecord(pg?.next_args);
+  if (
+    !allowCrossSectionNextArgs &&
+    typeof nextArgs?.section === "string" &&
+    nextArgs.section.trim() !== ""
+  ) {
+    return null;
+  }
   return optNum(nextArgs?.offset);
 }
 
@@ -367,7 +375,7 @@ function normalizeSectionPage(raw: unknown): CloudflareSectionPageInfo | null {
     count: num(r.count),
     limit: num(r.limit, 25),
     offset: num(r.offset, 0),
-    nextOffset: readNextOffset(r, pg),
+    nextOffset: readNextOffset(r, pg, true),
     truncated: r.truncated === true,
     totalCount: optNum(pg?.total_count),
     totalCountAccuracy: str(pg?.total_count_accuracy),

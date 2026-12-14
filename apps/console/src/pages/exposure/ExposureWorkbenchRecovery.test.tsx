@@ -172,7 +172,10 @@ describe("ExposurePathPage recovery, rollup guardrails, and pagination invariant
 
     // Switch to eol_status dimension: EOL bucket must be non-clickable rollup-only
     fireEvent.click(screen.getByRole("button", { name: "EOL status" }));
-    expect(await screen.findByText("EOL")).toBeInTheDocument();
+    const eolSpans = await screen.findAllByTitle(
+      "EOL status rollup is informational only; use the EOL-only toggle to filter resources",
+    );
+    expect(eolSpans.some((el) => el.textContent === "EOL")).toBe(true);
     expect(screen.queryByRole("button", { name: "EOL" })).not.toBeInTheDocument();
   });
 

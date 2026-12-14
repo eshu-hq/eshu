@@ -94,6 +94,7 @@ export function ExposureSecurityGroupsTab({
       enabled: canLoad,
       fallbackError: "Failed to load AWS EC2 security groups.",
       initialLoading: canLoad,
+      resetDataOnReload: true,
     },
   );
 
@@ -139,6 +140,8 @@ export function ExposureSecurityGroupsTab({
   const data = res.data?.data ?? null;
   const groups = data?.securityGroups ?? [];
   const selected = groups.find((sg) => sg.uid === selectedUid) ?? null;
+  const isLowerBound = data?.totalCountAccuracy === "lower_bound";
+  const matchedLabel = data ? (isLowerBound ? `${data.totalMatched}+` : data.totalMatched) : "—";
   const riskyCount = groups.filter((sg) => sg.riskFlags.length > 0).length;
   const internetIngressGroups = groups.filter((sg) => sg.internetIngressCount > 0).length;
   const unusedGroups = groups.filter((sg) => sg.riskFlags.includes("unused")).length;
@@ -159,8 +162,12 @@ export function ExposureSecurityGroupsTab({
         <StatTile
           color="var(--ember)"
           label="Matched groups"
-          sub={`showing ${groups.length} on page`}
-          value={data ? data.totalMatched : "—"}
+          sub={
+            isLowerBound
+              ? `at least ${data?.totalMatched ?? 0} (fetch cap reached)`
+              : `showing ${groups.length} on page`
+          }
+          value={matchedLabel}
         />
         <StatTile
           color="var(--crit)"
@@ -277,7 +284,9 @@ export function ExposureSecurityGroupsTab({
             className="flush"
             sub={
               data
-                ? `GET /api/v0/security/network/security-groups · showing ${groups.length} of ${data.totalMatched} matched`
+                ? `GET /api/v0/security/network/security-groups · showing ${groups.length} of ${
+                    isLowerBound ? `at least ${data.totalMatched}` : data.totalMatched
+                  } matched${isLowerBound ? " (lower bound)" : ""}`
                 : "GET /api/v0/security/network/security-groups"
             }
             title="AWS EC2 security groups"
@@ -375,7 +384,8 @@ export function ExposureSecurityGroupsTab({
             {data && (data.truncated || offset > 0) ? (
               <div className="pager-row">
                 <span className="t-mut exposure-subcell">
-                  Offset {offset} of {data.totalMatched}
+                  Offset {offset} of{" "}
+                  {isLowerBound ? `at least ${data.totalMatched}` : data.totalMatched}
                 </span>
                 <button
                   className="btn-ghost"
