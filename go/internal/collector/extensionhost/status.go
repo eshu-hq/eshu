@@ -75,6 +75,7 @@ func (s *Source) recordResult(
 		}
 		record.FailureClass = failure.class
 		record.FailureReason = failure.FailureReason()
+		record.LaunchElapsed = failure.elapsed
 		var launchErr *processLaunchError
 		if errors.As(failure.cause, &launchErr) {
 			record.LaunchExitCode = launchErr.exitCode

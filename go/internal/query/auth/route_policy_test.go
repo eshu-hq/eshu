@@ -56,6 +56,7 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 			{"GET", "/api/v0/security/toxic-combinations"},
 			{"GET", "/api/v0/security/findings"},
 			{"GET", "/api/v0/security/findings/summary"},
+			{"GET", "/api/v0/security/findings/coverage"},
 			{"GET", "/api/v0/security/cve/CVE-2024-3094/correlation"},
 			{"GET", "/api/v0/security/posture"},
 			{"GET", "/api/v0/security/remediation/top-actions"},

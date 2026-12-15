@@ -678,6 +678,11 @@
     },
     {
       "category": "api_route",
+      "name": "GET /api/v0/security/findings/coverage",
+      "readiness": "implemented"
+    },
+    {
+      "category": "api_route",
       "name": "GET /api/v0/security/findings/summary",
       "readiness": "implemented"
     },

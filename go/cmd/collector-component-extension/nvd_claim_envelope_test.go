@@ -49,4 +49,63 @@ func TestLoadRuntimeConfigDefaultsClaimLeaseToNVDEnvelope(t *testing.T) {
 	if config.HeartbeatInterval >= config.ClaimLeaseTTL {
 		t.Fatalf("HeartbeatInterval = %v must be less than ClaimLeaseTTL = %v", config.HeartbeatInterval, config.ClaimLeaseTTL)
 	}
+	// Decoupled execution ceiling (#12854): defaults to 30m (> 600s lease TTL).
+	if got, want := config.MaxExecutionDuration, 30*time.Minute; got != want {
+		t.Fatalf("MaxExecutionDuration = %v, want %v", got, want)
+	}
+}
+
+func TestLoadRuntimeConfigMaxExecutionDurationOverridesAndValidation(t *testing.T) {
+	t.Parallel()
+
+	componentHome := t.TempDir()
+	configPath := writeComponentExtensionConfig(t)
+	installEnabledComponent(t, componentHome, "process", configPath)
+
+	base := func(extra map[string]string) map[string]string {
+		env := map[string]string{
+			envComponentHome:            componentHome,
+			envComponentTrustMode:       component.TrustModeAllowlist,
+			envComponentAllowIDs:        "dev.eshu.examples.scorecard",
+			envComponentAllowPublishers: "eshu-hq",
+			envComponentCoreVersion:     "dev",
+			envCollectorInstanceID:      "scorecard-local",
+			envCollectorOwnerID:         "component-owner-a",
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return env
+	}
+
+	// Explicit override applies directly.
+	cfg, err := loadRuntimeConfig(mapEnv(base(map[string]string{
+		envCollectorMaxExecutionDuration: "45m",
+	})))
+	if err != nil {
+		t.Fatalf("loadRuntimeConfig(45m) error = %v", err)
+	}
+	if got, want := cfg.MaxExecutionDuration, 45*time.Minute; got != want {
+		t.Fatalf("MaxExecutionDuration = %v, want %v", got, want)
+	}
+
+	// When unset, fallback never shrinks below a larger configured lease TTL.
+	cfg, err = loadRuntimeConfig(mapEnv(base(map[string]string{
+		envCollectorClaimLeaseTTL: "45m",
+	})))
+	if err != nil {
+		t.Fatalf("loadRuntimeConfig(lease=45m) error = %v", err)
+	}
+	if got, want := cfg.MaxExecutionDuration, 45*time.Minute; got != want {
+		t.Fatalf("MaxExecutionDuration = %v, want %v (at least ClaimLeaseTTL)", got, want)
+	}
+
+	// Non-positive or malformed duration fails startup naming the variable.
+	for _, raw := range []string{"0s", "-5m", "not-a-duration"} {
+		if _, err := loadRuntimeConfig(mapEnv(base(map[string]string{
+			envCollectorMaxExecutionDuration: raw,
+		}))); err == nil {
+			t.Fatalf("loadRuntimeConfig(%q) error = nil, want rejection", raw)
+		}
+	}
 }

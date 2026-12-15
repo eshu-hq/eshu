@@ -51,8 +51,8 @@ var ErrUnknownFactDomainFamily = errors.New("unknown fact domain family")
 
 // DomainFamilyForFactKind returns the canonical immutable domain_family for
 // kind. It fails closed with ErrUnknownFactDomainFamily for blank or unmapped
-// kinds (including known-unmapped legacy kinds such as
-// collector-aws-cloud.record pending a full live distinct fact_kind census).
+// kinds; there is no default partition family, so every persisted kind must
+// belong to the closed mapping below.
 func DomainFamilyForFactKind(kind string) (string, error) {
 	trimmed := strings.TrimSpace(kind)
 	if trimmed == "" {
@@ -164,6 +164,11 @@ var factKindDomainFamilies = map[string]DomainFamily{
 	"crossplane_resource":     DomainFamilyCloudInfra,
 	"crossplane_xrd":          DomainFamilyCloudInfra,
 	"crossplane_xrds":         DomainFamilyCloudInfra,
+
+	// cloud_infra (extracted eshu-collector-aws-cloud satellite kinds)
+	"collector-aws-cloud.record":   DomainFamilyCloudInfra,
+	"collector-aws-cloud.snapshot": DomainFamilyCloudInfra,
+	"collector-aws-cloud.warning":  DomainFamilyCloudInfra,
 
 	// identity_secrets (registered: aws_iam_*, gcp_iam_*, eks_*, k8s_*, s3_external_principal_grant, secrets_iam_*, vault_*)
 	"aws_iam_access_analyzer_finding":   DomainFamilyIdentitySecrets,

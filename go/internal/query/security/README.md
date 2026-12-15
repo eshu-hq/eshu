@@ -11,6 +11,9 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Cloud Security Findings Summary**: `GET /api/v0/security/findings/summary` (`security.findings.summary`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **AWS Scan Coverage Matrix**: `GET /api/v0/security/findings/coverage` (`security.findings.coverage`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+  - Reads active-generation `aws_service_attempt` and `aws_warning` facts via `Handler.FindingsCoverage` (`ingestion_scopes` + `fact_records`, compatible with `eshu_api_impact_read` column grants) and classifies each `(account_id, region, source_service)` row into `covered`, `capped`, `not_subscribed`, `unread`, or `failed` with pre-pagination `summary` rollups (`accounts_observed`, `regions_observed`, `counts_by_state`, `counts_by_service`). Optional `account_name` hydration runs against Neo4j when wired.
 - **End-to-End CVE Correlation**: `GET /api/v0/security/cve/{cve_id}/correlation` (`security.cve.correlation`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Composite DevSecOps Posture**: `GET /api/v0/security/posture` (`security.posture.summary`)
@@ -54,6 +57,56 @@ a single-anchor caller can newly see `image_to_sbom_evidence_missing` when
 attachments for its image digest lack that anchor attribution, which
 matches what its list read can see.
 
+## Composite Posture Budget, Legs, and Coverage
+
+`GET /api/v0/security/posture` runs its legs in parallel under one read
+budget. `ESHU_QUERY_SECURITY_POSTURE_TIMEOUT` sets it (default `15s`,
+accepted `1s` to `25s`, under the `30s` MCP dispatch limit). Wire it with
+`ResolvePostureTimeout` into `Handler.PostureTimeout`; a bad value logs a
+WARN and uses the default. `context.WithTimeout` keeps an earlier request
+deadline, so the tighter limit wins.
+
+Legs: `code_supply_chain`, `cloud_findings`, `toxic_hosts`,
+`hardcoded_secrets`, `collector_readiness`, `container_images`,
+`sbom_attachments`, `security_alerts`, `k8s_coverage`, `iac_coverage`. Each
+leg that runs, or whose backing store is missing, increments
+`eshu_dp_query_security_posture_leg_outcomes_total` once with `leg` and
+`outcome` (`ok`, `timeout`, `canceled`, `error`, `not_configured`). With no
+graph backend, `cloud_findings` and `toxic_hosts` record `not_configured`,
+and so do `k8s_coverage` and `iac_coverage` for unscoped, unfiltered callers.
+A leg the caller is not eligible for records no outcome and adds a
+`NOT_OBSERVED` omission instead: `collector_readiness`, `k8s_coverage`, and
+`iac_coverage` for scoped callers, and `k8s_coverage` and `iac_coverage` for
+`account_id`/`environment`-filtered callers. `hardcoded_secrets` for a scoped
+grant with no repository IDs returns an empty, available sample without a
+read and records no outcome. A
+failed leg also logs WARN `security posture leg
+degraded` (`leg`, `outcome`, `duration_seconds`, `error` truncated to 256
+runes) and records an error event on the `query.security_posture` span.
+Non-fatal legs degrade into a `truth.omissions` entry whose detail ends in
+`timed out after <budget>`, `request canceled`, or `read failed`.
+`cloud_findings`, `toxic_hosts`, and an unavailable supply-chain supports
+read model still fail the request, after the same log, span, and counter.
+
+Coverage percentages (`correlation_coverage`), each null with an omission
+when its leg failed or its denominator is zero:
+
+| Field | Numerator / denominator |
+|---|---|
+| `oci_labeled_pct` | `container_images_exact_digest` / `container_images_total` (distinct digests) |
+| `sbom_coverage_pct` | `sbom_attached_distinct_digests` / `container_images_exact_digest`; null with an omission when the numerator is larger |
+| `k8s_workload_linked_pct` | `k8s_workloads_linked` (`RUNS_IMAGE`) / `k8s_workloads_total` |
+| `iac_owned_pct` | `cloud_resources_iac_owned` (exact `APPLIED_AS`) / `cloud_resources_total` |
+| `dependabot_matched_pct` | `security_alerts_matched` / `security_alerts_total` |
+
+Breakdowns that never widen a headline ratio: `sbom_attached` (attachment
+rows), `k8s_workloads_live_bound` (`BINDS_LIVE_WORKLOAD`),
+`k8s_workloads_gitops_synced` (`SYNCS_RESOURCE`),
+`cloud_resources_tag_correlated` (`TAG_CORRELATED_WITH`, confidence below
+0.80), and `cloud_resources_derived_owned` (`DERIVED_OWNED_BY`, derived
+confidence). The Kubernetes and IaC counts run only for unscoped, unfiltered
+callers.
+
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 
 | Parameter | Type | Validation / Bounds | Default |
@@ -66,7 +119,9 @@ matches what its list read can see.
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
 | `since` | `string` | Optional RFC 3339 timestamp lower bound (`last_seen_at >= since`) | unset |
 | `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
-| `sort` (list only) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
+| `sort` (list) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
+| `sort` (summary only) | `string` | `count_desc\|critical_desc\|key_asc` | `count_desc` |
+| `view` (list only) | `string` | `compact\|full`; compact clears `affected_resources`, `console_url`, `finding_arn`, `dedup_key` and skips resource hydration | `full` |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
 | `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
 | `exploit_available` | `bool` | Optional `true\|false` filter on `f.exploit_available = $exploit_available` (unpopulated `NULL` nodes excluded) | unset |
@@ -76,6 +131,17 @@ matches what its list read can see.
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
 | `limit` | `int` | Integer `1..200` (applies to list rows and summary groups) | `50` |
 | `offset` | `int` | Integer `0..100000` on list, `0..10000` on summary | `0` |
+
+## Query Parameters (`GET /api/v0/security/findings/coverage`)
+
+| Parameter | Type | Validation / Bounds | Default |
+|---|---|---|---|
+| `account_id` | `string` | Optional AWS account ID filter (`<= 128` chars) | unset |
+| `region` | `string` | Optional AWS region filter (`<= 64` chars) | unset |
+| `source_service` | `string` | Optional closed enum `guardduty\|securityhub\|inspector2\|config` (`400` on invalid) | unset |
+| `status` | `string` | Optional closed enum `covered\|unread\|capped\|not_subscribed\|failed` (`400` on invalid) | unset |
+| `limit` | `int` | Integer `1..200` | `50` |
+| `offset` | `int` | Integer `0..10000` | `0` |
 
 ## Query Parameters (`GET /api/v0/security/toxic-combinations`)
 
@@ -140,8 +206,17 @@ absent or truncated findings emit explicit `TruthOmission` entries under
 section `findings`, and serialized envelopes stay strictly below `256 KiB`.
 On `GET /api/v0/security/findings/summary`, distinct-finding totals are computed
 ungrouped before group/byte-budget truncation, and serialized envelopes are
-enforced to `<= 4 KiB` (`4096` bytes) with a `groups` omission carrying the
-true total group count when truncated.
+enforced to `<= 16 KiB` (`16384` bytes, inside the 64 KiB MCP budget) with a
+`groups` omission carrying the true total group count when truncated.
+`exploit_available`/`fix_available` `NOT_OBSERVED` omissions count only
+`category='vulnerability'` findings (`vuln_total` minus populated), because
+threat and posture findings never carry that metadata. Both endpoints measure
+the `?fields=`-projected envelope before budget trimming, so a narrow field
+selection fits more rows/groups; `WriteSuccess` then projects the trimmed
+response once. Read-time delegated-admin dedup (`delegatedAdminDedupClause`)
+unions every duplicate copy's `source_services` into
+`deduped_source_services` in Cypher, and the findings list returns that union
+as `source_services`, matching the Go resource-filter dedup.
 
 Both `GET /api/v0/security/findings` and `GET /api/v0/security/findings/summary`
 also inspect active-generation `aws_warning` coverage facts via

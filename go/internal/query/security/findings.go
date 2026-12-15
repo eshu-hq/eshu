@@ -4,6 +4,7 @@
 package security
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/fields"
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -154,7 +156,8 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		accountNames = h.hydrateAccountNames(r.Context(), access, routeSecurityFindings, accountIDs)
 	}
 
-	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
+	// view=compact drops affected_resources, so skip its hydration read.
+	if findingUIDs := collectFindingUIDs(rows); pq.View != "compact" && len(findingUIDs) > 0 {
 		edgeRows, err := h.Neo4j.Run(r.Context(), cloudSecurityFindingAffectedResourcesCypher, map[string]any{
 			"finding_uids": findingUIDs,
 		})
@@ -228,6 +231,9 @@ func (h *Handler) respondCloudSecurityFindings(
 		if item.AccountName == "" && item.AccountID != "" {
 			item.AccountName = accountNames[item.AccountID]
 		}
+		if pq.View == "compact" {
+			item = compactFindingItem(item)
+		}
 		findings = append(findings, item)
 	}
 
@@ -257,7 +263,7 @@ func (h *Handler) respondCloudSecurityFindings(
 	)
 	coverage, coverageErr := h.readFindingsCoverage(r.Context(), access, pq.Filters, routeSecurityFindings)
 	coverageOmissions := applyFindingsCoverageTruth(truth, coverage, coverageErr)
-	resp, truth = fitFindingsResponseBudget(resp, truth, coverageOmissions...)
+	resp, truth = fitFindingsResponseBudgetWithFields(resp, truth, fieldsSetForBudget(r), coverageOmissions...)
 
 	recordFindingsDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -275,9 +281,60 @@ func (h *Handler) respondCloudSecurityFindings(
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
 }
 
-func fitFindingsResponseBudget(
+// compactFindingItem clears the bulky per-finding fields view=compact omits
+// (#12853 C2) while keeping the triage fields. AffectedResources becomes an
+// empty list rather than null so the required key stays present.
+func compactFindingItem(item CloudSecurityFindingItem) CloudSecurityFindingItem {
+	item.AffectedResources = []AffectedResourceRef{}
+	item.ConsoleURL = ""
+	item.FindingARN = ""
+	item.DedupKey = ""
+	return item
+}
+
+// fieldsSetForBudget returns the request's ?fields= set for budget sizing. A
+// malformed set yields the empty set here; WriteSuccess still rejects it 400.
+func fieldsSetForBudget(r *http.Request) fields.Set {
+	set, err := fields.FromRequest(r)
+	if err != nil {
+		return fields.Set{}
+	}
+	return set
+}
+
+// projectedEnvelopeBytes measures the envelope WriteSuccess will emit for
+// data after applying set, mirroring querycontract's projection (JSON decode
+// with UseNumber, then Set.Project). Budget trims measure this so a narrow
+// ?fields= request fits more rows (#12853 C2); WriteSuccess re-projects the
+// trimmed typed response, which is idempotent, so nothing double-projects.
+func projectedEnvelopeBytes(data any, truth *querycontract.TruthEnvelope, set fields.Set) int {
+	projected := data
+	if !set.Empty() {
+		encoded, err := json.Marshal(data)
+		if err != nil {
+			return MaxResponseBytes
+		}
+		decoder := json.NewDecoder(bytes.NewReader(encoded))
+		decoder.UseNumber()
+		var decoded any
+		if err := decoder.Decode(&decoded); err != nil {
+			return MaxResponseBytes
+		}
+		projected = set.Project(decoded)
+	}
+	b, err := json.Marshal(querycontract.ResponseEnvelope{Data: projected, Truth: truth})
+	if err != nil {
+		return MaxResponseBytes
+	}
+	return len(b)
+}
+
+// fitFindingsResponseBudgetWithFields trims trailing findings until the
+// ?fields=-projected envelope fits the 256 KiB budget.
+func fitFindingsResponseBudgetWithFields(
 	resp SecurityFindingsResponse,
 	truth *querycontract.TruthEnvelope,
+	set fields.Set,
 	coverageOmissions ...querycontract.TruthOmission,
 ) (SecurityFindingsResponse, *querycontract.TruthEnvelope) {
 	if resp.Pagination.Mode == "" {
@@ -297,12 +354,12 @@ func fitFindingsResponseBudget(
 		truth.Omissions = buildCloudSecurityFindingsOmissions(resp, coverageOmissions)
 	}
 	syncTruth()
-	if estimatedFindingsEnvelopeBytes(resp, truth) < MaxResponseBytes-2048 {
+	if projectedEnvelopeBytes(resp, truth, set) < MaxResponseBytes-2048 {
 		return resp, truth
 	}
 	resp.Truncated = true
 	syncTruth()
-	for len(resp.Findings) > 0 && estimatedFindingsEnvelopeBytes(resp, truth) >= MaxResponseBytes-2048 {
+	for len(resp.Findings) > 0 && projectedEnvelopeBytes(resp, truth, set) >= MaxResponseBytes-2048 {
 		resp.Findings = resp.Findings[:len(resp.Findings)-1]
 		resp.Count = len(resp.Findings)
 		syncTruth()
@@ -335,20 +392,6 @@ func buildCloudSecurityFindingsOmissions(
 		})
 	}
 	return append(omissions, coverageOmissions...)
-}
-
-func estimatedFindingsEnvelopeBytes(resp SecurityFindingsResponse, truth *querycontract.TruthEnvelope) int {
-	b, err := json.Marshal(struct {
-		Data  SecurityFindingsResponse     `json:"data"`
-		Truth *querycontract.TruthEnvelope `json:"truth,omitempty"`
-	}{
-		Data:  resp,
-		Truth: truth,
-	})
-	if err != nil {
-		return MaxResponseBytes
-	}
-	return len(b)
 }
 
 // filterResourceJSONRows narrows jsonQuery pre-filter candidates to structured

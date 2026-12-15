@@ -5,13 +5,12 @@ package security
 
 import (
 	"context"
-	"math"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/codequery"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
@@ -21,20 +20,22 @@ type postureCollectorState struct {
 	observed  map[string]int
 	omissions []querycontract.TruthOmission
 	fatalErr  error
-	imgOK     bool
-	sbomOK    bool
-	alertOK   bool
-	k8sOK     bool
-	cloudOK   bool
-	imgTotal  int
-	imgExact  int
-	sbomAtt   int
-	alertTot  int
-	alertMat  int
-	k8sTot    int
-	k8sLinked int
-	cloudTot  int
-	cloudOwn  int
+	// budget is the effective read budget, named in timed-out leg omissions.
+	budget       time.Duration
+	imgOK        bool
+	sbomOK       bool
+	alertOK      bool
+	k8sOK        bool
+	cloudOK      bool
+	imgTotal     int
+	imgExact     int
+	sbomDistinct int
+	alertTot     int
+	alertMat     int
+	k8sTot       int
+	k8sLinked    int
+	cloudTot     int
+	cloudOwn     int
 }
 
 func sortTruthOmissions(omissions []querycontract.TruthOmission) {
@@ -78,10 +79,12 @@ func (h *Handler) executeSecurityPosture(
 	ctx context.Context,
 	access querycontract.RepositoryAccessFilter,
 	filters SecurityPostureFilters,
+	budget time.Duration,
 ) (SecurityPostureResponse, []querycontract.TruthOmission, error) {
 	state := &postureCollectorState{
 		resp:     emptyPostureResponse(filters, access.Scoped()),
 		observed: map[string]int{},
+		budget:   budget,
 	}
 	if filters.AccountID != "" {
 		state.addOmission("account_id_scope", "account_id filters cloud_findings and toxic_hosts; repository-level supply-chain and secret counts reflect caller repository scope")
@@ -111,12 +114,13 @@ func (h *Handler) launchPostureCodeLeg(
 	filters SecurityPostureFilters,
 ) {
 	if h.ImpactAggregates == nil {
-		state.addOmission("code_supply_chain", "supply-chain impact aggregate store is not configured")
+		skipPostureLeg(ctx, state, postureLegCodeSupplyChain, "code_supply_chain", "supply-chain impact aggregate store is not configured")
 		return
 	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		start := time.Now()
 		f := impact.AggregateFilter{Environment: filters.Environment}
 		if access.Scoped() {
 			f.AllowedRepositoryIDs = append([]string(nil), access.AllowedRepositoryIDs...)
@@ -125,12 +129,14 @@ func (h *Handler) launchPostureCodeLeg(
 		cnt, err := h.ImpactAggregates.CountSupplyChainImpactFindings(ctx, f)
 		if err != nil {
 			if isSupportsUnavailableError(err) {
+				h.finishPostureLeg(ctx, postureLegCodeSupplyChain, start, err)
 				state.recordFatal(err)
 				return
 			}
-			state.addOmission("code_supply_chain", "supply-chain impact aggregate read failed")
+			h.failPostureLeg(ctx, state, postureLegCodeSupplyChain, "code_supply_chain", "supply-chain impact aggregate", start, err)
 			return
 		}
+		h.finishPostureLeg(ctx, postureLegCodeSupplyChain, start, nil)
 		bySev := cnt.BySeverity
 		if bySev == nil {
 			bySev = map[string]int{}
@@ -157,15 +163,17 @@ func (h *Handler) launchPostureGraphLegs(
 	filters SecurityPostureFilters,
 ) {
 	if h.Neo4j == nil {
-		state.addOmission("cloud_findings", "graph backend is not configured")
-		state.addOmission("toxic_hosts", "graph backend is not configured")
+		skipPostureLeg(ctx, state, postureLegCloudFindings, "cloud_findings", "graph backend is not configured")
+		skipPostureLeg(ctx, state, postureLegToxicHosts, "toxic_hosts", "graph backend is not configured")
 		return
 	}
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		start := time.Now()
 		cypher, params := buildPostureCloudFindingsQuery(access, filters.AccountID)
 		rows, err := h.Neo4j.Run(ctx, cypher, params)
+		h.finishPostureLeg(ctx, postureLegCloudFindings, start, err)
 		if err != nil {
 			state.recordFatal(err)
 			return
@@ -177,8 +185,10 @@ func (h *Handler) launchPostureGraphLegs(
 	}()
 	go func() {
 		defer wg.Done()
+		start := time.Now()
 		cypher, params := buildPostureToxicHostsQuery(access, filters.AccountID, filters.Environment)
 		row, err := h.Neo4j.RunSingle(ctx, cypher, params)
+		h.finishPostureLeg(ctx, postureLegToxicHosts, start, err)
 		if err != nil {
 			state.recordFatal(err)
 			return
@@ -211,15 +221,17 @@ func (h *Handler) launchPostureSecretsAndReadinessLegs(
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				start := time.Now()
 				req := codequery.HardcodedSecretInvestigationRequest{
 					Limit:                postureMaxHardcodedSecretSample + 1,
 					AllowedRepositoryIDs: allowedRepoIDs,
 				}
 				rows, err := inv.InvestigateHardcodedSecrets(ctx, req)
 				if err != nil {
-					state.addOmission("hardcoded_secrets", "hardcoded secret candidate read failed")
+					h.failPostureLeg(ctx, state, postureLegHardcodedSecrets, "hardcoded_secrets", "hardcoded secret candidate", start, err)
 					return
 				}
+				h.finishPostureLeg(ctx, postureLegHardcodedSecrets, start, nil)
 				truncated := len(rows) > postureMaxHardcodedSecretSample
 				if truncated {
 					rows = rows[:postureMaxHardcodedSecretSample]
@@ -246,14 +258,14 @@ func (h *Handler) launchPostureSecretsAndReadinessLegs(
 			}()
 		}
 	} else {
-		state.addOmission("hardcoded_secrets", "hardcoded secret investigator store is not configured")
+		skipPostureLeg(ctx, state, postureLegHardcodedSecrets, "hardcoded_secrets", "hardcoded secret investigator store is not configured")
 	}
 
 	switch {
 	case access.Scoped():
 		state.addOmission("collector_readiness", "NOT_OBSERVED: global collector fleet readiness is omitted for scoped callers")
 	case h.CollectorReadiness == nil:
-		state.addOmission("collector_readiness", "collector readiness summary store is not configured")
+		skipPostureLeg(ctx, state, postureLegCollectorReadiness, "collector_readiness", "collector readiness summary store is not configured")
 	default:
 		if filters.AccountID != "" || filters.Environment != "" {
 			state.addOmission("collector_readiness", "collector_readiness counts are deployment-wide and not filtered by account_id or environment")
@@ -261,194 +273,16 @@ func (h *Handler) launchPostureSecretsAndReadinessLegs(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			start := time.Now()
 			summary, err := h.CollectorReadiness.SummarizeCollectorReadiness(ctx)
 			if err != nil {
-				state.addOmission("collector_readiness", "collector readiness summary read failed")
+				h.failPostureLeg(ctx, state, postureLegCollectorReadiness, "collector_readiness", "collector readiness summary", start, err)
 				return
 			}
+			h.finishPostureLeg(ctx, postureLegCollectorReadiness, start, nil)
 			state.mu.Lock()
 			state.resp.CollectorReadiness = summary
 			state.mu.Unlock()
 		}()
 	}
-}
-
-func (h *Handler) launchPostureCoverageLegs(
-	ctx context.Context,
-	wg *sync.WaitGroup,
-	state *postureCollectorState,
-	access querycontract.RepositoryAccessFilter,
-	filters SecurityPostureFilters,
-) {
-	var grantIDs []string
-	if access.Scoped() {
-		grantIDs = access.WithCanonicalScopeRepositories().RepositorySearchIDs()
-	}
-	if h.ContainerImageAggregates != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			cnt, err := h.ContainerImageAggregates.CountContainerImageIdentities(ctx, supplychain.ContainerImageIdentityAggregateFilter{
-				AllowedSourceRepositoryIDs: grantIDs,
-			})
-			if err != nil {
-				state.addOmission("correlation_coverage.oci_labeled_pct", "container image identity aggregate read failed")
-				return
-			}
-			state.mu.Lock()
-			state.imgOK = true
-			state.imgTotal = cnt.TotalIdentities
-			state.imgExact = cnt.ByOutcome["exact_digest"]
-			state.observed["container_images_total"] = state.imgTotal
-			state.observed["container_images_exact_digest"] = state.imgExact
-			state.mu.Unlock()
-		}()
-	} else {
-		state.addOmission("correlation_coverage.oci_labeled_pct", "container image identity aggregate store is not configured")
-	}
-
-	if h.SBOMAttachmentAggregates != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			cnt, err := h.SBOMAttachmentAggregates.CountSBOMAttestationAttachments(ctx, supplychain.SBOMAttestationAttachmentAggregateFilter{
-				ArtifactKind:               "sbom",
-				AllowedSourceRepositoryIDs: grantIDs,
-			})
-			if err != nil {
-				state.addOmission("correlation_coverage.sbom_coverage_pct", "SBOM attachment aggregate read failed")
-				return
-			}
-			attached := cnt.ByAttachmentStatus["attached_verified"] +
-				cnt.ByAttachmentStatus["attached_unverified"] +
-				cnt.ByAttachmentStatus["attached_parse_only"]
-			state.mu.Lock()
-			state.sbomOK = true
-			state.sbomAtt = attached
-			state.observed["sbom_attached"] = attached
-			state.mu.Unlock()
-		}()
-	} else {
-		state.addOmission("correlation_coverage.sbom_coverage_pct", "SBOM attachment aggregate store is not configured")
-	}
-
-	if h.SecurityAlertAggregates != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			cnt, err := h.SecurityAlertAggregates.CountSecurityAlertReconciliations(ctx, supplychain.SecurityAlertReconciliationAggregateFilter{
-				AllowedSourceRepositoryIDs: grantIDs,
-			})
-			if err != nil {
-				state.addOmission("correlation_coverage.dependabot_matched_pct", "security alert reconciliation aggregate read failed")
-				return
-			}
-			state.mu.Lock()
-			state.alertOK = true
-			state.alertTot = cnt.TotalReconciliations
-			state.alertMat = cnt.ByReconciliationStatus["matched"]
-			state.observed["security_alerts_total"] = state.alertTot
-			state.observed["security_alerts_matched"] = state.alertMat
-			state.mu.Unlock()
-		}()
-	} else {
-		state.addOmission("correlation_coverage.dependabot_matched_pct", "security alert reconciliation aggregate store is not configured")
-	}
-
-	globalGraphCoverage := h.Neo4j != nil && !access.Scoped() && filters.AccountID == "" && filters.Environment == ""
-	if globalGraphCoverage {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			row, err := h.Neo4j.RunSingle(ctx, postureK8sCoverageCypher, nil)
-			if err != nil {
-				state.addOmission("correlation_coverage.k8s_workload_linked_pct", "kubernetes workload link coverage read failed")
-				return
-			}
-			state.mu.Lock()
-			state.k8sOK = true
-			state.k8sTot = intValue(row["total_workloads"])
-			state.k8sLinked = intValue(row["linked_workloads"])
-			state.observed["k8s_workloads_total"] = state.k8sTot
-			state.observed["k8s_workloads_linked"] = state.k8sLinked
-			state.mu.Unlock()
-		}()
-		go func() {
-			defer wg.Done()
-			row, err := h.Neo4j.RunSingle(ctx, postureIaCCoverageCypher, nil)
-			if err != nil {
-				state.addOmission("correlation_coverage.iac_owned_pct", "cloud resource IaC ownership coverage read failed")
-				return
-			}
-			state.mu.Lock()
-			state.cloudOK = true
-			state.cloudTot = intValue(row["total_cloud"])
-			state.cloudOwn = intValue(row["owned_cloud"])
-			state.observed["cloud_resources_total"] = state.cloudTot
-			state.observed["cloud_resources_iac_owned"] = state.cloudOwn
-			state.mu.Unlock()
-		}()
-	} else if h.Neo4j != nil {
-		state.addOmission("correlation_coverage.k8s_workload_linked_pct", "NOT_OBSERVED: global KubernetesWorkload coverage is omitted when scoped or account/environment filtered")
-		state.addOmission("correlation_coverage.iac_owned_pct", "NOT_OBSERVED: global CloudResource IaC ownership coverage is omitted when scoped or account/environment filtered")
-	}
-}
-
-func (h *Handler) finalizePostureCoverage(state *postureCollectorState) {
-	cov := PostureCorrelationCoverage{}
-	if len(state.observed) > 0 {
-		cov.ObservedCounts = state.observed
-	}
-	if state.imgOK {
-		if state.imgTotal > 0 {
-			cov.OCILabeledPct = pctPtr(state.imgExact, state.imgTotal)
-		} else {
-			state.addOmission("correlation_coverage.oci_labeled_pct", "NOT_OBSERVED: zero container image identities observed")
-		}
-	}
-	if state.imgOK && state.sbomOK {
-		if state.imgTotal > 0 {
-			cov.SBOMCoveragePct = pctPtr(min(state.sbomAtt, state.imgTotal), state.imgTotal)
-		} else {
-			state.addOmission("correlation_coverage.sbom_coverage_pct", "NOT_OBSERVED: zero container image identities available for SBOM coverage denominator")
-		}
-	} else if state.sbomOK {
-		state.addOmission("correlation_coverage.sbom_coverage_pct", "SBOM coverage denominator unavailable because container image identity aggregates were not read")
-	}
-	if state.k8sOK {
-		if state.k8sTot > 0 {
-			cov.K8sWorkloadLinkedPct = pctPtr(state.k8sLinked, state.k8sTot)
-		} else {
-			state.addOmission("correlation_coverage.k8s_workload_linked_pct", "NOT_OBSERVED: zero KubernetesWorkload nodes observed")
-		}
-	}
-	if state.cloudOK {
-		if state.cloudTot > 0 {
-			cov.IaCOwnedPct = pctPtr(state.cloudOwn, state.cloudTot)
-		} else {
-			state.addOmission("correlation_coverage.iac_owned_pct", "NOT_OBSERVED: zero CloudResource nodes observed")
-		}
-	}
-	if state.alertOK {
-		if state.alertTot > 0 {
-			cov.DependabotMatchedPct = pctPtr(state.alertMat, state.alertTot)
-		} else {
-			state.addOmission("correlation_coverage.dependabot_matched_pct", "NOT_OBSERVED: zero security alert reconciliations observed")
-		}
-	}
-	state.resp.CorrelationCoverage = cov
-}
-
-func pctPtr(num, den int) *float64 {
-	if den <= 0 {
-		return nil
-	}
-	v := math.Round((float64(num)/float64(den))*1000.0) / 10.0
-	if v > 100.0 {
-		v = 100.0
-	}
-	if v < 0.0 {
-		v = 0.0
-	}
-	return &v
 }

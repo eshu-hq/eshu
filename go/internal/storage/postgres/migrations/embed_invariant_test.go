@@ -598,9 +598,11 @@ import (
 // (529 = 528 + 1).
 // 504-505 (#12264) add the concurrent work_items_current browse ordering and
 // components GIN indexes (531 = 529 + 2).
+// 506 (#11944 Stage 2B PR1) adds fact_domain_family(TEXT), nullable
+// fact_records.domain_family, and NOT VALID check constraint (532 = 531 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "7a51d63b8a960efda585a363354137ec8dd34280efacf15c57deb4e40b49f0ab"
-	goldenBootstrapDefinitionsCount  = 531
+	goldenBootstrapDefinitionsDigest = "ff20172ce3668db26227fc69b1149f93b1a388b4005beefa5dcc69b710198449"
+	goldenBootstrapDefinitionsCount  = 532
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

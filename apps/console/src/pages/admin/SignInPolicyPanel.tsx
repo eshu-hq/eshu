@@ -10,13 +10,14 @@
 // inline error rather than a client-side check — the guardrail cannot be
 // evaluated correctly from the console alone (it depends on server-side
 // provider-connection-test and SSO-admin-proof state).
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { fmt } from "./adminFormat";
 import { loadAdminSignInPolicy, updateAdminSignInPolicy } from "../../api/adminSignInPolicy";
 import type { AdminSignInPolicy, SignInPolicyUpdateInput } from "../../api/adminSignInPolicy";
 import type { EshuApiClient } from "../../api/client";
 import { Panel } from "../../components/atoms";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 // secondsToMinutesInput/minutesInputToSeconds convert the wire's
 // idle/absolute *_timeout_seconds fields to a whole-minutes form field —
@@ -43,56 +44,73 @@ export function SignInPolicyPanel({
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {
-  const [policy, setPolicy] = useState<AdminSignInPolicy | undefined>(undefined);
-  const [unavailable, setUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [noticeIsError, setNoticeIsError] = useState(false);
+  const [policyOverride, setPolicyOverride] = useState<{
+    readonly client: EshuApiClient | undefined;
+    readonly policy: AdminSignInPolicy;
+  } | null>(null);
+  const [savingClient, setSavingClient] = useState<EshuApiClient | null>(null);
+  const [noticeState, setNoticeState] = useState<{
+    readonly client: EshuApiClient | undefined;
+    readonly text: string;
+    readonly isError: boolean;
+  } | null>(null);
   const [idleMinutesInput, setIdleMinutesInput] = useState("");
   const [absoluteMinutesInput, setAbsoluteMinutesInput] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setUnavailable(true);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    void loadAdminSignInPolicy(client).then((r) => {
-      if (cancelled) return;
-      setPolicy(r.policy);
-      setUnavailable(r.provenance === "unavailable");
-      setIdleMinutesInput(secondsToMinutesInput(r.policy?.idle_timeout_seconds));
-      setAbsoluteMinutesInput(secondsToMinutesInput(r.policy?.absolute_timeout_seconds));
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  const activeClientRef = useRef(client);
+  activeClientRef.current = client;
+
+  const res = useAsyncResource(
+    async () => ({ client, result: await loadAdminSignInPolicy(client!) }),
+    [client],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Sign-in policy unavailable from this source.",
+      onSuccess: ({ result: loaded }) => {
+        setPolicyOverride(null);
+        setIdleMinutesInput(secondsToMinutesInput(loaded.policy?.idle_timeout_seconds));
+        setAbsoluteMinutesInput(secondsToMinutesInput(loaded.policy?.absolute_timeout_seconds));
+      },
+    },
+  );
 
   const applyUpdate = useCallback(
     async (input: SignInPolicyUpdateInput) => {
       if (!client) return;
-      setSaving(true);
-      setNotice(null);
-      setNoticeIsError(false);
-      const outcome = await updateAdminSignInPolicy(client, input);
-      setSaving(false);
+      const targetClient = client;
+      setSavingClient(targetClient);
+      setNoticeState(null);
+      const outcome = await updateAdminSignInPolicy(targetClient, input);
+      if (activeClientRef.current !== targetClient) return;
+      setSavingClient(null);
       if (outcome.ok && outcome.policy) {
-        setPolicy(outcome.policy);
+        setPolicyOverride({ client: targetClient, policy: outcome.policy });
         setIdleMinutesInput(secondsToMinutesInput(outcome.policy.idle_timeout_seconds));
         setAbsoluteMinutesInput(secondsToMinutesInput(outcome.policy.absolute_timeout_seconds));
-        setNotice("Sign-in policy updated.");
+        setNoticeState({ client: targetClient, text: "Sign-in policy updated.", isError: false });
       } else {
-        setNoticeIsError(true);
-        setNotice(outcome.errorMessage ?? "Failed to update sign-in policy.");
+        setNoticeState({
+          client: targetClient,
+          text: outcome.errorMessage ?? "Failed to update sign-in policy.",
+          isError: true,
+        });
       }
     },
     [client],
   );
+
+  const saving = Boolean(client) && savingClient === client;
+  const notice = noticeState && noticeState.client === client ? noticeState.text : null;
+  const noticeIsError = Boolean(
+    noticeState && noticeState.client === client && noticeState.isError,
+  );
+
+  const loadedData = res.data && res.data.client === client ? res.data.result : null;
+  const loading = Boolean(client) && loadedData === null && !res.error;
+  const unavailable = !client || Boolean(res.error) || loadedData?.provenance === "unavailable";
+  const policy =
+    policyOverride && policyOverride.client === client ? policyOverride.policy : loadedData?.policy;
 
   if (loading) {
     return (

@@ -25,6 +25,10 @@
 // 1h to 720h, read for the aws kind only); an invalid value fails startup
 // naming the variable, and no value disables the bound.
 //
+// The worker bounds satellite execution via ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION
+// (default 30m, or ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL when larger),
+// decoupled from the heartbeat-renewed claim lease TTL (#12854).
+//
 // The extension-host cutover gate (eshu-hq/eshu#8877 leaf 1) is default-off:
 // without ESHU_EXTENSIONHOST_CUTOVER_ENABLED every route stays in-tree.
 // When enabled with the claim-plane URL and a producer pin matching the

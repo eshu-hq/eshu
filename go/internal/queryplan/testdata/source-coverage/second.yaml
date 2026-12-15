@@ -513,10 +513,10 @@ source_coverage:
       - {symbol: "(*Handler).hydrateToxicHostMetadata", count: 1, non_hot: {class: keyed_support, source_sha256: 7fdaedffab379640dd7eb56d6ec72667bb43f5cc302a8b5f6aae19ad85a1bda5, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: security/findings.go
     calls:
-      - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: 2215134a03ee4e1086ab47e49c7d3d1adc87e6c1b7cbcd054d572cf6e43dcfa3, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).listCloudSecurityFindings", count: 5, non_hot: {class: keyed_support, source_sha256: d0754fb8dc8536ae3be7d3851b33ee60cddd7905593b78c06628736a92f4d50c, key_bound: single_key, max_results: 201}}
   - file: security/findings_summary.go
     calls:
-      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 7cb1df248303935fca76ca41cd1dc6202044c1998556adb09910a5133b7e951a, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 171f9975685625cb9bddafb7127851089bf903e97eae1bc0d25345a8d46ab351, key_bound: single_key, max_results: 201}}
   - file: security/cve_correlation_fetch.go
     calls:
       - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}
@@ -524,8 +524,10 @@ source_coverage:
       - {symbol: "(*Handler).fetchContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: d3e2399a155fc53d1509564ca65cc0e982ad8ec647f75510f1692e355a45bc8c, key_bound: bounded_key_batch, max_keys: 10, max_results: 20}}
   - file: security/posture_fetch.go
     calls:
-      - {symbol: "(*Handler).launchPostureGraphLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 2dc71d3ea3c5400848e2457140a39d676d3714069ad52d6b33e2f4fa02f615fb, key_bound: single_key, max_results: 200}}
-      - {symbol: "(*Handler).launchPostureCoverageLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 67dd457bf37d88ef54f3b626eebf7616cb3b7b263bed963743a22fc2bfa3a1e2, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).launchPostureGraphLegs", count: 2, non_hot: {class: keyed_support, source_sha256: e1f374117440945579f9043063b4e30d3173704070cb3215bb47c7ed78f41efe, key_bound: single_key, max_results: 200}}
+  - file: security/posture_coverage.go
+    calls:
+      - {symbol: "(*Handler).launchPostureGraphCoverageLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 52560db04ac8af64b67a453774d640f8c6148f2633c5e368cb05dcbf4500c45f, key_bound: single_key, max_results: 1}}
   - file: security/remediation.go
     calls:
       - {symbol: "(*Handler).launchRemediationGraphReads", count: 3, non_hot: {class: keyed_support, source_sha256: 15c634bfdc506a26bab410ab0f7d025e87be2e6010dbb5a925e3c095443b5233, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}

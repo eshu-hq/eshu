@@ -153,6 +153,7 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(store),
 		CloudTrailActivity:       querycloudtrail.NewPostgresStoreWithReadStore(store),
 		Profile:                  profile,
+		PostureTimeout:           querysecurity.DefaultPostureTimeout,
 	}
 }
 

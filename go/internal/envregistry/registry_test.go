@@ -423,3 +423,15 @@ func TestDefaultRegistryIncludesAWSFreshnessMinInterval(t *testing.T) {
 		t.Fatalf("valid %s rejected: %+v", name, findings)
 	}
 }
+
+func TestDefaultRegistrySecurityPostureTimeout(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_QUERY_SECURITY_POSTURE_TIMEOUT"
+	entry, ok := Default().Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarDuration || entry.Default != "15s" || entry.Subsystem != "api" {
+		t.Fatalf("%s metadata = (%q, %q, %q), want (duration, 15s, api)", name, entry.Type, entry.Default, entry.Subsystem)
+	}
+}

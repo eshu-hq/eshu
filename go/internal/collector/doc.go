@@ -25,6 +25,10 @@
 // that need empty configured shards to participate in a cross-process barrier.
 // Claim-aware collection copies hosted tenant boundaries from workflow work
 // items into commit mutations so storage can fence fact persistence.
+// ClaimedService bounds each background heartbeat RPC, enforces a local
+// lease-expiry watchdog, retries transient non-fenced errors while the lease
+// remains valid, and cancels the active claim context with ErrClaimLeaseLost
+// immediately on fencing or local lease expiry (#12854).
 //
 // The scannercomponent subpackage owns the scanner vocabulary and the
 // component-admission contract after the #8878 in-tree scanner removal. The

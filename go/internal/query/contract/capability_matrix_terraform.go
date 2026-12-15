@@ -39,6 +39,7 @@ var canonicalCapabilityOrder = []string{
 	"security.toxic_combinations.list",
 	"security.findings.list",
 	"security.findings.summary",
+	"security.findings.coverage",
 	"security.cve.correlation",
 	"security.posture.summary",
 	"security.remediation.top_actions",

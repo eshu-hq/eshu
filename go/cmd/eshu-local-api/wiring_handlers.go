@@ -411,6 +411,7 @@ func newSecurityHandler(
 		CollectorReadiness: querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
 		FindingsCoverage:   querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
 		CloudTrailActivity: querycloudtrail.NewPostgresStoreWithReadStore(reader),
+		PostureTimeout:     querysecurity.ResolvePostureTimeout(os.Getenv, logger),
 		Profile:            profile,
 		Instruments:        instruments,
 		Logger:             logger,

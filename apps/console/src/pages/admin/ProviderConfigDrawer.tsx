@@ -18,7 +18,7 @@
 // Focus/keyboard behavior mirrors EvidenceDrawer.tsx exactly (close-button
 // focus on mount, Escape closes, Tab is trapped inside the drawer) so this
 // drawer behaves identically to every other drawer in the console.
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { GithubProviderFields } from "./GithubProviderFields";
 import { OidcProviderFields } from "./OidcProviderFields";
@@ -59,6 +59,7 @@ import {
 } from "../../api/adminProviderConfig";
 import type { EshuApiClient } from "../../api/client";
 import { Badge } from "../../components/atoms";
+import { useModalBehavior } from "../../hooks/useModalBehavior";
 
 export function ProviderConfigDrawer({
   client,
@@ -103,20 +104,8 @@ export function ProviderConfigDrawer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
 
-  // Focus the close control once on open, matching EvidenceDrawer.tsx.
-  useEffect(() => {
-    closeRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    function onKey(event: globalThis.KeyboardEvent): void {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Focus the close control once on open and close on Escape, matching EvidenceDrawer.tsx.
+  useModalBehavior(closeRef, onClose);
 
   // Trap Tab focus inside the drawer — see EvidenceDrawer.tsx's identical
   // trapFocus for why this is needed (aria-modal hides the background from

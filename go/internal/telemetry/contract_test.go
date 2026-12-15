@@ -323,6 +323,7 @@ func TestSpanNames(t *testing.T) {
 		"query.toxic_combinations",
 		"query.security_findings",
 		"query.security_findings_summary",
+		"query.security_findings_coverage",
 		"query.security_cve_correlation",
 		"query.security_posture",
 		"query.security_remediation_top_actions",

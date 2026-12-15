@@ -2,8 +2,8 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 544,
-    "covered": 529,
+    "total": 545,
+    "covered": 530,
     "uncovered": 2,
     "unresolved": 0,
     "exempt": 13,
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 204,
-      "covered": 204,
+      "total": 205,
+      "covered": 205,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -125,8 +125,8 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 286,
-      "covered": 282,
+      "total": 287,
+      "covered": 283,
       "uncovered": 1,
       "unresolved": 0,
       "exempt": 3,
@@ -1954,6 +1954,16 @@
       "ref": "security.edge.cloudflare",
       "proof_gate": "capability-inventory",
       "detail": "capability \"security.edge.cloudflare\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
+      "key": "capability:security.findings.coverage",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.findings.coverage",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.findings.coverage\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

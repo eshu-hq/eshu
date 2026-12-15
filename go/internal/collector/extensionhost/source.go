@@ -50,6 +50,9 @@ func NewSource(config Config) (*Source, error) {
 	if config.MaxResultPages < 0 {
 		return nil, errors.New("max_result_pages must not be negative")
 	}
+	if config.MaxExecutionDuration < 0 {
+		return nil, errors.New("max_execution_duration must not be negative")
+	}
 	if config.DerivedTargetResolver != nil {
 		// Static config under this key could forge a commit or remote, so it
 		// fails closed at activation. The message names only the key.
@@ -101,6 +104,7 @@ func NewSource(config Config) (*Source, error) {
 		liveGrants:            liveGrants,
 		grantObserver:         config.GrantObserver,
 		maxPages:              config.MaxResultPages,
+		maxExecutionDuration:  config.MaxExecutionDuration,
 		outcomeRecorder:       config.ClaimOutcomeRecorder,
 		commitPolicy:          config.ClaimCommitPolicy,
 		carryForward:          config.AWSCarryForward,
@@ -162,7 +166,8 @@ func (s *Source) nextClaimed(
 	// claim mints no token and resolves no scope transport. The
 	// dispatch histogram already records this instant as zero remaining
 	// (claimed_service_run_metrics.go), so no new instrument is needed.
-	if now := s.clock().UTC(); !item.LeaseExpiresAt.After(now) {
+	now := s.clock().UTC()
+	if !item.LeaseExpiresAt.After(now) {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, extensionFailure{
 			class:  FailureClassLaunchFailure,
 			reason: HostFailureReasonExpiredDispatchLease,
@@ -173,7 +178,8 @@ func (s *Source) nextClaimed(
 			),
 		}
 	}
-	request, err := s.requestForWorkItem(ctx, item)
+	deadline, usedMaxExec := s.executionDeadline(ctx, item, now)
+	request, err := s.requestForWorkItemWithDeadline(ctx, item, deadline)
 	if err != nil {
 		if errors.Is(err, collector.ErrSlotScopeTransport) {
 			// Fail-closed transport semantics: the run row is
@@ -215,11 +221,16 @@ func (s *Source) nextClaimed(
 		}
 		request.Config = injected
 	}
-	runCtx, cancel := context.WithDeadline(ctx, request.Claim.Deadline)
+	runCtx, cancel := withExecutionDeadline(ctx, request.Claim.Deadline, usedMaxExec)
 	defer cancel()
 
+	runStartedAt := s.clock().UTC()
 	result, err := s.runClaim(runCtx, request, relay)
 	if err != nil {
+		elapsed := max(s.clock().UTC().Sub(runStartedAt), 0)
+		if abortFailure, aborted := s.classifyExecutionAbort(ctx, runCtx, item, elapsed, err); aborted {
+			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, abortFailure
+		}
 		var failure extensionFailure
 		if errors.As(err, &failure) {
 			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, failure

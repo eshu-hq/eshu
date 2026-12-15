@@ -21,22 +21,23 @@ import (
 )
 
 const (
-	envComponentHome              = "ESHU_COMPONENT_HOME"
-	envComponentTrustMode         = "ESHU_COMPONENT_TRUST_MODE"
-	envComponentAllowIDs          = "ESHU_COMPONENT_ALLOW_IDS"
-	envComponentAllowPublishers   = "ESHU_COMPONENT_ALLOW_PUBLISHERS"
-	envComponentRevokeIDs         = "ESHU_COMPONENT_REVOKE_IDS"
-	envComponentRevokePublishers  = "ESHU_COMPONENT_REVOKE_PUBLISHERS"
-	envComponentCoreVersion       = "ESHU_COMPONENT_CORE_VERSION"
-	envCollectorInstanceID        = "ESHU_COMPONENT_COLLECTOR_INSTANCE_ID"
-	envCollectorOwnerID           = "ESHU_COMPONENT_COLLECTOR_OWNER_ID"
-	envCollectorPollInterval      = "ESHU_COMPONENT_COLLECTOR_POLL_INTERVAL"
-	envCollectorClaimLeaseTTL     = "ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL"
-	envCollectorHeartbeatInterval = "ESHU_COMPONENT_COLLECTOR_HEARTBEAT_INTERVAL"
-	envCollectorScopeKind         = "ESHU_COMPONENT_COLLECTOR_SCOPE_KIND"
-	envGitHubAppID                = "ESHU_GITHUB_APP_ID"
-	envGitHubAppPrivateKey        = "ESHU_GITHUB_APP_PRIVATE_KEY"
-	envGitHubAppInstallations     = "ESHU_GITHUB_APP_INSTALLATIONS"
+	envComponentHome                 = "ESHU_COMPONENT_HOME"
+	envComponentTrustMode            = "ESHU_COMPONENT_TRUST_MODE"
+	envComponentAllowIDs             = "ESHU_COMPONENT_ALLOW_IDS"
+	envComponentAllowPublishers      = "ESHU_COMPONENT_ALLOW_PUBLISHERS"
+	envComponentRevokeIDs            = "ESHU_COMPONENT_REVOKE_IDS"
+	envComponentRevokePublishers     = "ESHU_COMPONENT_REVOKE_PUBLISHERS"
+	envComponentCoreVersion          = "ESHU_COMPONENT_CORE_VERSION"
+	envCollectorInstanceID           = "ESHU_COMPONENT_COLLECTOR_INSTANCE_ID"
+	envCollectorOwnerID              = "ESHU_COMPONENT_COLLECTOR_OWNER_ID"
+	envCollectorPollInterval         = "ESHU_COMPONENT_COLLECTOR_POLL_INTERVAL"
+	envCollectorClaimLeaseTTL        = "ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL"
+	envCollectorMaxExecutionDuration = "ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION"
+	envCollectorHeartbeatInterval    = "ESHU_COMPONENT_COLLECTOR_HEARTBEAT_INTERVAL"
+	envCollectorScopeKind            = "ESHU_COMPONENT_COLLECTOR_SCOPE_KIND"
+	envGitHubAppID                   = "ESHU_GITHUB_APP_ID"
+	envGitHubAppPrivateKey           = "ESHU_GITHUB_APP_PRIVATE_KEY"
+	envGitHubAppInstallations        = "ESHU_GITHUB_APP_INSTALLATIONS"
 	// envCutoverEnabled is the default-off gate for the extension-host
 	// enabled flow (eshu-hq/eshu#8877 leaf 1). Unset or blank keeps the
 	// in-tree claim path byte-identically: no remote client is built and
@@ -55,21 +56,22 @@ const (
 )
 
 type runtimeConfig struct {
-	ComponentHome      string
-	Instance           workflow.DesiredCollectorInstance
-	Manifest           component.Manifest
-	CollectorKind      scope.CollectorKind
-	ScopeKind          scope.ScopeKind
-	ConfigHandle       string
-	OwnerID            string
-	PollInterval       time.Duration
-	ClaimLeaseTTL      time.Duration
-	HeartbeatInterval  time.Duration
-	Runner             extensionhost.Runner
-	ExtensionConfig    map[string]any
-	ComponentConfig    component.Activation
-	ManifestDigest     string
-	ComponentPublisher string
+	ComponentHome        string
+	Instance             workflow.DesiredCollectorInstance
+	Manifest             component.Manifest
+	CollectorKind        scope.CollectorKind
+	ScopeKind            scope.ScopeKind
+	ConfigHandle         string
+	OwnerID              string
+	PollInterval         time.Duration
+	ClaimLeaseTTL        time.Duration
+	MaxExecutionDuration time.Duration
+	HeartbeatInterval    time.Duration
+	Runner               extensionhost.Runner
+	ExtensionConfig      map[string]any
+	ComponentConfig      component.Activation
+	ManifestDigest       string
+	ComponentPublisher   string
 	// Grants carries the registry's durable producer authorizations for
 	// extension-host construction. It is populated from registry state,
 	// never from the component package itself.
@@ -150,6 +152,14 @@ func loadRuntimeConfigObserved(getenv func(string) string, observer component.Gr
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	maxExecutionDuration, err := envDuration(
+		getenv,
+		envCollectorMaxExecutionDuration,
+		max(defaultComponentMaxExecutionDuration, claimLeaseTTL),
+	)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	heartbeatInterval, err := envDuration(getenv, envCollectorHeartbeatInterval, workflow.DefaultHeartbeatInterval())
 	if err != nil {
 		return runtimeConfig{}, err
@@ -166,23 +176,24 @@ func loadRuntimeConfigObserved(getenv func(string) string, observer component.Gr
 		return runtimeConfig{}, err
 	}
 	return runtimeConfig{
-		ComponentHome:      home,
-		Grants:             grants,
-		Cutover:            cutover,
-		Instance:           desiredInstance(candidate),
-		Manifest:           candidate.manifest,
-		CollectorKind:      candidate.collectorKind,
-		ScopeKind:          scopeKindFromConfig(fileConfig.Host, getenv),
-		ConfigHandle:       component.ActivationConfigHandle(candidate.manifest.Metadata.ID, candidate.manifest.Metadata.Version, candidate.activation),
-		OwnerID:            ownerID(getenv),
-		PollInterval:       pollInterval,
-		ClaimLeaseTTL:      claimLeaseTTL,
-		HeartbeatInterval:  heartbeatInterval,
-		Runner:             runner,
-		ExtensionConfig:    fileConfig.Config,
-		ComponentConfig:    candidate.activation,
-		ManifestDigest:     candidate.entry.ManifestDigest,
-		ComponentPublisher: candidate.manifest.Metadata.Publisher,
+		ComponentHome:        home,
+		Grants:               grants,
+		Cutover:              cutover,
+		Instance:             desiredInstance(candidate),
+		Manifest:             candidate.manifest,
+		CollectorKind:        candidate.collectorKind,
+		ScopeKind:            scopeKindFromConfig(fileConfig.Host, getenv),
+		ConfigHandle:         component.ActivationConfigHandle(candidate.manifest.Metadata.ID, candidate.manifest.Metadata.Version, candidate.activation),
+		OwnerID:              ownerID(getenv),
+		PollInterval:         pollInterval,
+		ClaimLeaseTTL:        claimLeaseTTL,
+		MaxExecutionDuration: maxExecutionDuration,
+		HeartbeatInterval:    heartbeatInterval,
+		Runner:               runner,
+		ExtensionConfig:      fileConfig.Config,
+		ComponentConfig:      candidate.activation,
+		ManifestDigest:       candidate.entry.ManifestDigest,
+		ComponentPublisher:   candidate.manifest.Metadata.Publisher,
 	}, nil
 }
 

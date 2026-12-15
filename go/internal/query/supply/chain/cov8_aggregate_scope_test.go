@@ -245,4 +245,14 @@ func TestCov8SBOMAttachmentAggregates(t *testing.T) {
 		sbomAttestationAttachmentAggregateMaxOffset, 100, true); got != nil {
 		t.Errorf("next offset past max = %v, want nil", got)
 	}
+
+	// #12852: pin the distinct attached SBOM subject-digest counter field on
+	// SBOMAttestationAttachmentAggregateCount used by posture coverage.
+	agg := SBOMAttestationAttachmentAggregateCount{
+		TotalAttachments:                   10,
+		AttachedSBOMDistinctSubjectDigests: 4,
+	}
+	if agg.AttachedSBOMDistinctSubjectDigests != 4 {
+		t.Errorf("AttachedSBOMDistinctSubjectDigests = %d, want 4", agg.AttachedSBOMDistinctSubjectDigests)
+	}
 }

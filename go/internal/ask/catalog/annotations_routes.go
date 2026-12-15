@@ -116,6 +116,7 @@ func askRouteAnnotations() map[string]Annotation {
 		"GET /api/v0/security/cve/{cve_id}/correlation":                      {Backend: BackendBoth, Cost: CostModerate},
 		"GET /api/v0/security/edge/cloudflare":                               {Backend: BackendNornicDB, Cost: CostModerate},
 		"GET /api/v0/security/findings":                                      {Backend: BackendNornicDB, Cost: CostModerate},
+		"GET /api/v0/security/findings/coverage":                             {Backend: BackendPostgres, Cost: CostLow},
 		"GET /api/v0/security/findings/summary":                              {Backend: BackendNornicDB, Cost: CostLow},
 		"GET /api/v0/security/network/security-groups":                       {Backend: BackendNornicDB, Cost: CostModerate},
 		"GET /api/v0/security/posture":                                       {Backend: BackendBoth, Cost: CostModerate},
