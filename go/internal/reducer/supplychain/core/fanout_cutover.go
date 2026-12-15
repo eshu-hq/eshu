@@ -26,12 +26,15 @@ import (
 //   - Operator-suppression changes invalidate the same way: the operator pass
 //     still calls invalidateOperatorSuppressionAssets, which joins
 //     winners_cve_owner_idx and coalesces asset dirty triggers.
-//   - Asset-to-asset SBOM coupling (an sbom-attestation document whose
-//     components an oci:// scope attached) re-runs through the attachment Ack:
-//     the OCI pass waits on its own generation's sbom_attestation_attachment
-//     work (attachment_wait.go) and the Ack reopens it, independent of
-//     fan-out. Every other asset re-derives from its own generation plus the
-//     catalog, never from a sibling asset's rows (isolateAssetOwnedEnvelopes).
+//   - Asset-to-asset SBOM coupling (an sbom:// or sbom-attestation: pass
+//     whose components an oci_registry: scope attached) keeps the legacy
+//     holder fan-out with vuln-intel:// holders skipped: the attachment Ack
+//     (attachment_wait.go) only wakes deferred passes of the same
+//     (scope, generation) and never dirty-triggers an already-succeeded OCI
+//     scope on a later component retraction, so the fan-out reopen is what
+//     re-derives it. Every other asset re-derives from its own generation
+//     plus the catalog, never from a sibling asset's rows
+//     (isolateAssetOwnedEnvelopes).
 //   - Legacy vuln-intel:// holder copies are retracted, not reopened: the
 //     cutover vuln-intel:// pass writes Findings: nil for its own scope and
 //     the quiescent-scope retraction sweep drains the rest, so reopening them
@@ -58,7 +61,12 @@ func (h SupplyChainImpactHandler) postWriteCutoverBypass(
 	owed := fanOutOwed(intent)
 	state := newFanOutState(intent, write)
 	stampCVEs := fanOutStampCVEIDs(intent)
-	if !stamped && !owed && len(write.ChangedCVEIDs) == 0 && len(write.TouchedGroupIDs) == 0 {
+	// Pre-existing continuation debt always drains: a pass that changed
+	// nothing, owes nothing, and carries no stamp must still clear
+	// fanout_remaining / fanout_sbom_remaining recorded by an earlier
+	// claim, or the item re-pends on every claim without ever draining.
+	if !stamped && !owed && len(write.ChangedCVEIDs) == 0 && len(write.TouchedGroupIDs) == 0 &&
+		len(fanOutRemaining(intent)) == 0 && len(fanOutSBOMRemaining(intent)) == 0 {
 		return result, nil
 	}
 	// Drain continuation debt instead of carrying it: under cutover every

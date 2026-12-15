@@ -405,7 +405,9 @@ func startSupplyChainImpactStage2Loops(
 	waitOwnerScopeFill := startOwnerScopeFillIfEnabled(ctx, getenv, db, instruments, logger)
 	waitAssetIndexBackfill := startAssetIndexBackfillIfEnabled(ctx, getenv, db, instruments, logger)
 	waitAssetDirtyTriggerConsumer := startAssetDirtyTriggerConsumerIfEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
-	waitLegacyVulnIntelRetract := startLegacyVulnIntelRetractIfCutoverEnabled(ctx, getenv, db, instruments, logger)
+	// The legacy retraction sweep runs only on the maintenance consumer:
+	// non-maintenance reducers must never elect or delete legacy rows.
+	waitLegacyVulnIntelRetract := startLegacyVulnIntelRetractIfCutoverEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
 	return func() {
 		waitAssetDirtyTriggerConsumer()
 		waitLegacyVulnIntelRetract()

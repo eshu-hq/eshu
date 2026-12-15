@@ -435,6 +435,7 @@ workflows:
   - go/internal/storage/postgres/supply/chain/index/*.go
   - go/internal/storage/postgres/supply/chain/index/concurrency_live_test.go
   - go/internal/storage/postgres/supply/chain/index/cutover_bench_live_test.go
+  - go/internal/storage/postgres/supply/chain/index/legacy_retract_live_test.go
   - go/internal/storage/postgres/supply/chain/index/parity_live_test.go
   - go/internal/storage/postgres/supply/readmodel/*.go
   - go/internal/storage/postgres/supply/readmodel/plans_live_test.go

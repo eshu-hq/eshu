@@ -140,7 +140,7 @@ ON CONFLICT (fact_id) DO NOTHING`); err != nil {
 SELECT scope_id, generation_id
 FROM supply_chain_impact_finding_supports
 WHERE scope_id >= 'vuln-intel://'
-  AND scope_id < 'vuln-intel::'
+  AND scope_id < 'vuln-intem'
   AND scope_id LIKE 'vuln-intel://%'
 GROUP BY scope_id, generation_id
 ORDER BY scope_id ASC, generation_id ASC
@@ -199,6 +199,236 @@ LIMIT 50`)
 	}
 	if rerun.RowsDeleted != 0 || rerun.ScopesDrained != 0 || !rerun.Complete {
 		t.Fatalf("idempotent re-run = %+v, want zero rows and Complete:true", rerun)
+	}
+}
+
+// TestRetractLegacyVulnIntelCollationSafeLive is the P0 #1 proof: the shipped
+// ['vuln-intel://', 'vuln-intem') range matches vuln-intel:// rows under the
+// live database collation, the alphabetical bound holds under C and — when
+// the server ships it — under en_US, where the old 'vuln-intel::'
+// punctuation bound demonstrably matches nothing (glibc primary-ignores the
+// punctuation out of range).
+func TestRetractLegacyVulnIntelCollationSafeLive(t *testing.T) {
+	ctx, db := openStage2B1LiveDB(t, "s2b3_legacy_retract_collation")
+	compare := func(query string) bool {
+		t.Helper()
+		var less bool
+		if err := db.QueryRowContext(ctx, query).Scan(&less); err != nil {
+			t.Fatalf("collation comparison %q: %v", query, err)
+		}
+		return less
+	}
+	if !compare(`SELECT 'vuln-intel://nvd/cve' < 'vuln-intem'`) {
+		t.Fatal("'vuln-intel://nvd/cve' < 'vuln-intem' is false under the database collation, want true")
+	}
+	if !compare(`SELECT 'vuln-intel://nvd/cve' COLLATE "C" < 'vuln-intem'`) {
+		t.Fatal("'vuln-intel://nvd/cve' < 'vuln-intem' is false under COLLATE C, want true")
+	}
+	// Both collation families that primary-ignore punctuation must keep
+	// the alphabetical bound and reject the old punctuation bound: glibc
+	// en_US when the server ships the libc locale, and ICU en-US (which the
+	// Alpine PG image ships and which ignores punctuation at primary
+	// strength the same way). A server with neither logs and keeps the C,
+	// default-collation, and range-count proofs below.
+	collationRows, err := db.QueryContext(ctx, `
+SELECT collname FROM pg_collation
+WHERE collname IN ('en_US.utf8', 'en_US.UTF-8')
+   OR collname LIKE 'en-US%'
+ORDER BY collname`)
+	if err != nil {
+		t.Fatalf("list punctuation-ignoring collations: %v", err)
+	}
+	var collations []string
+	for collationRows.Next() {
+		var name string
+		if err := collationRows.Scan(&name); err != nil {
+			t.Fatalf("scan collation name: %v", err)
+		}
+		collations = append(collations, name)
+	}
+	if err := collationRows.Err(); err != nil {
+		t.Fatalf("iterate collations: %v", err)
+	}
+	_ = collationRows.Close()
+	if len(collations) == 0 {
+		t.Log("no en_US libc or ICU collation installed, skipping primary-ignorance checks")
+	}
+	// The new alphabetical bound must hold under every punctuation-ignoring
+	// collation on the server. The old 'vuln-intel::' bound is asserted false
+	// wherever the bug class is known to hold (glibc en_US: punctuation is
+	// primary-ignorable, so a legacy row sorts out of range). ICU en-US
+	// variants differ by tailoring — the root collation ignores punctuation
+	// while the posix tailoring orders it — so their old-bound outcome is
+	// recorded, not asserted: the hard requirement is the new bound.
+	for _, name := range collations {
+		quoted := `"` + name + `"`
+		if !compare(`SELECT 'vuln-intel://nvd/cve' COLLATE ` + quoted + ` < 'vuln-intem'`) {
+			t.Fatalf("'vuln-intel://nvd/cve' < 'vuln-intem' is false under COLLATE %s, want true", quoted)
+		}
+		oldSees := compare(`SELECT 'vuln-intel://nvd/cve' COLLATE ` + quoted + ` < 'vuln-intel::'`)
+		if name == "en_US.utf8" || name == "en_US.UTF-8" {
+			if oldSees {
+				t.Fatalf("'vuln-intel://nvd/cve' < 'vuln-intel::' is true under COLLATE %s, want false: the old bound cannot see legacy rows there", quoted)
+			}
+			t.Logf("COLLATE %s exhibits the legacy-bound blind spot and the new bound holds", quoted)
+		} else if !oldSees {
+			t.Logf("COLLATE %s exhibits the legacy-bound blind spot and the new bound holds", quoted)
+		} else {
+			t.Logf("COLLATE %s orders punctuation, so the old bound also matches there; the new bound holds", quoted)
+		}
+	}
+	seedScopeGen(t, ctx, db, "vuln-intel://osv/alpine", "vulnerability_intelligence", "vulnerability_intelligence", "gen-coll-1", "", false, "", true)
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_finding_supports (
+    fact_id, scope_id, generation_id, canonical_key, finding_id, has_payload_finding_id,
+    cve_id, advisory_id, package_id, repository_id, subject_digest, impact_status,
+    priority_score, source_confidence, suppression_state, payload, owner_scope_id, key_presence
+)
+VALUES (
+    'coll-1', 'vuln-intel://osv/alpine', 'gen-coll-1', 'ck-coll-1', 'f-coll-1', 1, 'CVE-2026-9001', 'ALPINE-CVE-2026-9001', 'pkg:apk/alpine/openssl', '', '', 'affected_exact', 80, '1.0', 'active',
+    '{"cve_id":"CVE-2026-9001","advisory_id":"ALPINE-CVE-2026-9001","package_id":"pkg:apk/alpine/openssl","impact_status":"affected_exact","priority_score":80,"finding_id":"f-coll-1","suppression_state":"active"}'::jsonb, '', 1
+)
+ON CONFLICT (fact_id) DO NOTHING`); err != nil {
+		t.Fatalf("seed collation probe support row: %v", err)
+	}
+	var matched int
+	if err := db.QueryRowContext(ctx, `
+SELECT count(*)
+FROM supply_chain_impact_finding_supports
+WHERE scope_id >= 'vuln-intel://'
+  AND scope_id < 'vuln-intem'
+  AND scope_id LIKE 'vuln-intel://%'`).Scan(&matched); err != nil {
+		t.Fatalf("count range-matched supports: %v", err)
+	}
+	if matched != 1 {
+		t.Fatalf("range-matched supports = %d, want 1: the shipped pair-selection range must see vuln-intel:// rows under the live collation", matched)
+	}
+}
+
+// TestRetractLegacyVulnIntelChunkCapDrainsAcrossCallsLive is the P1 #3 proof:
+// a pair holding more rows than one call's budget drains across repeated
+// bounded calls — never more than rowLimit rows in one call — and the sweep
+// reports Complete only when the pair is empty.
+func TestRetractLegacyVulnIntelChunkCapDrainsAcrossCallsLive(t *testing.T) {
+	ctx, db := openStage2B1LiveDB(t, "s2b3_legacy_retract_chunkcap")
+	store := supplychainindex.NewStore(postgres.SQLDB{DB: db})
+	markCutoverReady(t, ctx, db, store)
+	seedScopeGen(t, ctx, db, "vuln-intel://chunk/big", "vulnerability_intelligence", "vulnerability_intelligence", "gen-big", "", false, "", true)
+	const seeded = 2500
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_finding_supports (
+    fact_id, scope_id, generation_id, canonical_key, finding_id, has_payload_finding_id,
+    cve_id, advisory_id, package_id, repository_id, subject_digest, impact_status,
+    priority_score, source_confidence, suppression_state, payload, owner_scope_id, key_presence
+)
+SELECT 'chunk-' || g::text, 'vuln-intel://chunk/big', 'gen-big',
+       'ck-chunk-' || g::text, 'f-chunk-' || g::text, 1, 'CVE-2026-9100', 'CHUNK-9100',
+       'pkg:chunk/dep-' || (g % 50)::text, '', '', 'affected_exact', 80, '1.0', 'active',
+       '{"cve_id":"CVE-2026-9100","advisory_id":"CHUNK-9100","impact_status":"affected_exact","priority_score":80}'::jsonb,
+       '', 1
+FROM generate_series(1, 2500) g
+ON CONFLICT (fact_id) DO NOTHING`); err != nil {
+		t.Fatalf("seed chunk-cap supports rows: %v", err)
+	}
+	var total int64
+	drained := false
+	for i := 0; i < 10; i++ {
+		res, err := store.RetractLegacyVulnIntelSupportsBatch(ctx, 50, 1000)
+		if err != nil {
+			t.Fatalf("RetractLegacyVulnIntelSupportsBatch() call %d error = %v", i, err)
+		}
+		if res.RowsDeleted > 1000 {
+			t.Fatalf("call %d deleted %d rows, want at most rowLimit 1000 in one call", i, res.RowsDeleted)
+		}
+		total += res.RowsDeleted
+		if res.Complete {
+			drained = true
+			if res.ScopesDrained != 1 {
+				t.Fatalf("final ScopesDrained = %d, want 1 drained pair", res.ScopesDrained)
+			}
+			break
+		}
+	}
+	if !drained {
+		t.Fatal("oversized pair did not drain across bounded calls")
+	}
+	if total != seeded {
+		t.Fatalf("deleted total = %d, want %d seeded rows", total, seeded)
+	}
+	var left, staged int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_finding_supports WHERE scope_id LIKE 'vuln-intel://%'`).Scan(&left); err != nil {
+		t.Fatalf("count remaining legacy supports: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_winners_dirty_staging WHERE kind = 'fact' AND source = 'fact_retract'`).Scan(&staged); err != nil {
+		t.Fatalf("count staged dirty keys: %v", err)
+	}
+	if left != 0 || staged == 0 {
+		t.Fatalf("chunked drain left = (supports:%d, staged:%d), want (0, >=1)", left, staged)
+	}
+}
+
+// drainWinnersKeyed runs the production keyed winners tick until the dirty
+// log drains, failing on a skipped tick or an undrained log.
+func drainWinnersKeyed(tb testing.TB, ctx context.Context, winners postgres.SupplyChainImpactWinnersStore) {
+	tb.Helper()
+	for i := 0; i < 20; i++ {
+		res, err := winners.ResweepWinnersKeyed(ctx)
+		if err != nil {
+			tb.Fatalf("ResweepWinnersKeyed() error = %v", err)
+		}
+		if res.Skipped {
+			tb.Fatal("ResweepWinnersKeyed() skipped: another resweep is in flight on a test-owned database")
+		}
+		if res.Remaining == 0 {
+			return
+		}
+	}
+	tb.Fatal("winners dirty log did not drain after 20 keyed ticks")
+}
+
+// TestRetractLegacyVulnIntelKeyedTickConvergesLive is the P1 #3 winners
+// proof: after the bounded retraction stages fact_retract marks, the keyed
+// winners tick (not a full resweep) retires the EMPTY_OWNER legacy winner
+// and keeps the active asset copies.
+func TestRetractLegacyVulnIntelKeyedTickConvergesLive(t *testing.T) {
+	ctx, db := openStage2B1LiveDB(t, "s2b3_legacy_retract_keyed")
+	sqldb := postgres.SQLDB{DB: db}
+	store := supplychainindex.NewStore(sqldb)
+	winners := postgres.SupplyChainImpactWinnersStore{DB: sqldb}
+	drainWinnersKeyed(t, ctx, winners)
+	markCutoverReady(t, ctx, db, store)
+	seedLegacyVulnIntelSupports(t, ctx, db)
+	res, err := store.RetractLegacyVulnIntelSupportsBatch(ctx, 50, 1000)
+	if err != nil {
+		t.Fatalf("RetractLegacyVulnIntelSupportsBatch() error = %v", err)
+	}
+	if res.RowsDeleted != 3 || !res.Complete {
+		t.Fatalf("result = %+v, want {RowsDeleted:3 Complete:true}", res)
+	}
+	var staged int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_winners_dirty_staging WHERE kind = 'fact' AND source = 'fact_retract'`).Scan(&staged); err != nil {
+		t.Fatalf("count staged dirty keys: %v", err)
+	}
+	if staged == 0 {
+		t.Fatal("retraction staged zero winners dirty keys, want >= 1 fact_retract mark")
+	}
+	drainWinnersKeyed(t, ctx, winners)
+	var emptyOwner, vulnIntelWinners, imgWinners, repoWinners int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE owner_scope_id = ''`).Scan(&emptyOwner); err != nil {
+		t.Fatalf("count EMPTY_OWNER winners: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE LEFT(winner_scope_id, 13) = 'vuln-intel://'`).Scan(&vulnIntelWinners); err != nil {
+		t.Fatalf("count vuln-intel winners: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE owner_scope_id = 'image:alpine:3.19'`).Scan(&imgWinners); err != nil {
+		t.Fatalf("count image winners: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM supply_chain_impact_canonical_winners WHERE owner_scope_id = 'git-repository-scope:repository:svc'`).Scan(&repoWinners); err != nil {
+		t.Fatalf("count repo winners: %v", err)
+	}
+	if emptyOwner != 0 || vulnIntelWinners != 0 || imgWinners != 1 || repoWinners != 1 {
+		t.Fatalf("keyed winners = (empty:%d, vuln-intel:%d, img:%d, repo:%d), want (0, 0, 1, 1)",
+			emptyOwner, vulnIntelWinners, imgWinners, repoWinners)
 	}
 }
 

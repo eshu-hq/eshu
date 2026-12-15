@@ -7,6 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Bounded defaults for the quiescent vuln-intel:// legacy support retraction
@@ -20,10 +24,14 @@ const (
 
 	legacyVulnIntelScopeLower = "vuln-intel://"
 	// legacyVulnIntelScopeUpper closes the btree range opened by
-	// legacyVulnIntelScopeLower: ':' (0x3A) is the successor of '/'
-	// (0x2F), so every scope_id with the vuln-intel:// prefix sorts inside
-	// [lower, upper). The LIKE predicate re-checks the exact prefix.
-	legacyVulnIntelScopeUpper = "vuln-intel::"
+	// legacyVulnIntelScopeLower. The primary collation weight is what
+	// matters: 'l' < 'm' holds in both C and glibc en_US.UTF-8, while the
+	// punctuation of "vuln-intel::" is primary-ignorable under en_US.UTF-8
+	// and sorts a "vuln-intel://..." row outside [lower, upper) there —
+	// returning zero rows on such databases. Every scope_id with the
+	// vuln-intel:// prefix sorts inside [lower, upper) under both
+	// collations, and the LIKE predicate re-checks the exact prefix.
+	legacyVulnIntelScopeUpper = "vuln-intem"
 
 	maxLegacyVulnIntelRetractScopes = 200
 	maxLegacyVulnIntelRetractRows   = 5000
@@ -55,28 +63,40 @@ SELECT EXISTS (
       AND scope_id LIKE 'vuln-intel://%'
 )`
 
-	// legacyVulnIntelSupportsRetractSQL deletes every support row of one
-	// (scope, generation) pair and stages each distinct retracted winners key
-	// through supply_chain_impact_winners_dirty_staging with source
-	// 'fact_retract', exactly as the writer's replace-set retraction does
-	// (writer_retract.go: retractedSupportsReturningSQL plus
-	// retractedStagingSQL). The keyed winners tick then re-elects the active
-	// image:/git-repository-scope: copy for the key, or retires an orphaned
-	// EMPTY_OWNER winner when no live support remains — so the sweep never
-	// orphans rows in supply_chain_impact_canonical_winners.
-	legacyVulnIntelSupportsRetractSQL = `
-WITH retracted AS (
-    DELETE FROM supply_chain_impact_finding_supports
+	// legacyVulnIntelSupportsRetractChunkSQL deletes at most $3 support rows
+	// of one (scope, generation) pair and stages each distinct retracted
+	// winners key through supply_chain_impact_winners_dirty_staging with
+	// source 'fact_retract', exactly as the writer's replace-set retraction
+	// does (writer_retract.go: retractedSupportsReturningSQL plus
+	// retractedStagingSQL). The target CTE bounds the delete with
+	// ORDER BY fact_id LIMIT so one pair holding thousands of rows (>120MB
+	// WAL across all 21 supports indexes unbounded) drains across bounded
+	// per-chunk transactions instead of one statement. The RETURNING list
+	// carries only the five staging key columns (no cve_id, no payload
+	// member set) to avoid wasted TOAST JSONB decompression. The keyed
+	// winners tick then re-elects the active image:/git-repository-scope:
+	// copy for the key, or retires an orphaned EMPTY_OWNER winner when no
+	// live support remains — so the sweep never orphans rows in
+	// supply_chain_impact_canonical_winners.
+	legacyVulnIntelSupportsRetractChunkSQL = `
+WITH target AS (
+    SELECT fact_id
+    FROM supply_chain_impact_finding_supports
     WHERE scope_id = $1
       AND generation_id = $2
+    ORDER BY fact_id
+    LIMIT $3
+),
+retracted AS (
+    DELETE FROM supply_chain_impact_finding_supports s
+    USING target t
+    WHERE s.fact_id = t.fact_id
     RETURNING
         package_id,
         repository_id,
         subject_digest,
         COALESCE(NULLIF(cve_id, ''), NULLIF(advisory_id, ''), '') AS c0,
-        advisory_id,
-        cve_id,
-        COALESCE(payload #>> '{provenance,advisory_group_members}', '[]') AS members
+        advisory_id
 ),
 ordered AS (
     SELECT DISTINCT package_id, repository_id, subject_digest, c0, advisory_id
@@ -121,6 +141,13 @@ type RetractLegacyVulnIntelResult struct {
 // Alpine batch rows), staging each retracted winners key for the keyed
 // resweep so supply_chain_impact_canonical_winners converges without orphans.
 //
+// Each per-pair chunk runs in its own transaction: first the pair's
+// conflict-domain advisory lock (the same lock every impact write holds, so
+// no in-flight pass of the pair can deadlock with the sweep at 40P01), then
+// a delete bounded to the remaining row budget. A pair holding more rows
+// than the budget drains across repeated calls, never more than rowLimit
+// rows in one call.
+//
 // The sweep is idempotent (a re-run with zero rows left deletes nothing and
 // reports Complete) and fail-closed (it refuses with
 // ErrLegacyVulnIntelRetractNotReady unless IsCutoverReady is true). Non-positive
@@ -154,15 +181,21 @@ func (s Store) RetractLegacyVulnIntelSupportsBatch(ctx context.Context, scopeLim
 		return res, err
 	}
 	for _, p := range pairs {
-		deleted, marked, err := s.retractLegacyVulnIntelSupportPair(ctx, p.scopeID, p.generationID)
+		if res.RowsDeleted >= int64(rowLimit) {
+			break
+		}
+		remainingBudget := rowLimit - int(res.RowsDeleted)
+		deleted, marked, err := s.retractLegacyVulnIntelSupportPairChunk(ctx, p.scopeID, p.generationID, remainingBudget)
 		if err != nil {
 			return res, err
 		}
-		res.ScopesDrained++
 		res.RowsDeleted += deleted
 		res.KeysMarked += marked
-		if res.RowsDeleted >= int64(rowLimit) {
-			break
+		if marked > 0 {
+			s.Instruments.RecordSupplyChainImpactWinnersCapture(ctx, telemetry.SupplyChainImpactWinnersSourceFactRetract, marked)
+		}
+		if deleted < int64(remainingBudget) {
+			res.ScopesDrained++
 		}
 	}
 	remain, err := s.legacyVulnIntelSupportsRemain(ctx)
@@ -198,42 +231,68 @@ func (s Store) listLegacyVulnIntelSupportPairs(ctx context.Context, limit int) (
 	return out, nil
 }
 
-func (s Store) legacyVulnIntelSupportsRemain(ctx context.Context) (bool, error) {
+func (s Store) legacyVulnIntelSupportsRemain(ctx context.Context) (remain bool, err error) {
 	rows, err := s.DB.QueryContext(ctx, legacyVulnIntelSupportsRemainSQL, legacyVulnIntelScopeLower, legacyVulnIntelScopeUpper)
 	if err != nil {
-		return false, fmt.Errorf("probe remaining legacy vuln-intel supports: %w", err)
+		return remain, fmt.Errorf("probe remaining legacy vuln-intel supports: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var remain bool
 	if rows.Next() {
 		if err := rows.Scan(&remain); err != nil {
-			return false, fmt.Errorf("scan remaining legacy vuln-intel supports: %w", err)
+			return remain, fmt.Errorf("scan remaining legacy vuln-intel supports: %w", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("probe remaining legacy vuln-intel supports: %w", err)
+		return remain, fmt.Errorf("check remaining legacy vuln-intel supports: %w", err)
 	}
 	return remain, nil
 }
 
-func (s Store) retractLegacyVulnIntelSupportPair(ctx context.Context, scopeID, generationID string) (deleted, marked int64, err error) {
-	rows, err := s.DB.QueryContext(ctx, legacyVulnIntelSupportsRetractSQL, scopeID, generationID)
+// retractLegacyVulnIntelSupportPairChunk deletes at most limit support rows of
+// one (scope, generation) pair in its own transaction: first the pair's
+// conflict-domain advisory lock (matching
+// supply_chain_impact_owner_scope_fill.go's fillChunk, so an in-flight impact
+// write of the pair and the sweep serialize on the lock instead of
+// deadlocking at 40P01), then the bounded delete. A zero deleted count means
+// the pair holds no row (a concurrent drain won the race) and the caller
+// counts it drained.
+func (s Store) retractLegacyVulnIntelSupportPairChunk(ctx context.Context, scopeID, generationID string, limit int) (deleted, marked int64, err error) {
+	beginner, ok := s.DB.(db.Beginner)
+	if !ok {
+		return 0, 0, errors.New("legacy vuln-intel retraction requires a transaction beginner")
+	}
+	tx, err := beginner.Begin(ctx)
 	if err != nil {
+		return 0, 0, fmt.Errorf("begin legacy vuln-intel retraction transaction for %s/%s: %w", scopeID, generationID, err)
+	}
+	if _, err := tx.ExecContext(ctx, supplychaincore.SupplyChainImpactConflictDomainLockQuery, supplychaincore.SupplyChainImpactConflictDomainKey(scopeID, generationID)); err != nil {
+		_ = tx.Rollback()
+		return 0, 0, fmt.Errorf("lock legacy vuln-intel retraction conflict domain for %s/%s: %w", scopeID, generationID, err)
+	}
+	rows, err := tx.QueryContext(ctx, legacyVulnIntelSupportsRetractChunkSQL, scopeID, generationID, limit)
+	if err != nil {
+		_ = tx.Rollback()
 		return 0, 0, fmt.Errorf("retract legacy vuln-intel supports for %s/%s: %w", scopeID, generationID, err)
 	}
 	defer func() { _ = rows.Close() }()
 	found := false
 	for rows.Next() {
 		if err := rows.Scan(&deleted, &marked); err != nil {
+			_ = tx.Rollback()
 			return 0, 0, fmt.Errorf("read legacy vuln-intel retraction counts: %w", err)
 		}
 		found = true
 	}
 	if err := rows.Err(); err != nil {
+		_ = tx.Rollback()
 		return 0, 0, fmt.Errorf("read legacy vuln-intel retraction counts: %w", err)
 	}
 	if !found {
+		_ = tx.Rollback()
 		return 0, 0, fmt.Errorf("retract legacy vuln-intel supports for %s/%s: no count row", scopeID, generationID)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, fmt.Errorf("commit legacy vuln-intel retraction for %s/%s: %w", scopeID, generationID, err)
 	}
 	return deleted, marked, nil
 }

@@ -255,6 +255,11 @@ tests:
     class: verified_scheduled
     reason: "#11943 postgres-scheduled supply_chain_index bidirectional EXCEPT ALL = 0/0 parity and lifecycle proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/supply/chain/index/legacy_retract_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11943 postgres-scheduled supply_chain_index legacy vuln-intel retraction proof: collation-safe (C and en_US.UTF-8) pair scan, bounded chunked delete with conflict-domain lock, keyed winners convergence, and fail-closed refusal"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_test.go
     tag: ~
     class: verified_scheduled

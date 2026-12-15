@@ -88,6 +88,18 @@ func withFanOutSkipVulnIntelHolders(write SupplyChainImpactWriteResult, skip boo
 	return write
 }
 
+// isSBOMScopeID reports whether scopeID names an SBOM component scope
+// (sbom://) or an SBOM-attestation document scope (sbom_attestation: or
+// sbom-attestation:). SBOM passes keep the legacy holder fan-out under
+// cutover so an attached oci_registry: holder still reopens on a later
+// component retraction.
+func isSBOMScopeID(scopeID string) bool {
+	s := strings.TrimSpace(scopeID)
+	return strings.HasPrefix(s, sbomScopePrefix) ||
+		strings.HasPrefix(s, sbomAttestationScopePrefix) ||
+		strings.HasPrefix(s, sbomAttestationDashPrefix)
+}
+
 func dropVulnIntelHolders(scopes []string) []string {
 	if len(scopes) == 0 {
 		return scopes
@@ -129,8 +141,22 @@ func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
 	)
 	// Under active cutover no holder holds a stale copy of this pass's
 	// rewrite (fanout_cutover.go), so skip the holder reads and reopens
-	// entirely and keep only this pass's own state bookkeeping.
+	// entirely and keep only this pass's own state bookkeeping — except for
+	// SBOM scopes. An sbom:// or sbom-attestation: pass retracting
+	// components must still reopen its attached oci_registry: holder: the
+	// attachment Ack (attachment_wait.go) only wakes deferred passes of the
+	// same (scope, generation) and never dirty-triggers an
+	// already-succeeded OCI scope on a later component retraction.
+	// writeWithState already skips vuln-intel:// holders under cutover, so
+	// legacy holds converge through retraction while asset holders reopen.
 	if cutoverReady {
+		// SBOM scopes are asset dirty-trigger scopes, for which
+		// invalidateOperatorSuppressionAssets is a documented no-op, so
+		// the arm is just the legacy holder fan-out with the error
+		// contract of fanOutHolders.
+		if isSBOMScopeID(intent.ScopeID) {
+			return h.fanOutHolders(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
+		}
 		fanOut, err := h.postWriteCutoverBypass(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds))
 		if err != nil {
 			return fanOutResult{}, err

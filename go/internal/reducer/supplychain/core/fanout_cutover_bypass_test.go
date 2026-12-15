@@ -153,6 +153,173 @@ func TestPostWriteCutoverBypassPropagatesSuppressionInvalidationError(t *testing
 	}
 }
 
+// TestPostWriteCutoverBypassEarlyReturnArms isolates every early-return arm
+// of postWriteCutoverBypass: each of stamped, owed, changed CVEs, touched
+// groups, fanout_remaining, and fanout_sbom_remaining alone forces the state
+// update, and only the all-empty pass returns without touching fan-out state.
+// The continuation arms pin the P2-blocking #1 fix: pre-existing
+// fanout_remaining / fanout_sbom_remaining debt always drains instead of
+// re-pending on every claim.
+func TestPostWriteCutoverBypassEarlyReturnArms(t *testing.T) {
+	t.Parallel()
+
+	stamp := map[string]any{"scope_id": "git-repository-scope:repository:svc", "generation_id": "g1", "cves": []any{"CVE-2026-9999"}}
+	for _, tc := range []struct {
+		name       string
+		payload    map[string]any
+		write      SupplyChainImpactWriteResult
+		wantStates int
+	}{
+		{"no-op", nil, SupplyChainImpactWriteResult{}, 0},
+		{"stamped-only", map[string]any{PayloadKeyFanOutOrigin: stamp}, SupplyChainImpactWriteResult{}, 1},
+		{"owed-only", map[string]any{PayloadKeyFanOutOwed: true}, SupplyChainImpactWriteResult{}, 1},
+		{"changed-only", nil, SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-1001"}}, 1},
+		{"touched-only", nil, SupplyChainImpactWriteResult{TouchedGroupIDs: []string{"G-1"}}, 1},
+		{"remaining-only", map[string]any{PayloadKeyFanOutRemaining: []any{"other-scope"}}, SupplyChainImpactWriteResult{}, 1},
+		{"sbom-remaining-only", map[string]any{PayloadKeyFanOutSBOMRemaining: []any{"other-scope"}}, SupplyChainImpactWriteResult{}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+			fanOut := &stubFanOut{clearResult: true, payload: tc.payload}
+			h := SupplyChainImpactHandler{
+				FanOut:                      fanOut,
+				CatalogAssetIndex:           port,
+				AssetIndexBackfillEnabled:   true,
+				AssetOwnedEvaluationEnabled: true,
+				VulnIntelCutoverEnabled:     true,
+			}
+			intent := reducercontract.Intent{
+				IntentID:     "i-arm",
+				ScopeID:      "git-repository-scope:repository:svc",
+				GenerationID: "gen-svc-2",
+				Domain:       reducercontract.DomainSupplyChainImpact,
+				Payload:      tc.payload,
+			}
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, tc.write, 42, inFlightAtLoadEnd{}); err != nil {
+				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+			}
+			if len(fanOut.stateCalls) != tc.wantStates {
+				t.Fatalf("UpdateFanOutState calls = %d, want %d", len(fanOut.stateCalls), tc.wantStates)
+			}
+			if tc.wantStates == 0 {
+				return
+			}
+			state := fanOut.stateCalls[0]
+			if !state.ReplaceRemaining || len(state.Remaining) != 0 || len(state.SBOMRemaining) != 0 {
+				t.Fatalf("UpdateFanOutState = %+v, want ReplaceRemaining with drained continuation debt", state)
+			}
+		})
+	}
+}
+
+// TestPostWriteCutoverBypassClearOwedMirrorsWriterSet pins the clear
+// condition arm by arm: an owed rerun or a commit that changed rows or
+// touched a group owes the marker, and an unchanged unowed pass does not.
+func TestPostWriteCutoverBypassClearOwedMirrorsWriterSet(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		payload   map[string]any
+		write     SupplyChainImpactWriteResult
+		wantClear bool
+	}{
+		{"owed rerun clears", map[string]any{PayloadKeyFanOutOwed: true}, SupplyChainImpactWriteResult{}, true},
+		{"changed commit clears", nil, SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-1001"}}, true},
+		{"touched commit clears", nil, SupplyChainImpactWriteResult{TouchedGroupIDs: []string{"G-1"}}, true},
+		{"stamped unchanged pass keeps", map[string]any{PayloadKeyFanOutOrigin: map[string]any{"scope_id": "s", "generation_id": "g"}}, SupplyChainImpactWriteResult{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+			fanOut := &stubFanOut{clearResult: true, payload: tc.payload}
+			h := SupplyChainImpactHandler{
+				FanOut:                      fanOut,
+				CatalogAssetIndex:           port,
+				AssetIndexBackfillEnabled:   true,
+				AssetOwnedEvaluationEnabled: true,
+				VulnIntelCutoverEnabled:     true,
+			}
+			intent := reducercontract.Intent{
+				IntentID:     "i-owed",
+				ScopeID:      "git-repository-scope:repository:svc",
+				GenerationID: "gen-svc-2",
+				Domain:       reducercontract.DomainSupplyChainImpact,
+				Payload:      tc.payload,
+			}
+			if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, tc.write, 42, inFlightAtLoadEnd{}); err != nil {
+				t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
+			}
+			if len(fanOut.stateCalls) != 1 {
+				t.Fatalf("UpdateFanOutState calls = %d, want 1", len(fanOut.stateCalls))
+			}
+			if fanOut.stateCalls[0].ClearOwed != tc.wantClear {
+				t.Fatalf("ClearOwed = %v, want %v", fanOut.stateCalls[0].ClearOwed, tc.wantClear)
+			}
+		})
+	}
+}
+
+// TestIsSBOMScopeIDPinsAllSBOMPrefixes covers every SBOM scope shape (plus
+// surrounding whitespace) and the near-miss non-SBOM scopes, so the cutover
+// SBOM arm neither bypasses an SBOM pass nor fan-outs a non-SBOM one.
+func TestIsSBOMScopeIDPinsAllSBOMPrefixes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		scope string
+		want  bool
+	}{
+		{"sbom://acme/web", true},
+		{"sbom_attestation:doc-1", true},
+		{"sbom-attestation:doc-1", true},
+		{"  sbom://acme/web  ", true},
+		{"sbom", false},
+		{"sbom:", false},
+		{"oci_registry:ghcr.io/acme/web", false},
+		{"git-repository-scope:repository:svc", false},
+		{"vuln-intel://nvd/cve", false},
+		{"operator:vulnerability_suppressions", false},
+		{"", false},
+	} {
+		if got := isSBOMScopeID(tc.scope); got != tc.want {
+			t.Errorf("isSBOMScopeID(%q) = %v, want %v", tc.scope, got, tc.want)
+		}
+	}
+}
+
+// TestPostWriteSBOMCutoverPropagatesHolderReadError proves the SBOM legacy
+// arm keeps the fail-closed contract: a holder-read failure fails the pass
+// instead of acknowledging it.
+func TestPostWriteSBOMCutoverPropagatesHolderReadError(t *testing.T) {
+	t.Parallel()
+
+	port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
+	fanOut := &stubFanOut{findErr: errors.New("holder read unavailable")}
+	h := SupplyChainImpactHandler{
+		FanOut:                      fanOut,
+		CatalogAssetIndex:           port,
+		AssetIndexBackfillEnabled:   true,
+		AssetOwnedEvaluationEnabled: true,
+		VulnIntelCutoverEnabled:     true,
+	}
+	intent := reducercontract.Intent{
+		IntentID:     "i-sbom-err",
+		ScopeID:      "sbom://acme/web",
+		GenerationID: "gen-sbom-2",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+		Payload:      map[string]any{PayloadKeyFanOutOwed: true},
+	}
+	writeRes := SupplyChainImpactWriteResult{
+		ChangedCVEIDs:    []string{"CVE-2026-1001"},
+		EvidenceComplete: true,
+	}
+	if _, err := h.postWriteFanOutAndInvalidate(context.Background(), intent, supplyChainImpactLoadedEvidence{}, nil, writeRes, 42, inFlightAtLoadEnd{}); err == nil {
+		t.Fatal("postWriteFanOutAndInvalidate() on an sbom:// pass swallowed the holder-read error, want error")
+	}
+}
+
 // TestPostWriteLegacyPreservedWhenCutoverNotReady proves the bypass is gated:
 // with cutover disabled the legacy holder fan-out still runs.
 func TestPostWriteLegacyPreservedWhenCutoverNotReady(t *testing.T) {

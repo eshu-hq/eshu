@@ -753,7 +753,7 @@ func TestExtractVulnInvalidationCVEIDsHandlesEPSSKEVTombstones(t *testing.T) {
 	}
 }
 
-func TestPostWriteFanOutUnderCutoverBypassesHolderFanOut(t *testing.T) {
+func TestPostWriteFanOutUnderCutoverKeepsSBOMHolderFanOut(t *testing.T) {
 	t.Parallel()
 
 	port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
@@ -794,20 +794,19 @@ func TestPostWriteFanOutUnderCutoverBypassesHolderFanOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
-	// Stage 2B-3 bypass: no holder reads of any kind and no reopens. The
-	// attached oci_registry scope re-derives through the attachment Ack and
-	// catalog dirty triggers (fanout_cutover.go), not through holder fan-out.
-	if len(fanOut.findCalls) != 0 {
-		t.Fatalf("FindHolderScopes calls = %d, want 0 under active cutover", len(fanOut.findCalls))
+	// Stage 2B-3 SBOM arm: an sbom-attestation scope retracting components
+	// must still reopen its attached oci_registry holder under cutover (the
+	// attachment Ack only wakes deferred passes of the same scope, never an
+	// already-succeeded OCI scope). Legacy vuln-intel:// holders stay
+	// skipped: they converge through retraction, not reopen.
+	if len(fanOut.findCalls) == 0 {
+		t.Fatal("FindHolderScopes was not called for an sbom-attestation pass under cutover, want legacy SBOM holder fan-out")
 	}
-	if len(fanOut.massCalls) != 0 || len(fanOut.routingMassCalls) != 0 {
-		t.Fatalf("holder mass probes = %d/%d, want 0/0 under active cutover", len(fanOut.massCalls), len(fanOut.routingMassCalls))
-	}
-	if len(fanOut.reopened) != 0 {
-		t.Fatalf("reopened holders = %v, want none under active cutover bypass", fanOut.reopened)
+	if !slices.Equal(fanOut.reopened, []string{"oci_registry:ghcr.io/acme/web"}) {
+		t.Fatalf("reopened holders = %v, want the attached oci_registry holder (vuln-intel holder skipped)", fanOut.reopened)
 	}
 	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
-		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover asset pass", res.replayCleared, len(fanOut.clearCalls))
+		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover SBOM pass", res.replayCleared, len(fanOut.clearCalls))
 	}
 	if _, stillOwed := fanOut.payload[PayloadKeyFanOutOwed]; stillOwed {
 		t.Fatal("PayloadKeyFanOutOwed was not cleared under cutover")
