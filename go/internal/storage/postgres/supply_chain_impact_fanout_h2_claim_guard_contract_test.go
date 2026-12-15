@@ -59,8 +59,15 @@ func TestH2ClaimFencesUntouched(t *testing.T) {
 			t.Fatalf("live-lease fence lost %q:\n%s", want, fence)
 		}
 	}
-	if strings.Contains(fence, "claim_until") {
-		t.Fatalf("live-lease fence must not exclude expired holds (#11916):\n%s", fence)
+	// #11941 Wave 11B-PR1 projects claim_until in live_fence_keys' SELECT
+	// list for downstream inflight tallies; the WHERE predicate itself must
+	// still never exclude expired holds (#11916).
+	_, fenceWhere, hasWhere := strings.Cut(fence, "WHERE ")
+	if !hasWhere {
+		t.Fatalf("live-lease fence missing WHERE clause:\n%s", fence)
+	}
+	if strings.Contains(fenceWhere, "claim_until") {
+		t.Fatalf("live-lease fence WHERE clause must not exclude expired holds (#11916):\n%s", fence)
 	}
 	reps := reducerClaimBatchRepresentativeCTEs()
 	for _, want := range []string{
