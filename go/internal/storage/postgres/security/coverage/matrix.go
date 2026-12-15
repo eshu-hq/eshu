@@ -76,10 +76,13 @@ type MatrixSummary struct {
 }
 
 // MatrixResult carries the sorted, filtered coverage matrix rows, rollup
-// summary across all matched rows, and bounded-read truncation flags.
+// summary across all matched rows, whether active-generation AWS coverage
+// evidence was observed prior to source_service/status filtering, and
+// bounded-read truncation flags.
 type MatrixResult struct {
 	Rows              []MatrixRow
 	Summary           MatrixSummary
+	ObservedData      bool
 	ScopesTruncated   bool
 	AttemptsTruncated bool
 	WarningsTruncated bool
@@ -160,63 +163,32 @@ func (s *Store) ReadMatrix(ctx context.Context, filter MatrixFilter) (MatrixResu
 	attemptsPerScope := map[string]int{}
 	warningsPerScope := map[string]int{}
 	var (
+		observedData      bool
 		scopesTruncated   bool
 		attemptsTruncated bool
 		warningsTruncated bool
 	)
 
 	for rows.Next() {
-		var (
-			rowKind       string
-			scopeID       string
-			rowAccount    string
-			rowAcctName   string
-			rowRegion     string
-			serviceKind   string
-			rawOutcome    string
-			observedAt    sql.NullTime
-			warningKind   string
-			effect        string
-			errorCode     string
-			operation     string
-			stream        string
-			message       string
-			scopeTruncRow bool
-		)
-		if err := rows.Scan(
-			&rowKind,
-			&scopeID,
-			&rowAccount,
-			&rowAcctName,
-			&rowRegion,
-			&serviceKind,
-			&rawOutcome,
-			&observedAt,
-			&warningKind,
-			&effect,
-			&errorCode,
-			&operation,
-			&stream,
-			&message,
-			&scopeTruncRow,
-		); err != nil {
+		rec, err := scanMatrixRow(rows)
+		if err != nil {
 			return MatrixResult{}, fmt.Errorf("scan security findings coverage matrix row: %w", err)
 		}
-		if scopeTruncRow {
+		if rec.scopeTruncRow {
 			scopesTruncated = true
 			continue
 		}
 
-		switch rowKind {
+		switch rec.rowKind {
 		case "attempt":
-			attemptsPerScope[scopeID]++
-			if attemptsPerScope[scopeID] > MaxAttemptsPerScope {
+			attemptsPerScope[rec.scopeID]++
+			if attemptsPerScope[rec.scopeID] > MaxAttemptsPerScope {
 				attemptsTruncated = true
 				continue
 			}
 		case "warning":
-			warningsPerScope[scopeID]++
-			if warningsPerScope[scopeID] > MaxWarningsPerScope {
+			warningsPerScope[rec.scopeID]++
+			if warningsPerScope[rec.scopeID] > MaxWarningsPerScope {
 				warningsTruncated = true
 				continue
 			}
@@ -224,31 +196,39 @@ func (s *Store) ReadMatrix(ctx context.Context, filter MatrixFilter) (MatrixResu
 			continue
 		}
 
-		service, effAccount, effRegion, ok := matchMatrixRowFilter(
-			serviceKind, wantService, scopeID, rowAccount, rowRegion, accountID, region,
+		service, effAccount, effRegion, ok := matchMatrixRowScope(
+			rec.serviceKind, rec.scopeID, rec.rowAccount, rec.rowRegion, accountID, region,
 		)
 		if !ok {
 			continue
 		}
 
 		key := matrixCellKey{accountID: effAccount, region: effRegion, service: service}
-		switch rowKind {
+		switch rec.rowKind {
 		case "attempt":
-			outcome, valid := normalizeAttemptOutcome(rawOutcome)
+			outcome, valid := normalizeAttemptOutcome(rec.rawOutcome)
 			if !valid {
 				continue
 			}
-			cell := getOrCreateCell(cells, key)
-			cell.recordAccountName(rowAcctName)
-			cell.recordAttempt(outcome, observedAt)
-		case "warning":
-			class := ClassifyMatrixWarningGap(service, warningKind, effect, errorCode, operation, stream)
-			if class == MatrixWarningNone {
+			observedData = true
+			if wantService != "" && service != wantService {
 				continue
 			}
 			cell := getOrCreateCell(cells, key)
-			cell.recordAccountName(rowAcctName)
-			cell.recordWarning(class, formatWarningNote(warningKind, effect, errorCode, message))
+			cell.recordAccountName(rec.rowAcctName)
+			cell.recordAttempt(outcome, rec.observedAt)
+		case "warning":
+			class := ClassifyMatrixWarningGap(service, rec.warningKind, rec.effect, rec.errorCode, rec.operation, rec.stream)
+			if class == MatrixWarningNone {
+				continue
+			}
+			observedData = true
+			if wantService != "" && service != wantService {
+				continue
+			}
+			cell := getOrCreateCell(cells, key)
+			cell.recordAccountName(rec.rowAcctName)
+			cell.recordWarning(class, formatWarningNote(rec.warningKind, rec.effect, rec.errorCode, rec.message))
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -260,10 +240,51 @@ func (s *Store) ReadMatrix(ctx context.Context, filter MatrixFilter) (MatrixResu
 	return MatrixResult{
 		Rows:              matched,
 		Summary:           summary,
+		ObservedData:      observedData,
 		ScopesTruncated:   scopesTruncated,
 		AttemptsTruncated: attemptsTruncated,
 		WarningsTruncated: warningsTruncated,
 	}, nil
+}
+
+type scannedMatrixRow struct {
+	rowKind       string
+	scopeID       string
+	rowAccount    string
+	rowAcctName   string
+	rowRegion     string
+	serviceKind   string
+	rawOutcome    string
+	observedAt    sql.NullTime
+	warningKind   string
+	effect        string
+	errorCode     string
+	operation     string
+	stream        string
+	message       string
+	scopeTruncRow bool
+}
+
+func scanMatrixRow(rows db.Rows) (scannedMatrixRow, error) {
+	var rec scannedMatrixRow
+	err := rows.Scan(
+		&rec.rowKind,
+		&rec.scopeID,
+		&rec.rowAccount,
+		&rec.rowAcctName,
+		&rec.rowRegion,
+		&rec.serviceKind,
+		&rec.rawOutcome,
+		&rec.observedAt,
+		&rec.warningKind,
+		&rec.effect,
+		&rec.errorCode,
+		&rec.operation,
+		&rec.stream,
+		&rec.message,
+		&rec.scopeTruncRow,
+	)
+	return rec, err
 }
 
 func (s *Store) queryMatrixRows(
@@ -308,14 +329,11 @@ func (s *Store) queryMatrixRows(
 	}
 }
 
-func matchMatrixRowFilter(
-	serviceKind, wantService, scopeID, rowAccount, rowRegion, filterAccount, filterRegion string,
+func matchMatrixRowScope(
+	serviceKind, scopeID, rowAccount, rowRegion, filterAccount, filterRegion string,
 ) (service, effAccount, effRegion string, ok bool) {
 	service, ok = CanonicalMatrixService(serviceKind)
 	if !ok {
-		return "", "", "", false
-	}
-	if wantService != "" && service != wantService {
 		return "", "", "", false
 	}
 	scopeAcct, scopeRegion, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)

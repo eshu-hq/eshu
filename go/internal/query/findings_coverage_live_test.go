@@ -5,7 +5,9 @@ package query
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -59,17 +61,13 @@ type findingsCovExplainResult struct {
 
 func openFindingsCoverageLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
-	if dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")); dsn != "" {
-		database := postgresproof.OpenIsolatedSchema(t, dsn, "sec_findings_cov", applyFindingsCoverageLiveSchema)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		t.Cleanup(cancel)
-		return ctx, database
-	}
-	if dsn := strings.TrimSpace(os.Getenv("ESHU_TEST_POSTGRES_DSN")); dsn != "" {
-		database := postgresproof.OpenIsolatedSchema(t, dsn, "sec_findings_cov", applyFindingsCoverageLiveSchema)
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		t.Cleanup(cancel)
-		return ctx, database
+	for _, envVar := range []string{"ESHU_POSTGRES_DSN", "ESHU_TEST_POSTGRES_DSN"} {
+		if dsn := strings.TrimSpace(os.Getenv(envVar)); dsn != "" {
+			database := postgresproof.OpenIsolatedSchema(t, dsn, "sec_findings_cov", applyFindingsCoverageLiveSchema)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			t.Cleanup(cancel)
+			return ctx, database
+		}
 	}
 	ctx, db := postgresproof.OpenDisposableDatabase(
 		t,
@@ -108,12 +106,7 @@ func applyFindingsCoverageLiveSchema(ctx context.Context, database *sql.DB) erro
 	return nil
 }
 
-func explainFindingsCovPlan(
-	t *testing.T,
-	ctx context.Context,
-	conn *sql.Conn,
-	stmtName, planMode, query, execArgsSQL string,
-) findingsCovExplainResult {
+func explainFindingsCovPlan(t *testing.T, ctx context.Context, conn *sql.Conn, stmtName, planMode, query, execArgsSQL string) findingsCovExplainResult {
 	t.Helper()
 	if _, err := conn.ExecContext(ctx, "PREPARE "+stmtName+" AS "+query); err != nil {
 		t.Fatalf("PREPARE %s (%s): %v", stmtName, planMode, err)
@@ -443,9 +436,29 @@ func verifyCoverageMatrixLiveAndRestrictedRole(t *testing.T, ctx context.Context
 	if err := database.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schemaName); err != nil {
 		t.Fatalf("current_schema: %v", err)
 	}
-	role := fmt.Sprintf("eshu_sec_cov_ro_%d", time.Now().UnixNano())
+	var suffix [6]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		t.Fatalf("rand.Read: %v", err)
+	}
+	role := "eshu_sec_cov_ro_" + hex.EncodeToString(suffix[:])
+	if _, err := database.ExecContext(ctx, `CREATE ROLE `+role+` NOLOGIN`); err != nil {
+		t.Fatalf("create restricted role (%s): %v", role, err)
+	}
+	t.Cleanup(func() {
+		cleanCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		for _, stmt := range []string{
+			fmt.Sprintf(`REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA %q FROM %s`, schemaName, role),
+			fmt.Sprintf(`REVOKE ALL PRIVILEGES ON SCHEMA %q FROM %s`, schemaName, role),
+			`DROP OWNED BY ` + role,
+			`DROP ROLE IF EXISTS ` + role,
+		} {
+			if _, err := database.ExecContext(cleanCtx, stmt); err != nil {
+				t.Errorf("cleanup restricted role (%s): %v", stmt, err)
+			}
+		}
+	})
 	for _, stmt := range []string{
-		`CREATE ROLE ` + role + ` NOLOGIN`,
 		fmt.Sprintf(`GRANT USAGE ON SCHEMA %q TO %s`, schemaName, role),
 		fmt.Sprintf(`GRANT SELECT (active_generation_id, scope_id, source_system, status) ON %q.ingestion_scopes TO %s`, schemaName, role),
 		fmt.Sprintf(`GRANT SELECT (fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id) ON %q.fact_records TO %s`, schemaName, role),
@@ -454,10 +467,6 @@ func verifyCoverageMatrixLiveAndRestrictedRole(t *testing.T, ctx context.Context
 			t.Fatalf("setup restricted role (%s): %v", stmt, err)
 		}
 	}
-	t.Cleanup(func() {
-		_, _ = database.ExecContext(context.Background(), `DROP OWNED BY `+role)
-		_, _ = database.ExecContext(context.Background(), `DROP ROLE IF EXISTS `+role)
-	})
 
 	tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

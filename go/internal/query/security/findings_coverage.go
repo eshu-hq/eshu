@@ -53,6 +53,7 @@ type FindingsCoverageMatrixFilter struct {
 type FindingsCoverageMatrix struct {
 	Rows              []pgseccov.MatrixRow
 	Summary           pgseccov.MatrixSummary
+	ObservedData      bool
 	ScopesTruncated   bool
 	AttemptsTruncated bool
 	WarningsTruncated bool
@@ -133,6 +134,7 @@ func (s PostgresFindingsCoverageStore) ReadCoverageMatrix(
 	return FindingsCoverageMatrix{
 		Rows:              res.Rows,
 		Summary:           res.Summary,
+		ObservedData:      res.ObservedData,
 		ScopesTruncated:   res.ScopesTruncated,
 		AttemptsTruncated: res.AttemptsTruncated,
 		WarningsTruncated: res.WarningsTruncated,

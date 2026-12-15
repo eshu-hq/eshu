@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -334,5 +335,130 @@ func TestGetCloudSecurityFindingsCoverageTruncationOmissionsAndSpan(t *testing.T
 	}
 	if !foundSpan {
 		t.Fatalf("expected span %q to be recorded", telemetry.SpanQuerySecurityFindingsCoverage)
+	}
+}
+
+func TestGetCloudSecurityFindingsCoverageBudgetTrimLoop(t *testing.T) {
+	t.Parallel()
+
+	const (
+		totalRows = 205
+		limit     = 200
+		offset    = 5
+	)
+	longWarning := strings.Repeat("w", 1600)
+	rows := make([]pgseccov.MatrixRow, totalRows)
+	for i := range rows {
+		rows[i] = pgseccov.MatrixRow{
+			AccountID:       fmt.Sprintf("%012d", i+1),
+			Region:          "us-east-1",
+			SourceService:   "securityhub",
+			CoverageState:   pgseccov.CoverageStateCapped,
+			AttemptOutcome:  pgseccov.AttemptOutcomeDegraded,
+			LastAttemptedAt: "2026-12-15T10:10:00Z",
+			WarningSummary:  longWarning,
+		}
+	}
+	cov := &stubFindingsCoverageStore{
+		matFn: func(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error) {
+			return FindingsCoverageMatrix{
+				Rows: rows,
+				Summary: pgseccov.MatrixSummary{
+					AccountsObserved: totalRows,
+					RegionsObserved:  1,
+					CountsByState:    map[string]int{"capped": totalRows},
+					CountsByService:  map[string]int{"securityhub": totalRows},
+				},
+				ObservedData: true,
+			}, nil
+		},
+	}
+	h := &Handler{FindingsCoverage: cov, Profile: querycontract.ProfileLocalAuthoritative}
+	rec, truth := callSecurityEnvelope(t, h, fmt.Sprintf("/api/v0/security/findings/coverage?limit=%d&offset=%d", limit, offset), nil)
+	data, _ := decodeCoverageEnvelope(t, rec)
+
+	if rec.Body.Len() >= MaxResponseBytes {
+		t.Fatalf("response size = %d bytes, want < %d", rec.Body.Len(), MaxResponseBytes)
+	}
+	if data.Count <= 0 || data.Count >= limit {
+		t.Fatalf("trimmed count = %d, want 0 < count < %d", data.Count, limit)
+	}
+	if !data.HasMore || !data.Truncated || !truth.Truncated {
+		t.Fatalf("expected has_more && truncated; data=(has_more:%v truncated:%v) truth.truncated=%v", data.HasMore, data.Truncated, truth.Truncated)
+	}
+	if data.NextOffset == nil || *data.NextOffset != offset+data.Count {
+		t.Fatalf("next_offset = %v, want %d", data.NextOffset, offset+data.Count)
+	}
+	if !hasOmission(truth.Omissions, "rows", totalRows, "256 KiB") {
+		t.Fatalf("expected rows omission with total=%d, got %+v", totalRows, truth.Omissions)
+	}
+}
+
+func TestGetCloudSecurityFindingsCoverageHydrationErrorAndNotObserved(t *testing.T) {
+	t.Parallel()
+
+	// Neo4j error during account_name hydration degrades cleanly: HTTP 200 with account_name omitted.
+	cov := &stubFindingsCoverageStore{
+		matFn: func(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error) {
+			return FindingsCoverageMatrix{
+				Rows: []pgseccov.MatrixRow{{
+					AccountID: "111122223333", Region: "us-east-1", SourceService: "guardduty",
+					CoverageState: pgseccov.CoverageStateCovered, AttemptOutcome: pgseccov.AttemptOutcomeSucceeded,
+				}},
+				Summary: pgseccov.MatrixSummary{
+					AccountsObserved: 1, RegionsObserved: 1,
+					CountsByState: map[string]int{"covered": 1}, CountsByService: map[string]int{"guardduty": 1},
+				},
+				ObservedData: true,
+			}, nil
+		},
+	}
+	hHydrateErr := &Handler{
+		Neo4j: &fakeCVEGraph{handler: func(string, map[string]any) ([]map[string]any, error) {
+			return nil, errors.New("neo4j unavailable")
+		}},
+		FindingsCoverage: cov,
+		Profile:          querycontract.ProfileLocalAuthoritative,
+	}
+	rec, _ := callSecurityEnvelope(t, hHydrateErr, "/api/v0/security/findings/coverage", nil)
+	data, _ := decodeCoverageEnvelope(t, rec)
+	if len(data.Rows) != 1 || data.Rows[0].AccountName != "" || strings.Contains(rec.Body.String(), `"account_name"`) {
+		t.Fatalf("hydration error response = (%+v, body=%s), want HTTP 200 with account_name omitted", data.Rows, rec.Body.String())
+	}
+
+	// Active-generation data exists but status filter matches zero rows -> no NOT_OBSERVED omission.
+	hFilteredZero := &Handler{
+		FindingsCoverage: &stubFindingsCoverageStore{
+			matFn: func(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error) {
+				return FindingsCoverageMatrix{
+					Rows:         []pgseccov.MatrixRow{},
+					Summary:      pgseccov.EmptyMatrixSummary(),
+					ObservedData: true,
+				}, nil
+			},
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	_, truthFiltered := callSecurityEnvelope(t, hFilteredZero, "/api/v0/security/findings/coverage?status=failed", nil)
+	if hasOmission(truthFiltered.Omissions, "coverage", 0) {
+		t.Fatalf("unexpected NOT_OBSERVED omission when active data exists: %+v", truthFiltered.Omissions)
+	}
+
+	// Genuinely unobserved scopes emit NOT_OBSERVED, with filter detail when status/source_service set.
+	hUnobserved := &Handler{
+		FindingsCoverage: &stubFindingsCoverageStore{
+			matFn: func(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error) {
+				return FindingsCoverageMatrix{Rows: []pgseccov.MatrixRow{}, Summary: pgseccov.EmptyMatrixSummary()}, nil
+			},
+		},
+		Profile: querycontract.ProfileLocalAuthoritative,
+	}
+	_, truthUnobs := callSecurityEnvelope(t, hUnobserved, "/api/v0/security/findings/coverage", nil)
+	if !hasOmission(truthUnobs.Omissions, "coverage", 0, "NOT_OBSERVED: no active-generation AWS service attempts or warnings observed") {
+		t.Fatalf("expected NOT_OBSERVED omission, got %+v", truthUnobs.Omissions)
+	}
+	_, truthUnobsFiltered := callSecurityEnvelope(t, hUnobserved, "/api/v0/security/findings/coverage?source_service=inspector2", nil)
+	if !hasOmission(truthUnobsFiltered.Omissions, "coverage", 0, "status/source_service filters matched zero rows") {
+		t.Fatalf("expected clarified NOT_OBSERVED omission for filtered empty read, got %+v", truthUnobsFiltered.Omissions)
 	}
 }

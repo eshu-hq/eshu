@@ -199,7 +199,7 @@ func (h *Handler) getCloudSecurityFindingsCoverage(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if h == nil || h.FindingsCoverage == nil {
+	if h.FindingsCoverage == nil {
 		finishErr("backend_unavailable")
 		querycontract.WriteError(w, http.StatusServiceUnavailable, "security findings coverage reader is unavailable")
 		return
@@ -377,10 +377,14 @@ func buildFindingsCoverageMatrixOmissions(
 	matrix FindingsCoverageMatrix,
 ) []querycontract.TruthOmission {
 	var omissions []querycontract.TruthOmission
-	if resp.TotalCount == 0 && !matrix.ScopesTruncated && !matrix.AttemptsTruncated && !matrix.WarningsTruncated {
+	if resp.TotalCount == 0 && !matrix.ObservedData && !matrix.ScopesTruncated && !matrix.AttemptsTruncated && !matrix.WarningsTruncated {
+		detail := "NOT_OBSERVED: no active-generation AWS service attempts or warnings observed"
+		if resp.Filters.Status != "" || resp.Filters.SourceService != "" {
+			detail = "NOT_OBSERVED: no active-generation AWS service attempts or warnings observed; status/source_service filters matched zero rows"
+		}
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "coverage",
-			Detail:  "NOT_OBSERVED: no active-generation AWS scan coverage attempts or warnings observed for query filters",
+			Detail:  detail,
 			Total:   0,
 		})
 	}

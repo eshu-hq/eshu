@@ -302,8 +302,13 @@ func TestReadMatrixClassificationPrecedenceAndSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMatrix(status=covered): %v", err)
 	}
-	if len(gotCovered.Rows) != 2 || gotCovered.Summary.CountsByState["covered"] != 2 || gotCovered.Summary.CountsByState["failed"] != 0 {
+	if len(gotCovered.Rows) != 2 || !gotCovered.ObservedData || gotCovered.Summary.CountsByState["covered"] != 2 || gotCovered.Summary.CountsByState["failed"] != 0 {
 		t.Fatalf("filtered covered = %+v", gotCovered)
+	}
+	// Active-generation data filtered out by status/source_service still marks ObservedData=true.
+	gotZeroMatch, err := NewStore(&stubMatrixQueryer{rows: &stubMatrixRows{data: seed[:1]}}).ReadMatrix(context.Background(), MatrixFilter{Status: "failed"})
+	if err != nil || len(gotZeroMatch.Rows) != 0 || !gotZeroMatch.ObservedData {
+		t.Fatalf("zero-match with active data = (%+v, %v)", gotZeroMatch, err)
 	}
 }
 
@@ -332,13 +337,13 @@ func TestReadMatrixQuerySelectionShortCircuitAndTruncation(t *testing.T) {
 
 	// Scoped query selects ActiveMatrixScopedSQL.
 	qScoped := &stubMatrixQueryer{rows: &stubMatrixRows{}}
-	if _, err := NewStore(qScoped).ReadMatrix(context.Background(), MatrixFilter{
+	if res, err := NewStore(qScoped).ReadMatrix(context.Background(), MatrixFilter{
 		Scoped:          true,
 		AllowedScopeIDs: []string{"aws:111111111111:us-east-1:aws"},
 		AccountID:       "111111111111",
 		Region:          "us-east-1",
-	}); err != nil {
-		t.Fatalf("ReadMatrix(scoped): %v", err)
+	}); err != nil || res.ObservedData {
+		t.Fatalf("ReadMatrix(scoped empty) = (%+v, %v)", res, err)
 	}
 	if qScoped.lastQuery != ActiveMatrixScopedSQL {
 		t.Fatal("expected ActiveMatrixScopedSQL")
