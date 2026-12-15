@@ -207,7 +207,10 @@ func ClassifyMatrixWarningGap(service, warningKind, effect, errorCode, operation
 	}
 
 	// 4. Hard loader failure not explained by not_subscribed, cap, or budget exhaustion.
-	if eff == "loader-failed" || (wk == awsv1.WarningKindLoaderFailed && eff == "") {
+	if eff == "loader-failed" {
+		return MatrixWarningFailed
+	}
+	if wk == awsv1.WarningKindLoaderFailed && eff == "" {
 		return MatrixWarningFailed
 	}
 
@@ -218,6 +221,8 @@ func isMatrixCapEffect(canonicalService, eff string) bool {
 	switch eff {
 	case "findings-cap-truncated":
 		return true
+	case "pagination-cap-truncated":
+		return false
 	default:
 		if strings.HasSuffix(eff, "-findings-cap-truncated") {
 			return true
