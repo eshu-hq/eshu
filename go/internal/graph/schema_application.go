@@ -122,10 +122,12 @@ const (
 	// Kubernetes topology uid constraints and their cluster_id indexes on top
 	// of #12405, and #12417 adds finding_type and cve_id indexes on
 	// CloudSecurityFinding on top of #12231; #12236, #12462, #12455, #12550, the #12258
-	// supply-chain graph id constraints and repository_id indexes, and the
-	// #12263 work item and documentation graph follow (schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "1511b6ce7ea2f9de3b2d34e2ea63fad71cbfe152512c853ba9a405d38741bc0a"
-	graphSchemaNornicDBFingerprint = "4cb3a85548be9ade594476f72e8a5157aebfcb204298770488eea7a0bbd72bdc"
+	// supply-chain graph id constraints and repository_id indexes, the #12263
+	// work item and documentation graph, the #12855 CloudSecurityFinding
+	// time/actor/sample indexes, and the #12857 finding_arn/finding_id indexes
+	// follow (schema_predecessors.go).
+	graphSchemaNeo4jFingerprint    = "51c910f12aaa0efcd38e58bcbac9e3908d28032ce4ca380593dcd909d0e3b40f"
+	graphSchemaNornicDBFingerprint = "fc1f79240e5a5adafa4d3060851c97d3d8c41f16df6222f0a7eac8d56beaa22b"
 )
 
 // graphSchemaPreModuleIdentityFingerprints maps a backend to the digest an

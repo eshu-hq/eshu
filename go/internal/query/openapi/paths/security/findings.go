@@ -18,6 +18,14 @@ const securityFindingsRoutes = `
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
           {"name": "finding_type", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}, "description": "Optional exact finding_type filter matching f.finding_type."},
           {"name": "since", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 lower bound matching findings with last_seen_at >= since."},
+          {"name": "until", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive upper bound matching findings with last_seen_at <= until."},
+          {"name": "first_seen_since", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive lower bound matching findings with first_seen_at >= first_seen_since."},
+          {"name": "first_seen_until", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive upper bound matching findings with first_seen_at <= first_seen_until."},
+          {"name": "remote_ip", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor remote IP filter matching f.actor_remote_ip."},
+          {"name": "principal_arn", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional exact actor principal ARN filter matching f.actor_principal_arn."},
+          {"name": "access_key_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor public access key ID filter matching f.actor_access_key_id."},
+          {"name": "role_session_name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor role session name filter matching f.actor_role_session_name."},
+          {"name": "include_samples", "in": "query", "required": false, "schema": {"type": "boolean", "default": false}, "description": "Include provider-generated synthetic sample findings (f.is_sample = true). Defaults to false, keeping unpopulated NULL and explicit false findings."},
           {"name": "q", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional case-insensitive substring filter across title, finding_type, cve_id, and finding_id."},
           {"name": "sort", "in": "query", "required": false, "schema": {"type": "string", "enum": ["severity", "last_seen_desc", "event_count_desc"], "default": "severity"}, "description": "Deterministic sort order (severity, last_seen_desc, event_count_desc)."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
@@ -28,6 +36,7 @@ const securityFindingsRoutes = `
           {"name": "dedup_delegated_admin", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Collapse duplicate delegated-admin/member-account rows sharing identical dedup_key, preferring the copy with non-empty affected_resources (default true)."},
           {"name": "view", "in": "query", "required": false, "schema": {"type": "string", "enum": ["compact", "full"], "default": "full"}, "description": "compact clears bulky per-finding fields (affected_resources, console_url, finding_arn, dedup_key) keeping triage fields; full (default) returns every field. Invalid values return 400."},
           {"name": "resource", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional affected resource ARN, resource_id, or UID filter."},
+          {"name": "paged", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional PagerDuty linkage filter over (:Incident)-[:TRIGGERED_BY_FINDING]->(finding): true keeps findings that paged, false keeps findings that never paged (for example HIGH GuardDuty findings with paged=false). Invalid values return 400."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum findings returned per page (1-200, default 50)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
         ],
@@ -46,7 +55,7 @@ const securityFindingsRoutes = `
                       "items": {
                         "type": "object",
                         "description": "One normalized CloudSecurityFinding node with coalesced feed metadata and linked resources.",
-                        "required": ["uid", "provider", "source_service", "account_id", "region", "finding_id", "dedup_key", "finding_type", "severity_label", "severity_rank", "record_state", "affected_resources"],
+                        "required": ["uid", "provider", "source_service", "account_id", "region", "finding_id", "dedup_key", "finding_type", "severity_label", "severity_rank", "record_state", "affected_resources", "paged", "incident_count"],
                         "properties": {
                           "uid": {"type": "string", "description": "Canonical CloudSecurityFinding node UID."},
                           "provider": {"type": "string", "description": "Cloud provider identifier."},
@@ -73,7 +82,7 @@ const securityFindingsRoutes = `
                           "event_count": {"type": "integer", "description": "Observed occurrence count for repeated findings."},
                           "action_type": {"type": "string", "description": "Normalized threat or activity action type."},
                           "action_summary": {"type": "object", "description": "Sanitized action context summary (service, operation, network flow).", "additionalProperties": true},
-                          "actor_summary": {"type": "object", "description": "Sanitized actor context summary (principal ARN, IP, ASN).", "additionalProperties": true},
+                          "actor_summary": {"type": "object", "description": "Sanitized actor context summary (principal ARN, principal ID, role session name, user name, access key ID, IP, ASN).", "additionalProperties": true},
                           "affected_resources": {
                             "type": "array",
                             "description": "Resolved CloudResource references linked by AFFECTS edges.",
@@ -91,7 +100,11 @@ const securityFindingsRoutes = `
                           "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."},
                           "cve_id": {"type": "string", "description": "Explicit CVE identifier when populated on the finding node."},
                           "exploit_available": {"type": "boolean", "description": "Whether a known exploit is available when populated on the finding node."},
-                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."}
+                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."},
+                          "is_sample": {"type": "boolean", "description": "Whether the provider generated this finding as a synthetic sample when populated on the finding node; absent when the source did not say. Samples stay excluded unless include_samples=true, and included samples still show the incidents they paged."},
+                          "paged": {"type": "boolean", "description": "Whether any PagerDuty Incident was triggered by this finding through TRIGGERED_BY_FINDING."},
+                          "incident_count": {"type": "integer", "description": "Full count of linked PagerDuty incidents, even when linked_incidents is capped."},
+                          "linked_incidents": {"type": "array", "description": "Up to five compact linked PagerDuty incidents.", "items": {"type": "object", "description": "One compact linked PagerDuty incident.", "properties": {"incident_uid": {"type": "string", "description": "Canonical Incident node UID."}, "incident_key": {"type": "string", "description": "Provider incident id."}, "title": {"type": "string", "description": "Bounded incident title."}, "status": {"type": "string", "description": "Incident status."}, "service_name": {"type": "string", "description": "PagerDuty service display name when resolved."}, "resolution_method": {"type": "string", "enum": ["finding_id_exact", "finding_arn_exact", "account_type_time_window"], "description": "How the edge was proved."}, "source_confidence": {"type": "string", "enum": ["exact", "derived"], "description": "Exact key proof or bounded derivation."}}}}
                         }
                       }
                     },

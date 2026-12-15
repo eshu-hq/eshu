@@ -64,7 +64,10 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 		CVEID:             stringValue(row["cve_id"]),
 		ExploitAvailable:  boolPtrValue(row["exploit_available"]),
 		FixAvailable:      boolPtrValue(row["fix_available"]),
+		IsSample:          boolPtrValue(row["is_sample"]),
 	}
+	item.LinkedIncidents, item.IncidentCount = decodeLinkedIncidents(row["linked_incidents"])
+	item.Paged = item.IncidentCount > 0
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
 	} else if len(item.SourceServices) > 1 {
@@ -176,6 +179,75 @@ func boolPtrValue(raw any) *bool {
 	return nil
 }
 
+func mergeAndPaginateFindingRows(
+	rows []map[string]any,
+	offset, limit int,
+	hitFetchCap bool,
+	sortKey string,
+	dedupDelegatedAdmin bool,
+) ([]map[string]any, bool, int) {
+	byUID := make(map[string]map[string]any, len(rows))
+	ordered := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		uid := stringValue(row["uid"])
+		if uid == "" {
+			continue
+		}
+		if _, dup := byUID[uid]; dup {
+			continue
+		}
+		byUID[uid] = row
+		ordered = append(ordered, row)
+	}
+	if dedupDelegatedAdmin {
+		ordered = dedupFindingRowsByDedupKey(ordered)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
+		li := canonicalTimestampSortKey(stringValue(ordered[i]["last_seen_at"]))
+		lj := canonicalTimestampSortKey(stringValue(ordered[j]["last_seen_at"]))
+		switch sortKey {
+		case "last_seen_desc":
+			if li != lj {
+				return li > lj
+			}
+			if ri != rj {
+				return ri > rj
+			}
+		case "event_count_desc":
+			ei, ej := intValue(ordered[i]["event_count"]), intValue(ordered[j]["event_count"])
+			if ei != ej {
+				return ei > ej
+			}
+			if ri != rj {
+				return ri > rj
+			}
+			if li != lj {
+				return li > lj
+			}
+		default:
+			if ri != rj {
+				return ri > rj
+			}
+			if li != lj {
+				return li > lj
+			}
+		}
+		return stringValue(ordered[i]["uid"]) < stringValue(ordered[j]["uid"])
+	})
+	totalMatched := len(ordered)
+	if offset >= len(ordered) {
+		return nil, hitFetchCap, totalMatched
+	}
+	window := ordered[offset:]
+	truncated := hitFetchCap
+	if len(window) > limit {
+		truncated = true
+		window = window[:limit]
+	}
+	return window, truncated, totalMatched
+}
+
 func findingRowHasAffectedResources(row map[string]any) bool {
 	raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
 	return raw != "" && raw != "[]"
@@ -190,7 +262,8 @@ func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
 	if cr != wr {
 		return cr > wr
 	}
-	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
+	cl := canonicalTimestampSortKey(stringValue(candidate["last_seen_at"]))
+	wl := canonicalTimestampSortKey(stringValue(winner["last_seen_at"]))
 	if cl != wl {
 		return cl > wl
 	}

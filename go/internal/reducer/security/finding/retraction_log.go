@@ -6,6 +6,7 @@ package finding
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -190,4 +191,55 @@ func coverageKey(service string) string {
 		return canonical
 	}
 	return service
+}
+
+// collectServicesToRetract lists the finding services whose graph records
+// one generation must retract (moved from materialization.go for the file cap).
+func collectServicesToRetract(
+	ctx context.Context,
+	writer GraphWriter,
+	scopeID string,
+	accountIDs []string,
+	coverage batchServiceCoverage,
+) ([]string, error) {
+	seen := make(map[string]struct{}, len(coverage.observedFindingServices)+1)
+	for svc := range coverage.observedFindingServices {
+		seen[svc] = struct{}{}
+	}
+	if isFindingServiceSlice(coverage.serviceSlice) {
+		seen[coverage.serviceSlice] = struct{}{}
+		// The finding store prunes the legacy token on this slice too, so a
+		// writer that cannot list it must still retract it.
+		if serviceMatchesSlice("inspector", coverage.serviceSlice) {
+			seen["inspector"] = struct{}{}
+		}
+		if lister, ok := writer.(ScopeSourceServiceLister); ok {
+			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
+			if err != nil {
+				return nil, err
+			}
+			for _, svc := range existing {
+				svcNorm := strings.ToLower(strings.TrimSpace(svc))
+				if serviceMatchesSlice(svcNorm, coverage.serviceSlice) {
+					seen[svcNorm] = struct{}{}
+				}
+			}
+		}
+		return sortedStringKeys(seen), nil
+	}
+	if coverage.serviceSlice == "" {
+		if lister, ok := writer.(ScopeSourceServiceLister); ok {
+			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
+			if err != nil {
+				return nil, err
+			}
+			for _, svc := range existing {
+				svcNorm := strings.ToLower(strings.TrimSpace(svc))
+				if svcNorm != "" {
+					seen[svcNorm] = struct{}{}
+				}
+			}
+		}
+	}
+	return sortedStringKeys(seen), nil
 }

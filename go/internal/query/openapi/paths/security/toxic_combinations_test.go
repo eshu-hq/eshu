@@ -38,6 +38,20 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if scoped, ok := findingsOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("findings x-scoped-token-support = %v, want true", findingsOp["x-scoped-token-support"])
 	}
+	// Pin #12857 paged filter and required response fields on GET /api/v0/security/findings.
+	if !strings.Contains(Routes, `"name": "paged"`) {
+		t.Fatal("findings OpenAPI must declare paged query parameter")
+	}
+	itemSchema := findingsOp["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)["findings"].(map[string]any)["items"].(map[string]any)
+	reqFields := map[string]bool{}
+	for _, r := range itemSchema["required"].([]any) {
+		reqFields[r.(string)] = true
+	}
+	for _, wantReq := range []string{"paged", "incident_count"} {
+		if !reqFields[wantReq] {
+			t.Fatalf("findings item required missing %q: %v", wantReq, itemSchema["required"])
+		}
+	}
 	for _, want := range []string{`"/api/v0/security/toxic-combinations"`, `"/api/v0/security/findings"`} {
 		if !strings.Contains(Routes, want) || !strings.Contains(Routes, `"#/components/schemas/PaginationMetadata"`) {
 			t.Fatalf("security Routes missing %s PaginationMetadata $ref", want)
@@ -56,6 +70,36 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	}
 	if scoped, ok := summaryOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("findings/summary x-scoped-token-support = %v, want true", summaryOp["x-scoped-token-support"])
+	}
+	wantNewParams := []string{
+		"until", "first_seen_since", "first_seen_until",
+		"remote_ip", "principal_arn", "access_key_id", "role_session_name",
+		"include_samples",
+	}
+	for _, tc := range []struct {
+		name string
+		op   map[string]any
+	}{
+		{"findings", findingsOp},
+		{"findings/summary", summaryOp},
+	} {
+		rawParams, _ := tc.op["parameters"].([]any)
+		seen := make(map[string]bool, len(rawParams))
+		for _, p := range rawParams {
+			if m, ok := p.(map[string]any); ok {
+				if name, ok := m["name"].(string); ok {
+					seen[name] = true
+				}
+			}
+		}
+		for _, want := range wantNewParams {
+			if !seen[want] {
+				t.Fatalf("%s OpenAPI parameters missing %q", tc.name, want)
+			}
+		}
+	}
+	if !strings.Contains(securityFindingsRoutes, `"is_sample"`) {
+		t.Fatal("findings OpenAPI item schema missing is_sample property")
 	}
 
 	coverageOp, ok := parsed["/api/v0/security/findings/coverage"]["get"]
@@ -89,6 +133,18 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	}
 	if scoped, ok := postureOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("posture x-scoped-token-support = %v, want true", postureOp["x-scoped-token-support"])
+	}
+	for _, want := range []string{
+		"ESHU_QUERY_SECURITY_POSTURE_TIMEOUT",
+		"sbom_attached_distinct_digests",
+		"cloud_resources_tag_correlated",
+		"cloud_resources_derived_owned",
+		"k8s_workloads_live_bound",
+		"k8s_workloads_gitops_synced",
+	} {
+		if !strings.Contains(Routes, want) {
+			t.Fatalf("posture OpenAPI missing #12852 documentation token %q", want)
+		}
 	}
 
 	remOp, ok := parsed["/api/v0/security/remediation/top-actions"]["get"]

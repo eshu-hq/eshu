@@ -10,7 +10,11 @@
 // (capability "security.findings.list") and GET /api/v0/security/findings/summary
 // (capability "security.findings.summary") reading normalized
 // :CloudSecurityFinding nodes and their :AFFECTS links to :CloudResource nodes
-// via strictly indexed anchors while inspecting active-generation AWS
+// via strictly indexed anchors (including ±15h-widened indexed time-range
+// bounds with Cypher CASE-guarded exact-instant datetime() pushdown and promoted
+// actor identity properties; synthetic is_sample=true findings are excluded by
+// default with include_samples=true opt-in on list/summary and unconditional
+// exclusion on posture and remediation endpoints via buildFindingPredicates) while inspecting active-generation AWS
 // aws_warning facts (warning-backed unread / claim-budget-exhausted,
 // cap-truncated, not-subscribed, and scope/warning-cap-truncated gaps;
 // DISABLED Inspector v2 accounts or zero-detector GuardDuty regions that emit
@@ -26,7 +30,9 @@
 // provider alerts, OCI/SBOM records, active cloud findings, and toxic hosts,
 // GET /api/v0/security/posture (capability "security.posture.summary")
 // composing executive DevSecOps posture across code, cloud, secrets, collector
-// readiness, and correlation coverage, and
+// readiness, and correlation coverage under one read budget
+// (ESHU_QUERY_SECURITY_POSTURE_TIMEOUT via ResolvePostureTimeout; each leg
+// outcome is counted by eshu_dp_query_security_posture_leg_outcomes_total), and
 // GET /api/v0/security/remediation/top-actions
 // (capability "security.remediation.top_actions") deterministically ranking
 // cross-domain remediation actions over abstract read-only graph, supply-chain,

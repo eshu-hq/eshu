@@ -103,7 +103,7 @@ func TestSecurityPostureScopedSecretFailClosedAndGitScopeCanonicalResolution(t *
 		AllScopes:       false,
 		AllowedScopeIDs: []string{""},
 	}
-	respBlank, _, err := h.executeSecurityPosture(context.Background(), blankAccess, SecurityPostureFilters{})
+	respBlank, _, err := h.executeSecurityPosture(context.Background(), blankAccess, SecurityPostureFilters{}, DefaultPostureTimeout)
 	if err != nil {
 		t.Fatalf("executeSecurityPosture(blank): %v", err)
 	}
@@ -119,7 +119,7 @@ func TestSecurityPostureScopedSecretFailClosedAndGitScopeCanonicalResolution(t *
 		AllScopes:       false,
 		AllowedScopeIDs: []string{fmt.Sprintf("%srepo-a", querycontract.GitRepositoryScopePrefix)},
 	}
-	respGit, _, err := h.executeSecurityPosture(context.Background(), gitAccess, SecurityPostureFilters{})
+	respGit, _, err := h.executeSecurityPosture(context.Background(), gitAccess, SecurityPostureFilters{}, DefaultPostureTimeout)
 	if err != nil {
 		t.Fatalf("executeSecurityPosture(git): %v", err)
 	}

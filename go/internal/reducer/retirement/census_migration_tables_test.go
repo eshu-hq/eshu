@@ -432,4 +432,7 @@ func TestRetirementCensusCoversMigratedTables(t *testing.T) {
 	for _, name := range stale {
 		t.Errorf("table %q is in the retirement census but no migration defines it; drop the stale row", name)
 	}
+	if entry, ok := RetireTableDispositionFor("incident_finding_keys"); !ok || entry.Disposition != "3" {
+		t.Errorf("incident_finding_keys retirement disposition = (%+v, %v), want phase 3 cascade", entry, ok)
+	}
 }

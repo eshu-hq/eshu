@@ -88,6 +88,11 @@
 // fails the work item; the posture upsert and the reconcile are both
 // idempotent under that retry.
 //
+// When [Handler.IncidentCorrelation] is wired, the handler re-resolves
+// TRIGGERED_BY_FINDING for the GuardDuty and Security Hub findings it just
+// wrote (#12857), so a finding that lands after its PagerDuty incident
+// still links. A correlation failure fails the work item.
+//
 // An inspector2 warning with attributes.effect posture-truncated
 // (eshu-hq/eshu#12540) reports a cut Inspector2 posture read. The same effect
 // on another service's warning is an ordinary loader failure that covers that

@@ -215,6 +215,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// evidence, and endpoint readiness differ.
 	"WriteWorkItemGraph":                    "work_item_graph",
 	"WriteIncidentTracking":                 "incident_tracking",
+	"WriteIncidentFinding":                  "incident_finding",
 	"WriteDocumentGraph":                    "documentation_document_graph",
 	"WriteCloudAuthenticatesVaultRoleEdges": "cloud_authenticates_vault_role",
 
@@ -293,6 +294,10 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	// fence before WriteIncidentTracking merges TRACKED_BY (#12263 F1).
 	"ClaimIncidentTracking":   "WorkItem",
 	"ReleaseIncidentTracking": "WorkItem",
+	// Stamps finding_claim on existing Incident nodes under the row's exact
+	// fence before WriteIncidentFinding merges TRIGGERED_BY_FINDING (#12857).
+	"ClaimIncidentFinding":   "Incident",
+	"ReleaseIncidentFinding": "Incident",
 }
 
 // sharedProjectionEdgeWritePort is the one graph-write port that belongs to

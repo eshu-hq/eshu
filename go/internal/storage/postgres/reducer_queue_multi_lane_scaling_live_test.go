@@ -145,6 +145,7 @@ FROM generate_series(0, $4::int - 1) AS i`,
 		_ = rows.Close()
 		_ = tx.Rollback()
 
+		activeSection := strings.Join(planCTESection(t, planLines, "active_reducer_work"), "\n")
 		baseSection := strings.Join(planCTESection(t, planLines, "base"), "\n")
 		execTime := ""
 		buffersLine := ""
@@ -158,13 +159,16 @@ FROM generate_series(0, $4::int - 1) AS i`,
 			}
 		}
 		t.Logf("lane=%s domains=%d %s %s", lane.Name, len(lane.Domains), execTime, buffersLine)
-		t.Logf("lane=%s base CTE:\n%s", lane.Name, baseSection)
+		t.Logf("lane=%s active_reducer_work CTE:\n%s", lane.Name, activeSection)
 
-		if !strings.Contains(baseSection, "Index Scan") && !strings.Contains(baseSection, "Bitmap Index Scan") {
-			t.Fatalf("lane %s base CTE did not use an index scan on fact_work_items:\n%s", lane.Name, baseSection)
+		if !strings.Contains(activeSection, "Index Scan") && !strings.Contains(activeSection, "Bitmap Index Scan") {
+			t.Fatalf("lane %s active_reducer_work CTE did not use an index scan on fact_work_items:\n%s", lane.Name, activeSection)
 		}
-		if strings.Contains(baseSection, "Seq Scan on fact_work_items") {
-			t.Fatalf("lane %s base CTE fell back to Seq Scan on fact_work_items:\n%s", lane.Name, baseSection)
+		if strings.Contains(activeSection, "Seq Scan on fact_work_items") {
+			t.Fatalf("lane %s active_reducer_work CTE fell back to Seq Scan on fact_work_items:\n%s", lane.Name, activeSection)
+		}
+		if !strings.Contains(baseSection, "CTE Scan on active_reducer_work") {
+			t.Fatalf("lane %s base CTE did not read from active_reducer_work:\n%s", lane.Name, baseSection)
 		}
 
 		// Execute a real ClaimBatch and confirm exact lane isolation.

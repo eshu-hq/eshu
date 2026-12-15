@@ -291,7 +291,10 @@ func TestLiveNeo4jPostureAndRemediationProfile(t *testing.T) {
 		{"posture_toxic_account", q3, p3, true},
 		{"posture_toxic_scoped", q4, p4, true},
 		{"posture_k8s_coverage", postureK8sCoverageCypher, nil, false},
-		{"posture_iac_coverage", postureIaCCoverageCypher, nil, true},
+		// #12852 removed the owning_repo_id range-seek branch (no writer stamps
+		// it); every subquery now anchors on the label count store or a
+		// relationship-type scan, so no index seek is expected.
+		{"posture_iac_coverage", postureIaCCoverageCypher, nil, false},
 		{"remediation_cloud_account", q5, p5, true},
 		{"remediation_toxic_account", q6, p6, true},
 		{"deployed_infra_page_findings", deployedinfra.RepoPageCloudSecurityFindingsCypher, enrichParams, true},

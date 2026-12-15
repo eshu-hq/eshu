@@ -14,7 +14,13 @@ import (
 func derivePre11916BatchCandidate(t *testing.T, afterCand string) string {
 	t.Helper()
 	const preLiveFence = `live_fence_keys AS MATERIALIZED (
-    SELECT DISTINCT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey
+    SELECT
+        work_item_id,
+        domain,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        claim_until,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')

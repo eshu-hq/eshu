@@ -839,7 +839,7 @@ internal/graph/entity.go:50:6: unreachable func: ValidateCypherPropertyKeys
 internal/graph/entity.go:63:6: unreachable func: BuildEntityMergeStatement
 internal/graph/index_key_guard_report.go:60:6: unreachable func: ResetUnanalyzedWarningForTest
 internal/graph/schema.go:73:6: unreachable func: EnsureSchema
-internal/graph/schema_application.go:190:6: unreachable func: PreModuleIdentitySchemaApplication
+internal/graph/schema_application.go:192:6: unreachable func: PreModuleIdentitySchemaApplication
 internal/graph/schema_statements.go:17:6: unreachable func: SchemaStatements
 internal/graph/writer.go:20:17: unreachable func: Record.Clone
 internal/graph/writer.go:38:26: unreachable func: Materialization.ScopeGenerationKey
@@ -2272,11 +2272,11 @@ internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreacha
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
 internal/reducer/maintenance/backstop/runner.go:351:18: unreachable func: Runner.CursorSnapshot
-internal/reducer/materialized_edge_families.go:310:6: unreachable func: SharedProjectionEdgeWritePort
-internal/reducer/materialized_edge_families.go:329:6: unreachable func: DirectMaterializedEdgeFamilies
-internal/reducer/materialized_edge_families.go:347:6: unreachable func: DirectMaterializedEdgeWritePorts
-internal/reducer/materialized_edge_families.go:360:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
-internal/reducer/materialized_edge_families.go:375:6: unreachable func: DirectMaterializedEdgeFamilyForPort
+internal/reducer/materialized_edge_families.go:315:6: unreachable func: SharedProjectionEdgeWritePort
+internal/reducer/materialized_edge_families.go:334:6: unreachable func: DirectMaterializedEdgeFamilies
+internal/reducer/materialized_edge_families.go:352:6: unreachable func: DirectMaterializedEdgeWritePorts
+internal/reducer/materialized_edge_families.go:365:6: unreachable func: DirectMaterializedEdgeNodeOnlyWritePorts
+internal/reducer/materialized_edge_families.go:380:6: unreachable func: DirectMaterializedEdgeFamilyForPort
 internal/reducer/materialized_edge_families.go:54:6: unreachable func: MaterializedEdgeFamilies
 internal/reducer/observability.go:16:6: unreachable func: ObservabilityContract
 internal/reducer/packages/correlation/provenance_root_compat_exports.go:22:6: unreachable func: PackageOwnershipPublishesRows
@@ -2293,7 +2293,7 @@ internal/reducer/rationale_delta_scope.go:146:6: unreachable func: buildRational
 internal/reducer/rationale_delta_scope.go:161:6: unreachable func: buildRationaleDeltaRetractRows
 internal/reducer/repo_dependency_projection_acceptance_cycle.go:20:42: unreachable func: RepoDependencyProjectionRunner.processAcceptanceUnit
 internal/reducer/repo_dependency_projection_quarantine.go:359:42: unreachable func: RepoDependencyProjectionRunner.selectAcceptanceUnitWork
-internal/reducer/retirement/census.go:283:6: unreachable func: RetireTableDispositionFor
+internal/reducer/retirement/census.go:284:6: unreachable func: RetireTableDispositionFor
 internal/reducer/retirement/plan.go:173:6: unreachable func: RetirementDomainPlanFor
 internal/reducer/retirement/plan.go:229:6: unreachable func: RetirementLeaseDomainFor
 internal/reducer/retirement/plan.go:241:6: unreachable func: RetirementSharedWorkerLeaseDomains

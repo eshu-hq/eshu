@@ -14,7 +14,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `schemadecode.DecodeCloudSecurityFinding`,
   `DecodeCloudResourceVulnerabilityPosture`, `DecodeCloudTrustedAdvisorCheck`,
   `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, `DecodeAWSWarning`,
-  or `DecodeAWSServiceAttempt`. Invalid payloads (including undecodable
+  or `DecodeAWSServiceAttempt`. Finding extraction preserves additive optional
+  `actor_summary` session identity (`principal_id`, `role_session_name`,
+  `user_name`) and `is_sample` onto `secfinding.Contribution` without
+  fabricating `false` when unset. Invalid payloads (including undecodable
   `aws_resource` facts, #12524) quarantine with `input_invalid` through
   `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
   without poisoning valid records; an unsupported schema major fails the work
@@ -184,6 +187,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   each projection logs `cloud posture exposure projected` with
   `trigger=vulnerability_posture`, `account_id`, `region`, `candidates`,
   `classified`, and `updated`.
+- **Incident Correlation (#12857)**: when `Handler.IncidentCorrelation` is
+  wired, the handler re-resolves `TRIGGERED_BY_FINDING` for the GuardDuty
+  and Security Hub rows it just wrote, through the bridge projector in
+  `reducer/incidentfinding`. A correlation error fails the work item.
 
 ## Telemetry
 

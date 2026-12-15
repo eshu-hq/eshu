@@ -37,14 +37,15 @@ const (
 
 // Foreign labels the topology bridges MATCH but never create.
 const (
-	topologyK8sNamespaceLabel     = "KubernetesNamespace"
-	topologyK8sWorkloadLabel      = "KubernetesWorkload"
-	topologyRepositoryLabel       = "Repository"
-	topologyWorkloadLabel         = "Workload"
-	canonicalPhaseObsTopology     = "observability_topology"
-	canonicalPhasePagerDutyTopo   = "pagerduty_topology"
-	observabilityTopologyEdgeName = "OBSERVABILITY_TOPOLOGY"
-	pagerDutyTopologyEdgeName     = "PAGERDUTY_TOPOLOGY"
+	topologyK8sNamespaceLabel         = "KubernetesNamespace"
+	topologyK8sWorkloadLabel          = "KubernetesWorkload"
+	topologyRepositoryLabel           = "Repository"
+	topologyWorkloadLabel             = "Workload"
+	topologyCloudSecurityFindingLabel = "CloudSecurityFinding"
+	canonicalPhaseObsTopology         = "observability_topology"
+	canonicalPhasePagerDutyTopo       = "pagerduty_topology"
+	observabilityTopologyEdgeName     = "OBSERVABILITY_TOPOLOGY"
+	pagerDutyTopologyEdgeName         = "PAGERDUTY_TOPOLOGY"
 )
 
 // topologyNodeCommonProperties are carried by every topology node row. The
@@ -184,6 +185,9 @@ var topologyEdgeVocabulary = map[string][]topologyEdgeShape{
 	},
 	string(edgetype.TriggeredByRule): {
 		{IncidentLabel, AlertRuleLabel, topologyMatchUID, topologyMatchName},
+	},
+	string(edgetype.TriggeredByFinding): {
+		{IncidentLabel, topologyCloudSecurityFindingLabel, topologyMatchUID, topologyMatchUID},
 	},
 }
 

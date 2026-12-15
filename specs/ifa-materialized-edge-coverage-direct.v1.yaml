@@ -971,6 +971,16 @@ waivers:
     issue: "#6228"
     waived: "2026-12-14"
     reason: "No live fault-injection matrix cell drives the incident_tracking family yet; tracked under #6228 alongside determinism."
+  - surface: "materialized_edges:incident_finding"
+    proof_gate: ifa-determinism
+    issue: "#6228"
+    waived: "2026-12-15"
+    reason: "No cataloged Odù, vacuity guard, or determinism matrix wiring yet for the incident_finding family (#12857); tracked under #6228."
+  - surface: "materialized_edges:incident_finding"
+    proof_gate: ifa-fault-injection
+    issue: "#6228"
+    waived: "2026-12-15"
+    reason: "No live fault-injection matrix cell drives the incident_finding family (#12857) yet; tracked under #6228 alongside determinism."
   - surface: "materialized_edges:documentation_document_graph"
     proof_gate: ifa-determinism
     issue: "#6228"

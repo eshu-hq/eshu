@@ -54,6 +54,56 @@ a single-anchor caller can newly see `image_to_sbom_evidence_missing` when
 attachments for its image digest lack that anchor attribution, which
 matches what its list read can see.
 
+## Composite Posture Budget, Legs, and Coverage
+
+`GET /api/v0/security/posture` runs its legs in parallel under one read
+budget. `ESHU_QUERY_SECURITY_POSTURE_TIMEOUT` sets it (default `15s`,
+accepted `1s` to `25s`, under the `30s` MCP dispatch limit). Wire it with
+`ResolvePostureTimeout` into `Handler.PostureTimeout`; a bad value logs a
+WARN and uses the default. `context.WithTimeout` keeps an earlier request
+deadline, so the tighter limit wins.
+
+Legs: `code_supply_chain`, `cloud_findings`, `toxic_hosts`,
+`hardcoded_secrets`, `collector_readiness`, `container_images`,
+`sbom_attachments`, `security_alerts`, `k8s_coverage`, `iac_coverage`. Each
+leg that runs, or whose backing store is missing, increments
+`eshu_dp_query_security_posture_leg_outcomes_total` once with `leg` and
+`outcome` (`ok`, `timeout`, `canceled`, `error`, `not_configured`). With no
+graph backend, `cloud_findings` and `toxic_hosts` record `not_configured`,
+and so do `k8s_coverage` and `iac_coverage` for unscoped, unfiltered callers.
+A leg the caller is not eligible for records no outcome and adds a
+`NOT_OBSERVED` omission instead: `collector_readiness`, `k8s_coverage`, and
+`iac_coverage` for scoped callers, and `k8s_coverage` and `iac_coverage` for
+`account_id`/`environment`-filtered callers. `hardcoded_secrets` for a scoped
+grant with no repository IDs returns an empty, available sample without a
+read and records no outcome. A
+failed leg also logs WARN `security posture leg
+degraded` (`leg`, `outcome`, `duration_seconds`, `error` truncated to 256
+runes) and records an error event on the `query.security_posture` span.
+Non-fatal legs degrade into a `truth.omissions` entry whose detail ends in
+`timed out after <budget>`, `request canceled`, or `read failed`.
+`cloud_findings`, `toxic_hosts`, and an unavailable supply-chain supports
+read model still fail the request, after the same log, span, and counter.
+
+Coverage percentages (`correlation_coverage`), each null with an omission
+when its leg failed or its denominator is zero:
+
+| Field | Numerator / denominator |
+|---|---|
+| `oci_labeled_pct` | `container_images_exact_digest` / `container_images_total` (distinct digests) |
+| `sbom_coverage_pct` | `sbom_attached_distinct_digests` / `container_images_exact_digest`; null with an omission when the numerator is larger |
+| `k8s_workload_linked_pct` | `k8s_workloads_linked` (`RUNS_IMAGE`) / `k8s_workloads_total` |
+| `iac_owned_pct` | `cloud_resources_iac_owned` (exact `APPLIED_AS`) / `cloud_resources_total` |
+| `dependabot_matched_pct` | `security_alerts_matched` / `security_alerts_total` |
+
+Breakdowns that never widen a headline ratio: `sbom_attached` (attachment
+rows), `k8s_workloads_live_bound` (`BINDS_LIVE_WORKLOAD`),
+`k8s_workloads_gitops_synced` (`SYNCS_RESOURCE`),
+`cloud_resources_tag_correlated` (`TAG_CORRELATED_WITH`, confidence below
+0.80), and `cloud_resources_derived_owned` (`DERIVED_OWNED_BY`, derived
+confidence). The Kubernetes and IaC counts run only for unscoped, unfiltered
+callers.
+
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 
 | Parameter | Type | Validation / Bounds | Default |
@@ -64,7 +114,15 @@ matches what its list read can see.
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
-| `since` | `string` | Optional RFC 3339 timestamp lower bound (`last_seen_at >= since`) | unset |
+| `since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `last_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.last_seen_at >= $since_index` by `-15h` for index seeks and pushes exact `datetime(toUpper(f.last_seen_at)) >= datetime($since)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `last_seen_at` (must be `>= since`; Cypher widens `f.last_seen_at <= $until_index` by `+15h` for index seeks and pushes exact `datetime(toUpper(f.last_seen_at)) <= datetime($until)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `first_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.first_seen_at >= $first_seen_since_index` by `-15h` for index seeks and pushes exact `datetime(toUpper(f.first_seen_at)) >= datetime($first_seen_since)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `first_seen_at` (must be `>= first_seen_since`; Cypher widens `f.first_seen_at <= $first_seen_until_index` by `+15h` for index seeks and pushes exact `datetime(toUpper(f.first_seen_at)) <= datetime($first_seen_until)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `remote_ip` | `string` | Optional exact actor remote IP filter (`<= 128` chars, matches `f.actor_remote_ip`) | unset |
+| `principal_arn` | `string` | Optional exact actor principal ARN filter (`<= 512` chars, matches `f.actor_principal_arn`) | unset |
+| `access_key_id` | `string` | Optional exact actor public access key ID filter (`<= 128` chars, matches `f.actor_access_key_id`) | unset |
+| `role_session_name` | `string` | Optional exact actor role session name filter (`<= 128` chars, matches `f.actor_role_session_name`) | unset |
+| `include_samples` | `bool` | Optional `true\|false` opt-in on `/findings` and `/findings/summary` for provider-generated synthetic sample findings (`f.is_sample = true`); when `false`, excludes `f.is_sample = true` while keeping `NULL` and `false` nodes (`/posture`, `/remediation/top-actions`, and `/remediation/resources` always exclude samples with no opt-out parameter) | `false` |
 | `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
 | `sort` (list) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
 | `sort` (summary only) | `string` | `count_desc\|critical_desc\|key_asc` | `count_desc` |
@@ -76,6 +134,7 @@ matches what its list read can see.
 | `deduped_only` | `bool` | Optional `true\|false` filter on `size(coalesce(f.source_services, [])) > 1` | unset |
 | `dedup_delegated_admin` | `bool` | Collapse identical `dedup_key` rows across delegated-admin and member scopes, preferring copies with non-empty `affected_resources` | `true` |
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
+| `paged` (list only) | `bool` | Optional `true\|false` filter on inbound `TRIGGERED_BY_FINDING` edges (#12857); `false` lists findings that never paged. Sample exclusion still applies, so paged samples also need `include_samples=true` | unset |
 | `limit` | `int` | Integer `1..200` (applies to list rows and summary groups) | `50` |
 | `offset` | `int` | Integer `0..100000` on list, `0..10000` on summary | `0` |
 
@@ -139,10 +198,41 @@ and over-fetch `limit + 1` rows to populate `truncated`.
 
 - **Normalized cloud security findings** (`GET /api/v0/security/findings`):
   reads coalesced `:CloudSecurityFinding` nodes via strictly indexed entry
-  anchors (`account_id`, `severity_label`, `category`, or `record_state`,
-  matching coalesced `scope_ids` for scoped grants and `source_services` on
-  feed filters) and hydrates linked `:AFFECTS` `:CloudResource` targets in a
-  separate single-clause `UNWIND` query.
+  anchors (`account_id`, `severity_label`, `category`, `record_state`,
+  `last_seen_at`, `first_seen_at`, `actor_remote_ip`, `actor_principal_arn`,
+  `actor_access_key_id`, and `actor_role_session_name`, matching coalesced
+  `scope_ids` for scoped grants and `source_services` on feed filters), and
+  hydrates linked `:AFFECTS` `:CloudResource` targets in a separate
+  single-clause `UNWIND` query.
+  - **Sample exclusion & index semantics**: `coalesce(f.is_sample, false) = false`
+    is a post-anchor filter (not a standalone strictly-indexed entry anchor).
+    The `cloud_security_finding_is_sample` index is provisioned alongside the
+    other promoted properties for future sample-only lookups, while current read
+    paths rely on the primary entry anchors above. Synthetic sample findings
+    (`f.is_sample = true`) are excluded by default (retaining pre-migration
+    `NULL` and explicit `false` nodes):
+    - `/findings` and `/findings/summary` accept `include_samples=true` to opt
+      in to synthetic sample findings (omitting the sample-exclusion predicate).
+    - `/posture`, `/remediation/top-actions`, and `/remediation/resources` share
+      `buildFindingPredicates` and **always** exclude synthetic sample findings
+      with no opt-out parameter.
+  - **Rollout replay requirement**: time-filtered reads (`since`, `until`,
+    `first_seen_since`, `first_seen_until`) on `/findings` and
+    `/findings/summary` widen the indexed Cypher range bounds by `±15h`
+    (`$since_index` / `$until_index` / `$first_seen_since_index` /
+    `$first_seen_until_index`) and push exact-instant `datetime(...)`
+    comparisons (and exact-instant `ORDER BY` / dedup ordering) directly into
+    Cypher behind a `CASE WHEN ... =~ <rfc3339>` guard with zero Go prefetch
+    or summary row caps, so pre-migration rows that still hold unpadded
+    whole-second strings (`2026-12-15T12:00:00Z`) or non-UTC offsets
+    (`2026-12-08T10:00:00+02:00`) match, count, aggregate, and sort accurately
+    even before replay. Pre-existing `:CloudSecurityFinding` nodes written
+    before `#12855` still require the next finding scope generation/replay (or
+    an explicit finding-scope replay for stopped sources) to populate promoted
+    `actor_*` properties (`actor_remote_ip`, `actor_principal_arn`,
+    `actor_access_key_id`, `actor_role_session_name`) and converge stored
+    timestamps onto canonical fixed-width UTC nanoseconds
+    (`2006-01-02T15:04:05.000000000Z`).
 
 ## Truth Omissions & Response Size Budget
 

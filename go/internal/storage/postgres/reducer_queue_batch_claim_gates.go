@@ -16,24 +16,26 @@ import "strings"
 // not any single predicate: disabling all three gate expressions drops base
 // to ~120 ms.
 //
-// This file computes every gate once per claim as materialized sets/scalars
-// and lets `base` read them through JOINs:
+// This file computes the consolidated batch-claim gate and scan CTEs once per
+// claim as materialized sets/scalars (#10565 step 1, #11941 Wave 11B-PR1):
 //
+//   - live_fence_keys (#10630 step 2, #11916, #11941): single global scan of
+//     all claimed/running reducer rows regardless of claim_until, projecting
+//     only narrow columns (work_item_id, domain, conflict_domain, ckey,
+//     claim_until, reducer_source_system) to feed both expired-aware conflict
+//     fencing (`source_heads`, `candidate`) and live inflight counts
+//     (`reducer_source_inflight`, `reducer_domain_inflight`, `sem_inflight`).
 //   - projector_live_scopes: DISTINCT scope_ids with live projector work.
-//   - semantic_scalars: one-row global counts (projector any-live,
-//     projector-done, semantic inflight).
-//   - semantic_ranked: window rank over semantic rows only, replacing the
-//     per-row semantic successor count (rank N = count of rows <= self).
-//   - readiness_missing: work items failing the readiness gate, computed
-//     with the gate's own predicate text (outer NOT EXISTS flipped to
-//     EXISTS). Equivalence to the shipped gate is De Morgan exact.
-//   - live_fence_keys (#10630 step 2, #11916): all claimed/running
-//     reducer (conflict_domain, COALESCE(conflict_key, scope_id),
-//     work_item_id) holds regardless of claim_until, computed once per
-//     claim. `source_heads` and `candidate` anti-join it with
-//     work_item_id <> reps.work_item_id instead of re-probing
-//     fact_work_items once per representative (the #4137 fence was the
-//     remaining per-row correlated scan after step 1).
+//   - semantic_scalars: CASE-guarded one-row global counts (projector
+//     any-live, $6-capped projector-done, semantic inflight from
+//     live_fence_keys).
+//   - active_reducer_work: single narrow scan of claim-eligible active reducer
+//     rows feeding semantic_ranked, readiness_missing, and base.
+//   - semantic_ranked: window rank over active semantic rows only, guarded by
+//     $5, $7 > 0, and $2 domain allowlist.
+//   - readiness_missing: active work items failing the readiness gate, computed
+//     from active_reducer_work using the gate's own predicate text (outer NOT
+//     EXISTS flipped to EXISTS). Equivalence to the shipped gate is De Morgan exact.
 //
 // Everything downstream of the fence (lock tail, claimed UPDATE) is
 // byte-identical, so the fairness contract (#3385 interleave, #8024
@@ -63,17 +65,70 @@ func reducerClaimProjectorLiveScopesCTE() string {
 func reducerClaimSemanticScalarsCTE() string {
 	return `semantic_scalars AS MATERIALIZED (
     SELECT
-        EXISTS (
-            SELECT 1 FROM fact_work_items
-            WHERE stage = 'projector' AND domain = 'source_local'
-              AND status IN ('pending', 'retrying', 'claimed', 'running')
-        ) AS proj_any_live,
-        (SELECT count(*) FROM fact_work_items
-          WHERE stage = 'projector' AND domain = 'source_local'
-            AND status = 'succeeded') AS proj_done,
-        (SELECT count(*) FROM fact_work_items
-          WHERE stage = 'reducer' AND domain = 'semantic_entity_materialization'
-            AND status IN ('claimed', 'running') AND claim_until > $1) AS sem_inflight
+        CASE
+            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN EXISTS (
+                SELECT 1 FROM fact_work_items
+                WHERE stage = 'projector' AND domain = 'source_local'
+                  AND status IN ('pending', 'retrying', 'claimed', 'running')
+            )
+            ELSE false
+        END AS proj_any_live,
+        CASE
+            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN (
+                SELECT count(*)
+                FROM (
+                    SELECT 1 FROM fact_work_items
+                    WHERE stage = 'projector' AND domain = 'source_local'
+                      AND status = 'succeeded'
+                    LIMIT $6
+                ) AS proj_done_capped
+            )
+            ELSE 0::bigint
+        END AS proj_done,
+        CASE
+            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN (
+                SELECT count(*)
+                FROM live_fence_keys
+                WHERE domain = 'semantic_entity_materialization'
+                  AND claim_until > $1
+            )
+            ELSE 0::bigint
+        END AS sem_inflight
+)`
+}
+
+// reducerClaimActiveReducerWorkCTE scans claim-eligible active reducer rows
+// once per claim (#11941 Wave 11B-PR1) and projects only the narrow columns
+// consumed by readiness_missing, semantic_ranked, and base (synthesizing an
+// entity_key-only jsonb payload for readiness so large raw payloads are not
+// materialized in the tuplestore). Stale-generation exclusion stays in `base`
+// so `semantic_ranked` retains exact pre-consolidation ranking semantics.
+func reducerClaimActiveReducerWorkCTE() string {
+	return `active_reducer_work AS MATERIALIZED (
+    SELECT
+        work_item_id,
+        domain,
+        scope_id,
+        generation_id,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        updated_at,
+        status,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
+        jsonb_build_object('entity_key', payload->>'entity_key') AS payload
+    FROM fact_work_items
+    WHERE stage = 'reducer'
+      AND status IN ('pending', 'retrying', 'claimed', 'running')
+      -- #6828: visibility runs on the clock that stamped the row (same fix
+      -- as the single-claim query): the $1 arm covers app-stamped retry
+      -- rows and simulated clocks, the pending arm covers trigger-stamped
+      -- reopened rows on the database clock.
+      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
+      AND (claim_until IS NULL OR claim_until <= $1)
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
 )`
 }
 
@@ -81,12 +136,11 @@ func reducerClaimSemanticRankedCTE() string {
 	return `semantic_ranked AS MATERIALIZED (
     SELECT work_item_id,
            row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND domain = 'semantic_entity_materialization'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
-      AND (claim_until IS NULL OR claim_until <= $1)
+    FROM active_reducer_work
+    WHERE domain = 'semantic_entity_materialization'
+      AND $5
+      AND $7 > 0
+      AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))
 )`
 }
 
@@ -95,14 +149,14 @@ func reducerClaimSemanticRankedCTE() string {
 // work alias rebound to the CTE's own "w" alias and the outer NOT EXISTS
 // flipped to EXISTS (missing = some requirement has no committed phase). The
 // flip is De Morgan exact, and gate-text drift propagates here automatically
-// instead of silently diverging; the derivability guard pins both.
+// instead of silently diverging; the derivability guard pins both. It reads
+// the once-per-claim active_reducer_work set instead of re-scanning
+// fact_work_items (#11941 Wave 11B-PR1).
 func reducerClaimReadinessMissingCTE() string {
 	return `readiness_missing AS MATERIALIZED (
     SELECT w.work_item_id
-    FROM fact_work_items AS w
-    WHERE w.stage = 'reducer'
-      AND w.status IN ('pending', 'retrying', 'claimed', 'running')
-      AND ` + reducerClaimReadinessMissingPredicateSQL() + `
+    FROM active_reducer_work AS w
+    WHERE ` + reducerClaimReadinessMissingPredicateSQL() + `
 )`
 }
 
@@ -170,19 +224,27 @@ func reducerClaimReadinessMissingPredicateSQL() string {
 // is the fence's purpose.
 func reducerClaimLiveFenceKeysCTE() string {
 	return `live_fence_keys AS MATERIALIZED (
-    SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id
+    SELECT
+        work_item_id,
+        domain,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        claim_until,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
 )`
 }
 
-// reducerClaimBatchGatePrecomputeCTEs joins the four precompute CTEs in WITH
-// order: after reducer_claim_readiness_requirements (which readiness_missing
-// references) and before base (which reads all four through JOINs).
+// reducerClaimBatchGatePrecomputeCTEs joins the precompute CTEs in WITH
+// order: after live_fence_keys and reducer_claim_readiness_requirements, and
+// before base (which reads projector_live_scopes, semantic_scalars,
+// active_reducer_work, semantic_ranked, and readiness_missing).
 func reducerClaimBatchGatePrecomputeCTEs() string {
 	return reducerClaimProjectorLiveScopesCTE() + ",\n" +
 		reducerClaimSemanticScalarsCTE() + ",\n" +
+		reducerClaimActiveReducerWorkCTE() + ",\n" +
 		reducerClaimSemanticRankedCTE() + ",\n" +
 		reducerClaimReadinessMissingCTE()
 }

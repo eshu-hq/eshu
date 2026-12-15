@@ -162,6 +162,25 @@ type IncidentContextResponse struct {
 	AnswerMetadata    answer.AnswerMetadata            `json:"answer_metadata"`
 	Observability     map[string]any                   `json:"observability,omitempty"`
 	PagerDutyContext  map[string]any                   `json:"pagerduty_context,omitempty"`
+	// LinkedSecurityFindings carries the bounded cloud security findings
+	// that triggered this incident, through TRIGGERED_BY_FINDING (#12857).
+	// Empty when no finding links to the incident.
+	LinkedSecurityFindings []IncidentContextLinkedFinding `json:"linked_security_findings,omitempty"`
+}
+
+// IncidentContextLinkedFinding is one compact cloud security finding an
+// incident was triggered by.
+type IncidentContextLinkedFinding struct {
+	FindingUID       string `json:"finding_uid"`
+	FindingID        string `json:"finding_id,omitempty"`
+	Title            string `json:"title,omitempty"`
+	SeverityLabel    string `json:"severity_label,omitempty"`
+	SourceService    string `json:"source_service,omitempty"`
+	AccountID        string `json:"account_id,omitempty"`
+	Region           string `json:"region,omitempty"`
+	FindingType      string `json:"finding_type,omitempty"`
+	ResolutionMethod string `json:"resolution_method,omitempty"`
+	SourceConfidence string `json:"source_confidence,omitempty"`
 }
 
 // IncidentContextIncident is the provider-reported incident anchor.

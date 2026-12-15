@@ -89,6 +89,11 @@ tests:
     class: ci
     reason: "#12263 seeded Neo4j proof of the production documentation document graph writer: an older-fence Deletion and an older-fence complete-generation Sweep leave the DocumentationDocument and its AlertRule DOCUMENTED_IN edge in place and are counted in WriteStats.FenceRejected, a not-older Deletion or Sweep DETACH DELETEs only the dropped document and its bridge edge, kept documents, another scope's document, a document stamped by another writer and the AlertRule survive, replay writes nothing; applies the production schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; not run in the authoring lane (compile-checked only), first CI run is the measurement"
     backends: neo4j
+  - file: go/internal/storage/cypher/edge/writer/incidentfinding/writer_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12857 seeded Neo4j proof of the production incident-to-cloud-security-finding TRIGGERED_BY_FINDING bridge (Index, Match, Projector, Writer): claim/write/retract protocol, wrong-claim and stale-generation fence rejection, exact finding ARN and finding ID matches, derived single-candidate vs ambiguous 2-candidate (0 edges), and both arrival orders (finding-first and incident-first); applies production Incident and CloudSecurityFinding schema, run-unique ids, cleanup on pass and fail; Neo4j-only because Neo4j is the supported backend; compile-checked locally, first CI run is the measurement"
+    backends: neo4j
   - file: go/internal/reducer/advisory/group/parity_live_test.go
     tag: live_nornicdb_answer_truth
     class: scheduled

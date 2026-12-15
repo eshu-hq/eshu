@@ -538,3 +538,66 @@ func TestAmbiguousARNAndResourceIDFailsClosedWithoutFallback(t *testing.T) {
 			writer.writes[0][0].AffectedResourceEdges)
 	}
 }
+
+func TestMaterializeExtractsActorSessionIdentityAndIsSample(t *testing.T) {
+	t.Parallel()
+
+	samplePayload := baseFindingPayload("gd-sample-1", "dk-sample-1", "guardduty", "HIGH", "ACTIVE", nil)
+	samplePayload["is_sample"] = true
+	samplePayload["actor_summary"] = map[string]any{
+		"principal_arn":     "arn:aws:sts::123456789012:assumed-role/app-role/alice@example.com",
+		"principal_type":    "AssumedRole",
+		"principal_id":      "AROAEXAMPLE:alice@example.com",
+		"role_session_name": "alice@example.com",
+		"user_name":         "app-role",
+		"access_key_id":     "ASIAEXAMPLEKEY1234",
+		"remote_ip":         "198.51.100.42",
+	}
+
+	unsetPayload := baseFindingPayload("sh-unset-1", "dk-unset-1", "securityhub", "MEDIUM", "ACTIVE", nil)
+
+	writer := &recordingGraphWriter{}
+	handler := Handler{
+		FactLoader: stubFactLoader{envelopes: []facts.Envelope{
+			{
+				FactID: "f-sample", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+				ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-sample", Payload: samplePayload,
+			},
+			{
+				FactID: "f-unset", FactKind: cloud.SecurityFindingFactKind, SchemaVersion: "1.0.0",
+				ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-sample", Payload: unsetPayload,
+			},
+		}},
+		GraphWriter: writer,
+	}
+
+	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "i-sample", Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
+		ScopeID: "aws:123456789012:us-east-1", GenerationID: "gen-sample",
+	}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if len(writer.writes) != 1 || len(writer.writes[0]) != 2 {
+		t.Fatalf("writes = %+v, want 1 batch of 2 rows", writer.writes)
+	}
+	byID := make(map[string]secfinding.Row, 2)
+	for _, r := range writer.writes[0] {
+		byID[r.FindingID] = r
+	}
+	sampleRow := byID["gd-sample-1"]
+	if sampleRow.IsSample == nil || !*sampleRow.IsSample {
+		t.Fatalf("sampleRow.IsSample = %v, want true", sampleRow.IsSample)
+	}
+	if sampleRow.ActorSummary == nil {
+		t.Fatal("sampleRow.ActorSummary = nil")
+	}
+	if derefPtr(sampleRow.ActorSummary.PrincipalID) != "AROAEXAMPLE:alice@example.com" ||
+		derefPtr(sampleRow.ActorSummary.RoleSessionName) != "alice@example.com" ||
+		derefPtr(sampleRow.ActorSummary.UserName) != "app-role" {
+		t.Fatalf("sampleRow.ActorSummary = %+v", sampleRow.ActorSummary)
+	}
+	unsetRow := byID["sh-unset-1"]
+	if unsetRow.IsSample != nil {
+		t.Fatalf("unsetRow.IsSample = %v, want nil (never fabricate false)", *unsetRow.IsSample)
+	}
+}
