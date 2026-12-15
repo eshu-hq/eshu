@@ -30,7 +30,7 @@
 // Edit, so keeping it out of the eager main chunk matters for the console
 // bundle-budget gate (scripts/console-bundle-budget.mjs), the same pattern
 // WorkspacePage already uses in appRoutes.tsx.
-import { useEffect, useRef, useState, useCallback, lazy, Suspense } from "react";
+import { useState, useCallback, lazy, Suspense } from "react";
 
 import { fmt, dash } from "./adminFormat";
 import { loadIdPGroupMappings } from "../../api/adminConsole";
@@ -45,6 +45,7 @@ import type { AdminProviderConfigItem } from "../../api/adminProviderConfig";
 import type { EshuApiClient } from "../../api/client";
 import { Panel, Badge } from "../../components/atoms";
 import { useConfirm } from "../../components/useConfirm";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { ProviderBrandIcon } from "../ProviderBrandIcon";
 
 const ProviderConfigDrawer = lazy(() =>
@@ -84,69 +85,58 @@ export function AdminProvidersPanel({
   readonly client?: EshuApiClient;
   readonly baseUrl?: string;
 }): React.JSX.Element {
-  const [items, setItems] = useState<readonly AdminProviderConfigItem[]>([]);
-  const [mappingCounts, setMappingCounts] = useState<Map<string, number>>(new Map());
-  const [truncated, setTruncated] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [drawer, setDrawer] = useState<{
-    mode: "create" | "edit";
-    item?: AdminProviderConfigItem;
+    readonly client: EshuApiClient | undefined;
+    readonly mode: "create" | "edit";
+    readonly item?: AdminProviderConfigItem;
   } | null>(null);
-  const { confirm, confirmDialog, cancelConfirm } = useConfirm();
+  const { confirm, confirmDialog } = useConfirm(client);
 
-  // A source change invalidates a confirmation opened against the previous
-  // client — see AdminTokensPanel for the full reasoning. This panel already
-  // resets rows and closes the drawer on a client change for the same reason
-  // (#5034); a pending confirmation is the same stale-source hazard.
-  useEffect(() => {
-    cancelConfirm();
-  }, [client, cancelConfirm]);
+  // Tag loaded rows with the originating client:
+  // - A same-client refreshKey bump keeps the table and open drawer mounted (#5033).
+  // - A client swap immediately hides prior-client rows and closes any prior-client drawer (#5034).
+  const providersRes = useAsyncResource(
+    async () => {
+      const target = client!;
+      const result = await loadProviderConfigs(target);
+      return { client: target, result };
+    },
+    [client, refreshKey],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Providers unavailable from this source.",
+    },
+  );
+  const mappingsRes = useAsyncResource(
+    async () => {
+      const target = client!;
+      const counts = await countMappingsByProvider(target);
+      return { client: target, counts };
+    },
+    [client, refreshKey],
+    {
+      enabled: Boolean(client),
+      fallbackError: "Group mappings unavailable.",
+    },
+  );
 
-  const previousClientRef = useRef(client);
-  useEffect(() => {
-    let cancelled = false;
-    // A client (source) change must reset to the initial-load state. `loaded`
-    // is preserved across a same-client refreshKey bump so an open drawer
-    // survives a reload (#5033), but a NEW client's rows must not be shown from
-    // the previous source's `items` while the new load is in flight: the row
-    // actions bind to the new client, so a stale row could act on the wrong
-    // source's provider_config_id (#5034 review). Reset rows + `loaded` and
-    // close any open drawer (its client is now stale) on a real client change.
-    const clientChanged = previousClientRef.current !== client;
-    previousClientRef.current = client;
-    if (clientChanged) {
-      setLoaded(false);
-      setItems([]);
-      setMappingCounts(new Map());
-      setDrawer(null);
-    }
-    if (!client) {
-      setUnavailable(true);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    void loadProviderConfigs(client).then((r) => {
-      if (cancelled) return;
-      setItems(r.items);
-      setTruncated(r.truncated);
-      setUnavailable(r.provenance === "unavailable");
-      setLoading(false);
-      setLoaded(true);
-    });
-    void countMappingsByProvider(client).then((counts) => {
-      if (cancelled) return;
-      setMappingCounts(counts);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, refreshKey]);
+  const matchedProviders =
+    client && providersRes.data?.client === client ? providersRes.data.result : null;
+  const mappingCounts =
+    client && mappingsRes.data?.client === client
+      ? mappingsRes.data.counts
+      : new Map<string, number>();
+  const activeDrawer = drawer && drawer.client === client ? drawer : null;
+  const loaded = matchedProviders !== null;
+  const loading = Boolean(client) && !loaded && !providersRes.error;
+  const unavailable =
+    !client || Boolean(providersRes.error) || matchedProviders?.provenance === "unavailable";
+  const items = matchedProviders?.items ?? [];
+  const truncated = matchedProviders?.truncated ?? false;
 
   const onTest = useCallback(
     async (item: AdminProviderConfigItem) => {
@@ -215,7 +205,7 @@ export function AdminProvidersPanel({
           <button
             type="button"
             className="btn-ghost active"
-            onClick={() => setDrawer({ mode: "create" })}
+            onClick={() => setDrawer({ client, mode: "create" })}
           >
             Add provider
           </button>
@@ -236,65 +226,54 @@ export function AdminProvidersPanel({
       {items.length === 0 ? (
         <p className="empty-note">No identity providers configured.</p>
       ) : (
-        <table className="data-table" aria-label="Providers">
-          <thead>
-            <tr>
-              <th>Label</th>
-              <th>Kind</th>
-              <th>Status</th>
-              <th>Last login</th>
-              <th>Group mappings</th>
-              <th>Secret rotation</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const envManaged = item.managed_by === "environment";
-              const busy = busyId === item.provider_config_id;
-              const count = mappingCounts.get(item.provider_config_id);
-              return (
-                <tr key={item.provider_config_id}>
-                  <td>
-                    <span className="provider-label-cell">
-                      <ProviderBrandIcon
-                        iconHint={item.brand_preset ?? toFormKind(item.provider_kind)}
-                        size={15}
-                      />
-                      <span>{deriveProviderLabel(item)}</span>
-                      {item.brand_preset ? <Badge tone="neutral">{item.brand_preset}</Badge> : null}
-                      {envManaged ? <Badge tone="violet">env-managed</Badge> : null}
-                    </span>
-                  </td>
-                  <td>{kindLabel(item.provider_kind)}</td>
-                  <td>{statusBadge(item.status)}</td>
-                  <td>—</td>
-                  <td>{count !== undefined ? count : "—"}</td>
-                  <td>{fmt(item.updated_at)}</td>
-                  <td>
-                    <div className="row wrap" style={{ gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn-ghost"
-                        disabled={busy || !client}
-                        onClick={() => void onTest(item)}
-                      >
-                        {busy ? "Working…" : "Test"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-ghost"
-                        disabled={busy || envManaged}
-                        title={
-                          envManaged
-                            ? "Defined by deployment — edit in your IaC, not here."
-                            : undefined
-                        }
-                        onClick={() => setDrawer({ mode: "edit", item })}
-                      >
-                        Edit
-                      </button>
-                      {item.status === "active" ? (
+        <div className="table-scroll" role="region" aria-label="Providers table" tabIndex={0}>
+          <table className="data-table" aria-label="Providers">
+            <thead>
+              <tr>
+                <th>Label</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>Last login</th>
+                <th>Group mappings</th>
+                <th>Secret rotation</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => {
+                const envManaged = item.managed_by === "environment";
+                const busy = busyId === item.provider_config_id;
+                const count = mappingCounts.get(item.provider_config_id);
+                return (
+                  <tr key={item.provider_config_id}>
+                    <td>
+                      <span className="provider-label-cell">
+                        <ProviderBrandIcon
+                          iconHint={item.brand_preset ?? toFormKind(item.provider_kind)}
+                          size={15}
+                        />
+                        <span>{deriveProviderLabel(item)}</span>
+                        {item.brand_preset ? (
+                          <Badge tone="neutral">{item.brand_preset}</Badge>
+                        ) : null}
+                        {envManaged ? <Badge tone="violet">env-managed</Badge> : null}
+                      </span>
+                    </td>
+                    <td>{kindLabel(item.provider_kind)}</td>
+                    <td>{statusBadge(item.status)}</td>
+                    <td>—</td>
+                    <td>{count !== undefined ? count : "—"}</td>
+                    <td>{fmt(item.updated_at)}</td>
+                    <td>
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy || !client}
+                          onClick={() => void onTest(item)}
+                        >
+                          {busy ? "Working…" : "Test"}
+                        </button>
                         <button
                           type="button"
                           className="btn-ghost"
@@ -304,26 +283,41 @@ export function AdminProvidersPanel({
                               ? "Defined by deployment — edit in your IaC, not here."
                               : undefined
                           }
-                          onClick={() => void onDisable(item)}
+                          onClick={() => setDrawer({ client, mode: "edit", item })}
                         >
-                          Disable
+                          Edit
                         </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                        {item.status === "active" ? (
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            disabled={busy || envManaged}
+                            title={
+                              envManaged
+                                ? "Defined by deployment — edit in your IaC, not here."
+                                : undefined
+                            }
+                            onClick={() => void onDisable(item)}
+                          >
+                            Disable
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {drawer && client ? (
+      {activeDrawer && client ? (
         <Suspense fallback={null}>
           <ProviderConfigDrawer
             client={client}
             baseUrl={baseUrl ?? ""}
-            existing={drawer.mode === "edit" ? drawer.item : undefined}
+            existing={activeDrawer.mode === "edit" ? activeDrawer.item : undefined}
             onClose={() => setDrawer(null)}
             onSaved={() => setRefreshKey((k) => k + 1)}
           />

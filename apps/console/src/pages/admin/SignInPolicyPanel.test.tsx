@@ -136,4 +136,26 @@ describe("SignInPolicyPanel", () => {
     render(<SignInPolicyPanel />);
     expect(screen.getByText("Sign-in policy unavailable from this source.")).toBeInTheDocument();
   });
+
+  it("never renders stale policy state from a previous client after a client swap", async () => {
+    const clientA = makeClient({
+      getJson: async () => ({
+        ...basePolicy,
+        require_mfa_for_all_users: true,
+        idle_timeout_seconds: 900,
+      }),
+    });
+    const pending = new Promise<never>(() => {});
+    const clientB = makeClient({
+      getJson: async () => pending,
+    });
+
+    const { rerender } = render(<SignInPolicyPanel client={clientA} />);
+    const mfaCheckbox = await screen.findByLabelText("Require MFA for all users");
+    expect(mfaCheckbox).toBeChecked();
+
+    rerender(<SignInPolicyPanel client={clientB} />);
+    expect(screen.queryByLabelText("Require MFA for all users")).not.toBeInTheDocument();
+    expect(screen.getByText("Loading sign-in policy…")).toBeInTheDocument();
+  });
 });

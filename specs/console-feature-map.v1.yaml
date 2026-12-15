@@ -333,8 +333,11 @@
       "route": "/admin", "entry": "/admin", "catalog_workflow": "admin-sign-in-policy-tab",
       "interactions": [
         {"action": "click", "target": "role=tab[name=\"Group → role mappings\"]", "purpose": "Open group mappings"},
-        {"action": "click", "target": "role=tab[name=\"Sign-in policy\"]", "purpose": "Open the sign-in policy"}],
-      "invariants": {"visible": [".page-shell >> role=heading[name=\"Role assignments\"]", "role=tab[name=\"Providers\"]"], "requests": ["GET /api/v0/auth/admin/roles"]},
+        {"action": "click", "target": "role=tab[name=\"Sign-in policy\"]", "purpose": "Open the sign-in policy"},
+        {"action": "click", "target": "role=tab[name=\"Users & Roles\"]", "purpose": "Open invitations, role assignments, and roles"},
+        {"action": "click", "target": "role=tab[name=\"Audit\"]", "purpose": "Open audit summary and events"},
+        {"action": "click", "target": "role=tab[name=\"Identity & Access\"]", "purpose": "Return to identity providers and sign-in policy"}],
+      "invariants": {"visible": ["role=tab[name=\"Identity & Access\"]", "role=tab[name=\"Users & Roles\"]", "role=tab[name=\"Providers\"]"], "requests": ["GET /api/v0/auth/admin/provider-configs"]},
       "capture": {"target": ".page-shell .page-shell", "artifact": "admin"} },
     { "id": "workspace", "name": "Workspace",
       "route": "/workspace/:entityKind/:entityId", "entry": "/workspace/repositories/repository%3Acheckout-service", "catalog_workflow": "repositories-source-workspace-retained-routes",

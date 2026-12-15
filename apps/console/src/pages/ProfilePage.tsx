@@ -4,17 +4,19 @@
 // endpoints. No secrets are rendered: session_hash, token_hash, csrf tokens,
 // and MFA credential handles are never surfaced. An error on any section
 // renders "—" / unavailable rather than fabricated data.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { fmt } from "./tokens/tokenFormat";
 import { TokensSection } from "./tokens/TokensSection";
 import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
 import type { EshuApiClient } from "../api/client";
 import { loadProfile, loadSessions, loadTokens } from "../api/userProfile";
-import type { ProfileData, BrowserSessionItem, APITokenItem } from "../api/userProfile";
+import type { ProfileData, BrowserSessionItem } from "../api/userProfile";
 import { Panel, Badge } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./liveInventory.css";
+import "./adminPage.css";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -119,22 +121,24 @@ function ContextSection({
         </dd>
       </dl>
       {memberships.length > 0 ? (
-        <table className="data-table" aria-label="Memberships">
-          <thead>
-            <tr>
-              <th>Tenant</th>
-              <th>Workspace</th>
-            </tr>
-          </thead>
-          <tbody>
-            {memberships.map((m, i) => (
-              <tr key={i}>
-                <td>{m.tenant_id}</td>
-                <td>{m.workspace_id}</td>
+        <div className="table-scroll" role="region" aria-label="Memberships table" tabIndex={0}>
+          <table className="data-table" aria-label="Memberships">
+            <thead>
+              <tr>
+                <th>Tenant</th>
+                <th>Workspace</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {memberships.map((m, i) => (
+                <tr key={i}>
+                  <td>{m.tenant_id}</td>
+                  <td>{m.workspace_id}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </Panel>
   );
@@ -229,38 +233,40 @@ function SessionsSection({
   }
   return (
     <Panel title="Browser sessions">
-      <table className="data-table" aria-label="Browser sessions">
-        <thead>
-          <tr>
-            <th>Issued</th>
-            <th>Last seen</th>
-            <th>Idle expires</th>
-            <th>Absolute expires</th>
-            <th>Workspace</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s, i) => (
-            <tr key={i} aria-current={s.current ? "true" : undefined}>
-              <td>{fmt(s.issued_at)}</td>
-              <td>{fmt(s.last_seen_at)}</td>
-              <td>{fmt(s.idle_expires_at)}</td>
-              <td>{fmt(s.absolute_expires_at)}</td>
-              <td>{s.workspace_id ?? "—"}</td>
-              <td>
-                {s.revoked_at ? (
-                  <Badge tone="crit">revoked</Badge>
-                ) : s.current ? (
-                  <Badge tone="teal">current</Badge>
-                ) : (
-                  <Badge tone="neutral">active</Badge>
-                )}
-              </td>
+      <div className="table-scroll" role="region" aria-label="Browser sessions table" tabIndex={0}>
+        <table className="data-table" aria-label="Browser sessions">
+          <thead>
+            <tr>
+              <th>Issued</th>
+              <th>Last seen</th>
+              <th>Idle expires</th>
+              <th>Absolute expires</th>
+              <th>Workspace</th>
+              <th>Status</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {sessions.map((s, i) => (
+              <tr key={i} aria-current={s.current ? "true" : undefined}>
+                <td>{fmt(s.issued_at)}</td>
+                <td>{fmt(s.last_seen_at)}</td>
+                <td>{fmt(s.idle_expires_at)}</td>
+                <td>{fmt(s.absolute_expires_at)}</td>
+                <td>{s.workspace_id ?? "—"}</td>
+                <td>
+                  {s.revoked_at ? (
+                    <Badge tone="crit">revoked</Badge>
+                  ) : s.current ? (
+                    <Badge tone="teal">current</Badge>
+                  ) : (
+                    <Badge tone="neutral">active</Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   );
 }
@@ -270,62 +276,72 @@ function SessionsSection({
 // ---------------------------------------------------------------------------
 
 export function ProfilePage({ client }: { readonly client?: EshuApiClient }): React.JSX.Element {
-  const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [profileUnavailable, setProfileUnavailable] = useState(false);
-  const [sessions, setSessions] = useState<readonly BrowserSessionItem[]>([]);
-  const [sessionsUnavailable, setSessionsUnavailable] = useState(false);
-  const [tokens, setTokens] = useState<readonly APITokenItem[]>([]);
-  const [tokensUnavailable, setTokensUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [profileRefresh, setProfileRefresh] = useState(0);
+  const [tokensRefresh, setTokensRefresh] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setLoading(false);
-      setProfileUnavailable(true);
-      setSessionsUnavailable(true);
-      setTokensUnavailable(true);
-      return;
-    }
+  const profileRes = useAsyncResource(
+    async () => ({ client, result: await loadProfile(client!) }),
+    [client, profileRefresh],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Profile unavailable from this source.",
+    },
+  );
+  const sessionsRes = useAsyncResource(
+    async () => ({ client, result: await loadSessions(client!) }),
+    [client],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Sessions unavailable from this source.",
+    },
+  );
+  const tokensRes = useAsyncResource(
+    async () => ({ client, result: await loadTokens(client!) }),
+    [client, tokensRefresh],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Tokens unavailable from this source.",
+    },
+  );
 
-    void Promise.all([loadProfile(client), loadSessions(client), loadTokens(client)]).then(
-      ([p, s, t]) => {
-        if (cancelled) return;
-        setProfile(p.data);
-        setProfileUnavailable(p.provenance === "unavailable");
-        setSessions(s.sessions);
-        setSessionsUnavailable(s.provenance === "unavailable");
-        setTokens(t.tokens);
-        setTokensUnavailable(t.provenance === "unavailable");
-        setLoading(false);
-      },
-    );
+  const profileData =
+    profileRes.data && profileRes.data.client === client ? profileRes.data.result : null;
+  const sessionsData =
+    sessionsRes.data && sessionsRes.data.client === client ? sessionsRes.data.result : null;
+  const tokensData =
+    tokensRes.data && tokensRes.data.client === client ? tokensRes.data.result : null;
 
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  const loading =
+    Boolean(client) &&
+    ((profileData === null && !profileRes.error) ||
+      (sessionsData === null && !sessionsRes.error) ||
+      (tokensData === null && !tokensRes.error));
+
+  const profile = client ? (profileData?.data ?? null) : null;
+  const profileUnavailable =
+    !client || Boolean(profileRes.error) || profileData?.provenance === "unavailable";
+  const sessions = client ? (sessionsData?.sessions ?? []) : [];
+  const sessionsUnavailable =
+    !client || Boolean(sessionsRes.error) || sessionsData?.provenance === "unavailable";
+  const tokens = client ? (tokensData?.tokens ?? []) : [];
+  const tokensUnavailable =
+    !client || Boolean(tokensRes.error) || tokensData?.provenance === "unavailable";
 
   // reloadProfile refreshes only the MFA-status-bearing profile panel after
-  // a successful TOTP enrollment (issue #4986), so "MFA active" flips to
-  // enabled without a full page reload.
+  // a successful TOTP enrollment (issue #4986).
   function reloadProfile(): void {
     if (!client) return;
-    void loadProfile(client).then((p) => {
-      setProfile(p.data);
-      setProfileUnavailable(p.provenance === "unavailable");
-    });
+    setProfileRefresh((n) => n + 1);
   }
 
   // reloadTokens refreshes only the tokens panel after a create/rotate/revoke
-  // (issue #5164), so the list reflects the authoritative server state
-  // instead of trusting the client-side mutation's own echo.
+  // (issue #5164).
   function reloadTokens(): void {
     if (!client) return;
-    void loadTokens(client).then((t) => {
-      setTokens(t.tokens);
-      setTokensUnavailable(t.provenance === "unavailable");
-    });
+    setTokensRefresh((n) => n + 1);
   }
 
   if (loading) {
@@ -333,7 +349,7 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
   }
 
   return (
-    <section className="page-shell">
+    <section className="page-shell identity-shell">
       <h1>Profile</h1>
       <div className="panel-grid">
         <IdentitySection
