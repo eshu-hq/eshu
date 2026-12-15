@@ -394,6 +394,10 @@ func finishDomainFamilySweep(
 		_ = tx.Rollback()
 		return false, err
 	}
+	// Readiness assumes all fact_records writers are already dual-writing
+	// domain_family (#11944 Stage 2B PR2a) so no concurrent NULLs land behind
+	// the final sweep frontier; the Stage 2B cutover migration still re-verifies
+	// zero NULL domain_family rows as the enforcing gate before partitioning.
 	if _, err := tx.ExecContext(
 		ctx,
 		markFactRecordsDomainFamilyReadySQL,

@@ -31,14 +31,14 @@ Neither a cancel nor a deadline interrupts an in-flight `BEGIN`, `COMMIT` or
 `ROLLBACK` on a lock session, and shutdown waits for these five loops with no
 deadline of its own. The reducer sets no server timeout for `BEGIN`. The ArgoCD
 loop sets `SET LOCAL statement_timeout` in each transaction, so the server
-bounds the time its `COMMIT` spends executing. The other three loops set no
+bounds the time its `COMMIT` spends executing. The other four loops set no
 `statement_timeout`; package consumption sets only `lock_timeout`, which bounds
 lock waits, not run time. A `statement_timeout` limits only server-side work:
 in every loop, the ArgoCD loop included, a stalled network or dead peer is
 bounded only by TCP failure detection and the orchestrator's termination grace
 period, which ends in `SIGKILL`. Without a `statement_timeout` from the DSN,
 role, or database, the same two bounds also cover a slow server in the other
-three loops. The server ends a killed process's session
+four loops. The server ends a killed process's session
 once it notices the closed connection, and that releases the advisory lock.
 
 ## Search-document catch-up
