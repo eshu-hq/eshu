@@ -840,7 +840,7 @@ internal/graph/entity.go:50:6: unreachable func: ValidateCypherPropertyKeys
 internal/graph/entity.go:63:6: unreachable func: BuildEntityMergeStatement
 internal/graph/index_key_guard_report.go:60:6: unreachable func: ResetUnanalyzedWarningForTest
 internal/graph/schema.go:73:6: unreachable func: EnsureSchema
-internal/graph/schema_application.go:190:6: unreachable func: PreModuleIdentitySchemaApplication
+internal/graph/schema_application.go:192:6: unreachable func: PreModuleIdentitySchemaApplication
 internal/graph/schema_statements.go:17:6: unreachable func: SchemaStatements
 internal/graph/writer.go:20:17: unreachable func: Record.Clone
 internal/graph/writer.go:38:26: unreachable func: Materialization.ScopeGenerationKey

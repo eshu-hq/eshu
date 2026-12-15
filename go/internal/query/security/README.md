@@ -138,9 +138,11 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   hydrates linked `:AFFECTS` `:CloudResource` targets in a separate
   single-clause `UNWIND` query.
   - **Sample exclusion & index semantics**: `(f.is_sample IS NULL OR f.is_sample = false)`
-    is a post-anchor filter (not a standalone strictly-indexed entry anchor),
-    while explicit `f.is_sample = true` equality can seek the
-    `cloud_security_finding_is_sample` index. Synthetic sample findings
+    is a post-anchor filter (not a standalone strictly-indexed entry anchor);
+    `include_samples=true` omits the filter entirely. The
+    `cloud_security_finding_is_sample` index is provisioned alongside the other
+    promoted properties for future sample-only lookups, while current read
+    paths rely on the primary entry anchors above. Synthetic sample findings
     (`f.is_sample = true`) are excluded by default (retaining pre-migration
     `NULL` and explicit `false` nodes) across `/findings`, `/findings/summary`,
     `/posture`, and — because they share `buildFindingPredicates` — the
@@ -149,7 +151,14 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   - **Rollout replay requirement**: pre-existing `:CloudSecurityFinding` nodes
     written before `#12855` lack promoted `actor_*` properties and fixed-width
     UTC nanosecond timestamps (`2006-01-02T15:04:05.000000000Z`) until
-    re-materialized by the next finding scope generation/replay.
+    re-materialized by the next finding scope generation/replay. **Until those
+    legacy rows are replayed**, time-filtered reads (`since`, `until`,
+    `first_seen_since`, `first_seen_until`) can miscompare pre-migration rows
+    that stored unpadded whole-second strings (e.g., `...T12:00:00Z` sorts
+    after `...T12:00:00.000000000Z`, so an equal-instant `until` bound excludes
+    them) or non-UTC offsets (e.g., `+02:00` strings can falsely pass a `since`
+    bound). Findings whose upstream sources have stopped emitting require an
+    explicit finding-scope replay to normalize their stored timestamps.
 
 ## Truth Omissions & Response Size Budget
 
