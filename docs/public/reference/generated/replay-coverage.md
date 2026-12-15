@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the C-1 coverage manifest and the source-of-truth registries (epic [#4172](https://github.com/eshu-hq/eshu/issues/4172)); it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 543/545 surfaces satisfied (99.63%)** — mode: blocking.
+**Overall: 544/545 surfaces satisfied (99.82%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -13,7 +13,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
 | Capability claims | 205 | 205 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
-| Read surfaces (API/MCP) | 30 | 31 | 96.77% | 1 | 0 | 1 |
+| Read surfaces (API/MCP) | 31 | 31 | 100.00% | 0 | 0 | 2 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
 | Projections (cost/ordering) | 37 | 37 | 100.00% | 0 | 0 | 1 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
 | Retractable node types (delta) | 116 | 116 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **543** | **545** | **99.63%** | **2** | **0** | **13** |
+| **Total** | **544** | **545** | **99.82%** | **1** | **0** | **14** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 286 | 287 | 99.65% | 1 | 0 | 3 |
+| baseline | 287 | 287 | 100.00% | 0 | 0 | 4 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 208 | 209 | 99.52% | 1 | 0 | 1 |
@@ -44,17 +44,13 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 ## Gaps — surfaces still needing a replay scenario
 
-2 surface(s) uncovered or unresolved:
-
-### Read surfaces (API/MCP) (1)
-
-- `read_surface:GET /api/v0/security/cloudtrail/activity` (baseline)
+1 surface(s) uncovered or unresolved:
 
 ### Retractable edge types (delta) (1)
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-## Covered surfaces (543)
+## Covered surfaces (544)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -310,6 +306,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `read_surface:GET /api/v0/package-registry/packages` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/package-registry/packages?ecosystem=go&limit=50` |
 | `read_surface:GET /api/v0/repositories` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/repositories` |
 | `read_surface:GET /api/v0/secrets-iam/posture-summary` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/secrets-iam/posture-summary?scope_id=supply-chain-demo` |
+| `read_surface:GET /api/v0/security/cloudtrail/activity` | baseline | exempt | — | Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary facts are emitted only when both scope config cloudtrail_lookup.enabled and ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122), so the offline credential-free golden-corpus fixture produces zero facts for this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL, 44/44 mutation coverage, and 256 KiB response budgeting are verified by internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail tests. |
 | `read_surface:GET /api/v0/security/findings` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/security/findings` |
 | `read_surface:GET /api/v0/semantic/code-hints` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/semantic/code-hints?provider_profile_id=semantic-code-default&limit=25` |
 | `read_surface:GET /api/v0/semantic/documentation-observations` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `GET /api/v0/semantic/documentation-observations?provider_profile_id=semantic-docs-default&limit=25` |

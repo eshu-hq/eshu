@@ -1027,6 +1027,22 @@ exemptions:
       capability matrix; covering it would require a profile that enables the
       provider security-alert reconciliation read model.
 
+  # eshu-hq/eshu#12858: bounded finding-anchored CloudTrail activity lookup is
+  # strictly dual opt-in, default-OFF, and dormant in shipped binaries until
+  # eshu-hq/eshu-collector-aws-cloud#122 wires ClaimedSource and
+  # ApplyCloudTrailLookupEnv in the extracted satellite.
+  - surface: read_surface:GET /api/v0/security/cloudtrail/activity
+    reason: >-
+      Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary
+      facts are emitted only when both scope config cloudtrail_lookup.enabled and
+      ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents
+      (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122),
+      so the offline credential-free golden-corpus fixture produces zero facts for
+      this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL,
+      44/44 mutation coverage, and 256 KiB response budgeting are verified by
+      internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail
+      tests.
+
   # eshu-hq/eshu#5393 Phase 1: the ref_overlay contract-only kinds declare
   # the ref_overlay_isolation reducer domain, but no projection writer
   # exists for it yet — the RefSnapshot join and overlay projection land in

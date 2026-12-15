@@ -4,11 +4,11 @@
   "totals": {
     "total": 545,
     "covered": 530,
-    "uncovered": 2,
+    "uncovered": 1,
     "unresolved": 0,
-    "exempt": 13,
+    "exempt": 14,
     "proof_off": 0,
-    "percent_satisfied": 99.63
+    "percent_satisfied": 99.82
   },
   "registry_summaries": [
     {
@@ -45,11 +45,11 @@
       "registry": "fact_kind_registry",
       "total": 31,
       "covered": 29,
-      "uncovered": 1,
+      "uncovered": 0,
       "unresolved": 0,
-      "exempt": 1,
+      "exempt": 2,
       "proof_off": 0,
-      "percent_satisfied": 96.77
+      "percent_satisfied": 100
     },
     {
       "registry": "parser_backing_ledger",
@@ -127,11 +127,11 @@
       "scenario_type": "baseline",
       "total": 287,
       "covered": 283,
-      "uncovered": 1,
+      "uncovered": 0,
       "unresolved": 0,
-      "exempt": 3,
+      "exempt": 4,
       "proof_off": 0,
-      "percent_satisfied": 99.65
+      "percent_satisfied": 100
     },
     {
       "scenario_type": "cost",
@@ -2709,8 +2709,8 @@
       "registry": "fact_kind_registry",
       "key": "read_surface:GET /api/v0/security/cloudtrail/activity",
       "scenario_type": "baseline",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type baseline"
+      "status": "exempt",
+      "detail": "Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary facts are emitted only when both scope config cloudtrail_lookup.enabled and ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122), so the offline credential-free golden-corpus fixture produces zero facts for this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL, 44/44 mutation coverage, and 256 KiB response budgeting are verified by internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail tests."
     },
     {
       "registry": "fact_kind_registry",
@@ -5592,7 +5592,6 @@
     }
   ],
   "gaps": [
-    "read_surface:GET /api/v0/security/cloudtrail/activity",
     "retractable_edge:DERIVED_OWNED_BY|delta_tombstone"
   ],
   "proof_off_surfaces": null,
