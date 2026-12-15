@@ -51,6 +51,47 @@ a single-anchor caller can newly see `image_to_sbom_evidence_missing` when
 attachments for its image digest lack that anchor attribution, which
 matches what its list read can see.
 
+## Composite Posture Budget, Legs, and Coverage
+
+`GET /api/v0/security/posture` runs its legs in parallel under one read
+budget. `ESHU_QUERY_SECURITY_POSTURE_TIMEOUT` sets it (default `15s`,
+accepted `1s` to `25s`, under the `30s` MCP dispatch limit). Wire it with
+`ResolvePostureTimeout` into `Handler.PostureTimeout`; a bad value logs a
+WARN and uses the default. `context.WithTimeout` keeps an earlier request
+deadline, so the tighter limit wins.
+
+Legs: `code_supply_chain`, `cloud_findings`, `toxic_hosts`,
+`hardcoded_secrets`, `collector_readiness`, `container_images`,
+`sbom_attachments`, `security_alerts`, `k8s_coverage`, `iac_coverage`. Each
+completion increments `eshu_dp_query_security_posture_leg_outcomes_total`
+with `leg` and `outcome` (`ok`, `timeout`, `canceled`, `error`,
+`not_configured`). A failed leg also logs WARN `security posture leg
+degraded` (`leg`, `outcome`, `duration_seconds`, `error` truncated to 256
+runes) and records an error event on the `query.security_posture` span.
+Non-fatal legs degrade into a `truth.omissions` entry whose detail ends in
+`timed out after <budget>`, `request canceled`, or `read failed`.
+`cloud_findings`, `toxic_hosts`, and an unavailable supply-chain supports
+read model still fail the request, after the same log, span, and counter.
+
+Coverage percentages (`correlation_coverage`), each null with an omission
+when its leg failed or its denominator is zero:
+
+| Field | Numerator / denominator |
+|---|---|
+| `oci_labeled_pct` | `container_images_exact_digest` / `container_images_total` (distinct digests) |
+| `sbom_coverage_pct` | `sbom_attached_distinct_digests` / `container_images_exact_digest`; null with an omission when the numerator is larger |
+| `k8s_workload_linked_pct` | `k8s_workloads_linked` (`RUNS_IMAGE`) / `k8s_workloads_total` |
+| `iac_owned_pct` | `cloud_resources_iac_owned` (exact `APPLIED_AS`) / `cloud_resources_total` |
+| `dependabot_matched_pct` | `security_alerts_matched` / `security_alerts_total` |
+
+Breakdowns that never widen a headline ratio: `sbom_attached` (attachment
+rows), `k8s_workloads_live_bound` (`BINDS_LIVE_WORKLOAD`),
+`k8s_workloads_gitops_synced` (`SYNCS_RESOURCE`),
+`cloud_resources_tag_correlated` (`TAG_CORRELATED_WITH`, confidence below
+0.80), and `cloud_resources_derived_owned` (`DERIVED_OWNED_BY`, derived
+confidence). The Kubernetes and IaC counts run only for unscoped, unfiltered
+callers.
+
 ## Query Parameters (`GET /api/v0/security/findings` & `GET /api/v0/security/findings/summary`)
 
 | Parameter | Type | Validation / Bounds | Default |

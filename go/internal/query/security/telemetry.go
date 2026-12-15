@@ -15,6 +15,12 @@ import (
 
 const securityMeterName = "eshu/go/internal/query/security"
 
+// postureLegOutcomesMetricName counts each composite posture leg by closed
+// `leg` and `outcome` (ok, timeout, canceled, error, not_configured), #12852.
+// The registration call repeats the literal because the telemetry coverage
+// verifier reads registered names from the call site.
+const postureLegOutcomesMetricName = "eshu_dp_query_security_posture_leg_outcomes_total"
+
 var (
 	telemetryMu                 sync.Mutex
 	telemetryInitialized        bool
@@ -28,6 +34,7 @@ var (
 	cveCorrErrorsCounter        metric.Int64Counter
 	postureDurationHist         metric.Float64Histogram
 	postureErrorsCounter        metric.Int64Counter
+	postureLegOutcomesCounter   metric.Int64Counter
 	remediationDurationHist     metric.Float64Histogram
 	remediationErrorsCounter    metric.Int64Counter
 	remResourcesDurationHist    metric.Float64Histogram
@@ -138,6 +145,14 @@ func initCoreSecurityTelemetry(meter metric.Meter) {
 	)
 	if err != nil {
 		postureErrorsCounter = nil
+	}
+	postureLegOutcomesCounter, err = meter.Int64Counter(
+		"eshu_dp_query_security_posture_leg_outcomes_total",
+		metric.WithDescription("Composite DevSecOps posture leg completions by closed leg and outcome"),
+		metric.WithUnit("{leg}"),
+	)
+	if err != nil {
+		postureLegOutcomesCounter = nil
 	}
 }
 
@@ -311,6 +326,17 @@ func recordPostureError(ctx context.Context, reason string) {
 		return
 	}
 	postureErrorsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordPostureLegOutcome(ctx context.Context, leg, outcome string) {
+	ensureTelemetryInstruments()
+	if postureLegOutcomesCounter == nil {
+		return
+	}
+	postureLegOutcomesCounter.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("leg", leg),
+		attribute.String("outcome", outcome),
+	))
 }
 
 func recordRemediationDuration(ctx context.Context, start time.Time, outcome string) {

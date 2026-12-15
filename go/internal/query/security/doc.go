@@ -22,7 +22,9 @@
 // provider alerts, OCI/SBOM records, active cloud findings, and toxic hosts,
 // GET /api/v0/security/posture (capability "security.posture.summary")
 // composing executive DevSecOps posture across code, cloud, secrets, collector
-// readiness, and correlation coverage, and
+// readiness, and correlation coverage under one read budget
+// (ESHU_QUERY_SECURITY_POSTURE_TIMEOUT via ResolvePostureTimeout; each leg
+// outcome is counted by eshu_dp_query_security_posture_leg_outcomes_total), and
 // GET /api/v0/security/remediation/top-actions
 // (capability "security.remediation.top_actions") deterministically ranking
 // cross-domain remediation actions over abstract read-only graph, supply-chain,
