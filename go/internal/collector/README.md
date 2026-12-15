@@ -217,7 +217,11 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   larger of poll interval and provider guidance without changing fact output.
   A configured `ClaimDispatcher` can choose the next claim target across
   collector families before the service enters the same heartbeat, commit,
-  retry, terminal-failure, release, and completion path.
+  retry, terminal-failure, release, and completion path. Background heartbeat
+  renewal failure cancels the active claim context with `ErrClaimLeaseLost`,
+  counts `eshu_dp_workflow_claim_lease_lost_total`, adds a `claim.lease_lost`
+  span event, and logs a bounded WARN so long-running sources stop promptly
+  instead of running until an execution timeout (#12854).
 - `ClaimedGenerationCommitObserver` — optional post-commit hook (#5429): fires
   once a claim's commit succeeds, so a source's own progress marker advances only once landed.
   It also fires once for an unchanged generation after its completion mutation

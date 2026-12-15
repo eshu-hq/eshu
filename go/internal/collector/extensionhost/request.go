@@ -8,11 +8,44 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
+
+// executionDeadline computes the deadline enforced on the satellite run and
+// shipped on Request.Claim.Deadline (#12854). When MaxExecutionDuration is
+// configured (> 0), execution is bounded by now + MaxExecutionDuration rather
+// than the short dispatch-time claim lease TTL (which ClaimedService renews
+// via background heartbeats). When MaxExecutionDuration is zero, legacy
+// item.LeaseExpiresAt bounding applies. In both cases a tighter parent context
+// deadline always wins, and the second return value reports whether the
+// MaxExecutionDuration ceiling itself is the active bound.
+func (s *Source) executionDeadline(ctx context.Context, item workflow.WorkItem, now time.Time) (time.Time, bool) {
+	deadline := item.LeaseExpiresAt.UTC()
+	usedMaxExec := false
+	if s.maxExecutionDuration > 0 {
+		deadline = now.UTC().Add(s.maxExecutionDuration)
+		usedMaxExec = true
+	}
+	if parentDeadline, ok := ctx.Deadline(); ok && parentDeadline.Before(deadline) {
+		return parentDeadline.UTC(), false
+	}
+	return deadline, usedMaxExec
+}
+
+// withExecutionDeadline derives the runner context bounded by deadline. When
+// usedMaxExec is true, expiry carries ErrExecutionTimeout as the cancel cause
+// so host abort classification distinguishes MaxExecutionDuration expiry from
+// legacy lease deadlines or tighter parent context deadlines (#12854).
+func withExecutionDeadline(ctx context.Context, deadline time.Time, usedMaxExec bool) (context.Context, context.CancelFunc) {
+	if usedMaxExec {
+		return context.WithDeadlineCause(ctx, deadline, ErrExecutionTimeout)
+	}
+	return context.WithDeadline(ctx, deadline)
+}
 
 // requestForWorkItem builds the satellite request for an already-claimed
 // work item. When a scope query resolver is configured it delivers the
@@ -23,6 +56,11 @@ import (
 // claim's target to its own config clone under HostDerivedTargetKey; its errors
 // classify the same way.
 func (s *Source) requestForWorkItem(ctx context.Context, item workflow.WorkItem) (Request, error) {
+	deadline, _ := s.executionDeadline(ctx, item, s.clock().UTC())
+	return s.requestForWorkItemWithDeadline(ctx, item, deadline)
+}
+
+func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workflow.WorkItem, deadline time.Time) (Request, error) {
 	var transport collector.ResolvedScopeTransport
 	if s.scopeQueryResolver != nil {
 		resolved, err := s.scopeQueryResolver(ctx, item)
@@ -60,7 +98,7 @@ func (s *Source) requestForWorkItem(ctx context.Context, item workflow.WorkItem)
 			WorkItemID:   item.WorkItemID,
 			FencingToken: strconv.FormatInt(item.CurrentFencingToken, 10),
 			Attempt:      item.AttemptCount,
-			Deadline:     item.LeaseExpiresAt.UTC(),
+			Deadline:     deadline.UTC(),
 			ConfigHandle: s.configHandle,
 			// The resolver returns the zero transport for every scope
 			// without transport, so omitempty keeps the wire

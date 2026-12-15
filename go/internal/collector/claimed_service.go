@@ -52,6 +52,12 @@ type ClaimedSource interface {
 // (eshu-hq/eshu#9730).
 var ErrSlotScopeTransport = errors.New("slot scope transport failed")
 
+// ErrClaimLeaseLost marks a claim context canceled because a background
+// heartbeat renewal failed (lease lost, fenced away, or store renewal error)
+// (#12854). Sources can inspect context.Cause(ctx) with errors.Is to
+// distinguish lease-loss cancellation from execution timeout or shutdown.
+var ErrClaimLeaseLost = errors.New("claim lease lost")
+
 // FailureClassAttemptBudgetExhausted labels claims that the bounded retry
 // guard routed to FailClaimTerminal after the work item's prior AttemptCount
 // reached the configured MaxAttempts. The guard exists so a recurring
@@ -258,8 +264,7 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		return fmt.Errorf("heartbeat claimed %s work item: %w", s.claimedKindLabel(), err)
 	}
 
-	heartbeatCtx, stopHeartbeat := context.WithCancel(ctx)
-	heartbeatErr := s.startHeartbeatLoop(heartbeatCtx, mutation, item)
+	claimCtx, heartbeatErr, stopHeartbeat := s.startClaimHeartbeat(ctx, mutation, item, runSpan)
 	defer stopHeartbeat()
 
 	dispatchMutation, grantedLease, err := s.grantDispatchLease(ctx, item, claim)
@@ -277,8 +282,10 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 	s.recordClaimDispatchLease(ctx, item, grantedLease)
 	item.LeaseExpiresAt = grantedLease
 
-	collected, ok, err := s.Source.NextClaimed(ctx, item)
+	collected, ok, err := s.Source.NextClaimed(claimCtx, item)
 	if err != nil {
+		stopHeartbeat()
+		err = attachLeaseLostError(err, heartbeatErr)
 		if isTerminalFailure(err) {
 			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
 			return s.failTerminal(ctx, mutation, item, "collect_failure", "collect_failure", err)
@@ -343,8 +350,10 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 	}
 	commitMutation := mutation
 	commitMutation.ObservedAt = s.now()
-	commitCtx, disposition := WithCommitDisposition(ctx)
+	commitCtx, disposition := WithCommitDisposition(claimCtx)
 	if err := s.commitCollected(commitCtx, commitMutation, collected); err != nil {
+		stopHeartbeat()
+		err = attachLeaseLostError(err, heartbeatErr)
 		err = s.recordGenerationDeadLetter(ctx, collected, "commit_failure", err)
 		// Mirror the NextClaimed path: a commit-side terminal classification
 		// (for example awsruntime stale-fence on CommitAWSScan) must route to
@@ -439,30 +448,6 @@ func cleanupCollectedFactStream(collected CollectedGeneration) error {
 		return fmt.Errorf("read fact stream: %w", err)
 	}
 	return nil
-}
-
-func (s ClaimedService) startHeartbeatLoop(ctx context.Context, mutation workflow.ClaimMutation, item workflow.WorkItem) <-chan error {
-	errc := make(chan error, 1)
-	claimStart := s.now()
-	go func() {
-		ticker := time.NewTicker(s.HeartbeatInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				next := mutation
-				next.ObservedAt = s.now()
-				if err := s.ControlStore.HeartbeatClaim(ctx, next); err != nil {
-					errc <- fmt.Errorf("heartbeat claimed %s work item: %w", s.claimedKindLabel(), err)
-					return
-				}
-				s.recordClaimLeaseAge(ctx, item, next.ObservedAt.Sub(claimStart).Seconds())
-			}
-		}
-	}()
-	return errc
 }
 
 // attemptBudgetExhausted reports whether the current claim's work item has

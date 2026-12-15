@@ -103,9 +103,13 @@ type ResultRecord struct {
 	// LaunchStderrBytes is the bounded captured stderr byte count when a host
 	// subprocess or OCI adapter failed; zero otherwise.
 	LaunchStderrBytes int
-	StatusCount       int
-	FactCount         int
-	WarningCount      int
+	// LaunchElapsed is the measured wall-clock elapsed duration of a host
+	// launch that aborted due to execution timeout, claim lease loss, or
+	// cancellation; zero when unset or not applicable (#12854).
+	LaunchElapsed time.Duration
+	StatusCount   int
+	FactCount     int
+	WarningCount  int
 	// SourceLatencyMS is the largest source_latency_ms across the statuses.
 	SourceLatencyMS int
 	Partial         bool
@@ -176,6 +180,14 @@ type Config struct {
 	// DefaultMaxResultPages; negative fails Source construction. It never
 	// trims facts: breaching it fails the claim terminal naming the bound.
 	MaxResultPages int
+	// MaxExecutionDuration bounds the total wall-clock execution ceiling for
+	// one claimed satellite run, decoupled from the short dispatch-time claim
+	// lease TTL that ClaimedService renews via background heartbeats (#12854).
+	// When positive, the host sets Request.Claim.Deadline and the runner
+	// context deadline to now + MaxExecutionDuration (clamped to any tighter
+	// parent context deadline). Zero preserves legacy behavior (bounding by
+	// item.LeaseExpiresAt); negative fails Source construction.
+	MaxExecutionDuration time.Duration
 	// ScopeQueryResolver, when set, delivers the run's requested_scope_set
 	// entry for each claimed work item onto the satellite claim
 	// (eshu-hq/eshu#9432 for queries, eshu-hq/eshu#9876 for CVE ids). Nil
@@ -239,6 +251,9 @@ type Source struct {
 	grantObserver component.GrantObserver
 	// maxPages bounds paged reassembly; zero means DefaultMaxResultPages.
 	maxPages int
+	// maxExecutionDuration bounds one claimed satellite run; zero keeps
+	// legacy item.LeaseExpiresAt bounding (#12854).
+	maxExecutionDuration time.Duration
 	// scopeQueryResolver delivers claim transport; nil disables it.
 	scopeQueryResolver    collector.ScopeQueryResolver
 	derivedTargetResolver DerivedTargetResolver

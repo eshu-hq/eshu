@@ -61,6 +61,12 @@ func registerComponentExtensionInstruments(meter metric.Meter, inst *Instruments
 	); err != nil {
 		return fmt.Errorf("register ComponentExtensionRetryAfter gauge: %w", err)
 	}
+	if inst.ExtensionExecutionAborts, err = meter.Int64Counter(
+		"eshu_dp_extension_execution_aborts_total",
+		metric.WithDescription("Component-extension satellite runs aborted by execution timeout, claim lease loss, or context cancellation, by collector_kind and closed reason (execution_timeout, claim_lease_lost, context_deadline_exceeded, context_canceled) (#12854)"),
+	); err != nil {
+		return fmt.Errorf("register ExtensionExecutionAborts counter: %w", err)
+	}
 	if inst.AWSCarryForwardSlices, err = meter.Int64Counter(
 		"eshu_dp_aws_carry_forward_slices_total",
 		metric.WithDescription("AWS service/region slices whose loader failed transiently, and posture reads cut short, in a component-extension claim, by failure_class (the warning's error class) and outcome (carried, expired, no_predecessor, no_source_rows, grant_denied, source_changed); a carried slice's predecessor rows are handed to the new generation's commit (a source_changed on the same slice means they did not commit), and an expired slice or cut carried nothing because rows were past the carry bound, so they retract (#12471)"),

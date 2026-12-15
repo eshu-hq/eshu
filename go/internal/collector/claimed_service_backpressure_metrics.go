@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/sdk"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -17,6 +19,8 @@ import (
 const (
 	claimThrottleOutcomeRetryAfterHonored = "retry_after_honored"
 	claimThrottleOutcomePollBackoff       = "poll_backoff"
+	claimLeaseLostOutcomeFenced           = "fenced"
+	claimLeaseLostOutcomeHeartbeatError   = "heartbeat_error"
 )
 
 // recordAttemptBudgetExhausted records one retryable claim escalated to terminal
@@ -82,6 +86,46 @@ func (s ClaimedService) recordClaimLeaseAge(ctx context.Context, item workflow.W
 		telemetry.AttrCollectorKind(string(s.CollectorKind)),
 		telemetry.AttrSourceSystem(item.SourceSystem),
 	))
+}
+
+// recordClaimLeaseLost records a failed background heartbeat renewal that
+// triggered active claim cancellation (#12854). Labels and log attributes stay
+// strictly bounded (collector_kind, source_system, outcome, lease_age_seconds,
+// fenced) with no scope, claim, owner, or URL values.
+func (s ClaimedService) recordClaimLeaseLost(
+	ctx context.Context,
+	runSpan trace.Span,
+	item workflow.WorkItem,
+	leaseAgeSeconds float64,
+	fenced bool,
+) {
+	outcome := claimLeaseLostOutcomeHeartbeatError
+	if fenced {
+		outcome = claimLeaseLostOutcomeFenced
+	}
+	if s.Instruments != nil && s.Instruments.WorkflowClaimLeaseLost != nil {
+		s.Instruments.WorkflowClaimLeaseLost.Add(ctx, 1, metric.WithAttributes(
+			telemetry.AttrCollectorKind(string(s.CollectorKind)),
+			telemetry.AttrSourceSystem(item.SourceSystem),
+			telemetry.AttrOutcome(outcome),
+		))
+	}
+	if runSpan != nil && runSpan.IsRecording() {
+		runSpan.AddEvent("claim.lease_lost", trace.WithAttributes(
+			attribute.Float64("lease_age_seconds", leaseAgeSeconds),
+			attribute.Bool("fenced", fenced),
+			attribute.String("outcome", outcome),
+		))
+	}
+	if s.Logger != nil {
+		s.Logger.WarnContext(ctx, "claim heartbeat failed; canceling active claim",
+			"collector_kind", string(s.CollectorKind),
+			"source_system", item.SourceSystem,
+			"outcome", outcome,
+			"fenced", fenced,
+			"lease_age_seconds", leaseAgeSeconds,
+		)
+	}
 }
 
 // providerThrottleOutcome reports whether a retryable failure's backoff used a
