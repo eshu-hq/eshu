@@ -151,6 +151,7 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(store),
 		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(store),
 		Profile:                  profile,
+		PostureTimeout:           querysecurity.DefaultPostureTimeout,
 	}
 }
 

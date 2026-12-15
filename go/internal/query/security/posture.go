@@ -18,8 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const postureTimeout = 5 * time.Second
-
 // SecurityPostureFilters echoes validated query parameters for GET /api/v0/security/posture.
 type SecurityPostureFilters struct {
 	AccountID   string `json:"account_id,omitempty"`
@@ -165,10 +163,14 @@ func (h *Handler) getSecurityPosture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), postureTimeout)
+	budget := h.postureBudget()
+	effective := effectivePostureBudget(r.Context(), budget)
+	// WithTimeout keeps an earlier parent deadline: the tighter limit wins.
+	ctx, cancel := context.WithTimeout(r.Context(), budget)
 	defer cancel()
+	span.SetAttributes(attribute.Int64("eshu.posture_budget_ms", effective.Milliseconds()))
 
-	resp, omissions, err := h.executeSecurityPosture(ctx, access, pq.Filters)
+	resp, omissions, err := h.executeSecurityPosture(ctx, access, pq.Filters, effective)
 	if err != nil {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityPostureSummary) {

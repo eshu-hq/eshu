@@ -45,6 +45,7 @@ var coreScanFiles = []string{
 	"cmd/ingester/files_group_probe.go",
 	"internal/collector/repo/git/selection_pinned_refs.go",
 	"internal/query/readcache/config.go",
+	"internal/query/security/posture_timeout.go",
 	"internal/storage/postgres/wake/channels.go",
 }
 
