@@ -61,7 +61,15 @@ matches what its list read can see.
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
-| `since` | `string` | Optional RFC 3339 timestamp lower bound (`last_seen_at >= since`) | unset |
+| `since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound (`f.last_seen_at >= $since`) | unset |
+| `until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound (`f.last_seen_at <= $until`, must be `>= since`) | unset |
+| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound (`f.first_seen_at >= $first_seen_since`) | unset |
+| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound (`f.first_seen_at <= $first_seen_until`, must be `>= first_seen_since`) | unset |
+| `remote_ip` | `string` | Optional exact actor remote IP filter (`<= 128` chars, matches `f.actor_remote_ip`) | unset |
+| `principal_arn` | `string` | Optional exact actor principal ARN filter (`<= 512` chars, matches `f.actor_principal_arn`) | unset |
+| `access_key_id` | `string` | Optional exact actor public access key ID filter (`<= 128` chars, matches `f.actor_access_key_id`) | unset |
+| `role_session_name` | `string` | Optional exact actor role session name filter (`<= 128` chars, matches `f.actor_role_session_name`) | unset |
+| `include_samples` | `bool` | Optional `true\|false` toggle for provider-generated synthetic sample findings (`f.is_sample = true`); when `false`, excludes `f.is_sample = true` while keeping `NULL` and `false` nodes | `false` |
 | `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
 | `sort` (list only) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
@@ -123,10 +131,15 @@ and over-fetch `limit + 1` rows to populate `truncated`.
 
 - **Normalized cloud security findings** (`GET /api/v0/security/findings`):
   reads coalesced `:CloudSecurityFinding` nodes via strictly indexed entry
-  anchors (`account_id`, `severity_label`, `category`, or `record_state`,
+  anchors (`account_id`, `severity_label`, `category`, `record_state`,
+  `last_seen_at`, `first_seen_at`, `actor_remote_ip`, `actor_principal_arn`,
+  `actor_access_key_id`, `actor_role_session_name`, and `is_sample`,
   matching coalesced `scope_ids` for scoped grants and `source_services` on
-  feed filters) and hydrates linked `:AFFECTS` `:CloudResource` targets in a
-  separate single-clause `UNWIND` query.
+  feed filters), excludes synthetic sample findings (`f.is_sample = true`) by
+  default on `/findings`, `/findings/summary`, and `/posture` (retaining
+  pre-migration `NULL` and explicit `false` nodes), and hydrates linked
+  `:AFFECTS` `:CloudResource` targets in a separate single-clause `UNWIND`
+  query.
 
 ## Truth Omissions & Response Size Budget
 

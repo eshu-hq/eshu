@@ -127,3 +127,233 @@ func TestListCloudSecurityFindingsResourceFilterRejectsUnrelatedJSONSubstrings(t
 		t.Fatalf("resource_fetch_limit = %d, want 1..%d", capturedFetchLimit, maxResourceFetchLimit)
 	}
 }
+
+func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
+	t.Parallel()
+
+	t.Run("list applies index-friendly time actor and default sample filters and decodes session fields", func(t *testing.T) {
+		t.Parallel()
+		var capturedCypher string
+		var capturedParams map[string]any
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, params map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "MATCH (f:CloudSecurityFinding)") && capturedCypher == "" {
+					capturedCypher = cypher
+					capturedParams = params
+					return []map[string]any{
+						{
+							"uid":                "csf:real-1",
+							"provider":           "aws",
+							"source_service":     "guardduty",
+							"account_id":         "123456789012",
+							"region":             "us-east-1",
+							"finding_id":         "gd-1",
+							"dedup_key":          "dk-1",
+							"finding_type":       "UnauthorizedAccess:IAMUser/MaliciousIPCaller",
+							"severity_label":     "HIGH",
+							"severity_rank":      int64(4),
+							"record_state":       "ACTIVE",
+							"is_sample":          false,
+							"actor_summary_json": `{"principal_arn":"arn:aws:sts::123456789012:assumed-role/app/alice@example.com","principal_id":"AROAEXAMPLE:alice@example.com","role_session_name":"alice@example.com","user_name":"app","access_key_id":"ASIAEXAMPLE123","remote_ip":"198.51.100.42"}`,
+						},
+						{
+							"uid":            "csf:legacy-nil-sample",
+							"provider":       "aws",
+							"source_service": "securityhub",
+							"account_id":     "123456789012",
+							"region":         "us-east-1",
+							"finding_id":     "sh-1",
+							"dedup_key":      "dk-2",
+							"finding_type":   "SoftwareChecks",
+							"severity_label": "MEDIUM",
+							"severity_rank":  int64(3),
+							"record_state":   "ACTIVE",
+						},
+					}, nil
+				}
+				return nil, nil
+			},
+		}
+
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		reqURL := "/api/v0/security/findings?since=2026-12-01T00:00:00Z&until=2026-12-10T12:30:00.500Z" +
+			"&first_seen_since=2026-11-01T00:00:00Z&first_seen_until=2026-12-05T00:00:00Z" +
+			"&remote_ip=198.51.100.42" +
+			"&principal_arn=arn:aws:sts::123456789012:assumed-role/app/alice@example.com" +
+			"&access_key_id=ASIAEXAMPLE123&role_session_name=alice@example.com"
+		req := httptest.NewRequest(http.MethodGet, reqURL, nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if strings.Contains(capturedCypher, "coalesce(f.last_seen_at, '') >= $since") {
+			t.Fatalf("since predicate must be index-friendly without coalesce:\n%s", capturedCypher)
+		}
+		for _, want := range []string{
+			"f.last_seen_at >= $since",
+			"f.last_seen_at <= $until",
+			"f.first_seen_at >= $first_seen_since",
+			"f.first_seen_at <= $first_seen_until",
+			"f.actor_remote_ip = $remote_ip",
+			"f.actor_principal_arn = $principal_arn",
+			"f.actor_access_key_id = $access_key_id",
+			"f.actor_role_session_name = $role_session_name",
+			"(f.is_sample IS NULL OR f.is_sample = false)",
+			"f.is_sample AS is_sample",
+		} {
+			if !strings.Contains(capturedCypher, want) {
+				t.Fatalf("findings cypher missing %q:\n%s", want, capturedCypher)
+			}
+		}
+		if capturedParams["until"] != "2026-12-10T12:30:00.5Z" ||
+			capturedParams["first_seen_since"] != "2026-11-01T00:00:00Z" ||
+			capturedParams["first_seen_until"] != "2026-12-05T00:00:00Z" ||
+			capturedParams["remote_ip"] != "198.51.100.42" ||
+			capturedParams["role_session_name"] != "alice@example.com" {
+			t.Fatalf("unexpected params: %#v", capturedParams)
+		}
+
+		var env struct {
+			Data SecurityFindingsResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(env.Data.Findings) != 2 {
+			t.Fatalf("len(findings) = %d, want 2", len(env.Data.Findings))
+		}
+		first := env.Data.Findings[0]
+		if first.IsSample == nil || *first.IsSample {
+			t.Fatalf("first.IsSample = %v, want false", first.IsSample)
+		}
+		if first.ActorSummary == nil ||
+			first.ActorSummary.PrincipalID != "AROAEXAMPLE:alice@example.com" ||
+			first.ActorSummary.RoleSessionName != "alice@example.com" ||
+			first.ActorSummary.UserName != "app" {
+			t.Fatalf("first.ActorSummary = %+v", first.ActorSummary)
+		}
+		if env.Data.Findings[1].IsSample != nil {
+			t.Fatalf("second.IsSample = %v, want nil", *env.Data.Findings[1].IsSample)
+		}
+		if env.Data.Filters.Until != "2026-12-10T12:30:00.5Z" ||
+			env.Data.Filters.RoleSessionName != "alice@example.com" ||
+			env.Data.Filters.RemoteIP != "198.51.100.42" {
+			t.Fatalf("echoed filters = %+v", env.Data.Filters)
+		}
+	})
+
+	t.Run("include_samples true disables sample exclusion on list and summary", func(t *testing.T) {
+		t.Parallel()
+		for _, endpoint := range []string{
+			"/api/v0/security/findings?include_samples=true",
+			"/api/v0/security/findings/summary?include_samples=true&remote_ip=198.51.100.42&until=2026-12-10T00:00:00Z",
+		} {
+			var seenCyphers []string
+			graph := &scriptedSecurityGraph{
+				run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+					seenCyphers = append(seenCyphers, cypher)
+					if strings.Contains(cypher, "AS total_findings") {
+						return []map[string]any{{"total_findings": int64(1), "total_groups": int64(1)}}, nil
+					}
+					return nil, nil
+				},
+			}
+			h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+			mux := http.NewServeMux()
+			h.Mount(mux)
+
+			req := httptest.NewRequest(http.MethodGet, endpoint, nil)
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s status = %d, want 200; body=%s", endpoint, rec.Code, rec.Body.String())
+			}
+			if len(seenCyphers) == 0 {
+				t.Fatalf("%s executed no cypher queries", endpoint)
+			}
+			for _, c := range seenCyphers {
+				if strings.Contains(c, "is_sample IS NULL") {
+					t.Fatalf("%s should not exclude samples when include_samples=true:\n%s", endpoint, c)
+				}
+			}
+		}
+	})
+
+	t.Run("summary applies default sample exclusion and new filters", func(t *testing.T) {
+		t.Parallel()
+		var totalsCypher string
+		graph := &scriptedSecurityGraph{
+			run: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				totalsCypher = cypher
+				return []map[string]any{{"total_findings": int64(0), "total_groups": int64(0)}}, nil
+			},
+		}
+		h := &Handler{Neo4j: graph, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		req := httptest.NewRequest(http.MethodGet,
+			"/api/v0/security/findings/summary?since=2026-12-01T00:00:00Z&until=2026-12-10T00:00:00Z&first_seen_since=2026-11-01T00:00:00Z&first_seen_until=2026-12-02T00:00:00Z&remote_ip=198.51.100.42&principal_arn=arn:aws:iam::123:role/a&access_key_id=ASIA1&role_session_name=bob",
+			nil,
+		)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		for _, want := range []string{
+			"f.last_seen_at >= $since",
+			"f.last_seen_at <= $until",
+			"f.first_seen_at >= $first_seen_since",
+			"f.first_seen_at <= $first_seen_until",
+			"f.actor_remote_ip = $remote_ip",
+			"f.actor_principal_arn = $principal_arn",
+			"f.actor_access_key_id = $access_key_id",
+			"f.actor_role_session_name = $role_session_name",
+			"(f.is_sample IS NULL OR f.is_sample = false)",
+		} {
+			if !strings.Contains(totalsCypher, want) {
+				t.Fatalf("summary cypher missing %q:\n%s", want, totalsCypher)
+			}
+		}
+	})
+
+	t.Run("validation rejects bad timestamps inverted ranges invalid bool and empty actor filters", func(t *testing.T) {
+		t.Parallel()
+		h := &Handler{Neo4j: &scriptedSecurityGraph{}, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+
+		badQueries := []string{
+			"until=not-a-timestamp",
+			"first_seen_since=bad",
+			"first_seen_until=bad",
+			"since=2026-12-10T00:00:00Z&until=2026-12-01T00:00:00Z",
+			"first_seen_since=2026-12-10T00:00:00Z&first_seen_until=2026-12-01T00:00:00Z",
+			"include_samples=maybe",
+			"remote_ip=",
+			"principal_arn=",
+			"access_key_id=",
+			"role_session_name=",
+		}
+		for _, base := range []string{"/api/v0/security/findings?", "/api/v0/security/findings/summary?"} {
+			for _, q := range badQueries {
+				req := httptest.NewRequest(http.MethodGet, base+q, nil)
+				req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("%s%s status = %d, want 400; body=%s", base, q, rec.Code, rec.Body.String())
+				}
+			}
+		}
+	})
+}

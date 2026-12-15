@@ -469,3 +469,12 @@ func TestSecurityPostureCodeLegSinglePassZeroInventoryCalls(t *testing.T) {
 		t.Fatalf("code_supply_chain = %+v, want affected_repos=640 affected_packages=1250", env.Data.CodeSupplyChain)
 	}
 }
+
+func TestPostureCloudFindingsExcludesSamplesByDefault(t *testing.T) {
+	t.Parallel()
+
+	cypher, _ := buildPostureCloudFindingsQuery(querycontract.RepositoryAccessFilter{}, "123456789012")
+	if !strings.Contains(cypher, "(f.is_sample IS NULL OR f.is_sample = false)") {
+		t.Fatalf("posture cloud findings query must exclude sample findings by default:\n%s", cypher)
+	}
+}

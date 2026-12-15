@@ -47,9 +47,10 @@ func parsePostureQueryParams(r *http.Request) (parsedPostureQuery, error) {
 	return parsedPostureQuery{Filters: filters}, nil
 }
 
-// buildPostureCloudFindingsQuery aggregates active :CloudSecurityFinding nodes
-// by (source_service, severity_label) using the same indexed predicates as
-// GET /api/v0/security/findings/summary.
+// buildPostureCloudFindingsQuery aggregates active non-sample
+// :CloudSecurityFinding nodes by (source_service, severity_label) using the
+// same indexed predicates as GET /api/v0/security/findings/summary (excluding
+// synthetic sample findings with f.is_sample = true via buildFindingPredicates).
 func buildPostureCloudFindingsQuery(
 	access querycontract.RepositoryAccessFilter,
 	accountID string,

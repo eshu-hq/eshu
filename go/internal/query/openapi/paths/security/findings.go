@@ -18,6 +18,14 @@ const securityFindingsRoutes = `
           {"name": "category", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}, "description": "Optional finding category filter matching f.category."},
           {"name": "finding_type", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}, "description": "Optional exact finding_type filter matching f.finding_type."},
           {"name": "since", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 lower bound matching findings with last_seen_at >= since."},
+          {"name": "until", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive upper bound matching findings with last_seen_at <= until."},
+          {"name": "first_seen_since", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive lower bound matching findings with first_seen_at >= first_seen_since."},
+          {"name": "first_seen_until", "in": "query", "required": false, "schema": {"type": "string", "format": "date-time"}, "description": "Optional RFC 3339 inclusive upper bound matching findings with first_seen_at <= first_seen_until."},
+          {"name": "remote_ip", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor remote IP filter matching f.actor_remote_ip."},
+          {"name": "principal_arn", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional exact actor principal ARN filter matching f.actor_principal_arn."},
+          {"name": "access_key_id", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor public access key ID filter matching f.actor_access_key_id."},
+          {"name": "role_session_name", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional exact actor role session name filter matching f.actor_role_session_name."},
+          {"name": "include_samples", "in": "query", "required": false, "schema": {"type": "boolean", "default": false}, "description": "Include provider-generated synthetic sample findings (f.is_sample = true). Defaults to false, keeping unpopulated NULL and explicit false findings."},
           {"name": "q", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}, "description": "Optional case-insensitive substring filter across title, finding_type, cve_id, and finding_id."},
           {"name": "sort", "in": "query", "required": false, "schema": {"type": "string", "enum": ["severity", "last_seen_desc", "event_count_desc"], "default": "severity"}, "description": "Deterministic sort order (severity, last_seen_desc, event_count_desc)."},
           {"name": "severity", "in": "query", "required": false, "schema": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]}, "description": "Optional severity label filter."},
@@ -72,7 +80,7 @@ const securityFindingsRoutes = `
                           "event_count": {"type": "integer", "description": "Observed occurrence count for repeated findings."},
                           "action_type": {"type": "string", "description": "Normalized threat or activity action type."},
                           "action_summary": {"type": "object", "description": "Sanitized action context summary (service, operation, network flow).", "additionalProperties": true},
-                          "actor_summary": {"type": "object", "description": "Sanitized actor context summary (principal ARN, IP, ASN).", "additionalProperties": true},
+                          "actor_summary": {"type": "object", "description": "Sanitized actor context summary (principal ARN, principal ID, role session name, user name, access key ID, IP, ASN).", "additionalProperties": true},
                           "affected_resources": {
                             "type": "array",
                             "description": "Resolved CloudResource references linked by AFFECTS edges.",
@@ -90,7 +98,8 @@ const securityFindingsRoutes = `
                           "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."},
                           "cve_id": {"type": "string", "description": "Explicit CVE identifier when populated on the finding node."},
                           "exploit_available": {"type": "boolean", "description": "Whether a known exploit is available when populated on the finding node."},
-                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."}
+                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."},
+                          "is_sample": {"type": "boolean", "description": "Whether the provider generated this finding as a synthetic sample when populated on the finding node."}
                         }
                       }
                     },

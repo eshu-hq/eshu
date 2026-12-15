@@ -53,6 +53,7 @@ func parseExistingContributions(cand existingCandidate) map[string]Contribution 
 
 func buildNodeRowParams(r Row) (map[string]any, error) {
 	var actionJSON, actorJSON, resourcesJSON any
+	var actorRemoteIP, actorPrincipalARN, actorAccessKeyID, actorRoleSessionName any
 	if r.ActionSummary != nil {
 		b, err := json.Marshal(r.ActionSummary)
 		if err != nil {
@@ -66,6 +67,10 @@ func buildNodeRowParams(r Row) (map[string]any, error) {
 			return nil, fmt.Errorf("marshal actor_summary for %q: %w", r.UID, err)
 		}
 		actorJSON = string(b)
+		actorRemoteIP = optTrimmedStringParam(r.ActorSummary.RemoteIP)
+		actorPrincipalARN = optTrimmedStringParam(r.ActorSummary.PrincipalARN)
+		actorAccessKeyID = optTrimmedStringParam(r.ActorSummary.AccessKeyID)
+		actorRoleSessionName = optTrimmedStringParam(r.ActorSummary.RoleSessionName)
 	}
 	if len(r.AffectedResourceEdges) > 0 {
 		b, err := json.Marshal(r.AffectedResourceEdges)
@@ -109,6 +114,11 @@ func buildNodeRowParams(r Row) (map[string]any, error) {
 		"action_type":               optStringParam(r.ActionType),
 		"action_summary_json":       actionJSON,
 		"actor_summary_json":        actorJSON,
+		"actor_remote_ip":           actorRemoteIP,
+		"actor_principal_arn":       actorPrincipalARN,
+		"actor_access_key_id":       actorAccessKeyID,
+		"actor_role_session_name":   actorRoleSessionName,
+		"is_sample":                 optBoolParam(r.IsSample),
 		"affected_resources_json":   resourcesJSON,
 		"console_url":               optStringParam(r.ConsoleURL),
 		"fix_available":             optBoolParam(r.FixAvailable),
@@ -135,6 +145,17 @@ func optStringParam(p *string) any {
 		return nil
 	}
 	return *p
+}
+
+func optTrimmedStringParam(p *string) any {
+	if p == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*p)
+	if v == "" {
+		return nil
+	}
+	return v
 }
 
 func optFloat64Param(p *float64) any {

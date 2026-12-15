@@ -132,8 +132,9 @@ func TestFindingsWave2FiltersDedupAndAccountNameHydration(t *testing.T) {
 	if !strings.Contains(fg.calls[0].cypher, "ORDER BY coalesce(f.event_count, 0) DESC") {
 		t.Fatalf("expected event_count_desc ORDER BY in cypher:\n%s", fg.calls[0].cypher)
 	}
-	if !strings.Contains(fg.calls[0].cypher, "coalesce(f.last_seen_at, '') >= $since") {
-		t.Fatalf("expected since predicate in cypher:\n%s", fg.calls[0].cypher)
+	if !strings.Contains(fg.calls[0].cypher, "f.last_seen_at >= $since") ||
+		strings.Contains(fg.calls[0].cypher, "coalesce(f.last_seen_at, '') >= $since") {
+		t.Fatalf("expected index-friendly since predicate in cypher:\n%s", fg.calls[0].cypher)
 	}
 	if !strings.Contains(fg.calls[0].cypher, "f.finding_type = $finding_type") {
 		t.Fatalf("expected finding_type predicate in cypher:\n%s", fg.calls[0].cypher)

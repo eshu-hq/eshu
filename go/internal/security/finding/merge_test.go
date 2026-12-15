@@ -273,3 +273,167 @@ func TestRowToContributionPreservesFields(t *testing.T) {
 		t.Fatalf("RowToContribution() = %+v", contrib)
 	}
 }
+
+func TestMergeContributionsActorSessionIdentityAndIsSample(t *testing.T) {
+	t.Parallel()
+
+	boolPtr := func(b bool) *bool { return &b }
+
+	t.Run("coalesces actor session identity across sources", func(t *testing.T) {
+		t.Parallel()
+		gd := Contribution{
+			ScopeID:       "aws:123:us-east-1:guardduty",
+			SourceService: "guardduty",
+			RecordState:   "ACTIVE",
+			ActorSummary: &ActorSummary{
+				PrincipalARN:    strPtr("arn:aws:sts::123:assumed-role/app/alice@example.com"),
+				PrincipalID:     strPtr("AROAEXAMPLE:alice@example.com"),
+				RoleSessionName: strPtr("alice@example.com"),
+			},
+		}
+		sh := Contribution{
+			ScopeID:       "aws:123:us-east-1:securityhub",
+			SourceService: "securityhub",
+			RecordState:   "ACTIVE",
+			ActorSummary: &ActorSummary{
+				PrincipalID:     strPtr("AROAOTHER:bob"),
+				RoleSessionName: strPtr("bob"),
+				UserName:        strPtr("app"),
+				AccessKeyID:     strPtr("ASIAEXAMPLE123"),
+			},
+		}
+		merged, err := MergeContributions("uid-actor-session", nil, map[string]Contribution{
+			ContributionKey(gd.ScopeID, gd.SourceService): gd,
+			ContributionKey(sh.ScopeID, sh.SourceService): sh,
+		})
+		if err != nil {
+			t.Fatalf("MergeContributions() error = %v", err)
+		}
+		if merged.ActorSummary == nil {
+			t.Fatal("ActorSummary = nil, want populated")
+		}
+		if got := derefStr(merged.ActorSummary.PrincipalID); got != "AROAEXAMPLE:alice@example.com" {
+			t.Fatalf("PrincipalID = %q, want AROAEXAMPLE:alice@example.com", got)
+		}
+		if got := derefStr(merged.ActorSummary.RoleSessionName); got != "alice@example.com" {
+			t.Fatalf("RoleSessionName = %q, want alice@example.com", got)
+		}
+		if got := derefStr(merged.ActorSummary.UserName); got != "app" {
+			t.Fatalf("UserName = %q, want app (fallback from securityhub)", got)
+		}
+		if got := derefStr(merged.ActorSummary.AccessKeyID); got != "ASIAEXAMPLE123" {
+			t.Fatalf("AccessKeyID = %q, want ASIAEXAMPLE123", got)
+		}
+	})
+
+	t.Run("is_sample coalescing matrix", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name     string
+			contribs []Contribution
+			want     *bool
+		}{
+			{
+				name: "active true beats active false regardless of priority",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ACTIVE", IsSample: boolPtr(false)},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: boolPtr(true)},
+				},
+				want: boolPtr(true),
+			},
+			{
+				name: "active true beats active nil",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ACTIVE", IsSample: boolPtr(true)},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: nil},
+				},
+				want: boolPtr(true),
+			},
+			{
+				name: "active false beats active nil",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ACTIVE", IsSample: nil},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: boolPtr(false)},
+				},
+				want: boolPtr(false),
+			},
+			{
+				name: "all unset remains nil without fabricating false",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ACTIVE", IsSample: nil},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: nil},
+				},
+				want: nil,
+			},
+			{
+				name: "archived true does not override active false",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ARCHIVED", IsSample: boolPtr(true)},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: boolPtr(false)},
+				},
+				want: boolPtr(false),
+			},
+			{
+				name: "archived true does not override active nil",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ARCHIVED", IsSample: boolPtr(true)},
+					{ScopeID: "s2", SourceService: "securityhub", RecordState: "ACTIVE", IsSample: nil},
+				},
+				want: nil,
+			},
+			{
+				name: "archived only preserves true",
+				contribs: []Contribution{
+					{ScopeID: "s1", SourceService: "guardduty", RecordState: "ARCHIVED", IsSample: boolPtr(true)},
+				},
+				want: boolPtr(true),
+			},
+		}
+		for _, tc := range cases {
+			tc := tc
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				in := make(map[string]Contribution, len(tc.contribs))
+				for _, c := range tc.contribs {
+					in[ContributionKey(c.ScopeID, c.SourceService)] = c
+				}
+				merged, err := MergeContributions("uid-"+tc.name, nil, in)
+				if err != nil {
+					t.Fatalf("MergeContributions() error = %v", err)
+				}
+				if tc.want == nil {
+					if merged.IsSample != nil {
+						t.Fatalf("IsSample = %v, want nil", *merged.IsSample)
+					}
+					return
+				}
+				if merged.IsSample == nil || *merged.IsSample != *tc.want {
+					t.Fatalf("IsSample = %v, want %v", merged.IsSample, *tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("RowToContribution preserves IsSample and ActorSummary", func(t *testing.T) {
+		t.Parallel()
+		row := Row{
+			UID:           "uid-row-sample",
+			ScopeID:       "aws:123:us-east-1:guardduty",
+			SourceService: "guardduty",
+			RecordState:   "ACTIVE",
+			IsSample:      boolPtr(true),
+			ActorSummary: &ActorSummary{
+				PrincipalID:     strPtr("AROA:alice"),
+				RoleSessionName: strPtr("alice"),
+				UserName:        strPtr("app-role"),
+			},
+		}
+		c := RowToContribution(row)
+		if c.IsSample == nil || !*c.IsSample {
+			t.Fatalf("RowToContribution().IsSample = %v, want true", c.IsSample)
+		}
+		if c.ActorSummary == nil || derefStr(c.ActorSummary.RoleSessionName) != "alice" {
+			t.Fatalf("RowToContribution().ActorSummary = %+v", c.ActorSummary)
+		}
+	})
+}

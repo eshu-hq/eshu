@@ -13,7 +13,11 @@ in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
   nodes are `MERGE`d on `{uid: row.uid}` with `f.id = row.uid`, projecting
   enrichment fields (`fix_available`, `exploit_available`, `epss_score`,
   `cve_id`, `package_name`, `installed_version`, `fixed_version`,
-  `remediation_action`, `archived_count`, `platform`, `image_digest`). Each
+  `remediation_action`, `archived_count`, `platform`, `image_digest`),
+  top-level indexed actor/sample properties (`actor_remote_ip`,
+  `actor_principal_arn`, `actor_access_key_id`, `actor_role_session_name`,
+  `is_sample`), and full `actor_summary_json` (including `principal_id`,
+  `role_session_name`, `user_name`). Each
   contributing `(scope_id, source_service)` pair is recorded in
   `source_contributions_json` and merged in priority order (`guardduty` >
   `inspector2` > `config` > `health` > `securityhub`).

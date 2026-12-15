@@ -137,3 +137,82 @@ func TestRetractSourceRecordsCleansStaleEdgesOnSurvivingFindings(t *testing.T) {
 		t.Fatalf("edge cleanup uids = %v, want [%s]", uids, survivingUID)
 	}
 }
+
+func TestNodeUpsertCypherAndParamsPromoteActorAndSampleProperties(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"f.actor_remote_ip = row.actor_remote_ip",
+		"f.actor_principal_arn = row.actor_principal_arn",
+		"f.actor_access_key_id = row.actor_access_key_id",
+		"f.actor_role_session_name = row.actor_role_session_name",
+		"f.is_sample = row.is_sample",
+		"f.actor_summary_json = row.actor_summary_json",
+	} {
+		if !strings.Contains(NodeUpsertCypher, want) {
+			t.Fatalf("NodeUpsertCypher missing %q:\n%s", want, NodeUpsertCypher)
+		}
+	}
+
+	sPtr := func(s string) *string { return &s }
+	bPtr := func(b bool) *bool { return &b }
+
+	populated, err := buildNodeRowParams(Row{
+		UID:           "csf:1",
+		Provider:      "aws",
+		SourceService: "guardduty",
+		AccountID:     "123456789012",
+		Region:        "us-east-1",
+		FindingID:     "f-1",
+		DedupKey:      "d-1",
+		FindingType:   "UnauthorizedAccess:IAMUser/MaliciousIPCaller",
+		SeverityLabel: "HIGH",
+		SeverityRank:  4,
+		RecordState:   "ACTIVE",
+		IsSample:      bPtr(true),
+		ActorSummary: &ActorSummary{
+			PrincipalARN:    sPtr("arn:aws:sts::123456789012:assumed-role/app/alice@example.com"),
+			PrincipalType:   sPtr("AssumedRole"),
+			PrincipalID:     sPtr("AROAEXAMPLE:alice@example.com"),
+			RoleSessionName: sPtr("alice@example.com"),
+			UserName:        sPtr("app"),
+			AccessKeyID:     sPtr("ASIAEXAMPLEKEY1234"),
+			RemoteIP:        sPtr("198.51.100.42"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("buildNodeRowParams(populated) error = %v", err)
+	}
+	if populated["actor_remote_ip"] != "198.51.100.42" ||
+		populated["actor_principal_arn"] != "arn:aws:sts::123456789012:assumed-role/app/alice@example.com" ||
+		populated["actor_access_key_id"] != "ASIAEXAMPLEKEY1234" ||
+		populated["actor_role_session_name"] != "alice@example.com" ||
+		populated["is_sample"] != true {
+		t.Fatalf("promoted params = %#v", populated)
+	}
+	rawActorJSON, ok := populated["actor_summary_json"].(string)
+	if !ok || rawActorJSON == "" {
+		t.Fatalf("actor_summary_json = %#v", populated["actor_summary_json"])
+	}
+	var decoded ActorSummary
+	if err := json.Unmarshal([]byte(rawActorJSON), &decoded); err != nil {
+		t.Fatalf("unmarshal actor_summary_json: %v", err)
+	}
+	if decoded.PrincipalID == nil || *decoded.PrincipalID != "AROAEXAMPLE:alice@example.com" ||
+		decoded.RoleSessionName == nil || *decoded.RoleSessionName != "alice@example.com" ||
+		decoded.UserName == nil || *decoded.UserName != "app" {
+		t.Fatalf("actor_summary_json decoded = %+v", decoded)
+	}
+
+	unset, err := buildNodeRowParams(Row{UID: "csf:2"})
+	if err != nil {
+		t.Fatalf("buildNodeRowParams(unset) error = %v", err)
+	}
+	for _, k := range []string{
+		"actor_remote_ip", "actor_principal_arn", "actor_access_key_id", "actor_role_session_name", "is_sample",
+	} {
+		if unset[k] != nil {
+			t.Fatalf("unset[%q] = %#v, want nil", k, unset[k])
+		}
+	}
+}
