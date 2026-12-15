@@ -82,11 +82,14 @@ describe("AdminPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Audit" }));
     expect(await screen.findByText("No audit events found.")).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Audit" })).toBeVisible();
+    expect(screen.getByLabelText("Service principal ID")).not.toBeVisible();
 
     fireEvent.click(screen.getByRole("tab", { name: "API tokens" }));
-    expect((screen.getByLabelText("Service principal ID") as HTMLInputElement).value).toBe(
-      "sp_deploy_bot",
-    );
+    const restoredInput = screen.getByLabelText("Service principal ID") as HTMLInputElement;
+    expect(restoredInput).toBeVisible();
+    expect(restoredInput.value).toBe("sp_deploy_bot");
+    expect(screen.getByText("No audit events found.")).not.toBeVisible();
   });
 
   it("preserves default Identity & Access tab state (open provider drawer) across the first switch away and back", async () => {
@@ -106,11 +109,14 @@ describe("AdminPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Audit" }));
     expect(await screen.findByText("No audit events found.")).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Audit" })).toBeVisible();
+    expect(screen.getByLabelText("Issuer")).not.toBeVisible();
 
     fireEvent.click(screen.getByRole("tab", { name: "Identity & Access" }));
-    expect((screen.getByLabelText("Issuer") as HTMLInputElement).value).toBe(
-      "https://idp.example.test",
-    );
+    const restoredIssuer = screen.getByLabelText("Issuer") as HTMLInputElement;
+    expect(restoredIssuer).toBeVisible();
+    expect(restoredIssuer.value).toBe("https://idp.example.test");
+    expect(screen.getByText("No audit events found.")).not.toBeVisible();
   });
 
   it("supports ArrowLeft, ArrowRight, and Home/End keyboard navigation across top-level tabs", async () => {

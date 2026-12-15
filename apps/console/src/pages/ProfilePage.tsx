@@ -288,12 +288,15 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
       fallbackError: "Profile unavailable from this source.",
     },
   );
-  const sessionsRes = useAsyncResource(() => loadSessions(client!), [client], {
-    enabled: Boolean(client),
-    initialLoading: Boolean(client),
-    resetDataOnReload: true,
-    fallbackError: "Sessions unavailable from this source.",
-  });
+  const sessionsRes = useAsyncResource(
+    async () => ({ client, result: await loadSessions(client!) }),
+    [client],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Sessions unavailable from this source.",
+    },
+  );
   const tokensRes = useAsyncResource(
     async () => ({ client, result: await loadTokens(client!) }),
     [client, tokensRefresh],
@@ -306,21 +309,23 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
 
   const profileData =
     profileRes.data && profileRes.data.client === client ? profileRes.data.result : null;
+  const sessionsData =
+    sessionsRes.data && sessionsRes.data.client === client ? sessionsRes.data.result : null;
   const tokensData =
     tokensRes.data && tokensRes.data.client === client ? tokensRes.data.result : null;
 
   const loading =
     Boolean(client) &&
     ((profileRes.loading && profileData === null && !profileRes.error) ||
-      (sessionsRes.loading && sessionsRes.data === null && !sessionsRes.error) ||
+      (sessionsRes.loading && sessionsData === null && !sessionsRes.error) ||
       (tokensRes.loading && tokensData === null && !tokensRes.error));
 
   const profile = client ? (profileData?.data ?? null) : null;
   const profileUnavailable =
     !client || Boolean(profileRes.error) || profileData?.provenance === "unavailable";
-  const sessions = client ? (sessionsRes.data?.sessions ?? []) : [];
+  const sessions = client ? (sessionsData?.sessions ?? []) : [];
   const sessionsUnavailable =
-    !client || Boolean(sessionsRes.error) || sessionsRes.data?.provenance === "unavailable";
+    !client || Boolean(sessionsRes.error) || sessionsData?.provenance === "unavailable";
   const tokens = client ? (tokensData?.tokens ?? []) : [];
   const tokensUnavailable =
     !client || Boolean(tokensRes.error) || tokensData?.provenance === "unavailable";

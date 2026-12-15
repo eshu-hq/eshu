@@ -109,8 +109,9 @@ export function AdminRolesPanel({
             <tbody>
               {filtered.map((role) => {
                 const grants = role.grants ?? [];
-                const collapsible = grants.length > INLINE_GRANT_LIMIT;
-                const expanded = query.trim() !== "" || expandedRoles.has(role.role_id);
+                const filterActive = query.trim() !== "";
+                const collapsible = grants.length > INLINE_GRANT_LIMIT && !filterActive;
+                const expanded = expandedRoles.has(role.role_id);
                 const visibleGrants = collapsible && !expanded ? [] : grants;
                 return (
                   <tr key={role.role_id}>

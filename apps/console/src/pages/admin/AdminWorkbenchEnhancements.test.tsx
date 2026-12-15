@@ -75,13 +75,21 @@ describe("Admin workbench panel enhancements", () => {
     );
     expect(screen.getByText(/cloud_iac/)).toBeInTheDocument();
 
-    // Collapse again, then verify searching for a collapsed grant auto-expands the row.
+    // Collapse again, then verify searching for a collapsed grant auto-expands the row
+    // without rendering a no-op Show/Hide toggle while the filter is active.
     fireEvent.click(screen.getByRole("button", { name: "Hide 4 grants" }));
     expect(screen.queryByText(/cloud_iac/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Filter roles and grants"), {
       target: { value: "cloud_iac" },
     });
     expect(screen.getByText(/cloud_iac/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /4 grants/ })).not.toBeInTheDocument();
+
+    // Clearing the filter restores the working Show/Hide toggle.
+    fireEvent.change(screen.getByLabelText("Filter roles and grants"), {
+      target: { value: "" },
+    });
+    expect(screen.getByRole("button", { name: "Show 4 grants" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Filter roles and grants"), {
       target: { value: "ask_search" },
