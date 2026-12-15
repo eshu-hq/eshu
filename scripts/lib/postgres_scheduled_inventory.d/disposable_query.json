@@ -51,6 +51,13 @@
       "TestSecurityFindingsCoverageWarningsExplainLive"
     ]
   },
+  "go/internal/query/findings_coverage_grants_live_test.go": {
+    "group": "disposable_query",
+    "package": "github.com/eshu-hq/eshu/go/internal/query",
+    "tests": [
+      "TestSecurityFindingsCoverageWarningsRestrictedRoleLive"
+    ]
+  },
   "go/internal/query/content_reader_coverage_summary_live_test.go": {
     "group": "disposable_query",
     "package": "github.com/eshu-hq/eshu/go/internal/query",
