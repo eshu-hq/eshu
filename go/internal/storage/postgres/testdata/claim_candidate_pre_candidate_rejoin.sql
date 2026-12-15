@@ -42,6 +42,10 @@
 -- CASE-guarded semantic_scalars before candidate stay byte-identical to
 -- reducerClaimBatchCandidateChainCTEs() so oldUpstream == newUpstream
 -- isolates only the #10916 rejoin removal.
+-- #11941 PR2 re-derivation: stale_gate_rows uses NOT EXISTS over the
+-- active-only OFFSET 0 ingestion_scopes subquery matching both
+-- (active_generation_id, scope_id) so oldUpstream == newUpstream stays
+-- byte-identical while isolating only the #10916 rejoin removal.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
@@ -109,11 +113,20 @@ stale_gate_rows AS MATERIALIZED (
            work.status,
            work.payload
     FROM fact_work_items AS work
-    JOIN ingestion_scopes AS work_scope ON work_scope.scope_id = work.scope_id
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
-      AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id
+      AND NOT EXISTS (
+          SELECT 1
+          FROM (
+              SELECT active_generation_id, scope_id
+              FROM ingestion_scopes
+              WHERE active_generation_id IS NOT NULL
+              OFFSET 0
+          ) AS active_scope
+          WHERE active_scope.active_generation_id = work.generation_id
+            AND active_scope.scope_id = work.scope_id
+      )
 ),
 stale_reducer_candidates AS MATERIALIZED (
     SELECT stale.work_item_id

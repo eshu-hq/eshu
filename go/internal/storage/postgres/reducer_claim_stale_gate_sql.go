@@ -46,10 +46,22 @@ package postgres
 // selected them). Terminalization of every status stays with the
 // standalone periodic sweep (supersedeStaleReducerGenerationsQuery).
 //
-// Join order (#11234). The gate is driven from the pending/retrying work
-// rows, never from the scope set. stale_gate_rows lists the rows not on
-// their scope's active generation id, by one join of the work rows to
-// ingestion_scopes, before any probe of scope_generations: with no stale
+// Join order (#11234, #11941). The gate is driven from the pending/retrying
+// work rows, never from the scope set. stale_gate_rows filters out rows whose
+// own (scope_id, generation_id) matches an active scope pointer via a NOT EXISTS
+// anti-join against an OFFSET 0 subquery over ingestion_scopes restricted to
+// active_generation_id IS NOT NULL. Filtering out NULL active_generation_id
+// rows before the hash table keeps the build side small (skipping retired/empty
+// scopes and their TOASTed scope_id values), while OFFSET 0 prevents PostgreSQL
+// from rewriting the generic or lane-filtered anti-join into per-work-row
+// Nested Loop probes against ingestion_scopes_pkey or ingestion_scopes_active_generation_idx.
+// Because both active_scope.active_generation_id = work.generation_id and
+// active_scope.scope_id = work.scope_id are matched unconditionally, parity
+// with the old per-scope IS DISTINCT FROM prefilter holds without any
+// app-level ownership assumption (including when one scope's active_generation_id
+// aliases another scope's superseded generation, and when active_generation_id
+// IS NULL). When work returns 0 rows (empty lane), PostgreSQL selects Hash Right
+// Anti Join and never executes the ingestion_scopes scan (0 buffers). With no stale
 // row (the normal state) it is empty and nothing below it runs per row.
 // Each such row then looks up its scope's active generation through a
 // CROSS JOIN LATERAL ... OFFSET 0 of two primary-key probes; it yields no
@@ -97,11 +109,20 @@ func reducerClaimStaleGateCTEs() string {
            work.status,
            work.payload
     FROM fact_work_items AS work
-    JOIN ingestion_scopes AS work_scope ON work_scope.scope_id = work.scope_id
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
-      AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id
+      AND NOT EXISTS (
+          SELECT 1
+          FROM (
+              SELECT active_generation_id, scope_id
+              FROM ingestion_scopes
+              WHERE active_generation_id IS NOT NULL
+              OFFSET 0
+          ) AS active_scope
+          WHERE active_scope.active_generation_id = work.generation_id
+            AND active_scope.scope_id = work.scope_id
+      )
 ),
 stale_reducer_candidates AS MATERIALIZED (
     SELECT stale.work_item_id
