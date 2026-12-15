@@ -4,7 +4,7 @@ The resolution engine starts background maintenance loops beside its hosted queu
 `go/cmd/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
-`security_alert_key_backfill`, `relationship_reference_key_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
+`security_alert_key_backfill`, `relationship_reference_key_backfill`, `fact_records_domain_family_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,
 `stale_generation_sweeper`, and `waiting_auditor`) and logs a startup `WARN`; at least
 one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true` so
 generation retention, liveness sweep, poison recovery, and status-summary maintenance
@@ -13,10 +13,10 @@ keep running. Setting `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_ENABLED=false` skips
 
 ## Lock-session transactions
 
-The package-consumption, security-alert key, relationship reference key, and
-ArgoCD scope-index loops hold a session advisory lock on one dedicated
-connection and run their transactions on it, through
-`packageManifestBackfillConn.Begin`. Those transactions do not inherit the
+The package-consumption, security-alert key, relationship reference key,
+`fact_records.domain_family`, and ArgoCD scope-index loops hold a session
+advisory lock on one dedicated connection and run their transactions on it,
+through `packageManifestBackfillConn.Begin`. Those transactions do not inherit the
 pass context's cancellation: `database/sql` would roll a cancelled transaction
 back from its own goroutine and, with pgx, close the connection while the
 deferred unlock uses it, which panics (#12525). Statements still take the pass
@@ -28,17 +28,17 @@ held, still discards the session.
 ### Shutdown bound
 
 Neither a cancel nor a deadline interrupts an in-flight `BEGIN`, `COMMIT` or
-`ROLLBACK` on a lock session, and shutdown waits for these four loops with no
+`ROLLBACK` on a lock session, and shutdown waits for these five loops with no
 deadline of its own. The reducer sets no server timeout for `BEGIN`. The ArgoCD
 loop sets `SET LOCAL statement_timeout` in each transaction, so the server
-bounds the time its `COMMIT` spends executing. The other three loops set no
+bounds the time its `COMMIT` spends executing. The other four loops set no
 `statement_timeout`; package consumption sets only `lock_timeout`, which bounds
 lock waits, not run time. A `statement_timeout` limits only server-side work:
 in every loop, the ArgoCD loop included, a stalled network or dead peer is
 bounded only by TCP failure detection and the orchestrator's termination grace
 period, which ends in `SIGKILL`. Without a `statement_timeout` from the DSN,
 role, or database, the same two bounds also cover a slow server in the other
-three loops. The server ends a killed process's session
+four loops. The server ends a killed process's session
 once it notices the closed connection, and that releases the advisory lock.
 
 ## Search-document catch-up
@@ -139,6 +139,32 @@ marker (failing Query B back to v2/legacy), logs `WARN`
 records `outcome="revoked"`, and immediately re-runs Pass 1–4 before re-stamping.
 Signals:
 `eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}`.
+
+## `fact_records.domain_family` online backfill
+
+`startFactRecordsDomainFamilyBackfill` (`fact_records_domain_family_backfill.go`,
+#11944 Stage 2B PR2b) runs inside `startGeneralMaintenanceLoops` under session
+advisory lock `(5318, 11944)` on a dedicated connection. Each bounded pass
+calls `postgres.RunFactRecordsDomainFamilyBackfillPass` with
+`batchesPerPass=25`, `pageSize=1000`, and a `1m` pass budget: when
+`fact_records_domain_family_v1` is already present it returns without scanning
+`fact_records`; otherwise each short transaction reads and locks the persistent
+cursor in `fact_records_domain_family_backfill_progress`, keyset-pages
+`fact_records_pkey` (`fact_id > $cursor AND domain_family IS NULL`), resolves
+each `fact_kind` fail-closed via `facts.DomainFamilyForFactKind` (rolling back
+without advancing the cursor on an unmapped kind), executes a guarded
+`unnest` `UPDATE` (`AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`),
+and updates the cursor in the same transaction. Two-sweep completion: hitting
+EOF with `sweep_rows_updated > 0` resets `cursor_fact_id=''` and
+`sweep_rows_updated=0`, increments `sweep_number`, and sleeps at
+`IdlePollInterval` before running a clean verification sweep; only a full sweep
+from `''` to EOF with `sweep_rows_updated == 0` stamps
+`fact_records_domain_family_v1`. Signals:
+`eshu_dp_fact_records_domain_family_backfill_passes_total`,
+`eshu_dp_fact_records_domain_family_backfill_duration_seconds`,
+`eshu_dp_fact_records_domain_family_backfill_ready`,
+`eshu_dp_fact_records_domain_family_backfill_rows_updated_total`, and
+`eshu_dp_fact_records_domain_family_backfill_last_success_unixtime`.
 
 ## Secret-lines side table repair
 

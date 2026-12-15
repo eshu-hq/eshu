@@ -368,6 +368,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 507 (#12857) adds the incident_finding_keys side table for
 	// incident-to-cloud-security-finding correlation.
 	"incident_finding_keys",
+	// Migration 508 (#11944 Stage 2B PR2b) adds durable marker and DB-cursor
+	// progress tables for online fact_records.domain_family backfill.
+	"fact_records_domain_family_backfill_markers",
 }
 
 var orderedBootstrapDefinitionNames = append(
