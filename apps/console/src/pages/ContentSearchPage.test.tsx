@@ -250,4 +250,50 @@ describe("ContentSearchPage", () => {
     );
     expect(screen.queryByRole("button", { name: "Resume search" })).not.toBeInTheDocument();
   });
+
+  it("displays repository name alongside canonical ID and supports quick pattern chips and client swaps", async () => {
+    const postA = vi.fn().mockResolvedValue(
+      answer(
+        {
+          results: [
+            {
+              repo_id: "repo-a",
+              relative_path: "Dockerfile",
+              content: "FROM golang:1.25",
+              line_count: 10,
+              language: "dockerfile",
+            },
+          ],
+          count: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
+        },
+        "derived",
+      ),
+    );
+    const clientA = { post: postA } as unknown as EshuApiClient;
+    const clientB = { post: vi.fn() } as unknown as EshuApiClient;
+    const catalog = readyRepositoryCatalog([repository]);
+
+    const view = render(
+      <MemoryRouter>
+        <ContentSearchPage client={clientA} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Dockerfile" }));
+    expect(screen.getByLabelText("Content pattern")).toHaveValue("Dockerfile");
+    fireEvent.click(screen.getByRole("button", { name: "Fresh search" }));
+
+    expect(await screen.findByText("Alpha (repo-a)")).toBeInTheDocument();
+
+    // Swapping client clears prior client's results immediately.
+    view.rerender(
+      <MemoryRouter>
+        <ContentSearchPage client={clientB} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("Alpha (repo-a)")).not.toBeInTheDocument();
+  });
 });

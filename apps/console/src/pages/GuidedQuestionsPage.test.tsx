@@ -141,6 +141,49 @@ describe("GuidedQuestionsPage live catalog", () => {
     expect(screen.getByText("service.story")).toBeInTheDocument();
     expect(screen.getByText(/Answer a service story prompt/)).toBeInTheDocument();
   });
+
+  it("filters playbooks by search text and prompt family pills", async () => {
+    const multiCatalog = {
+      playbooks: [
+        ...onePlaybookCatalog.playbooks,
+        {
+          id: "blast_radius_check",
+          name: "Blast radius check",
+          version: "1.0.0",
+          prompt_family: "impact.change",
+          description: "Trace downstream blast radius for a changed entity.",
+          required_inputs: [],
+          steps: [],
+          failure_modes: [],
+        },
+      ],
+      versions: [
+        { id: "service_story_citation", version: "1.0.0" },
+        { id: "blast_radius_check", version: "1.0.0" },
+      ],
+      count: 2,
+    };
+    const client = clientReturningCatalog(multiCatalog);
+    render(<GuidedQuestionsPage client={client} source={source()} />);
+
+    expect(await screen.findByText("Blast radius check")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 playbooks")).toBeInTheDocument();
+
+    const impactPill = screen.getByRole("button", { name: /impact\.change/i });
+    expect(impactPill).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(impactPill);
+    expect(impactPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Blast radius check")).toBeInTheDocument();
+    expect(screen.queryByText("Service story with citation packet")).not.toBeInTheDocument();
+    expect(screen.getByText("1 of 2 playbooks")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^All/i }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter guided questions" }), {
+      target: { value: "citation" },
+    });
+    expect(screen.getByText("Service story with citation packet")).toBeInTheDocument();
+    expect(screen.queryByText("Blast radius check")).not.toBeInTheDocument();
+  });
 });
 
 describe("GuidedQuestionsPage running a playbook", () => {

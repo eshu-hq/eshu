@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { RepoListItem } from "../api/repoCatalog";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
@@ -14,8 +14,11 @@ export function SemanticRepositorySelector({
   readonly searchHint: string;
   readonly selectedRepositoryId: string;
 }): React.JSX.Element {
-  const [query, setQuery] = useState(searchHint);
-  useEffect(() => setQuery(searchHint), [searchHint]);
+  const [draft, setDraft] = useState<{ readonly hint: string; readonly query: string }>({
+    hint: searchHint,
+    query: searchHint,
+  });
+  const query = draft.hint === searchHint ? draft.query : searchHint;
 
   const visibleRepositories = useMemo(
     () => filterRepositories(catalog.repositories, query, selectedRepositoryId),
@@ -33,7 +36,7 @@ export function SemanticRepositorySelector({
         placeholder="Search repositories…"
         type="search"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => setDraft({ hint: searchHint, query: event.target.value })}
       />
       <select
         aria-label="Repository"

@@ -1,0 +1,207 @@
+/* pages/guidedQuestionsPage.css
+ * Token-only layout for the Guided Questions catalog and playbook runner.
+ */
+
+.gq-toolbar {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.gq-toolbar-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.gq-search-input {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.gq-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.gq-family-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gq-pill {
+  align-items: center;
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.76rem;
+  font-weight: 600;
+  gap: 6px;
+  padding: 5px 12px;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.gq-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.gq-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.gq-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.gq-pill-count {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  opacity: 0.85;
+}
+
+.gq-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gq-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  transition: border-color 0.12s;
+}
+
+.gq-card:hover {
+  border-color: var(--line-2);
+}
+
+.gq-card.is-expanded {
+  border-color: var(--deep-teal);
+  grid-column: 1 / -1;
+}
+
+.gq-card-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.gq-card-head h3 {
+  font-size: 0.96rem;
+  line-height: 1.35;
+  margin: 0;
+  min-width: 0;
+}
+
+.gq-card-desc {
+  color: var(--muted);
+  flex: 1 1 auto;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.gq-card-foot {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding-top: 10px;
+}
+
+.gq-inputs {
+  color: var(--subtle);
+  font-size: 0.76rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gq-run-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.gq-runner {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 14px;
+}
+
+.gq-runner-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.gq-runner-field {
+  color: var(--subtle);
+  display: grid;
+  flex: 1 1 220px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 5px;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.gq-resolved-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.gq-resolved-head h3 {
+  margin: 0;
+  outline: none;
+}
+
+.gq-resolved-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gq-call-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+@media (max-width: 640px) {
+  .gq-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
