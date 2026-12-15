@@ -41,6 +41,7 @@ func applyArgoCDScopeIndexLiveSchema(ctx context.Context, database *sql.DB) erro
 		"ingestion_scopes",
 		"scope_generations",
 		"fact_records",
+		"fact_records_domain_family_additive",
 		"fact_work_items",
 		"relationship_tables",
 		"deferred_backfill_partition_memo",
