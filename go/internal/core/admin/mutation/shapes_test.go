@@ -173,7 +173,7 @@ func TestProbeSchemaAcceptsAllManifests(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	coreserveManifests := coreserveGrantManifests(t)
-	for _, required := range []string{"CodeFlowReadGrants", "CodeContentReadGrants"} {
+	for _, required := range []string{"CodeFlowReadGrants", "CodeContentReadGrants", "SecurityFindingsCoverageReadGrants"} {
 		if len(coreserveManifests[required]) == 0 {
 			t.Fatalf("coreserve manifest %s was not extracted from go/coreserve", required)
 		}

@@ -42,15 +42,16 @@ func shapeType(schema, relation, column string) (string, bool) {
 }
 
 // contentProbeShapeGrants names the exact union of table columns granted by
-// the host library's code reader manifests (go/coreserve.CodeFlowReadGrants
-// and go/coreserve.CodeContentReadGrants, defined over this package's Grant
-// type). They are not a role this package renders: they exist so
-// relationShapes carries an expected type for every column ProbeSchema may be
-// asked to check for those readers. Without them the probe refuses those
-// manifests as invalid input before any SQL, because probeInput requires a
-// shape for every table column a caller names. Keep the column lists equal to
-// the union of the code reader manifests; the shapes tests hold the generated
-// table to that union and cross-check go/coreserve.
+// the host library's code reader manifests (go/coreserve.CodeFlowReadGrants,
+// go/coreserve.CodeContentReadGrants, and
+// go/coreserve.SecurityFindingsCoverageReadGrants, defined over this
+// package's Grant type). They are not a role this package renders: they exist
+// so relationShapes carries an expected type for every column ProbeSchema
+// may be asked to check for those readers. Without them the probe refuses
+// those manifests as invalid input before any SQL, because probeInput
+// requires a shape for every table column a caller names. Keep the column
+// lists equal to the union of the code reader manifests; the shapes tests
+// hold the generated table to that union and cross-check go/coreserve.
 var contentProbeShapeGrants = []Grant{
 	{
 		Kind: ObjectTable, Schema: "public", Table: "code_function_fingerprint", Privilege: PrivilegeSelect,
@@ -114,7 +115,7 @@ var contentProbeShapeGrants = []Grant{
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeSelect,
-		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "source_system", "status"},
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "scope_generations", Privilege: PrivilegeSelect,
