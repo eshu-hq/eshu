@@ -40,6 +40,11 @@ func (w PostgresPlatformMaterializationWriter) WritePlatformMaterialization(
 		return PlatformMaterializationWriteResult{}, fmt.Errorf("marshal platform materialization payload: %w", err)
 	}
 
+	domainFamily, err := facts.DomainFamilyForFactKind(reducercontract.PlatformMaterializationFactKind)
+	if err != nil {
+		return PlatformMaterializationWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+	}
+
 	result, err := w.DB.ExecContext(
 		ctx,
 		factwrite.SingleInsertQuery,
@@ -58,6 +63,7 @@ func (w PostgresPlatformMaterializationWriter) WritePlatformMaterialization(
 		now,
 		false,
 		payloadJSON,
+		domainFamily,
 	)
 	if err != nil {
 		return PlatformMaterializationWriteResult{}, fmt.Errorf("write platform materialization fact: %w", err)

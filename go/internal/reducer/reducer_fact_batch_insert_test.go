@@ -28,7 +28,7 @@ func TestReducerBatchInsertFactsChunksByBatchSize(t *testing.T) {
 			FactID:           fmt.Sprintf("fact-%d", i),
 			ScopeID:          "scope",
 			GenerationID:     "gen",
-			FactKind:         "reducer_test_fact",
+			FactKind:         "reducer_workload_identity",
 			StableFactKey:    fmt.Sprintf("key-%d", i),
 			CollectorKind:    "test",
 			SourceConfidence: "inferred",

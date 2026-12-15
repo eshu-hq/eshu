@@ -380,8 +380,8 @@ type refusedBaseStoreDecodedRow struct {
 
 func refusedBaseStoreDecodedRows(t *testing.T, args []any) []refusedBaseStoreDecodedRow {
 	t.Helper()
-	if len(args) != 16 {
-		t.Fatalf("batched insert args = %d, want 16", len(args))
+	if len(args) != 17 {
+		t.Fatalf("batched insert args = %d, want 17", len(args))
 	}
 	factKinds, ok := args[3].([]string)
 	if !ok {

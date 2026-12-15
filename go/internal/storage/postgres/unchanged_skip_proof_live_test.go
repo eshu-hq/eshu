@@ -69,6 +69,10 @@ func openUnchangedSkipSchema(t testing.TB, ctx context.Context, dsn string) *sql
 		MigrationSQL("scope_generations"),
 		MigrationSQL("fact_work_items"),
 		factRecordSchemaSQL,
+		// The static base schema predates the additive #11944 domain_family
+		// column: apply migration 506 exactly as production bootstrap does,
+		// so the 18-column dual-write upsert has its target column.
+		MigrationSQL("fact_records_domain_family_additive"),
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply unchanged schema: %v", err)
@@ -206,7 +210,13 @@ func TestUpsertFactBatchUnchangedGuardChangeMatrix(t *testing.T) {
 	seedUnchangedSkipScope(t, ctx, db, "scope-matrix", "gen-matrix", now)
 
 	mutate := map[string]func(*facts.Envelope){
-		"fact_kind":          func(e *facts.Envelope) { e.FactKind = "repository_mirror" },
+		// "content" is a mapped kind in the same code family as the base
+		// "repository" kind: the flip proves a kind change writes while the
+		// #11944 dual-write keeps domain_family consistent, so the 506 CHECK
+		// holds on the DO UPDATE path (a cross-family flip would fail closed
+		// with 23514 by design, and an unmapped kind fails closed in Go
+		// before any statement runs).
+		"fact_kind":          func(e *facts.Envelope) { e.FactKind = "content" },
 		"stable_fact_key":    func(e *facts.Envelope) { e.StableFactKey = "repository:other" },
 		"schema_version":     func(e *facts.Envelope) { e.SchemaVersion = "2.0.0" },
 		"collector_kind":     func(e *facts.Envelope) { e.CollectorKind = "git-mirror" },

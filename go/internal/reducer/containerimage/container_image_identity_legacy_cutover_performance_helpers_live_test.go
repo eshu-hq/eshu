@@ -57,7 +57,7 @@ func containerImageIdentityLegacyPerfScenarioRows(
 		return rows
 	}
 	for index := range rows {
-		rows[index].FactKind = "reducer_ownership"
+		rows[index].FactKind = "reducer_workload_identity"
 		rows[index].Payload = `{"subject":"synthetic-unrelated"}`
 	}
 	return rows

@@ -333,7 +333,12 @@ tests:
   - file: go/internal/storage/postgres/fact_domain_family_sql_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11944 Stage 2B PR1 postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across all 266 fact_kind mappings, fail-closed SQLSTATE 22023 on NULL/blank/unknown kinds, NOT VALID CHECK enforcement (NULL compat, matching pass, 23514 mismatch, 22023 unknown), and migration 506 idempotent replay"
+    reason: "#11944 Stage 2B PR1+PR2a postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across every fact_kind in the dynamic closed map (ASCII-only trim parity incl. U+0085/U+00A0/U+2003 fail-closed), NOT VALID CHECK enforcement (NULL compat, matching pass, 23514 mismatch, 22023 unknown), and migration 506 idempotent replay"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_domain_family_writers_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR2a postgres-scheduled readiness_a proof on live PostgreSQL 18: all five production fact_records writers dual-write the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
     tag: ~

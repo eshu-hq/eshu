@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
@@ -25,12 +26,12 @@ const containerImageIdentityCTETheoryQuery = `WITH published AS (
 RETURNING 1
 )
 DELETE FROM fact_records AS fact
-WHERE fact.fact_id = ANY($17::text[])
+WHERE fact.fact_id = ANY($18::text[])
   AND fact.fact_kind = 'reducer_container_image_identity'
   AND fact.is_tombstone = FALSE
-  AND fact.scope_id = $18
-  AND fact.generation_id = $19
-  AND fact.fencing_token <= $20
+  AND fact.scope_id = $19
+  AND fact.generation_id = $20
+  AND fact.fencing_token <= $21
 `
 
 const containerImageIdentityCurrentTheoryCleanupQuery = `
@@ -250,7 +251,7 @@ func executeContainerImageIdentityCandidateTheory(
 ) int64 {
 	t.Helper()
 	args := append(
-		containerImageIdentityTheoryRowArgs(rows),
+		containerImageIdentityTheoryRowArgs(t, rows),
 		legacyIDs,
 		scopeID,
 		generationID,
@@ -267,7 +268,8 @@ func executeContainerImageIdentityCandidateTheory(
 	return deleted
 }
 
-func containerImageIdentityTheoryRowArgs(rows []factwrite.Row) []any {
+func containerImageIdentityTheoryRowArgs(t *testing.T, rows []factwrite.Row) []any {
+	t.Helper()
 	n := len(rows)
 	factIDs := make([]string, n)
 	scopeIDs := make([]string, n)
@@ -285,7 +287,12 @@ func containerImageIdentityTheoryRowArgs(rows []factwrite.Row) []any {
 	isTombstones := make([]bool, n)
 	payloads := make([]string, n)
 	fencingTokens := make([]int64, n)
+	domainFamilies := make([]string, n)
 	for i, row := range rows {
+		domainFamily, err := facts.DomainFamilyForFactKind(row.FactKind)
+		if err != nil {
+			t.Fatalf("theory ChunkArgs domain family for %q: %v", row.FactKind, err)
+		}
 		factIDs[i] = row.FactID
 		scopeIDs[i] = row.ScopeID
 		generationIDs[i] = row.GenerationID
@@ -302,12 +309,13 @@ func containerImageIdentityTheoryRowArgs(rows []factwrite.Row) []any {
 		isTombstones[i] = row.IsTombstone
 		payloads[i] = row.Payload
 		fencingTokens[i] = row.FencingToken
+		domainFamilies[i] = domainFamily
 	}
 	return []any{
 		factIDs, scopeIDs, generationIDs, factKinds, stableKeys,
 		collectorKinds, sourceConfidences, sourceSystems, sourceFactKeys,
 		sourceURIs, sourceRecordIDs, observedAts, ingestedAts,
-		isTombstones, payloads, fencingTokens,
+		isTombstones, payloads, fencingTokens, domainFamilies,
 	}
 }
 

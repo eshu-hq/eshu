@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
@@ -51,6 +52,19 @@ func ownerPlanRows(prefix string, n int, scopeID string, at time.Time, tag strin
 		rows[i] = ownerLiveRow(fmt.Sprintf("%s%06d", prefix, i), scopeID, "gen-plan", 5, tag, at)
 	}
 	return rows
+}
+
+// mustOwnerPlanChunkArgs flattens rows through the production ChunkArgs path so
+// the EXPLAIN and timing probes bind exactly what the writer binds (#11944:
+// ChunkArgs fails closed on unmapped kinds, which fails the test here rather
+// than silently binding a short argument list).
+func mustOwnerPlanChunkArgs(t *testing.T, rows []factwrite.Row) []any {
+	t.Helper()
+	args, err := factwrite.ChunkArgs(rows)
+	if err != nil {
+		t.Fatalf("ChunkArgs: %v", err)
+	}
+	return args
 }
 
 func ownerPlanMedian(v []float64) float64 {
@@ -110,13 +124,17 @@ func TestReducerOwnerLegCostLive(t *testing.T) {
 	}
 	changed := ownerPlanRows("bulk-", batch, "scope-plan", now.Add(time.Hour), "changed")
 	for i := 0; i < 2; i++ {
-		explain("batch pre", reducerPreBatch(), factwrite.ChunkArgs(changed))
-		explain("batch post", factwrite.BatchInsertQuery, factwrite.ChunkArgs(changed))
+		explain("batch pre", reducerPreBatch(), mustOwnerPlanChunkArgs(t, changed))
+		explain("batch post", factwrite.BatchInsertQuery, mustOwnerPlanChunkArgs(t, changed))
 	}
 	one := ownerPlanRows("bulk-", 1, "scope-plan", now.Add(time.Hour), "one")[0]
+	oneDomainFamily, err := facts.DomainFamilyForFactKind(one.FactKind)
+	if err != nil {
+		t.Fatalf("DomainFamilyForFactKind(%q): %v", one.FactKind, err)
+	}
 	singleArgs := []any{
 		one.FactID, one.ScopeID, one.GenerationID, one.FactKind, one.StableFactKey, one.CollectorKind,
-		one.SourceConfidence, one.SourceSystem, one.SourceFactKey, nil, nil, one.ObservedAt, one.IngestedAt, false, one.Payload,
+		one.SourceConfidence, one.SourceSystem, one.SourceFactKey, nil, nil, one.ObservedAt, one.IngestedAt, false, one.Payload, oneDomainFamily,
 	}
 	for i := 0; i < 2; i++ {
 		explain("single pre", reducerPreSingle(), singleArgs)
@@ -151,7 +169,7 @@ func TestReducerOwnerLegCostLive(t *testing.T) {
 				start := time.Now()
 				var err error
 				if shape == "pre" {
-					_, err = db.ExecContext(ctx, reducerPreBatch(), factwrite.ChunkArgs(rows)...)
+					_, err = db.ExecContext(ctx, reducerPreBatch(), mustOwnerPlanChunkArgs(t, rows)...)
 				} else {
 					err = factwrite.BatchInsertFacts(ctx, store, rows)
 					if err != nil && strings.Contains(err.Error(), "fact_id_owner_conflict") {

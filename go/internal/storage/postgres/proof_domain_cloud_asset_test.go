@@ -66,7 +66,7 @@ func TestProofDomainCloudAssetResolutionFlowsCollectorToReducerIntent(t *testing
 			FactID:        "cloud-fact-2",
 			ScopeID:       scopeValue.ScopeID,
 			GenerationID:  generation.GenerationID,
-			FactKind:      "shared_follow_up",
+			FactKind:      "shared_followup",
 			StableFactKey: "shared:cloud_asset_resolution",
 			ObservedAt:    generation.ObservedAt,
 			Payload: map[string]any{

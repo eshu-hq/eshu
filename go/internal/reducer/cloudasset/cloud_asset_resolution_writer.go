@@ -39,6 +39,11 @@ func (w PostgresCloudAssetResolutionWriter) WriteCloudAssetResolution(
 		return CloudAssetResolutionWriteResult{}, fmt.Errorf("marshal cloud asset resolution payload: %w", err)
 	}
 
+	domainFamily, err := facts.DomainFamilyForFactKind("reducer_cloud_asset_resolution")
+	if err != nil {
+		return CloudAssetResolutionWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+	}
+
 	result, err := w.DB.ExecContext(
 		ctx,
 		factwrite.SingleInsertQuery,
@@ -57,6 +62,7 @@ func (w PostgresCloudAssetResolutionWriter) WriteCloudAssetResolution(
 		now,
 		false,
 		payloadJSON,
+		domainFamily,
 	)
 	if err != nil {
 		return CloudAssetResolutionWriteResult{}, fmt.Errorf("write cloud asset resolution fact: %w", err)

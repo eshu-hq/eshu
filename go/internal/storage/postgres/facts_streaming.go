@@ -173,11 +173,11 @@ func buildUpsertFactBatchQuery(suffix string, batch []facts.Envelope) (string, [
 		offset := i * columnsPerFactRow
 		fmt.Fprintf(
 			&values,
-			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d::jsonb)",
+			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d::jsonb, $%d)",
 			offset+1, offset+2, offset+3, offset+4, offset+5,
 			offset+6, offset+7, offset+8, offset+9, offset+10,
 			offset+11, offset+12, offset+13, offset+14, offset+15,
-			offset+16, offset+17,
+			offset+16, offset+17, offset+18,
 		)
 
 		args = append(
@@ -199,6 +199,7 @@ func buildUpsertFactBatchQuery(suffix string, batch []facts.Envelope) (string, [
 			observedAt,
 			guarded.isTombstone,
 			guarded.payloadJSON,
+			guarded.domainFamily,
 		)
 	}
 
@@ -209,7 +210,7 @@ const upsertFactBatchPrefix = `INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, fencing_token, source_confidence,
     source_system, source_fact_key, source_uri, source_record_id,
-    observed_at, ingested_at, is_tombstone, payload
+    observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES `
 
 // factOwnerGuardClause is the #11203 owner guard inside upsertFactBatchSuffix's

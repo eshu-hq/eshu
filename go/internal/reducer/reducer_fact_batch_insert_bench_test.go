@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -26,7 +27,7 @@ func benchFactRows(n int) []factwrite.Row {
 			FactID:           fmt.Sprintf("bench-fact:%08d", i),
 			ScopeID:          "bench-scope",
 			GenerationID:     "bench-gen-1",
-			FactKind:         "bench_reducer_fact",
+			FactKind:         "reducer_workload_identity",
 			StableFactKey:    fmt.Sprintf("bench-sk:%08d", i),
 			CollectorKind:    "reducer",
 			SourceConfidence: "reported",
@@ -45,10 +46,15 @@ func benchFactRows(n int) []factwrite.Row {
 // round-trip per fact row through factwrite.SingleInsertQuery.
 func insertReducerFactPerRow(ctx context.Context, db factwrite.Execer, rows []factwrite.Row) error {
 	for _, r := range rows {
+		domainFamily, err := facts.DomainFamilyForFactKind(r.FactKind)
+		if err != nil {
+			return err
+		}
 		if _, err := db.ExecContext(ctx, factwrite.SingleInsertQuery,
 			r.FactID, r.ScopeID, r.GenerationID, r.FactKind, r.StableFactKey,
 			r.CollectorKind, r.SourceConfidence, r.SourceSystem, r.SourceFactKey,
 			r.SourceURI, r.SourceRecordID, r.ObservedAt, r.IngestedAt, r.IsTombstone, r.Payload,
+			domainFamily,
 		); err != nil {
 			return err
 		}

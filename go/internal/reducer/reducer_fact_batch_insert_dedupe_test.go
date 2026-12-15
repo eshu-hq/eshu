@@ -52,9 +52,9 @@ func TestReducerBatchInsertFactsDedupesDuplicateFactID(t *testing.T) {
 
 	now := time.Unix(1_700_000_000, 0).UTC()
 	rows := []factwrite.Row{
-		{FactID: "dup", FactKind: "k", StableFactKey: "sk1", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
-		{FactID: "other", FactKind: "k", StableFactKey: "sk2", Payload: `{"v":9}`, ObservedAt: now, IngestedAt: now},
-		{FactID: "dup", FactKind: "k", StableFactKey: "sk3", Payload: `{"v":2}`, ObservedAt: now, IngestedAt: now},
+		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk1", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
+		{FactID: "other", FactKind: "reducer_workload_identity", StableFactKey: "sk2", Payload: `{"v":9}`, ObservedAt: now, IngestedAt: now},
+		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk3", Payload: `{"v":2}`, ObservedAt: now, IngestedAt: now},
 	}
 	exec := &fakeWorkloadIdentityExecer{}
 	if err := factwrite.BatchInsertFacts(context.Background(), exec, rows); err != nil {
@@ -90,8 +90,8 @@ func TestReducerBatchInsertVersionedFactsDedupesDuplicateFactID(t *testing.T) {
 
 	now := time.Unix(1_700_000_000, 0).UTC()
 	rows := []factwrite.VersionedRow{
-		{FactID: "dup", FactKind: "k", StableFactKey: "sk1", SchemaVersion: "1.0.0", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
-		{FactID: "dup", FactKind: "k", StableFactKey: "sk2", SchemaVersion: "1.0.0", Payload: `{"v":1}`, ObservedAt: now, IngestedAt: now},
+		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk1", SchemaVersion: "1.0.0", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
+		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk2", SchemaVersion: "1.0.0", Payload: `{"v":1}`, ObservedAt: now, IngestedAt: now},
 	}
 	exec := &fakeWorkloadIdentityExecer{}
 	if err := factwrite.BatchInsertVersionedFacts(context.Background(), exec, rows); err != nil {

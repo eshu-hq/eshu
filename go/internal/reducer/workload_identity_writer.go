@@ -43,6 +43,11 @@ func (w PostgresWorkloadIdentityWriter) WriteWorkloadIdentity(
 		return WorkloadIdentityWriteResult{}, fmt.Errorf("marshal workload identity payload: %w", err)
 	}
 
+	domainFamily, err := facts.DomainFamilyForFactKind(workloadIdentityFactKind)
+	if err != nil {
+		return WorkloadIdentityWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+	}
+
 	result, err := w.DB.ExecContext(
 		ctx,
 		factwrite.SingleInsertQuery,
@@ -61,6 +66,7 @@ func (w PostgresWorkloadIdentityWriter) WriteWorkloadIdentity(
 		now,
 		false,
 		payloadJSON,
+		domainFamily,
 	)
 	if err != nil {
 		return WorkloadIdentityWriteResult{}, fmt.Errorf("write workload identity fact: %w", err)

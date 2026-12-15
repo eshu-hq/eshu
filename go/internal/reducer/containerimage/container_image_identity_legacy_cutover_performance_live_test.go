@@ -258,11 +258,15 @@ func explainContainerImageIdentityLegacyPerf(
 	var combined containerImageIdentityLegacyExplain
 	for start := 0; start < len(rows); start += factwrite.BatchSize {
 		end := min(start+factwrite.BatchSize, len(rows))
+		chunkArgs, err := factwrite.ChunkArgs(rows[start:end])
+		if err != nil {
+			t.Fatalf("explain legacy writer chunk %d ChunkArgs: %v", start/factwrite.BatchSize, err)
+		}
 		var raw []byte
 		if err := db.QueryRowContext(
 			ctx,
 			"EXPLAIN (ANALYZE, BUFFERS, WAL, FORMAT JSON) "+factwrite.BatchInsertQuery,
-			factwrite.ChunkArgs(rows[start:end])...,
+			chunkArgs...,
 		).Scan(&raw); err != nil {
 			t.Fatalf("explain legacy writer chunk %d: %v", start/factwrite.BatchSize, err)
 		}
