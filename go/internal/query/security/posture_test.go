@@ -477,7 +477,7 @@ func TestPostureCloudFindingsExcludesSamplesByDefault(t *testing.T) {
 	t.Parallel()
 
 	cypher, _ := buildPostureCloudFindingsQuery(querycontract.RepositoryAccessFilter{}, "123456789012")
-	if !strings.Contains(cypher, "(f.is_sample IS NULL OR f.is_sample = false)") {
+	if !strings.Contains(cypher, "coalesce(f.is_sample, false) = false") {
 		t.Fatalf("posture cloud findings query must exclude sample findings by default:\n%s", cypher)
 	}
 }

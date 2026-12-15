@@ -213,7 +213,7 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 			"f.actor_principal_arn = $principal_arn",
 			"f.actor_access_key_id = $access_key_id",
 			"f.actor_role_session_name = $role_session_name",
-			"(f.is_sample IS NULL OR f.is_sample = false)",
+			"coalesce(f.is_sample, false) = false",
 			"f.is_sample AS is_sample",
 		} {
 			if !strings.Contains(capturedCypher, want) {
@@ -293,7 +293,7 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 				t.Fatalf("%s executed no cypher queries", endpoint)
 			}
 			for _, c := range seenCyphers {
-				if strings.Contains(c, "is_sample IS NULL") {
+				if strings.Contains(c, "coalesce(f.is_sample, false) = false") {
 					t.Fatalf("%s should not exclude samples when include_samples=true:\n%s", endpoint, c)
 				}
 			}
@@ -336,7 +336,7 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 			"f.actor_principal_arn = $principal_arn",
 			"f.actor_access_key_id = $access_key_id",
 			"f.actor_role_session_name = $role_session_name",
-			"(f.is_sample IS NULL OR f.is_sample = false)",
+			"coalesce(f.is_sample, false) = false",
 		} {
 			if !strings.Contains(totalsCypher, want) {
 				t.Fatalf("summary cypher missing %q:\n%s", want, totalsCypher)

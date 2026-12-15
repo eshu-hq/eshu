@@ -203,7 +203,7 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   `scope_ids` for scoped grants and `source_services` on feed filters), and
   hydrates linked `:AFFECTS` `:CloudResource` targets in a separate
   single-clause `UNWIND` query.
-  - **Sample exclusion & index semantics**: `(f.is_sample IS NULL OR f.is_sample = false)`
+  - **Sample exclusion & index semantics**: `coalesce(f.is_sample, false) = false`
     is a post-anchor filter (not a standalone strictly-indexed entry anchor).
     The `cloud_security_finding_is_sample` index is provisioned alongside the
     other promoted properties for future sample-only lookups, while current read

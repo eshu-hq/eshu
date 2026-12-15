@@ -310,7 +310,7 @@ func buildFindingPredicates(
 	}
 	predicates = append(predicates, "f.record_state IN $record_states")
 	if pq.Filters.IncludeSamples == nil || !*pq.Filters.IncludeSamples {
-		predicates = append(predicates, "(f.is_sample IS NULL OR f.is_sample = false)")
+		predicates = append(predicates, "coalesce(f.is_sample, false) = false")
 	}
 	predicates = appendFindingTimePredicates(predicates, params, "f.last_seen_at", "since", "until", pq.Filters.Since, pq.Filters.Until)
 	predicates = appendFindingTimePredicates(predicates, params, "f.first_seen_at", "first_seen_since", "first_seen_until", pq.Filters.FirstSeenSince, pq.Filters.FirstSeenUntil)
