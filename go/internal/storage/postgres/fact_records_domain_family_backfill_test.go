@@ -30,14 +30,19 @@ type domainFamilyFakeRow struct {
 }
 
 type domainFamilyFakeRows struct {
-	rows [][]any
-	idx  int
+	rows    [][]any
+	idx     int
+	scanErr error
+	iterErr error
 }
 
 func (r *domainFamilyFakeRows) Next() bool   { r.idx++; return r.idx <= len(r.rows) }
-func (r *domainFamilyFakeRows) Err() error   { return nil }
+func (r *domainFamilyFakeRows) Err() error   { return r.iterErr }
 func (r *domainFamilyFakeRows) Close() error { return nil }
 func (r *domainFamilyFakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.rows[r.idx-1]
 	for i := range dest {
 		switch d := dest[i].(type) {
@@ -68,6 +73,9 @@ type domainFamilyFakeTx struct {
 }
 
 func (t *domainFamilyFakeTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if err := t.db.queryErrs[query]; err != nil {
+		return nil, err
+	}
 	switch query {
 	case lockFactRecordsDomainFamilyProgressSQL:
 		return &domainFamilyFakeRows{rows: [][]any{{t.stageCursor, t.stageRows, t.stageSweep}}}, nil
@@ -100,6 +108,9 @@ func (t *domainFamilyFakeTx) QueryContext(ctx context.Context, query string, arg
 }
 
 func (t *domainFamilyFakeTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if err := t.db.execErrs[query]; err != nil {
+		return nil, err
+	}
 	switch query {
 	case seedFactRecordsDomainFamilyProgressSQL:
 		return domainFamilyFakeResult(0), nil
@@ -136,6 +147,9 @@ func (t *domainFamilyFakeTx) ExecContext(ctx context.Context, query string, args
 }
 
 func (t *domainFamilyFakeTx) Commit() error {
+	if t.db.commitErr != nil {
+		return t.db.commitErr
+	}
 	t.committed = true
 	t.db.cursor = t.stageCursor
 	t.db.sweepRows = t.stageRows
@@ -170,6 +184,12 @@ type domainFamilyFakeDB struct {
 	updateBatchCalls int
 	markReadyCalls   int
 	beginCalls       int
+	beginErr         error
+	commitErr        error
+	readyErr         error
+	readyRows        *domainFamilyFakeRows
+	queryErrs        map[string]error
+	execErrs         map[string]error
 	onSelect         func(call int, d *domainFamilyFakeDB)
 	onCommit         func(call int, d *domainFamilyFakeDB)
 }
@@ -178,11 +198,16 @@ func newDomainFamilyFakeDB() *domainFamilyFakeDB {
 	return &domainFamilyFakeDB{
 		sweepNumber: 1,
 		records:     map[string]domainFamilyFakeRow{},
+		queryErrs:   map[string]error{},
+		execErrs:    map[string]error{},
 	}
 }
 
 func (d *domainFamilyFakeDB) Begin(context.Context) (db.Transaction, error) {
 	d.beginCalls++
+	if d.beginErr != nil {
+		return nil, d.beginErr
+	}
 	stageFacts := make(map[string]*string, len(d.records))
 	for id, rec := range d.records {
 		if rec.domainFamily != nil {
@@ -221,6 +246,12 @@ func (d *domainFamilyFakeDB) QueryContext(_ context.Context, query string, _ ...
 	switch query {
 	case factRecordsDomainFamilyReadySQL:
 		d.readyProbeCalls++
+		if d.readyErr != nil {
+			return nil, d.readyErr
+		}
+		if d.readyRows != nil {
+			return d.readyRows, nil
+		}
 		return &domainFamilyFakeRows{rows: [][]any{{d.ready}}}, nil
 	default:
 		return nil, fmt.Errorf("unexpected QueryContext query: %s", query)
@@ -449,6 +480,180 @@ func TestFactRecordsDomainFamilyBackfillSkippedUpdateDoesNotStampReady(t *testin
 			}
 			if !r3.SweepComplete || !r3.Ready || !r3.MarkedReady || !fake.ready {
 				t.Fatalf("pass 3 clean zero-observation sweep must stamp ready: report=%+v fakeReady=%v", r3, fake.ready)
+			}
+		})
+	}
+}
+
+func TestFactRecordsDomainFamilyReadyErrorAndEmptyPaths(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("probe boom")
+
+	if ready, err := FactRecordsDomainFamilyReady(context.Background(), nil); ready || err == nil {
+		t.Fatalf("nil queryer = (%v, %v), want (false, err)", ready, err)
+	}
+
+	cases := []struct {
+		name      string
+		setup     func(*domainFamilyFakeDB)
+		wantErrIs error
+	}{
+		{
+			name:      "query_error",
+			setup:     func(d *domainFamilyFakeDB) { d.readyErr = sentinel },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "empty_rows_nil_err",
+			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{} },
+			wantErrIs: nil,
+		},
+		{
+			name:      "empty_rows_iter_err",
+			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{iterErr: sentinel} },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "scan_error",
+			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, scanErr: sentinel} },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "post_scan_iter_err",
+			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, iterErr: sentinel} },
+			wantErrIs: sentinel,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := newDomainFamilyFakeDB()
+			tc.setup(fake)
+			ready, err := FactRecordsDomainFamilyReady(context.Background(), fake)
+			if ready {
+				t.Fatalf("ready = true, want false")
+			}
+			if tc.wantErrIs == nil {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+			} else if !errors.Is(err, tc.wantErrIs) {
+				t.Fatalf("err = %v, want errors.Is(%v)", err, tc.wantErrIs)
+			}
+		})
+	}
+}
+
+func TestRunFactRecordsDomainFamilyBatchErrorPaths(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("batch boom")
+	cases := []struct {
+		name      string
+		pageSize  int
+		setup     func(*domainFamilyFakeDB)
+		wantErrIs error
+	}{
+		{
+			name:      "begin_error",
+			pageSize:  1,
+			setup:     func(d *domainFamilyFakeDB) { d.beginErr = sentinel },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "seed_progress_error",
+			pageSize:  1,
+			setup:     func(d *domainFamilyFakeDB) { d.execErrs[seedFactRecordsDomainFamilyProgressSQL] = sentinel },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "lock_progress_error",
+			pageSize:  1,
+			setup:     func(d *domainFamilyFakeDB) { d.queryErrs[lockFactRecordsDomainFamilyProgressSQL] = sentinel },
+			wantErrIs: sentinel,
+		},
+		{
+			name:      "select_batch_error",
+			pageSize:  1,
+			setup:     func(d *domainFamilyFakeDB) { d.queryErrs[selectFactRecordsDomainFamilyBatchSQL] = sentinel },
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "map_unknown_kind_error",
+			pageSize: 1,
+			setup: func(d *domainFamilyFakeDB) {
+				d.records["fact-1"] = domainFamilyFakeRow{factID: "fact-1", factKind: "unknown.kind"}
+			},
+			wantErrIs: facts.ErrUnknownFactDomainFamily,
+		},
+		{
+			name:     "apply_batch_error",
+			pageSize: 1,
+			setup: func(d *domainFamilyFakeDB) {
+				d.records["fact-1"] = domainFamilyFakeRow{factID: "fact-1", factKind: "file"}
+				d.execErrs[updateFactRecordsDomainFamilyBatchSQL] = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "save_progress_error",
+			pageSize: 1,
+			setup: func(d *domainFamilyFakeDB) {
+				d.records["fact-1"] = domainFamilyFakeRow{factID: "fact-1", factKind: "file"}
+				d.execErrs[updateFactRecordsDomainFamilyProgressSQL] = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "commit_batch_error",
+			pageSize: 1,
+			setup: func(d *domainFamilyFakeDB) {
+				d.records["fact-1"] = domainFamilyFakeRow{factID: "fact-1", factKind: "file"}
+				d.commitErr = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "finish_sweep_reset_error",
+			pageSize: 5,
+			setup: func(d *domainFamilyFakeDB) {
+				d.records["fact-1"] = domainFamilyFakeRow{factID: "fact-1", factKind: "file"}
+				d.execErrs[updateFactRecordsDomainFamilyProgressSQL] = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "finish_sweep_mark_ready_error",
+			pageSize: 5,
+			setup: func(d *domainFamilyFakeDB) {
+				d.execErrs[markFactRecordsDomainFamilyReadySQL] = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+		{
+			name:     "finish_sweep_commit_ready_error",
+			pageSize: 5,
+			setup: func(d *domainFamilyFakeDB) {
+				d.commitErr = sentinel
+			},
+			wantErrIs: sentinel,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := newDomainFamilyFakeDB()
+			tc.setup(fake)
+			var report FactRecordsDomainFamilyBackfillReport
+			done, err := runFactRecordsDomainFamilyBatch(context.Background(), fake, tc.pageSize, &report)
+			if done {
+				t.Fatalf("done = true on error, want false")
+			}
+			if !errors.Is(err, tc.wantErrIs) {
+				t.Fatalf("err = %v, want errors.Is(%v)", err, tc.wantErrIs)
 			}
 		})
 	}
