@@ -54,11 +54,48 @@ false omissions on findings queries.
 - `store.go` owns `MaxScopes`, `MaxWarningsPerScope`, `ActiveWarningsScopedSQL`,
   `ActiveWarningsByAccountSQL`, `ActiveWarningsAllSQL`, `Filter`, `GapSummary`,
   `Store`, `NewStore`, and `(*Store).SummarizeGaps`.
-- `classify.go` owns `GapKind`, `CanonicalFindingService`, and
-  `ClassifyWarningGap`.
+- `matrix_sql.go` owns `MaxAttemptsPerScope`, `ActiveMatrixScopedSQL`,
+  `ActiveMatrixByAccountSQL`, and `ActiveMatrixAllSQL`.
+- `matrix.go` and `matrix_aggregate.go` own `CoverageState`, `AttemptOutcome`,
+  `MatrixFilter`, `MatrixRow`, `MatrixSummary`, `MatrixResult`,
+  `CanonicalCoverageState`, `EmptyMatrixSummary`, deterministic cell
+  aggregation/precedence, and `(*Store).ReadMatrix`.
+- `classify.go` owns `GapKind`, `MatrixWarningClass`,
+  `CanonicalFindingService`, `CanonicalMatrixService`, `ClassifyWarningGap`,
+  and `ClassifyMatrixWarningGap`.
 - Depends only on `storage/postgres/db`, `storage/postgres/array`,
   `reducer/cloudjoin`, `facts/cloud`, and `security/finding`; never imports
   `storage/postgres` or `internal/query`.
+
+## Coverage Matrix Semantics (`ReadMatrix`)
+
+`(*Store).ReadMatrix` builds the per-`(account_id, region, source_service)` scan
+coverage matrix across `guardduty`, `securityhub`, `inspector2` (including
+legacy `inspector`), and `config` strictly from active-generation
+`aws_service_attempt` and `aws_warning` facts in `fact_records` joined with
+`ingestion_scopes` (reading only the minimal columns granted to
+`eshu_api_impact_read`; `aws_scan_status` is not queried).
+
+When multiple signals exist for one `(account_id, region, source_service)` cell,
+`attempt_outcome` collapses fail-closed (`failed` > `degraded` > `succeeded` >
+`not_attempted`), `last_attempted_at` keeps the latest `observed_at` across
+attempts, and `coverage_state` follows deterministic precedence:
+
+1. `not_subscribed`: `aws_warning` classified as `MatrixWarningNotSubscribed`.
+2. `failed`: `attempt_outcome == "failed"` or non-budget `loader_failed` warning.
+3. `unread`: `ClaimBudgetExhausted`, `*-findings-unavailable`,
+   `*-account-status-unavailable`, `service_skipped`, or Config permission denial.
+4. `capped`: finding/config cap truncation or finding-list pagination cap/cycle
+   (takes precedence over a `degraded` attempt outcome).
+5. `unread`: fallback for `attempt_outcome == "degraded"` without a specific gap
+   warning (fail-closed; never reported as `covered`).
+6. `covered`: `attempt_outcome == "succeeded"` with zero gap warnings.
+
+Non-gap warnings (such as Inspector2 `posture-truncated` or metadata-only
+`GetDetector` denials) neither downgrade `covered` nor fabricate matrix rows.
+The top-level `MatrixSummary` (`accounts_observed`, `regions_observed`,
+`counts_by_state`, `counts_by_service`) rolls up all matched rows before HTTP
+pagination slicing.
 
 ## Query Contract and Index Expectations
 
@@ -84,14 +121,18 @@ false omissions on findings queries.
 
 ## Exported Surface
 
-- `MaxScopes`, `MaxWarningsPerScope`: explicit row bounds.
+- `MaxScopes`, `MaxAttemptsPerScope`, `MaxWarningsPerScope`: explicit row bounds.
 - `ActiveWarningsScopedSQL`, `ActiveWarningsByAccountSQL`,
-  `ActiveWarningsAllSQL`: exported SQL constants verified by live PostgreSQL
-  `EXPLAIN (ANALYZE, BUFFERS)` tests.
+  `ActiveWarningsAllSQL`, `ActiveMatrixScopedSQL`, `ActiveMatrixByAccountSQL`,
+  `ActiveMatrixAllSQL`: exported SQL constants verified by live PostgreSQL
+  `EXPLAIN (ANALYZE, BUFFERS)` and restricted-role tests.
 - `Filter`, `GapKind`, `GapSummary`, `Store`, `NewStore(reader db.Queryer)`,
   `(*Store).SummarizeGaps(ctx, filter)`.
-- `CanonicalFindingService(serviceKind string) (string, bool)` and
-  `ClassifyWarningGap(...) GapKind`.
+- `CoverageState`, `AttemptOutcome`, `MatrixWarningClass`, `MatrixFilter`,
+  `MatrixRow`, `MatrixSummary`, `MatrixResult`, `CanonicalCoverageState`,
+  `EmptyMatrixSummary`, `(*Store).ReadMatrix(ctx, filter)`.
+- `CanonicalFindingService`, `CanonicalMatrixService`, `ClassifyWarningGap`,
+  and `ClassifyMatrixWarningGap`.
 
 ## Telemetry
 

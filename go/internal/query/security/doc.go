@@ -17,7 +17,11 @@
 // no warning do not trigger coverage.not_subscribed, and count-aggregation
 // metadata warnings such as ListFindingAggregations are excluded) scoped by
 // source_service and caller grants to emit truth.omissions and downgrade fresh
-// truth to stale (with missing_collector_completion when scopes were unread), GET /api/v0/security/cve/{cve_id}/correlation
+// truth to stale (with missing_collector_completion when scopes were unread),
+// GET /api/v0/security/findings/coverage (capability "security.findings.coverage")
+// exposing the bounded, grant-scoped per-account, per-region AWS scan coverage
+// matrix derived from active-generation aws_service_attempt and aws_warning
+// facts across guardduty, securityhub, inspector2, and config, GET /api/v0/security/cve/{cve_id}/correlation
 // (capability "security.cve.correlation") correlating advisory, code impact,
 // provider alerts, OCI/SBOM records, active cloud findings, and toxic hosts,
 // GET /api/v0/security/posture (capability "security.posture.summary")

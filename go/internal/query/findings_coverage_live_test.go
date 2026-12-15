@@ -18,10 +18,17 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/security"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	pgseccov "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/coverage"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
+
+type findingsCovTxQueryer struct{ tx *sql.Tx }
+
+func (q findingsCovTxQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return q.tx.QueryContext(ctx, query, args...)
+}
 
 type findingsCovExplainNode struct {
 	NodeType            string                   `json:"Node Type"`
@@ -335,6 +342,19 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 			)
 		FROM generate_series(11, 16) AS i
 	`)
+	exec("aws_service_attempt matrix fixtures (covered, degraded, failed, tombstoned, superseded)", `
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		)
+		VALUES
+		('att-gd-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-gd-1', 'aws', 'a-gd-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb),
+		('att-cfg-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-cfg-1', 'aws', 'a-cfg-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"config","outcome":"succeeded"}'::jsonb),
+		('att-sh-deg-2', 'aws:100000000002:us-east-1:aws', 'gen-aws-2', 'aws_service_attempt', 'a-sh-2', 'aws', 'a-sh-2', now(), now(), FALSE, '{"account_id":"100000000002","region":"us-east-1","service_kind":"securityhub","outcome":"degraded"}'::jsonb),
+		('att-gd-fail-18', 'aws:100000000018:us-east-1:aws', 'gen-aws-18', 'aws_service_attempt', 'a-gd-18', 'aws', 'a-gd-18', now(), now(), FALSE, '{"account_id":"100000000018","region":"us-east-1","service_kind":"guardduty","outcome":"failed"}'::jsonb),
+		('att-gd-tomb-17', 'aws:100000000017:us-east-1:aws', 'gen-aws-17', 'aws_service_attempt', 'a-gd-17', 'aws', 'a-gd-17', now(), now(), TRUE, '{"account_id":"100000000017","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb),
+		('att-gd-old-40', 'aws:100000000040:us-east-1:aws', 'gen-aws-40-old', 'aws_service_attempt', 'a-gd-40', 'aws', 'a-gd-40', now() - interval '1 day', now() - interval '1 day', FALSE, '{"account_id":"100000000040","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb)
+	`)
 	exec("VACUUM ANALYZE", `VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`)
 
 	store := security.NewPostgresFindingsCoverageStoreWithReadStore(storagepostgres.SQLDB{DB: database})
@@ -400,5 +420,70 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 		scopedRes := explainFindingsCovPlan(t, ctx, conn, "cov_scoped_"+mode, mode, pgseccov.ActiveWarningsScopedSQL,
 			fmt.Sprintf(`ARRAY['aws:100000000001:us-east-1:aws'], '', '', %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxWarningsPerScope+1))
 		assertFindingsCovExplainIndexed(t, scopedRes, "ActiveWarningsScopedSQL ["+mode+"]", []string{"ingestion_scopes_pkey", "ingestion_scopes_source_idx"})
+
+		matAll := explainFindingsCovPlan(t, ctx, conn, "cov_mat_all_"+mode, mode, pgseccov.ActiveMatrixAllSQL,
+			fmt.Sprintf(`'', %d, %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxAttemptsPerScope+1, pgseccov.MaxWarningsPerScope+1))
+		assertFindingsCovExplainIndexed(t, matAll, "ActiveMatrixAllSQL ["+mode+"]", []string{"ingestion_scopes_source_idx"})
+
+		matAcct := explainFindingsCovPlan(t, ctx, conn, "cov_mat_acct_"+mode, mode, pgseccov.ActiveMatrixByAccountSQL,
+			fmt.Sprintf(`'100000000001', '', %d, %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxAttemptsPerScope+1, pgseccov.MaxWarningsPerScope+1))
+		assertFindingsCovExplainIndexed(t, matAcct, "ActiveMatrixByAccountSQL ["+mode+"]", []string{"ingestion_scopes_aws_account_region_idx", "ingestion_scopes_source_idx"})
+
+		matScoped := explainFindingsCovPlan(t, ctx, conn, "cov_mat_scoped_"+mode, mode, pgseccov.ActiveMatrixScopedSQL,
+			fmt.Sprintf(`ARRAY['aws:100000000001:us-east-1:aws'], '', '', %d, %d, %d, %d`, pgseccov.MaxScopes+1, pgseccov.MaxScopes, pgseccov.MaxAttemptsPerScope+1, pgseccov.MaxWarningsPerScope+1))
+		assertFindingsCovExplainIndexed(t, matScoped, "ActiveMatrixScopedSQL ["+mode+"]", []string{"ingestion_scopes_pkey", "ingestion_scopes_source_idx"})
+	}
+
+	verifyCoverageMatrixLiveAndRestrictedRole(t, ctx, database)
+}
+
+func verifyCoverageMatrixLiveAndRestrictedRole(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	var schemaName string
+	if err := database.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schemaName); err != nil {
+		t.Fatalf("current_schema: %v", err)
+	}
+	role := fmt.Sprintf("eshu_sec_cov_ro_%d", time.Now().UnixNano())
+	for _, stmt := range []string{
+		`CREATE ROLE ` + role + ` NOLOGIN`,
+		fmt.Sprintf(`GRANT USAGE ON SCHEMA %q TO %s`, schemaName, role),
+		fmt.Sprintf(`GRANT SELECT (active_generation_id, scope_id, source_system, status) ON %q.ingestion_scopes TO %s`, schemaName, role),
+		fmt.Sprintf(`GRANT SELECT (fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id) ON %q.fact_records TO %s`, schemaName, role),
+	} {
+		if _, err := database.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("setup restricted role (%s): %v", stmt, err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = database.ExecContext(context.Background(), `DROP OWNED BY `+role)
+		_, _ = database.ExecContext(context.Background(), `DROP ROLE IF EXISTS `+role)
+	})
+
+	tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatalf("BeginTx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE "+role); err != nil {
+		t.Fatalf("SET LOCAL ROLE: %v", err)
+	}
+
+	roStore := security.NewPostgresFindingsCoverageStoreWithReadStore(findingsCovTxQueryer{tx: tx})
+	allMat, err := roStore.ReadCoverageMatrix(ctx, security.FindingsCoverageMatrixFilter{})
+	if err != nil {
+		t.Fatalf("restricted-role ReadCoverageMatrix(all): %v", err)
+	}
+	wantStates := map[string]int{"covered": 2, "capped": 16, "not_subscribed": 6, "unread": 1, "failed": 1}
+	if !reflect.DeepEqual(allMat.Summary.CountsByState, wantStates) {
+		t.Fatalf("restricted-role CountsByState = %+v, want %+v", allMat.Summary.CountsByState, wantStates)
+	}
+	if acctMat, err := roStore.ReadCoverageMatrix(ctx, security.FindingsCoverageMatrixFilter{AccountID: "100000000001"}); err != nil || len(acctMat.Rows) != 3 {
+		t.Fatalf("restricted-role ReadCoverageMatrix(by-account) = (%d rows, %v), want 3 rows", len(acctMat.Rows), err)
+	}
+	scopedMat, err := roStore.ReadCoverageMatrix(ctx, security.FindingsCoverageMatrixFilter{
+		Scoped: true, AllowedScopeIDs: []string{"aws:100000000001:us-east-1:aws"},
+	})
+	if err != nil || len(scopedMat.Rows) != 3 || scopedMat.Summary.CountsByState["covered"] != 2 || scopedMat.Summary.CountsByState["unread"] != 1 {
+		t.Fatalf("restricted-role ReadCoverageMatrix(scoped) = (%+v, %v)", scopedMat, err)
 	}
 }

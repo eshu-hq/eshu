@@ -219,6 +219,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/security/cve/{cve_id}/correlation` | Security | paths/security/cve_correlation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/edge/cloudflare` | Security | paths/security/edge_cloudflare.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/findings` | Security | paths/security/findings.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/findings/coverage` | Security | paths/security/findings_coverage.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/findings/summary` | Security | paths/security/findings_summary.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/network/security-groups` | Security | paths/security/network_groups.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/posture` | Security | paths/security/posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

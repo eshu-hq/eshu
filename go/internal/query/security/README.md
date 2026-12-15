@@ -11,6 +11,9 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Cloud Security Findings Summary**: `GET /api/v0/security/findings/summary` (`security.findings.summary`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+- **AWS Scan Coverage Matrix**: `GET /api/v0/security/findings/coverage` (`security.findings.coverage`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+  - Reads active-generation `aws_service_attempt` and `aws_warning` facts via `Handler.FindingsCoverage` (`ingestion_scopes` + `fact_records`, compatible with `eshu_api_impact_read` column grants) and classifies each `(account_id, region, source_service)` row into `covered`, `capped`, `not_subscribed`, `unread`, or `failed` with pre-pagination `summary` rollups (`accounts_observed`, `regions_observed`, `counts_by_state`, `counts_by_service`). Optional `account_name` hydration runs against Neo4j when wired.
 - **End-to-End CVE Correlation**: `GET /api/v0/security/cve/{cve_id}/correlation` (`security.cve.correlation`)
   - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
 - **Composite DevSecOps Posture**: `GET /api/v0/security/posture` (`security.posture.summary`)
@@ -73,6 +76,17 @@ matches what its list read can see.
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
 | `limit` | `int` | Integer `1..200` (applies to list rows and summary groups) | `50` |
 | `offset` | `int` | Integer `0..100000` on list, `0..10000` on summary | `0` |
+
+## Query Parameters (`GET /api/v0/security/findings/coverage`)
+
+| Parameter | Type | Validation / Bounds | Default |
+|---|---|---|---|
+| `account_id` | `string` | Optional AWS account ID filter (`<= 128` chars) | unset |
+| `region` | `string` | Optional AWS region filter (`<= 64` chars) | unset |
+| `source_service` | `string` | Optional closed enum `guardduty\|securityhub\|inspector2\|config` (`400` on invalid) | unset |
+| `status` | `string` | Optional closed enum `covered\|unread\|capped\|not_subscribed\|failed` (`400` on invalid) | unset |
+| `limit` | `int` | Integer `1..200` | `50` |
+| `offset` | `int` | Integer `0..10000` | `0` |
 
 ## Query Parameters (`GET /api/v0/security/toxic-combinations`)
 
