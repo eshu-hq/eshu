@@ -12,10 +12,12 @@ import (
 	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
 )
 
-// candidateLimit bounds one incident's candidate read. The exact tier needs
-// at most one row per key; the derived tier only needs to know whether the
-// pool holds one candidate or more, so a small bound is enough and keeps an
-// ambiguous flood from widening the read.
+// candidateLimit bounds one derived-tier candidate read and sets the floor
+// for exact-tier reads. The exact tier scales its LIMIT to at least
+// len(exactKeys) so incidents grouping more than candidateLimit findings never
+// silently drop exact matches; the derived tier only needs to know whether the
+// pool holds one candidate or more, so a small bound keeps an ambiguous flood
+// from widening the read.
 const candidateLimit = 8
 
 // GraphQueryRunner executes read-only graph queries for Index. It aliases
@@ -46,7 +48,7 @@ func (ix Index) CandidatesForIncident(ctx context.Context, inc bridge.IncidentEv
 	seen := map[string]struct{}{}
 	var out []bridge.FindingCandidate
 	if len(exactKeys) > 0 {
-		rows, err := ix.Runner.Run(ctx, ExactCandidatesCypher, map[string]any{"keys": exactKeys, "limit": candidateLimit})
+		rows, err := ix.Runner.Run(ctx, ExactCandidatesCypher, map[string]any{"keys": exactKeys, "limit": max(candidateLimit, len(exactKeys))})
 		if err != nil {
 			return nil, fmt.Errorf("read exact finding candidates: %w", err)
 		}

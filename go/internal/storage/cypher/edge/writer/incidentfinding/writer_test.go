@@ -247,4 +247,79 @@ func TestDerivedWindowFormattedInUTC(t *testing.T) {
 	if got := runner.params[0]["window_end"]; got != "2026-12-08T16:20:00Z" {
 		t.Fatalf("window_end = %v, want 2026-12-08T16:20:00Z", got)
 	}
+	if got := runner.params[0]["limit"]; got != candidateLimit {
+		t.Fatalf("derived limit = %v, want %d", got, candidateLimit)
+	}
+}
+
+// TestIndexExactCandidateLimitScalesWithKeyCount verifies the exact-tier read
+// scales its LIMIT with len(exactKeys) so multi-alert incidents naming more
+// than candidateLimit distinct findings return and link every exact match,
+// while small exact key sets keep candidateLimit as the floor.
+func TestIndexExactCandidateLimitScalesWithKeyCount(t *testing.T) {
+	t.Parallel()
+	const totalFindings = 10
+	keys := make([]string, 0, totalFindings)
+	allRows := make([]map[string]any, 0, totalFindings)
+	for i := range totalFindings {
+		id := "finding-id-" + string(rune('a'+i))
+		arn := "arn:aws:guardduty:us-east-1:123456789012:detector/d1/finding/" + id
+		keys = append(keys, arn)
+		allRows = append(allRows, map[string]any{
+			"uid":          "cloud-security-finding:" + id,
+			"finding_id":   id,
+			"finding_arn":  arn,
+			"account_id":   "123456789012",
+			"finding_type": "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration",
+			"scope_id":     "aws:123456789012:us-east-1",
+		})
+	}
+	limitEnforcingRunner := &limitEnforcingQueryRunner{rows: allRows}
+	ix := Index{Runner: limitEnforcingRunner}
+	inc := bridge.IncidentEvidence{
+		IncidentUID:  "incident:pagerduty:P-multi",
+		ScopeID:      "pagerduty:svc",
+		GenerationID: "gen-1",
+		Summary:      strings.Join(keys, " "),
+	}
+	candidates, err := ix.CandidatesForIncident(context.Background(), inc, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := limitEnforcingRunner.lastLimit; got != totalFindings {
+		t.Fatalf("exact query limit = %d, want %d", got, totalFindings)
+	}
+	if len(candidates) != totalFindings {
+		t.Fatalf("candidates = %d, want %d", len(candidates), totalFindings)
+	}
+	edges, ambiguous := bridge.Match(inc, candidates)
+	if ambiguous {
+		t.Fatalf("ambiguous = true, want false for exact matches")
+	}
+	if len(edges) != totalFindings {
+		t.Fatalf("matched edges = %d, want %d", len(edges), totalFindings)
+	}
+
+	// Small exact key sets retain candidateLimit as the floor.
+	smallRunner := &limitEnforcingQueryRunner{rows: allRows[:2]}
+	if _, err := (Index{Runner: smallRunner}).CandidatesForIncident(context.Background(), inc, keys[:2]); err != nil {
+		t.Fatal(err)
+	}
+	if smallRunner.lastLimit != candidateLimit {
+		t.Fatalf("small exact query limit = %d, want floor %d", smallRunner.lastLimit, candidateLimit)
+	}
+}
+
+type limitEnforcingQueryRunner struct {
+	rows      []map[string]any
+	lastLimit int
+}
+
+func (r *limitEnforcingQueryRunner) Run(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
+	limit, _ := params["limit"].(int)
+	r.lastLimit = limit
+	if limit > 0 && len(r.rows) > limit {
+		return r.rows[:limit], nil
+	}
+	return r.rows, nil
 }
