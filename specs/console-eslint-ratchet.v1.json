@@ -12,7 +12,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 53,
+      "useEffect": 47,
       "setTimeout": 7,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -28,18 +28,12 @@
       "apps/console/src/pages/AuthGate.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/CapabilityMatrixPage.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/ContentSearchPage.tsx": {
         "useEffect": 3
       },
       "apps/console/src/pages/DashboardPage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/FreshnessCausalityPage.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/GuidedQuestionsPage.tsx": {
         "useEffect": 3
@@ -67,12 +61,6 @@
       },
       "apps/console/src/pages/SetupPage.tsx": {
         "useEffect": 2
-      },
-      "apps/console/src/pages/StatusPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/SurfaceInventoryPage.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/TOTPEnrollmentControl.tsx": {
         "useEffect": 1
@@ -115,9 +103,6 @@
         "useEffect": 1
       },
       "apps/console/src/pages/home/KnowledgeHomePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/operations/OperationsLiveBoard.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/tokens/TokenRevealPanel.tsx": {

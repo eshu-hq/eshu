@@ -141,4 +141,24 @@ describe("usePolledResource", () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(result.current.loading).toBe(false);
   });
+
+  it("skips a previously armed timer tick when shouldPoll becomes false before it fires", async () => {
+    const fetcher = vi.fn(async () => "ok");
+    let allowPoll = true;
+    const { rerender } = renderHook(
+      ({ tick }: { readonly tick: boolean }) =>
+        usePolledResource(fetcher, ["k"], {
+          enabled: true,
+          intervalMs: 40,
+          shouldPoll: () => tick && allowPoll,
+          fallbackError: "failed",
+        }),
+      { initialProps: { tick: true } },
+    );
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    allowPoll = false;
+    rerender({ tick: false });
+    await sleep(90);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

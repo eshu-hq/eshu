@@ -24,9 +24,76 @@
 }
 
 .ops-board-footer {
-  margin: 0.85rem 0 0;
+  align-items: center;
   color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 0.8rem;
+  gap: 8px 12px;
+  justify-content: space-between;
+  margin: 0.85rem 0 0;
+}
+
+.ops-board-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ops-collector-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ops-collector-instance {
+  color: var(--muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.ops-table-toolbar {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+
+.ops-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ops-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+
+.ops-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.ops-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.ops-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
 }
 
 /* A stale-generation retrying row (#5138) stays visible -- hiding it would

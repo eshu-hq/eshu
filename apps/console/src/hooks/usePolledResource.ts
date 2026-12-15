@@ -81,7 +81,10 @@ export function usePolledResource<T>(
           setError(null);
           setLoading(false);
           if (shouldPollRef.current(value)) {
-            timer = setTimeout(() => run(false), intervalMs);
+            timer = setTimeout(() => {
+              if (!active || !shouldPollRef.current(value)) return;
+              run(false);
+            }, intervalMs);
           }
         })
         .catch((err: unknown) => {

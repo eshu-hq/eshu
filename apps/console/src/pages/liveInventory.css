@@ -188,6 +188,60 @@
   font-family: var(--mono);
 }
 
+.catalog-toolbar {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+
+.catalog-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.catalog-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 11px;
+}
+
+.catalog-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.catalog-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.catalog-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.catalog-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.catalog-table th,
+.catalog-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
 @media (max-width: 1180px) {
   .evidence-workbench-wide,
   .evidence-workbench-rail {

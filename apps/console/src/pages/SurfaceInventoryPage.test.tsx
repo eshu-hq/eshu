@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
 
 import { SurfaceInventoryPage } from "./SurfaceInventoryPage";
 import type { EshuApiClient } from "../api/client";
@@ -109,5 +110,55 @@ describe("SurfaceInventoryPage", () => {
         screen.getByText("Surface inventory unavailable from this source."),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("filters surfaces by readiness lane and category, and supports manual refresh", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        version: "v1",
+        total: 2,
+        limit: 500,
+        offset: 0,
+        truncated: false,
+        surfaces: [
+          {
+            category: "api_route",
+            name: "GET /api/v0/capabilities",
+            readiness: "implemented",
+            owner: "internal/query",
+            proof: "go test",
+            docs: [],
+            notes: "",
+          },
+          {
+            category: "collector",
+            name: "azure_cloud",
+            readiness: "gated",
+            owner: "internal/collector/azure",
+            proof: "",
+            docs: [],
+            notes: "",
+          },
+        ],
+      },
+      error: null,
+      truth: null,
+    }));
+    render(<SurfaceInventoryPage client={{ get } as unknown as EshuApiClient} />);
+
+    expect(await screen.findByText("GET /api/v0/capabilities")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gated / Foundation (1)" }));
+    expect(screen.getByText("azure_cloud")).toBeInTheDocument();
+    expect(screen.queryByText("GET /api/v0/capabilities")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All (2)" }));
+    fireEvent.change(screen.getByLabelText("Filter by category"), {
+      target: { value: "api_route" },
+    });
+    expect(screen.getByText("GET /api/v0/capabilities")).toBeInTheDocument();
+    expect(screen.queryByText("azure_cloud")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
 });

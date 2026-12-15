@@ -11,8 +11,54 @@
   overflow-x: auto;
 }
 
+.collector-readiness-toolbar {
+  align-items: center;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.collector-readiness-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collector-readiness-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 11px;
+}
+
+.collector-readiness-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.collector-readiness-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.collector-readiness-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
 .collector-readiness-table {
-  min-width: 980px;
+  table-layout: fixed;
+  width: 100%;
 }
 
 .collector-readiness-collector {
