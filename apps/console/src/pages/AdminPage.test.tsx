@@ -89,7 +89,31 @@ describe("AdminPage", () => {
     );
   });
 
-  it("supports ArrowRight and Home/End keyboard navigation across top-level tabs", async () => {
+  it("preserves default Identity & Access tab state (open provider drawer) across the first switch away and back", async () => {
+    const getJson = vi.fn(async (path: string) => {
+      if (path.includes("/providers")) return { providers: [] };
+      return {};
+    });
+    const client = { getJson } as unknown as EshuApiClient;
+    render(<AdminPage client={client} />);
+
+    // Open Add provider on the initial default tab without clicking Identity & Access first.
+    fireEvent.click(await screen.findByRole("button", { name: "Add provider" }));
+    await screen.findByRole("dialog", { name: "Add provider" });
+    const issuerInput = screen.getByLabelText("Issuer") as HTMLInputElement;
+    fireEvent.change(issuerInput, { target: { value: "https://idp.example.test" } });
+    expect(issuerInput.value).toBe("https://idp.example.test");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Audit" }));
+    expect(await screen.findByText("No audit events found.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Identity & Access" }));
+    expect((screen.getByLabelText("Issuer") as HTMLInputElement).value).toBe(
+      "https://idp.example.test",
+    );
+  });
+
+  it("supports ArrowLeft, ArrowRight, and Home/End keyboard navigation across top-level tabs", async () => {
     const client = { getJson: vi.fn(async () => ({})) } as unknown as EshuApiClient;
     render(<AdminPage client={client} />);
 
@@ -102,13 +126,21 @@ describe("AdminPage", () => {
     expect(secondTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(secondTab);
 
-    fireEvent.keyDown(secondTab, { key: "End" });
+    fireEvent.keyDown(secondTab, { key: "ArrowLeft" });
+    expect(firstTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(firstTab);
+
+    fireEvent.keyDown(firstTab, { key: "ArrowLeft" });
     expect(lastTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(lastTab);
 
     fireEvent.keyDown(lastTab, { key: "Home" });
     expect(firstTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(firstTab);
+
+    fireEvent.keyDown(firstTab, { key: "End" });
+    expect(lastTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(lastTab);
   });
 
   it("gates sub-panels inside Users & Roles for a roles_grants-only grant", async () => {

@@ -69,7 +69,13 @@ export function AdminPage({
 
   function selectTab(next: AdminTabId): void {
     setSelectedTab(next);
-    setVisitedTabs((prev) => (prev.has(next) ? prev : new Set([...prev, next])));
+    setVisitedTabs((prev) => {
+      if (prev.has(next) && (!activeTab || prev.has(activeTab))) return prev;
+      const updated = new Set(prev);
+      if (activeTab) updated.add(activeTab);
+      updated.add(next);
+      return updated;
+    });
   }
 
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number): void {
