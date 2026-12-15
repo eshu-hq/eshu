@@ -449,7 +449,7 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 
 		bytesPerRow := float64(walBytes) / float64(domainFamilyScaleRows)
 		extrapBytes := bytesPerRow * domainFamilyProdRows
-		t.Logf("10,000-row WAL proof: elapsed=%s wal_lsn=%s..%s total_wal_bytes=%d bytes_per_row=%.2f extrapolated_45712443_rows=%.2f GiB (%.2f GB)",
+		t.Logf("10,000-row fixture WAL sample (preliminary linear extrapolation only, not a production-cardinality measurement): elapsed=%s wal_lsn=%s..%s total_wal_bytes=%d bytes_per_row=%.2f linear_extrapolation_45712443_rows=%.2f GiB (%.2f GB)",
 			elapsed10k, walBefore, walAfter, walBytes, bytesPerRow, extrapBytes/(1024*1024*1024), extrapBytes/1e9)
 	})
 }
