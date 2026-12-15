@@ -134,4 +134,12 @@
 // busy is picked up by its siblings within a poll; the first claim after the whole
 // process was idle also wakes the sleeping workers. The wake is a hint: the queue
 // stays the source of truth and the claim SQL is unchanged.
+//
+// Under LISTEN/NOTIFY push-wake only (#11941) idle fallback-poll probing is
+// deduplicated: at most one idle worker at a time holds the 2s–5s safety-net
+// timer and records eshu_dp_work_wake_fallback_polls_total (fallbackProberGate),
+// while the rest park until a handoff, a push-wake, or shutdown. The handoff keeps
+// a dropped NOTIFY from stranding work behind a busy prober, and a fallback
+// claim broadcasts unconditionally so a burst after a dropped NOTIFY runs
+// concurrently. Workers-wide parallel projection is untouched.
 package projector

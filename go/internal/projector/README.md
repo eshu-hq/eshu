@@ -54,6 +54,11 @@ flowchart TB
 ≤ 1, concurrent otherwise). Each worker calls `ProjectorWorkSource.Claim` to
 pull one `ScopeGenerationWork` from the Postgres projector queue. Empty polls
 back off from `PollInterval` (1 s) to a 5 s cap and reset on work (#10869), unless a worker claimed within 5 s: then all poll at the base interval (#11186).
+When `WorkWake` push-wake is set, idle fallback-poll probing is deduplicated
+(#11941): at most one idle worker holds the 2s–5s safety-net timer and records
+`eshu_dp_work_wake_fallback_polls_total`, while the rest park until a prober
+handoff, a push-wake, or shutdown. A fallback-prober claim wakes every idle
+sibling at once so a burst after a dropped NOTIFY runs concurrently.
 
 Once a claim is held, the worker loads all fact envelopes for that scope
 generation via `FactStore.LoadProjectionFacts` (a delta loads over its #7797 union base, and `ProjectionFacts.ProjectionGeneration` names that base on the generation so the fact boundary accepts it, #8779), then hands them to `Runtime.Project`. A chained delta (diffed over a prior delta, #8780) loads with `ProjectionFacts.UnionChained`, which reaches the `build_projection` stage log as `chained`; a base-missing refusal names both the fence commit and the union-base commit (`DeltaBaseMissingError.UnionBaseCommitSHA`). The

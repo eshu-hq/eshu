@@ -209,10 +209,10 @@ func (l *WorkWakeListener) Run(ctx context.Context) error {
 		}
 
 		backoff = l.initialBackoff
-		l.backendPID.Store(conn.PgConn().PID())
 
 		if connectedOnce {
 			l.recordReconnect(ctx)
+			l.backendPID.Store(conn.PgConn().PID())
 			l.Signal()
 			if l.logger != nil {
 				l.logger.InfoContext(ctx, "work wake listener reconnected",
@@ -222,6 +222,8 @@ func (l *WorkWakeListener) Run(ctx context.Context) error {
 			}
 		} else {
 			connectedOnce = true
+			l.seedZeroBaseline(ctx)
+			l.backendPID.Store(conn.PgConn().PID())
 		}
 
 		waitErr := l.waitLoop(ctx, conn)
@@ -281,6 +283,23 @@ func (l *WorkWakeListener) waitLoop(ctx context.Context, conn *pgx.Conn) error {
 		}
 		l.recordNotification(ctx)
 		l.Signal()
+	}
+}
+
+// seedZeroBaseline exports a 0 for the reconnect and notification counters on
+// the initial successful LISTEN, so a healthy connected listener reports
+// immediately while absent still means disabled or never-connected (the
+// zero-baseline convention from metrics_gather.go:89-92).
+func (l *WorkWakeListener) seedZeroBaseline(ctx context.Context) {
+	if l.instruments != nil && l.instruments.WorkWakeReconnects != nil {
+		l.instruments.WorkWakeReconnects.Add(ctx, 0, metric.WithAttributes(
+			attribute.String("stage", l.stage),
+		))
+	}
+	if l.instruments != nil && l.instruments.WorkWakeNotifications != nil {
+		l.instruments.WorkWakeNotifications.Add(ctx, 0, metric.WithAttributes(
+			attribute.String("stage", l.stage),
+		))
 	}
 }
 

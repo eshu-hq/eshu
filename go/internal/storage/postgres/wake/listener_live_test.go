@@ -71,6 +71,26 @@ func TestWorkWakeListenerLiveCommitRollbackReconnectAndTeardown(t *testing.T) {
 
 	initialPID := waitForBackendPID(t, ctx, listener, 0)
 
+	// 0. Zero baseline: the initial LISTEN already exported 0 for both
+	// counters, so a healthy connected pod reports while absent still means
+	// disabled or never-connected (#11941 Defect B).
+	var rm0 metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm0); err != nil {
+		t.Fatalf("Collect metrics after initial connect: %v", err)
+	}
+	for _, name := range []string{
+		"eshu_dp_work_wake_reconnects_total",
+		"eshu_dp_work_wake_notifications_total",
+	} {
+		value, present := sumInt64CounterPresentForStage(rm0, name, StageReducer)
+		if !present {
+			t.Fatalf("%s absent right after initial connect, want exported 0 baseline for stage=%q", name, StageReducer)
+		}
+		if value != 0 {
+			t.Fatalf("%s = %d right after initial connect, want 0 baseline", name, value)
+		}
+	}
+
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatalf("sql.Open: %v", err)
@@ -274,6 +294,33 @@ func waitForBackendPID(t *testing.T, ctx context.Context, l *WorkWakeListener, e
 	}
 	t.Fatalf("timed out waiting for listener backend PID (exclude=%d, current=%d)", exclude, l.BackendPID())
 	return 0
+}
+
+// sumInt64CounterPresentForStage totals one int64 counter for datapoints
+// carrying stage and reports whether a matching series was exported at all.
+func sumInt64CounterPresentForStage(rm metricdata.ResourceMetrics, name, stage string) (int64, bool) {
+	var total int64
+	present := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != name {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				v, ok := dp.Attributes.Value("stage")
+				if !ok || v.AsString() != stage {
+					continue
+				}
+				present = true
+				total += dp.Value
+			}
+		}
+	}
+	return total, present
 }
 
 func sumInt64Counter(rm metricdata.ResourceMetrics, name string) int64 {
