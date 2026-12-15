@@ -42,8 +42,9 @@
 -- CASE-guarded semantic_scalars before candidate stay byte-identical to
 -- reducerClaimBatchCandidateChainCTEs() so oldUpstream == newUpstream
 -- isolates only the #10916 rejoin removal.
--- #11941 PR2 re-derivation: stale_gate_rows uses NOT EXISTS on
--- ingestion_scopes.active_generation_id so oldUpstream == newUpstream stays
+-- #11941 PR2 re-derivation: stale_gate_rows uses NOT EXISTS over the
+-- active-only OFFSET 0 ingestion_scopes subquery matching both
+-- (active_generation_id, scope_id) so oldUpstream == newUpstream stays
 -- byte-identical while isolating only the #10916 rejoin removal.
 
 
@@ -117,8 +118,14 @@ stale_gate_rows AS MATERIALIZED (
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
       AND NOT EXISTS (
           SELECT 1
-          FROM ingestion_scopes AS active_scope
+          FROM (
+              SELECT active_generation_id, scope_id
+              FROM ingestion_scopes
+              WHERE active_generation_id IS NOT NULL
+              OFFSET 0
+          ) AS active_scope
           WHERE active_scope.active_generation_id = work.generation_id
+            AND active_scope.scope_id = work.scope_id
       )
 ),
 stale_reducer_candidates AS MATERIALIZED (
