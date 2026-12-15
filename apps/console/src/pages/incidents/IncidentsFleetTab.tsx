@@ -35,7 +35,8 @@ export function IncidentsFleetTab({
   const [appliedQuery, setAppliedQuery] = useState("");
   const [status, setStatus] = useState("");
   const [urgency, setUrgency] = useState("");
-  const [serviceFilter, setServiceFilter] = useState(initialServiceId);
+  const [draftServiceFilter, setDraftServiceFilter] = useState(initialServiceId);
+  const [appliedServiceFilter, setAppliedServiceFilter] = useState(initialServiceId);
   const [policyFilter, setPolicyFilter] = useState(initialEscalationPolicyId);
   const [cursorStack, setCursorStack] = useState<readonly string[]>([]);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -52,7 +53,7 @@ export function IncidentsFleetTab({
           q: appliedQuery,
           status: status || undefined,
           urgency: urgency || undefined,
-          serviceId: serviceFilter.trim() || undefined,
+          serviceId: appliedServiceFilter.trim() || undefined,
           escalationPolicyId: policyFilter.trim() || undefined,
           cursor: activeCursor,
           limit: PAGE_SIZE,
@@ -60,7 +61,16 @@ export function IncidentsFleetTab({
         { signal },
       );
     },
-    [client, appliedQuery, status, urgency, serviceFilter, policyFilter, activeCursor, retryNonce],
+    [
+      client,
+      appliedQuery,
+      status,
+      urgency,
+      appliedServiceFilter,
+      policyFilter,
+      activeCursor,
+      retryNonce,
+    ],
     {
       enabled: canLoad,
       fallbackError: "Failed to load fleet incidents.",
@@ -73,14 +83,15 @@ export function IncidentsFleetTab({
   const triggeredCount = rows.filter((r) => r.status.toLowerCase() === "triggered").length;
   const highUrgencyCount = rows.filter((r) => r.urgency.toLowerCase() === "high").length;
   const alertTotal = rows.reduce((sum, r) => sum + r.alertCount, 0);
+  const trimmedDraftQuery = draftQuery.trim();
   const queryTooShort =
-    draftQuery.trim().length > 0 && draftQuery.trim().length < INCIDENT_FLEET_MIN_QUERY_LEN;
+    trimmedDraftQuery.length > 0 && [...trimmedDraftQuery].length < INCIDENT_FLEET_MIN_QUERY_LEN;
 
   function applySearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const trimmed = draftQuery.trim();
-    if (trimmed.length > 0 && trimmed.length < INCIDENT_FLEET_MIN_QUERY_LEN) return;
-    setAppliedQuery(trimmed);
+    if (queryTooShort) return;
+    setAppliedQuery(trimmedDraftQuery);
+    setAppliedServiceFilter(draftServiceFilter.trim());
     setCursorStack([]);
   }
 
@@ -89,13 +100,14 @@ export function IncidentsFleetTab({
     setAppliedQuery("");
     setStatus("");
     setUrgency("");
-    setServiceFilter("");
+    setDraftServiceFilter("");
+    setAppliedServiceFilter("");
     setPolicyFilter("");
     setCursorStack([]);
   }
 
   const hasFilters = Boolean(
-    appliedQuery || status || urgency || serviceFilter.trim() || policyFilter.trim(),
+    appliedQuery || status || urgency || appliedServiceFilter.trim() || policyFilter.trim(),
   );
 
   return (
@@ -131,7 +143,6 @@ export function IncidentsFleetTab({
         <label className="inc-field inc-field-grow">
           <span>Search title (min 3 chars)</span>
           <input
-            aria-label="Filter incidents by title"
             className="popover-input"
             onChange={(e) => setDraftQuery(e.target.value)}
             placeholder="e.g. latency, timeout, error rate..."
@@ -141,7 +152,6 @@ export function IncidentsFleetTab({
         <label className="inc-field">
           <span>Status</span>
           <select
-            aria-label="Filter incidents by status"
             className="popover-input"
             onChange={(e) => {
               setStatus(e.target.value);
@@ -158,7 +168,6 @@ export function IncidentsFleetTab({
         <label className="inc-field">
           <span>Urgency</span>
           <select
-            aria-label="Filter incidents by urgency"
             className="popover-input"
             onChange={(e) => {
               setUrgency(e.target.value);
@@ -174,14 +183,10 @@ export function IncidentsFleetTab({
         <label className="inc-field">
           <span>Service ID</span>
           <input
-            aria-label="Filter incidents by service ID"
             className="popover-input mono"
-            onChange={(e) => {
-              setServiceFilter(e.target.value);
-              setCursorStack([]);
-            }}
+            onChange={(e) => setDraftServiceFilter(e.target.value)}
             placeholder="optional"
-            value={serviceFilter}
+            value={draftServiceFilter}
           />
         </label>
         <div className="inc-filter-actions">
@@ -246,9 +251,27 @@ export function IncidentsFleetTab({
             Loading observed incidents...
           </p>
         ) : rows.length === 0 ? (
-          <p className="empty">
-            No observed incidents match these filters. Run the PagerDuty collector or widen filters.
-          </p>
+          <>
+            <p className="empty">
+              No observed incidents match these filters. Run the PagerDuty collector or widen
+              filters.
+            </p>
+            {cursorStack.length > 0 ? (
+              <div className="inc-pager">
+                <span className="t-mut inc-subline">Page {cursorStack.length + 1}</span>
+                <div className="inc-pager-btns">
+                  <button
+                    className="btn ghost"
+                    disabled={res.loading}
+                    onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
+                    type="button"
+                  >
+                    Previous
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <>
             <table className="tbl inc-table">
@@ -357,5 +380,7 @@ function statusTone(status: string): "crit" | "warn" | "teal" | "neutral" {
 
 function formatTimestamp(ts: string): string {
   if (!ts) return "—";
-  return ts.length > 19 ? `${ts.slice(0, 10)} ${ts.slice(11, 19)}Z` : ts;
+  const parsed = new Date(ts);
+  if (Number.isNaN(parsed.getTime())) return ts;
+  return `${parsed.toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }

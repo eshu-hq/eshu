@@ -108,6 +108,7 @@ export function IncidentsServicesTab({
     <div className="inc-tab-body" data-testid="incidents-services-tab">
       <div className="inc-subtabs" role="group" aria-label="Services and escalation view">
         <button
+          aria-pressed={subView === "services"}
           className={`inc-pill ${subView === "services" ? "active" : ""}`}
           onClick={() => switchSubView("services")}
           type="button"
@@ -115,6 +116,7 @@ export function IncidentsServicesTab({
           PagerDuty Services
         </button>
         <button
+          aria-pressed={subView === "policies"}
           className={`inc-pill ${subView === "policies" ? "active" : ""}`}
           onClick={() => switchSubView("policies")}
           type="button"
@@ -127,9 +129,6 @@ export function IncidentsServicesTab({
         <label className="inc-field inc-field-grow">
           <span>Search name (min 3 chars)</span>
           <input
-            aria-label={
-              subView === "services" ? "Search PagerDuty services" : "Search escalation policies"
-            }
             className="popover-input"
             onChange={(e) => setDraftQuery(e.target.value)}
             placeholder={subView === "services" ? "Service name..." : "Escalation policy name..."}
@@ -140,7 +139,6 @@ export function IncidentsServicesTab({
           <label className="inc-field">
             <span>Service type</span>
             <select
-              aria-label="Filter PagerDuty service type"
               className="popover-input"
               onChange={(e) => {
                 setServiceType(e.target.value);

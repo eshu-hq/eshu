@@ -121,9 +121,10 @@ describe("IncidentContextPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review incident" }));
 
     await waitFor(() => {
-      expect(calls).toContain(
+      expect(calls).toEqual([
+        "/api/v0/incidents?limit=50",
         "/api/v0/incidents/PABC123/context?provider=pagerduty&scope_id=pd-prod&limit=25",
-      );
+      ]);
     });
     expect(screen.getByTestId("incident-context-location")).toHaveTextContent(
       "/incidents/PABC123/context?provider=pagerduty&scope_id=pd-prod",

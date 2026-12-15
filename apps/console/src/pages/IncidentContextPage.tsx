@@ -6,7 +6,7 @@
 //   - On-Call Schedules: GET /api/v0/incidents/oncall
 // Each tab owns its own async resource and mounts only when active, so inactive
 // tabs issue no requests. Preserves all /incidents and /incidents/:id/context
-// deep links and quick-jump lookup form.
+// deep links, keyboard focus across tab switches, and the quick-lookup form.
 
 import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -54,57 +54,43 @@ export function IncidentContextPage({
   readonly onOpenService?: (name: string) => void;
 }): React.JSX.Element {
   const routeParams = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const routeKey = `${routeParams.incidentId ?? ""}|${searchParams.toString()}`;
-
-  return (
-    <IncidentWorkbenchShell
-      client={client}
-      key={routeKey}
-      model={model}
-      onOpenService={onOpenService}
-      routeIncidentId={routeParams.incidentId}
-      searchParams={searchParams}
-      setSearchParams={setSearchParams}
-    />
-  );
-}
-
-function IncidentWorkbenchShell({
-  client,
-  model,
-  onOpenService,
-  routeIncidentId,
-  searchParams,
-  setSearchParams,
-}: {
-  readonly client?: EshuApiClient;
-  readonly model: ConsoleModel;
-  readonly onOpenService?: (name: string) => void;
-  readonly routeIncidentId: string | undefined;
-  readonly searchParams: URLSearchParams;
-  readonly setSearchParams: ReturnType<typeof useSearchParams>[1];
-}): React.JSX.Element {
   const navigate = useNavigate();
-  const initialForm = formFromSearch(searchParams, routeIncidentId);
-  const hasIncidentAnchor = initialForm.incidentId.trim().length > 0;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlForm = formFromSearch(searchParams, routeParams.incidentId);
+  const anchorKey = [
+    urlForm.incidentId,
+    urlForm.provider,
+    urlForm.scopeId,
+    urlForm.serviceId,
+    urlForm.since,
+    urlForm.until,
+    urlForm.limit,
+  ].join("|");
+  const hasIncidentAnchor = urlForm.incidentId.trim().length > 0;
   const activeTab = parseIncidentsTab(searchParams.get("tab"), hasIncidentAnchor);
 
-  const [form, setForm] = useState<IncidentFormState>(initialForm);
+  const [formState, setFormState] = useState<{
+    readonly anchorKey: string;
+    readonly draft: IncidentFormState;
+  }>(() => ({ anchorKey, draft: urlForm }));
+  const form = formState.anchorKey === anchorKey ? formState.draft : urlForm;
+  const setForm = (updater: (current: IncidentFormState) => IncidentFormState): void => {
+    setFormState((prev) => ({
+      anchorKey,
+      draft: updater(prev.anchorKey === anchorKey ? prev.draft : urlForm),
+    }));
+  };
+
   const [error, setError] = useState("");
-  const [fleetServiceFilter, setFleetServiceFilter] = useState(
-    () => searchParams.get("fleet_service_id") ?? "",
-  );
-  const [fleetPolicyFilter, setFleetPolicyFilter] = useState(
-    () => searchParams.get("fleet_policy_id") ?? "",
-  );
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const canLoad = model.source === "live" && client !== undefined;
+  const fleetServiceFilter = searchParams.get("fleet_service_id") ?? "";
+  const fleetPolicyFilter = searchParams.get("fleet_policy_id") ?? "";
 
   function selectTab(nextTab: IncidentsTabId): void {
     if (nextTab === activeTab) return;
-    if (routeIncidentId && nextTab !== "context") {
+    if (routeParams.incidentId && nextTab !== "context") {
       const next = buildIncidentsTabSearch(searchParams, nextTab);
       const qs = next.toString();
       void navigate(`/incidents${qs ? `?${qs}` : ""}`);
@@ -166,8 +152,6 @@ function IncidentWorkbenchShell({
     readonly serviceId?: string;
     readonly policyId?: string;
   }): void {
-    setFleetServiceFilter(opts.serviceId ?? "");
-    setFleetPolicyFilter(opts.policyId ?? "");
     const next = new URLSearchParams();
     if (opts.serviceId) next.set("fleet_service_id", opts.serviceId);
     if (opts.policyId) next.set("fleet_policy_id", opts.policyId);
@@ -324,6 +308,7 @@ function IncidentWorkbenchShell({
             client={client}
             initialEscalationPolicyId={fleetPolicyFilter}
             initialServiceId={fleetServiceFilter}
+            key={`${fleetServiceFilter}|${fleetPolicyFilter}`}
             live={canLoad}
             onInspectIncident={openIncidentFromFleet}
           />
@@ -333,13 +318,13 @@ function IncidentWorkbenchShell({
             live={canLoad}
             onOpenService={onOpenService}
             query={{
-              incidentId: initialForm.incidentId,
-              limit: Number(initialForm.limit),
-              provider: initialForm.provider,
-              scopeId: initialForm.scopeId,
-              serviceId: initialForm.serviceId,
-              since: initialForm.since,
-              until: initialForm.until,
+              incidentId: urlForm.incidentId,
+              limit: Number(urlForm.limit),
+              provider: urlForm.provider,
+              scopeId: urlForm.scopeId,
+              serviceId: urlForm.serviceId,
+              since: urlForm.since,
+              until: urlForm.until,
             }}
           />
         ) : activeTab === "services" ? (

@@ -66,7 +66,6 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
         <label className="inc-field inc-field-grow">
           <span>Search schedule name (min 3 chars)</span>
           <input
-            aria-label="Search on-call schedules"
             className="popover-input"
             onChange={(e) => setDraftQuery(e.target.value)}
             placeholder="e.g. Platform Primary, Payments..."
@@ -115,7 +114,24 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
             Loading on-call schedules...
           </p>
         ) : rows.length === 0 ? (
-          <p className="empty">No on-call schedules observed for this filter.</p>
+          <>
+            <p className="empty">No on-call schedules observed for this filter.</p>
+            {cursorStack.length > 0 ? (
+              <div className="inc-pager">
+                <span className="t-mut inc-subline">Page {cursorStack.length + 1}</span>
+                <div className="inc-pager-btns">
+                  <button
+                    className="btn ghost"
+                    disabled={res.loading}
+                    onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
+                    type="button"
+                  >
+                    Previous
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
         ) : (
           <>
             <table className="tbl inc-table">
@@ -156,7 +172,7 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
                               <strong>{resp.displayName}</strong>
                               {resp.end ? (
                                 <span className="mono t-mut inc-subline">
-                                  until {resp.end.slice(0, 16).replace("T", " ")}Z
+                                  until {formatUtcTimestamp(resp.end)}
                                 </span>
                               ) : null}
                             </div>
@@ -198,4 +214,10 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
       </Panel>
     </div>
   );
+}
+
+function formatUtcTimestamp(ts: string): string {
+  const parsed = new Date(ts);
+  if (Number.isNaN(parsed.getTime())) return ts;
+  return `${parsed.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }

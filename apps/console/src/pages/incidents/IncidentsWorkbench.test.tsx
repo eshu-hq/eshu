@@ -84,8 +84,8 @@ function makeClient() {
                   display_name: "Jordan Lee",
                   escalation_level: 1,
                   escalation_policy_id: "PEPOL1",
-                  start: "2026-12-14T00:00:00Z",
-                  end: "2026-12-15T00:00:00Z",
+                  start: "2026-12-14T00:00:00-05:00",
+                  end: "2026-12-14T09:00:00-05:00",
                 },
               ],
               team_ids: ["PT1"],
@@ -242,13 +242,53 @@ describe("Incidents 4-tab workbench", () => {
     expect(await screen.findByText("checkout-api")).toBeInTheDocument();
     expect(calls).toEqual(["/api/v0/incidents/services?limit=50"]);
 
+    expect(screen.getByRole("button", { name: "PagerDuty Services" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Escalation Policies" }));
+    expect(screen.getByRole("button", { name: "Escalation Policies" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(await screen.findByText("Checkout Primary")).toBeInTheDocument();
     expect(calls).toContain("/api/v0/incidents/escalation-policies?limit=50");
 
     fireEvent.click(screen.getByRole("tab", { name: "On-Call Schedules" }));
     expect(await screen.findByText("Payments Primary On-Call")).toBeInTheDocument();
     expect(screen.getByText("Jordan Lee")).toBeInTheDocument();
+    expect(screen.getByText(/until 2026-12-14 14:00 UTC/)).toBeInTheDocument();
     expect(calls).toContain("/api/v0/incidents/oncall?limit=50");
+  });
+
+  it("retains keyboard focus across ArrowRight tab navigation, enforces 3-char search guard, and drops stale cursor on filter change", async () => {
+    const { calls, client } = makeClient();
+    renderWorkbench("/incidents", client);
+
+    expect(await screen.findByText("Checkout latency spike")).toBeInTheDocument();
+
+    // 3-character search guard disables Apply and shows hint
+    fireEvent.change(screen.getByLabelText("Search title (min 3 chars)"), {
+      target: { value: "ab" },
+    });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.getByText(/Enter at least 3 characters/)).toBeInTheDocument();
+
+    // Advance to page 2, then change status filter -> next request must NOT send stale cursor=page-2
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Search timeout page 2")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "triggered" } });
+    await waitFor(() =>
+      expect(calls[calls.length - 1]).toBe("/api/v0/incidents?limit=50&status=triggered"),
+    );
+
+    // ArrowRight from Fleet Incidents -> Incident Context keeps keyboard focus on the new tab
+    const fleetTab = screen.getByRole("tab", { name: "Fleet Incidents" });
+    const ctxTab = screen.getByRole("tab", { name: "Incident Context" });
+    fleetTab.focus();
+    expect(document.activeElement).toBe(fleetTab);
+    fireEvent.keyDown(fleetTab, { key: "ArrowRight" });
+    await waitFor(() => expect(ctxTab).toHaveAttribute("aria-selected", "true"));
+    expect(document.activeElement).toBe(ctxTab);
   });
 });

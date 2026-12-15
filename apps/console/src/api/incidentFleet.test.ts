@@ -86,6 +86,12 @@ describe("incidentFleet API loaders", () => {
       "/api/v0/incidents?limit=25&q=latency&cursor=cur-2",
       undefined,
     );
+
+    // Lower clamp (0 or negative -> 1) and Unicode codepoint guard (2 runes with emoji omitted).
+    await loadFleetIncidents(client, { q: "🔥a", limit: 0 });
+    expect(get).toHaveBeenLastCalledWith("/api/v0/incidents?limit=1", undefined);
+    await loadFleetIncidents(client, { limit: -5 });
+    expect(get).toHaveBeenLastCalledWith("/api/v0/incidents?limit=1", undefined);
   });
 
   it("loads PagerDuty services, escalation policies, and on-call schedules", async () => {

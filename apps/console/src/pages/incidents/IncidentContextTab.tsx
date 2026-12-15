@@ -75,7 +75,16 @@ export function IncidentContextTab({
 
   return (
     <div className="inc-tab-body" data-testid="incidents-context-tab">
-      {result?.status === "unavailable" ? <p className="src-err">{result.error}</p> : null}
+      {result?.status === "unavailable" ? (
+        <div className="inc-error-bar" role="alert">
+          <p className="src-err" style={{ margin: 0 }}>
+            {result.error}
+          </p>
+          <button className="btn ghost" onClick={() => setRetryNonce((n) => n + 1)} type="button">
+            Retry
+          </button>
+        </div>
+      ) : null}
       {res.error ? (
         <div className="inc-error-bar" role="alert">
           <span>

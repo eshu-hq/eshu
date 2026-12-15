@@ -200,7 +200,7 @@ function setParam(qs: URLSearchParams, key: string, raw: string | undefined): vo
 
 function setMinQueryParam(qs: URLSearchParams, raw: string | undefined): void {
   const value = raw?.trim() ?? "";
-  if (value.length >= INCIDENT_FLEET_MIN_QUERY_LEN) {
+  if ([...value].length >= INCIDENT_FLEET_MIN_QUERY_LEN) {
     qs.set("q", value);
   }
 }
