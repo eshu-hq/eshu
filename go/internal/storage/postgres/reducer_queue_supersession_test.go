@@ -19,7 +19,6 @@ var staleGateClaimWants = []string{
 	"stale_gate_rows AS MATERIALIZED (",
 	"stale_reducer_candidates AS MATERIALIZED (",
 	"FROM stale_reducer_candidates AS superseded",
-	"superseded.work_item_id = fact_work_items.work_item_id",
 	"stale.status IN ('pending', 'retrying')",
 	"stale.generation_id <> scope.active_generation_id",
 	"stale_generation.ingested_at < scope.active_ingested_at",
@@ -69,7 +68,7 @@ func TestReducerQueueClaimGatesInactiveGenerationReducerWork(t *testing.T) {
 	}
 
 	query := db.queries[0].query
-	for _, want := range staleGateClaimWants {
+	for _, want := range append([]string{"superseded.work_item_id = fact_work_items.work_item_id"}, staleGateClaimWants...) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("claim query missing inactive-generation gate %q:\n%s", want, query)
 		}
@@ -106,7 +105,7 @@ func TestReducerQueueBatchClaimGatesInactiveGenerationReducerWork(t *testing.T) 
 	}
 
 	query := db.queries[0].query
-	for _, want := range staleGateClaimWants {
+	for _, want := range append([]string{"superseded.work_item_id = active_reducer_work.work_item_id"}, staleGateClaimWants...) {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing inactive-generation gate %q:\n%s", want, query)
 		}

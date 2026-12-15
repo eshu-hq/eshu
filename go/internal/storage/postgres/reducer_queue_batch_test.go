@@ -216,9 +216,14 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 	// the live_fence_keys CTE body. Pinned scoped to the CTE body: the status text
 	// legitimately appears in base and the in-flight tallies, so a whole-query
 	// contains proves nothing about which CTE carries the fence set.
-	fenceBody := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
+	fenceBody := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reducer_source_inflight AS MATERIALIZED (")
 	for _, want := range []string{
-		"SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id",
+		"work_item_id",
+		"domain",
+		"conflict_domain",
+		"COALESCE(conflict_key, scope_id) AS ckey",
+		"claim_until",
+		"reducer_source_system",
 		"WHERE stage = 'reducer'",
 		"AND status IN ('claimed', 'running')",
 	} {
@@ -226,30 +231,37 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 			t.Fatalf("live_fence_keys CTE body missing fence predicate %q:\n%s", want, fenceBody)
 		}
 	}
-	if strings.Contains(fenceBody, "claim_until") {
-		t.Fatalf("live_fence_keys CTE body must not filter on claim_until (#11916):\n%s", fenceBody)
+	_, fenceWhere, _ := strings.Cut(fenceBody, "WHERE ")
+	if strings.Contains(fenceWhere, "claim_until") {
+		t.Fatalf("live_fence_keys CTE WHERE clause must not filter on claim_until (#11916):\n%s", fenceBody)
 	}
 	if got := strings.Count(stripSQLComments(query), "live_fence_keys.work_item_id <> reps.work_item_id"); got != 2 {
 		t.Fatalf("batch claim live_fence_keys self-exclusion count = %d, want 2 (source_heads and candidate)", got)
 	}
-	// #6828 (F4, F5): the precomputed semantic_ranked CTE carries the same
-	// stamp-clock visibility as the base filter, or a skewed reopen would
-	// vanish from the batch. Pinned scoped to the CTE body: the visibility
-	// text legitimately appears in base and semantic_ranked (and in
-	// lock_target-aliased form in locked), so a whole-query contains proves
-	// nothing about which CTE carries it.
-	rankedBody := cteBody(query, "semantic_ranked AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
+	// #6828 (F4, F5), #11941 Wave 11B-PR1: active_reducer_work consolidates the
+	// active reducer scan once per claim (carrying the stamp-clock visibility
+	// and lease expiry filters) and feeds semantic_ranked, readiness_missing,
+	// and base.
+	activeBody := cteBody(query, "active_reducer_work AS MATERIALIZED (", "semantic_ranked AS MATERIALIZED")
 	for _, want := range []string{
-		"row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank",
 		"(status = 'pending' AND visible_at <= clock_timestamp())",
 		"(claim_until IS NULL OR claim_until <= $1)",
 	} {
-		if !strings.Contains(rankedBody, want) {
-			t.Fatalf("semantic_ranked CTE body missing stamp-clock visibility %q:\n%s", want, rankedBody)
+		if !strings.Contains(activeBody, want) {
+			t.Fatalf("active_reducer_work CTE body missing filter %q:\n%s", want, activeBody)
 		}
 	}
-	if got := strings.Count(query, "(status = 'pending' AND visible_at <= clock_timestamp())"); got != 2 {
-		t.Fatalf("stamp-clock visibility appears %d times, want 2 (base and semantic_ranked; locked carries the lock_target-aliased form)", got)
+	rankedBody := cteBody(query, "semantic_ranked AS MATERIALIZED (", "readiness_missing AS MATERIALIZED")
+	for _, want := range []string{
+		"FROM active_reducer_work",
+		"row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank",
+	} {
+		if !strings.Contains(rankedBody, want) {
+			t.Fatalf("semantic_ranked CTE body missing consolidated rank %q:\n%s", want, rankedBody)
+		}
+	}
+	if got := strings.Count(query, "(status = 'pending' AND visible_at <= clock_timestamp())"); got != 1 {
+		t.Fatalf("stamp-clock visibility appears %d times, want 1 (active_reducer_work; locked carries the lock_target-aliased form)", got)
 	}
 }
 
@@ -276,7 +288,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 	// The rank-once rewrite (#3624) computes the search-document deprioritization
 	// flag exactly once in the base CTE (is_search_doc) instead of re-deriving a
 	// `CASE WHEN same.domain = ...` at a correlated same-representative call site.
-	searchRank := "CASE WHEN fact_work_items.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc"
+	searchRank := "CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc"
 	if !strings.Contains(query, searchRank) {
 		t.Fatalf("batch claim query missing search-document deprioritization rank:\n%s", query)
 	}
@@ -356,7 +368,7 @@ func TestClaimBatchCanReclaimExpiredClaims(t *testing.T) {
 		// ...and the #4137 rank-once representative order keeps the expired holder
 		// the conflict-key representative (same_rn = 1) ahead of any pending sibling.
 		// This replaces the pre-rewrite correlated same.status IN (...) subquery.
-		"CASE WHEN fact_work_items.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
+		"CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first",
 		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC)",
 	} {
 		if !strings.Contains(query, want) {
@@ -395,7 +407,7 @@ func TestClaimBatchCanWaitForProjectorDrain(t *testing.T) {
 		"projector_live_scopes AS MATERIALIZED (",
 		"($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok",
 		"LEFT JOIN projector_live_scopes",
-		"projector_live_scopes.scope_id = fact_work_items.scope_id",
+		"projector_live_scopes.scope_id = active_reducer_work.scope_id",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("batch claim query missing projector drain predicate %q:\n%s", want, query)

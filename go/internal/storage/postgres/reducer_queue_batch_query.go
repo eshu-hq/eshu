@@ -63,88 +63,79 @@ import (
 // recorded in README.md under "Reducer claim rank-once window rewrite
 // (#3624)".
 // reducerClaimBatchUpstreamCTEs renders the batch-claim CTEs from
-// reducer_source_inflight through base: the inflight tallies, the
-// precomputed gate CTEs, and the gated candidate rows. Split from the
-// representative CTEs only to respect the repository function-length cap;
-// the chain wrapper below rejoins them verbatim.
+// live_fence_keys and reducer_source_inflight through base: the single
+// global claimed/running scan, live inflight tallies, precomputed gate CTEs,
+// and gated candidate rows over active_reducer_work. Split from the
+// representative CTEs only to respect the repository function-length cap; the
+// chain wrapper below rejoins them verbatim.
 func reducerClaimBatchUpstreamCTEs() string {
-	return `reducer_source_inflight AS MATERIALIZED (
+	return `-- live_fence_keys: single global scan of all claimed/running reducer
+-- rows (#10630 step 2, #11916, #11941 Wave 11B-PR1), feeding both
+-- expired-aware conflict-key fencing and live (claim_until > $1) tallies.
+` + reducerClaimLiveFenceKeysCTE() + `,
+reducer_source_inflight AS MATERIALIZED (
     SELECT
-        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
+        reducer_source_system,
         count(*) AS reducer_source_inflight_count
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND status IN ('claimed', 'running')
-      AND claim_until > $1
+    FROM live_fence_keys
+    WHERE claim_until > $1
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
--- the locked CTE. Same scan shape as reducer_source_inflight above (claimed/running
--- with a live lease), grouped by domain instead of source_system, so a ready
--- row of a domain with no inflight work sorts ahead of an older same-source
--- backlog that is already being worked.
+-- the locked CTE. Reads live_fence_keys with a live lease (claim_until > $1),
+-- grouped by domain instead of source_system, so a ready row of a domain
+-- with no inflight work sorts ahead of an older same-source backlog that is
+-- already being worked.
 reducer_domain_inflight AS MATERIALIZED (
     SELECT
         domain AS reducer_domain,
         count(*) AS reducer_domain_inflight_count
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND status IN ('claimed', 'running')
-      AND claim_until > $1
+    FROM live_fence_keys
+    WHERE claim_until > $1
     GROUP BY domain
 ),
 ` + reducerClaimBatchGatePrecomputeCTEs() + `,
 -- base: every shared gate (readiness, projector drain, semantic caps) read
--- through JOINs from the precomputed gate CTEs above (#10565 step 1), which
--- evaluate each gate once per claim. The per-row correlated SubPlans they
--- replace used to re-run once per candidate row.
+-- through JOINs from the precomputed gate CTEs above (#10565 step 1, #11941
+-- Wave 11B-PR1) over the single narrow active_reducer_work scan.
 base AS MATERIALIZED (
     SELECT
-        fact_work_items.work_item_id,
-        fact_work_items.domain,
-        fact_work_items.scope_id,
-        fact_work_items.generation_id,
-        fact_work_items.conflict_domain,
-        COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id) AS ckey,
-        fact_work_items.updated_at,
-        fact_work_items.status,
-        COALESCE(NULLIF(BTRIM(fact_work_items.payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        CASE WHEN fact_work_items.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
-        CASE WHEN fact_work_items.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        active_reducer_work.work_item_id,
+        active_reducer_work.domain,
+        active_reducer_work.scope_id,
+        active_reducer_work.generation_id,
+        active_reducer_work.conflict_domain,
+        active_reducer_work.ckey,
+        active_reducer_work.updated_at,
+        active_reducer_work.status,
+        active_reducer_work.reducer_source_system,
+        CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
+        CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
         (readiness_missing.work_item_id IS NULL) AS readiness_ok,
         ($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok,
-        CASE WHEN fact_work_items.domain <> 'semantic_entity_materialization' THEN true
+        CASE WHEN active_reducer_work.domain <> 'semantic_entity_materialization' THEN true
         ELSE (
             ($5 = false OR NOT semantic_scalars.proj_any_live)
             AND ($5 = false OR $6 <= 0 OR semantic_scalars.proj_done >= $6)
             AND ($5 = false OR $7 <= 0 OR semantic_scalars.sem_inflight < $7)
             AND ($5 = false OR $7 <= 0 OR COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight)
         ) END AS semantic_ok
-    FROM fact_work_items
+    FROM active_reducer_work
     CROSS JOIN semantic_scalars
     LEFT JOIN projector_live_scopes
-      ON projector_live_scopes.scope_id = fact_work_items.scope_id
+      ON projector_live_scopes.scope_id = active_reducer_work.scope_id
     LEFT JOIN readiness_missing
-      ON readiness_missing.work_item_id = fact_work_items.work_item_id
+      ON readiness_missing.work_item_id = active_reducer_work.work_item_id
     LEFT JOIN semantic_ranked
-      ON semantic_ranked.work_item_id = fact_work_items.work_item_id
-    WHERE stage = 'reducer'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-      -- #10863: stale-generation rows are fenced read-only here; the
-      -- periodic sweep terminalizes them out of band, so a fenced row
-      -- stays pending (diagnosable, replayable) until it runs.
-      AND NOT EXISTS (
-          SELECT 1
-          FROM stale_reducer_candidates AS superseded
-          WHERE superseded.work_item_id = fact_work_items.work_item_id
-      )
-      -- #6828: visibility runs on the clock that stamped the row (same fix
-      -- as the single-claim query): the $1 arm covers app-stamped retry
-      -- rows and simulated clocks, the pending arm covers trigger-stamped
-      -- reopened rows on the database clock.
-      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
-      AND (claim_until IS NULL OR claim_until <= $1)
-      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
+      ON semantic_ranked.work_item_id = active_reducer_work.work_item_id
+    WHERE NOT EXISTS (
+        -- #10863: stale-generation rows are fenced read-only here; the
+        -- periodic sweep terminalizes them out of band, so a fenced row
+        -- stays pending (diagnosable, replayable) until it runs.
+        SELECT 1
+        FROM stale_reducer_candidates AS superseded
+        WHERE superseded.work_item_id = active_reducer_work.work_item_id
+    )
 )`
 }
 
@@ -154,12 +145,7 @@ base AS MATERIALIZED (
 // the repository function-length cap; the chain wrapper below rejoins them
 // verbatim.
 func reducerClaimBatchRepresentativeCTEs() string {
-	return `-- live_fence_keys: the once-per-claim live-lease conflict-key set
--- (#10630 step 2). Declared here, ahead of its only reader ` + "`candidate`" + `,
--- because the gate precomputes above feed ` + "`base`" + ` while this set feeds
--- the fence below; WITH order only requires it before ` + "`candidate`" + `.
-` + reducerClaimLiveFenceKeysCTE() + `,
--- reps_ranked / reps: representative and fairness windows computed once over
+	return `-- reps_ranked / reps: representative and fairness windows computed once over
 -- the whole readiness-gated candidate set, replacing the correlated
 -- "same"/"fair_same"/"fair_peer" subqueries that used to re-derive this per
 -- row. Two CTE levels are required: Postgres forbids nesting a window

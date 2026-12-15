@@ -145,12 +145,17 @@ func TestClaimBatchLiveFenceKeysStayGlobalAcrossDomains(t *testing.T) {
 	}
 
 	query := db.queries[0].query
-	fenceBody := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
+	fenceBody := cteBody(query, "live_fence_keys AS MATERIALIZED (", "reducer_source_inflight AS MATERIALIZED (")
 	if fenceBody == "" {
 		t.Fatalf("batch claim query missing live_fence_keys CTE:\n%s", query)
 	}
 	for _, want := range []string{
-		"SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id",
+		"work_item_id",
+		"domain",
+		"conflict_domain",
+		"COALESCE(conflict_key, scope_id) AS ckey",
+		"claim_until",
+		"reducer_source_system",
 		"WHERE stage = 'reducer'",
 		"AND status IN ('claimed', 'running')",
 	} {
@@ -158,9 +163,13 @@ func TestClaimBatchLiveFenceKeysStayGlobalAcrossDomains(t *testing.T) {
 			t.Fatalf("live_fence_keys CTE body missing fence predicate %q:\n%s", want, fenceBody)
 		}
 	}
+	_, fenceWhere, hasWhere := strings.Cut(fenceBody, "WHERE ")
+	if !hasWhere {
+		t.Fatalf("live_fence_keys CTE missing WHERE clause:\n%s", fenceBody)
+	}
 	for _, forbidden := range []string{"claim_until", "$2", "ANY(", "domain ="} {
-		if strings.Contains(fenceBody, forbidden) {
-			t.Fatalf("live_fence_keys CTE body must stay global across domains and cover expired holds (#11916), found %q:\n%s", forbidden, fenceBody)
+		if strings.Contains(fenceWhere, forbidden) {
+			t.Fatalf("live_fence_keys CTE WHERE clause must stay global across domains and cover expired holds (#11916), found %q:\n%s", forbidden, fenceBody)
 		}
 	}
 }
