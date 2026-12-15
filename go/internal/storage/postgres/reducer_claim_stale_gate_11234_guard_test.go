@@ -85,10 +85,13 @@ import (
 // scan feeding semantic_ranked, readiness_missing, and base) lives in
 // reducerClaimBatchCandidateChainCTEs(), which both claimReducerWorkBatchQuery
 // and reducerClaimBatchFunnelQuery compose; the single-claim statement is
-// untouched.
+// untouched. The batch digest moves for #11941 Wave 16A (PR3): adding the
+// static NVD baseline prefix predicate to NVDBaselineUndrainedGenerationRowsSQL
+// inside gate_waited_generations matches migration 509's partial index; single
+// and funnel are untouched.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "348fb85515bdbca3bc7881ce1e81e61af96923c2b361a290fcb83203a67d753e"
+	staleGate11234BaseBatchSHA  = "61ac554d6d03b7a6da2808b11a07347cedd5e6f5b2f5063e81a30c49f24604ab"
 	staleGate11234BaseSingleSHA = "5697c2fb64b85d7e23a613e728e83621d8cd8e9722179c8d434aaaf89b723dee"
 	staleGate11234BaseFunnelSHA = "17db01389e1f87124096e9810744368a37a3c58906b66269027d93253b431aed"
 )

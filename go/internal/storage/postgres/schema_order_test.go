@@ -371,6 +371,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 508 (#11944 Stage 2B PR2b) adds durable marker and DB-cursor
 	// progress tables for online fact_records.domain_family backfill.
 	"fact_records_domain_family_backfill_markers",
+	// Migration 509 (#11941 Wave 16A PR3) adds the partial concurrent index
+	// over live NVD baseline reducer rows in fact_work_items.
+	"fact_work_items_nvd_baseline_live_idx",
 }
 
 var orderedBootstrapDefinitionNames = append(
