@@ -600,9 +600,11 @@ import (
 // components GIN indexes (531 = 529 + 2).
 // 506 (#11944 Stage 2B PR1) adds fact_domain_family(TEXT), nullable
 // fact_records.domain_family, and NOT VALID check constraint (532 = 531 + 1).
+// 507 (#11944 Stage 2B PR2b) adds fact_records_domain_family_backfill_markers
+// and fact_records_domain_family_backfill_progress (533 = 532 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "ff20172ce3668db26227fc69b1149f93b1a388b4005beefa5dcc69b710198449"
-	goldenBootstrapDefinitionsCount  = 532
+	goldenBootstrapDefinitionsDigest = "52efbb9f9f561a80653bdab10683469ae8fd76df77e9b45e66ec489f211b9155"
+	goldenBootstrapDefinitionsCount  = 533
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

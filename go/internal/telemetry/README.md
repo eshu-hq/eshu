@@ -136,6 +136,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `PackageManifestBackfillPasses`, `PackageManifestBackfillScopeRebuilds`, `PackageManifestBackfillPageDuration`, `PackageManifestBackfillScopeLockWait` | `eshu_dp_package_manifest_backfill_passes_total` (bounded `outcome`: contended, failed, incomplete, ready); `eshu_dp_package_manifest_backfill_scope_rebuilds_total` (bounded `phase`: initial, dirty_repair; `outcome`: cleared, left_dirty, skipped, disappeared, lock_timeout, failed); `eshu_dp_package_manifest_backfill_page_duration_seconds` (bounded `outcome`: committed, lock_timeout, failed) and `eshu_dp_package_manifest_backfill_scope_lock_wait_seconds`, one observation per scope-rebuild transaction (#7663) |
 | `SecurityAlertKeyBackfillPasses`, `SecurityAlertKeyBackfillDuration`, `SecurityAlertKeyBackfillReady`, `SecurityAlertKeyBackfillOrphans`, `SecurityAlertKeyBackfillLastSuccess` | `eshu_dp_security_alert_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}` (bounded `outcome`: contended, failed, incomplete, ready) for the #12012 bounded resumable security-alert reconciliation key backfill runner |
 | `RelationshipReferenceKeyBackfillPasses`, `RelationshipReferenceKeyBackfillDuration`, `RelationshipReferenceKeyBackfillReady`, `RelationshipReferenceKeyBackfillOrphans`, `RelationshipReferenceKeyBackfillLastSuccess` | `eshu_dp_relationship_reference_key_backfill_{passes_total,duration_seconds,ready,orphans,last_success_unixtime}` (bounded `outcome`: contended, failed, incomplete, ready, revoked) for the #12019 four-pass resumable relationship_reference_candidate_keys backfill runner |
+| `FactRecordsDomainFamilyBackfillPasses`, `FactRecordsDomainFamilyBackfillDuration`, `FactRecordsDomainFamilyBackfillReady`, `FactRecordsDomainFamilyBackfillRowsUpdated`, `FactRecordsDomainFamilyBackfillLastSuccess` | `eshu_dp_fact_records_domain_family_backfill_passes_total` (`outcome`: contended, failed, incomplete, ready), `eshu_dp_fact_records_domain_family_backfill_duration_seconds`, `eshu_dp_fact_records_domain_family_backfill_ready`, `eshu_dp_fact_records_domain_family_backfill_rows_updated_total`, `eshu_dp_fact_records_domain_family_backfill_last_success_unixtime` (#11944 Stage 2B PR2b) |
 | `GenerationRetentionPruned` | `eshu_dp_generation_retention_generations_pruned_total` |
 | `GenerationRetentionRowsPruned` | `eshu_dp_generation_retention_rows_pruned_total` |
 | `GenerationRetentionFailures` | `eshu_dp_generation_retention_failures_total` |
@@ -452,13 +453,9 @@ use it. The full frozen, ordered list is accessible at runtime via
 `rejected`, and `store_error`. The dimension is intentionally low-cardinality;
 suppression ids, authors, anchors, and reasons must not be attached.
 
-Work-item evidence query spans use bounded `SpanAttrWorkItemEvidence*` integer
-and boolean attributes for query count, result count, stale evidence,
-permission-hidden evidence, rejected unsafe payloads, unsupported link types,
-missing evidence, and page truncation.
+Work-item evidence query spans use bounded `SpanAttrWorkItemEvidence*` integer and boolean attributes for query count, result count, stale evidence, permission-hidden evidence, rejected unsafe payloads, unsupported link types, missing evidence, and page truncation.
 
-Jira fetch spans use bounded integer attributes for page counts, emitted object
-counts, redactions, partial failures, rate limits, and stale windows.
+Jira fetch spans use bounded integer attributes for page counts, emitted object counts, redactions, partial failures, rate limits, and stale windows.
 
 Dependency spans: `SpanPostgresExec`, `SpanPostgresQuery`, `SpanNeo4jExecute`.
 

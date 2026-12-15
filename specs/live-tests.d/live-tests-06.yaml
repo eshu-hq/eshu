@@ -335,6 +335,11 @@ tests:
     class: verified_scheduled
     reason: "#11944 Stage 2B PR1 postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across all 266 fact_kind mappings, fail-closed SQLSTATE 22023 on NULL/blank/unknown kinds, NOT VALID CHECK enforcement (NULL compat, matching pass, 23514 mismatch, 22023 unknown), and migration 506 idempotent replay"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR2b postgres-scheduled readiness_a proof on live PostgreSQL 18: zero extra index, fail-closed unmapped kind rollback without cursor advance, resumable DB-cursor crash recovery, MaxOpenConns=1 safety, two-sweep behind-cursor convergence, advisory lock (5318, 11944), concurrent passes, 10k-row fact_records_pkey EXPLAIN (no seq scan / no sort), WAL bytes measurement, and VALIDATE CONSTRAINT"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
     tag: ~
     class: verified_scheduled

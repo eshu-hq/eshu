@@ -37,6 +37,13 @@
       "TestFactDomainFamilySQLParityAndConstraintLive"
     ]
   },
+  "go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestFactRecordsDomainFamilyBackfillLive"
+    ]
+  },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

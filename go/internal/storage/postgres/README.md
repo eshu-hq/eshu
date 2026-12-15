@@ -450,8 +450,7 @@ constructor with `InstrumentedDB{Inner: db, StoreName: "my_store", ...}`.
   `eshu_dp_package_manifest_backfill_page_duration_seconds`,
   `eshu_dp_package_manifest_backfill_scope_lock_wait_seconds`, and
   `eshu_dp_package_manifest_backfill_scope_rebuilds_total` carry the same
-  signals as metrics. Migration 181's partial index keeps every page an ordered
-  index range scan. Evidence: (#7663).
+  signals as metrics. Migration 181's partial index keeps every page an ordered index range scan. Evidence: (#7663). `RunFactRecordsDomainFamilyBackfillPass` and `FactRecordsDomainFamilyReady` (#11944 Stage 2B PR2b) backfill NULL `fact_records.domain_family` rows in bounded `fact_records_pkey` keyset transactions using a durable DB cursor (`fact_records_domain_family_backfill_progress`) and a two-sweep clean-verify invariant before stamping `fact_records_domain_family_v1`.
 
 ## Extension points
 

@@ -217,6 +217,7 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
+  - go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
   - go/internal/storage/postgres/facts/carry/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
