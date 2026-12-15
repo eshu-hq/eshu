@@ -231,12 +231,20 @@
   outline-offset: 2px;
 }
 
+.catalog-toolbar select.popover-input {
+  min-width: 150px;
+}
+
 .catalog-table {
   table-layout: fixed;
   width: 100%;
 }
 
-.catalog-table th,
+.catalog-table th {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
 .catalog-table td {
   overflow-wrap: anywhere;
   vertical-align: top;

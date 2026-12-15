@@ -101,15 +101,19 @@ export async function loadSourceBackedSuggestedQuestionsResult(
 ): Promise<SuggestedQuestionsResult> {
   const questions: SuggestedQuestion[] = [];
   const failures: string[] = [];
-  const security = settleQuestion("vulnerability impact", loadSecurityQuestion(client));
+  let loadedRepositories: readonly RepoListItem[] = [];
   let repository: RepoListItem | undefined;
   try {
-    const repositories = options.repositories ?? (await loadRepositories(client));
-    repository = repositories.find((row) => row.id.trim().length > 0);
+    loadedRepositories = options.repositories ?? (await loadRepositories(client));
+    repository = loadedRepositories.find((row) => row.id.trim().length > 0);
     if (options.repositoryCatalogUnavailable === true) failures.push("repository catalog");
   } catch {
     failures.push("repository catalog");
   }
+  const security = settleQuestion(
+    "vulnerability impact",
+    loadSecurityQuestion(client, loadedRepositories),
+  );
   const repoQuestions =
     repository === undefined
       ? []
@@ -212,7 +216,19 @@ async function loadPriorGeneration(
   return clean(prior?.generation_id).length === 0 ? null : clean(prior?.generation_id);
 }
 
-async function loadSecurityQuestion(client: EshuApiClient): Promise<SuggestedQuestion | null> {
+function formatAffectedEntity(rawId: string, repoNamesById: ReadonlyMap<string, string>): string {
+  const stripped = rawId.startsWith("workload:") ? rawId.slice("workload:".length) : rawId;
+  const repoName = repoNamesById.get(rawId) ?? repoNamesById.get(stripped);
+  if (repoName && repoName !== rawId) {
+    return `${repoName} (${rawId})`;
+  }
+  return rawId;
+}
+
+async function loadSecurityQuestion(
+  client: EshuApiClient,
+  repositories: readonly RepoListItem[] = [],
+): Promise<SuggestedQuestion | null> {
   const critical = await loadImpactFindingBySeverity(client, "critical");
   const finding = critical ?? (await loadImpactFindingBySeverity(client, "high"));
   if (finding === null) return null;
@@ -221,12 +237,22 @@ async function loadSecurityQuestion(client: EshuApiClient): Promise<SuggestedQue
   const packageName = clean(finding.package_name, finding.package) || "the affected package";
   const severity = clean(finding.severity, finding.selected_severity_label) || "high";
   const cvss = finding.cvss_score ?? finding.cvss ?? 0;
+  const repoNamesById = new Map<string, string>();
+  for (const repo of repositories) {
+    const id = clean(repo.id);
+    const name = clean(repo.name);
+    if (id.length > 0 && name.length > 0) repoNamesById.set(id, name);
+  }
   const affected = [...(finding.service_ids ?? []), ...(finding.workload_ids ?? [])]
     .map((value) => clean(value))
-    .filter((value) => value.length > 0);
+    .filter((value) => value.length > 0)
+    .map((value) => formatAffectedEntity(value, repoNamesById));
+  const fallbackRepo = clean(finding.repository_id);
   const affectedLabel =
     affected.length === 0
-      ? clean(finding.repository_id) || "indexed services"
+      ? fallbackRepo.length > 0
+        ? formatAffectedEntity(fallbackRepo, repoNamesById)
+        : "indexed services"
       : affected.slice(0, 2).join(", ");
   return {
     href: `/vulnerabilities/${encodeURIComponent(advisoryID)}`,

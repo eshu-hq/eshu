@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { EshuApiClient } from "../api/client";
@@ -6,31 +5,31 @@ import { loadSearchCandidates } from "../api/liveData";
 import type { SearchCandidate } from "../api/mockData";
 import { SearchCommand } from "../components/SearchCommand";
 import { loadConsoleEnvironment } from "../config/environment";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
 export function HomePage(): React.JSX.Element {
   const navigate = useNavigate();
-  const [candidates, setCandidates] = useState<readonly SearchCandidate[]>([]);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "unavailable">("loading");
-
-  useEffect(() => {
-    const environment = loadConsoleEnvironment();
-    const client =
-      environment.mode === "private"
-        ? new EshuApiClient({
-            apiKey: environment.apiKey,
-            baseUrl: environment.apiBaseUrl,
-          })
-        : undefined;
-    void loadSearchCandidates({ client, mode: environment.mode })
-      .then((loadedCandidates) => {
-        setCandidates(loadedCandidates);
-        setLoadState("ready");
-      })
-      .catch(() => {
-        setCandidates([]);
-        setLoadState("unavailable");
-      });
-  }, []);
+  const candidatesRes = useAsyncResource<readonly SearchCandidate[]>(
+    () => {
+      const environment = loadConsoleEnvironment();
+      const client =
+        environment.mode === "private"
+          ? new EshuApiClient({
+              apiKey: environment.apiKey,
+              baseUrl: environment.apiBaseUrl,
+            })
+          : undefined;
+      return loadSearchCandidates({ client, mode: environment.mode });
+    },
+    [],
+    {
+      enabled: true,
+      initialLoading: true,
+      fallbackError: "Local Eshu API unavailable.",
+    },
+  );
+  const candidates = candidatesRes.data ?? [];
+  const unavailable = Boolean(candidatesRes.error);
 
   return (
     <section className="home-page">
@@ -41,9 +40,7 @@ export function HomePage(): React.JSX.Element {
           evidence, deployment, code, findings, and freshness.
         </p>
       </div>
-      {loadState === "unavailable" ? (
-        <p className="inline-state">Local Eshu API unavailable.</p>
-      ) : null}
+      {unavailable ? <p className="inline-state">Local Eshu API unavailable.</p> : null}
       <SearchCommand
         candidates={candidates}
         onSelect={(candidate) => {

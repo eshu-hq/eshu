@@ -243,7 +243,16 @@
   padding: 10px 12px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.identity-shell .data-table td.mono {
   overflow-wrap: anywhere;
+}
+
+.identity-shell .data-table button,
+.identity-shell .data-table .badge {
+  white-space: nowrap;
 }
 
 .identity-shell .data-table th {
