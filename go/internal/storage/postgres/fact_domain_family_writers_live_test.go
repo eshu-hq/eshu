@@ -117,9 +117,9 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	}
 	assertStoredDomainFamily(t, ctx, db, searchFactID, "reducer_derived", "writer 5")
 
-	// Same-family conflict UPDATE preserves domain_family (fact_kind moves
-	// repository -> content, both code; domain_family stays out of DO UPDATE
-	// SET so the row keeps flowing).
+	// Same-family conflict UPDATE preserves domain_family and actually updates
+	// fact_kind (repository -> content, both code; domain_family stays out of
+	// DO UPDATE SET so the row keeps flowing).
 	sameFamily := facts.Envelope{
 		FactID: "w1-repository", ScopeID: "dfscope", GenerationID: "dfgen1",
 		FactKind: "content", StableFactKey: "df:w1-repository",
@@ -129,28 +129,53 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	if err := store.UpsertFacts(ctx, []facts.Envelope{sameFamily}); err != nil {
 		t.Fatalf("same-family conflict update: %v", err)
 	}
-	assertStoredDomainFamily(t, ctx, db, "w1-repository", "code", "same-family conflict")
+	assertStoredFact(t, ctx, db, "w1-repository", "content", "code", "same-family conflict")
 
-	// Cross-family conflict UPDATE fails closed with 23514: fact_kind would
-	// move code -> kubernetes_runtime but domain_family is not in DO UPDATE
-	// SET, so the 506 CHECK rejects the row (partition-key immutability).
+	// Cross-family conflict UPDATE fails closed with 23514 on the 506 CHECK
+	// constraint and leaves fact_kind/domain_family untouched (partition-key
+	// immutability).
 	crossFamily := sameFamily
 	crossFamily.FactKind = "ci.run"
 	crossFamily.Payload = map[string]any{"proof": "stage2b-pr2a-cross-family"}
 	if err := store.UpsertFacts(ctx, []facts.Envelope{crossFamily}); !isCheckViolation(err) {
-		t.Fatalf("cross-family conflict update error = %v, want SQLSTATE 23514", err)
+		t.Fatalf("cross-family conflict update error = %v, want SQLSTATE 23514 on fact_records_domain_family_matches_kind_chk", err)
 	}
-	assertStoredDomainFamily(t, ctx, db, "w1-repository", "code", "cross-family conflict")
+	assertStoredFact(t, ctx, db, "w1-repository", "content", "code", "cross-family conflict")
 
-	// Unmapped kind fails in Go before any statement runs: zero rows written.
-	unmapped := []factwrite.Row{{
-		FactID: "w-unmapped", ScopeID: "dfscope", GenerationID: "dfgen1",
-		FactKind: "unmapped.synthetic_kind", ObservedAt: now, IngestedAt: now,
-	}}
-	if err := factwrite.BatchInsertFacts(ctx, postgres.SQLDB{DB: db}, unmapped); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+	// Unmapped kind in a mixed [valid, unmapped] batch fails in Go before any
+	// statement runs: neither row is written (zero partial writes).
+	mixedUnmapped := []factwrite.Row{
+		{
+			FactID: "w-unmapped-peer", ScopeID: "dfscope", GenerationID: "dfgen1",
+			FactKind: "file", ObservedAt: now, IngestedAt: now,
+		},
+		{
+			FactID: "w-unmapped", ScopeID: "dfscope", GenerationID: "dfgen1",
+			FactKind: "unmapped.synthetic_kind", ObservedAt: now, IngestedAt: now,
+		},
+	}
+	if err := factwrite.BatchInsertFacts(ctx, postgres.SQLDB{DB: db}, mixedUnmapped); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
 		t.Fatalf("unmapped kind BatchInsertFacts error = %v, want errors.Is(ErrUnknownFactDomainFamily)", err)
 	}
-	assertStoredDomainFamily(t, ctx, db, "w-unmapped", "<null>", "unmapped kind")
+	assertFactAbsent(t, ctx, db, "w-unmapped-peer", "unmapped batch peer")
+	assertFactAbsent(t, ctx, db, "w-unmapped", "unmapped kind")
+
+	// Rolling safety: a legacy 17-column INSERT omitting domain_family still
+	// succeeds on migration 506 and persists domain_family IS NULL.
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (
+		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		schema_version, collector_kind, fencing_token, source_confidence,
+		source_system, source_fact_key, source_uri, source_record_id,
+		observed_at, ingested_at, is_tombstone, payload
+	) VALUES (
+		'w-legacy-17col', 'dfscope', 'dfgen1', 'file', 'df:w-legacy-17col',
+		'1.0.0', 'legacy', 0, 'high',
+		'legacy-binary', 'df:w-legacy-17col', NULL, NULL,
+		$1, $1, FALSE, '{}'::jsonb
+	)`, now); err != nil {
+		t.Fatalf("legacy 17-col omitted domain_family insert: %v", err)
+	}
+	assertStoredDomainFamilyNull(t, ctx, db, "w-legacy-17col", "legacy 17-col insert")
 }
 
 // seedDomainFamilyWriterParents inserts the scope/generation FK parents every
@@ -170,41 +195,69 @@ func seedDomainFamilyWriterParents(t *testing.T, ctx context.Context, db *sql.DB
 	}
 }
 
-// assertStoredDomainFamily reads back the persisted domain_family for one
-// fact_id. want "<null>" asserts the column stayed NULL (legacy/compat rows)
-// or the row was never written (fail-closed writers).
+// assertStoredDomainFamily reads back the persisted non-NULL domain_family for
+// one fact_id.
 func assertStoredDomainFamily(t *testing.T, ctx context.Context, db *sql.DB, factID, want, writer string) {
 	t.Helper()
 	var got sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT domain_family FROM fact_records WHERE fact_id = $1`, factID).Scan(&got); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			if want != "<null>" {
-				t.Fatalf("%s: no row for %q, want domain_family %q", writer, factID, want)
-			}
-			return
-		}
 		t.Fatalf("%s: read domain_family for %q: %v", writer, factID, err)
 	}
-	if !got.Valid {
-		if want != "<null>" {
-			t.Fatalf("%s: domain_family for %q is NULL, want %q", writer, factID, want)
-		}
-		return
-	}
-	if got.String != want {
-		t.Fatalf("%s: domain_family for %q = %q, want %q", writer, factID, got.String, want)
+	if !got.Valid || got.String != want {
+		t.Fatalf("%s: domain_family for %q = (%v, %q), want (true, %q)", writer, factID, got.Valid, got.String, want)
 	}
 }
 
-// isCheckViolation reports whether err is a Postgres 23514 check violation,
-// either typed through pgconn or surfaced as wrapped text.
+// assertStoredFact reads back both fact_kind and non-NULL domain_family so
+// conflict UPDATE assertions fail if the row was not actually updated.
+func assertStoredFact(t *testing.T, ctx context.Context, db *sql.DB, factID, wantKind, wantFamily, writer string) {
+	t.Helper()
+	var gotKind string
+	var gotFamily sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT fact_kind, domain_family FROM fact_records WHERE fact_id = $1`, factID).Scan(&gotKind, &gotFamily); err != nil {
+		t.Fatalf("%s: read fact %q: %v", writer, factID, err)
+	}
+	if gotKind != wantKind || !gotFamily.Valid || gotFamily.String != wantFamily {
+		t.Fatalf("%s: fact %q = (kind=%q, family=%v/%q), want (%q, true/%q)",
+			writer, factID, gotKind, gotFamily.Valid, gotFamily.String, wantKind, wantFamily)
+	}
+}
+
+// assertFactAbsent verifies that a fail-closed writer persisted zero rows for
+// factID.
+func assertFactAbsent(t *testing.T, ctx context.Context, db *sql.DB, factID, writer string) {
+	t.Helper()
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE fact_id = $1`, factID).Scan(&count); err != nil {
+		t.Fatalf("%s: count fact %q: %v", writer, factID, err)
+	}
+	if count != 0 {
+		t.Fatalf("%s: fact %q count = %d, want 0", writer, factID, count)
+	}
+}
+
+// assertStoredDomainFamilyNull verifies that a legacy row exists with
+// domain_family IS NULL.
+func assertStoredDomainFamilyNull(t *testing.T, ctx context.Context, db *sql.DB, factID, writer string) {
+	t.Helper()
+	var got sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT domain_family FROM fact_records WHERE fact_id = $1`, factID).Scan(&got); err != nil {
+		t.Fatalf("%s: read legacy fact %q: %v", writer, factID, err)
+	}
+	if got.Valid {
+		t.Fatalf("%s: legacy fact %q domain_family = %q, want NULL", writer, factID, got.String)
+	}
+}
+
+// isCheckViolation reports whether err is a Postgres 23514 check violation on
+// the migration 506 domain_family constraint.
 func isCheckViolation(err error) bool {
 	if err == nil {
 		return false
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		return pgErr.Code == "23514"
+		return pgErr.Code == "23514" && pgErr.ConstraintName == "fact_records_domain_family_matches_kind_chk"
 	}
-	return strings.Contains(err.Error(), "23514")
+	return strings.Contains(err.Error(), "23514") && strings.Contains(err.Error(), "fact_records_domain_family_matches_kind_chk")
 }
