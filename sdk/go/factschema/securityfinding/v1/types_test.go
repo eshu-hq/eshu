@@ -52,13 +52,16 @@ func TestSecurityFindingV1JSONRoundTripAndNoSensitiveTags(t *testing.T) {
 				Blocked:     boolPtr(false),
 			},
 			ActorSummary: &ActorSummary{
-				PrincipalARN:  strPtr("arn:aws:iam::123456789012:role/app-role"),
-				PrincipalType: strPtr("AssumedRole"),
-				AccessKeyID:   strPtr("ASIAEXAMPLEKEYID1234"),
-				RemoteIP:      strPtr("198.51.100.42"),
-				RemoteASN:     strPtr("AS64512"),
-				RemoteCountry: strPtr("US"),
-				UserAgent:     strPtr("aws-cli/2.15.0"),
+				PrincipalARN:    strPtr("arn:aws:iam::123456789012:role/app-role"),
+				PrincipalType:   strPtr("AssumedRole"),
+				PrincipalID:     strPtr("AROAEXAMPLEPRINCIPAL:alice@example.com"),
+				RoleSessionName: strPtr("alice@example.com"),
+				UserName:        strPtr("app-role"),
+				AccessKeyID:     strPtr("ASIAEXAMPLEKEYID1234"),
+				RemoteIP:        strPtr("198.51.100.42"),
+				RemoteASN:       strPtr("AS64512"),
+				RemoteCountry:   strPtr("US"),
+				UserAgent:       strPtr("aws-cli/2.15.0"),
 			},
 			AffectedResources: []AffectedResource{
 				{
@@ -82,6 +85,7 @@ func TestSecurityFindingV1JSONRoundTripAndNoSensitiveTags(t *testing.T) {
 			FixedVersion:      strPtr("3.0.13-1"),
 			RemediationAction: strPtr("Upgrade openssl to 3.0.13-1"),
 			ArchivedCount:     i64Ptr(1),
+			IsSample:          boolPtr(true),
 		}
 		assertJSONRoundTrip(t, want)
 	})

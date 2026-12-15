@@ -175,6 +175,12 @@ type CloudSecurityFinding struct {
 	// ArchivedCount is the observed non-negative archived occurrence count when
 	// present (for example GuardDuty archived counts). Optional.
 	ArchivedCount *int64 `json:"archived_count,omitempty"`
+
+	// IsSample reports whether the provider generated this finding as a
+	// synthetic sample (for example GuardDuty CreateSampleFindings) rather than
+	// from real activity. Nil means the source did not report it; false means
+	// it explicitly reported a non-sample finding. Optional.
+	IsSample *bool `json:"is_sample,omitempty"`
 }
 
 // ActionSummary carries sanitized action metadata associated with a cloud
@@ -207,6 +213,16 @@ type ActorSummary struct {
 	// PrincipalType is the principal category (for example "AssumedRole",
 	// "IAMUser", "Root").
 	PrincipalType *string `json:"principal_type,omitempty"`
+	// PrincipalID is the raw provider principal identifier (for example
+	// "AROAEXAMPLE:alice@example.com" for an assumed-role session or
+	// "AIDAEXAMPLE" for an IAM user).
+	PrincipalID *string `json:"principal_id,omitempty"`
+	// RoleSessionName is the session name parsed from AssumedRole, SSO, or
+	// federated sessions (for example "alice@example.com").
+	RoleSessionName *string `json:"role_session_name,omitempty"`
+	// UserName is the provider user or role display name (for example the
+	// GuardDuty AccessKeyDetails.UserName value).
+	UserName *string `json:"user_name,omitempty"`
 	// AccessKeyID is the public access key identifier (never the secret key).
 	AccessKeyID *string `json:"access_key_id,omitempty"`
 	// RemoteIP is the remote client IP address observed for the actor.

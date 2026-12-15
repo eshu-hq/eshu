@@ -36,7 +36,10 @@
     "remote_ip": "198.51.100.42",
     "remote_asn": "AS64512",
     "remote_country": "US",
-    "user_agent": "aws-cli/2.15.0"
+    "user_agent": "aws-cli/2.15.0",
+    "principal_id": "AROAEXAMPLEPRINCIPAL:alice@example.com",
+    "role_session_name": "alice@example.com",
+    "user_name": "example-app-role"
   },
   "affected_resources": [
     {
@@ -48,5 +51,6 @@
       ]
     }
   ],
-  "console_url": "https://console.aws.amazon.com/guardduty/home?region=us-east-1#/findings"
+  "console_url": "https://console.aws.amazon.com/guardduty/home?region=us-east-1#/findings",
+  "is_sample": false
 }

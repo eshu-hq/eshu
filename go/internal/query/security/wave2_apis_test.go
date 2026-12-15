@@ -74,20 +74,21 @@ func TestFindingsWave2FiltersDedupAndAccountNameHydration(t *testing.T) {
 						"event_count":    int64(9),
 					},
 					{
-						"uid":            "csf:member-copy",
-						"provider":       "aws",
-						"source_service": "inspector2",
-						"account_id":     "111111111111",
-						"region":         "us-east-1",
-						"finding_id":     "insp-1",
-						"dedup_key":      "dk-shared-1",
-						"finding_type":   "CVE-2025-0001",
-						"severity_label": "CRITICAL",
-						"severity_rank":  int64(4),
-						"record_state":   "ACTIVE",
-						"title":          "OpenSSL vulnerability",
-						"last_seen_at":   "2026-12-01T10:00:00Z",
-						"event_count":    int64(9),
+						"uid":                     "csf:member-copy",
+						"provider":                "aws",
+						"source_service":          "inspector2",
+						"account_id":              "111111111111",
+						"region":                  "us-east-1",
+						"finding_id":              "insp-1",
+						"dedup_key":               "dk-shared-1",
+						"finding_type":            "CVE-2025-0001",
+						"severity_label":          "CRITICAL",
+						"severity_rank":           int64(4),
+						"record_state":            "ACTIVE",
+						"title":                   "OpenSSL vulnerability",
+						"last_seen_at":            "2026-12-01T10:00:00Z",
+						"event_count":             int64(9),
+						"affected_resources_json": `[{"resource_id":"i-001"}]`,
 					},
 				}, nil
 			}
@@ -132,8 +133,9 @@ func TestFindingsWave2FiltersDedupAndAccountNameHydration(t *testing.T) {
 	if !strings.Contains(fg.calls[0].cypher, "ORDER BY coalesce(f.event_count, 0) DESC") {
 		t.Fatalf("expected event_count_desc ORDER BY in cypher:\n%s", fg.calls[0].cypher)
 	}
-	if !strings.Contains(fg.calls[0].cypher, "coalesce(f.last_seen_at, '') >= $since") {
-		t.Fatalf("expected since predicate in cypher:\n%s", fg.calls[0].cypher)
+	if !strings.Contains(fg.calls[0].cypher, "f.last_seen_at >= $since") ||
+		strings.Contains(fg.calls[0].cypher, "coalesce(f.last_seen_at, '') >= $since") {
+		t.Fatalf("expected index-friendly since predicate in cypher:\n%s", fg.calls[0].cypher)
 	}
 	if !strings.Contains(fg.calls[0].cypher, "f.finding_type = $finding_type") {
 		t.Fatalf("expected finding_type predicate in cypher:\n%s", fg.calls[0].cypher)

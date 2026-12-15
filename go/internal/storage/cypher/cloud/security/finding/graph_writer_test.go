@@ -257,11 +257,11 @@ func TestWriteRecordsCoalescesCrossSourceContributionsPreservingFidelity(t *test
 	if got["severity_label"] != "CRITICAL" {
 		t.Fatalf("severity_label = %v, want CRITICAL", got["severity_label"])
 	}
-	if got["last_seen_at"] != "2026-12-08T17:30:00Z" {
-		t.Fatalf("last_seen_at = %v, want latest 2026-12-08T17:30:00Z", got["last_seen_at"])
+	if got["last_seen_at"] != "2026-12-08T17:30:00.000000000Z" {
+		t.Fatalf("last_seen_at = %v, want latest 2026-12-08T17:30:00.000000000Z", got["last_seen_at"])
 	}
-	if got["first_seen_at"] != "2026-12-08T16:00:00Z" {
-		t.Fatalf("first_seen_at = %v, want earliest 2026-12-08T16:00:00Z", got["first_seen_at"])
+	if got["first_seen_at"] != "2026-12-08T16:00:00.000000000Z" {
+		t.Fatalf("first_seen_at = %v, want earliest 2026-12-08T16:00:00.000000000Z", got["first_seen_at"])
 	}
 	if got["title"] != "Security Hub correlated title" {
 		t.Fatalf("title = %v, want fallback adopted title from Security Hub", got["title"])

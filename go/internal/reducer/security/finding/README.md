@@ -14,7 +14,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   `schemadecode.DecodeCloudSecurityFinding`,
   `DecodeCloudResourceVulnerabilityPosture`, `DecodeCloudTrustedAdvisorCheck`,
   `DecodeCloudTrustedAdvisorResource`, `DecodeAWSResource`, `DecodeAWSWarning`,
-  or `DecodeAWSServiceAttempt`. Invalid payloads (including undecodable
+  or `DecodeAWSServiceAttempt`. Finding extraction preserves additive optional
+  `actor_summary` session identity (`principal_id`, `role_session_name`,
+  `user_name`) and `is_sample` onto `secfinding.Contribution` without
+  fabricating `false` when unset. Invalid payloads (including undecodable
   `aws_resource` facts, #12524) quarantine with `input_invalid` through
   `factdecode.PartitionDecodeFailures` and `factdecode.RecordQuarantinedFacts`
   without poisoning valid records; an unsupported schema major fails the work

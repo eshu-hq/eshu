@@ -8,7 +8,7 @@ const remediationResourcesRoutes = `
       "get": {
         "tags": ["security"],
         "summary": "List per-resource cloud security remediation rollups",
-        "description": "Aggregates active CloudSecurityFinding counts per affected CloudResource across Inspector2, GuardDuty, and Security Hub feeds, enriched with owning repository (repo_id, repo_slug), CODEOWNERS effective_owner, Terraform state address, toxic_risk_score, account_name, and collector_cap_reached when any account feed hits the 500-finding collector cap. Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero graph reads.",
+        "description": "Aggregates active non-sample CloudSecurityFinding counts (synthetic is_sample=true findings excluded by default) per affected CloudResource across Inspector2, GuardDuty, and Security Hub feeds, enriched with owning repository (repo_id, repo_slug), CODEOWNERS effective_owner, Terraform state address, toxic_risk_score, account_name, and collector_cap_reached when any account feed hits the 500-finding collector cap. Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero graph reads.",
         "operationId": "listSecurityRemediationResources",
         "x-scoped-token-support": true,
         "parameters": [

@@ -238,13 +238,16 @@ func materializeBatchRows(
 		var actorSummary *secfinding.ActorSummary
 		if p.ActorSummary != nil {
 			actorSummary = &secfinding.ActorSummary{
-				PrincipalARN:  p.ActorSummary.PrincipalARN,
-				PrincipalType: p.ActorSummary.PrincipalType,
-				AccessKeyID:   p.ActorSummary.AccessKeyID,
-				RemoteIP:      p.ActorSummary.RemoteIP,
-				RemoteASN:     p.ActorSummary.RemoteASN,
-				RemoteCountry: p.ActorSummary.RemoteCountry,
-				UserAgent:     p.ActorSummary.UserAgent,
+				PrincipalARN:    p.ActorSummary.PrincipalARN,
+				PrincipalType:   p.ActorSummary.PrincipalType,
+				PrincipalID:     p.ActorSummary.PrincipalID,
+				RoleSessionName: p.ActorSummary.RoleSessionName,
+				UserName:        p.ActorSummary.UserName,
+				AccessKeyID:     p.ActorSummary.AccessKeyID,
+				RemoteIP:        p.ActorSummary.RemoteIP,
+				RemoteASN:       p.ActorSummary.RemoteASN,
+				RemoteCountry:   p.ActorSummary.RemoteCountry,
+				UserAgent:       p.ActorSummary.UserAgent,
 			}
 		}
 		platform, imageDigest := firstAffectedPlatformAndDigest(p.AffectedResources)
@@ -287,6 +290,7 @@ func materializeBatchRows(
 			FixedVersion:          p.FixedVersion,
 			RemediationAction:     p.RemediationAction,
 			ArchivedCount:         p.ArchivedCount,
+			IsSample:              p.IsSample,
 			Platform:              platform,
 			ImageDigest:           imageDigest,
 		}

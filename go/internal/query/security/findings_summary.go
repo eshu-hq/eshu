@@ -4,6 +4,8 @@
 package security
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -89,8 +91,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		return
 	}
 
-	totalsCypher, totalsParams := buildCloudSecurityFindingsSummaryTotalsQuery(access, pq)
-	totalsRow, err := h.Neo4j.RunSingle(r.Context(), totalsCypher, totalsParams)
+	agg, err := h.fetchCloudSecurityFindingsSummary(r.Context(), access, pq)
 	if err != nil {
 		finishErr("query_error")
 		if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsSummary) {
@@ -99,23 +100,6 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings summary query failed")
 		return
 	}
-	totals := decodeSummaryTotals(totalsRow)
-
-	var groupRows []map[string]any
-	if totals.TotalFindings > 0 {
-		cypher, params := buildCloudSecurityFindingsSummaryQuery(access, pq)
-		groupRows, err = h.Neo4j.Run(r.Context(), cypher, params)
-		if err != nil {
-			finishErr("query_error")
-			if tracing.WriteGraphReadError(w, r, err, CapabilitySecurityFindingsSummary) {
-				return
-			}
-			tracing.WriteServerFailure(w, r, err, http.StatusInternalServerError, "cloud security findings summary query failed")
-			return
-		}
-	}
-
-	agg := decodeSummaryRows(totals, groupRows, pq.Limit, pq.Offset)
 	if pq.GroupBy == summaryGroupByAccountID && len(agg.Groups) > 0 {
 		acctIDs := make([]string, 0, len(agg.Groups))
 		for _, g := range agg.Groups {
@@ -157,6 +141,28 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 		)
 	}
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
+}
+
+func (h *Handler) fetchCloudSecurityFindingsSummary(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsSummaryQuery,
+) (decodedSummaryAggregate, error) {
+	totalsCypher, totalsParams := buildCloudSecurityFindingsSummaryTotalsQuery(access, pq)
+	totalsRow, err := h.Neo4j.RunSingle(ctx, totalsCypher, totalsParams)
+	if err != nil {
+		return decodedSummaryAggregate{}, fmt.Errorf("summary totals query: %w", err)
+	}
+	totals := decodeSummaryTotals(totalsRow)
+	var groupRows []map[string]any
+	if totals.TotalFindings > 0 {
+		cypher, params := buildCloudSecurityFindingsSummaryQuery(access, pq)
+		groupRows, err = h.Neo4j.Run(ctx, cypher, params)
+		if err != nil {
+			return decodedSummaryAggregate{}, fmt.Errorf("summary groups query: %w", err)
+		}
+	}
+	return decodeSummaryRows(totals, groupRows, pq.Limit, pq.Offset), nil
 }
 
 func buildFindingsSummaryResponse(

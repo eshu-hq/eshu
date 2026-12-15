@@ -8,7 +8,7 @@ const securityRemediationRoutes = `
       "get": {
         "tags": ["security"],
         "summary": "Rank top concrete DevSecOps remediation actions across code and cloud",
-        "description": "Deterministically ranks concrete remediation actions by combined code-plus-cloud risk and blast-radius reduction across supply-chain dependency upgrades (joining repo lockfiles, cloud Inspector2 findings, and overlapping toxic hosts by CVE), toxic host posture controls, cloud posture findings, and hardcoded secret remediation. Sorted deterministically by score DESC, action_id ASC with transparent additive score_breakdown and bounded evidence_handles. Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero backend reads; unavailable supply-chain supports fail closed with 503 and Retry-After: 30.",
+        "description": "Deterministically ranks concrete remediation actions by combined code-plus-cloud risk and blast-radius reduction across supply-chain dependency upgrades (joining repo lockfiles, cloud Inspector2 findings, and overlapping toxic hosts by CVE), toxic host posture controls, active non-sample cloud posture findings (synthetic is_sample=true findings excluded by default), and hardcoded secret remediation. Sorted deterministically by score DESC, action_id ASC with transparent additive score_breakdown and bounded evidence_handles. Empty scoped grants short-circuit with TruthBasisNoBackendRead and zero backend reads; unavailable supply-chain supports fail closed with 503 and Retry-After: 30.",
         "operationId": "getTopSecurityRemediationActions",
         "x-scoped-token-support": true,
         "parameters": [
