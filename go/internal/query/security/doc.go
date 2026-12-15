@@ -11,7 +11,7 @@
 // (capability "security.findings.summary") reading normalized
 // :CloudSecurityFinding nodes and their :AFFECTS links to :CloudResource nodes
 // via strictly indexed anchors (including ±15h-widened indexed time-range
-// bounds guarded by exact-instant RFC 3339Nano read-side filtering and promoted
+// bounds with Cypher CASE-guarded exact-instant datetime() pushdown and promoted
 // actor identity properties; synthetic is_sample=true findings are excluded by
 // default with include_samples=true opt-in on list/summary and unconditional
 // exclusion on posture and remediation endpoints via buildFindingPredicates) while inspecting active-generation AWS

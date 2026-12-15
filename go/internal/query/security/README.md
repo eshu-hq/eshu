@@ -64,10 +64,10 @@ matches what its list read can see.
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
-| `since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `last_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.last_seen_at >= $since` by `-15h` for index seeks and Go applies exact-instant filtering) | unset |
-| `until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `last_seen_at` (must be `>= since`; Cypher widens `f.last_seen_at <= $until` by `+15h` for index seeks and Go applies exact-instant filtering) | unset |
-| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `first_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.first_seen_at >= $first_seen_since` by `-15h` and Go applies exact-instant filtering) | unset |
-| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `first_seen_at` (must be `>= first_seen_since`; Cypher widens `f.first_seen_at <= $first_seen_until` by `+15h` and Go applies exact-instant filtering) | unset |
+| `since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `last_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.last_seen_at >= $since_index` by `-15h` for index seeks and pushes exact `datetime(toUpper(f.last_seen_at)) >= datetime($since)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `last_seen_at` (must be `>= since`; Cypher widens `f.last_seen_at <= $until_index` by `+15h` for index seeks and pushes exact `datetime(toUpper(f.last_seen_at)) <= datetime($until)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `first_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.first_seen_at >= $first_seen_since_index` by `-15h` for index seeks and pushes exact `datetime(toUpper(f.first_seen_at)) >= datetime($first_seen_since)` behind a `CASE WHEN` RFC 3339 guard) | unset |
+| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `first_seen_at` (must be `>= first_seen_since`; Cypher widens `f.first_seen_at <= $first_seen_until_index` by `+15h` for index seeks and pushes exact `datetime(toUpper(f.first_seen_at)) <= datetime($first_seen_until)` behind a `CASE WHEN` RFC 3339 guard) | unset |
 | `remote_ip` | `string` | Optional exact actor remote IP filter (`<= 128` chars, matches `f.actor_remote_ip`) | unset |
 | `principal_arn` | `string` | Optional exact actor principal ARN filter (`<= 512` chars, matches `f.actor_principal_arn`) | unset |
 | `access_key_id` | `string` | Optional exact actor public access key ID filter (`<= 128` chars, matches `f.actor_access_key_id`) | unset |
@@ -167,15 +167,18 @@ and over-fetch `limit + 1` rows to populate `truncated`.
       with no opt-out parameter.
   - **Rollout replay requirement**: time-filtered reads (`since`, `until`,
     `first_seen_since`, `first_seen_until`) on `/findings` and
-    `/findings/summary` widen the indexed Cypher range bounds by `±15h` and
-    apply an exact-instant Go (`time.RFC3339Nano`) read-side guard before
-    delegated-admin dedup, aggregation, and pagination, so pre-migration rows
-    that still hold unpadded whole-second strings (`2026-12-15T12:00:00Z`) or
-    non-UTC offsets (`2026-12-08T10:00:00+02:00`) match accurately even before
-    replay. Pre-existing `:CloudSecurityFinding` nodes written before `#12855`
-    still require the next finding scope generation/replay (or an explicit
-    finding-scope replay for stopped sources) to populate promoted `actor_*`
-    properties (`actor_remote_ip`, `actor_principal_arn`,
+    `/findings/summary` widen the indexed Cypher range bounds by `±15h`
+    (`$since_index` / `$until_index` / `$first_seen_since_index` /
+    `$first_seen_until_index`) and push exact-instant `datetime(...)`
+    comparisons (and exact-instant `ORDER BY` / dedup ordering) directly into
+    Cypher behind a `CASE WHEN ... =~ <rfc3339>` guard with zero Go prefetch
+    or summary row caps, so pre-migration rows that still hold unpadded
+    whole-second strings (`2026-12-15T12:00:00Z`) or non-UTC offsets
+    (`2026-12-08T10:00:00+02:00`) match, count, aggregate, and sort accurately
+    even before replay. Pre-existing `:CloudSecurityFinding` nodes written
+    before `#12855` still require the next finding scope generation/replay (or
+    an explicit finding-scope replay for stopped sources) to populate promoted
+    `actor_*` properties (`actor_remote_ip`, `actor_principal_arn`,
     `actor_access_key_id`, `actor_role_session_name`) and converge stored
     timestamps onto canonical fixed-width UTC nanoseconds
     (`2006-01-02T15:04:05.000000000Z`).

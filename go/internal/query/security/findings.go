@@ -117,6 +117,14 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, accountNames, page.truncated, page.exactTotal, page.hasExactTotal, page.minTotal)
 }
 
+type findingsPageResult struct {
+	rows          []map[string]any
+	truncated     bool
+	exactTotal    int
+	hasExactTotal bool
+	minTotal      int
+}
+
 func (h *Handler) fetchCloudSecurityFindingsPage(
 	ctx context.Context,
 	access querycontract.RepositoryAccessFilter,
@@ -135,9 +143,6 @@ func (h *Handler) fetchCloudSecurityFindingsPage(
 		hitFetchCap := len(jsonRows) >= fetchLimit || len(edgeMatchRows) >= fetchLimit
 		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
 		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
-		if pq.Filters.hasTimeFilter() {
-			combined = filterFindingRowsByTime(combined, pq.Filters)
-		}
 		rows, truncated, matchedTotal := mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort, pq.Filters.dedupDelegatedAdminEnabled())
 		res := findingsPageResult{rows: rows, truncated: truncated}
 		if !hitFetchCap {
@@ -145,13 +150,6 @@ func (h *Handler) fetchCloudSecurityFindingsPage(
 			res.hasExactTotal = true
 		} else {
 			res.minTotal = matchedTotal
-		}
-		return res, "", nil
-	}
-	if pq.Filters.hasTimeFilter() {
-		res, err := h.fetchTimeGuardedFindings(ctx, access, pq)
-		if err != nil {
-			return findingsPageResult{}, "cloud security findings query failed", err
 		}
 		return res, "", nil
 	}

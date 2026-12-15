@@ -37,9 +37,9 @@ var allowedFindingStatuses = map[string][]string{
 }
 
 var allowedFindingSorts = map[string]string{
-	"severity":         "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
-	"last_seen_desc":   "ORDER BY coalesce(f.last_seen_at, '') DESC, coalesce(f.severity_rank, 0) DESC, f.uid ASC",
-	"event_count_desc": "ORDER BY coalesce(f.event_count, 0) DESC, coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
+	"severity":         "ORDER BY coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC",
+	"last_seen_desc":   "ORDER BY " + findingLastSeenSortExpr + " DESC, coalesce(f.severity_rank, 0) DESC, f.uid ASC",
+	"event_count_desc": "ORDER BY coalesce(f.event_count, 0) DESC, coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC",
 }
 
 func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error) {
@@ -261,7 +261,7 @@ const cloudSecurityFindingReturnColumns = `       f.uid AS uid,
        f.fix_available AS fix_available,
        f.is_sample AS is_sample`
 
-const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC"
+const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC"
 
 // cloudSecurityFindingAffectedResourcesCypher hydrates :AFFECTS targets in a
 // separate single-clause UNWIND query so NornicDB never evaluates WITH ...
@@ -312,22 +312,8 @@ func buildFindingPredicates(
 	if pq.Filters.IncludeSamples == nil || !*pq.Filters.IncludeSamples {
 		predicates = append(predicates, "(f.is_sample IS NULL OR f.is_sample = false)")
 	}
-	if pq.Filters.Since != "" {
-		predicates = append(predicates, "f.last_seen_at >= $since")
-		params["since"] = widenSinceIndexBound(pq.Filters.Since)
-	}
-	if pq.Filters.Until != "" {
-		predicates = append(predicates, "f.last_seen_at <= $until")
-		params["until"] = widenUntilIndexBound(pq.Filters.Until)
-	}
-	if pq.Filters.FirstSeenSince != "" {
-		predicates = append(predicates, "f.first_seen_at >= $first_seen_since")
-		params["first_seen_since"] = widenSinceIndexBound(pq.Filters.FirstSeenSince)
-	}
-	if pq.Filters.FirstSeenUntil != "" {
-		predicates = append(predicates, "f.first_seen_at <= $first_seen_until")
-		params["first_seen_until"] = widenUntilIndexBound(pq.Filters.FirstSeenUntil)
-	}
+	predicates = appendFindingTimePredicates(predicates, params, "f.last_seen_at", "since", "until", pq.Filters.Since, pq.Filters.Until)
+	predicates = appendFindingTimePredicates(predicates, params, "f.first_seen_at", "first_seen_since", "first_seen_until", pq.Filters.FirstSeenSince, pq.Filters.FirstSeenUntil)
 	if pq.Filters.RemoteIP != "" {
 		predicates = append(predicates, "f.actor_remote_ip = $remote_ip")
 		params["remote_ip"] = pq.Filters.RemoteIP
@@ -392,7 +378,7 @@ const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
-         coalesce(f.last_seen_at, '') DESC,
+         ` + findingLastSeenSortExpr + ` DESC,
          f.uid ASC
 WITH effective_dedup_key, head(collect(f)) AS f`
 
@@ -404,7 +390,7 @@ const delegatedAdminDedupClauseWithServices = `WITH CASE WHEN trim(coalesce(f.de
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
-         coalesce(f.last_seen_at, '') DESC,
+         ` + findingLastSeenSortExpr + ` DESC,
          f.uid ASC
 WITH effective_dedup_key, collect(f) AS dedup_copies
 WITH effective_dedup_key, head(dedup_copies) AS f,

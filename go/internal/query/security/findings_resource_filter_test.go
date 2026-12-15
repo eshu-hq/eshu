@@ -201,10 +201,14 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 			t.Fatalf("since predicate must be index-friendly without coalesce:\n%s", capturedCypher)
 		}
 		for _, want := range []string{
-			"f.last_seen_at >= $since",
-			"f.last_seen_at <= $until",
-			"f.first_seen_at >= $first_seen_since",
-			"f.first_seen_at <= $first_seen_until",
+			"f.last_seen_at >= $since_index",
+			"f.last_seen_at <= $until_index",
+			"datetime(toUpper(f.last_seen_at)) >= datetime($since)",
+			"datetime(toUpper(f.last_seen_at)) <= datetime($until)",
+			"f.first_seen_at >= $first_seen_since_index",
+			"f.first_seen_at <= $first_seen_until_index",
+			"datetime(toUpper(f.first_seen_at)) >= datetime($first_seen_since)",
+			"datetime(toUpper(f.first_seen_at)) <= datetime($first_seen_until)",
 			"f.actor_remote_ip = $remote_ip",
 			"f.actor_principal_arn = $principal_arn",
 			"f.actor_access_key_id = $access_key_id",
@@ -216,10 +220,14 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 				t.Fatalf("findings cypher missing %q:\n%s", want, capturedCypher)
 			}
 		}
-		if capturedParams["since"] != "2026-11-30T09:00:00" ||
-			capturedParams["until"] != "2026-12-11T03:30:00Z" ||
-			capturedParams["first_seen_since"] != "2026-10-31T09:00:00" ||
-			capturedParams["first_seen_until"] != "2026-12-05T15:00:00Z" ||
+		if capturedParams["since_index"] != "2026-11-30T09:00:00" ||
+			capturedParams["since"] != "2026-12-01T00:00:00.000000000Z" ||
+			capturedParams["until_index"] != "2026-12-11T03:30:00Z" ||
+			capturedParams["until"] != "2026-12-10T12:30:00.500000000Z" ||
+			capturedParams["first_seen_since_index"] != "2026-10-31T09:00:00" ||
+			capturedParams["first_seen_since"] != "2026-11-01T00:00:00.000000000Z" ||
+			capturedParams["first_seen_until_index"] != "2026-12-05T15:00:00Z" ||
+			capturedParams["first_seen_until"] != "2026-12-05T00:00:00.000000000Z" ||
 			capturedParams["remote_ip"] != "198.51.100.42" ||
 			capturedParams["role_session_name"] != "alice@example.com" {
 			t.Fatalf("unexpected params: %#v", capturedParams)
@@ -316,10 +324,14 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
 		for _, want := range []string{
-			"f.last_seen_at >= $since",
-			"f.last_seen_at <= $until",
-			"f.first_seen_at >= $first_seen_since",
-			"f.first_seen_at <= $first_seen_until",
+			"f.last_seen_at >= $since_index",
+			"f.last_seen_at <= $until_index",
+			"datetime(toUpper(f.last_seen_at)) >= datetime($since)",
+			"datetime(toUpper(f.last_seen_at)) <= datetime($until)",
+			"f.first_seen_at >= $first_seen_since_index",
+			"f.first_seen_at <= $first_seen_until_index",
+			"datetime(toUpper(f.first_seen_at)) >= datetime($first_seen_since)",
+			"datetime(toUpper(f.first_seen_at)) <= datetime($first_seen_until)",
 			"f.actor_remote_ip = $remote_ip",
 			"f.actor_principal_arn = $principal_arn",
 			"f.actor_access_key_id = $access_key_id",
@@ -369,84 +381,76 @@ func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T
 
 	// Regression test for #12855 P1: Cypher range bounds are widened by ±15h
 	// so pre-migration whole-second and non-UTC-offset rows are never skipped
-	// by range index seeks, while canonicalized timestamps preserve exact
-	// lexicographical order and filterFindingRowsByTime enforces exact instants.
-	t.Run("fractional stored vs whole-second until widens index bound and excludes later finding", func(t *testing.T) {
+	// by range index seeks, while CASE-guarded Cypher datetime() predicates
+	// enforce exact-instant bounds directly in Neo4j.
+	t.Run("fractional stored vs whole-second until widens index bound and pushes exact datetime", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?until=2026-12-15T12:00:00Z", nil)
 		pq, err := parseFindingsQueryParams(req)
 		if err != nil {
 			t.Fatalf("parseFindingsQueryParams: %v", err)
 		}
-		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
-		untilParam, _ := params["until"].(string)
-		if untilParam != "2026-12-16T03:00:00Z" {
-			t.Fatalf("params[until] = %q, want widened 2026-12-16T03:00:00Z", untilParam)
+		preds, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		untilIndex, _ := params["until_index"].(string)
+		if untilIndex != "2026-12-16T03:00:00Z" || params["until"] != "2026-12-15T12:00:00.000000000Z" {
+			t.Fatalf("params = %#v, want until_index=2026-12-16T03:00:00Z until=2026-12-15T12:00:00.000000000Z", params)
 		}
-		if "2026-12-15T12:00:00Z" > untilParam {
-			t.Fatalf("legacy whole-second equal instant must satisfy widened <= %q", untilParam)
+		if "2026-12-15T12:00:00Z" > untilIndex {
+			t.Fatalf("legacy whole-second equal instant must satisfy widened <= %q", untilIndex)
 		}
 		if secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00.123Z") <= pq.Filters.Until {
 			t.Fatalf("canonical 123ms after until should sort after %q", pq.Filters.Until)
 		}
-		kept := filterFindingRowsByTime([]map[string]any{
-			{"uid": "equal", "last_seen_at": "2026-12-15T12:00:00Z"},
-			{"uid": "after", "last_seen_at": "2026-12-15T12:00:00.123Z"},
-		}, pq.Filters)
-		if len(kept) != 1 || kept[0]["uid"] != "equal" {
-			t.Fatalf("filterFindingRowsByTime = %+v, want only equal", kept)
+		where := strings.Join(preds, " AND ")
+		if !strings.Contains(where, "f.last_seen_at <= $until_index AND CASE WHEN f.last_seen_at =~ '") ||
+			!strings.Contains(where, "datetime(toUpper(f.last_seen_at)) <= datetime($until)") {
+			t.Fatalf("missing widened+exact until predicates:\n%s", where)
 		}
 	})
 
-	t.Run("whole-second stored vs fractional since widens index bound and excludes earlier finding", func(t *testing.T) {
+	t.Run("whole-second stored vs fractional since widens index bound and pushes exact datetime", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?since=2026-12-15T12:00:00.123Z", nil)
 		pq, err := parseFindingsQueryParams(req)
 		if err != nil {
 			t.Fatalf("parseFindingsQueryParams: %v", err)
 		}
-		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
-		sinceParam, _ := params["since"].(string)
-		if sinceParam != "2026-12-14T21:00:00" {
-			t.Fatalf("params[since] = %q, want widened 2026-12-14T21:00:00", sinceParam)
+		preds, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		sinceIndex, _ := params["since_index"].(string)
+		if sinceIndex != "2026-12-14T21:00:00" || params["since"] != "2026-12-15T12:00:00.123000000Z" {
+			t.Fatalf("params = %#v, want since_index=2026-12-14T21:00:00 since=2026-12-15T12:00:00.123000000Z", params)
 		}
 		if secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00Z") >= pq.Filters.Since {
 			t.Fatalf("canonical 123ms before since should sort before %q", pq.Filters.Since)
 		}
-		kept := filterFindingRowsByTime([]map[string]any{
-			{"uid": "before", "last_seen_at": "2026-12-15T12:00:00Z"},
-			{"uid": "equal", "last_seen_at": "2026-12-15T12:00:00.123Z"},
-		}, pq.Filters)
-		if len(kept) != 1 || kept[0]["uid"] != "equal" {
-			t.Fatalf("filterFindingRowsByTime = %+v, want only equal", kept)
+		where := strings.Join(preds, " AND ")
+		if !strings.Contains(where, "f.last_seen_at >= $since_index AND CASE WHEN f.last_seen_at =~ '") ||
+			!strings.Contains(where, "datetime(toUpper(f.last_seen_at)) >= datetime($since)") {
+			t.Fatalf("missing widened+exact since predicates:\n%s", where)
 		}
 	})
 
-	t.Run("positive timezone offset stored vs UTC since widens index bound and excludes earlier instant", func(t *testing.T) {
+	t.Run("positive timezone offset stored vs UTC first_seen bounds widen index and push exact datetime", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?first_seen_since=2026-12-08T09:00:00Z&first_seen_until=2026-12-08T12:00:00%2B02:00", nil)
 		pq, err := parseFindingsQueryParams(req)
 		if err != nil {
 			t.Fatalf("parseFindingsQueryParams: %v", err)
 		}
-		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
-		sinceParam, _ := params["first_seen_since"].(string)
-		untilParam, _ := params["first_seen_until"].(string)
-		if sinceParam != "2026-12-07T18:00:00" {
-			t.Fatalf("params[first_seen_since] = %q, want widened 2026-12-07T18:00:00", sinceParam)
-		}
-		if untilParam != "2026-12-09T01:00:00Z" {
-			t.Fatalf("params[first_seen_until] = %q, want widened 2026-12-09T01:00:00Z", untilParam)
+		preds, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		if params["first_seen_since_index"] != "2026-12-07T18:00:00" ||
+			params["first_seen_since"] != "2026-12-08T09:00:00.000000000Z" ||
+			params["first_seen_until_index"] != "2026-12-09T01:00:00Z" ||
+			params["first_seen_until"] != "2026-12-08T10:00:00.000000000Z" {
+			t.Fatalf("unexpected first_seen params: %#v", params)
 		}
 		if secfinding.CanonicalizeTimestamp("2026-12-08T10:00:00+02:00") >= pq.Filters.FirstSeenSince {
 			t.Fatalf("canonical 08:00Z should sort before %q", pq.Filters.FirstSeenSince)
 		}
-		kept := filterFindingRowsByTime([]map[string]any{
-			{"uid": "before", "first_seen_at": "2026-12-08T10:00:00+02:00"},
-			{"uid": "inside", "first_seen_at": "2026-12-08T11:30:00+02:00"},
-		}, pq.Filters)
-		if len(kept) != 1 || kept[0]["uid"] != "inside" {
-			t.Fatalf("filterFindingRowsByTime = %+v, want only inside", kept)
+		where := strings.Join(preds, " AND ")
+		if !strings.Contains(where, "f.first_seen_at >= $first_seen_since_index AND f.first_seen_at <= $first_seen_until_index") ||
+			!strings.Contains(where, "datetime(toUpper(f.first_seen_at)) >= datetime($first_seen_since) AND datetime(toUpper(f.first_seen_at)) <= datetime($first_seen_until)") {
+			t.Fatalf("missing widened+exact first_seen predicates:\n%s", where)
 		}
 	})
 }

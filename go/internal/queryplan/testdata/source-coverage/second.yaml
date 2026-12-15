@@ -514,16 +514,10 @@ source_coverage:
   - file: security/findings.go
     calls:
       - {symbol: "(*Handler).listCloudSecurityFindings", count: 1, non_hot: {class: keyed_support, source_sha256: 3526d174dbcee7316dc6279781a6dcbecefb8969d14b077d5217751112fb5c77, key_bound: single_key, max_results: 201}}
-      - {symbol: "(*Handler).fetchCloudSecurityFindingsPage", count: 4, non_hot: {class: keyed_support, source_sha256: 6a0389eb47a27715aef3a653b3673fe062f9f22644e14c7027bcdd0a033bacce, key_bound: single_key, max_results: 804}}
-  - file: security/findings_time_guard.go
-    calls:
-      - {symbol: "(*Handler).fetchTimeGuardedFindings", count: 1, non_hot: {class: keyed_support, source_sha256: 82b6367a9122786f6b2a019c57399ca11005bfed90a454b67ffba074c79e1066, key_bound: single_key, max_results: 10000}}
+      - {symbol: "(*Handler).fetchCloudSecurityFindingsPage", count: 4, non_hot: {class: keyed_support, source_sha256: 395feb68e516d9fa2634f8c30e5ae1175490dd25adcee4236895e7603098a78a, key_bound: single_key, max_results: 804}}
   - file: security/findings_summary.go
     calls:
-      - {symbol: "(*Handler).fetchCloudSecurityFindingsSummary", count: 2, non_hot: {class: keyed_support, source_sha256: d2374142bcd4c66bb7d4692f7f8b2a1d5f0dd2f6338b328601820df1c8942c0a, key_bound: single_key, max_results: 201}}
-  - file: security/findings_summary_cypher.go
-    calls:
-      - {symbol: "(*Handler).fetchTimeGuardedSummary", count: 1, non_hot: {class: keyed_support, source_sha256: e82bdd3dc72969a232a72227bf6cb036397921bf6d60aad2fb2c5c21a6fbffcc, key_bound: single_key, max_results: 10000}}
+      - {symbol: "(*Handler).fetchCloudSecurityFindingsSummary", count: 2, non_hot: {class: keyed_support, source_sha256: 48d6eb331651965f505547dbbce5d0b45f6d59cf39a0de757826639f0a8a0dbc, key_bound: single_key, max_results: 201}}
   - file: security/cve_correlation_fetch.go
     calls:
       - {symbol: "(*Handler).fetchCVECorrelationCloudFindings", count: 2, non_hot: {class: keyed_support, source_sha256: b6d69d09ac49e67857f3ae28ed957b0a0502ab9ac10f3795df5419936cd7f5e2, key_bound: single_key, max_results: 50}}
