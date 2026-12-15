@@ -6,11 +6,15 @@ package graphowner
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
-const familyGuardDutyDetectorArchived = "guardduty_detector_archived"
+const (
+	familyGuardDutyDetectorArchived = "guardduty_detector_archived"
+	familyCloudSecurityFinding      = "cloud_security_finding"
+)
 
 type cloudSecurityFindingTarget interface {
 	WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error
@@ -24,9 +28,9 @@ type cloudSecurityFindingTarget interface {
 }
 
 // CloudSecurityFindingLockedWriter wraps cypherfinding.GraphWriter so
-// WriteGuardDutyDetectorArchivedSummaries serializes :CloudResource property
-// mutations under LockOnlyGate's per-uid advisory locks while forwarding all
-// other finding, posture, and Trusted Advisor graph operations unchanged.
+// WriteCloudSecurityFindings and WriteGuardDutyDetectorArchivedSummaries
+// serialize under LockOnlyGate's advisory locks while forwarding all other
+// finding, posture, and Trusted Advisor graph operations unchanged.
 type CloudSecurityFindingLockedWriter struct {
 	gate   *LockOnlyGate
 	target cloudSecurityFindingTarget
@@ -37,9 +41,47 @@ func NewCloudSecurityFindingLockedWriter(gate *LockOnlyGate, target cloudSecurit
 	return &CloudSecurityFindingLockedWriter{gate: gate, target: target}
 }
 
-// WriteCloudSecurityFindings forwards finding writes unchanged.
+// WriteCloudSecurityFindings serializes the target's cross-source
+// read-modify-write coalescing (#12853 A5) under LockOnlyGate. GraphWriter's
+// mutex only serializes one process; two reducer pods writing the same
+// finding from different feeds could each read the pre-merge node and lose
+// the other's source_services entry. The lock key is the exact row UID:
+// GraphWriter.coalesceWithExisting coalesces strictly by row.UID, which
+// already canonicalizes region case via ComputeUID and preserves scope
+// isolation for non-AWS findings, so keying on any wider or re-derived
+// triple would drift from the real conflict unit. Rows are grouped by UID
+// and UIDs sorted before locking; LockUIDs itself acquires in ascending
+// order, so overlapping batches in opposite order cannot deadlock. A row
+// with an empty UID yields an empty lock row and rowUIDs fails the chunk
+// loud rather than writing it unlocked.
 func (w *CloudSecurityFindingLockedWriter) WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error {
-	if err := w.target.WriteCloudSecurityFindings(ctx, rows, scopeID, generationID); err != nil {
+	if len(rows) == 0 {
+		return nil
+	}
+	byUID := make(map[string][]secfinding.Row, len(rows))
+	for _, row := range rows {
+		byUID[row.UID] = append(byUID[row.UID], row)
+	}
+	uids := make([]string, 0, len(byUID))
+	for uid := range byUID {
+		uids = append(uids, uid)
+	}
+	sort.Strings(uids)
+	lockRows := make([]map[string]any, 0, len(uids))
+	for _, uid := range uids {
+		lockRows = append(lockRows, map[string]any{"uid": uid})
+	}
+	if err := w.gate.WriteLockedRows(ctx, familyCloudSecurityFinding, lockRows, func(ctx context.Context, chunk []map[string]any) error {
+		chunkRows := make([]secfinding.Row, 0, len(chunk))
+		for _, item := range chunk {
+			uid, _ := item["uid"].(string)
+			chunkRows = append(chunkRows, byUID[uid]...)
+		}
+		if err := w.target.WriteCloudSecurityFindings(ctx, chunkRows, scopeID, generationID); err != nil {
+			return fmt.Errorf("write cloud security findings chunk: %w", err)
+		}
+		return nil
+	}); err != nil {
 		return fmt.Errorf("graphowner: write cloud security findings: %w", err)
 	}
 	return nil

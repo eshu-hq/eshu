@@ -93,6 +93,27 @@ false omissions on findings queries.
 - `CanonicalFindingService(serviceKind string) (string, bool)` and
   `ClassifyWarningGap(...) GapKind`.
 
+## Required Reader Grants
+
+The three queries read exactly these columns:
+`ingestion_scopes(active_generation_id, scope_id, source_system, status)`
+and
+`fact_records(fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id)`.
+`coreserve.SecurityFindingsCoverageReadGrants` in `go/coreserve` is the
+manifest a host unions into its reader role. In eshu-api the findings
+and summary routes run on the impact lane, so the role is
+`eshu_api_impact_read`:
+
+```sql
+GRANT SELECT (source_system, status) ON public.ingestion_scopes TO eshu_api_impact_read;
+GRANT SELECT (observed_at) ON public.fact_records TO eshu_api_impact_read;
+```
+
+Grant first, deploy second: the widened census probes incompatible
+until the grants land, and the Postgres-legged impact routes serve 503
+in that window. Do not grant these columns to `eshu_api_findings_read`
+in place of the impact role; that role does not run these queries.
+
 ## Telemetry
 
 This package emits no metrics or logs directly; callers in
@@ -107,3 +128,8 @@ omissions.
   `go/internal/query/findings_coverage_live_test.go` (enrolled in the
   `postgres-scheduled` `disposable_query` group; also runnable directly with
   `ESHU_POSTGRES_DSN` or `ESHU_TEST_POSTGRES_DSN`).
+- Restricted-role proof: `TestSecurityFindingsCoverageWarningsRestrictedRoleLive`
+  in `go/internal/query/findings_coverage_grants_live_test.go` builds its
+  roles from `SecurityFindingsCoverageReadGrants` and proves the pre-fix
+  impactread column set and any single-column omission fail with
+  SQLSTATE 42501, while the full manifest keeps the index-backed plans.

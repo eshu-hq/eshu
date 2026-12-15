@@ -68,6 +68,8 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 	}
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
+	} else if len(item.SourceServices) > 1 {
+		sort.Strings(item.SourceServices)
 	}
 	return item
 }
@@ -269,12 +271,20 @@ func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
 		return rows
 	}
 	winners := make(map[string]map[string]any, len(rows))
+	services := make(map[string][]string, len(rows))
 	order := make([]string, 0, len(rows))
 	for _, row := range rows {
 		key := strings.TrimSpace(stringValue(row["dedup_key"]))
 		if key == "" {
 			key = stringValue(row["uid"])
 		}
+		// Union every copy's feeds so dedup never loses a source_services
+		// entry the Cypher clause would drop (#12853).
+		rowServices := stringSliceValue(row["source_services"])
+		if svc := stringValue(row["source_service"]); svc != "" {
+			rowServices = append(rowServices, svc)
+		}
+		services[key] = mergeUniqueStrings(services[key], rowServices, 16)
 		existing, exists := winners[key]
 		if !exists {
 			winners[key] = row
@@ -283,6 +293,16 @@ func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
 		}
 		if findingRowBeatsDedupWinner(row, existing) {
 			winners[key] = row
+		}
+	}
+	for key, winner := range winners {
+		if len(services[key]) > 0 {
+			clone := make(map[string]any, len(winner))
+			for k, v := range winner {
+				clone[k] = v
+			}
+			clone["source_services"] = services[key]
+			winners[key] = clone
 		}
 	}
 	out := make([]map[string]any, 0, len(order))

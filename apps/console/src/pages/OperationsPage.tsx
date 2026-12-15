@@ -1,5 +1,5 @@
 // pages/OperationsPage.tsx
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 
 import type { EshuApiClient } from "../api/client";
 import { Panel, StatTile, FreshDot, CollectorGlyph } from "../components/atoms";
@@ -46,12 +46,22 @@ export function OperationsPage({
   const graphGrowthTrendColor = model.series.graphEdges.length ? "var(--ember)" : "var(--teal)";
   const metricsConfigured = model.series.metricsConfigured;
   const argoCDIndexed = model.argoCDApps.filter((a) => a.sourceIndexed).length;
+  const [ingesterQuery, setIngesterQuery] = useState("");
+  const [showAllIngesters, setShowAllIngesters] = useState(false);
+  const filteredIngesters = useMemo(() => {
+    const needle = ingesterQuery.trim().toLowerCase();
+    if (needle === "") return model.ingesters;
+    return model.ingesters.filter((c) =>
+      `${c.kind} ${c.id} ${c.state} ${c.freshness}`.toLowerCase().includes(needle),
+    );
+  }, [ingesterQuery, model.ingesters]);
+  const visibleIngesters = showAllIngesters ? filteredIngesters : filteredIngesters.slice(0, 20);
   return (
     <div className="page">
       <div className="page-intro">
         <h2>Operations</h2>
         <p>
-          Eshu runtime &amp; NornicDB backend health. Source:{" "}
+          Eshu runtime &amp; graph backend health. Source:{" "}
           <strong style={{ color: model.source === "live" ? "var(--teal)" : "var(--bone)" }}>
             {model.source === "live" ? "live API" : "demo"}
           </strong>
@@ -204,73 +214,98 @@ export function OperationsPage({
       <Panel
         className="flush mt"
         title="Collectors / ingesters"
-        sub={`${model.ingesters.length} fact sources`}
-      >
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Collector</th>
-              <th>Instance</th>
-              <th>State</th>
-              <th>Facts</th>
-              <th>Freshness</th>
-            </tr>
-          </thead>
-          <tbody>
-            {model.ingesters.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <span className="row" style={{ gap: 10 }}>
-                    <CollectorGlyph kind={c.kind} />
-                    <span style={{ fontWeight: 600 }}>{c.kind}</span>
-                  </span>
-                </td>
-                <td className="t-mut mono" style={{ fontSize: ".76rem" }}>
-                  {c.id}
-                </td>
-                <td>
-                  <span
-                    className="status-pill"
-                    style={{
-                      color:
-                        c.state === "healthy" || c.state === "active"
-                          ? "var(--teal)"
-                          : c.state === "degraded" || c.state === "disabled"
-                            ? "var(--med)"
-                            : c.state === "deactivated"
-                              ? "var(--crit)"
-                              : "var(--med)",
-                    }}
-                  >
-                    <i style={{ background: "currentColor" }} />
-                    {c.state}
-                  </span>
-                </td>
-                <td className="mono" style={{ fontSize: ".82rem" }}>
-                  {c.facts === null ? "—" : fmt(c.facts)}
-                </td>
-                <td>
-                  <FreshDot
-                    state={
-                      c.freshness === "building"
-                        ? "lagging"
-                        : c.freshness === "stale" || c.freshness === "unavailable"
-                          ? "stale"
-                          : "fresh"
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
-            {model.ingesters.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="empty">
-                  No ingester status from this source.
-                </td>
-              </tr>
+        sub={`${filteredIngesters.length} of ${model.ingesters.length} fact sources`}
+        action={
+          <div className="panel-action-stack">
+            <div className="searchbox compact">
+              <input
+                aria-label="Filter ingesters"
+                placeholder="Filter ingesters…"
+                value={ingesterQuery}
+                onChange={(e) => setIngesterQuery(e.target.value)}
+              />
+            </div>
+            {filteredIngesters.length > 20 ? (
+              <button
+                className="btn-ghost"
+                onClick={() => setShowAllIngesters((v) => !v)}
+                type="button"
+              >
+                {showAllIngesters ? "Show top 20" : `Show all (${filteredIngesters.length})`}
+              </button>
             ) : null}
-          </tbody>
-        </table>
+          </div>
+        }
+      >
+        <div className="table-scroll" tabIndex={0}>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Collector</th>
+                <th>Instance</th>
+                <th>State</th>
+                <th>Facts</th>
+                <th>Freshness</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleIngesters.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <span className="row" style={{ gap: 10 }}>
+                      <CollectorGlyph kind={c.kind} />
+                      <span style={{ fontWeight: 600 }}>{c.kind}</span>
+                    </span>
+                  </td>
+                  <td className="t-mut mono" style={{ fontSize: ".76rem" }}>
+                    {c.id}
+                  </td>
+                  <td>
+                    <span
+                      className="status-pill"
+                      style={{
+                        color:
+                          c.state === "healthy" || c.state === "active"
+                            ? "var(--teal)"
+                            : c.state === "degraded" || c.state === "disabled"
+                              ? "var(--med)"
+                              : c.state === "deactivated"
+                                ? "var(--crit)"
+                                : "var(--med)",
+                      }}
+                    >
+                      <i style={{ background: "currentColor" }} />
+                      {c.state}
+                    </span>
+                  </td>
+                  <td className="mono" style={{ fontSize: ".82rem" }}>
+                    {c.facts === null ? "—" : fmt(c.facts)}
+                  </td>
+                  <td>
+                    <FreshDot
+                      state={
+                        c.freshness === "building"
+                          ? "lagging"
+                          : c.freshness === "stale" || c.freshness === "unavailable"
+                            ? "stale"
+                            : "fresh"
+                      }
+                    />
+                  </td>
+                </tr>
+              ))}
+              {visibleIngesters.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    {ingesterQuery.trim() !== ""
+                      ? "No ingesters match this filter."
+                      : "No ingester status from this source."}
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
       </Panel>
     </div>
   );

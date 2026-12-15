@@ -120,6 +120,7 @@ type SecurityFindingsFilters struct {
 	RoleSessionName     string `json:"role_session_name,omitempty"`
 	Query               string `json:"q,omitempty"`
 	Sort                string `json:"sort,omitempty"`
+	View                string `json:"view,omitempty"`
 	Resource            string `json:"resource,omitempty"`
 	ExploitAvailable    *bool  `json:"exploit_available,omitempty"`
 	FixAvailable        *bool  `json:"fix_available,omitempty"`

@@ -4,12 +4,12 @@
 package security
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/eshu-hq/eshu/go/internal/query/fields"
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/tracing"
@@ -139,7 +139,7 @@ func (h *Handler) summarizeCloudSecurityFindings(w http.ResponseWriter, r *http.
 	)
 	coverage, coverageErr := h.readFindingsCoverage(r.Context(), access, pq.Filters, routeSecurityFindingsSummary)
 	coverageOmissions := applyFindingsCoverageTruth(truth, coverage, coverageErr)
-	enforceSummaryByteBudget(&resp, truth, &agg, coverageOmissions)
+	enforceSummaryByteBudget(&resp, truth, &agg, fieldsSetForBudget(r), coverageOmissions)
 
 	recordFindingsSummaryDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -189,21 +189,17 @@ func enforceSummaryByteBudget(
 	resp *SecurityFindingsSummaryResponse,
 	truth *querycontract.TruthEnvelope,
 	agg *decodedSummaryAggregate,
+	set fields.Set,
 	coverageOmissions []querycontract.TruthOmission,
 ) {
 	truth.Truncated = agg.Truncated
 	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 
+	// Measure the ?fields=-projected envelope (#12853 C2) so narrow field
+	// selections fit more groups before trimming; strict < leaves room for
+	// json.Encoder's trailing newline byte.
 	fitsBudget := func(candidateResp SecurityFindingsSummaryResponse, candidateTruth *querycontract.TruthEnvelope) bool {
-		encoded, err := json.Marshal(querycontract.ResponseEnvelope{
-			Data:  candidateResp,
-			Truth: candidateTruth,
-		})
-		if err != nil {
-			return false
-		}
-		// Account for json.Encoder's trailing newline byte.
-		return len(encoded) < maxSummaryResponseBytes
+		return projectedEnvelopeBytes(candidateResp, candidateTruth, set) < maxSummaryResponseBytes
 	}
 
 	if fitsBudget(*resp, truth) || len(agg.Groups) == 0 {
@@ -258,17 +254,20 @@ func buildFindingsSummaryOmissions(
 		})
 		return append(omissions, coverageOmissions...)
 	}
-	if missing := agg.TotalFindings - agg.ExploitPopulatedCount; missing > 0 {
+	// #12853 A4: exploit/fix metadata only exists on vulnerability findings.
+	// Threat (GuardDuty) and posture (Security Hub CSPM) findings never carry
+	// it, so missing counts are computed against vuln_total only.
+	if missing := agg.VulnTotal - agg.VulnExploitPopulated; missing > 0 {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "exploit_available",
-			Detail:  "NOT_OBSERVED: exploit_available property is not populated on stored CloudSecurityFinding nodes; counts reflect only findings carrying explicit exploit_available metadata",
+			Detail:  "NOT_OBSERVED: exploit_available property is not populated on stored vulnerability CloudSecurityFinding nodes; counts reflect only vulnerability findings carrying explicit exploit_available metadata",
 			Total:   missing,
 		})
 	}
-	if missing := agg.TotalFindings - agg.FixPopulatedCount; missing > 0 {
+	if missing := agg.VulnTotal - agg.VulnFixPopulated; missing > 0 {
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "fix_available",
-			Detail:  "NOT_OBSERVED: fix_available property is not populated on stored CloudSecurityFinding nodes; counts reflect only findings carrying explicit fix_available metadata",
+			Detail:  "NOT_OBSERVED: fix_available property is not populated on stored vulnerability CloudSecurityFinding nodes; counts reflect only vulnerability findings carrying explicit fix_available metadata",
 			Total:   missing,
 		})
 	}
@@ -279,7 +278,7 @@ func buildFindingsSummaryOmissions(
 		}
 		omissions = append(omissions, querycontract.TruthOmission{
 			Section: "groups",
-			Detail:  "summary groups truncated to bounded group or 4 KiB response byte budget",
+			Detail:  "summary groups truncated to bounded group or 16 KiB response byte budget",
 			Total:   totalGroups,
 		})
 	}

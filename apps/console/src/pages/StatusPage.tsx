@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 import type { EshuApiClient } from "../api/client";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../api/statusOverview";
 import { Badge, CollectorGlyph, Panel } from "../components/atoms";
 import { fmt } from "../console/types";
+import { usePolledResource } from "../hooks/usePolledResource";
 import "./statusPage.css";
 
 // StatusPage is the operator overview answering "is Eshu busy / done / stuck,
@@ -66,26 +67,29 @@ export function StatusPage({
   readonly client?: EshuApiClient;
   readonly pollMs?: number;
 }): React.JSX.Element {
-  const [overview, setOverview] = useState<StatusOverview | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [stateFilter, setStateFilter] = useState<"all" | StatusCollectorState>("all");
+  const [query, setQuery] = useState("");
+  const intervalMs = pollMs > 0 ? pollMs : defaultPollMs;
 
-  useEffect(() => {
-    if (!client) {
-      setOverview(null);
-      return;
-    }
-    let cancelled = false;
-    const refresh = (): void => {
-      void loadStatusOverview(client).then((next) => {
-        if (!cancelled) setOverview(next);
-      });
-    };
-    refresh();
-    const timer = setInterval(refresh, pollMs > 0 ? pollMs : defaultPollMs);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [client, pollMs]);
+  const polled = usePolledResource<StatusOverview>(
+    () => loadStatusOverview(client!),
+    [client, refreshNonce],
+    {
+      enabled: Boolean(client),
+      intervalMs,
+      shouldPoll: () => !paused,
+      fallbackError: "Status is unavailable from this source.",
+    },
+  );
+  const overview = client ? polled.data : null;
+
+  function handleTogglePause(): void {
+    const nextPaused = !paused;
+    setPaused(nextPaused);
+    if (!nextPaused) setRefreshNonce((n) => n + 1);
+  }
 
   if (overview === null) {
     return (
@@ -107,18 +111,41 @@ export function StatusPage({
           What every collector and service is doing right now, from the bounded status reads{" "}
           <span className="mono">collector-readiness</span>,{" "}
           <span className="mono">index-status</span>, and{" "}
-          <span className="mono">freshness-causality</span>. Live-refreshing.
+          <span className="mono">freshness-causality</span>.{" "}
+          {paused ? "Auto-refresh paused." : "Live-refreshing."}
         </p>
       </div>
 
       {unavailable ? (
-        <Panel className="mt">
+        <Panel
+          className="mt"
+          action={
+            <button
+              className="btn-ghost"
+              onClick={() => setRefreshNonce((n) => n + 1)}
+              type="button"
+            >
+              Retry
+            </button>
+          }
+        >
           <p className="empty">Status is unavailable from this source.</p>
         </Panel>
       ) : (
         <>
-          <StatusHero overview={overview} />
-          <CollectorTable rows={overview.collectors} />
+          <StatusHero
+            overview={overview}
+            paused={paused}
+            onTogglePause={handleTogglePause}
+            onRefresh={() => setRefreshNonce((n) => n + 1)}
+          />
+          <CollectorTable
+            rows={overview.collectors}
+            stateFilter={stateFilter}
+            onStateFilter={setStateFilter}
+            query={query}
+            onQuery={setQuery}
+          />
           <PipelineSection overview={overview} />
         </>
       )}
@@ -126,7 +153,17 @@ export function StatusPage({
   );
 }
 
-function StatusHero({ overview }: { readonly overview: StatusOverview }): React.JSX.Element {
+function StatusHero({
+  overview,
+  paused,
+  onTogglePause,
+  onRefresh,
+}: {
+  readonly overview: StatusOverview;
+  readonly paused: boolean;
+  readonly onTogglePause: () => void;
+  readonly onRefresh: () => void;
+}): React.JSX.Element {
   const pct = overview.indexingPercent;
   const tone: StatusCollectorState =
     pct >= 99 ? "up_to_date" : pct >= 60 ? "catching_up" : "stalled";
@@ -165,6 +202,19 @@ function StatusHero({ overview }: { readonly overview: StatusOverview }): React.
             </span>
           </div>
         </div>
+        <div className="status-hero-actions">
+          <button
+            className={`btn-ghost${paused ? " active" : ""}`}
+            aria-pressed={paused}
+            onClick={onTogglePause}
+            type="button"
+          >
+            {paused ? "Resume polling" : "Pause polling"}
+          </button>
+          <button className="btn-ghost" onClick={onRefresh} type="button">
+            Refresh now
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -178,57 +228,146 @@ function heroHeadline(pct: number): string {
 
 function CollectorTable({
   rows,
+  stateFilter,
+  onStateFilter,
+  query,
+  onQuery,
 }: {
   readonly rows: readonly StatusCollectorRow[];
+  readonly stateFilter: "all" | StatusCollectorState;
+  readonly onStateFilter: (next: "all" | StatusCollectorState) => void;
+  readonly query: string;
+  readonly onQuery: (next: string) => void;
 }): React.JSX.Element {
+  const counts = useMemo(() => {
+    let stalled = 0;
+    let catchingUp = 0;
+    let upToDate = 0;
+    for (const row of rows) {
+      if (row.state === "stalled") stalled += 1;
+      else if (row.state === "catching_up") catchingUp += 1;
+      else upToDate += 1;
+    }
+    return { stalled, catchingUp, upToDate };
+  }, [rows]);
+
+  const trimmed = query.trim().toLowerCase();
+  const visible = useMemo(
+    () =>
+      rows.filter((row) => {
+        if (stateFilter !== "all" && row.state !== stateFilter) return false;
+        if (trimmed === "") return true;
+        return `${row.displayName} ${row.instanceId} ${row.kind} ${row.schedule}`
+          .toLowerCase()
+          .includes(trimmed);
+      }),
+    [rows, stateFilter, trimmed],
+  );
+
+  const pills: readonly { readonly id: "all" | StatusCollectorState; readonly label: string }[] = [
+    { id: "all", label: `All (${rows.length})` },
+    { id: "stalled", label: `Stalled (${counts.stalled})` },
+    { id: "catching_up", label: `Catching Up (${counts.catchingUp})` },
+    { id: "up_to_date", label: `Up To Date (${counts.upToDate})` },
+  ];
+
   return (
-    <Panel className="flush mt" title="Collectors" sub={`${rows.length} configured · live state`}>
+    <Panel
+      className="flush mt"
+      title="Collectors"
+      sub={`${visible.length} of ${rows.length} configured · live state`}
+    >
       {rows.length === 0 ? (
         <p className="empty">No collectors reported by this source.</p>
       ) : (
-        <div className="table-scroll">
-          <table className="tbl wide status-collector-table">
-            <thead>
-              <tr>
-                <th>Collector</th>
-                <th>State</th>
-                <th className="num">Work items</th>
-                <th className="num">Volume</th>
-                <th>Last run</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.kind}:${row.instanceId}`}>
-                  <td>
-                    <span className="status-collector">
-                      <CollectorGlyph kind={row.kind} />
-                      <span>
-                        <strong>{row.displayName}</strong>
-                        <small className="status-schedule">{row.schedule}</small>
-                      </span>
-                    </span>
-                  </td>
-                  <td>
-                    <div className="status-state-cell">
-                      <Badge tone={STATE_TONE[row.state]} dot>
-                        {STATE_LABEL[row.state]}
-                      </Badge>
-                      <ProgressBar
-                        value={row.progress}
-                        color={STATE_COLOR[row.state]}
-                        label={`${row.displayName} catch-up`}
-                      />
-                    </div>
-                  </td>
-                  <td className="num mono">{row.workItems > 0 ? fmt(row.workItems) : "—"}</td>
-                  <td className="num mono">{row.volume === null ? "—" : fmt(row.volume)}</td>
-                  <td className="mono">{row.lastRunLabel}</td>
-                </tr>
+        <>
+          <div className="status-toolbar">
+            <div
+              className="status-filter-pills"
+              role="group"
+              aria-label="Filter collectors by state"
+            >
+              {pills.map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  aria-pressed={stateFilter === pill.id}
+                  className={`status-filter-pill${stateFilter === pill.id ? " active" : ""}`}
+                  onClick={() => onStateFilter(pill.id)}
+                >
+                  {pill.label}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+            <div className="searchbox compact">
+              <input
+                aria-label="Filter collectors"
+                placeholder="Filter by collector or instance…"
+                value={query}
+                onChange={(e) => onQuery(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="table-scroll" tabIndex={0}>
+            <table className="tbl wide status-collector-table">
+              <thead>
+                <tr>
+                  <th>Collector &amp; Instance</th>
+                  <th>State</th>
+                  <th className="num">Work items</th>
+                  <th className="num">Volume</th>
+                  <th>Last run</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => {
+                  const showInstance =
+                    row.instanceId !== "" &&
+                    row.instanceId.toLowerCase() !== row.displayName.toLowerCase() &&
+                    row.instanceId.toLowerCase() !== row.kind.toLowerCase();
+                  return (
+                    <tr key={`${row.kind}:${row.instanceId}`}>
+                      <td>
+                        <span className="status-collector">
+                          <CollectorGlyph kind={row.kind} />
+                          <span>
+                            <strong>{row.displayName}</strong>
+                            {showInstance ? (
+                              <small className="status-instance-id mono">{row.instanceId}</small>
+                            ) : null}
+                            <small className="status-schedule">{row.schedule}</small>
+                          </span>
+                        </span>
+                      </td>
+                      <td>
+                        <div className="status-state-cell">
+                          <Badge tone={STATE_TONE[row.state]} dot>
+                            {STATE_LABEL[row.state]}
+                          </Badge>
+                          <ProgressBar
+                            value={row.progress}
+                            color={STATE_COLOR[row.state]}
+                            label={`${row.displayName} catch-up`}
+                          />
+                        </div>
+                      </td>
+                      <td className="num mono">{row.workItems > 0 ? fmt(row.workItems) : "—"}</td>
+                      <td className="num mono">{row.volume === null ? "—" : fmt(row.volume)}</td>
+                      <td className="mono">{row.lastRunLabel}</td>
+                    </tr>
+                  );
+                })}
+                {visible.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty">
+                      No collectors match the active filter.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </Panel>
   );

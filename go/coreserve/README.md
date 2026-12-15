@@ -166,6 +166,28 @@ manifests (`repository_retirements` stays at 108 rows), and `go/apilib v0.5.1`:
   seal (`500`–`500b`). Databases behind `40e6120c7afb` probe
   `AdminMutationSchemaIncompatible`.
 
+## Security findings coverage grants (tag pending)
+
+`SecurityFindingsCoverageReadGrants` (#12851) is the three-row manifest
+(schema USAGE plus column SELECT on `ingestion_scopes` and
+`fact_records`) for the coverage warning queries behind
+`/security/findings` and `/security/summary`. Those routes run on the
+impact lane in eshu-api, so a consumer unions this manifest into the
+impact reader role (`eshu_api_impact_read`), not into
+`eshu_api_findings_read` and not through `CodeContentReadGrants`.
+
+Run the operator grants before deploying a consumer that unions it:
+
+```sql
+GRANT SELECT (source_system, status) ON public.ingestion_scopes TO eshu_api_impact_read;
+GRANT SELECT (observed_at) ON public.fact_records TO eshu_api_impact_read;
+```
+
+Grant first, deploy second: a widened census makes the boot probe
+report incompatible, and the Postgres-legged impact routes then serve
+503 until the grants land. No SQL migration ships with the manifest;
+role grants belong to the operator and the consumer's boot probe.
+
 ## Versioning
 
 The parent pin follows the migration ledger of the database the consumer

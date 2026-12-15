@@ -124,7 +124,14 @@ write, not an unrelated lock:
 `EC2BlockDeviceKMSPostureLockedWriter`, `S3InternetExposureLockedWriter`,
 `EC2InstanceIdentityLockedWriter`, and `IndirectExposureLockedWriter`
 adapt `LockOnlyGate` to the writer consumer interfaces in
-`internal/reducer`. `Retract*` is forwarded to the underlying writer
+`internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
+uses the same gate for cross-pod safety (#12853): `GraphWriter`'s mutex only
+serializes one process, so finding rows are grouped by the canonical finding
+`UID` — the exact `GraphWriter.coalesceWithExisting` conflict unit, which
+already canonicalizes region case via `ComputeUID` — sorted, and written
+chunk-by-chunk under those advisory locks, so two pods coalescing different
+feeds into one finding cannot lose each other's `source_services`. A row
+with an empty `UID` fails loud through `rowUIDs` instead of writing unlocked. `Retract*` is forwarded to the underlying writer
 unwrapped: retraction removes properties by scope (`WHERE
 r.<x>_scope_id IN $scope_ids`), not by an explicit uid list, so there is no
 row-level uid set to lock ahead of the write the way there is for `Write*`.
