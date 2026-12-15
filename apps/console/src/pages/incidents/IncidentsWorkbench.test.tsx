@@ -172,8 +172,8 @@ function makeClient() {
             alert_count: 2,
             triggered_by_rule: "HighErrorRate",
             triggering_alerts: [],
-            created_at: "2026-12-14T10:00:00Z",
-            observed_at: "2026-12-14T10:02:00Z",
+            created_at: "2026-12-14T10:00:00-05:00",
+            observed_at: "2026-12-14T10:02:00-05:00",
           },
         ],
         count: 1,
@@ -215,6 +215,7 @@ describe("Incidents 4-tab workbench", () => {
     renderWorkbench("/incidents", client);
 
     expect(await screen.findByText("Checkout latency spike")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-14 15:00:00 UTC")).toBeInTheDocument();
     expect(calls).toEqual(["/api/v0/incidents?limit=50"]);
 
     // Cursor pagination Next -> Previous
@@ -246,6 +247,15 @@ describe("Incidents 4-tab workbench", () => {
       "aria-pressed",
       "true",
     );
+    // 2-rune emoji query must disable Apply on Services tab too
+    fireEvent.change(screen.getByLabelText("Search name (min 3 chars)"), {
+      target: { value: "🔥a" },
+    });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Search name (min 3 chars)"), {
+      target: { value: "" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Escalation Policies" }));
     expect(screen.getByRole("button", { name: "Escalation Policies" })).toHaveAttribute(
       "aria-pressed",
@@ -258,6 +268,11 @@ describe("Incidents 4-tab workbench", () => {
     expect(await screen.findByText("Payments Primary On-Call")).toBeInTheDocument();
     expect(screen.getByText("Jordan Lee")).toBeInTheDocument();
     expect(screen.getByText(/until 2026-12-14 14:00 UTC/)).toBeInTheDocument();
+    // 2-rune emoji query must disable Apply on On-Call tab too
+    fireEvent.change(screen.getByLabelText("Search schedule name (min 3 chars)"), {
+      target: { value: "🔥a" },
+    });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(calls).toContain("/api/v0/incidents/oncall?limit=50");
   });
 

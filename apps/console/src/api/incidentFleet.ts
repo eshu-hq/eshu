@@ -13,6 +13,11 @@ export const INCIDENT_FLEET_MIN_QUERY_LEN = 3;
 export const INCIDENT_FLEET_DEFAULT_LIMIT = 50;
 export const INCIDENT_FLEET_MAX_LIMIT = 200;
 
+export function isIncidentQueryTooShort(raw: string): boolean {
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && [...trimmed].length < INCIDENT_FLEET_MIN_QUERY_LEN;
+}
+
 export interface TriggeringAlertSummary {
   readonly alertId: string;
   readonly status: string;

@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import type { EshuApiClient } from "../../api/client";
 import {
   INCIDENT_FLEET_MIN_QUERY_LEN,
+  isIncidentQueryTooShort,
   loadFleetIncidents,
   type FleetIncidentRow,
 } from "../../api/incidentFleet";
@@ -84,8 +85,7 @@ export function IncidentsFleetTab({
   const highUrgencyCount = rows.filter((r) => r.urgency.toLowerCase() === "high").length;
   const alertTotal = rows.reduce((sum, r) => sum + r.alertCount, 0);
   const trimmedDraftQuery = draftQuery.trim();
-  const queryTooShort =
-    trimmedDraftQuery.length > 0 && [...trimmedDraftQuery].length < INCIDENT_FLEET_MIN_QUERY_LEN;
+  const queryTooShort = isIncidentQueryTooShort(draftQuery);
 
   function applySearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -181,7 +181,7 @@ export function IncidentsFleetTab({
           </select>
         </label>
         <label className="inc-field">
-          <span>Service ID</span>
+          <span>Filter by service ID</span>
           <input
             className="popover-input mono"
             onChange={(e) => setDraftServiceFilter(e.target.value)}

@@ -6,7 +6,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { EshuApiClient } from "../../api/client";
-import { INCIDENT_FLEET_MIN_QUERY_LEN, loadOnCallSchedules } from "../../api/incidentFleet";
+import { isIncidentQueryTooShort, loadOnCallSchedules } from "../../api/incidentFleet";
 import { Badge, Panel } from "../../components/atoms";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
@@ -25,8 +25,7 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
 
   const canLoad = live && client !== undefined;
   const activeCursor = cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : undefined;
-  const queryTooShort =
-    draftQuery.trim().length > 0 && draftQuery.trim().length < INCIDENT_FLEET_MIN_QUERY_LEN;
+  const queryTooShort = isIncidentQueryTooShort(draftQuery);
 
   const res = useAsyncResource(
     (signal) => {
@@ -54,9 +53,8 @@ export function IncidentsOnCallTab({ client, live }: IncidentsOnCallTabProps): R
 
   function submitSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const trimmed = draftQuery.trim();
-    if (trimmed.length > 0 && trimmed.length < INCIDENT_FLEET_MIN_QUERY_LEN) return;
-    setAppliedQuery(trimmed);
+    if (isIncidentQueryTooShort(draftQuery)) return;
+    setAppliedQuery(draftQuery.trim());
     setCursorStack([]);
   }
 
