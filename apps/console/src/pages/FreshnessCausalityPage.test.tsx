@@ -187,7 +187,7 @@ describe("FreshnessCausalityPage", () => {
     }));
     render(<FreshnessCausalityPage client={{ get } as unknown as EshuApiClient} />);
 
-    expect(await screen.findByText("10,132")).toBeInTheDocument();
+    expect(await screen.findByText("10.1k")).toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));

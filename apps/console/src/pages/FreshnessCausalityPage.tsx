@@ -7,7 +7,7 @@ import {
   type FreshnessOverallState,
 } from "../api/freshnessCausality";
 import { Panel, StatTile, Badge, FreshDot } from "../components/atoms";
-import { uiFresh } from "../console/types";
+import { fmt, uiFresh } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 
 // stateToFresh maps the overall causality state to the console freshness dot.
@@ -73,29 +73,27 @@ export function FreshnessCausalityPage({
       <div className="grid g-4">
         <StatTile
           label="Active generations"
-          value={model === null || unavailable ? "—" : model.generations.active.toLocaleString()}
+          value={model === null || unavailable ? "—" : fmt(model.generations.active)}
           color="var(--teal)"
           sub="current truth"
         />
         <StatTile
           label="Pending generations"
-          value={model === null || unavailable ? "—" : model.generations.pending.toLocaleString()}
+          value={model === null || unavailable ? "—" : fmt(model.generations.pending)}
           color="var(--blue)"
           sub="catch-up in flight"
         />
         <StatTile
           label="Retired (superseded)"
-          value={
-            model === null || unavailable ? "—" : model.generations.superseded.toLocaleString()
-          }
+          value={model === null || unavailable ? "—" : fmt(model.generations.superseded)}
           color="var(--violet)"
           sub="evidence retracting"
         />
         <StatTile
           label="Pending projection"
-          value={model === null || unavailable ? "—" : model.pending.outstanding.toLocaleString()}
+          value={model === null || unavailable ? "—" : fmt(model.pending.outstanding)}
           color="var(--ember)"
-          sub={`${(model?.pending.dead_letter ?? 0).toLocaleString()} dead-lettered`}
+          sub={`${fmt(model?.pending.dead_letter ?? 0)} dead-lettered`}
         />
       </div>
 

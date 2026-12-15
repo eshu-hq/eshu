@@ -173,22 +173,9 @@
   padding: 12px 14px;
 }
 
-.signal-source > div {
+.signal-source .cell-stack {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.signal-source-name {
-  color: var(--bone);
-  font-size: 0.88rem;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.signal-source-sub {
-  color: var(--muted);
-  font-size: 0.76rem;
-  margin-top: 2px;
 }
 
 /* .btn has no global rule; workbench owns button chrome for filter/pager actions. */

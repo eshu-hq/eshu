@@ -162,7 +162,11 @@ export function CollectorHeartbeatTable({
 }
 
 // DomainBacklogTable (issue #5172) renders the server's already-sorted,
-// already-bounded top-N reducer/projection domain backlog list.
+// already-bounded top-N reducer/projection domain backlog list. Includes
+// Dead-letter and Failed columns (#5172 cold-review P2-3): the backend keeps
+// a row whose only pressure is dead-letter or failed counts even when
+// outstanding/pending/in_flight have drained to zero, so surfacing them
+// prevents hiding work that needs replay.
 export function DomainBacklogTable({
   rows,
 }: {
@@ -192,6 +196,9 @@ export function DomainBacklogTable({
             </thead>
             <tbody>
               {rows.map((row, i) => (
+                // Composite key (#5172 cold-review P2-1): an empty/unparseable
+                // wire domain cleans to the same "—" fallback, so include row
+                // position alongside domain to prevent key collisions.
                 <tr key={`${row.domain}-${i}`}>
                   <td className="mono">{row.domain}</td>
                   <td className="num mono">{fmt(row.outstanding)}</td>
@@ -299,8 +306,14 @@ export function LiveActivityTable({
 
 function LiveActivityRowView({ row }: { readonly row: OperationsActivityRow }): React.JSX.Element {
   const repo = repoLabel(row);
+  // Show the raw source_key as a tooltip when source_display resolves to a
+  // human name so operators can still inspect the opaque key.
   const repoTitle = row.sourceKey && row.sourceKey !== repo ? row.sourceKey : undefined;
+  // A "stale" row (#5138) belongs to a superseded generation: keep it visible
+  // (dimmed + badged) so dead generations consuming retry budget stay obvious.
   const isStale = row.generationState === "stale";
+  // #5171: link resolvable repo rows to /repositories/:id/source; the Link
+  // carries no own color styling so stale-row dimming on td.mono still applies.
   const repoHref = repositorySourceHref(row);
   return (
     <tr className={isStale ? "ops-activity-row-stale" : undefined}>

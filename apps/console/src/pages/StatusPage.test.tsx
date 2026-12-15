@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StatusPage } from "./StatusPage";
@@ -277,5 +277,66 @@ describe("StatusPage", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("stops scheduled polls when paused, refreshes once on demand while paused, and resumes polling", async () => {
+    vi.useFakeTimers();
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/status/collector-readiness")) {
+        return { data: { readiness: [] }, error: null, truth: null };
+      }
+      return {
+        data: { state: "fresh", generations: {}, pending_projection: {} },
+        error: null,
+        truth: null,
+      };
+    });
+    const getJson = vi.fn(async () => ({ coordinator: { collector_instances: [] } }));
+    const client = { get, getJson } as unknown as EshuApiClient;
+
+    render(<StatusPage client={client} pollMs={1000} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const afterInitial = get.mock.calls.length;
+    expect(afterInitial).toBeGreaterThan(0);
+
+    // Pause stops scheduled ticks (even one already armed before Pause).
+    fireEvent.click(screen.getByRole("button", { name: "Pause polling" }));
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(afterInitial);
+
+    // Refresh now while paused performs one cycle and stays paused.
+    fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const afterManual = get.mock.calls.length;
+    expect(afterManual).toBeGreaterThan(afterInitial);
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(afterManual);
+
+    // Resume triggers an immediate refresh and re-arms scheduled ticks.
+    fireEvent.click(screen.getByRole("button", { name: "Resume polling" }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const afterResume = get.mock.calls.length;
+    expect(afterResume).toBeGreaterThan(afterManual);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBeGreaterThan(afterResume);
   });
 });

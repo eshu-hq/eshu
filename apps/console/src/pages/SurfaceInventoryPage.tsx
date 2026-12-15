@@ -83,6 +83,8 @@ export function SurfaceInventoryPage({
     () => [...new Set(all.map((r) => r.category).filter(Boolean))].sort(),
     [all],
   );
+  const effectiveCategory =
+    categoryFilter === "all" || categories.includes(categoryFilter) ? categoryFilter : "all";
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -103,12 +105,12 @@ export function SurfaceInventoryPage({
       ) {
         return false;
       }
-      if (categoryFilter !== "all" && r.category !== categoryFilter) return false;
+      if (effectiveCategory !== "all" && r.category !== effectiveCategory) return false;
       if (needle === "") return true;
       const hay = `${r.category} ${r.name} ${r.readiness} ${r.owner} ${r.notes}`.toLowerCase();
       return hay.includes(needle);
     });
-  }, [all, categoryFilter, laneFilter, q]);
+  }, [all, effectiveCategory, laneFilter, q]);
 
   const pills: readonly { readonly id: ReadinessLaneFilter; readonly label: string }[] = [
     { id: "all", label: `All (${all.length})` },
@@ -214,7 +216,7 @@ export function SurfaceInventoryPage({
                   <select
                     aria-label="Filter by category"
                     className="popover-input"
-                    value={categoryFilter}
+                    value={effectiveCategory}
                     onChange={(e) => setCategoryFilter(e.target.value)}
                   >
                     <option value="all">All categories</option>
@@ -288,7 +290,7 @@ export function SurfaceInventoryPage({
                   {filtered.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="empty">
-                        {q !== "" || laneFilter !== "all" || categoryFilter !== "all"
+                        {q !== "" || laneFilter !== "all" || effectiveCategory !== "all"
                           ? "No surfaces match this filter."
                           : "No surfaces from this source."}
                       </td>

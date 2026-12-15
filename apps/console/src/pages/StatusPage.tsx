@@ -292,7 +292,7 @@ function CollectorTable({
                   key={pill.id}
                   type="button"
                   aria-pressed={stateFilter === pill.id}
-                  className={`status-pill${stateFilter === pill.id ? " active" : ""}`}
+                  className={`status-filter-pill${stateFilter === pill.id ? " active" : ""}`}
                   onClick={() => onStateFilter(pill.id)}
                 >
                   {pill.label}

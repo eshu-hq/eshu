@@ -121,7 +121,7 @@
   gap: 6px;
 }
 
-.status-pill {
+.status-filter-pill {
   background: var(--bg-field);
   border: 1px solid var(--line-2);
   border-radius: 999px;
@@ -132,18 +132,18 @@
   padding: 4px 11px;
 }
 
-.status-pill:hover {
+.status-filter-pill:hover {
   border-color: var(--edge);
   color: var(--bone);
 }
 
-.status-pill.active {
+.status-filter-pill.active {
   background: var(--deep-teal);
   border-color: var(--deep-teal);
   color: #ffffff;
 }
 
-.status-pill:focus-visible {
+.status-filter-pill:focus-visible {
   outline: 2px solid var(--teal-bright);
   outline-offset: 2px;
 }
