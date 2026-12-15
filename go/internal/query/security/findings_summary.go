@@ -196,7 +196,7 @@ func enforceSummaryByteBudget(
 	truth.Omissions = buildFindingsSummaryOmissions(*agg, coverageOmissions)
 
 	// Measure the ?fields=-projected envelope (#12853 C2) so narrow field
-	// selections fit more groups before trimming. The +1 accounts for
+	// selections fit more groups before trimming; strict < leaves room for
 	// json.Encoder's trailing newline byte.
 	fitsBudget := func(candidateResp SecurityFindingsSummaryResponse, candidateTruth *querycontract.TruthEnvelope) bool {
 		return projectedEnvelopeBytes(candidateResp, candidateTruth, set) < maxSummaryResponseBytes

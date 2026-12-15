@@ -67,6 +67,8 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 	}
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
+	} else if len(item.SourceServices) > 1 {
+		sort.Strings(item.SourceServices)
 	}
 	return item
 }

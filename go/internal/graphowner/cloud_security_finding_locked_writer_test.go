@@ -567,7 +567,11 @@ func runCoalesceRace12853(t *testing.T, locked bool) (*coalescingFindingTarget12
 	secondErr := make(chan error, 1)
 	go func() { firstErr <- write(batchA, "scope-a") }()
 	<-target.entered // first call holds a stale read of uid-a between READ and WRITE
-	go func() { secondErr <- write(batchB, "scope-b") }()
+	secondStarted := make(chan struct{})
+	go func() {
+		close(secondStarted)
+		secondErr <- write(batchB, "scope-b")
+	}()
 	await := func(ch <-chan error, what string) {
 		t.Helper()
 		select {
@@ -580,9 +584,14 @@ func runCoalesceRace12853(t *testing.T, locked bool) (*coalescingFindingTarget12
 		}
 	}
 	if locked {
-		// The second call must be blocked on the advisory lock, not inside
-		// the target, while the first call is paused mid-RMW.
-		time.Sleep(50 * time.Millisecond)
+		// Wait until the contending goroutine has entered write(), then prove it
+		// remains blocked on the advisory lock while the first call is paused mid-RMW.
+		<-secondStarted
+		select {
+		case err := <-secondErr:
+			t.Fatalf("second WriteCloudSecurityFindings completed before release (err=%v); expected advisory-lock contention", err)
+		case <-time.After(50 * time.Millisecond):
+		}
 		close(target.release)
 		await(firstErr, "first WriteCloudSecurityFindings")
 		await(secondErr, "second WriteCloudSecurityFindings")
