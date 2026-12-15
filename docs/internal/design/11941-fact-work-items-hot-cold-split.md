@@ -1,7 +1,8 @@
 # Split fact_work_items into active queue and partitioned history (#11941)
 
-Status: Proposed (Stage 2 design record under #11941; does not execute schema
-migration, DDL changes, or production cutover).
+Status: Proposed — **Stage 2 DDL DEFERRED (Bar #4 FAILED in live PG18 diagnostic testing;
+do not lower targets).** Design record under #11941; does not execute schema
+migration, DDL changes, or production cutover.
 
 **Split `fact_work_items` into a small hot active table (retaining all live
 claim paths, `fact_work_item_leases`, and all 7 live triggers) and a monthly
@@ -10,9 +11,10 @@ terminal rows (`succeeded`, `superseded`, `dead_letter`, legacy `failed`),
 using lock-bounded decoupling of the 6 non-lease `ON DELETE CASCADE` foreign
 keys, two-phase MVCC-safe archival, atomic Lock-Order Rule L1 reopen/replay
 promotion, and aligned `eshu-api` / `go/coreserve` least-privilege role
-manifests. Stage 2 DDL remains deferred until Bar #1 (`pg_stat_statements`
-reset and isolated post-Stage-1 soak) and Bar #4 (PostgreSQL 18 theory shim
-and live contention proof) clear.**
+manifests. Stage 2 DDL remains DEFERRED: Bar #4 failed its `> 90%` buffer and
+`< 15 ms` latency targets on QA-shaped PG18 corpora; revisit the hot/cold split
+only after Bar #1 (`pg_stat_statements` reset and isolated post-Stage-1 soak),
+active-backlog claim-floor reduction, and the heap-bloat census complete.**
 
 ## Context
 
@@ -238,18 +240,30 @@ lock root:**
   evaluate `NOT EXISTS (... fact_work_items_history)` as true, wait on the
   active-table `DELETE`, and then insert a duplicate work item after commit.
   Archival therefore runs in two distinct transactions:
-  1. **Phase 1 (Copy):** Select a bounded batch of committed terminal rows past
-     the grace window and `INSERT INTO fact_work_items_history ... ON CONFLICT (archived_at, work_item_id) DO NOTHING`,
-     stamping `archived_at` (or recording the copied batch's `work_item_id`,
-     `updated_at`, and commit `xid8`).
-  2. **Phase 2 (Prune):** Only after the Phase 1 `xid8` precedes
-     `pg_snapshot_xmin(pg_current_snapshot())` (every older transaction has
-     finished, guaranteeing every live `Enqueue` snapshot sees the committed
-     history row), delete the batch from `fact_work_items` with
-     `FOR UPDATE SKIP LOCKED`, re-checking
+  1. **Phase 1 (Copy):** Serialize archivers under a single transaction advisory
+     lock (`pg_advisory_xact_lock`), select a bounded batch of committed
+     terminal rows past the grace window, and `INSERT INTO fact_work_items_history`
+     guarded by `AND NOT EXISTS (SELECT 1 FROM fact_work_items_history h WHERE h.work_item_id = ...)`
+     under that lock, stamping `archived_at` and recording the batch's
+     `work_item_id`, `updated_at`, and commit `xid8`. Because `archived_at` is
+     part of `PRIMARY KEY (archived_at, work_item_id)`, `ON CONFLICT (archived_at, work_item_id) DO NOTHING`
+     alone cannot prevent two concurrent archivers stamping different
+     `archived_at` values from inserting duplicate `work_item_id` rows.
+  2. **Phase 2 (Prune):** Only after `phase1_xid` is strictly older than the
+     oldest non-null `backend_xmin` / `backend_xid` across `pg_stat_activity`
+     (excluding self) and `pg_prepared_xacts` (a `NULL` horizon means no active
+     snapshot holder exists, so the barrier passes), delete the batch from
+     `fact_work_items` with `FOR UPDATE SKIP LOCKED`, re-checking
      `status IN ('succeeded', 'superseded', 'dead_letter', 'failed') AND updated_at = $expected`.
      If a concurrent reopen modified the active row between Phase 1 and Phase 2,
-     Phase 2 skips it cleanly.
+     Phase 2 skips it cleanly. `pg_snapshot_xmin(pg_current_snapshot())` is
+     unsafe here: it tracks only assigned write XIDs and ignores open
+     `READ COMMITTED` virtual-transaction snapshots whose
+     `SELECT ... WHERE NOT EXISTS (history)` runs before
+     `GetCurrentTransactionId()` (live PG18 Exp 5 reproduction:
+     `backend_xmin = 4399` with `pg_current_xact_id_if_assigned() IS NULL`,
+     Phase 1 commit `xid8 = 4399`, `pg_snapshot_xmin` returned `4401`, so
+     `'4399'::xid8 < '4401'::xid8` falsely evaluated `TRUE`).
 - **Enqueue idempotency:** `enqueueReducerBatchPrefix`/`enqueueReducerBatchSuffix`
   (`go/internal/storage/postgres/reducer_queue.go`) and
   `enqueueProjectorWorkQuery`
@@ -291,44 +305,67 @@ least-privilege roles defined in `go/internal/core/admin/mutation/` and
 re-exported by `go/coreserve/` (`mutation.go`, `reader.go`). Every affected
 operation updates its SQL and grant manifest in lockstep:
 
-- `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): adds column
-  `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter`
-  rows.
-- `skip` (`go/internal/core/admin/mutation/skip.go`): adds column
-  `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows
-  remain skippable; otherwise stays active-only.
-- `reopen` (`go/internal/core/admin/mutation/reopen.go`): adds column `INSERT`
-  on `fact_work_items` plus `SELECT` and table `DELETE` on
-  `fact_work_items_history` for atomic promotion.
-- `replay` (`go/internal/core/admin/mutation/replay.go`): adds column `INSERT`
-  on `fact_work_items` plus `SELECT` and table `DELETE` on
-  `fact_work_items_history` while preserving `fact_replay_events` audit insert
-  and `#7130` superseded-generation fence.
-- `refinalize` (`go/internal/core/admin/mutation/refinalize.go`, shared with
-  `recover_generations`): keeps table `DELETE` on `fact_work_items` (for
-  `LOCK TABLE`) and adds `SELECT` + table `DELETE` on `fact_work_items_history`.
-- `repository_retirements` (`go/internal/core/admin/mutation/repository_retirements.go`):
-  keeps table `DELETE` on `fact_work_items` (for `LOCK TABLE`) and adds column
-  `SELECT`/`UPDATE` on `fact_work_items_history` (plus `DELETE` if purge removes
-  archived rows prior to partition expiry).
-- Admin read surface (`go/internal/query/admin/store/reader.go`,
-  `ListWorkItems`, `ListReplayEvents`, and `go/coreserve/` read manifests):
-  `ListWorkItems` unions active `fact_work_items` with bounded
-  `fact_work_items_history` reads when terminal statuses or unfiltered listings
-  are requested (deduplicating on `work_item_id` across the two-phase overlap
-  window); read-only manifests gain column `SELECT` on `fact_work_items_history`.
+- `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter` rows.
+- `skip` (`go/internal/core/admin/mutation/skip.go`): `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows remain skippable; else active-only.
+- `reopen` (`go/internal/core/admin/mutation/reopen.go`): `INSERT` on `fact_work_items` plus `SELECT` and table `DELETE` on `fact_work_items_history`.
+- `replay` (`go/internal/core/admin/mutation/replay.go`): `INSERT` on `fact_work_items` plus `SELECT` and table `DELETE` on `fact_work_items_history` (preserving `fact_replay_events` audit insert and `#7130` fence).
+- `refinalize` (`go/internal/core/admin/mutation/refinalize.go`, shared with `recover_generations`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds `SELECT` + table `DELETE` on `fact_work_items_history`.
+- `repository_retirements` (`go/internal/core/admin/mutation/repository_retirements.go`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds `SELECT`/`UPDATE` on `fact_work_items_history` (plus `DELETE` if purge removes archived rows).
+- Admin read surface (`go/internal/query/admin/store/reader.go`, `ListWorkItems`, `ListReplayEvents`, `go/coreserve/`): `ListWorkItems` unions active + bounded history for terminal/unfiltered listings (deduplicated on `work_item_id`); read-only manifests gain `SELECT` on `fact_work_items_history`.
 
-### 4. Pre-implementation Bar #4 proof plan
+### 4. Bar #4 PG18 diagnostic results (partial falsification) and proof plan
 
-Before any Stage 2 migration or production cutover is approved, a disposable
-PostgreSQL 18 proof suite must pass both performance and contention gates:
+**Bar #4 FAILED — DO NOT LOWER THE TARGETS (`> 90%` shared-buffer reduction,
+`< 15 ms` median/p95).** Stage 2 DDL remains **DEFERRED**; revisit the hot/cold
+split only after the active-backlog claim floor drops and the bloat census
+completes.
+
+- **QA standby ground truth (read-only snapshot):** `133,008` rows (`2,882 MB`
+  total: `660 MB` heap / `84,458` pages for `193 MB` live tuple data -> `~3.4x`
+  heap bloat; `1,817 MB` across `13` indexes); `6,113` active reducer rows
+  (`4,906` pending, `1,178` retrying, `29` claimed) scattered across `4,509`
+  distinct heap pages (`1.31` rows/page) and `0` active projector rows;
+  `jit = on` (`jit_above_cost = 100000`, `jit_optimize_above_cost = 500000`).
+- **Exp 1–4 controlled PG18 diagnostic matrix** (all 13 live QA indexes,
+  verbatim production claim queries):
+  - **Exp 4** (real QA `(stage, status)` + `50` pending / `10` claimed projector
+    burst + realistic payloads + QA `4,695`-page active scatter -> `710`-page
+    split): `ClaimBatch` `26,260 -> 3,998` buffers (`84.8%`, misses `> 90%`) and
+    `70.65 -> 56.30 ms` (misses `< 15 ms` — ~80% of the `56.30 ms` floor is 4
+    redundant active scans + 3 full-backlog `Sort`/`WindowAgg` passes over
+    `~6,100` active rows in `reps_ranked`, `reps`, and `source_heads`, invariant
+    to terminal archival); `Claim` `12,840 -> 1,896` buffers (`85.2%`) and
+    `23.91 -> 16.79 ms`; `ProjectorClaim` `5,824 -> 5,957` buffers (`-2.3%`) and
+    `226.78 -> 5.29 ms` (`43x` faster by avoiding a `21,187 x 50` Cartesian
+    Nested Loop on `projector_scope_claim_fences` + `+114.4 ms` JIT).
+  - **Exp 1** (`1,200` pending / `280` claimed projector burst): `ProjectorClaim`
+    split regressed `606 -> 2,004 ms` solely because accurate split cost
+    (`1,495,371`) crossed `jit_optimize_above_cost = 500,000`
+    (`JIT Total = 1,646.8 ms` = `82.5%` of runtime; non-JIT was `348.1 ms`, 28%
+    faster than baseline). This LLVM JIT crossing is an **open risk requiring
+    its own A/B test** (no JIT setting change authorized on this evidence).
+  - **Exp 2:** adding the 4 missing partial indexes (`043`, `378`, `433`, `483`)
+    changed results by `< 0.2%`.
+- **Named future pivots (explicitly NOT authorized before Bar #1 post-Stage-1
+  soak + bloat census):**
+  1. Hoisting `projector_source_inflight_count` in `candidate_pool`
+     (`go/internal/storage/postgres/projector_queue_claim_pool_sql.go`) to one
+     materialized per-`source_system` tally (future proof bar: unsplit PG18
+     `EXPLAIN (ANALYZE, BUFFERS)`, `EXCEPT ALL 0/0`, `-race` contention, and
+     `jit` on/off pair).
+  2. Evaluating `~3.4x` heap bloat repair (`660 MB` heap vs `193 MB` live rows)
+     alongside Bar #1's post-Stage-1 soak before any new split attempt.
+  3. Addressing `ClaimBatch`'s `~56 ms` whole-backlog ranking floor
+     (`go/internal/storage/postgres/reducer_queue_batch_query.go`) only once
+     fresh post-Stage-1 soak data confirms priority.
+
+If Stage 2 is revisited after those prerequisites, a disposable PostgreSQL 18
+proof suite must still pass both gates:
 
 1. **Live PG18 `EXPLAIN (ANALYZE, BUFFERS)` performance gate** on a QA-shaped
    corpus (`~133,585` rows: `95%` terminal in `fact_work_items_history`, `5%`
-   active in `fact_work_items`):
-   - Projector and reducer claim `p95` `< 15 ms` across lanes;
-   - `> 90%` shared-buffer hit reduction on `ClaimBatch` and single-claim hot
-     queries relative to the unsplit single-table baseline.
+   active in `fact_work_items`): `< 15 ms` claim `p95` across lanes and `> 90%`
+   shared-buffer hit reduction on `ClaimBatch` and single-claim hot queries.
 2. **Live PG18 `EvalPlanQual` + `-race` contention matrix** (zero `40P01`
    deadlocks, zero duplicate executions, zero orphaned leases):
    - Concurrent `Enqueue` / `EnqueueBatch` vs two-phase archival (Phase 1 copy
@@ -368,54 +405,42 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
 ## Consequences
 
 ### Good
-
-- Hot `fact_work_items` heap and B-tree indexes shrink by ~95% in steady state,
-  aligning claim buffer reads with active queue depth rather than historical
-  volume.
+- Hot `fact_work_items` heap/indexes shrink ~95% in steady state, aligning
+  claim buffer reads with active queue depth.
 - All 7 live rolling-upgrade triggers, `fact_work_item_leases`, and both
-  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` fences stay structurally intact
-  with zero mixed-version protocol break.
-- Cold retention shifts from row-by-row cascade deletes to lock-free monthly
-  `DETACH PARTITION CONCURRENTLY` + `DROP TABLE`.
-- `QueueObserverStore` reads only the hot table with zero history scans.
+  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` fences stay intact.
+- Cold retention shifts to lock-free monthly `DETACH PARTITION CONCURRENTLY` +
+  `DROP TABLE`; `QueueObserverStore` reads only the hot table.
 
 ### Bad
+- Enqueue, reopen, replay, recovery, liveness, status, and admin paths become
+  cross-table aware (strict Lock-Order Rule L1 + overlap deduplication).
+- Decoupling 6 FKs moves fingerprint cleanup to app code + orphan sweep;
+  `eshu-api` / `go/coreserve` role manifests require coordinated rollout.
 
-- Enqueue, reopen, replay, recovery, liveness, status summary, and admin
-  inspection paths become cross-table aware and require strict Lock-Order Rule
-  L1 discipline and overlap deduplication.
-- Decoupling the 6 non-lease FKs moves fingerprint cleanup from Postgres cascade
-  enforcement to application cleanup plus a scheduled orphan sweep.
-- `eshu-api` / `go/coreserve` least-privilege DB role manifests require a
-  coordinated role grant rollout before enabling archival.
+## Implementation plan (Stage 2 follow-up, DEFERRED)
 
-## Implementation plan (Stage 2 follow-up)
-
-- **Pre-gate (Bar #1):** Reset `pg_stat_statements` in the QA environment, run
-  an isolated post-Stage-1 soak, and confirm whether claim `p95` and buffer hits
-  still require Stage 2.
-- **Pre-gate (Bar #4):** Build and run the PG18 theory shim (`EXPLAIN (ANALYZE, BUFFERS)`
-  + `-race` 10-case contention matrix).
-- **Migrations & schema (`go/internal/storage/postgres/migrations/`):** Ship
-  `fact_work_items_history` partitioned parent + monthly partition manager,
-  app-level fingerprint cleanup + orphan census, and 6 isolated lock-bounded
-  FK-drop migrations (leaving `fact_work_item_leases` FK intact).
-- **Queue, recovery, and admin stores (`go/internal/storage/postgres/`,
-  `go/internal/query/admin/store/`, `go/internal/core/admin/mutation/`,
-  `go/coreserve/`):** Implement two-phase archival sweeper behind a feature flag,
-  enqueue `NOT EXISTS` history guard, atomic reopen/replay promotion CTEs,
-  updated `StatusStore` / `activeWorkSummaryQuery` / `ListWorkItems`, and
-  least-privilege role manifest updates with live-role proof tests.
-- **Operator telemetry:** Emit archive batch counts, Phase 1/Phase 2 lag and
-  `xmin`-wait skips, promoted-from-history counts by requeue reason, orphan
-  fingerprint census counts, and monthly partition detach/drop outcomes.
+- **Pre-gates:** (1) Bar #1: reset `pg_stat_statements` in QA, run isolated
+  post-Stage-1 soak + bloat census; (2) Bar #4: re-run PG18 theory shim + `-race`
+  10-case contention matrix only if prerequisites warrant Stage 2.
+- **Migrations (`go/internal/storage/postgres/migrations/`):**
+  `fact_work_items_history` partitioned parent + monthly manager, app-level
+  fingerprint cleanup + orphan census, 6 isolated lock-bounded FK-drop
+  migrations (keeping `fact_work_item_leases` FK intact).
+- **Stores (`go/internal/storage/postgres/`, `go/internal/query/admin/store/`,
+  `go/internal/core/admin/mutation/`, `go/coreserve/`):** Flagged two-phase
+  archival sweeper, enqueue `NOT EXISTS` guard, atomic promotion CTEs, updated
+  `StatusStore`/`activeWorkSummaryQuery`/`ListWorkItems`, and role-grant proofs.
+- **Telemetry:** Archive batch counts, Phase 1/2 lag and `xmin`-wait skips,
+  promotions by requeue reason, orphan census counts, partition detach/drop.
 
 ## Acceptance criteria
 
-- [ ] Bar #1 isolated post-Stage-1 QA soak confirms Stage 2 is warranted after
-      `pg_stat_statements` reset.
+- [ ] Bar #1 isolated post-Stage-1 QA soak + heap bloat census confirm Stage 2
+      is warranted after `pg_stat_statements` reset.
 - [ ] Bar #4 PG18 `EXPLAIN (ANALYZE, BUFFERS)` proof demonstrates `< 15 ms`
-      claim `p95` and `> 90%` buffer-hit reduction on a `95%` terminal corpus.
+      claim `p95` and `> 90%` buffer-hit reduction on a `95%` terminal corpus
+      (**currently FAILED in Exp 1–4; targets not lowered; Stage 2 DEFERRED**).
 - [ ] Bar #4 PG18 `-race` contention matrix passes all 10 concurrent scenarios
       with zero `40P01` deadlocks, zero duplicate work executions, and zero
       orphaned leases.
@@ -431,12 +456,16 @@ PostgreSQL 18 proof suite must pass both performance and contention gates:
 <details>
 <summary>Evidence and measurements</summary>
 
-- QA environment measurements (`2026-12-14`): `fact_work_items` `133,585` rows
-  (`111,677` `succeeded`, `14,868` `superseded`, `360` `dead_letter` = `95.0%`
-  terminal; `5.0%` active), `2,882 MB` total (`660 MB` heap, `1,817 MB`
-  indexes = `2.75x` heap, `405 MB` TOAST/relation overhead), `1,592` autovacuum
-  runs, `1h` claim `p95` `104–865 ms`, `pg_stat_statements` `stats_reset`
-  `2026-11-26`.
+- QA standby ground truth & PG18 Exp 1–5 diagnostic runs: `133,008` rows
+  (`660 MB` heap / `84,458` pages for `193 MB` live data = `~3.4x` bloat;
+  `1,817 MB` across `13` indexes), `6,113` active reducer rows across `4,509`
+  pages (`0` active projector rows); Exp 4 `ClaimBatch` `26,260 -> 3,998`
+  buffers (`84.8%`) and `70.65 -> 56.30 ms`, `Claim` `12,840 -> 1,896` buffers
+  (`85.2%`) and `23.91 -> 16.79 ms`, `ProjectorClaim` `5,824 -> 5,957` buffers
+  and `226.78 -> 5.29 ms`; Exp 1 `ProjectorClaim` `606 -> 2,004 ms` on
+  `jit_optimize_above_cost = 500000` (`1,646.8 ms` JIT); Exp 2 `< 0.2%` delta;
+  Exp 5 `pg_snapshot_xmin` falsification (`backend_xmin = 4399`,
+  `pg_snapshot_xmin = 4401`).
 - Terminal `UPDATE`/`INSERT`/`DELETE` census verified against HEAD `527a1f832f`
   via `rg -n --glob '!**/*_test.go' '(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+fact_work_items\b' go/`
   (zero unlisted terminal `fact_work_items` write sites).
