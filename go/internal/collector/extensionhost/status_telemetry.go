@@ -17,9 +17,10 @@ import (
 // values are bounded (closed HostFailureReason* token or integers) and never
 // carry scope, instance, work item, URL, or raw stderr strings.
 const (
-	LogKeyExtensionStatusFailureReason = "extension_status.failure_reason"
-	LogKeyExtensionStatusExitCode      = "extension_status.exit_code"
-	LogKeyExtensionStatusStderrBytes   = "extension_status.stderr_bytes"
+	LogKeyExtensionStatusFailureReason  = "extension_status.failure_reason"
+	LogKeyExtensionStatusExitCode       = "extension_status.exit_code"
+	LogKeyExtensionStatusStderrBytes    = "extension_status.stderr_bytes"
+	LogKeyExtensionStatusElapsedSeconds = "extension_status.elapsed_seconds"
 )
 
 // StatusTelemetry is the production StatusRecorder and ResultRecorder for the
@@ -114,6 +115,9 @@ func (t *StatusTelemetry) log(ctx context.Context, record ResultRecord) {
 	}
 	if record.LaunchStderrBytes > 0 {
 		attrs = append(attrs, slog.Int(LogKeyExtensionStatusStderrBytes, record.LaunchStderrBytes))
+	}
+	if record.LaunchElapsed > 0 {
+		attrs = append(attrs, slog.Float64(LogKeyExtensionStatusElapsedSeconds, record.LaunchElapsed.Seconds()))
 	}
 	// The satellite's allowlisted stderr figures ride on this one line, so a
 	// failed claim adds no extra log volume (#9823).

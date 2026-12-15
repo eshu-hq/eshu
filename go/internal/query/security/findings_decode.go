@@ -70,6 +70,8 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 	item.Paged = item.IncidentCount > 0
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
+	} else if len(item.SourceServices) > 1 {
+		sort.Strings(item.SourceServices)
 	}
 	return item
 }
@@ -175,4 +177,71 @@ func boolPtrValue(raw any) *bool {
 		return &v
 	}
 	return nil
+}
+
+func findingRowHasAffectedResources(row map[string]any) bool {
+	raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
+	return raw != "" && raw != "[]"
+}
+
+func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
+	ch, wh := findingRowHasAffectedResources(candidate), findingRowHasAffectedResources(winner)
+	if ch != wh {
+		return ch
+	}
+	cr, wr := intValue(candidate["severity_rank"]), intValue(winner["severity_rank"])
+	if cr != wr {
+		return cr > wr
+	}
+	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
+	if cl != wl {
+		return cl > wl
+	}
+	return stringValue(candidate["uid"]) < stringValue(winner["uid"])
+}
+
+func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
+	if len(rows) <= 1 {
+		return rows
+	}
+	winners := make(map[string]map[string]any, len(rows))
+	services := make(map[string][]string, len(rows))
+	order := make([]string, 0, len(rows))
+	for _, row := range rows {
+		key := strings.TrimSpace(stringValue(row["dedup_key"]))
+		if key == "" {
+			key = stringValue(row["uid"])
+		}
+		// Union every copy's feeds so dedup never loses a source_services
+		// entry the Cypher clause would drop (#12853).
+		rowServices := stringSliceValue(row["source_services"])
+		if svc := stringValue(row["source_service"]); svc != "" {
+			rowServices = append(rowServices, svc)
+		}
+		services[key] = mergeUniqueStrings(services[key], rowServices, 16)
+		existing, exists := winners[key]
+		if !exists {
+			winners[key] = row
+			order = append(order, key)
+			continue
+		}
+		if findingRowBeatsDedupWinner(row, existing) {
+			winners[key] = row
+		}
+	}
+	for key, winner := range winners {
+		if len(services[key]) > 0 {
+			clone := make(map[string]any, len(winner))
+			for k, v := range winner {
+				clone[k] = v
+			}
+			clone["source_services"] = services[key]
+			winners[key] = clone
+		}
+	}
+	out := make([]map[string]any, 0, len(order))
+	for _, key := range order {
+		out = append(out, winners[key])
+	}
+	return out
 }

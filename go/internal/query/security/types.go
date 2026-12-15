@@ -24,6 +24,7 @@ const (
 	routeToxicCombinations              = "/api/v0/security/toxic-combinations"
 	routeSecurityFindings               = "/api/v0/security/findings"
 	routeSecurityFindingsSummary        = "/api/v0/security/findings/summary"
+	routeSecurityFindingsCoverage       = "/api/v0/security/findings/coverage"
 	routeSecurityCVECorrelation         = "/api/v0/security/cve/{cve_id}/correlation"
 	routeSecurityRemediationResources   = "/api/v0/security/remediation/resources"
 	routeSecurityGroups                 = "/api/v0/security/network/security-groups"
@@ -113,6 +114,7 @@ type SecurityFindingsFilters struct {
 	Since               string `json:"since,omitempty"`
 	Query               string `json:"q,omitempty"`
 	Sort                string `json:"sort,omitempty"`
+	View                string `json:"view,omitempty"`
 	Resource            string `json:"resource,omitempty"`
 	ExploitAvailable    *bool  `json:"exploit_available,omitempty"`
 	FixAvailable        *bool  `json:"fix_available,omitempty"`

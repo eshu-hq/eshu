@@ -40,14 +40,13 @@
 // # Fact domain families
 //
 // DomainFamily and DomainFamilyForFactKind map every registered core fact
-// kind and documented legacy fact kind deterministically to one of eight
-// immutable storage partition families (code, documentation, cloud_infra,
-// identity_secrets, kubernetes_runtime, supply_chain, operations,
-// reducer_derived) for ADR #11944. Blank, unknown, and known-unmapped legacy
-// kinds (such as collector-aws-cloud.record) fail closed with
-// ErrUnknownFactDomainFamily; there is no default family. Changing an
-// existing kind's assigned DomainFamily after release is forbidden without an
-// explicit data migration.
+// kind, extracted satellite kind (collector-aws-cloud.*), and documented legacy
+// fact kind deterministically to one of eight immutable storage partition
+// families (code, documentation, cloud_infra, identity_secrets,
+// kubernetes_runtime, supply_chain, operations, reducer_derived) for ADR
+// #11944. Blank and unmapped kinds fail closed with ErrUnknownFactDomainFamily;
+// there is no default family. Changing an existing kind's assigned
+// DomainFamily after release is forbidden without an explicit data migration.
 //
 // # Nested fact families
 //

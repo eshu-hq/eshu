@@ -847,7 +847,10 @@ var migrationShippedChecksums = map[string]string{
 	"503_work_items_current_external_links_gin.sql":           "17fb62c302ec0273a600e61ba826bafe97e5ae47ecd147a4f51b27c35689b7af",
 	"504_work_items_current_updated_browse_idx.sql":           "40b7b6cf239d54751ff3bed9c7c0d721b83dd9354befcfd03e4f6240d80fbb20",
 	"505_work_items_current_components_gin_idx.sql":           "588d63703d065172a0f6503a6e504ae4440385b7e32ccc9efd0daad0026a702f",
-	"506_incident_finding_keys.sql":                           "216fbff7c5f484d8c5bc57e218603037854319e573de6254bfcb03c49a663868",
+	// #11944 Stage 2B PR1: instantaneous additive domain_family metadata DDL + immutable fact_domain_family(TEXT).
+	"506_fact_records_domain_family_additive.sql": "add024b07cc3c194b61f5f3abbb1a0c9808808e8d9528fc51835e28a75343a22",
+	// #12857: incident_finding_keys side table for incident-to-cloud-security-finding correlation.
+	"507_incident_finding_keys.sql": "216fbff7c5f484d8c5bc57e218603037854319e573de6254bfcb03c49a663868",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

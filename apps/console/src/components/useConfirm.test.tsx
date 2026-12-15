@@ -124,4 +124,31 @@ describe("useConfirm", () => {
     await screen.findByRole("alertdialog");
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveClass("btn-danger");
   });
+
+  it("cancels an open dialog automatically when resetKey changes", async () => {
+    function ResetHost({ resetKey }: { readonly resetKey: string }): React.JSX.Element {
+      const [result, setResult] = useState<string>("idle");
+      const { confirm, confirmDialog } = useConfirm(resetKey);
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => void confirm("Proceed?").then((ok) => setResult(String(ok)))}
+          >
+            Trigger
+          </button>
+          <span data-testid="reset-res">{result}</span>
+          {confirmDialog}
+        </div>
+      );
+    }
+
+    const { rerender } = render(<ResetHost resetKey="client-a" />);
+    fireEvent.click(screen.getByRole("button", { name: "Trigger" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    rerender(<ResetHost resetKey="client-b" />);
+    await waitFor(() => expect(screen.getByTestId("reset-res")).toHaveTextContent("false"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
 });

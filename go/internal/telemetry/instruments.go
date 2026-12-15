@@ -2641,6 +2641,11 @@ type Instruments struct {
 	// and source_system. Rising lease age before lease-TTL expiry is the 3 AM
 	// signal that a collector family is stalling under load (issue #2699).
 	WorkflowClaimLeaseAge metric.Float64Histogram
+	// WorkflowClaimLeaseLost counts background workflow claim heartbeat
+	// renewals that failed and canceled the active claim context, labeled by
+	// collector_kind, source_system, and outcome (fenced or heartbeat_error)
+	// (#12854).
+	WorkflowClaimLeaseLost metric.Int64Counter
 	// GraphWriteBackpressureEngaged counts graph writes that had to block waiting
 	// for an in-flight permit because the write path was at its concurrency
 	// ceiling, labeled by operation and gate ("canonical" or "semantic"; issue
@@ -4133,6 +4138,13 @@ type Instruments struct {
 	ComponentExtensionReportedWarnings metric.Int64Counter
 	ComponentExtensionSourceLatency    metric.Float64Histogram
 	ComponentExtensionRetryAfter       metric.Float64Gauge
+	// ExtensionExecutionAborts counts component-extension satellite runs
+	// aborted by the host execution ceiling, claim lease loss, or context
+	// cancellation, labeled by collector_kind and closed reason
+	// (execution_timeout, claim_lease_lost, context_deadline_exceeded,
+	// context_canceled) (#12854). Registered by
+	// registerComponentExtensionInstruments.
+	ExtensionExecutionAborts metric.Int64Counter
 
 	// AWSCarryForwardSlices and AWSCarryForwardFacts are the #12471 AWS
 	// carry-forward family: slices of a multi-service AWS claim whose loader
@@ -7534,6 +7546,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register WorkflowClaimLeaseAge histogram: %w", err)
+	}
+
+	inst.WorkflowClaimLeaseLost, err = meter.Int64Counter(
+		"eshu_dp_workflow_claim_lease_lost_total",
+		metric.WithDescription("Background workflow claim heartbeat renewals that failed and canceled the active claim context, labeled by collector_kind, source_system, and outcome (fenced or heartbeat_error) (#12854)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register WorkflowClaimLeaseLost counter: %w", err)
 	}
 
 	inst.GraphWriteBackpressureEngaged, err = meter.Int64Counter(

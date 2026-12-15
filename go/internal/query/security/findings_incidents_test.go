@@ -160,7 +160,7 @@ func TestHydrateFindingPageEnforcesScopedTokenIsolation(t *testing.T) {
 	access := querycontract.RepositoryAccessFilter{AllowedScopeIDs: []string{"aws:acct-1", "pd:allowed"}}
 	rows := []map[string]any{{"uid": "f1"}}
 
-	if err := h.hydrateFindingPage(context.Background(), access, rows, []string{"f1"}); err != nil {
+	if err := h.hydrateFindingPage(context.Background(), access, true, rows, []string{"f1"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(runner.calls) != 3 {
@@ -184,7 +184,7 @@ func TestHydrateFindingPageEnforcesScopedTokenIsolation(t *testing.T) {
 	runnerAWSOnly := &scopedHydrationRunner{incidentRows: runner.incidentRows, serviceRows: runner.serviceRows}
 	hAWS := &Handler{Neo4j: runnerAWSOnly}
 	rowsAWS := []map[string]any{{"uid": "f1"}}
-	if err := hAWS.hydrateFindingPage(context.Background(), querycontract.RepositoryAccessFilter{AllowedScopeIDs: []string{"aws:acct-1"}}, rowsAWS, []string{"f1"}); err != nil {
+	if err := hAWS.hydrateFindingPage(context.Background(), querycontract.RepositoryAccessFilter{AllowedScopeIDs: []string{"aws:acct-1"}}, true, rowsAWS, []string{"f1"}); err != nil {
 		t.Fatal(err)
 	}
 	itemAWS := decodeCloudSecurityFindingRow(rowsAWS[0])

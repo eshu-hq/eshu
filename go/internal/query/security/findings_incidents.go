@@ -110,18 +110,21 @@ func attachServiceNames(incidentRows, nameRows []map[string]any) {
 }
 
 // hydrateFindingPage runs the bounded per-page hydrations of the findings
-// list: AFFECTS resources, TRIGGERED_BY_FINDING incidents, and their
-// PagerDuty service names. Each read is keyed on the page's finding uids,
-// and when access.Scoped() is true both incident and service reads filter on
+// list: AFFECTS resources (skipped when includeAffectedResources is false,
+// e.g. view=compact), TRIGGERED_BY_FINDING incidents, and their PagerDuty
+// service names. Each read is keyed on the page's finding uids, and when
+// access.Scoped() is true both incident and service reads filter on
 // allowed_scope_ids so unauthorized incidents never leak.
-func (h *Handler) hydrateFindingPage(ctx context.Context, access querycontract.RepositoryAccessFilter, rows []map[string]any, findingUIDs []string) error {
-	edgeRows, err := h.Neo4j.Run(ctx, cloudSecurityFindingAffectedResourcesCypher, map[string]any{
-		"finding_uids": findingUIDs,
-	})
-	if err != nil {
-		return fmt.Errorf("hydrate affected resources: %w", err)
+func (h *Handler) hydrateFindingPage(ctx context.Context, access querycontract.RepositoryAccessFilter, includeAffectedResources bool, rows []map[string]any, findingUIDs []string) error {
+	if includeAffectedResources {
+		edgeRows, err := h.Neo4j.Run(ctx, cloudSecurityFindingAffectedResourcesCypher, map[string]any{
+			"finding_uids": findingUIDs,
+		})
+		if err != nil {
+			return fmt.Errorf("hydrate affected resources: %w", err)
+		}
+		attachHydratedAffectedResources(rows, edgeRows)
 	}
-	attachHydratedAffectedResources(rows, edgeRows)
 	incidentCypher := cloudSecurityFindingIncidentsCypher
 	incidentParams := map[string]any{
 		"finding_uids": findingUIDs,

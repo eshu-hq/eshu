@@ -17,6 +17,7 @@ import (
 
 type parsedFindingsQuery struct {
 	Filters SecurityFindingsFilters
+	View    string // full (default) or compact; list endpoint only
 	Limit   int
 	Offset  int
 }
@@ -133,7 +134,16 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 	pq := parsedFindingsQuery{
 		Limit:   DefaultFindingsLimit,
 		Offset:  0,
+		View:    "full",
 		Filters: filters,
+	}
+	if q.Has("view") {
+		v := strings.ToLower(strings.TrimSpace(q.Get("view")))
+		if v != "compact" && v != "full" {
+			return parsedFindingsQuery{}, fmt.Errorf("view must be compact or full")
+		}
+		pq.View = v
+		pq.Filters.View = v
 	}
 	if q.Has("resource") {
 		v := strings.TrimSpace(q.Get("resource"))
@@ -304,6 +314,9 @@ func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
 	return f.DedupDelegatedAdmin == nil || *f.DedupDelegatedAdmin
 }
 
+// delegatedAdminDedupClause collapses duplicate dedup_key nodes to one winner
+// in Cypher (index-preserving: it only reorders already-filtered rows). Used
+// by summary and remediation queries that only read the winning node f.
 const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
@@ -311,6 +324,37 @@ ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] T
          coalesce(f.last_seen_at, '') DESC,
          f.uid ASC
 WITH effective_dedup_key, head(collect(f)) AS f`
+
+// delegatedAdminDedupClauseWithServices is the list-query variant (#12853):
+// after deterministic winner selection, it unions every copy's source_services
+// and singular source_service in a single reduce pass (no UNWIND or extra sort)
+// so a losing delegated-admin copy's feed is never dropped from list responses.
+const delegatedAdminDedupClauseWithServices = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
+     f
+ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
+         coalesce(f.severity_rank, 0) DESC,
+         coalesce(f.last_seen_at, '') DESC,
+         f.uid ASC
+WITH effective_dedup_key, collect(f) AS dedup_copies
+WITH effective_dedup_key, head(dedup_copies) AS f,
+     reduce(acc = [], s IN reduce(raw = [], copy IN dedup_copies | raw + coalesce(copy.source_services, []) + CASE WHEN trim(coalesce(copy.source_service, '')) <> '' THEN [copy.source_service] ELSE [] END) | CASE WHEN s IS NULL OR trim(s) = '' OR s IN acc THEN acc ELSE acc + [s] END) AS deduped_source_services`
+
+// cloudSecurityFindingReturnColumnsFor returns the list RETURN columns,
+// swapping in the dedup clause's unioned deduped_source_services when
+// delegated-admin dedup ran (the variable only exists in that case).
+// decodeCloudSecurityFindingRow then surfaces the union transparently as
+// source_services.
+func cloudSecurityFindingReturnColumnsFor(dedup bool) string {
+	if !dedup {
+		return cloudSecurityFindingReturnColumns
+	}
+	return strings.Replace(
+		cloudSecurityFindingReturnColumns,
+		"coalesce(f.source_services, []) AS source_services",
+		"coalesce(deduped_source_services, coalesce(f.source_services, [])) AS source_services",
+		1,
+	)
+}
 
 // buildCloudSecurityFindingsQuery selects a strictly indexed :CloudSecurityFinding
 // entry anchor in a single-clause Cypher read (zero WITH ... OPTIONAL MATCH).
@@ -322,15 +366,16 @@ func buildCloudSecurityFindingsQuery(
 	params["offset"] = pq.Offset
 	params["limit_plus_one"] = pq.Limit + 1
 
+	dedup := pq.Filters.dedupDelegatedAdminEnabled()
 	var cypher strings.Builder
 	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
 	cypher.WriteString(strings.Join(predicates, " AND "))
-	if pq.Filters.dedupDelegatedAdminEnabled() {
+	if dedup {
 		cypher.WriteString("\n")
-		cypher.WriteString(delegatedAdminDedupClause)
+		cypher.WriteString(delegatedAdminDedupClauseWithServices)
 	}
 	cypher.WriteString("\nRETURN\n")
-	cypher.WriteString(cloudSecurityFindingReturnColumns)
+	cypher.WriteString(cloudSecurityFindingReturnColumnsFor(dedup))
 	cypher.WriteString("\n")
 	cypher.WriteString(findingsOrderClause(pq.Filters.Sort))
 	cypher.WriteString("\nSKIP $offset LIMIT $limit_plus_one")
@@ -448,53 +493,4 @@ func mergeAndPaginateFindingRows(
 		window = window[:limit]
 	}
 	return window, truncated, totalMatched
-}
-
-func findingRowHasAffectedResources(row map[string]any) bool {
-	raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
-	return raw != "" && raw != "[]"
-}
-
-func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
-	ch, wh := findingRowHasAffectedResources(candidate), findingRowHasAffectedResources(winner)
-	if ch != wh {
-		return ch
-	}
-	cr, wr := intValue(candidate["severity_rank"]), intValue(winner["severity_rank"])
-	if cr != wr {
-		return cr > wr
-	}
-	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
-	if cl != wl {
-		return cl > wl
-	}
-	return stringValue(candidate["uid"]) < stringValue(winner["uid"])
-}
-
-func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
-	if len(rows) <= 1 {
-		return rows
-	}
-	winners := make(map[string]map[string]any, len(rows))
-	order := make([]string, 0, len(rows))
-	for _, row := range rows {
-		key := strings.TrimSpace(stringValue(row["dedup_key"]))
-		if key == "" {
-			key = stringValue(row["uid"])
-		}
-		existing, exists := winners[key]
-		if !exists {
-			winners[key] = row
-			order = append(order, key)
-			continue
-		}
-		if findingRowBeatsDedupWinner(row, existing) {
-			winners[key] = row
-		}
-	}
-	out := make([]map[string]any, 0, len(order))
-	for _, key := range order {
-		out = append(out, winners[key])
-	}
-	return out
 }

@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package incidentfinding persists the incident_finding_keys side table
-// (migration 506) behind the incident–security-finding bridge (#12857).
+// (migration 507) behind the incident–security-finding bridge (#12857).
 //
 // [Store] implements the bridge's KeyStore port. The incident-side caller
 // replaces one scope's current rows in one transaction: acquire a

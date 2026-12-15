@@ -159,6 +159,7 @@ var pinnedSurface = []string{
 	"func OpenCodeGraph",
 	"func ProbeAdminMutationSchema",
 	"func ResolvePrometheusMetricsTimeSeriesConfigFromEnv",
+	"func SecurityFindingsCoverageReadGrants",
 	"func ValidateCookieSecureMode",
 	"func WrapCoreAuth",
 	"type AdminIdentityMutationHandler",

@@ -860,6 +860,7 @@ const (
 	SpanQueryToxicCombinations                = "query.toxic_combinations"
 	SpanQuerySecurityFindings                 = "query.security_findings"
 	SpanQuerySecurityFindingsSummary          = "query.security_findings_summary"
+	SpanQuerySecurityFindingsCoverage         = "query.security_findings_coverage"
 	SpanQuerySecurityCVECorrelation           = "query.security_cve_correlation"
 	SpanQuerySecurityPosture                  = "query.security_posture"
 	SpanQuerySecurityRemediationTopActions    = "query.security_remediation_top_actions"

@@ -2,7 +2,7 @@
 
 This package is the Postgres side of the incident and finding bridge from
 issue 12857. It stores one row per extracted finding key and incident pair.
-The table is `incident_finding_keys`, and migration 506 creates it.
+The table is `incident_finding_keys`, and migration 507 creates it.
 
 ## Ownership
 

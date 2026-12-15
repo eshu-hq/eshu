@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
 
 import { CapabilityMatrixPage } from "./CapabilityMatrixPage";
 import type { EshuApiClient } from "../api/client";
@@ -85,5 +86,54 @@ describe("CapabilityMatrixPage", () => {
         screen.getByText("Capability catalog unavailable from this source."),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("filters capabilities by maturity pill and supports manual refresh", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        version: "v1",
+        total: 2,
+        limit: 500,
+        offset: 0,
+        truncated: false,
+        capabilities: [
+          {
+            capability: "code_search.exact_symbol",
+            display_name: "Code Search Exact Symbol",
+            owner_package: "internal/query",
+            maturity: "general_availability",
+            derived_maturity: "general_availability",
+            surfaces: [{ tool: "find_code", kind: "mcp" }],
+            proof_signals: [],
+            known_gaps: [],
+            linked_issues: [],
+            console: true,
+          },
+          {
+            capability: "platform_impact.cloud_resource_list",
+            display_name: "Cloud Resource List",
+            owner_package: "internal/query",
+            maturity: "gated",
+            derived_maturity: "general_availability",
+            surfaces: [],
+            proof_signals: [],
+            known_gaps: [],
+            linked_issues: [],
+            console: true,
+          },
+        ],
+      },
+      error: null,
+      truth: null,
+    }));
+    render(<CapabilityMatrixPage client={{ get } as unknown as EshuApiClient} />);
+
+    expect(await screen.findByText("Code Search Exact Symbol")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gated / Degraded (1)" }));
+    expect(screen.getByText("Cloud Resource List")).toBeInTheDocument();
+    expect(screen.queryByText("Code Search Exact Symbol")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
 });

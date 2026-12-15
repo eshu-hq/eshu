@@ -204,6 +204,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "ingestion_scopes", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "ingestion_scopes", Column: "scope_kind", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "ingestion_scopes", Column: "source_key", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "ingestion_scopes", Column: "source_system", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "ingestion_scopes", Column: "status", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "package_manifest_consumption_key_dirty_scopes", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "package_manifest_consumption_keys", Column: "generation_id", Type: "pg_catalog.text"},

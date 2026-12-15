@@ -40,6 +40,7 @@ func platformHandlerProbes() []handlerProbe {
 		route("security.toxic_combinations.list", "list findings", "/api/v0/security/toxic-combinations?limit=10", "", securityMount),
 		route("security.findings.list", "list cloud security findings", "/api/v0/security/findings?limit=10", "", securityMount),
 		route("security.findings.summary", "summarize cloud security findings", "/api/v0/security/findings/summary?group_by=account_id", "", securityMount),
+		route("security.findings.coverage", "read AWS scan coverage matrix", "/api/v0/security/findings/coverage?limit=10", "", securityMount),
 		route("security.cve.correlation", "correlate CVE end-to-end", "/api/v0/security/cve/CVE-2024-3094/correlation", "", securityMount),
 		route("security.posture.summary", "composite security posture", "/api/v0/security/posture", "", securityMount),
 		route("security.remediation.top_actions", "rank top remediation actions", "/api/v0/security/remediation/top-actions?limit=10", "", securityMount),

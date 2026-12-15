@@ -183,3 +183,51 @@
   display: flex;
   gap: 8px;
 }
+
+/* .btn has no global rule; workbench owns button chrome for filter/pager/row actions. */
+.inc-tab-body .btn {
+  align-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 600;
+  gap: 6px;
+  height: 34px;
+  justify-content: center;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.inc-tab-body .btn.primary {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.inc-tab-body .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.inc-tab-body .btn.ghost {
+  background: var(--bg-field);
+  border-color: var(--line-2);
+  color: var(--bone-dim);
+}
+
+.inc-tab-body .btn.ghost:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.inc-tab-body .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.inc-tab-body .btn:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}

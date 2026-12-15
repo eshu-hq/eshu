@@ -10,11 +10,12 @@
 // the primary enrollment path from the setup wizard (SetupMFAStep.tsx);
 // this is the ADDITIONAL self-service factor a signed-in user may enable
 // for themselves at any time.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { EshuApiClient } from "../api/client";
 import { beginTOTPEnrollment, confirmTOTPEnrollment } from "../api/totpEnrollment";
 import type { TOTPBeginResult } from "../api/totpEnrollment";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
 import "./totpEnrollment.css";
 
@@ -38,36 +39,24 @@ function TOTPEnrollmentQr({
 }: {
   readonly otpauthUri: string;
 }): React.JSX.Element | null {
-  const [svg, setSvg] = useState<{ path: string; size: number } | null>(null);
-
-  useEffect(() => {
-    if (otpauthUri.length === 0) {
-      setSvg(null);
-      return;
-    }
-    let cancelled = false;
-    void import("../lib/qrCode")
-      .then(({ encodeQrMatrix, qrMatrixToSvg }) => {
-        if (cancelled) return;
-        try {
-          setSvg(qrMatrixToSvg(encodeQrMatrix(otpauthUri)));
-        } catch (err) {
-          // encodeQrMatrix only throws for a URI too large to fit a
-          // version-40 ECC-M symbol (unreachable for a normal otpauth URI).
-          // Log for diagnosis and fall back to the text URI/key.
-          console.warn("TOTP QR: could not encode otpauth URI; showing text fallback", err);
-          setSvg(null);
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.warn("TOTP QR: encoder chunk failed to load; showing text fallback", err);
-        setSvg(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [otpauthUri]);
+  const qrRes = useAsyncResource<{ path: string; size: number } | null>(
+    async () => {
+      try {
+        const { encodeQrMatrix, qrMatrixToSvg } = await import("../lib/qrCode");
+        return qrMatrixToSvg(encodeQrMatrix(otpauthUri));
+      } catch (err) {
+        console.warn("TOTP QR: could not render QR code; showing text fallback", err);
+        return null;
+      }
+    },
+    [otpauthUri],
+    {
+      enabled: otpauthUri.length > 0,
+      resetDataOnReload: true,
+      fallbackError: "TOTP QR encoder unavailable.",
+    },
+  );
+  const svg = otpauthUri.length > 0 ? qrRes.data : null;
 
   if (!svg) return null;
   const { path, size } = svg;

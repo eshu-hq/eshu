@@ -83,17 +83,76 @@
   color: var(--bone);
 }
 
+.status-instance-id {
+  display: block;
+  color: var(--muted);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
 .status-schedule {
   display: block;
   color: var(--subtle);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
 }
 
 .status-state-cell {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  align-items: flex-start;
+  gap: 0.4rem;
   min-width: 150px;
+  max-width: 240px;
+}
+
+.status-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.status-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.status-filter-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 11px;
+}
+
+.status-filter-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.status-filter-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.status-filter-pill:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}
+
+.status-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .status-progress {

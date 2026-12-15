@@ -41,10 +41,11 @@ export interface UseConfirm {
   readonly cancelConfirm: () => void;
 }
 
-export function useConfirm(): UseConfirm {
+export function useConfirm(resetKey?: unknown): UseConfirm {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const prevResetKeyRef = useRef<unknown>(resetKey);
   const messageId = useId();
 
   const confirm = useCallback(
@@ -69,6 +70,15 @@ export function useConfirm(): UseConfirm {
       return null;
     });
   }, []);
+
+  // Cancel any open confirmation when the caller's resetKey (typically the API
+  // client) changes so a stale dialog can never dispatch against a prior source.
+  useEffect(() => {
+    if (!Object.is(prevResetKeyRef.current, resetKey)) {
+      prevResetKeyRef.current = resetKey;
+      settle(false);
+    }
+  }, [resetKey, settle]);
 
   // Move focus to the confirm control when the dialog opens, matching the
   // drawer/EvidenceDrawer focus-on-open convention.

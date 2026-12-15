@@ -139,6 +139,11 @@ wiring; the behavior is documented in
   (#1923/#2126).
 - Claim retries, terminal failure, stale fencing, heartbeats, and completion
   are owned by `collector.ClaimedService`; do not bypass that boundary.
+- `ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION` (default `30m`, or
+  `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL` when larger) bounds satellite
+  execution independently of `ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL`
+  (default `600s`), so heartbeating scans outlive a single lease TTL while
+  heartbeat lease loss cancels the running satellite immediately (#12854).
 - Detached component grandchildren (e.g. `setsid` telemetry sidecars that
   outlive their parent) reparent to this worker when it runs as container
   PID 1. `run()` wires `runtimecfg.StartOrphanReaper` before claiming work so

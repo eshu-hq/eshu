@@ -374,6 +374,7 @@ coverage:
   - {surface: capability:security.hardcoded_secrets, scenario: capability_claim, scenario_type: baseline, ref: security.hardcoded_secrets, proof_gate: capability-inventory}
   - {surface: capability:security.findings.list, scenario: capability_claim, scenario_type: baseline, ref: security.findings.list, proof_gate: capability-inventory}
   - {surface: capability:security.findings.summary, scenario: capability_claim, scenario_type: baseline, ref: security.findings.summary, proof_gate: capability-inventory}
+  - {surface: capability:security.findings.coverage, scenario: capability_claim, scenario_type: baseline, ref: security.findings.coverage, proof_gate: capability-inventory}
   - {surface: capability:security.cve.correlation, scenario: capability_claim, scenario_type: baseline, ref: security.cve.correlation, proof_gate: capability-inventory}
   - {surface: capability:security.edge.cloudflare, scenario: capability_claim, scenario_type: baseline, ref: security.edge.cloudflare, proof_gate: capability-inventory}
   - {surface: capability:security.network.security_groups, scenario: capability_claim, scenario_type: baseline, ref: security.network.security_groups, proof_gate: capability-inventory}

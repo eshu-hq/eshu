@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { vi } from "vitest";
 
 import { FreshnessCausalityPage } from "./FreshnessCausalityPage";
 import type { EshuApiClient } from "../api/client";
@@ -169,5 +170,27 @@ describe("FreshnessCausalityPage", () => {
     expect(
       await screen.findByText("Freshness causality unavailable from this source."),
     ).toBeInTheDocument();
+  });
+
+  it("refreshes freshness causality when clicking Refresh", async () => {
+    const get = vi.fn(async () => ({
+      data: {
+        state: "fresh",
+        scoped: false,
+        causes: baseCauses,
+        generations: { active: 10132, pending: 0, completed: 9, superseded: 0, failed: 0 },
+        pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+        recent_transitions: [],
+      },
+      error: null,
+      truth: null,
+    }));
+    render(<FreshnessCausalityPage client={{ get } as unknown as EshuApiClient} />);
+
+    expect(await screen.findByText("10.1k")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
 });

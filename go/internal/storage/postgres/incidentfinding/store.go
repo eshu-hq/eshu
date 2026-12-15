@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// Table is the side table migration 506 creates.
+// Table is the side table migration 507 creates.
 const Table = "incident_finding_keys"
 
 // lockScopeSQL serializes per-scope replaces using a transaction-scoped

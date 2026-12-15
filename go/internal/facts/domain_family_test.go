@@ -108,6 +108,11 @@ func TestDomainFamilyLegacyKinds(t *testing.T) {
 		{kind: "crossplane_claims", want: DomainFamilyCloudInfra},
 		{kind: "crossplane_resource", want: DomainFamilyCloudInfra},
 
+		// Extracted satellite collector-aws-cloud.* kinds (2026-12-15 live census)
+		{kind: "collector-aws-cloud.record", want: DomainFamilyCloudInfra},
+		{kind: "collector-aws-cloud.snapshot", want: DomainFamilyCloudInfra},
+		{kind: "collector-aws-cloud.warning", want: DomainFamilyCloudInfra},
+
 		// Unregistered reducer-derived kinds emitted directly by reducers
 		{kind: "reducer_eshu_search_document", want: DomainFamilyReducerDerived},
 		{kind: "reducer_cloud_resource_identity", want: DomainFamilyReducerDerived},
@@ -235,7 +240,8 @@ func TestDomainFamilyFailClosedOnUnknownAndBlankKinds(t *testing.T) {
 		{name: "unregistered code prefix", kind: "code_unknown_unregistered"},
 		{name: "unregistered reducer prefix", kind: "reducer_unknown_unregistered"},
 		{name: "bare crossplane prefix", kind: "crossplane_"},
-		{name: "known unmapped QA legacy kind", kind: "collector-aws-cloud.record"},
+		{name: "unmapped collector-aws-cloud suffix", kind: "collector-aws-cloud.unknown"},
+		{name: "unmapped synthetic kind", kind: "unmapped.synthetic_kind"},
 	}
 
 	for _, tc := range cases {
@@ -301,7 +307,10 @@ func expectedDomainFamilyByADRRule(kind string) (DomainFamily, bool) {
 		strings.HasPrefix(kind, "crossplane_"),
 		kind == "ec2_instance_posture",
 		kind == "rds_instance_posture",
-		kind == "s3_bucket_posture":
+		kind == "s3_bucket_posture",
+		kind == "collector-aws-cloud.record",
+		kind == "collector-aws-cloud.snapshot",
+		kind == "collector-aws-cloud.warning":
 		return DomainFamilyCloudInfra, true
 	case strings.HasPrefix(kind, "codeowners."),
 		strings.HasPrefix(kind, "ref_overlay."),
