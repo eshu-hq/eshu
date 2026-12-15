@@ -205,4 +205,45 @@ describe("AskPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask Eshu" }));
     expect(await screen.findByText("Type a question first.")).toBeInTheDocument();
   });
+
+  it("retains the disabled state while a new source probe is in flight", async () => {
+    let resolveSecond: ((value: Response) => void) | undefined;
+    let probeCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = urlFromRequestInfo(input);
+        if (!url.includes("/status/answer-narration")) {
+          throw new Error("ask should not be called while disabled");
+        }
+        probeCalls += 1;
+        if (probeCalls === 1) {
+          return Promise.resolve(probeResponse("disabled", "ESHU_ASK_ENABLED is unset"));
+        }
+        return new Promise<Response>((resolve) => {
+          resolveSecond = resolve;
+        });
+      }),
+    );
+
+    const view = render(
+      <MemoryRouter>
+        <AskPage source={connectedSource({ base: "https://one.example/api/" })} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Ask Eshu is turned off")).toBeInTheDocument();
+
+    // Switching sources must not flash the askable input while the new probe is pending.
+    view.rerender(
+      <MemoryRouter>
+        <AskPage source={connectedSource({ base: "https://two.example/api/" })} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("Ask Eshu is turned off")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ask Eshu a question")).not.toBeInTheDocument();
+
+    resolveSecond?.(probeResponse("available"));
+    expect(await screen.findByLabelText("Ask Eshu a question")).toBeInTheDocument();
+  });
 });

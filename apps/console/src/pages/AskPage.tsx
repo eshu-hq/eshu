@@ -25,7 +25,8 @@ import { ReasoningTrace } from "../components/ask/ReasoningTrace";
 import { AskErrorView, DemoState, DisabledState } from "../components/ask/states";
 import type { SourceState } from "../components/SourceControls";
 import { useAsyncResource } from "../hooks/useAsyncResource";
-import { useFocusWhen, useTransientFlag, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import { useTransientFlag } from "../hooks/useTransientFlag";
 import "./askPage.css";
 
 type Phase = "idle" | "streaming" | "done" | "error";
@@ -71,23 +72,20 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   const [traces, setTraces] = useState<readonly AskTraceStep[]>([]);
   const [answer, setAnswer] = useState<AskAnswer | null>(null);
   const [error, setError] = useState<AskError | null>(null);
-  const invalidFlag = useTransientFlag(1600);
+  const [invalid, triggerInvalid, clearInvalid] = useTransientFlag(1600);
   const abortRef = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const sourceKey = `${source.base}\0${source.key}`;
-
-  // Capability probe decides disabled vs evidence-only presentation.
+  // Capability probe decides disabled vs evidence-only presentation. Retain the
+  // last resolved probe while a new source's probe is in flight so switching
+  // away from a disabled source does not briefly flash the askable input.
   const probeResource = useAsyncResource(
-    async () => ({
-      sourceKey,
-      probe: await askNarrationStatus({ baseUrl: source.base, apiKey: source.key }),
-    }),
+    () => askNarrationStatus({ baseUrl: source.base, apiKey: source.key }),
     [source.base, source.key],
     {
       enabled: true,
       fallbackError: "",
-      onSuccess: ({ probe: result }) => {
+      onSuccess: (result) => {
         // Ask a ?q= question once on arrival, only when Ask can answer it.
         if (
           initialQuestion.length > 0 &&
@@ -101,8 +99,7 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
       },
     },
   );
-  const probe =
-    probeResource.data?.sourceKey === sourceKey ? probeResource.data.probe : DEFAULT_PROBE;
+  const probe = probeResource.data ?? DEFAULT_PROBE;
 
   // Abort any in-flight stream on unmount.
   useUnmountCleanup(() => {
@@ -122,8 +119,8 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   }
 
   function handleQuestionChange(next: string): void {
-    if (invalidFlag.active && next.trim().length > 0) {
-      invalidFlag.clear();
+    if (invalid && next.trim().length > 0) {
+      clearInvalid();
     }
     setQuestion(next);
   }
@@ -131,10 +128,10 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   function submit(override?: string): void {
     const next = (typeof override === "string" ? override : question).trim();
     if (next.length === 0) {
-      invalidFlag.trigger();
+      triggerInvalid();
       return;
     }
-    invalidFlag.clear();
+    clearInvalid();
     if (typeof override === "string") {
       setQuestion(override);
     }
@@ -221,7 +218,7 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
 
       <AskInput
         format={format}
-        invalid={invalidFlag.active}
+        invalid={invalid}
         onCancel={cancel}
         onFormatChange={handleFormatChange}
         onQuestionChange={handleQuestionChange}

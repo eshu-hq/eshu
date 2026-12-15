@@ -41,4 +41,20 @@ describe("useTransientFlag", () => {
       vi.advanceTimersByTime(2000);
     });
   });
+
+  it("supports clearing the flag and cancelling the pending timer immediately", () => {
+    const { result } = renderHook(() => useTransientFlag(1400));
+
+    act(() => {
+      result.current[1]();
+    });
+    expect(result.current[0]).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+
+    act(() => {
+      result.current[2]();
+    });
+    expect(result.current[0]).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

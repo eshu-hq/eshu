@@ -4,9 +4,17 @@
 // (#12038 ESLint ratchet).
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useTransientFlag(durationMs: number): readonly [boolean, () => void] {
+export function useTransientFlag(durationMs: number): readonly [boolean, () => void, () => void] {
   const [active, setActive] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clear = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setActive(false);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -28,5 +36,5 @@ export function useTransientFlag(durationMs: number): readonly [boolean, () => v
     }, durationMs);
   }, [durationMs]);
 
-  return [active, trigger] as const;
+  return [active, trigger, clear] as const;
 }

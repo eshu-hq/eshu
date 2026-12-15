@@ -76,16 +76,18 @@ function ContentSearchSession({
     value: navigation?.repoId ?? "",
   });
   const [limit, setLimit] = useState(navigation?.limit ?? 50);
-  const [searchState, setSearchState] = useState<{
-    readonly client: EshuApiClient | undefined;
-    readonly value: SearchState;
-  }>({
-    client,
-    value: { status: "idle" },
-  });
+  const [trackedClient, setTrackedClient] = useState(client);
+  const [clientEpoch, setClientEpoch] = useState(0);
+  const [state, setState] = useState<SearchState>({ status: "idle" });
   const generation = useRef(0);
+  const epochRef = useRef(clientEpoch);
 
-  const state: SearchState = searchState.client === client ? searchState.value : { status: "idle" };
+  if (trackedClient !== client) {
+    setTrackedClient(client);
+    setClientEpoch((epoch) => epoch + 1);
+    setState({ status: "idle" });
+  }
+  epochRef.current = clientEpoch;
 
   let repoId = manualRepo.value;
   let unresolvedScope = "";
@@ -111,43 +113,37 @@ function ContentSearchSession({
 
   function clearResults(): void {
     generation.current += 1;
-    setSearchState({ client, value: { status: "idle" } });
+    setState({ status: "idle" });
   }
 
   async function run(request: FileSearchRequest, previous?: ReadyState): Promise<void> {
     if (!client) return;
-    const activeClient = client;
+    const startedEpoch = epochRef.current;
     const current = ++generation.current;
-    setSearchState({ client: activeClient, value: { status: "loading", previous } });
+    setState({ status: "loading", previous });
     try {
-      const page = await searchFileContent(activeClient, request);
-      if (generation.current !== current) return;
+      const page = await searchFileContent(client, request);
+      if (generation.current !== current || epochRef.current !== startedEpoch) return;
       const prior = previous?.results ?? [];
       const targetLimit = previous?.targetLimit ?? page.limit;
       const remaining = Math.max(0, targetLimit - prior.length);
       const appended = page.results.slice(0, remaining);
       const hasMore = page.truncated || (remaining === 0 && page.results.length > 0);
-      setSearchState({
-        client: activeClient,
-        value: {
-          status: "ready",
-          page,
-          request,
-          results: [...prior, ...appended],
-          initialOffset: previous?.initialOffset ?? request.offset ?? 0,
-          targetLimit,
-          hasMore,
-          pass: (previous?.pass ?? 0) + 1,
-        },
+      setState({
+        status: "ready",
+        page,
+        request,
+        results: [...prior, ...appended],
+        initialOffset: previous?.initialOffset ?? request.offset ?? 0,
+        targetLimit,
+        hasMore,
+        pass: (previous?.pass ?? 0) + 1,
       });
     } catch (error) {
-      if (generation.current === current) {
-        setSearchState({
-          client: activeClient,
-          value: {
-            status: "error",
-            message: error instanceof Error ? error.message : "File search failed",
-          },
+      if (generation.current === current && epochRef.current === startedEpoch) {
+        setState({
+          status: "error",
+          message: error instanceof Error ? error.message : "File search failed",
         });
       }
     }

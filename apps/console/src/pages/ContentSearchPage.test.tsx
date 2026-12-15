@@ -288,12 +288,58 @@ describe("ContentSearchPage", () => {
 
     expect(await screen.findByText("Alpha (repo-a)")).toBeInTheDocument();
 
-    // Swapping client clears prior client's results immediately.
+    // Swapping client clears prior client's results and does not resurrect them on swap back.
     view.rerender(
       <MemoryRouter>
         <ContentSearchPage client={clientB} repositoryCatalog={catalog} />
       </MemoryRouter>,
     );
     expect(screen.queryByText("Alpha (repo-a)")).not.toBeInTheDocument();
+
+    view.rerender(
+      <MemoryRouter>
+        <ContentSearchPage client={clientA} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("Alpha (repo-a)")).not.toBeInTheDocument();
+  });
+
+  it("drops an in-flight search from an old client when swapping away and back", async () => {
+    let resolveInFlight: ((value: unknown) => void) | undefined;
+    const postA = vi.fn().mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveInFlight = done;
+        }),
+    );
+    const clientA = { post: postA } as unknown as EshuApiClient;
+    const clientB = { post: vi.fn() } as unknown as EshuApiClient;
+    const catalog = readyRepositoryCatalog([repository]);
+
+    const view = render(
+      <MemoryRouter>
+        <ContentSearchPage client={clientA} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Content pattern"), { target: { value: "token" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fresh search" }));
+
+    // Swap A -> B -> A while A's request is still in flight.
+    view.rerender(
+      <MemoryRouter>
+        <ContentSearchPage client={clientB} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+    view.rerender(
+      <MemoryRouter>
+        <ContentSearchPage client={clientA} repositoryCatalog={catalog} />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      resolveInFlight?.(answer(partial()));
+    });
+    expect(screen.queryByText("a.go")).not.toBeInTheDocument();
   });
 });

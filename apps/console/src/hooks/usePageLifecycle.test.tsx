@@ -1,14 +1,9 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { MemoryRouter, useLocation, useSearchParams } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  useCanonicalSearchParam,
-  useFocusWhen,
-  useTransientFlag,
-  useUnmountCleanup,
-} from "./usePageLifecycle";
+import { useCanonicalSearchParam, useFocusWhen, useUnmountCleanup } from "./usePageLifecycle";
 
 describe("useUnmountCleanup", () => {
   it("invokes the latest cleanup callback only on unmount", () => {
@@ -59,51 +54,6 @@ describe("useFocusWhen", () => {
     expect(other).toHaveFocus();
     rerender(<Harness active={true} triggerKey={2} />);
     expect(heading).toHaveFocus();
-  });
-});
-
-describe("useTransientFlag", () => {
-  it("activates on trigger, resets after duration, supports clear, and cleans up on unmount", () => {
-    vi.useFakeTimers();
-    try {
-      const { result, unmount } = renderHook(() => useTransientFlag(1600));
-      expect(result.current.active).toBe(false);
-
-      act(() => {
-        result.current.trigger();
-      });
-      expect(result.current.active).toBe(true);
-
-      act(() => {
-        vi.advanceTimersByTime(1599);
-      });
-      expect(result.current.active).toBe(true);
-
-      act(() => {
-        vi.advanceTimersByTime(1);
-      });
-      expect(result.current.active).toBe(false);
-
-      act(() => {
-        result.current.trigger();
-      });
-      expect(result.current.active).toBe(true);
-
-      act(() => {
-        result.current.clear();
-      });
-      expect(result.current.active).toBe(false);
-
-      act(() => {
-        result.current.trigger();
-      });
-      unmount();
-      act(() => {
-        vi.advanceTimersByTime(2000);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
