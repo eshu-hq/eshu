@@ -44,6 +44,8 @@ describe("TokensSection — unavailable / empty", () => {
   it("does not render the create control without a client (read-only view)", () => {
     render(<TokensSection tokens={[oneToken]} unavailable={false} onChanged={() => {}} />);
     expect(screen.queryByRole("button", { name: "Create token" })).not.toBeInTheDocument();
+    const scrollRegion = screen.getByRole("region", { name: "API tokens table" });
+    expect(scrollRegion).toHaveAttribute("tabindex", "0");
   });
 });
 
