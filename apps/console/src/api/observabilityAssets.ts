@@ -116,7 +116,7 @@ function buildQuery(params: ObservabilityAssetQueryParams): {
   const qs = new URLSearchParams({ limit: String(limit) });
   setParam(qs, "asset_kind", params.assetKind);
   const q = params.q?.trim() ?? "";
-  if (q.length >= OBSERVABILITY_ASSET_MIN_QUERY_LEN) {
+  if ([...q].length >= OBSERVABILITY_ASSET_MIN_QUERY_LEN) {
     qs.set("q", q);
   }
   setParam(qs, "provider", params.provider);

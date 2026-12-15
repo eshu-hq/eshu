@@ -41,8 +41,9 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
 
   const canLoad = Boolean(client);
   const activeCursor = cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : undefined;
+  const trimmedDraft = draftQuery.trim();
   const queryTooShort =
-    draftQuery.trim().length > 0 && draftQuery.trim().length < OBSERVABILITY_ASSET_MIN_QUERY_LEN;
+    trimmedDraft.length > 0 && [...trimmedDraft].length < OBSERVABILITY_ASSET_MIN_QUERY_LEN;
 
   const res = useAsyncResource(
     (signal) => {
@@ -77,9 +78,8 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
 
   function submitSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const trimmed = draftQuery.trim();
-    if (trimmed.length > 0 && trimmed.length < OBSERVABILITY_ASSET_MIN_QUERY_LEN) return;
-    setAppliedQuery(trimmed);
+    if (queryTooShort) return;
+    setAppliedQuery(trimmedDraft);
     setCursorStack([]);
   }
 
@@ -115,6 +115,7 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
       <div aria-label="Rule kind filter" className="obs-pill-row" role="group">
         {RULE_KINDS.map((kind) => (
           <button
+            aria-pressed={assetKind === kind.value}
             className={`obs-pill ${assetKind === kind.value ? "active" : ""}`}
             key={kind.value || "all"}
             onClick={() => {
@@ -132,7 +133,6 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         <label className="obs-field obs-field-grow">
           <span>Search rule name (min 3 chars)</span>
           <input
-            aria-label="Search rules and alerts"
             className="popover-input"
             onChange={(e) => setDraftQuery(e.target.value)}
             placeholder="e.g. HighErrorRate, PodCrashLooping..."
@@ -142,7 +142,6 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         <label className="obs-field">
           <span>State</span>
           <select
-            aria-label="Filter rules by state"
             className="popover-input"
             onChange={(e) => {
               setStateFilter(e.target.value);
@@ -159,7 +158,6 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         <label className="obs-field">
           <span>Severity</span>
           <select
-            aria-label="Filter rules by severity"
             className="popover-input"
             onChange={(e) => {
               setSeverity(e.target.value);
@@ -176,7 +174,6 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         <label className="obs-field">
           <span>Provider</span>
           <select
-            aria-label="Filter rules by provider"
             className="popover-input"
             onChange={(e) => {
               setProvider(e.target.value);
@@ -185,7 +182,8 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
             value={provider}
           >
             <option value="">All providers</option>
-            <option value="prometheus">Prometheus / Mimir</option>
+            <option value="prometheus">Prometheus</option>
+            <option value="mimir">Mimir</option>
             <option value="grafana">Grafana</option>
             <option value="loki">Loki</option>
           </select>
@@ -214,6 +212,12 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
         </div>
       </form>
 
+      {queryTooShort ? (
+        <p className="t-mut obs-hint">
+          Enter at least {OBSERVABILITY_ASSET_MIN_QUERY_LEN} characters to filter rule names.
+        </p>
+      ) : null}
+
       {res.error ? (
         <div className="obs-error-bar" role="alert">
           <span>
@@ -235,86 +239,88 @@ export function ObservabilityRulesTab({ client }: ObservabilityRulesTabProps): R
           <p className="empty" role="status">
             Loading observability rules...
           </p>
+        ) : res.error && rows.length === 0 ? (
+          <p className="empty">Failed to load: {res.error}</p>
         ) : rows.length === 0 ? (
           <p className="empty">No observability rules or alerts match these filters.</p>
         ) : (
-          <>
-            <table className="tbl obs-table">
-              <thead>
-                <tr>
-                  <th>Rule / Alert</th>
-                  <th>Kind &amp; Provider</th>
-                  <th>State &amp; Severity</th>
-                  <th>Service / Namespace</th>
-                  <th>Metrics</th>
+          <table className="tbl obs-table">
+            <thead>
+              <tr>
+                <th>Rule / Alert</th>
+                <th>Kind &amp; Provider</th>
+                <th>State &amp; Severity</th>
+                <th>Service / Namespace</th>
+                <th>Metrics</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.scopeId}:${row.assetId}`}>
+                  <td className="obs-wrap-cell">
+                    <div style={{ fontWeight: 600 }}>{row.title}</div>
+                    {row.folderTitle ? (
+                      <div className="t-mut obs-subline">{row.folderTitle}</div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <div className="obs-badge-stack">
+                      <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
+                      {row.provider ? <Badge tone="neutral">{row.provider}</Badge> : null}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="obs-badge-stack">
+                      {row.state ? <Badge tone={stateTone(row.state)}>{row.state}</Badge> : null}
+                      {row.severity ? (
+                        <Badge tone={severityTone(row.severity)}>{row.severity}</Badge>
+                      ) : null}
+                      {!row.state && !row.severity ? <span className="t-mut">—</span> : null}
+                    </div>
+                  </td>
+                  <td className="obs-wrap-cell">
+                    <div>{row.serviceName || "—"}</div>
+                    {row.namespace ? (
+                      <div className="mono t-mut obs-subline">{row.namespace}</div>
+                    ) : null}
+                  </td>
+                  <td className="mono obs-wrap-cell obs-subline">
+                    {row.referencedMetrics.length > 0
+                      ? row.referencedMetrics.slice(0, 3).join(", ")
+                      : "—"}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.scopeId}:${row.assetId}`}>
-                    <td className="obs-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{row.title}</div>
-                      {row.folderTitle ? (
-                        <div className="t-mut obs-subline">{row.folderTitle}</div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <div className="obs-badge-stack">
-                        <Badge tone="neutral">{row.assetKind.replace(/_/g, " ")}</Badge>
-                        {row.provider ? <Badge tone="neutral">{row.provider}</Badge> : null}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="obs-badge-stack">
-                        {row.state ? <Badge tone={stateTone(row.state)}>{row.state}</Badge> : null}
-                        {row.severity ? (
-                          <Badge tone={severityTone(row.severity)}>{row.severity}</Badge>
-                        ) : null}
-                        {!row.state && !row.severity ? <span className="t-mut">—</span> : null}
-                      </div>
-                    </td>
-                    <td className="obs-wrap-cell">
-                      <div>{row.serviceName || "—"}</div>
-                      {row.namespace ? (
-                        <div className="mono t-mut obs-subline">{row.namespace}</div>
-                      ) : null}
-                    </td>
-                    <td className="mono obs-wrap-cell obs-subline">
-                      {row.referencedMetrics.length > 0
-                        ? row.referencedMetrics.slice(0, 3).join(", ")
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="obs-pager">
-              <span className="t-mut obs-subline">Page {cursorStack.length + 1}</span>
-              <div className="obs-pager-btns">
-                <button
-                  className="btn ghost"
-                  disabled={cursorStack.length === 0 || res.loading}
-                  onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
-                  type="button"
-                >
-                  Previous
-                </button>
-                <button
-                  className="btn ghost"
-                  disabled={!res.data?.truncated || !res.data.nextCursor || res.loading}
-                  onClick={() => {
-                    const next = res.data?.nextCursor;
-                    if (next) setCursorStack((cur) => [...cur, next]);
-                  }}
-                  type="button"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </>
+              ))}
+            </tbody>
+          </table>
         )}
+
+        {rows.length > 0 || cursorStack.length > 0 ? (
+          <div className="obs-pager">
+            <span className="t-mut obs-subline">Page {cursorStack.length + 1}</span>
+            <div className="obs-pager-btns">
+              <button
+                className="btn ghost"
+                disabled={cursorStack.length === 0 || res.loading}
+                onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
+                type="button"
+              >
+                Previous
+              </button>
+              <button
+                className="btn ghost"
+                disabled={!res.data?.truncated || !res.data.nextCursor || res.loading}
+                onClick={() => {
+                  const next = res.data?.nextCursor;
+                  if (next) setCursorStack((cur) => [...cur, next]);
+                }}
+                type="button"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        ) : null}
       </Panel>
     </div>
   );

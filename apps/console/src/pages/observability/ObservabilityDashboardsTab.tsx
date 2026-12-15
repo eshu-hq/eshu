@@ -23,15 +23,18 @@ export function ObservabilityDashboardsTab({
   const [draftQuery, setDraftQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [provider, setProvider] = useState("");
-  const [serviceName, setServiceName] = useState("");
-  const [namespace, setNamespace] = useState("");
+  const [draftServiceName, setDraftServiceName] = useState("");
+  const [appliedServiceName, setAppliedServiceName] = useState("");
+  const [draftNamespace, setDraftNamespace] = useState("");
+  const [appliedNamespace, setAppliedNamespace] = useState("");
   const [cursorStack, setCursorStack] = useState<readonly string[]>([]);
   const [retryNonce, setRetryNonce] = useState(0);
 
   const canLoad = Boolean(client);
   const activeCursor = cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : undefined;
+  const trimmedDraft = draftQuery.trim();
   const queryTooShort =
-    draftQuery.trim().length > 0 && draftQuery.trim().length < OBSERVABILITY_ASSET_MIN_QUERY_LEN;
+    trimmedDraft.length > 0 && [...trimmedDraft].length < OBSERVABILITY_ASSET_MIN_QUERY_LEN;
 
   const res = useAsyncResource(
     (signal) => {
@@ -41,15 +44,23 @@ export function ObservabilityDashboardsTab({
         {
           q: appliedQuery,
           provider: provider || undefined,
-          serviceName: serviceName.trim() || undefined,
-          namespace: namespace.trim() || undefined,
+          serviceName: appliedServiceName || undefined,
+          namespace: appliedNamespace || undefined,
           cursor: activeCursor,
           limit: PAGE_SIZE,
         },
         { signal },
       );
     },
-    [client, appliedQuery, provider, serviceName, namespace, activeCursor, retryNonce],
+    [
+      client,
+      appliedQuery,
+      provider,
+      appliedServiceName,
+      appliedNamespace,
+      activeCursor,
+      retryNonce,
+    ],
     {
       enabled: canLoad,
       fallbackError: "Failed to load observability dashboards.",
@@ -62,9 +73,10 @@ export function ObservabilityDashboardsTab({
 
   function submitSearch(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const trimmed = draftQuery.trim();
-    if (trimmed.length > 0 && trimmed.length < OBSERVABILITY_ASSET_MIN_QUERY_LEN) return;
-    setAppliedQuery(trimmed);
+    if (queryTooShort) return;
+    setAppliedQuery(trimmedDraft);
+    setAppliedServiceName(draftServiceName.trim());
+    setAppliedNamespace(draftNamespace.trim());
     setCursorStack([]);
   }
 
@@ -74,7 +86,6 @@ export function ObservabilityDashboardsTab({
         <label className="obs-field obs-field-grow">
           <span>Search dashboard title (min 3 chars)</span>
           <input
-            aria-label="Search dashboards"
             className="popover-input"
             onChange={(e) => setDraftQuery(e.target.value)}
             placeholder="e.g. Golden Signals, EKS, Postgres..."
@@ -84,7 +95,6 @@ export function ObservabilityDashboardsTab({
         <label className="obs-field">
           <span>Provider</span>
           <select
-            aria-label="Filter dashboards by provider"
             className="popover-input"
             onChange={(e) => {
               setProvider(e.target.value);
@@ -94,48 +104,43 @@ export function ObservabilityDashboardsTab({
           >
             <option value="">All providers</option>
             <option value="grafana">Grafana</option>
-            <option value="prometheus">Prometheus / Mimir</option>
+            <option value="prometheus">Prometheus</option>
+            <option value="mimir">Mimir</option>
           </select>
         </label>
         <label className="obs-field">
           <span>Service</span>
           <input
-            aria-label="Filter dashboards by service"
             className="popover-input mono"
-            onChange={(e) => {
-              setServiceName(e.target.value);
-              setCursorStack([]);
-            }}
+            onChange={(e) => setDraftServiceName(e.target.value)}
             placeholder="optional"
-            value={serviceName}
+            value={draftServiceName}
           />
         </label>
         <label className="obs-field">
           <span>Namespace</span>
           <input
-            aria-label="Filter dashboards by namespace"
             className="popover-input mono"
-            onChange={(e) => {
-              setNamespace(e.target.value);
-              setCursorStack([]);
-            }}
+            onChange={(e) => setDraftNamespace(e.target.value)}
             placeholder="optional"
-            value={namespace}
+            value={draftNamespace}
           />
         </label>
         <div className="obs-filter-actions">
           <button className="btn primary" disabled={!canLoad || queryTooShort} type="submit">
             Apply
           </button>
-          {appliedQuery || provider || serviceName || namespace ? (
+          {appliedQuery || provider || appliedServiceName || appliedNamespace ? (
             <button
               className="btn ghost"
               onClick={() => {
                 setDraftQuery("");
                 setAppliedQuery("");
                 setProvider("");
-                setServiceName("");
-                setNamespace("");
+                setDraftServiceName("");
+                setAppliedServiceName("");
+                setDraftNamespace("");
+                setAppliedNamespace("");
                 setCursorStack([]);
               }}
               type="button"
@@ -173,94 +178,100 @@ export function ObservabilityDashboardsTab({
           <p className="empty" role="status">
             Loading observability dashboards...
           </p>
+        ) : res.error && rows.length === 0 ? (
+          <p className="empty">Failed to load: {res.error}</p>
         ) : rows.length === 0 ? (
           <p className="empty">No observability dashboards match these filters.</p>
         ) : (
-          <>
-            <table className="tbl obs-table">
-              <thead>
-                <tr>
-                  <th>Dashboard</th>
-                  <th>Provider &amp; Folder</th>
-                  <th>Service / Scope</th>
-                  <th>Referenced metrics &amp; tags</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.scopeId}:${row.assetId}`}>
-                    <td className="obs-wrap-cell">
-                      <div style={{ fontWeight: 600 }}>{row.title}</div>
-                      <div className="mono t-mut obs-subline">
-                        {row.providerObjectUid || row.assetId}
-                      </div>
-                    </td>
-                    <td className="obs-wrap-cell">
-                      <div className="obs-badge-stack">
-                        <Badge tone="neutral">{row.provider || "grafana"}</Badge>
-                        {row.folderTitle ? <Badge tone="teal">{row.folderTitle}</Badge> : null}
-                      </div>
-                    </td>
-                    <td className="obs-wrap-cell">
-                      <div>{row.serviceName || "—"}</div>
-                      {row.namespace || row.clusterName ? (
-                        <div className="mono t-mut obs-subline">
-                          {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="obs-wrap-cell">
-                      {row.referencedMetrics.length > 0 ? (
-                        <div className="mono obs-subline">
-                          {row.referencedMetrics.slice(0, 4).join(", ")}
-                          {row.referencedMetrics.length > 4
-                            ? ` +${row.referencedMetrics.length - 4} more`
-                            : ""}
-                        </div>
-                      ) : null}
-                      {row.tags.length > 0 ? (
-                        <div className="obs-badge-stack" style={{ marginTop: 4 }}>
-                          {row.tags.slice(0, 5).map((tag) => (
-                            <Badge key={tag} tone="neutral">
-                              {tag}
-                            </Badge>
-                          ))}
-                        </div>
-                      ) : row.referencedMetrics.length === 0 ? (
+          <table className="tbl obs-table">
+            <thead>
+              <tr>
+                <th>Dashboard</th>
+                <th>Provider &amp; Folder</th>
+                <th>Service / Scope</th>
+                <th>Referenced metrics &amp; tags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.scopeId}:${row.assetId}`}>
+                  <td className="obs-wrap-cell">
+                    <div style={{ fontWeight: 600 }}>{row.title}</div>
+                    <div className="mono t-mut obs-subline">
+                      {row.providerObjectUid || row.assetId}
+                    </div>
+                  </td>
+                  <td className="obs-wrap-cell">
+                    <div className="obs-badge-stack">
+                      {row.provider ? (
+                        <Badge tone="neutral">{row.provider}</Badge>
+                      ) : (
                         <span className="t-mut">—</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="obs-pager">
-              <span className="t-mut obs-subline">Page {cursorStack.length + 1}</span>
-              <div className="obs-pager-btns">
-                <button
-                  className="btn ghost"
-                  disabled={cursorStack.length === 0 || res.loading}
-                  onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
-                  type="button"
-                >
-                  Previous
-                </button>
-                <button
-                  className="btn ghost"
-                  disabled={!res.data?.truncated || !res.data.nextCursor || res.loading}
-                  onClick={() => {
-                    const next = res.data?.nextCursor;
-                    if (next) setCursorStack((cur) => [...cur, next]);
-                  }}
-                  type="button"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </>
+                      )}
+                      {row.folderTitle ? <Badge tone="teal">{row.folderTitle}</Badge> : null}
+                    </div>
+                  </td>
+                  <td className="obs-wrap-cell">
+                    <div>{row.serviceName || "—"}</div>
+                    {row.namespace || row.clusterName ? (
+                      <div className="mono t-mut obs-subline">
+                        {[row.namespace, row.clusterName].filter(Boolean).join(" · ")}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="obs-wrap-cell">
+                    {row.referencedMetrics.length > 0 ? (
+                      <div className="mono obs-subline">
+                        {row.referencedMetrics.slice(0, 4).join(", ")}
+                        {row.referencedMetrics.length > 4
+                          ? ` +${row.referencedMetrics.length - 4} more`
+                          : ""}
+                      </div>
+                    ) : null}
+                    {row.tags.length > 0 ? (
+                      <div className="obs-badge-stack" style={{ marginTop: 4 }}>
+                        {row.tags.slice(0, 5).map((tag, idx) => (
+                          <Badge key={`${tag}-${idx}`} tone="neutral">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : row.referencedMetrics.length === 0 ? (
+                      <span className="t-mut">—</span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
+
+        {rows.length > 0 || cursorStack.length > 0 ? (
+          <div className="obs-pager">
+            <span className="t-mut obs-subline">Page {cursorStack.length + 1}</span>
+            <div className="obs-pager-btns">
+              <button
+                className="btn ghost"
+                disabled={cursorStack.length === 0 || res.loading}
+                onClick={() => setCursorStack((cur) => cur.slice(0, -1))}
+                type="button"
+              >
+                Previous
+              </button>
+              <button
+                className="btn ghost"
+                disabled={!res.data?.truncated || !res.data.nextCursor || res.loading}
+                onClick={() => {
+                  const next = res.data?.nextCursor;
+                  if (next) setCursorStack((cur) => [...cur, next]);
+                }}
+                type="button"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        ) : null}
       </Panel>
     </div>
   );
