@@ -515,13 +515,17 @@ func TestFactRecordsDomainFamilyReadyErrorAndEmptyPaths(t *testing.T) {
 			wantErrIs: sentinel,
 		},
 		{
-			name:      "scan_error",
-			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, scanErr: sentinel} },
+			name: "scan_error",
+			setup: func(d *domainFamilyFakeDB) {
+				d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, scanErr: sentinel}
+			},
 			wantErrIs: sentinel,
 		},
 		{
-			name:      "post_scan_iter_err",
-			setup:     func(d *domainFamilyFakeDB) { d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, iterErr: sentinel} },
+			name: "post_scan_iter_err",
+			setup: func(d *domainFamilyFakeDB) {
+				d.readyRows = &domainFamilyFakeRows{rows: [][]any{{true}}, iterErr: sentinel}
+			},
 			wantErrIs: sentinel,
 		},
 	}
