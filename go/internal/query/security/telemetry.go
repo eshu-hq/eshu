@@ -16,26 +16,28 @@ import (
 const securityMeterName = "eshu/go/internal/query/security"
 
 var (
-	telemetryMu                 sync.Mutex
-	telemetryInitialized        bool
-	queryDurationHist           metric.Float64Histogram
-	queryErrorsCounter          metric.Int64Counter
-	findingsDurationHist        metric.Float64Histogram
-	findingsErrorsCounter       metric.Int64Counter
-	findingsSummaryDurationHist metric.Float64Histogram
-	findingsSummaryErrorsCount  metric.Int64Counter
-	cveCorrDurationHist         metric.Float64Histogram
-	cveCorrErrorsCounter        metric.Int64Counter
-	postureDurationHist         metric.Float64Histogram
-	postureErrorsCounter        metric.Int64Counter
-	remediationDurationHist     metric.Float64Histogram
-	remediationErrorsCounter    metric.Int64Counter
-	remResourcesDurationHist    metric.Float64Histogram
-	remResourcesErrorsCounter   metric.Int64Counter
-	securityGroupsDurationHist  metric.Float64Histogram
-	securityGroupsErrorsCounter metric.Int64Counter
-	cloudflareEdgeDurationHist  metric.Float64Histogram
-	cloudflareEdgeErrorsCounter metric.Int64Counter
+	telemetryMu                  sync.Mutex
+	telemetryInitialized         bool
+	queryDurationHist            metric.Float64Histogram
+	queryErrorsCounter           metric.Int64Counter
+	findingsDurationHist         metric.Float64Histogram
+	findingsErrorsCounter        metric.Int64Counter
+	findingsSummaryDurationHist  metric.Float64Histogram
+	findingsSummaryErrorsCount   metric.Int64Counter
+	findingsCoverageDurationHist metric.Float64Histogram
+	findingsCoverageErrorsCount  metric.Int64Counter
+	cveCorrDurationHist          metric.Float64Histogram
+	cveCorrErrorsCounter         metric.Int64Counter
+	postureDurationHist          metric.Float64Histogram
+	postureErrorsCounter         metric.Int64Counter
+	remediationDurationHist      metric.Float64Histogram
+	remediationErrorsCounter     metric.Int64Counter
+	remResourcesDurationHist     metric.Float64Histogram
+	remResourcesErrorsCounter    metric.Int64Counter
+	securityGroupsDurationHist   metric.Float64Histogram
+	securityGroupsErrorsCounter  metric.Int64Counter
+	cloudflareEdgeDurationHist   metric.Float64Histogram
+	cloudflareEdgeErrorsCounter  metric.Int64Counter
 )
 
 var queryDurationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -104,6 +106,23 @@ func initCoreSecurityTelemetry(meter metric.Meter) {
 	)
 	if err != nil {
 		findingsSummaryErrorsCount = nil
+	}
+	findingsCoverageDurationHist, err = meter.Float64Histogram(
+		"eshu_dp_query_security_findings_coverage_duration_seconds",
+		metric.WithDescription("AWS scan coverage matrix query duration by closed outcome"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
+	)
+	if err != nil {
+		findingsCoverageDurationHist = nil
+	}
+	findingsCoverageErrorsCount, err = meter.Int64Counter(
+		"eshu_dp_query_security_findings_coverage_errors_total",
+		metric.WithDescription("AWS scan coverage matrix query errors by closed reason"),
+		metric.WithUnit("{error}"),
+	)
+	if err != nil {
+		findingsCoverageErrorsCount = nil
 	}
 	cveCorrDurationHist, err = meter.Float64Histogram(
 		"eshu_dp_query_security_cve_correlation_duration_seconds",
@@ -271,6 +290,26 @@ func recordFindingsSummaryError(ctx context.Context, reason string) {
 		return
 	}
 	findingsSummaryErrorsCount.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
+func recordFindingsCoverageDuration(ctx context.Context, start time.Time, outcome string) {
+	ensureTelemetryInstruments()
+	if findingsCoverageDurationHist == nil {
+		return
+	}
+	findingsCoverageDurationHist.Record(
+		ctx,
+		time.Since(start).Seconds(),
+		metric.WithAttributes(attribute.String("outcome", outcome)),
+	)
+}
+
+func recordFindingsCoverageError(ctx context.Context, reason string) {
+	ensureTelemetryInstruments()
+	if findingsCoverageErrorsCount == nil {
+		return
+	}
+	findingsCoverageErrorsCount.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }
 
 func recordCVECorrelationDuration(ctx context.Context, start time.Time, outcome string) {

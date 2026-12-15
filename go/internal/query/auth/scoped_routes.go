@@ -381,6 +381,7 @@ func scopedSecurityFamilyRoute(r *http.Request) bool {
 	case "/api/v0/security/toxic-combinations",
 		"/api/v0/security/findings",
 		"/api/v0/security/findings/summary",
+		"/api/v0/security/findings/coverage",
 		"/api/v0/security/posture",
 		"/api/v0/security/remediation/top-actions",
 		"/api/v0/security/remediation/resources",

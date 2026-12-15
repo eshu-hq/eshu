@@ -24,20 +24,25 @@ import (
 
 type stubFindingsCoverageStore struct {
 	fn      func(context.Context, FindingsCoverageFilter) (FindingsCoverageSummary, error)
+	matFn   func(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error)
 	calls   int
 	lastReq FindingsCoverageFilter
 }
 
-func (s *stubFindingsCoverageStore) SummarizeFindingsCoverage(
-	ctx context.Context,
-	filter FindingsCoverageFilter,
-) (FindingsCoverageSummary, error) {
+func (s *stubFindingsCoverageStore) SummarizeFindingsCoverage(ctx context.Context, filter FindingsCoverageFilter) (FindingsCoverageSummary, error) {
 	s.calls++
 	s.lastReq = filter
 	if s.fn != nil {
 		return s.fn(ctx, filter)
 	}
 	return FindingsCoverageSummary{}, nil
+}
+
+func (s *stubFindingsCoverageStore) ReadCoverageMatrix(ctx context.Context, filter FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error) {
+	if s.matFn != nil {
+		return s.matFn(ctx, filter)
+	}
+	return FindingsCoverageMatrix{Rows: []pgseccov.MatrixRow{}, Summary: pgseccov.EmptyMatrixSummary()}, nil
 }
 
 func makeSummaryGraphWithTotal(total int64) *fakeCVEGraph {
