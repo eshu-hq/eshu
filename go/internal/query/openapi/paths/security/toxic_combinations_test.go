@@ -79,6 +79,18 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if scoped, ok := postureOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("posture x-scoped-token-support = %v, want true", postureOp["x-scoped-token-support"])
 	}
+	for _, want := range []string{
+		"ESHU_QUERY_SECURITY_POSTURE_TIMEOUT",
+		"sbom_attached_distinct_digests",
+		"cloud_resources_tag_correlated",
+		"cloud_resources_derived_owned",
+		"k8s_workloads_live_bound",
+		"k8s_workloads_gitops_synced",
+	} {
+		if !strings.Contains(Routes, want) {
+			t.Fatalf("posture OpenAPI missing #12852 documentation token %q", want)
+		}
+	}
 
 	remOp, ok := parsed["/api/v0/security/remediation/top-actions"]["get"]
 	if !ok {
