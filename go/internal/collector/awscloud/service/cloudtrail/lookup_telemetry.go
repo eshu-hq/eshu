@@ -33,13 +33,18 @@ const (
 	// LookupEvents outcomes by closed outcome label.
 	MetricAWSCloudTrailLookupOutcomesTotal = "eshu_dp_aws_cloudtrail_lookup_outcomes_total"
 
-	// Closed outcome label values for MetricAWSCloudTrailLookupOutcomesTotal.
-	LookupOutcomeOK               = "ok"
-	LookupOutcomeEmpty            = "empty"
+	// LookupOutcomeOK records a bounded CloudTrail lookup that returned at least one event.
+	LookupOutcomeOK = "ok"
+	// LookupOutcomeEmpty records a bounded CloudTrail lookup that succeeded with zero matching events.
+	LookupOutcomeEmpty = "empty"
+	// LookupOutcomePermissionDenied records a bounded CloudTrail lookup denied by IAM permissions.
 	LookupOutcomePermissionDenied = "permission_denied"
-	LookupOutcomeThrottled        = "throttled"
-	LookupOutcomeCapped           = "capped"
-	LookupOutcomeError            = "error"
+	// LookupOutcomeThrottled records a bounded CloudTrail lookup throttled by the AWS CloudTrail API.
+	LookupOutcomeThrottled = "throttled"
+	// LookupOutcomeCapped records a bounded CloudTrail lookup that stopped at the per-run or per-anchor cap.
+	LookupOutcomeCapped = "capped"
+	// LookupOutcomeError records a bounded CloudTrail lookup that failed with an unclassified error.
+	LookupOutcomeError = "error"
 )
 
 var (
