@@ -106,9 +106,10 @@ export function ServiceReportPage({
       : undefined;
   const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
   const canSubmit = client !== undefined && input.trim().length > 0;
+  const graphServiceId = canonicalServiceIdParam(serviceId);
   const graphHref = canLoad
     ? `/service-story/${encodeURIComponent(serviceName)}${
-        serviceId ? `?service_id=${encodeURIComponent(serviceId)}` : ""
+        graphServiceId ? `?service_id=${encodeURIComponent(graphServiceId)}` : ""
       }`
     : undefined;
   const services = model.services.slice(0, 8);

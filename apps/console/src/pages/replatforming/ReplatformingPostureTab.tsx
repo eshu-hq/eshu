@@ -274,7 +274,9 @@ export function ReplatformingPostureTab({
                       <th>Cloud</th>
                       <th className="num">IaC</th>
                       <th className="num">Rogue</th>
-                      <th className="num">Cov</th>
+                      <th aria-label="Coverage" className="num">
+                        <abbr title="Coverage">Cov</abbr>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

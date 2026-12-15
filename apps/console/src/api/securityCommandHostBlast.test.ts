@@ -15,7 +15,7 @@ describe("loadHostBlastRadius", () => {
             account_id: "111122223333",
             account_name: "staging",
           },
-          code_and_iac: { observed: false },
+          code_and_iac_ownership: { status: "NOT_OBSERVED" },
         },
         error: null,
         truth: null,
