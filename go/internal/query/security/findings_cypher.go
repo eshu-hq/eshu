@@ -314,19 +314,19 @@ func buildFindingPredicates(
 	}
 	if pq.Filters.Since != "" {
 		predicates = append(predicates, "f.last_seen_at >= $since")
-		params["since"] = secfinding.CanonicalizeTimestamp(pq.Filters.Since)
+		params["since"] = widenSinceIndexBound(pq.Filters.Since)
 	}
 	if pq.Filters.Until != "" {
 		predicates = append(predicates, "f.last_seen_at <= $until")
-		params["until"] = secfinding.CanonicalizeTimestamp(pq.Filters.Until)
+		params["until"] = widenUntilIndexBound(pq.Filters.Until)
 	}
 	if pq.Filters.FirstSeenSince != "" {
 		predicates = append(predicates, "f.first_seen_at >= $first_seen_since")
-		params["first_seen_since"] = secfinding.CanonicalizeTimestamp(pq.Filters.FirstSeenSince)
+		params["first_seen_since"] = widenSinceIndexBound(pq.Filters.FirstSeenSince)
 	}
 	if pq.Filters.FirstSeenUntil != "" {
 		predicates = append(predicates, "f.first_seen_at <= $first_seen_until")
-		params["first_seen_until"] = secfinding.CanonicalizeTimestamp(pq.Filters.FirstSeenUntil)
+		params["first_seen_until"] = widenUntilIndexBound(pq.Filters.FirstSeenUntil)
 	}
 	if pq.Filters.RemoteIP != "" {
 		predicates = append(predicates, "f.actor_remote_ip = $remote_ip")

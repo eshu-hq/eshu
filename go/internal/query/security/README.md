@@ -61,15 +61,15 @@ matches what its list read can see.
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
-| `since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound formatted to fixed-width UTC nanoseconds (`f.last_seen_at >= $since`) | unset |
-| `until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound formatted to fixed-width UTC nanoseconds (`f.last_seen_at <= $until`, must be `>= since`) | unset |
-| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound formatted to fixed-width UTC nanoseconds (`f.first_seen_at >= $first_seen_since`) | unset |
-| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound formatted to fixed-width UTC nanoseconds (`f.first_seen_at <= $first_seen_until`, must be `>= first_seen_since`) | unset |
+| `since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `last_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.last_seen_at >= $since` by `-15h` for index seeks and Go applies exact-instant filtering) | unset |
+| `until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `last_seen_at` (must be `>= since`; Cypher widens `f.last_seen_at <= $until` by `+15h` for index seeks and Go applies exact-instant filtering) | unset |
+| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive lower bound on `first_seen_at` (echoed as fixed-width UTC nanoseconds; Cypher widens `f.first_seen_at >= $first_seen_since` by `-15h` and Go applies exact-instant filtering) | unset |
+| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano exact-instant inclusive upper bound on `first_seen_at` (must be `>= first_seen_since`; Cypher widens `f.first_seen_at <= $first_seen_until` by `+15h` and Go applies exact-instant filtering) | unset |
 | `remote_ip` | `string` | Optional exact actor remote IP filter (`<= 128` chars, matches `f.actor_remote_ip`) | unset |
 | `principal_arn` | `string` | Optional exact actor principal ARN filter (`<= 512` chars, matches `f.actor_principal_arn`) | unset |
 | `access_key_id` | `string` | Optional exact actor public access key ID filter (`<= 128` chars, matches `f.actor_access_key_id`) | unset |
 | `role_session_name` | `string` | Optional exact actor role session name filter (`<= 128` chars, matches `f.actor_role_session_name`) | unset |
-| `include_samples` | `bool` | Optional `true\|false` toggle for provider-generated synthetic sample findings (`f.is_sample = true`); when `false`, excludes `f.is_sample = true` while keeping `NULL` and `false` nodes | `false` |
+| `include_samples` | `bool` | Optional `true\|false` opt-in on `/findings` and `/findings/summary` for provider-generated synthetic sample findings (`f.is_sample = true`); when `false`, excludes `f.is_sample = true` while keeping `NULL` and `false` nodes (`/posture`, `/remediation/top-actions`, and `/remediation/resources` always exclude samples with no opt-out parameter) | `false` |
 | `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
 | `sort` (list) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
 | `sort` (summary only) | `string` | `count_desc\|critical_desc\|key_asc` | `count_desc` |
@@ -140,27 +140,31 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   hydrates linked `:AFFECTS` `:CloudResource` targets in a separate
   single-clause `UNWIND` query.
   - **Sample exclusion & index semantics**: `(f.is_sample IS NULL OR f.is_sample = false)`
-    is a post-anchor filter (not a standalone strictly-indexed entry anchor);
-    `include_samples=true` omits the filter entirely. The
-    `cloud_security_finding_is_sample` index is provisioned alongside the other
-    promoted properties for future sample-only lookups, while current read
+    is a post-anchor filter (not a standalone strictly-indexed entry anchor).
+    The `cloud_security_finding_is_sample` index is provisioned alongside the
+    other promoted properties for future sample-only lookups, while current read
     paths rely on the primary entry anchors above. Synthetic sample findings
     (`f.is_sample = true`) are excluded by default (retaining pre-migration
-    `NULL` and explicit `false` nodes) across `/findings`, `/findings/summary`,
-    `/posture`, and — because they share `buildFindingPredicates` — the
-    remediation endpoints (`/remediation/top-actions` and
-    `/remediation/resources`).
-  - **Rollout replay requirement**: pre-existing `:CloudSecurityFinding` nodes
-    written before `#12855` lack promoted `actor_*` properties and fixed-width
-    UTC nanosecond timestamps (`2006-01-02T15:04:05.000000000Z`) until
-    re-materialized by the next finding scope generation/replay. **Until those
-    legacy rows are replayed**, time-filtered reads (`since`, `until`,
-    `first_seen_since`, `first_seen_until`) can miscompare pre-migration rows
-    that stored unpadded whole-second strings (e.g., `...T12:00:00Z` sorts
-    after `...T12:00:00.000000000Z`, so an equal-instant `until` bound excludes
-    them) or non-UTC offsets (e.g., `+02:00` strings can falsely pass a `since`
-    bound). Findings whose upstream sources have stopped emitting require an
-    explicit finding-scope replay to normalize their stored timestamps.
+    `NULL` and explicit `false` nodes):
+    - `/findings` and `/findings/summary` accept `include_samples=true` to opt
+      in to synthetic sample findings (omitting the sample-exclusion predicate).
+    - `/posture`, `/remediation/top-actions`, and `/remediation/resources` share
+      `buildFindingPredicates` and **always** exclude synthetic sample findings
+      with no opt-out parameter.
+  - **Rollout replay requirement**: time-filtered reads (`since`, `until`,
+    `first_seen_since`, `first_seen_until`) on `/findings` and
+    `/findings/summary` widen the indexed Cypher range bounds by `±15h` and
+    apply an exact-instant Go (`time.RFC3339Nano`) read-side guard before
+    delegated-admin dedup, aggregation, and pagination, so pre-migration rows
+    that still hold unpadded whole-second strings (`2026-12-15T12:00:00Z`) or
+    non-UTC offsets (`2026-12-08T10:00:00+02:00`) match accurately even before
+    replay. Pre-existing `:CloudSecurityFinding` nodes written before `#12855`
+    still require the next finding scope generation/replay (or an explicit
+    finding-scope replay for stopped sources) to populate promoted `actor_*`
+    properties (`actor_remote_ip`, `actor_principal_arn`,
+    `actor_access_key_id`, `actor_role_session_name`) and converge stored
+    timestamps onto canonical fixed-width UTC nanoseconds
+    (`2006-01-02T15:04:05.000000000Z`).
 
 ## Truth Omissions & Response Size Budget
 

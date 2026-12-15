@@ -154,6 +154,8 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 							"severity_label":     "HIGH",
 							"severity_rank":      int64(4),
 							"record_state":       "ACTIVE",
+							"first_seen_at":      "2026-11-15T10:00:00.000000000Z",
+							"last_seen_at":       "2026-12-05T10:00:00.000000000Z",
 							"is_sample":          false,
 							"actor_summary_json": `{"principal_arn":"arn:aws:sts::123456789012:assumed-role/app/alice@example.com","principal_id":"AROAEXAMPLE:alice@example.com","role_session_name":"alice@example.com","user_name":"app","access_key_id":"ASIAEXAMPLE123","remote_ip":"198.51.100.42"}`,
 						},
@@ -169,6 +171,8 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 							"severity_label": "MEDIUM",
 							"severity_rank":  int64(3),
 							"record_state":   "ACTIVE",
+							"first_seen_at":  "2026-11-20T08:00:00Z",
+							"last_seen_at":   "2026-12-06T08:00:00Z",
 						},
 					}, nil
 				}
@@ -212,10 +216,10 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 				t.Fatalf("findings cypher missing %q:\n%s", want, capturedCypher)
 			}
 		}
-		if capturedParams["since"] != "2026-12-01T00:00:00.000000000Z" ||
-			capturedParams["until"] != "2026-12-10T12:30:00.500000000Z" ||
-			capturedParams["first_seen_since"] != "2026-11-01T00:00:00.000000000Z" ||
-			capturedParams["first_seen_until"] != "2026-12-05T00:00:00.000000000Z" ||
+		if capturedParams["since"] != "2026-11-30T09:00:00" ||
+			capturedParams["until"] != "2026-12-11T03:30:00Z" ||
+			capturedParams["first_seen_since"] != "2026-10-31T09:00:00" ||
+			capturedParams["first_seen_until"] != "2026-12-05T15:00:00Z" ||
 			capturedParams["remote_ip"] != "198.51.100.42" ||
 			capturedParams["role_session_name"] != "alice@example.com" {
 			t.Fatalf("unexpected params: %#v", capturedParams)
@@ -363,10 +367,11 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T) {
 	t.Parallel()
 
-	// Regression test for #12855 P1: fixed-width UTC nanosecond formatting ensures
-	// Cypher lexicographical >= / <= comparisons match chronological instant order
-	// across fractional-second, whole-second, and timezone-offset boundaries.
-	t.Run("fractional stored vs whole-second until excludes later finding", func(t *testing.T) {
+	// Regression test for #12855 P1: Cypher range bounds are widened by ±15h
+	// so pre-migration whole-second and non-UTC-offset rows are never skipped
+	// by range index seeks, while canonicalized timestamps preserve exact
+	// lexicographical order and filterFindingRowsByTime enforces exact instants.
+	t.Run("fractional stored vs whole-second until widens index bound and excludes later finding", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?until=2026-12-15T12:00:00Z", nil)
 		pq, err := parseFindingsQueryParams(req)
@@ -375,16 +380,25 @@ func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T
 		}
 		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
 		untilParam, _ := params["until"].(string)
-		if untilParam != "2026-12-15T12:00:00.000000000Z" {
-			t.Fatalf("params[until] = %q, want 2026-12-15T12:00:00.000000000Z", untilParam)
+		if untilParam != "2026-12-16T03:00:00Z" {
+			t.Fatalf("params[until] = %q, want widened 2026-12-16T03:00:00Z", untilParam)
 		}
-		stored := secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00.123Z")
-		if stored <= untilParam {
-			t.Fatalf("lexicographical %q <= %q should be false (123ms after until)", stored, untilParam)
+		if "2026-12-15T12:00:00Z" > untilParam {
+			t.Fatalf("legacy whole-second equal instant must satisfy widened <= %q", untilParam)
+		}
+		if secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00.123Z") <= pq.Filters.Until {
+			t.Fatalf("canonical 123ms after until should sort after %q", pq.Filters.Until)
+		}
+		kept := filterFindingRowsByTime([]map[string]any{
+			{"uid": "equal", "last_seen_at": "2026-12-15T12:00:00Z"},
+			{"uid": "after", "last_seen_at": "2026-12-15T12:00:00.123Z"},
+		}, pq.Filters)
+		if len(kept) != 1 || kept[0]["uid"] != "equal" {
+			t.Fatalf("filterFindingRowsByTime = %+v, want only equal", kept)
 		}
 	})
 
-	t.Run("whole-second stored vs fractional since excludes earlier finding", func(t *testing.T) {
+	t.Run("whole-second stored vs fractional since widens index bound and excludes earlier finding", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?since=2026-12-15T12:00:00.123Z", nil)
 		pq, err := parseFindingsQueryParams(req)
@@ -393,16 +407,22 @@ func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T
 		}
 		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
 		sinceParam, _ := params["since"].(string)
-		if sinceParam != "2026-12-15T12:00:00.123000000Z" {
-			t.Fatalf("params[since] = %q, want 2026-12-15T12:00:00.123000000Z", sinceParam)
+		if sinceParam != "2026-12-14T21:00:00" {
+			t.Fatalf("params[since] = %q, want widened 2026-12-14T21:00:00", sinceParam)
 		}
-		stored := secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00Z")
-		if stored >= sinceParam {
-			t.Fatalf("lexicographical %q >= %q should be false (123ms before since)", stored, sinceParam)
+		if secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00Z") >= pq.Filters.Since {
+			t.Fatalf("canonical 123ms before since should sort before %q", pq.Filters.Since)
+		}
+		kept := filterFindingRowsByTime([]map[string]any{
+			{"uid": "before", "last_seen_at": "2026-12-15T12:00:00Z"},
+			{"uid": "equal", "last_seen_at": "2026-12-15T12:00:00.123Z"},
+		}, pq.Filters)
+		if len(kept) != 1 || kept[0]["uid"] != "equal" {
+			t.Fatalf("filterFindingRowsByTime = %+v, want only equal", kept)
 		}
 	})
 
-	t.Run("positive timezone offset stored vs UTC since excludes earlier instant", func(t *testing.T) {
+	t.Run("positive timezone offset stored vs UTC since widens index bound and excludes earlier instant", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?first_seen_since=2026-12-08T09:00:00Z&first_seen_until=2026-12-08T12:00:00%2B02:00", nil)
 		pq, err := parseFindingsQueryParams(req)
@@ -412,15 +432,21 @@ func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T
 		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
 		sinceParam, _ := params["first_seen_since"].(string)
 		untilParam, _ := params["first_seen_until"].(string)
-		if sinceParam != "2026-12-08T09:00:00.000000000Z" {
-			t.Fatalf("params[first_seen_since] = %q, want 2026-12-08T09:00:00.000000000Z", sinceParam)
+		if sinceParam != "2026-12-07T18:00:00" {
+			t.Fatalf("params[first_seen_since] = %q, want widened 2026-12-07T18:00:00", sinceParam)
 		}
-		if untilParam != "2026-12-08T10:00:00.000000000Z" {
-			t.Fatalf("params[first_seen_until] = %q, want 2026-12-08T10:00:00.000000000Z", untilParam)
+		if untilParam != "2026-12-09T01:00:00Z" {
+			t.Fatalf("params[first_seen_until] = %q, want widened 2026-12-09T01:00:00Z", untilParam)
 		}
-		stored := secfinding.CanonicalizeTimestamp("2026-12-08T10:00:00+02:00")
-		if stored >= sinceParam {
-			t.Fatalf("lexicographical %q >= %q should be false (08:00Z before 09:00Z)", stored, sinceParam)
+		if secfinding.CanonicalizeTimestamp("2026-12-08T10:00:00+02:00") >= pq.Filters.FirstSeenSince {
+			t.Fatalf("canonical 08:00Z should sort before %q", pq.Filters.FirstSeenSince)
+		}
+		kept := filterFindingRowsByTime([]map[string]any{
+			{"uid": "before", "first_seen_at": "2026-12-08T10:00:00+02:00"},
+			{"uid": "inside", "first_seen_at": "2026-12-08T11:30:00+02:00"},
+		}, pq.Filters)
+		if len(kept) != 1 || kept[0]["uid"] != "inside" {
+			t.Fatalf("filterFindingRowsByTime = %+v, want only inside", kept)
 		}
 	})
 }

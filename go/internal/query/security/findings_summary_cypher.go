@@ -4,6 +4,7 @@
 package security
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -350,4 +351,59 @@ func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any, limit
 		out.Truncated = true
 	}
 	return out
+}
+
+func (h *Handler) fetchTimeGuardedSummary(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsSummaryQuery,
+) (decodedSummaryAggregate, bool, error) {
+	cypher, params, fetchLimit := buildCloudSecurityFindingsSummaryTimeGuardQuery(access, pq)
+	rawRows, err := h.Neo4j.Run(ctx, cypher, params)
+	if err != nil {
+		return decodedSummaryAggregate{}, false, fmt.Errorf("time-guarded summary query: %w", err)
+	}
+	capped := len(rawRows) >= fetchLimit
+	return aggregateTimeGuardedSummaryRows(rawRows, pq, capped), capped, nil
+}
+
+// buildCloudSecurityFindingsSummaryTimeGuardQuery builds the bounded indexed
+// Cypher candidate read for time-filtered GET /api/v0/security/findings/summary
+// requests so Go can apply exact-instant filtering before dedup and aggregation.
+func buildCloudSecurityFindingsSummaryTimeGuardQuery(
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsSummaryQuery,
+) (string, map[string]any, int) {
+	predicates, params := buildFindingPredicates(access, parsedFindingsQuery{Filters: pq.Filters})
+	params["time_summary_fetch_limit"] = maxTimeSummaryFetchLimit
+	whereClause := strings.Join(predicates, " AND ")
+
+	const sharedColumns = `       f.uid AS uid,
+       coalesce(f.dedup_key, '') AS dedup_key,
+       (trim(coalesce(f.affected_resources_json, '')) NOT IN ['', '[]']) AS has_affected_resources,
+       coalesce(f.severity_rank, 0) AS severity_rank,
+       coalesce(f.severity_label, 'UNKNOWN') AS severity_label,
+       coalesce(f.first_seen_at, '') AS first_seen_at,
+       coalesce(f.last_seen_at, '') AS last_seen_at,
+       coalesce(f.category, '') AS category,
+       f.exploit_available AS exploit_available,
+       f.fix_available AS fix_available,
+       coalesce(f.source_service, '') AS source_service,
+       coalesce(f.source_services, []) AS source_services,`
+
+	if pq.GroupBy == summaryGroupByResourceType {
+		cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+			"OPTIONAL MATCH (f)-[rel:AFFECTS]->(r:CloudResource)\n" +
+			"RETURN\n" + sharedColumns + "\n" +
+			"       collect(DISTINCT " + summaryResourceTypeExpr + ") AS group_keys\n" +
+			"LIMIT $time_summary_fetch_limit"
+		return cypher, params, maxTimeSummaryFetchLimit
+	}
+
+	groupExpr := summaryGroupKeyExpr(pq.GroupBy)
+	cypher := "MATCH (f:CloudSecurityFinding)\nWHERE " + whereClause + "\n" +
+		"RETURN\n" + sharedColumns + "\n" +
+		"       " + groupExpr + " AS group_key\n" +
+		"LIMIT $time_summary_fetch_limit"
+	return cypher, params, maxTimeSummaryFetchLimit
 }

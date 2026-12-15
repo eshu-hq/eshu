@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 func attachHydratedAffectedResources(rows []map[string]any, edgeRows []map[string]any) {
@@ -202,7 +204,8 @@ func mergeAndPaginateFindingRows(
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
-		li, lj := stringValue(ordered[i]["last_seen_at"]), stringValue(ordered[j]["last_seen_at"])
+		li := secfinding.CanonicalizeTimestamp(stringValue(ordered[i]["last_seen_at"]))
+		lj := secfinding.CanonicalizeTimestamp(stringValue(ordered[j]["last_seen_at"]))
 		switch sortKey {
 		case "last_seen_desc":
 			if li != lj {
@@ -259,7 +262,8 @@ func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
 	if cr != wr {
 		return cr > wr
 	}
-	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
+	cl := secfinding.CanonicalizeTimestamp(stringValue(candidate["last_seen_at"]))
+	wl := secfinding.CanonicalizeTimestamp(stringValue(winner["last_seen_at"]))
 	if cl != wl {
 		return cl > wl
 	}
