@@ -262,7 +262,6 @@ func TestIncidentFindingEvidenceMutationGuards(t *testing.T) {
 			FactID: "a-p2-bad-after", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
 			Payload: map[string]any{
 				"provider": "pagerduty", "alert_id": "A2-3", "incident_id": "P2",
-				"created_at": "",
 			},
 		},
 	}
