@@ -684,11 +684,15 @@ func TestDelegatedAdminDedupCypherUnionsSourceServices12853(t *testing.T) {
 		"collect(f) AS dedup_copies",
 		"deduped_source_services",
 		"coalesce(copy.source_services, [])",
-		"collect(DISTINCT dedup_svc)",
+		"s IN acc",
 	} {
-		if !strings.Contains(delegatedAdminDedupClause, want) {
-			t.Fatalf("delegatedAdminDedupClause missing %q:\n%s", want, delegatedAdminDedupClause)
+		if !strings.Contains(delegatedAdminDedupClauseWithServices, want) {
+			t.Fatalf("delegatedAdminDedupClauseWithServices missing %q:\n%s", want, delegatedAdminDedupClauseWithServices)
 		}
+	}
+	if strings.Contains(delegatedAdminDedupClause, "deduped_source_services") ||
+		strings.Contains(delegatedAdminDedupClause, "UNWIND") {
+		t.Fatalf("winner-only delegatedAdminDedupClause must not add union/UNWIND work:\n%s", delegatedAdminDedupClause)
 	}
 	cypher, _ := buildCloudSecurityFindingsQuery(
 		querycontract.RepositoryAccessFilter{},
@@ -697,6 +701,13 @@ func TestDelegatedAdminDedupCypherUnionsSourceServices12853(t *testing.T) {
 	if !strings.Contains(cypher, "deduped_source_services") ||
 		!strings.Contains(cypher, "AS source_services") {
 		t.Fatalf("list cypher must return unioned source_services when dedup is on:\n%s", cypher)
+	}
+	summaryCypher, _ := buildCloudSecurityFindingsSummaryTotalsQuery(
+		querycontract.RepositoryAccessFilter{},
+		parsedFindingsSummaryQuery{GroupBy: summaryGroupByAccountID, Filters: SecurityFindingsFilters{Status: "ACTIVE"}},
+	)
+	if strings.Contains(summaryCypher, "deduped_source_services") || strings.Contains(summaryCypher, "UNWIND") {
+		t.Fatalf("summary cypher must keep winner-only dedup without union overhead:\n%s", summaryCypher)
 	}
 	item := decodeCloudSecurityFindingRow(map[string]any{
 		"uid": "f-1", "source_service": "guardduty",

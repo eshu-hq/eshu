@@ -308,21 +308,21 @@ func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
 }
 
 // delegatedAdminDedupClause collapses duplicate dedup_key nodes to one winner
-// in Cypher (index-preserving: it only reorders the already-filtered rows)
-// and unions every copy's source_services (plus each copy's singular
-// source_service) into deduped_source_services, mirroring the Go
-// resource-filter path (dedupFindingRowsByDedupKey) so a losing
-// delegated-admin copy's feed is never dropped (#12853). The winner is
-// head(collect(f)) after the deterministic winner ORDER BY; the union
-// flattens the collected copies with reduce, then UNWINDs with a [null]
-// guard for empty groups and collect(DISTINCT ...) in sorted order — the
-// flatten/unwind/distinct shape already proven on both graph backends in
-// supply-chain trace Cypher. Fan-out is bounded by copies per dedup_key
-// times feeds per copy, over rows the indexed predicates already selected.
-// Callers that only aggregate f may ignore deduped_source_services; the
-// findings list RETURN aliases it as source_services (see
-// cloudSecurityFindingReturnColumnsFor).
+// in Cypher (index-preserving: it only reorders already-filtered rows). Used
+// by summary and remediation queries that only read the winning node f.
 const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
+     f
+ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
+         coalesce(f.severity_rank, 0) DESC,
+         coalesce(f.last_seen_at, '') DESC,
+         f.uid ASC
+WITH effective_dedup_key, head(collect(f)) AS f`
+
+// delegatedAdminDedupClauseWithServices is the list-query variant (#12853):
+// after deterministic winner selection, it unions every copy's source_services
+// and singular source_service in a single reduce pass (no UNWIND or extra sort)
+// so a losing delegated-admin copy's feed is never dropped from list responses.
+const delegatedAdminDedupClauseWithServices = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
@@ -330,11 +330,7 @@ ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] T
          f.uid ASC
 WITH effective_dedup_key, collect(f) AS dedup_copies
 WITH effective_dedup_key, head(dedup_copies) AS f,
-     reduce(acc = [], copy IN dedup_copies | acc + coalesce(copy.source_services, []) + CASE WHEN trim(coalesce(copy.source_service, '')) <> '' THEN [copy.source_service] ELSE [] END) AS all_deduped_source_services
-UNWIND CASE WHEN size(all_deduped_source_services) = 0 THEN [null] ELSE all_deduped_source_services END AS dedup_svc
-WITH effective_dedup_key, f, dedup_svc
-ORDER BY dedup_svc ASC
-WITH effective_dedup_key, f, [s IN collect(DISTINCT dedup_svc) WHERE s IS NOT NULL AND trim(s) <> ''] AS deduped_source_services`
+     reduce(acc = [], s IN reduce(raw = [], copy IN dedup_copies | raw + coalesce(copy.source_services, []) + CASE WHEN trim(coalesce(copy.source_service, '')) <> '' THEN [copy.source_service] ELSE [] END) | CASE WHEN s IS NULL OR trim(s) = '' OR s IN acc THEN acc ELSE acc + [s] END) AS deduped_source_services`
 
 // cloudSecurityFindingReturnColumnsFor returns the list RETURN columns,
 // swapping in the dedup clause's unioned deduped_source_services when
@@ -369,7 +365,7 @@ func buildCloudSecurityFindingsQuery(
 	cypher.WriteString(strings.Join(predicates, " AND "))
 	if dedup {
 		cypher.WriteString("\n")
-		cypher.WriteString(delegatedAdminDedupClause)
+		cypher.WriteString(delegatedAdminDedupClauseWithServices)
 	}
 	cypher.WriteString("\nRETURN\n")
 	cypher.WriteString(cloudSecurityFindingReturnColumnsFor(dedup))
