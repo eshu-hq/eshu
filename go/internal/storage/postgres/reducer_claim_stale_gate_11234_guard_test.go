@@ -447,11 +447,20 @@ func TestStaleGate11234KeepsTheStalePredicate(t *testing.T) {
 	}
 	for _, want := range []string{
 		"stale_gate_rows AS MATERIALIZED (",
-		"AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id",
+		"WHERE active_scope.active_generation_id = work.generation_id",
 	} {
 		if !strings.Contains(gate, want) {
 			t.Fatalf("stale gate missing %q", want)
 		}
+	}
+	// The prefilter must not join ingestion_scopes per work row: the
+	// NOT EXISTS anti-join probes only the unique partial index on
+	// active_generation_id. Scoped to stale_gate_rows, since
+	// stale_reducer_candidates still reads ingestion_scopes (AS scope)
+	// for its own active-generation lookup.
+	rowsHead, _, _ := strings.Cut(gate, staleGate11234BodyHead)
+	if strings.Contains(rowsHead, "JOIN ingestion_scopes AS work_scope") {
+		t.Fatal("stale_gate_rows still joins ingestion_scopes AS work_scope")
 	}
 }
 

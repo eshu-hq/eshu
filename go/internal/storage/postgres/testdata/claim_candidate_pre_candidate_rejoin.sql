@@ -109,11 +109,14 @@ stale_gate_rows AS MATERIALIZED (
            work.status,
            work.payload
     FROM fact_work_items AS work
-    JOIN ingestion_scopes AS work_scope ON work_scope.scope_id = work.scope_id
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
-      AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id
+      AND NOT EXISTS (
+          SELECT 1
+          FROM ingestion_scopes AS active_scope
+          WHERE active_scope.active_generation_id = work.generation_id
+      )
 ),
 stale_reducer_candidates AS MATERIALIZED (
     SELECT stale.work_item_id

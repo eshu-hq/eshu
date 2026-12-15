@@ -46,10 +46,20 @@ package postgres
 // selected them). Terminalization of every status stays with the
 // standalone periodic sweep (supersedeStaleReducerGenerationsQuery).
 //
-// Join order (#11234). The gate is driven from the pending/retrying work
-// rows, never from the scope set. stale_gate_rows lists the rows not on
-// their scope's active generation id, by one join of the work rows to
-// ingestion_scopes, before any probe of scope_generations: with no stale
+// Join order (#11234, #11941). The gate is driven from the pending/retrying
+// work rows, never from the scope set. stale_gate_rows lists the rows whose
+// generation is no scope's active generation id, by a NOT EXISTS anti-join
+// probing only ingestion_scopes_active_generation_idx (UNIQUE
+// (active_generation_id) WHERE active_generation_id IS NOT NULL), before
+// any probe of scope_generations: no join of the work rows to
+// ingestion_scopes, so zero per-row ingestion_scopes_pkey loops and zero
+// hashing (and TOAST detoast) of the wide scope_id. Exact parity with the
+// old per-scope IS DISTINCT FROM prefilter: work.generation_id is NOT NULL
+// with a foreign key to scope_generations(generation_id), and the partial
+// index holds at most one scope per active id, so the anti-join is one
+// Index Only Scan per work row; the NULL retired-scope case still passes
+// the prefilter (NULL never satisfies =) and stale_reducer_candidates
+// re-derives the own-scope lookup before fencing anything. With no stale
 // row (the normal state) it is empty and nothing below it runs per row.
 // Each such row then looks up its scope's active generation through a
 // CROSS JOIN LATERAL ... OFFSET 0 of two primary-key probes; it yields no
@@ -97,11 +107,14 @@ func reducerClaimStaleGateCTEs() string {
            work.status,
            work.payload
     FROM fact_work_items AS work
-    JOIN ingestion_scopes AS work_scope ON work_scope.scope_id = work.scope_id
     WHERE work.stage = 'reducer'
       AND work.status IN ('pending', 'retrying')
       AND ($2::text[] IS NULL OR work.domain = ANY($2::text[]))
-      AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id
+      AND NOT EXISTS (
+          SELECT 1
+          FROM ingestion_scopes AS active_scope
+          WHERE active_scope.active_generation_id = work.generation_id
+      )
 ),
 stale_reducer_candidates AS MATERIALIZED (
     SELECT stale.work_item_id
