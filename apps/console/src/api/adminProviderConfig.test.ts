@@ -221,6 +221,7 @@ describe("githubCallbackUri", () => {
     const origin = globalThis.location.origin;
     expect(githubCallbackUri("/eshu-api/")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
     expect(githubCallbackUri("/eshu-api")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
+    expect(githubCallbackUri("eshu-api")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
     expect(githubCallbackUri("")).toBe(`${origin}/api/v0/auth/github/callback`);
   });
 });

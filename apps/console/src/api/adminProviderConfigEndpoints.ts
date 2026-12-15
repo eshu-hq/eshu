@@ -29,17 +29,20 @@ export function newClientProviderConfigId(): string {
   return `pc_${hex}`;
 }
 
-// normalizeBase resolves a path-relative API proxy prefix (such as the Console
-// default "/eshu-api/") or blank base against globalThis.location.origin so
-// IdP-facing callback URLs (GitHub, OIDC, SAML ACS/SP entity id) are always
-// absolute origin URLs when rendered in a browser, never relative paths like
-// "/eshu-api/api/v0/auth/github/callback".
+const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+// normalizeBase resolves a relative API proxy base (such as the Console
+// default "/eshu-api/", a bare-relative "eshu-api", or blank) against
+// globalThis.location.origin so IdP-facing callback URLs (GitHub, OIDC, SAML
+// ACS/SP entity id) are always absolute origin URLs when rendered in a
+// browser, never relative paths like "/eshu-api/api/v0/auth/github/callback".
 function normalizeBase(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, "");
-  if (trimmed === "" || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+  if (trimmed === "" || (!HAS_SCHEME.test(trimmed) && !trimmed.startsWith("//"))) {
     const origin = globalThis.location?.origin;
     if (origin && origin !== "null") {
-      return `${origin.replace(/\/+$/, "")}${trimmed}`;
+      const path = trimmed === "" || trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+      return `${origin.replace(/\/+$/, "")}${path}`;
     }
   }
   return trimmed;
