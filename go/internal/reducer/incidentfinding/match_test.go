@@ -225,4 +225,72 @@ func TestExtractKeysTrailingPunctuationAndFindingKeys(t *testing.T) {
 	if got := FindingKeys(FindingCandidate{}); len(got) != 0 {
 		t.Fatalf("FindingKeys(empty) = %v, want empty", got)
 	}
+	if got := FindingKeys(FindingCandidate{AccountID: "123456789012"}); len(got) != 0 {
+		t.Fatalf("FindingKeys(account only) = %v, want empty", got)
+	}
+	if got := FindingKeys(FindingCandidate{FindingType: "Trojan:EC2/DNSDataExfiltration"}); len(got) != 0 {
+		t.Fatalf("FindingKeys(type only) = %v, want empty", got)
+	}
+}
+
+// TestMatchDerivedBoundaryGuards pins both sides of the derived-tier
+// preconditions: empty account vs zero CreatedAt, and missing finding type vs
+// out-of-window timestamps.
+func TestMatchDerivedBoundaryGuards(t *testing.T) {
+	t.Parallel()
+	// Non-empty account + zero CreatedAt must not match even if a finding's
+	// timestamp falls within ±DerivedWindow of the zero instant.
+	incZeroTime := IncidentEvidence{
+		IncidentUID: "incident:pagerduty:P-zero",
+		AlertKey:    "Trojan:EC2/DNSDataExfiltration in account 123456789012",
+	}
+	epochFinding := testFinding()
+	epochFinding.FindingARN = ""
+	epochFinding.FindingID = ""
+	epochFinding.FirstSeenAt = time.Time{}.Add(time.Minute)
+	epochFinding.LastSeenAt = time.Time{}.Add(2 * time.Minute)
+	if edges, ambiguous := Match(incZeroTime, []FindingCandidate{epochFinding}); ambiguous || len(edges) != 0 {
+		t.Fatalf("zero CreatedAt Match = %+v ambiguous=%v, want nil, false", edges, ambiguous)
+	}
+
+	// Empty account + non-zero CreatedAt must not match even if a candidate
+	// also has an empty AccountID and matching type inside the window.
+	incNoAcct := IncidentEvidence{
+		IncidentUID: "incident:pagerduty:P-noacct",
+		AlertKey:    "Trojan:EC2/DNSDataExfiltration",
+		CreatedAt:   time.Date(2026, 12, 8, 16, 5, 0, 0, time.UTC),
+	}
+	noAcctFinding := testFinding()
+	noAcctFinding.FindingARN = ""
+	noAcctFinding.FindingID = ""
+	noAcctFinding.AccountID = ""
+	if edges, ambiguous := Match(incNoAcct, []FindingCandidate{noAcctFinding}); ambiguous || len(edges) != 0 {
+		t.Fatalf("empty account Match = %+v ambiguous=%v, want nil, false", edges, ambiguous)
+	}
+
+	// Matching type (ok == true) outside ±15m (withinWindow == false) must not link.
+	incTypeMatch := IncidentEvidence{
+		IncidentUID: "incident:pagerduty:P-stale",
+		AlertKey:    "Trojan:EC2/DNSDataExfiltration in account 123456789012",
+		CreatedAt:   time.Date(2026, 12, 8, 18, 0, 0, 0, time.UTC),
+	}
+	staleFinding := testFinding()
+	staleFinding.FindingARN = ""
+	staleFinding.FindingID = ""
+	if edges, ambiguous := Match(incTypeMatch, []FindingCandidate{staleFinding}); ambiguous || len(edges) != 0 {
+		t.Fatalf("out-of-window Match = %+v ambiguous=%v, want nil, false", edges, ambiguous)
+	}
+
+	// Non-matching type (ok == false) inside ±15m (withinWindow == true) must not link.
+	incNoTypeMatch := IncidentEvidence{
+		IncidentUID: "incident:pagerduty:P-notype",
+		AlertKey:    "Unrelated alert in account 123456789012",
+		CreatedAt:   time.Date(2026, 12, 8, 16, 5, 0, 0, time.UTC),
+	}
+	inWindowFinding := testFinding()
+	inWindowFinding.FindingARN = ""
+	inWindowFinding.FindingID = ""
+	if edges, ambiguous := Match(incNoTypeMatch, []FindingCandidate{inWindowFinding}); ambiguous || len(edges) != 0 {
+		t.Fatalf("missing finding type Match = %+v ambiguous=%v, want nil, false", edges, ambiguous)
+	}
 }

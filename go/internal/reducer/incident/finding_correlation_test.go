@@ -185,3 +185,102 @@ func TestIncidentFindingEvidenceRules(t *testing.T) {
 		t.Fatal("parseIncidentTime must return zero for invalid timestamps")
 	}
 }
+
+// TestIncidentFindingEvidenceMutationGuards pins the remaining branch
+// boundaries in incidentFindingEvidence: zero ObservedAt never overwrites an
+// earlier non-zero fallback (and stays zero when alone), non-PagerDuty and
+// invalid incident.alert facts never leak into an incident's proofs or time,
+// and blank/unparseable alert CreatedAt never overwrites a valid alert time
+// regardless of ordering.
+func TestIncidentFindingEvidenceMutationGuards(t *testing.T) {
+	t.Parallel()
+	obsEarly := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC)
+	obsLate := time.Date(2026, 12, 8, 15, 30, 0, 0, time.UTC)
+	alertValid := time.Date(2026, 12, 8, 16, 5, 0, 0, time.UTC)
+	opsgenieEarlier := time.Date(2026, 12, 8, 14, 0, 0, 0, time.UTC)
+
+	raw := []facts.Envelope{
+		// P1: late ObservedAt, then earlier ObservedAt, then zero ObservedAt
+		// (must keep obsEarly, never overwrite with zero).
+		{
+			FactID: "r-p1-late", FactKind: factKindIncidentRecord, SchemaVersion: "1.0.0",
+			ObservedAt: obsLate,
+			Payload:    map[string]any{"provider": "pagerduty", "provider_incident_id": "P1", "title": "P1"},
+		},
+		{
+			FactID: "r-p1-early", FactKind: factKindIncidentRecord, SchemaVersion: "1.0.0",
+			ObservedAt: obsEarly,
+			Payload:    map[string]any{"provider": "pagerduty", "provider_incident_id": "P1", "title": "P1"},
+		},
+		{
+			FactID: "r-p1-zero", FactKind: factKindIncidentRecord, SchemaVersion: "1.0.0",
+			Payload: map[string]any{"provider": "pagerduty", "provider_incident_id": "P1", "title": "P1"},
+		},
+		// Valid non-PagerDuty alert targeting P1 must not leak key/summary/time.
+		{
+			FactID: "a-p1-opsgenie", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"provider": "opsgenie", "alert_id": "OG-A1", "incident_id": "P1",
+				"alert_key": "opsgenie-key", "summary": "opsgenie-summary",
+				"created_at": opsgenieEarlier.Format(time.RFC3339),
+			},
+		},
+		// Invalid PagerDuty alert payload (missing required alert_id) must be skipped.
+		{
+			FactID: "a-p1-invalid", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"provider": "pagerduty", "incident_id": "P1",
+				"alert_key": "invalid-key", "summary": "invalid-summary",
+			},
+		},
+		// P0: single record with zero ObservedAt and no alerts -> CreatedAt stays zero.
+		{
+			FactID: "r-p0-zero", FactKind: factKindIncidentRecord, SchemaVersion: "1.0.0",
+			Payload: map[string]any{"provider": "pagerduty", "provider_incident_id": "P0", "title": "P0"},
+		},
+		// P2: invalid alert time before valid alert time, then invalid alert time after valid.
+		{
+			FactID: "r-p2", FactKind: factKindIncidentRecord, SchemaVersion: "1.0.0",
+			ObservedAt: obsEarly,
+			Payload:    map[string]any{"provider": "pagerduty", "provider_incident_id": "P2", "title": "P2"},
+		},
+		{
+			FactID: "a-p2-bad-before", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"provider": "pagerduty", "alert_id": "A2-1", "incident_id": "P2",
+				"created_at": "not-a-timestamp",
+			},
+		},
+		{
+			FactID: "a-p2-good", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"provider": "pagerduty", "alert_id": "A2-2", "incident_id": "P2",
+				"created_at": alertValid.Format(time.RFC3339),
+			},
+		},
+		{
+			FactID: "a-p2-bad-after", FactKind: factKindIncidentAlert, SchemaVersion: "1.0.0",
+			Payload: map[string]any{
+				"provider": "pagerduty", "alert_id": "A2-3", "incident_id": "P2",
+				"created_at": "",
+			},
+		},
+	}
+
+	got := incidentFindingEvidence("pd:scope", "gen-1", raw)
+	byUID := map[string]bridge.IncidentEvidence{}
+	for _, ev := range got {
+		byUID[ev.IncidentUID] = ev
+	}
+	if p0 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P0")]; !p0.CreatedAt.IsZero() {
+		t.Fatalf("P0 CreatedAt = %v, want zero when ObservedAt and alerts are absent", p0.CreatedAt)
+	}
+	p1 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P1")]
+	if !p1.CreatedAt.Equal(obsEarly) || p1.AlertKey != "" || p1.Summary != "" {
+		t.Fatalf("P1 = %+v, want CreatedAt=%v and no leaked non-PagerDuty/invalid alert fields", p1, obsEarly)
+	}
+	p2 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P2")]
+	if !p2.CreatedAt.Equal(alertValid) {
+		t.Fatalf("P2 CreatedAt = %v, want valid alert time %v preserved across bad alert times", p2.CreatedAt, alertValid)
+	}
+}
