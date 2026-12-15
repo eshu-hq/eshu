@@ -19,7 +19,7 @@ function makeAuth(overrides: Partial<BrowserSessionAuth> = {}): BrowserSessionAu
 
 describe("AdminPage", () => {
   it("renders the page heading, all admin tabs, and mounts each section lazily on selection", async () => {
-    const getJson = vi.fn(async () => ({}));
+    const getJson = vi.fn(async (_path: string) => ({}));
     const client = { getJson } as unknown as EshuApiClient;
     render(<AdminPage client={client} />);
 
