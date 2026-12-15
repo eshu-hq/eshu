@@ -438,6 +438,63 @@ export async function handlePageRoute(
   }
 
   // ── Page-level: observability ──
+  if (method === "GET" && path.includes("/observability/dashboards")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            dashboards: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "observability.dashboards",
+        ),
+      ),
+    });
+    return true;
+  }
+  if (method === "GET" && path.includes("/observability/rules")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            rules: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "observability.rules",
+        ),
+      ),
+    });
+    return true;
+  }
+  if (method === "GET" && path.includes("/observability/signals")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            signals: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "observability.signals",
+        ),
+      ),
+    });
+    return true;
+  }
   if (method === "GET" && path.includes("/observability/")) {
     await route.fulfill({
       status: 200,
