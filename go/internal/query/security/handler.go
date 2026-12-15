@@ -38,9 +38,13 @@ type Handler struct {
 	SBOMAttachmentAggregates supplychain.SBOMAttestationAttachmentAggregateStore
 	CollectorReadiness       CollectorReadinessSummaryStore
 	FindingsCoverage         FindingsCoverageStore
-	Profile                  querycontract.QueryProfile
-	Instruments              *telemetry.Instruments
-	Logger                   *slog.Logger
+	// PostureTimeout is the total read budget for one posture fan-out. Zero
+	// or a value outside [MinPostureTimeout, MaxPostureTimeout] uses
+	// DefaultPostureTimeout; wire it with ResolvePostureTimeout.
+	PostureTimeout time.Duration
+	Profile        querycontract.QueryProfile
+	Instruments    *telemetry.Instruments
+	Logger         *slog.Logger
 }
 
 // Mount registers security posture routes on mux.

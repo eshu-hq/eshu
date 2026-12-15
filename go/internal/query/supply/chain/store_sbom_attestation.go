@@ -234,11 +234,17 @@ type SBOMAttestationAttachmentAggregateFilter struct {
 // pre-aggregated rollups so callers can answer "attachments per status" and
 // "attachments per artifact kind" without a second round trip. MissingEvidence
 // carries source-scope gap classes for zero or incomplete target readbacks.
+// AttachedSBOMDistinctSubjectDigests is the number of distinct non-empty
+// subject digests among artifact_kind=sbom rows whose attachment_status is
+// attached_verified, attached_unverified, or attached_parse_only, within the
+// same filtered slice (#12852). It is a digest count, not a row count, so the
+// posture SBOM coverage ratio can divide it by exact-digest image identities.
 type SBOMAttestationAttachmentAggregateCount struct {
-	TotalAttachments   int
-	ByAttachmentStatus map[string]int
-	ByArtifactKind     map[string]int
-	MissingEvidence    []string
+	TotalAttachments                   int
+	ByAttachmentStatus                 map[string]int
+	ByArtifactKind                     map[string]int
+	MissingEvidence                    []string
+	AttachedSBOMDistinctSubjectDigests int
 }
 
 // SBOMAttestationAttachmentInventoryRow is one grouped bucket returned by the

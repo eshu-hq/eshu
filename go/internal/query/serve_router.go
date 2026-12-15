@@ -429,7 +429,7 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 		router.SupplyChain.AdvisoryCatalog = catalogStore
 	}
 	router.SupplyChainReadModel = &supplyreadmodel.Handler{Store: supplyreadmodel.NewPostgresStoreWithReadStore(reader), Content: contentReader, Profile: profile, Logger: logger}
-	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger)
+	router.Security = newCoreSecurityHandler(reader, graphReader, contentReader, router.SupplyChain, profile, instruments, logger, deps.Getenv)
 	wireCoreCloudPostureSecurityHandlers(router, reader, graphReader, profile, instruments, logger)
 	router.ObservabilityCoverage = &ObservabilityCoverageHandler{
 		Content:      contentReader,

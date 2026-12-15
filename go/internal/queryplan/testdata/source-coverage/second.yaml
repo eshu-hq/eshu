@@ -527,8 +527,10 @@ source_coverage:
       - {symbol: "(*Handler).fetchContainerImages", count: 1, non_hot: {class: keyed_support, source_sha256: d3e2399a155fc53d1509564ca65cc0e982ad8ec647f75510f1692e355a45bc8c, key_bound: bounded_key_batch, max_keys: 10, max_results: 20}}
   - file: security/posture_fetch.go
     calls:
-      - {symbol: "(*Handler).launchPostureGraphLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 2dc71d3ea3c5400848e2457140a39d676d3714069ad52d6b33e2f4fa02f615fb, key_bound: single_key, max_results: 200}}
-      - {symbol: "(*Handler).launchPostureCoverageLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 67dd457bf37d88ef54f3b626eebf7616cb3b7b263bed963743a22fc2bfa3a1e2, key_bound: single_key, max_results: 1}}
+      - {symbol: "(*Handler).launchPostureGraphLegs", count: 2, non_hot: {class: keyed_support, source_sha256: e1f374117440945579f9043063b4e30d3173704070cb3215bb47c7ed78f41efe, key_bound: single_key, max_results: 200}}
+  - file: security/posture_coverage.go
+    calls:
+      - {symbol: "(*Handler).launchPostureGraphCoverageLegs", count: 2, non_hot: {class: keyed_support, source_sha256: 52560db04ac8af64b67a453774d640f8c6148f2633c5e368cb05dcbf4500c45f, key_bound: single_key, max_results: 1}}
   - file: security/remediation.go
     calls:
       - {symbol: "(*Handler).launchRemediationGraphReads", count: 3, non_hot: {class: keyed_support, source_sha256: 15c634bfdc506a26bab410ab0f7d025e87be2e6010dbb5a925e3c095443b5233, key_bound: bounded_key_batch, max_keys: 100, max_results: 250}}

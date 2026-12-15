@@ -57,13 +57,26 @@ func (s PostgresSBOMAttestationAttachmentAggregateStore) queryer() aggregateRead
 // partition without a second query. The single-fact_kind + is_tombstone +
 // active-generation anchor is unchanged, so the #3402 active_scan partial index
 // stays eligible and results are identical to the three-query shape.
+//
+// #12852 adds attached_sbom_distinct_subject_digests, the posture SBOM coverage
+// numerator: distinct non-empty subject digests among attached SBOM rows. A
+// COUNT(DISTINCT ...) placed inside GROUPING SETS forces the planner off
+// HashAggregate onto sort-based grouping for every grouping set, which would
+// slow the shared count endpoint to serve one grand-total value. So the
+// filtered fact scan runs once into a MATERIALIZED CTE (matched), the
+// per-status and per-kind GROUPING SETS read it with plain COUNT(*) only, and
+// a single UNION ALL grand-total row computes COUNT(*) plus the one DISTINCT
+// aggregate over the attached-SBOM subset. The grand-total row carries
+// GROUPING() flags (1, 1), the same shape the () grouping set used to emit,
+// so the Go partition is unchanged. MATERIALIZED pins the single scan:
+// without it the planner may inline the CTE into each branch and scan
+// fact_records twice.
 const sbomAttestationAttachmentAggregateRollupQuery = `
+WITH matched AS MATERIALIZED (
 SELECT
-    GROUPING(COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown')) AS grouping_status,
-    GROUPING(COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown')) AS grouping_kind,
     COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown') AS attachment_status,
     COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown') AS artifact_kind,
-    COUNT(*) AS bucket_count
+    NULLIF(fact.payload->>'subject_digest', '') AS subject_digest
 FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
@@ -86,11 +99,31 @@ WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
         COALESCE(cardinality($9::text[]), 0) = 0
         OR fact.payload->'repository_ids' ?| $9::text[]
       )
+)
+SELECT
+    GROUPING(attachment_status) AS grouping_status,
+    GROUPING(artifact_kind) AS grouping_kind,
+    attachment_status,
+    artifact_kind,
+    COUNT(*) AS bucket_count,
+    0::bigint AS attached_sbom_distinct_subject_digests
+FROM matched
 GROUP BY GROUPING SETS (
-    (COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown')),
-    (COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown')),
-    ()
-);
+    (attachment_status),
+    (artifact_kind)
+)
+UNION ALL
+SELECT
+    1 AS grouping_status,
+    1 AS grouping_kind,
+    NULL::text AS attachment_status,
+    NULL::text AS artifact_kind,
+    COUNT(*) AS bucket_count,
+    COUNT(DISTINCT subject_digest) FILTER (
+        WHERE artifact_kind = 'sbom'
+          AND attachment_status IN ('attached_verified', 'attached_unverified', 'attached_parse_only')
+    ) AS attached_sbom_distinct_subject_digests
+FROM matched;
 `
 
 const sbomAttestationAttachmentInventoryQueryTemplate = `
@@ -153,7 +186,7 @@ func (s PostgresSBOMAttestationAttachmentAggregateStore) CountSBOMAttestationAtt
 	rollup := make([]sbomAttestationAttachmentRollupRow, 0, 16)
 	for rows.Next() {
 		var r sbomAttestationAttachmentRollupRow
-		if err := rows.Scan(&r.groupingStatus, &r.groupingKind, &r.attachmentStatus, &r.artifactKind, &r.count); err != nil {
+		if err := rows.Scan(&r.groupingStatus, &r.groupingKind, &r.attachmentStatus, &r.artifactKind, &r.count, &r.attachedSBOMDistinctDigests); err != nil {
 			return SBOMAttestationAttachmentAggregateCount{}, fmt.Errorf("scan sbom attestation attachment rollup: %w", err)
 		}
 		rollup = append(rollup, r)
@@ -178,12 +211,14 @@ func (s PostgresSBOMAttestationAttachmentAggregateStore) CountSBOMAttestationAtt
 // are sql.NullString because GROUPING SETS sets the unselected grouping column to
 // NULL on rolled-up rows (the grand-total row has both NULL); scanning NULL into a
 // plain string causes "converting NULL to string is unsupported" (#3547).
+// attachedSBOMDistinctDigests is meaningful only on the grand-total row.
 type sbomAttestationAttachmentRollupRow struct {
-	groupingStatus   int
-	groupingKind     int
-	attachmentStatus sql.NullString
-	artifactKind     sql.NullString
-	count            int64
+	groupingStatus              int
+	groupingKind                int
+	attachmentStatus            sql.NullString
+	artifactKind                sql.NullString
+	count                       int64
+	attachedSBOMDistinctDigests int64
 }
 
 // buildSBOMAttestationAttachmentAggregateCount partitions the GROUPING SETS rows
@@ -202,6 +237,7 @@ func buildSBOMAttestationAttachmentAggregateCount(
 		switch {
 		case r.groupingStatus == 1 && r.groupingKind == 1:
 			out.TotalAttachments = int(r.count)
+			out.AttachedSBOMDistinctSubjectDigests = int(r.attachedSBOMDistinctDigests)
 		case r.groupingStatus == 0:
 			out.ByAttachmentStatus[r.attachmentStatus.String] = int(r.count)
 		case r.groupingKind == 0:
