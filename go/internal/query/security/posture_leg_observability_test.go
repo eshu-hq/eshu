@@ -28,6 +28,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// postureLegOutcomesMetricName is the counter the harness swaps in. It must
+// equal the literal registered in ensureTelemetryInstruments, which repeats it
+// because the telemetry coverage verifier reads names from the call site.
+const postureLegOutcomesMetricName = "eshu_dp_query_security_posture_leg_outcomes_total"
+
 // postureLegExpectation names one non-fatal posture leg, the truth.omissions
 // section it degrades into, and the subject its omission detail starts with.
 type postureLegExpectation struct {

@@ -58,22 +58,25 @@ func (s PostgresSBOMAttestationAttachmentAggregateStore) queryer() aggregateRead
 // active-generation anchor is unchanged, so the #3402 active_scan partial index
 // stays eligible and results are identical to the three-query shape.
 //
-// #12852 adds attached_sbom_distinct_subject_digests as a FILTER aggregate in
-// the same pass, so the posture SBOM coverage numerator counts distinct attached
-// SBOM subject digests without a second scan. Only the grand-total row's value
-// is read. A DISTINCT aggregate makes the planner use sort-based grouping for
-// the GROUPING SETS; the posture route verifies that plan with EXPLAIN.
+// #12852 adds attached_sbom_distinct_subject_digests, the posture SBOM coverage
+// numerator: distinct non-empty subject digests among attached SBOM rows. A
+// COUNT(DISTINCT ...) placed inside GROUPING SETS forces the planner off
+// HashAggregate onto sort-based grouping for every grouping set, which would
+// slow the shared count endpoint to serve one grand-total value. So the
+// filtered fact scan runs once into a MATERIALIZED CTE (matched), the
+// per-status and per-kind GROUPING SETS read it with plain COUNT(*) only, and
+// a single UNION ALL grand-total row computes COUNT(*) plus the one DISTINCT
+// aggregate over the attached-SBOM subset. The grand-total row carries
+// GROUPING() flags (1, 1), the same shape the () grouping set used to emit,
+// so the Go partition is unchanged. MATERIALIZED pins the single scan:
+// without it the planner may inline the CTE into each branch and scan
+// fact_records twice.
 const sbomAttestationAttachmentAggregateRollupQuery = `
+WITH matched AS MATERIALIZED (
 SELECT
-    GROUPING(COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown')) AS grouping_status,
-    GROUPING(COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown')) AS grouping_kind,
     COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown') AS attachment_status,
     COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown') AS artifact_kind,
-    COUNT(*) AS bucket_count,
-    COUNT(DISTINCT NULLIF(fact.payload->>'subject_digest', '')) FILTER (
-        WHERE fact.payload->>'artifact_kind' = 'sbom'
-          AND fact.payload->>'attachment_status' IN ('attached_verified', 'attached_unverified', 'attached_parse_only')
-    ) AS attached_sbom_distinct_subject_digests
+    NULLIF(fact.payload->>'subject_digest', '') AS subject_digest
 FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
@@ -96,11 +99,31 @@ WHERE fact.fact_kind = 'reducer_sbom_attestation_attachment'
         COALESCE(cardinality($9::text[]), 0) = 0
         OR fact.payload->'repository_ids' ?| $9::text[]
       )
+)
+SELECT
+    GROUPING(attachment_status) AS grouping_status,
+    GROUPING(artifact_kind) AS grouping_kind,
+    attachment_status,
+    artifact_kind,
+    COUNT(*) AS bucket_count,
+    0::bigint AS attached_sbom_distinct_subject_digests
+FROM matched
 GROUP BY GROUPING SETS (
-    (COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown')),
-    (COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown')),
-    ()
-);
+    (attachment_status),
+    (artifact_kind)
+)
+UNION ALL
+SELECT
+    1 AS grouping_status,
+    1 AS grouping_kind,
+    NULL::text AS attachment_status,
+    NULL::text AS artifact_kind,
+    COUNT(*) AS bucket_count,
+    COUNT(DISTINCT subject_digest) FILTER (
+        WHERE artifact_kind = 'sbom'
+          AND attachment_status IN ('attached_verified', 'attached_unverified', 'attached_parse_only')
+    ) AS attached_sbom_distinct_subject_digests
+FROM matched;
 `
 
 const sbomAttestationAttachmentInventoryQueryTemplate = `

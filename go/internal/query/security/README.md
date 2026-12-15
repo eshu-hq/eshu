@@ -63,9 +63,18 @@ deadline, so the tighter limit wins.
 Legs: `code_supply_chain`, `cloud_findings`, `toxic_hosts`,
 `hardcoded_secrets`, `collector_readiness`, `container_images`,
 `sbom_attachments`, `security_alerts`, `k8s_coverage`, `iac_coverage`. Each
-completion increments `eshu_dp_query_security_posture_leg_outcomes_total`
-with `leg` and `outcome` (`ok`, `timeout`, `canceled`, `error`,
-`not_configured`). A failed leg also logs WARN `security posture leg
+leg that runs, or whose backing store is missing, increments
+`eshu_dp_query_security_posture_leg_outcomes_total` once with `leg` and
+`outcome` (`ok`, `timeout`, `canceled`, `error`, `not_configured`). With no
+graph backend, `cloud_findings` and `toxic_hosts` record `not_configured`,
+and so do `k8s_coverage` and `iac_coverage` for unscoped, unfiltered callers.
+A leg the caller is not eligible for records no outcome and adds a
+`NOT_OBSERVED` omission instead: `collector_readiness`, `k8s_coverage`, and
+`iac_coverage` for scoped callers, and `k8s_coverage` and `iac_coverage` for
+`account_id`/`environment`-filtered callers. `hardcoded_secrets` for a scoped
+grant with no repository IDs returns an empty, available sample without a
+read and records no outcome. A
+failed leg also logs WARN `security posture leg
 degraded` (`leg`, `outcome`, `duration_seconds`, `error` truncated to 256
 runes) and records an error event on the `query.security_posture` span.
 Non-fatal legs degrade into a `truth.omissions` entry whose detail ends in

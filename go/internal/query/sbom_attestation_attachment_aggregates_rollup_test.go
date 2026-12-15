@@ -67,8 +67,10 @@ func TestSBOMAttestationAttachmentAggregateRollupUsesSinglePassGroupingSets(t *t
 
 	for _, want := range []string{
 		"GROUP BY GROUPING SETS",
-		"GROUPING(COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown')) AS grouping_status",
-		"GROUPING(COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown')) AS grouping_kind",
+		"COALESCE(NULLIF(fact.payload->>'attachment_status', ''), 'unknown') AS attachment_status",
+		"COALESCE(NULLIF(fact.payload->>'artifact_kind', ''), 'unknown') AS artifact_kind",
+		"GROUPING(attachment_status) AS grouping_status",
+		"GROUPING(artifact_kind) AS grouping_kind",
 	} {
 		if !strings.Contains(sbomAttestationAttachmentAggregateRollupQuery, want) {
 			t.Fatalf("rollup query missing single-pass marker %q:\n%s", want, sbomAttestationAttachmentAggregateRollupQuery)
@@ -212,33 +214,64 @@ func TestSBOMAttestationAttachmentInventoryGroupExpressionEnumIsClosed(t *testin
 
 // TestSBOMAttestationAttachmentAggregateRollupCountsDistinctAttachedSBOMDigests
 // pins #12852: the posture SBOM coverage numerator is the number of distinct
-// attached SBOM subject digests, computed as a FILTER aggregate inside the
-// existing single-pass rollup (no second scan), and read only from the
-// grand-total row.
+// attached SBOM subject digests, read only from the grand-total row. The
+// filtered fact scan runs once into a MATERIALIZED CTE. The GROUPING SETS
+// branch over that CTE carries no DISTINCT aggregate, so the planner can keep
+// HashAggregate for the shared count endpoint. The grand-total UNION ALL branch
+// is the only place COUNT(DISTINCT ...) runs, over the attached-SBOM subset.
 func TestSBOMAttestationAttachmentAggregateRollupCountsDistinctAttachedSBOMDigests(t *testing.T) {
 	t.Parallel()
 
+	q := sbomAttestationAttachmentAggregateRollupQuery
 	for _, want := range []string{
-		"COUNT(DISTINCT NULLIF(fact.payload->>'subject_digest', '')) FILTER (",
-		"fact.payload->>'artifact_kind' = 'sbom'",
-		"fact.payload->>'attachment_status' IN ('attached_verified', 'attached_unverified', 'attached_parse_only')",
+		"WITH matched AS MATERIALIZED (",
+		"NULLIF(fact.payload->>'subject_digest', '') AS subject_digest",
+		"UNION ALL",
+		"COUNT(DISTINCT subject_digest) FILTER (",
+		"WHERE artifact_kind = 'sbom'",
+		"AND attachment_status IN ('attached_verified', 'attached_unverified', 'attached_parse_only')",
 		") AS attached_sbom_distinct_subject_digests",
 	} {
-		if !strings.Contains(sbomAttestationAttachmentAggregateRollupQuery, want) {
-			t.Fatalf("rollup query missing distinct-digest marker %q:\n%s", want, sbomAttestationAttachmentAggregateRollupQuery)
+		if !strings.Contains(q, want) {
+			t.Fatalf("rollup query missing distinct-digest marker %q:\n%s", want, q)
 		}
 	}
-	if strings.Count(sbomAttestationAttachmentAggregateRollupQuery, "FROM fact_records") != 1 {
-		t.Fatalf("rollup query must keep one fact_records scan:\n%s", sbomAttestationAttachmentAggregateRollupQuery)
+	if got := strings.Count(q, "FROM fact_records"); got != 1 {
+		t.Fatalf("rollup query must keep one fact_records scan, got %d:\n%s", got, q)
+	}
+	if got := strings.Count(q, "FROM matched"); got != 2 {
+		t.Fatalf("rollup query must read the materialized CTE twice (grouping sets + grand total), got %d:\n%s", got, q)
+	}
+	if got := strings.Count(q, "COUNT(DISTINCT"); got != 1 {
+		t.Fatalf("rollup query must run exactly one DISTINCT aggregate, got %d:\n%s", got, q)
+	}
+
+	groupingStart := strings.Index(q, "GROUPING(attachment_status)")
+	unionAt := strings.Index(q, "UNION ALL")
+	if groupingStart < 0 || unionAt < groupingStart {
+		t.Fatalf("GROUPING SETS branch must precede the grand-total UNION ALL branch:\n%s", q)
+	}
+	groupingBranch := q[groupingStart:unionAt]
+	if strings.Contains(groupingBranch, "DISTINCT") {
+		t.Fatalf("GROUPING SETS branch must not carry a DISTINCT aggregate (forces sort-based grouping):\n%s", groupingBranch)
+	}
+	if strings.Contains(groupingBranch, "()") {
+		t.Fatalf("GROUPING SETS branch must not emit the grand total; the UNION ALL branch owns it:\n%s", groupingBranch)
+	}
+	if !strings.Contains(q[unionAt:], "COUNT(DISTINCT") {
+		t.Fatalf("COUNT(DISTINCT ...) must live in the grand-total branch:\n%s", q)
 	}
 
 	rows := []sbomAttestationAttachmentRollupRow{
-		{groupingStatus: 0, groupingKind: 1, attachmentStatus: sql.NullString{String: "attached_verified", Valid: true}, count: 10, attachedSBOMDistinctDigests: 4},
-		{groupingStatus: 1, groupingKind: 0, artifactKind: sql.NullString{String: "sbom", Valid: true}, count: 10, attachedSBOMDistinctDigests: 4},
+		{groupingStatus: 0, groupingKind: 1, attachmentStatus: sql.NullString{String: "attached_verified", Valid: true}, count: 10},
+		{groupingStatus: 1, groupingKind: 0, artifactKind: sql.NullString{String: "sbom", Valid: true}, count: 10},
 		{groupingStatus: 1, groupingKind: 1, count: 10, attachedSBOMDistinctDigests: 3},
 	}
 	out := buildSBOMAttestationAttachmentAggregateCount(rows)
 	if out.AttachedSBOMDistinctSubjectDigests != 3 {
 		t.Fatalf("AttachedSBOMDistinctSubjectDigests = %d, want 3 (grand-total row only)", out.AttachedSBOMDistinctSubjectDigests)
+	}
+	if out.TotalAttachments != 10 {
+		t.Fatalf("TotalAttachments = %d, want 10", out.TotalAttachments)
 	}
 }

@@ -42,12 +42,20 @@ func (h *Handler) launchPostureCoverageLegs(
 	h.launchPostureSBOMLeg(ctx, wg, state, grantIDs)
 	h.launchPostureSecurityAlertLeg(ctx, wg, state, grantIDs)
 
-	globalGraphCoverage := h.Neo4j != nil && !access.Scoped() && filters.AccountID == "" && filters.Environment == ""
-	if globalGraphCoverage {
-		h.launchPostureGraphCoverageLegs(ctx, wg, state)
-	} else if h.Neo4j != nil {
+	// k8s/iac coverage is global, so eligibility is checked first, as for
+	// collector_readiness. A scoped or account/environment-filtered caller is
+	// not eligible: NOT_OBSERVED omission and no outcome counter, with or
+	// without a graph backend. An eligible caller without a graph backend
+	// records not_configured, like cloud_findings and toxic_hosts.
+	switch {
+	case access.Scoped() || filters.AccountID != "" || filters.Environment != "":
 		state.addOmission(coverageSectionK8s, "NOT_OBSERVED: global KubernetesWorkload coverage is omitted when scoped or account/environment filtered")
 		state.addOmission(coverageSectionIaC, "NOT_OBSERVED: global CloudResource IaC ownership coverage is omitted when scoped or account/environment filtered")
+	case h.Neo4j == nil:
+		skipPostureLeg(ctx, state, postureLegK8sCoverage, coverageSectionK8s, "graph backend is not configured")
+		skipPostureLeg(ctx, state, postureLegIaCCoverage, coverageSectionIaC, "graph backend is not configured")
+	default:
+		h.launchPostureGraphCoverageLegs(ctx, wg, state)
 	}
 }
 

@@ -15,12 +15,6 @@ import (
 
 const securityMeterName = "eshu/go/internal/query/security"
 
-// postureLegOutcomesMetricName counts each composite posture leg by closed
-// `leg` and `outcome` (ok, timeout, canceled, error, not_configured), #12852.
-// The registration call repeats the literal because the telemetry coverage
-// verifier reads registered names from the call site.
-const postureLegOutcomesMetricName = "eshu_dp_query_security_posture_leg_outcomes_total"
-
 var (
 	telemetryMu                 sync.Mutex
 	telemetryInitialized        bool
