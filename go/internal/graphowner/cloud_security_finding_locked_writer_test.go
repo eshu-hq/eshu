@@ -497,8 +497,11 @@ func TestCloudSecurityFindingLockedWriterConcurrentOverlappingDetectorUIDs(t *te
 
 // coalescingFindingTarget12853 mirrors GraphWriter's read-modify-write
 // coalescing without its in-process mutex: it reads stored source_services,
-// yields, then writes the union. Only the locked writer's advisory locks can
-// keep two cross-pod calls from losing each other's contribution.
+// yields, then writes the union. The first call pauses between its first
+// row's READ and WRITE (entered/release), holding the stale snapshot open so
+// an unlocked second call that completes in that window is deterministically
+// overwritten. Only the locked writer's advisory locks can keep two
+// cross-pod calls from losing each other's contribution.
 type coalescingFindingTarget12853 struct {
 	stubCloudSecurityFindingTarget
 	entered chan struct{}
@@ -508,15 +511,16 @@ type coalescingFindingTarget12853 struct {
 }
 
 func (c *coalescingFindingTarget12853) WriteCloudSecurityFindings(_ context.Context, rows []secfinding.Row, _, _ string) error {
-	if c.calls.Add(1) == 1 {
-		close(c.entered)
-		select {
-		case <-c.release:
-		case <-time.After(300 * time.Millisecond):
-		}
-	}
-	for _, r := range rows {
+	first := c.calls.Add(1) == 1
+	for i, r := range rows {
 		cur := slices.Clone(c.stored[r.UID])
+		if first && i == 0 {
+			close(c.entered)
+			select {
+			case <-c.release:
+			case <-time.After(5 * time.Second):
+			}
+		}
 		runtime.Gosched()
 		if !slices.Contains(cur, r.SourceService) {
 			cur = append(cur, r.SourceService)
@@ -527,11 +531,108 @@ func (c *coalescingFindingTarget12853) WriteCloudSecurityFindings(_ context.Cont
 	return nil
 }
 
+// runCoalesceRace12853 drives the deterministic stale-read race shared by
+// the locked and unlocked subtests. Batch B carries the same UIDs as batch A
+// in opposite order but different region case and dedup_key spellings, so
+// only exact-UID locking (the GraphWriter coalesceWithExisting conflict
+// unit) serializes them. When locked is false the second call is awaited
+// while the first still holds its stale snapshot, which loses a feed.
+func runCoalesceRace12853(t *testing.T, locked bool) (*coalescingFindingTarget12853, *detectorAdvisoryLockStore) {
+	t.Helper()
+	lockStore := newDetectorAdvisoryLockStore()
+	gate := &LockOnlyGate{database: lockStore, store: lockStore}
+	target := &coalescingFindingTarget12853{
+		entered: make(chan struct{}), release: make(chan struct{}),
+		stored: map[string][]string{},
+	}
+	writer := NewCloudSecurityFindingLockedWriter(gate, target)
+	write := func(rows []secfinding.Row, scope string) error {
+		if locked {
+			return writer.WriteCloudSecurityFindings(context.Background(), rows, scope, "gen-1")
+		}
+		return target.WriteCloudSecurityFindings(context.Background(), rows, scope, "gen-1")
+	}
+	mk := func(uid, svc, region, dedup string) secfinding.Row {
+		return secfinding.Row{UID: uid, AccountID: "111122223333", Region: region, DedupKey: dedup, SourceService: svc}
+	}
+	batchA := []secfinding.Row{
+		mk("uid-a", "guardduty", "us-east-1", "dk-a"),
+		mk("uid-b", "guardduty", "us-east-1", "dk-b"),
+	}
+	batchB := []secfinding.Row{
+		mk("uid-b", "securityhub", "US-EAST-1", "DK-B-ALT"),
+		mk("uid-a", "securityhub", "US-EAST-1", "DK-A-ALT"),
+	}
+	firstErr := make(chan error, 1)
+	secondErr := make(chan error, 1)
+	go func() { firstErr <- write(batchA, "scope-a") }()
+	<-target.entered // first call holds a stale read of uid-a between READ and WRITE
+	go func() { secondErr <- write(batchB, "scope-b") }()
+	await := func(ch <-chan error, what string) {
+		t.Helper()
+		select {
+		case err := <-ch:
+			if err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("deadlock: %s did not finish", what)
+		}
+	}
+	if locked {
+		// The second call must be blocked on the advisory lock, not inside
+		// the target, while the first call is paused mid-RMW.
+		time.Sleep(50 * time.Millisecond)
+		close(target.release)
+		await(firstErr, "first WriteCloudSecurityFindings")
+		await(secondErr, "second WriteCloudSecurityFindings")
+	} else {
+		// Unlocked: let the second call finish against the still-unwritten
+		// store, then release the first call's stale write over it.
+		await(secondErr, "second unlocked WriteCloudSecurityFindings")
+		close(target.release)
+		await(firstErr, "first unlocked WriteCloudSecurityFindings")
+	}
+	return target, lockStore
+}
+
 // TestWriteCloudSecurityFindingsConcurrentCoalesce12853 is the #12853 A5
 // regression: two concurrent cross-tool writes for overlapping findings in
-// opposite batch order must serialize on the same canonical lock keys, keep
-// both source_services, and not deadlock.
+// opposite batch order must serialize on the exact row UID, keep both
+// source_services, and not deadlock. The unlocked subtest is the permanent
+// mutation proof: the same interleaving without LockOnlyGate loses a feed,
+// so this test cannot pass vacuously if the lock is removed.
 func TestWriteCloudSecurityFindingsConcurrentCoalesce12853(t *testing.T) {
+	t.Parallel()
+
+	t.Run("locked_preserves_both_feeds", func(t *testing.T) {
+		t.Parallel()
+		target, lockStore := runCoalesceRace12853(t, true)
+		for _, uid := range []string{"uid-a", "uid-b"} {
+			if got := target.stored[uid]; !slices.Equal(got, []string{"guardduty", "securityhub"}) {
+				t.Fatalf("stored[%s]=%v want both source_services preserved", uid, got)
+			}
+		}
+		if held := lockStore.heldCount(); held != 0 {
+			t.Fatalf("held locks=%d want 0", held)
+		}
+	})
+
+	t.Run("unlocked_loses_a_feed_mutation_proof", func(t *testing.T) {
+		t.Parallel()
+		target, _ := runCoalesceRace12853(t, false)
+		// uid-a was the row read before the pause: the first call's stale
+		// snapshot overwrites the second call's securityhub entry.
+		if got := target.stored["uid-a"]; slices.Contains(got, "securityhub") {
+			t.Fatalf("unlocked stored[uid-a]=%v still has both feeds; race harness no longer proves the lock matters", got)
+		}
+		if got := target.stored["uid-a"]; !slices.Equal(got, []string{"guardduty"}) {
+			t.Fatalf("unlocked stored[uid-a]=%v want [guardduty] (stale write lost securityhub)", got)
+		}
+	})
+}
+
+func TestWriteCloudSecurityFindingsEmptyUIDFailsLoud12853(t *testing.T) {
 	t.Parallel()
 	lockStore := newDetectorAdvisoryLockStore()
 	gate := &LockOnlyGate{database: lockStore, store: lockStore}
@@ -540,34 +641,13 @@ func TestWriteCloudSecurityFindingsConcurrentCoalesce12853(t *testing.T) {
 		stored: map[string][]string{},
 	}
 	writer := NewCloudSecurityFindingLockedWriter(gate, target)
-	mk := func(uid, svc string) secfinding.Row {
-		return secfinding.Row{UID: uid, AccountID: "111122223333", Region: "us-east-1", DedupKey: "dk-" + uid, SourceService: svc}
+	err := writer.WriteCloudSecurityFindings(context.Background(), []secfinding.Row{
+		{UID: "", AccountID: "111122223333", Region: "us-east-1", DedupKey: "dk", SourceService: "guardduty"},
+	}, "scope-a", "gen-1")
+	if err == nil {
+		t.Fatal("WriteCloudSecurityFindings(empty UID) error = nil, want loud failure from rowUIDs")
 	}
-	batchA := []secfinding.Row{mk("uid-a", "guardduty"), mk("uid-b", "guardduty")}
-	batchB := []secfinding.Row{mk("uid-b", "securityhub"), mk("uid-a", "securityhub")}
-	errCh := make(chan error, 2)
-	go func() { errCh <- writer.WriteCloudSecurityFindings(context.Background(), batchA, "scope-a", "gen-1") }()
-	<-target.entered // first call is inside its RMW; second must wait on the lock
-	go func() { errCh <- writer.WriteCloudSecurityFindings(context.Background(), batchB, "scope-b", "gen-1") }()
-	time.Sleep(50 * time.Millisecond)
-	close(target.release)
-	deadline := time.After(10 * time.Second)
-	for i := 0; i < 2; i++ {
-		select {
-		case err := <-errCh:
-			if err != nil {
-				t.Fatalf("WriteCloudSecurityFindings: %v", err)
-			}
-		case <-deadline:
-			t.Fatal("deadlock: concurrent overlapping writes did not finish")
-		}
-	}
-	for _, uid := range []string{"uid-a", "uid-b"} {
-		if got := target.stored[uid]; !slices.Equal(got, []string{"guardduty", "securityhub"}) {
-			t.Fatalf("stored[%s]=%v want both source_services preserved", uid, got)
-		}
-	}
-	if held := lockStore.heldCount(); held != 0 {
-		t.Fatalf("held locks=%d want 0", held)
+	if got := target.calls.Load(); got != 0 {
+		t.Fatalf("target calls=%d want 0 (no unlocked write may slip through)", got)
 	}
 }

@@ -586,8 +586,14 @@ func TestSummarySortAndFieldsBeforeBudget12853(t *testing.T) {
 		"count_desc": "ORDER BY count DESC", "critical_desc": "critical_count DESC", "key_asc": "ORDER BY key ASC",
 	} {
 		fg, mux := newMux()
-		if rec := get(mux, "/api/v0/security/findings/summary?group_by=finding_type&sort="+sort); rec.Code != 200 {
+		rec := get(mux, "/api/v0/security/findings/summary?group_by=finding_type&sort="+sort)
+		if rec.Code != 200 {
 			t.Fatalf("sort=%s status=%d body=%s", sort, rec.Code, rec.Body.String())
+		}
+		// Summary sort lives on parsedFindingsSummaryQuery, not echoed into
+		// SecurityFindingsFilters.Sort (that field carries list sorts).
+		if strings.Contains(rec.Body.String(), `"sort":"`+sort+`"`) {
+			t.Fatalf("sort=%s must not echo into filters.sort: %s", sort, rec.Body.String())
 		}
 		if len(fg.calls) < 2 || !strings.Contains(fg.calls[1].cypher, want) {
 			t.Fatalf("sort=%s cypher missing %q:\n%v", sort, want, fg.calls)
@@ -612,5 +618,91 @@ func TestSummarySortAndFieldsBeforeBudget12853(t *testing.T) {
 	}
 	if maxSummaryResponseBytes <= 4096 {
 		t.Fatalf("maxSummaryResponseBytes=%d want >4096", maxSummaryResponseBytes)
+	}
+}
+
+// TestBuildFindingsSummaryOmissionsMixedAndNullCategory12853 pins #12853 A4
+// for mixed threat+vulnerability and null-category corpora: exploit/fix
+// NOT_OBSERVED totals count only vulnerability findings, and a corpus with
+// no vulnerability findings (threat-only or null category, which the totals
+// Cypher coalesces to ”) emits none.
+func TestBuildFindingsSummaryOmissionsMixedAndNullCategory12853(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		agg       decodedSummaryAggregate
+		wantSect  []string
+		wantTotal []int
+	}{
+		"mixed_threat_and_vulnerability": {
+			agg: decodedSummaryAggregate{
+				TotalFindings: 10, VulnTotal: 4, VulnExploitPopulated: 1, VulnFixPopulated: 4,
+			},
+			wantSect: []string{"exploit_available"}, wantTotal: []int{3},
+		},
+		"null_category_only": {
+			agg: decodedSummaryAggregate{
+				TotalFindings: 6, VulnTotal: 0, VulnExploitPopulated: 0, VulnFixPopulated: 0,
+			},
+			wantSect: nil, wantTotal: nil,
+		},
+		"mixed_both_missing": {
+			agg: decodedSummaryAggregate{
+				TotalFindings: 9, VulnTotal: 5, VulnExploitPopulated: 2, VulnFixPopulated: 0,
+			},
+			wantSect: []string{"exploit_available", "fix_available"}, wantTotal: []int{3, 5},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := buildFindingsSummaryOmissions(tc.agg, nil)
+			if len(got) != len(tc.wantSect) {
+				t.Fatalf("omissions=%+v want sections %v", got, tc.wantSect)
+			}
+			for i := range got {
+				if got[i].Section != tc.wantSect[i] || got[i].Total != tc.wantTotal[i] {
+					t.Fatalf("omission[%d]=%+v want section=%s total=%d", i, got[i], tc.wantSect[i], tc.wantTotal[i])
+				}
+			}
+		})
+	}
+	// Null category must stay out of vuln_total in Cypher (coalesce to '').
+	cypher, _ := buildCloudSecurityFindingsSummaryTotalsQuery(
+		querycontract.RepositoryAccessFilter{},
+		parsedFindingsSummaryQuery{GroupBy: summaryGroupByAccountID, Filters: SecurityFindingsFilters{Status: "ACTIVE"}},
+	)
+	if !strings.Contains(cypher, "toLower(coalesce(f.category, '')) = 'vulnerability'") {
+		t.Fatalf("totals cypher must scope vuln counts null-safely by category:\n%s", cypher)
+	}
+}
+
+// TestDelegatedAdminDedupCypherUnionsSourceServices12853 pins the Cypher
+// dedup clause unioning source_services across duplicate dedup_key copies
+// and decode surfacing that unioned column.
+func TestDelegatedAdminDedupCypherUnionsSourceServices12853(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{
+		"collect(f) AS dedup_copies",
+		"deduped_source_services",
+		"coalesce(copy.source_services, [])",
+		"collect(DISTINCT dedup_svc)",
+	} {
+		if !strings.Contains(delegatedAdminDedupClause, want) {
+			t.Fatalf("delegatedAdminDedupClause missing %q:\n%s", want, delegatedAdminDedupClause)
+		}
+	}
+	cypher, _ := buildCloudSecurityFindingsQuery(
+		querycontract.RepositoryAccessFilter{},
+		parsedFindingsQuery{Limit: 10, Filters: SecurityFindingsFilters{Status: "ACTIVE"}},
+	)
+	if !strings.Contains(cypher, "deduped_source_services") ||
+		!strings.Contains(cypher, "AS source_services") {
+		t.Fatalf("list cypher must return unioned source_services when dedup is on:\n%s", cypher)
+	}
+	item := decodeCloudSecurityFindingRow(map[string]any{
+		"uid": "f-1", "source_service": "guardduty",
+		"source_services": []any{"guardduty", "securityhub"},
+	})
+	if len(item.SourceServices) != 2 || item.SourceServices[0] != "guardduty" || item.SourceServices[1] != "securityhub" {
+		t.Fatalf("decoded SourceServices=%v want unioned [guardduty securityhub]", item.SourceServices)
 	}
 }

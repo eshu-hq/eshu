@@ -147,8 +147,9 @@ threat and posture findings never carry that metadata. Both endpoints measure
 the `?fields=`-projected envelope before budget trimming, so a narrow field
 selection fits more rows/groups; `WriteSuccess` then projects the trimmed
 response once. Read-time delegated-admin dedup (`delegatedAdminDedupClause`)
-keeps the winner copy's `source_services` (see its limitation note); the Go
-resource-filter dedup unions every copy's feeds.
+unions every duplicate copy's `source_services` into
+`deduped_source_services` in Cypher, and the findings list returns that union
+as `source_services`, matching the Go resource-filter dedup.
 
 Both `GET /api/v0/security/findings` and `GET /api/v0/security/findings/summary`
 also inspect active-generation `aws_warning` coverage facts via

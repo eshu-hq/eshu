@@ -126,11 +126,12 @@ write, not an unrelated lock:
 adapt `LockOnlyGate` to the writer consumer interfaces in
 `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
 uses the same gate for cross-pod safety (#12853): `GraphWriter`'s mutex only
-serializes one process, so finding rows are grouped by the canonical lock key
-`(account_id, region, dedup_key)` — the coalesced node's conflict unit,
-falling back to the finding UID without a dedup key — sorted, and written
+serializes one process, so finding rows are grouped by the canonical finding
+`UID` — the exact `GraphWriter.coalesceWithExisting` conflict unit, which
+already canonicalizes region case via `ComputeUID` — sorted, and written
 chunk-by-chunk under those advisory locks, so two pods coalescing different
-feeds into one finding cannot lose each other's `source_services`. `Retract*` is forwarded to the underlying writer
+feeds into one finding cannot lose each other's `source_services`. A row
+with an empty `UID` fails loud through `rowUIDs` instead of writing unlocked. `Retract*` is forwarded to the underlying writer
 unwrapped: retraction removes properties by scope (`WHERE
 r.<x>_scope_id IN $scope_ids`), not by an explicit uid list, so there is no
 row-level uid set to lock ahead of the write the way there is for `Write*`.

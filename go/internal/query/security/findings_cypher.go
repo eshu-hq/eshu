@@ -308,20 +308,50 @@ func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
 }
 
 // delegatedAdminDedupClause collapses duplicate dedup_key nodes to one winner
-// in Cypher (index-preserving: it only reorders the already-filtered rows).
-// Limitation (#12853): the winner keeps its own source_services; a losing
-// delegated-admin copy's feed is not unioned in this clause. That is safe for
-// same-UID coalesced nodes — the locked writer (graphowner) serializes their
-// read-modify-write merge so one node already carries every feed — and only
-// distinct-UID scope copies can under-report source_services here. The Go
-// resource-filter path (dedupFindingRowsByDedupKey) does union them.
+// in Cypher (index-preserving: it only reorders the already-filtered rows)
+// and unions every copy's source_services (plus each copy's singular
+// source_service) into deduped_source_services, mirroring the Go
+// resource-filter path (dedupFindingRowsByDedupKey) so a losing
+// delegated-admin copy's feed is never dropped (#12853). The winner is
+// head(collect(f)) after the deterministic winner ORDER BY; the union
+// flattens the collected copies with reduce, then UNWINDs with a [null]
+// guard for empty groups and collect(DISTINCT ...) in sorted order — the
+// flatten/unwind/distinct shape already proven on both graph backends in
+// supply-chain trace Cypher. Fan-out is bounded by copies per dedup_key
+// times feeds per copy, over rows the indexed predicates already selected.
+// Callers that only aggregate f may ignore deduped_source_services; the
+// findings list RETURN aliases it as source_services (see
+// cloudSecurityFindingReturnColumnsFor).
 const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
          coalesce(f.last_seen_at, '') DESC,
          f.uid ASC
-WITH effective_dedup_key, head(collect(f)) AS f`
+WITH effective_dedup_key, collect(f) AS dedup_copies
+WITH effective_dedup_key, head(dedup_copies) AS f,
+     reduce(acc = [], copy IN dedup_copies | acc + coalesce(copy.source_services, []) + CASE WHEN trim(coalesce(copy.source_service, '')) <> '' THEN [copy.source_service] ELSE [] END) AS all_deduped_source_services
+UNWIND CASE WHEN size(all_deduped_source_services) = 0 THEN [null] ELSE all_deduped_source_services END AS dedup_svc
+WITH effective_dedup_key, f, dedup_svc
+ORDER BY dedup_svc ASC
+WITH effective_dedup_key, f, [s IN collect(DISTINCT dedup_svc) WHERE s IS NOT NULL AND trim(s) <> ''] AS deduped_source_services`
+
+// cloudSecurityFindingReturnColumnsFor returns the list RETURN columns,
+// swapping in the dedup clause's unioned deduped_source_services when
+// delegated-admin dedup ran (the variable only exists in that case).
+// decodeCloudSecurityFindingRow then surfaces the union transparently as
+// source_services.
+func cloudSecurityFindingReturnColumnsFor(dedup bool) string {
+	if !dedup {
+		return cloudSecurityFindingReturnColumns
+	}
+	return strings.Replace(
+		cloudSecurityFindingReturnColumns,
+		"coalesce(f.source_services, []) AS source_services",
+		"coalesce(deduped_source_services, coalesce(f.source_services, [])) AS source_services",
+		1,
+	)
+}
 
 // buildCloudSecurityFindingsQuery selects a strictly indexed :CloudSecurityFinding
 // entry anchor in a single-clause Cypher read (zero WITH ... OPTIONAL MATCH).
@@ -333,15 +363,16 @@ func buildCloudSecurityFindingsQuery(
 	params["offset"] = pq.Offset
 	params["limit_plus_one"] = pq.Limit + 1
 
+	dedup := pq.Filters.dedupDelegatedAdminEnabled()
 	var cypher strings.Builder
 	cypher.WriteString("MATCH (f:CloudSecurityFinding)\nWHERE ")
 	cypher.WriteString(strings.Join(predicates, " AND "))
-	if pq.Filters.dedupDelegatedAdminEnabled() {
+	if dedup {
 		cypher.WriteString("\n")
 		cypher.WriteString(delegatedAdminDedupClause)
 	}
 	cypher.WriteString("\nRETURN\n")
-	cypher.WriteString(cloudSecurityFindingReturnColumns)
+	cypher.WriteString(cloudSecurityFindingReturnColumnsFor(dedup))
 	cypher.WriteString("\n")
 	cypher.WriteString(findingsOrderClause(pq.Filters.Sort))
 	cypher.WriteString("\nSKIP $offset LIMIT $limit_plus_one")

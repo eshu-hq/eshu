@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
@@ -42,54 +41,41 @@ func NewCloudSecurityFindingLockedWriter(gate *LockOnlyGate, target cloudSecurit
 	return &CloudSecurityFindingLockedWriter{gate: gate, target: target}
 }
 
-// cloudSecurityFindingLockKey returns the canonical advisory-lock key for one
-// finding row. GraphWriter's read-modify-write conflict unit is the coalesced
-// :CloudSecurityFinding node: rows sharing (account_id, region, dedup_key)
-// coalesce into one node (and delegated-admin copies share that triple under
-// different scope UIDs), so that triple is the lock key when dedup_key is
-// present. Rows without a dedup_key can only conflict on their own UID. The
-// NUL separators keep field boundaries unambiguous.
-func cloudSecurityFindingLockKey(row secfinding.Row) string {
-	if dk := strings.TrimSpace(row.DedupKey); dk != "" {
-		return "cloud_security_finding\x00" + strings.TrimSpace(row.AccountID) + "\x00" +
-			strings.TrimSpace(row.Region) + "\x00" + dk
-	}
-	if uid := strings.TrimSpace(row.UID); uid != "" {
-		return "cloud_security_finding\x00uid\x00" + uid
-	}
-	return ""
-}
-
 // WriteCloudSecurityFindings serializes the target's cross-source
 // read-modify-write coalescing (#12853 A5) under LockOnlyGate. GraphWriter's
 // mutex only serializes one process; two reducer pods writing the same
 // finding from different feeds could each read the pre-merge node and lose
-// the other's source_services entry. Rows are grouped by canonical lock key
-// and keys are sorted before locking; LockUIDs itself acquires in ascending
-// key order, so overlapping batches in opposite order cannot deadlock.
+// the other's source_services entry. The lock key is the exact row UID:
+// GraphWriter.coalesceWithExisting coalesces strictly by row.UID, which
+// already canonicalizes region case via ComputeUID and preserves scope
+// isolation for non-AWS findings, so keying on any wider or re-derived
+// triple would drift from the real conflict unit. Rows are grouped by UID
+// and UIDs sorted before locking; LockUIDs itself acquires in ascending
+// order, so overlapping batches in opposite order cannot deadlock. A row
+// with an empty UID yields an empty lock row and rowUIDs fails the chunk
+// loud rather than writing it unlocked.
 func (w *CloudSecurityFindingLockedWriter) WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	byKey := make(map[string][]secfinding.Row, len(rows))
+	byUID := make(map[string][]secfinding.Row, len(rows))
 	for _, row := range rows {
-		key := cloudSecurityFindingLockKey(row)
-		byKey[key] = append(byKey[key], row)
+		byUID[row.UID] = append(byUID[row.UID], row)
 	}
-	keys := make([]string, 0, len(byKey))
-	for key := range byKey {
-		keys = append(keys, key)
+	uids := make([]string, 0, len(byUID))
+	for uid := range byUID {
+		uids = append(uids, uid)
 	}
-	sort.Strings(keys)
-	lockRows := make([]map[string]any, 0, len(keys))
-	for _, key := range keys {
-		lockRows = append(lockRows, map[string]any{"uid": key})
+	sort.Strings(uids)
+	lockRows := make([]map[string]any, 0, len(uids))
+	for _, uid := range uids {
+		lockRows = append(lockRows, map[string]any{"uid": uid})
 	}
 	if err := w.gate.WriteLockedRows(ctx, familyCloudSecurityFinding, lockRows, func(ctx context.Context, chunk []map[string]any) error {
 		chunkRows := make([]secfinding.Row, 0, len(chunk))
 		for _, item := range chunk {
-			key, _ := item["uid"].(string)
-			chunkRows = append(chunkRows, byKey[key]...)
+			uid, _ := item["uid"].(string)
+			chunkRows = append(chunkRows, byUID[uid]...)
 		}
 		if err := w.target.WriteCloudSecurityFindings(ctx, chunkRows, scopeID, generationID); err != nil {
 			return fmt.Errorf("write cloud security findings chunk: %w", err)

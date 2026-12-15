@@ -21,9 +21,11 @@ const (
 	MaxFindingsSummaryOffset = 10000
 
 	maxSummaryGroups = MaxFindingsSummaryLimit
-	// maxSummaryResponseBytes bounds the serialized summary envelope. It was
-	// 4096, which trimmed most real group pages; 16 KiB keeps a full grouped
-	// page well inside the 64 KiB MCP response budget (#12853).
+	// maxSummaryResponseBytes bounds the serialized summary envelope at
+	// 16 KiB, one quarter of the 64 KiB MCP response budget (#12853). It is
+	// a byte ceiling, not a guarantee that a full grouped page fits: long
+	// group keys still trim to it (with a groups omission recording the
+	// truncation). It was 4096, which trimmed most real group pages.
 	maxSummaryResponseBytes = 16384
 )
 
@@ -81,7 +83,9 @@ func parseFindingsSummaryQueryParams(r *http.Request) (parsedFindingsSummaryQuer
 			return parsedFindingsSummaryQuery{}, fmt.Errorf("sort must be one of count_desc, critical_desc, key_asc")
 		}
 	}
-	filters.Sort = sortKey
+	// Summary sort stays on parsedFindingsSummaryQuery.Sort only: it is not
+	// echoed into filters.Sort, which carries findings-list sort values
+	// (severity, last_seen_desc, event_count_desc) on the shared filters type.
 	limit := DefaultFindingsSummaryLimit
 	if q.Has("limit") {
 		v, perr := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
