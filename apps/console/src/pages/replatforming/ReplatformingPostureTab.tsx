@@ -266,15 +266,17 @@ export function ReplatformingPostureTab({
               title="IaC coverage by account"
               sub="Click any account row to filter its rogue unmanaged resources"
             >
-              <div className="replatforming-table-wrap">
-                <table className="tbl">
+              <div className="replatforming-account-wrap">
+                <table className="tbl replatforming-account-table">
                   <thead>
                     <tr>
                       <th>Account</th>
                       <th>Cloud</th>
-                      <th>IaC</th>
-                      <th>Rogue</th>
-                      <th>Coverage</th>
+                      <th className="num">IaC</th>
+                      <th className="num">Rogue</th>
+                      <th aria-label="Coverage" className="num">
+                        <abbr title="Coverage">Cov</abbr>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -291,7 +293,7 @@ export function ReplatformingPostureTab({
                           }}
                           style={{ cursor: "pointer" }}
                         >
-                          <td>
+                          <td className="replatforming-account-cell">
                             <div className="mono" style={{ fontWeight: 600 }}>
                               {acctDisp.primary}
                             </div>
@@ -304,11 +306,11 @@ export function ReplatformingPostureTab({
                           <td>
                             <Badge tone="neutral">{acct.provider}</Badge>
                           </td>
-                          <td className="mono">{fmt(acct.managedByIac)}</td>
-                          <td className="mono" style={{ color: "var(--crit)" }}>
+                          <td className="mono num">{fmt(acct.managedByIac)}</td>
+                          <td className="mono num" style={{ color: "var(--crit)" }}>
                             {fmt(acct.rogueActionable)}
                           </td>
-                          <td className="mono">{acct.iacCoveragePercent.toFixed(1)}%</td>
+                          <td className="mono num">{acct.iacCoveragePercent.toFixed(1)}%</td>
                         </tr>
                       );
                     })}

@@ -288,47 +288,7 @@ export async function loadHostBlastRadius(
   return cachedSecurityLoad(client, `host-blast:${hostId}`, async () => {
     const body = hostId.includes(":") ? { uid: hostId } : { instance_id: hostId };
     const env = await postUnwrapped(client, "/api/v0/impact/host-blast-radius", body);
-    const base = normalizeHostBlastRadius(env.data, hostId);
-    if (base.code_and_iac.observed) {
-      return base;
-    }
-    // Pre-Wave-2 enrichment: trace resource-to-code when Section 5 lacks repo/HCL links.
-    try {
-      const trace = await client.post<unknown>("/api/v0/impact/resource-to-code", {
-        resource_id: base.host.resource_id,
-      });
-      const td = asRecord(trace.data);
-      const repo = asRecord(td.repository ?? td.owning_repo);
-      const repoId = asString(repo.id || repo.repo_id || td.owning_repo_id);
-      const repoSlug = asString(repo.slug || repo.name || td.owning_repo_slug);
-      const hclPath = asString(td.terraform_file_path || td.file_path);
-      if (repoId || repoSlug || hclPath) {
-        return {
-          ...base,
-          code_and_iac: {
-            ...base.code_and_iac,
-            observed: true,
-            owning_repo_id: repoId || base.code_and_iac.owning_repo_id,
-            owning_repo_slug: repoSlug || base.code_and_iac.owning_repo_slug,
-            effective_owner: asString(td.effective_owner) || base.code_and_iac.effective_owner,
-            terraform_state_address:
-              asString(td.terraform_state_address) || base.code_and_iac.terraform_state_address,
-            terraform_hcl_handles:
-              hclPath.length > 0
-                ? [
-                    {
-                      file_path: hclPath,
-                      address: asString(td.terraform_state_address) || undefined,
-                    },
-                  ]
-                : base.code_and_iac.terraform_hcl_handles,
-          },
-        };
-      }
-    } catch {
-      // Non-fatal: Section 5 displays an honest NOT_OBSERVED state.
-    }
-    return base;
+    return normalizeHostBlastRadius(env.data, hostId);
   });
 }
 

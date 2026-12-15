@@ -324,5 +324,65 @@ describe("ServiceEvidenceGraphPage", () => {
       fireEvent.click(screen.getByRole("button", { name: "Show evidence graph" }));
       await waitFor(() => expect(paths.length).toBeGreaterThan(before));
     });
+
+    it("honors matching ?service_id= on duplicate-name services, ignores mismatched IDs, and propagates service_id on chip clicks", async () => {
+      const { client, paths } = clientFor(deriveEnvelope(supportedPacket()));
+      const base = modelWithService("runner");
+      const dupModel = {
+        ...base,
+        services: [
+          { ...base.services[0]!, id: "workload:repository:r_1:runner", name: "runner" },
+          { ...base.services[0]!, id: "workload:repository:r_2:runner", name: "runner" },
+        ],
+      };
+
+      const renderDup = (entry: string) =>
+        render(
+          <MemoryRouter initialEntries={[entry]}>
+            <Routes>
+              <Route
+                element={
+                  <>
+                    <LocationProbe />
+                    <ServiceEvidenceGraphPage
+                      client={client}
+                      model={dupModel}
+                      onOpenService={vi.fn()}
+                    />
+                  </>
+                }
+                path="/service-story/:serviceName"
+              />
+            </Routes>
+          </MemoryRouter>,
+        );
+
+      const first = renderDup(
+        "/service-story/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+      );
+      await waitFor(() =>
+        expect(paths).toContain(
+          "/api/v0/services/runner/story?service_id=workload%3Arepository%3Ar_2%3Arunner",
+        ),
+      );
+
+      fireEvent.click(screen.getAllByRole("button", { name: "runner" })[0]!);
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent(
+          "/service-story/runner?service_id=workload%3Arepository%3Ar_1%3Arunner",
+        ),
+      );
+      await waitFor(() =>
+        expect(paths).toContain(
+          "/api/v0/services/runner/story?service_id=workload%3Arepository%3Ar_1%3Arunner",
+        ),
+      );
+      first.unmount();
+
+      paths.length = 0;
+      renderDup("/service-story/runner?service_id=workload%3Arepository%3Ar_9%3Aother");
+      await waitFor(() => expect(paths).toContain("/api/v0/services/runner/story"));
+      expect(paths.some((p) => p.includes("r_9"))).toBe(false);
+    });
   });
 });

@@ -249,7 +249,7 @@
 .replatforming-grid {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
 }
 
 .replatforming-truth {
@@ -306,6 +306,49 @@
 
 .replatforming-table-wrap {
   overflow-x: auto;
+}
+
+.replatforming-account-wrap {
+  width: 100%;
+}
+
+.replatforming-account-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.replatforming-account-table th,
+.replatforming-account-table td {
+  padding: 8px 6px;
+}
+
+.replatforming-account-table th:nth-child(1) {
+  width: 41%;
+}
+
+.replatforming-account-table th:nth-child(2) {
+  width: 18%;
+}
+
+.replatforming-account-table th:nth-child(3) {
+  width: 12%;
+}
+
+.replatforming-account-table th:nth-child(4) {
+  width: 14%;
+}
+
+.replatforming-account-table th:nth-child(5) {
+  width: 15%;
+}
+
+.replatforming-account-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.replatforming-account-cell {
+  overflow-wrap: anywhere;
 }
 
 .replatforming-table {

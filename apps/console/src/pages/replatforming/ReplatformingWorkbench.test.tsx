@@ -91,6 +91,9 @@ describe("Replatforming workbench tabs", () => {
       "aria-selected",
       "true",
     );
+    const accountTable = document.querySelector("table.replatforming-account-table");
+    expect(accountTable).not.toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Coverage" })).toBeInTheDocument();
   });
 
   it("loads Cloud Migration Estimator lazily with target cloud switching", async () => {

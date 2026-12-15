@@ -27,7 +27,7 @@ import {
 import "./serviceEvidenceGraph.css";
 import "./serviceStory/serviceStoryWorkbench.css";
 import type { EshuApiClient } from "../api/client";
-import { resolveCatalogServiceId } from "../api/serviceSelector";
+import { canonicalServiceIdParam, resolveCatalogServiceId } from "../api/serviceSelector";
 import { Panel } from "../components/atoms";
 import { PageLoading } from "../components/PageLoading";
 import { defaultServiceName } from "../console/defaultEntity";
@@ -85,9 +85,13 @@ function ServiceEvidenceGraphPageRouted(props: ServiceEvidenceGraphPageProps): R
       {...props}
       key={routeName}
       searchParams={searchParams}
-      selectService={(name) => {
-        const search = tab === null ? "" : `?tab=${encodeURIComponent(tab)}`;
-        void navigate(`/service-story/${encodeURIComponent(name)}${search}`);
+      selectService={(name, selectedId) => {
+        const nextParams = new URLSearchParams();
+        if (tab !== null) nextParams.set("tab", tab);
+        const canonical = canonicalServiceIdParam(selectedId);
+        if (canonical) nextParams.set("service_id", canonical);
+        const qs = nextParams.toString();
+        void navigate(`/service-story/${encodeURIComponent(name)}${qs ? `?${qs}` : ""}`);
       }}
       serviceName={routeName}
       setSearchParams={(next, options) => setSearchParams(next, options)}
@@ -107,9 +111,12 @@ function ServiceEvidenceGraphPageStandalone(
       {...props}
       key={serviceName}
       searchParams={searchParams}
-      selectService={(name) => {
+      selectService={(name, selectedId) => {
         setPicked(name);
-        setSearchParams(new URLSearchParams());
+        const nextParams = new URLSearchParams();
+        const canonical = canonicalServiceIdParam(selectedId);
+        if (canonical) nextParams.set("service_id", canonical);
+        setSearchParams(nextParams);
       }}
       serviceName={serviceName}
       setSearchParams={(next) => setSearchParams(new URLSearchParams(next))}
@@ -127,7 +134,7 @@ function ServiceStoryShell({
   setSearchParams,
 }: ServiceEvidenceGraphPageProps & {
   readonly searchParams: URLSearchParams;
-  readonly selectService: (name: string) => void;
+  readonly selectService: (name: string, serviceId?: string) => void;
   readonly serviceName: string;
   readonly setSearchParams: SetSearchParams;
 }): React.JSX.Element {
@@ -175,7 +182,12 @@ function ServiceStoryShell({
     tabRefs.current[target.id]?.focus();
   }
 
-  const serviceId = resolveCatalogServiceId(model.services, serviceName);
+  const rawQueryServiceId = canonicalServiceIdParam(searchParams.get("service_id") ?? undefined);
+  const queryServiceId =
+    rawQueryServiceId && rawQueryServiceId.endsWith(`:${serviceName}`)
+      ? rawQueryServiceId
+      : undefined;
+  const serviceId = queryServiceId ?? resolveCatalogServiceId(model.services, serviceName);
   const tabProps = { client, onRetry: retry, reloadNonce, serviceId, serviceName };
   const lazyFallback = <PageLoading message="Loading tab." title="Loading service story tab" />;
 
@@ -212,7 +224,7 @@ function ServiceStoryShell({
               <button
                 key={service.id}
                 className="seg-chip"
-                onClick={() => selectService(service.name)}
+                onClick={() => selectService(service.name, service.id)}
                 type="button"
               >
                 {service.name}

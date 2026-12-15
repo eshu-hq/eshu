@@ -615,12 +615,20 @@ describe("ServiceReportPage", () => {
         expect.anything(),
       ),
     );
+    expect(screen.getByRole("link", { name: "Open evidence graph" })).toHaveAttribute(
+      "href",
+      "/service-story/runner?service_id=workload%3Arepository%3Ar_2%3Arunner",
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "runner" })[0]!);
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith(
         "/api/v0/investigations/services/runner?service_id=workload%3Arepository%3Ar_1%3Arunner",
         expect.anything(),
       ),
+    );
+    expect(screen.getByRole("link", { name: "Open evidence graph" })).toHaveAttribute(
+      "href",
+      "/service-story/runner?service_id=workload%3Arepository%3Ar_1%3Arunner",
     );
     first.unmount();
 
@@ -632,6 +640,10 @@ describe("ServiceReportPage", () => {
     );
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith("/api/v0/investigations/services/runner", expect.anything()),
+    );
+    expect(screen.getByRole("link", { name: "Open evidence graph" })).toHaveAttribute(
+      "href",
+      "/service-story/runner",
     );
   });
 });

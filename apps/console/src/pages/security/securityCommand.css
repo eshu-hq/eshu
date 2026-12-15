@@ -24,20 +24,20 @@
 
 .sec-tabs {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px 4px;
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
   padding-bottom: 1px;
 }
 
 .sec-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 13px;
+  gap: 6px;
+  padding: 8px 10px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.83rem;
   font-weight: 600;
   white-space: nowrap;
   transition: color 0.12s, border-color 0.12s;
