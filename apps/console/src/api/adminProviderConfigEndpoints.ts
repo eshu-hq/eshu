@@ -29,8 +29,20 @@ export function newClientProviderConfigId(): string {
   return `pc_${hex}`;
 }
 
+// normalizeBase resolves a path-relative API proxy prefix (such as the Console
+// default "/eshu-api/") or blank base against globalThis.location.origin so
+// IdP-facing callback URLs (GitHub, OIDC, SAML ACS/SP entity id) are always
+// absolute origin URLs when rendered in a browser, never relative paths like
+// "/eshu-api/api/v0/auth/github/callback".
 function normalizeBase(baseUrl: string): string {
-  return baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
+  const trimmed = baseUrl.trim().replace(/\/+$/, "");
+  if (trimmed === "" || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+    const origin = globalThis.location?.origin;
+    if (origin && origin !== "null") {
+      return `${origin.replace(/\/+$/, "")}${trimmed}`;
+    }
+  }
+  return trimmed;
 }
 
 // oidcRedirectUri is the single, deployment-wide OIDC callback every DB-backed

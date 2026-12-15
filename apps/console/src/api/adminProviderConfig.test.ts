@@ -216,6 +216,13 @@ describe("githubCallbackUri", () => {
       "https://eshu.example.test/api/v0/auth/github/callback",
     );
   });
+
+  it("resolves a relative proxy baseUrl against window.location.origin", () => {
+    const origin = globalThis.location.origin;
+    expect(githubCallbackUri("/eshu-api/")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
+    expect(githubCallbackUri("/eshu-api")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
+    expect(githubCallbackUri("")).toBe(`${origin}/api/v0/auth/github/callback`);
+  });
 });
 
 describe("write mutators", () => {
@@ -364,6 +371,17 @@ describe("endpoint URI helpers", () => {
     );
     expect(samlServiceProviderEntityId("https://eshu.example.test", "pc_1")).toBe(
       "https://eshu.example.test/api/v0/auth/saml/providers/pc_1",
+    );
+  });
+
+  it("resolves path-relative proxy bases to absolute URLs for OIDC and SAML", () => {
+    const origin = globalThis.location.origin;
+    expect(oidcRedirectUri("/eshu-api/")).toBe(`${origin}/eshu-api/api/v0/auth/oidc/callback`);
+    expect(samlAcsUrl("/eshu-api/", "pc_1")).toBe(
+      `${origin}/eshu-api/api/v0/auth/saml/providers/pc_1/acs`,
+    );
+    expect(samlServiceProviderEntityId("/eshu-api/", "pc_1")).toBe(
+      `${origin}/eshu-api/api/v0/auth/saml/providers/pc_1`,
     );
   });
 });
