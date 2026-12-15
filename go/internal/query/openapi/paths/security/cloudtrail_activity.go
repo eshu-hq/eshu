@@ -93,11 +93,11 @@ const securityCloudTrailActivityRoutes = `
                       "type": "object",
                       "description": "Echoed query filters.",
                       "properties": {
-                        "finding_uid": {"type": "string"},
-                        "account_id": {"type": "string"},
-                        "region": {"type": "string"},
-                        "anchor_kind": {"type": "string"},
-                        "anchor_value": {"type": "string"}
+                        "finding_uid": {"type": "string", "description": "Echoed GuardDuty anchor finding UID filter when supplied."},
+                        "account_id": {"type": "string", "description": "Echoed AWS account ID filter when supplied."},
+                        "region": {"type": "string", "description": "Echoed AWS region filter when supplied."},
+                        "anchor_kind": {"type": "string", "description": "Echoed actor anchor kind filter when supplied."},
+                        "anchor_value": {"type": "string", "description": "Echoed actor anchor value filter when supplied."}
                       }
                     },
                     "scoped": {"type": "boolean", "description": "True when the caller is bound to scoped token grants."}

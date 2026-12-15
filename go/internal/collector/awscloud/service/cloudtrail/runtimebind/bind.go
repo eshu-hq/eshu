@@ -33,9 +33,9 @@ func init() {
 				Client: sdkadapter.NewClient(d.AWSConfig, d.Boundary, d.Tracer, d.Instruments),
 			}, nil
 		},
+		CloudTrailLookupEnvParser: svc.ParseLookupEnvEnabled,
+		CloudTrailEnricherBuilder: newCloudTrailActivityEnricher,
 	})
-	awsruntime.RegisterCloudTrailLookupEnvParser(svc.ParseLookupEnvEnabled)
-	awsruntime.RegisterCloudTrailActivityEnricher(newCloudTrailActivityEnricher)
 }
 
 type runtimeCloudTrailEnricher struct {

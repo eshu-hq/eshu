@@ -81,17 +81,18 @@ See `doc.go` for the godoc contract.
 - `ServiceScanner` - scans one service claim into fact envelopes.
 - `CloudTrailLookupConfig` / `CloudTrailActivityEnricher` /
   `CloudTrailEnricherDeps` / `CloudTrailEnricherBuilder` /
-  `RegisterCloudTrailActivityEnricher` / `LookupCloudTrailActivityEnricherBuilder` /
-  `RegisterCloudTrailLookupEnvParser` / `ApplyCloudTrailLookupEnv` - dual-opt-in
+  `CloudTrailLookupEnvParser` / `LookupCloudTrailActivityEnricherBuilder` /
+  `ApplyCloudTrailLookupEnv` - dual-opt-in
   (`Config.CloudTrailLookupEnabled` via `ApplyCloudTrailLookupEnv` +
   `TargetScope.CloudTrailLookup.Enabled`, both default `false`) registration
   and hook for bounded finding-anchored CloudTrail `LookupEvents` enrichment
-  (#12858). `service/cloudtrail/runtimebind` registers the builder and parser
-  via `awsruntime/bindings`, while no core command under `go/cmd/...` builds a
-  `ClaimedSource` and the feature stays dormant in shipped binaries until the
-  extracted `eshu-collector-aws-cloud` satellite ports `ClaimedSource` and calls
-  `ApplyCloudTrailLookupEnv` at process startup
-  (`eshu-hq/eshu-collector-aws-cloud#122`).
+  (#12858). `service/cloudtrail/runtimebind` registers both hooks on its
+  `ScannerRegistration` (`CloudTrailLookupEnvParser`,
+  `CloudTrailEnricherBuilder`) through `awsruntime.Register`, while no core
+  command under `go/cmd/...` builds a `ClaimedSource` and the feature stays
+  dormant in shipped binaries until the extracted `eshu-collector-aws-cloud`
+  satellite ports `ClaimedSource` and calls `ApplyCloudTrailLookupEnv` at
+  process startup (`eshu-hq/eshu-collector-aws-cloud#122`).
 - `CheckpointStore` - durable pagination checkpoint store used by long service
   scans.
 - `ScanStatusStore` - durable scanner-side status store for start, API count,

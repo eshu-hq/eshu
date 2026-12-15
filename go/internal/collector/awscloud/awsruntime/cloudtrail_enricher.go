@@ -41,21 +41,6 @@ var (
 	cloudTrailLookupEnvParser CloudTrailLookupEnvParser
 )
 
-// RegisterCloudTrailActivityEnricher binds the production CloudTrail activity
-// enricher builder into awsruntime. Production callers invoke this from
-// service/cloudtrail/runtimebind init().
-func RegisterCloudTrailActivityEnricher(builder CloudTrailEnricherBuilder) {
-	if builder == nil {
-		panic("awsruntime.RegisterCloudTrailActivityEnricher: nil builder")
-	}
-	registryMu.Lock()
-	defer registryMu.Unlock()
-	if cloudTrailEnricherBuilder != nil {
-		panic("awsruntime.RegisterCloudTrailActivityEnricher: duplicate registration")
-	}
-	cloudTrailEnricherBuilder = builder
-}
-
 // LookupCloudTrailActivityEnricherBuilder returns the registered production
 // CloudTrail activity enricher builder, if any.
 func LookupCloudTrailActivityEnricherBuilder() (CloudTrailEnricherBuilder, bool) {
@@ -65,20 +50,6 @@ func LookupCloudTrailActivityEnricherBuilder() (CloudTrailEnricherBuilder, bool)
 		return nil, false
 	}
 	return cloudTrailEnricherBuilder, true
-}
-
-// RegisterCloudTrailLookupEnvParser binds the environment parser for
-// ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED into awsruntime.
-func RegisterCloudTrailLookupEnvParser(parser CloudTrailLookupEnvParser) {
-	if parser == nil {
-		panic("awsruntime.RegisterCloudTrailLookupEnvParser: nil parser")
-	}
-	registryMu.Lock()
-	defer registryMu.Unlock()
-	if cloudTrailLookupEnvParser != nil {
-		panic("awsruntime.RegisterCloudTrailLookupEnvParser: duplicate registration")
-	}
-	cloudTrailLookupEnvParser = parser
 }
 
 // ApplyCloudTrailLookupEnv resolves ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED from

@@ -247,6 +247,87 @@ func TestConcurrentRegisterIsRaceFree(t *testing.T) {
 	}
 }
 
+// TestRegisterCloudTrailHooksRoundtripAndDuplicatePanic confirms Register
+// stores optional CloudTrail lookup hooks atomically and panics without partial
+// mutation when either hook is registered twice.
+func TestRegisterCloudTrailHooksRoundtripAndDuplicatePanic(t *testing.T) {
+	registryMu.Lock()
+	prevParser := cloudTrailLookupEnvParser
+	prevBuilder := cloudTrailEnricherBuilder
+	cloudTrailLookupEnvParser = nil
+	cloudTrailEnricherBuilder = nil
+	registryMu.Unlock()
+
+	svc1 := uniqueServiceKind(t, "ct-hooks-1")
+	svc2 := uniqueServiceKind(t, "ct-hooks-2")
+	svc3 := uniqueServiceKind(t, "ct-hooks-3")
+	t.Cleanup(func() {
+		unregisterForTest(svc1)
+		unregisterForTest(svc2)
+		unregisterForTest(svc3)
+		registryMu.Lock()
+		cloudTrailLookupEnvParser = prevParser
+		cloudTrailEnricherBuilder = prevBuilder
+		registryMu.Unlock()
+	})
+
+	parserCalled := false
+	Register(ScannerRegistration{
+		ServiceKind: svc1,
+		Build:       func(ScannerDeps) (ServiceScanner, error) { return nil, nil },
+		CloudTrailLookupEnvParser: func(func(string) string) (bool, error) {
+			parserCalled = true
+			return true, nil
+		},
+		CloudTrailEnricherBuilder: func(CloudTrailEnricherDeps) CloudTrailActivityEnricher {
+			return &spyCloudTrailEnricher{}
+		},
+	})
+
+	var cfg Config
+	if err := ApplyCloudTrailLookupEnv(&cfg, nil); err != nil {
+		t.Fatalf("ApplyCloudTrailLookupEnv() error = %v", err)
+	}
+	if !parserCalled || !cfg.CloudTrailLookupEnabled {
+		t.Fatalf("registered parser not invoked: called=%v enabled=%v", parserCalled, cfg.CloudTrailLookupEnabled)
+	}
+	if builder, ok := LookupCloudTrailActivityEnricherBuilder(); !ok || builder == nil {
+		t.Fatal("LookupCloudTrailActivityEnricherBuilder() = false, want true")
+	}
+
+	assertPanics := func(label string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Fatalf("%s did not panic", label)
+			}
+		}()
+		fn()
+	}
+
+	assertPanics("duplicate parser", func() {
+		Register(ScannerRegistration{
+			ServiceKind:               svc2,
+			Build:                     func(ScannerDeps) (ServiceScanner, error) { return nil, nil },
+			CloudTrailLookupEnvParser: func(func(string) string) (bool, error) { return false, nil },
+		})
+	})
+	if _, ok := LookupBuilder(svc2); ok {
+		t.Fatalf("duplicate parser panic leaked scanner registration for %q", svc2)
+	}
+
+	assertPanics("duplicate builder", func() {
+		Register(ScannerRegistration{
+			ServiceKind:               svc3,
+			Build:                     func(ScannerDeps) (ServiceScanner, error) { return nil, nil },
+			CloudTrailEnricherBuilder: func(CloudTrailEnricherDeps) CloudTrailActivityEnricher { return &spyCloudTrailEnricher{} },
+		})
+	})
+	if _, ok := LookupBuilder(svc3); ok {
+		t.Fatalf("duplicate builder panic leaked scanner registration for %q", svc3)
+	}
+}
+
 // uniqueServiceKind builds a test-scoped service-kind so parallel tests cannot
 // fight over registry entries.
 func uniqueServiceKind(t *testing.T, label string) string {
