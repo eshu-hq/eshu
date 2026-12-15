@@ -420,6 +420,7 @@ func newCoreSecurityHandler(
 	profile QueryProfile,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
+	getenv func(string) string,
 ) *querysecurity.Handler {
 	return &querysecurity.Handler{
 		Neo4j:                    graphReader,
@@ -435,6 +436,7 @@ func newCoreSecurityHandler(
 		SBOMAttachmentAggregates: supplyChain.SBOMAttachmentAggregates,
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
 		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
+		PostureTimeout:           querysecurity.ResolvePostureTimeout(getenv, logger),
 		Profile:                  profile,
 		Instruments:              instruments,
 		Logger:                   logger,

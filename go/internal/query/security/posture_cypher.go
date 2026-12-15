@@ -102,9 +102,15 @@ func buildPostureToxicHostsQuery(
 	return b.String(), params
 }
 
-// postureK8sCoverageCypher computes global KubernetesWorkload link coverage
-// via Neo4j count-store (O(1)) and :RUNS_IMAGE relationship-type lookup (zero
-// NodeByLabelScan or NodeIndexScan). Only executed for unscoped callers.
+// postureK8sCoverageCypher computes global KubernetesWorkload coverage for
+// unscoped callers. total_workloads reads the Neo4j label count store;
+// linked_workloads (the k8s_workload_linked_pct numerator) counts distinct
+// workloads with an outgoing :RUNS_IMAGE edge. live_bound_workloads
+// (:BINDS_LIVE_WORKLOAD, workload -> WorkloadInstance) and
+// gitops_synced_workloads (:SYNCS_RESOURCE, KubernetesGitOpsApplication ->
+// workload) are observed_counts breakdowns only; they never widen the headline
+// percentage. Every subquery anchors on a relationship-type scan, so the plan
+// carries no NodeByLabelScan or AllNodesScan (#12852).
 const postureK8sCoverageCypher = `CALL {
   MATCH (w:KubernetesWorkload)
   RETURN count(w) AS total_workloads
@@ -113,28 +119,45 @@ CALL {
   MATCH (w:KubernetesWorkload)-[:RUNS_IMAGE]->()
   RETURN count(DISTINCT w) AS linked_workloads
 }
-RETURN total_workloads, linked_workloads`
+CALL {
+  MATCH (w:KubernetesWorkload)-[:BINDS_LIVE_WORKLOAD]->()
+  RETURN count(DISTINCT w) AS live_bound_workloads
+}
+CALL {
+  MATCH ()-[:SYNCS_RESOURCE]->(w:KubernetesWorkload)
+  RETURN count(DISTINCT w) AS gitops_synced_workloads
+}
+RETURN total_workloads, linked_workloads, live_bound_workloads, gitops_synced_workloads`
 
 // postureIaCCoverageCypher computes global CloudResource IaC ownership
-// coverage via Neo4j count-store (O(1)), :APPLIED_AS relationship-type lookup,
-// and cloud_resource_owning_repo_id range seek (zero NodeByLabelScan or
-// NodeIndexScan). Only executed for unscoped callers.
+// coverage for unscoped callers. total_cloud reads the Neo4j label count
+// store; owned_cloud (the iac_owned_pct numerator) counts distinct
+// CloudResources with an exact-ARN :APPLIED_AS edge from a
+// TerraformStateResource. tag_correlated_cloud (:TAG_CORRELATED_WITH, tag
+// match with confidence below 0.80) and derived_owned_cloud
+// (:DERIVED_OWNED_BY to a Repository, source_confidence = 'derived') are
+// observed_counts breakdowns only. DISTINCT is required on DERIVED_OWNED_BY
+// because one CloudResource can carry an edge per scope_id and
+// evidence_source, and the CloudResource label is pinned because the edge also
+// starts from OciRegistryRepository. The earlier owning_repo_id branch is gone:
+// no writer stamps CloudResource.owning_repo_id (#12852).
 const postureIaCCoverageCypher = `CALL {
   MATCH (c:CloudResource)
   RETURN count(c) AS total_cloud
 }
 CALL {
-  CALL {
-    MATCH (:TerraformStateResource)-[:APPLIED_AS]->(c:CloudResource)
-    RETURN c.uid AS uid
-    UNION
-    MATCH (c:CloudResource)
-    WHERE c.owning_repo_id > ''
-    RETURN c.uid AS uid
-  }
-  RETURN count(DISTINCT uid) AS owned_cloud
+  MATCH (:TerraformStateResource)-[:APPLIED_AS]->(c:CloudResource)
+  RETURN count(DISTINCT c) AS owned_cloud
 }
-RETURN total_cloud, owned_cloud`
+CALL {
+  MATCH (:TerraformStateResource)-[:TAG_CORRELATED_WITH]->(c:CloudResource)
+  RETURN count(DISTINCT c) AS tag_correlated_cloud
+}
+CALL {
+  MATCH (c:CloudResource)-[:DERIVED_OWNED_BY]->(:Repository)
+  RETURN count(DISTINCT c) AS derived_owned_cloud
+}
+RETURN total_cloud, owned_cloud, tag_correlated_cloud, derived_owned_cloud`
 
 func decodePostureCloudFindings(rows []map[string]any) PostureCloudFindings {
 	out := PostureCloudFindings{

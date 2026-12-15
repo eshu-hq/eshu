@@ -214,8 +214,9 @@ func TestSecurityPostureFullExecutiveSummary(t *testing.T) {
 		},
 		SBOMAttachmentAggregates: &stubSBOMAggStore{
 			count: supplychain.SBOMAttestationAttachmentAggregateCount{
-				TotalAttachments:   8,
-				ByAttachmentStatus: map[string]int{"attached_verified": 5, "attached_unverified": 3},
+				TotalAttachments:                   8,
+				ByAttachmentStatus:                 map[string]int{"attached_verified": 5, "attached_unverified": 3},
+				AttachedSBOMDistinctSubjectDigests: 3,
 			},
 		},
 		SecurityAlertAggregates: &stubSecurityAlertAggStore{
@@ -273,8 +274,10 @@ func TestSecurityPostureFullExecutiveSummary(t *testing.T) {
 	if cov.OCILabeledPct == nil || *cov.OCILabeledPct != 60.0 {
 		t.Fatalf("oci_labeled_pct = %v, want 60.0", cov.OCILabeledPct)
 	}
-	if cov.SBOMCoveragePct == nil || *cov.SBOMCoveragePct != 80.0 {
-		t.Fatalf("sbom_coverage_pct = %v, want 80.0", cov.SBOMCoveragePct)
+	// #12852: 3 distinct attached SBOM digests over 6 exact-digest images,
+	// not 8 attachment rows over 10 identities of any outcome.
+	if cov.SBOMCoveragePct == nil || *cov.SBOMCoveragePct != 50.0 {
+		t.Fatalf("sbom_coverage_pct = %v, want 50.0", cov.SBOMCoveragePct)
 	}
 	if cov.K8sWorkloadLinkedPct == nil || *cov.K8sWorkloadLinkedPct != 70.0 {
 		t.Fatalf("k8s_workload_linked_pct = %v, want 70.0", cov.K8sWorkloadLinkedPct)
