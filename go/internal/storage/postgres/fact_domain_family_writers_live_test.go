@@ -3,10 +3,6 @@
 
 package postgres_test
 
-//eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #11944 Stage 2B PR2a dual-write proof on disposable PostgreSQL 18: all five production fact_records writers persist the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written; wall time logged not gated
-//eshu:readiness:env ESHU_POSTGRES_DSN
-
 import (
 	"context"
 	"database/sql"
