@@ -3,7 +3,7 @@
 # Fact family: aws
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:130)
+- Fact definitions: `go/internal/facts/cloud` (declared at go/internal/facts/cloud/aws.go:139)
 - Reducer domain: `aws_cloud_runtime_drift`
 - Read surface: `GET /api/v0/cloud/inventory`
 
@@ -11,12 +11,13 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-aws-cloud` | `eshu-hq/eshu-collector-aws-cloud` | `.` | `` | `core_issued_grant` | `aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_service_attempt, aws_tag_observation, aws_warning` |
+| `collector-aws-cloud` | `eshu-hq/eshu-collector-aws-cloud` | `.` | `` | `core_issued_grant` | `aws_cloudtrail_activity_summary, aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_service_attempt, aws_tag_observation, aws_warning` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
+| `aws_cloudtrail_activity_summary` | `collector-aws-cloud` | `none (read_only)` | `GET /api/v0/security/cloudtrail/activity` | `sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json` |
 | `aws_dns_record` | `collector-aws-cloud` | `dns/dns_handle_aws` | `GET /api/v0/cloud/dns-records` | `sdk/go/factschema/schema/aws_dns_record.v1.schema.json` |
 | `aws_iam_permission` | `collector-aws-cloud` | `iamcan/iamcan_handle_aws, iamescalation/iamescalation_handle` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_iam_permission.v1.schema.json` |
 | `aws_image_reference` | `collector-aws-cloud` | `containerimage/containerimage_handle_aws` | `GET /api/v0/cloud/inventory` | `sdk/go/factschema/schema/aws_image_reference.v1.schema.json` |

@@ -387,6 +387,7 @@ func scopedSecurityFamilyRoute(r *http.Request) bool {
 		"/api/v0/security/remediation/resources",
 		"/api/v0/security/network/security-groups",
 		"/api/v0/security/edge/cloudflare",
+		"/api/v0/security/cloudtrail/activity",
 		"/api/v0/security/compute-posture",
 		"/api/v0/security/compute-posture/summary",
 		"/api/v0/security/remediation/progress",

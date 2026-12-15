@@ -74,6 +74,20 @@ func AWSServiceAttemptSchema() ([]byte, error) {
 	return reflectSchema(AWSServiceAttemptSchemaID, "Eshu aws_service_attempt Payload (schema version 1)", &awsv1.ServiceAttempt{})
 }
 
+// AWSCloudTrailActivitySummarySchemaID is the checked-in JSON Schema $id for
+// the schema-version-1 "aws_cloudtrail_activity_summary" payload.
+const AWSCloudTrailActivitySummarySchemaID = schemaBaseID + "aws/v1/cloudtrail_activity_summary.schema.json"
+
+// AWSCloudTrailActivitySummarySchema returns the JSON Schema bytes for
+// awsv1.CloudTrailActivitySummary.
+func AWSCloudTrailActivitySummarySchema() ([]byte, error) {
+	return reflectSchema(
+		AWSCloudTrailActivitySummarySchemaID,
+		"Eshu aws_cloudtrail_activity_summary Payload (schema version 1)",
+		&awsv1.CloudTrailActivitySummary{},
+	)
+}
+
 // EC2InstancePostureSchemaID is the checked-in JSON Schema $id for the
 // schema-version-1 "ec2_instance_posture" payload.
 const EC2InstancePostureSchemaID = schemaBaseID + "aws/v1/ec2_instance_posture.schema.json"

@@ -2,11 +2,11 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 543,
-    "covered": 529,
+    "total": 545,
+    "covered": 530,
     "uncovered": 1,
     "unresolved": 0,
-    "exempt": 13,
+    "exempt": 14,
     "proof_off": 0,
     "percent_satisfied": 99.82
   },
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 204,
-      "covered": 204,
+      "total": 205,
+      "covered": 205,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -43,11 +43,11 @@
     },
     {
       "registry": "fact_kind_registry",
-      "total": 30,
+      "total": 31,
       "covered": 29,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 1,
+      "exempt": 2,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -125,11 +125,11 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 285,
-      "covered": 282,
+      "total": 287,
+      "covered": 283,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 3,
+      "exempt": 4,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -1907,6 +1907,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:security.cloudtrail.activity.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.cloudtrail.activity.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.cloudtrail.activity.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:security.compute_posture.list",
       "scenario_type": "baseline",
       "status": "covered",
@@ -2694,6 +2704,13 @@
       "ref": "GET /api/v0/secrets-iam/posture-summary?scope_id=supply-chain-demo",
       "proof_gate": "golden-corpus-gate-neo4j",
       "detail": "snapshot HTTP query shape \"GET /api/v0/secrets-iam/posture-summary?scope_id=supply-chain-demo\""
+    },
+    {
+      "registry": "fact_kind_registry",
+      "key": "read_surface:GET /api/v0/security/cloudtrail/activity",
+      "scenario_type": "baseline",
+      "status": "exempt",
+      "detail": "Dormant dual-opt-in AWS API enrichment (#12858): aws_cloudtrail_activity_summary facts are emitted only when both scope config cloudtrail_lookup.enabled and ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true against AWS cloudtrail:LookupEvents (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122), so the offline credential-free golden-corpus fixture produces zero facts for this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL, 44/44 mutation coverage, and 256 KiB response budgeting are verified by internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail tests."
     },
     {
       "registry": "fact_kind_registry",

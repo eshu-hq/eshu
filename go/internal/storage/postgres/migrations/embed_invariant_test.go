@@ -603,9 +603,11 @@ import (
 // 507 (#12857) adds the incident_finding_keys side table (533 = 532 + 1).
 // 508 (#11944 Stage 2B PR2b) adds fact_records_domain_family_backfill_markers
 // and fact_records_domain_family_backfill_progress (534 = 533 + 1).
+// 509 (#12858) extends fact_domain_family(TEXT) with
+// aws_cloudtrail_activity_summary -> cloud_infra (535 = 534 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "90ef930d3f5311d542112cca9cd2982db3e648364e592b0edc4853c3db8dc629"
-	goldenBootstrapDefinitionsCount  = 534
+	goldenBootstrapDefinitionsDigest = "fbefd9246a8543fee3d1f9ba130b8afb6d8e74cdd39399906072b021e98a26fe"
+	goldenBootstrapDefinitionsCount  = 535
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

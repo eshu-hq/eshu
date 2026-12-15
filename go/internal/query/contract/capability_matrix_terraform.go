@@ -52,6 +52,7 @@ var canonicalCapabilityOrder = []string{
 	"security.trusted_advisor.checks.summary",
 	"security.trusted_advisor.checks.list",
 	"security.trusted_advisor.resources.list",
+	"security.cloudtrail.activity.list",
 	"call_graph.direct_callers",
 	"call_graph.direct_callees",
 	"call_graph.relationship_story",

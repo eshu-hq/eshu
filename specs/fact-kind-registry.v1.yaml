@@ -18,11 +18,11 @@ families:
         projection_hook_overrides: {aws_dns_record: dns_record_materialization}
         admission_hook: facts.ValidateSchemaVersion
         read_surface: "GET /api/v0/cloud/inventory"
-        read_surface_overrides: {aws_dns_record: "GET /api/v0/cloud/dns-records"}
+        read_surface_overrides: {aws_cloudtrail_activity_summary: "GET /api/v0/security/cloudtrail/activity", aws_dns_record: "GET /api/v0/cloud/dns-records"}
         truth_profile: provider_gated
         provider_key_independent: false
-        payload_schema_overrides: {aws_dns_record: sdk/go/factschema/schema/aws_dns_record.v1.schema.json, aws_iam_permission: sdk/go/factschema/schema/aws_iam_permission.v1.schema.json, aws_image_reference: sdk/go/factschema/schema/aws_image_reference.v1.schema.json, aws_relationship: sdk/go/factschema/schema/aws_relationship.v1.schema.json, aws_resource: sdk/go/factschema/schema/aws_resource.v1.schema.json, aws_resource_policy_permission: sdk/go/factschema/schema/aws_resource_policy_permission.v1.schema.json, aws_security_group_rule: sdk/go/factschema/schema/aws_security_group_rule.v1.schema.json, aws_service_attempt: sdk/go/factschema/schema/aws_service_attempt.v1.schema.json, aws_warning: sdk/go/factschema/schema/aws_warning.v1.schema.json}
-        kinds: [aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_service_attempt, aws_tag_observation, aws_warning]
+        payload_schema_overrides: {aws_cloudtrail_activity_summary: sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json, aws_dns_record: sdk/go/factschema/schema/aws_dns_record.v1.schema.json, aws_iam_permission: sdk/go/factschema/schema/aws_iam_permission.v1.schema.json, aws_image_reference: sdk/go/factschema/schema/aws_image_reference.v1.schema.json, aws_relationship: sdk/go/factschema/schema/aws_relationship.v1.schema.json, aws_resource: sdk/go/factschema/schema/aws_resource.v1.schema.json, aws_resource_policy_permission: sdk/go/factschema/schema/aws_resource_policy_permission.v1.schema.json, aws_security_group_rule: sdk/go/factschema/schema/aws_security_group_rule.v1.schema.json, aws_service_attempt: sdk/go/factschema/schema/aws_service_attempt.v1.schema.json, aws_warning: sdk/go/factschema/schema/aws_warning.v1.schema.json}
+        kinds: [aws_cloudtrail_activity_summary, aws_dns_record, aws_iam_permission, aws_image_reference, aws_relationship, aws_resource, aws_resource_policy_permission, aws_security_group_rule, aws_service_attempt, aws_tag_observation, aws_warning]
     aws_ssm_host:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0

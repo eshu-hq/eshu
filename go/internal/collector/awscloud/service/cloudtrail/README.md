@@ -47,6 +47,12 @@ See `doc.go` for the godoc contract.
 - `Channel` - CloudTrail channel identity and destination metadata.
 - `Dashboard` - Lake dashboard configuration without widget query bodies.
 - `EventSelectorSummary` - bounded counts for trail event selectors.
+- `ActivityLookupClient` / `ActivityEnricher` / `PacedLookupLimiter` - separate,
+  dual-opt-in (`cloudtrail_lookup.enabled` + `ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED`)
+  bounded finding-anchored `LookupEvents` enrichment path (#12858) for
+  `HIGH`/`CRITICAL` non-sample GuardDuty findings (`[first_seen - 1h, last_seen + 1h]`
+  capped at `24h`, max `50` redacted events/anchor, max `20` anchors per
+  `(account, region)` per generation, paced at `1.0 req/s` burst 1).
 
 ## Dependencies
 
@@ -64,7 +70,11 @@ records scan duration and emitted resource counts after `Scanner.Scan` returns.
 The `awssdk` adapter records CloudTrail API call counts, throttles, and
 pagination spans. The required resource signal is
 `eshu_dp_aws_resources_emitted_total{service="cloudtrail"}` with the existing
-bounded AWS collector labels.
+bounded AWS collector labels. When bounded finding-anchored enrichment is
+enabled, `ActivityEnricher` also emits `eshu_dp_aws_cloudtrail_lookup_outcomes_total{outcome}`,
+per-anchor `aws.cloudtrail.lookup_anchor` spans (hashed anchor prefix only),
+and structured INFO audit logs (`aws cloudtrail bounded lookup completed`) with
+zero event content.
 
 ## Gotchas / invariants
 

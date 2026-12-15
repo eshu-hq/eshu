@@ -129,6 +129,55 @@ func TestSecurityFindingsCoverageReadGrantsMatchesCoverageSQL(t *testing.T) {
 	}
 }
 
+// TestSecurityFindingsCoverageReadGrantsMatchesCloudTrailSQL proves the
+// manifest grants every ingestion_scopes (s.*) and fact_records (fr.*) column
+// read by internal/storage/postgres/security/cloudtrail/queries.go so a SQL
+// change reading an ungranted column fails here instead of SQLSTATE 42501.
+func TestSecurityFindingsCoverageReadGrantsMatchesCloudTrailSQL(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../internal/storage/postgres/security/cloudtrail/queries.go")
+	if err != nil {
+		t.Fatalf("read cloudtrail SQL: %v", err)
+	}
+	sqlText := string(raw)
+	want := map[string]map[string]bool{
+		"ingestion_scopes": {},
+		"fact_records":     {},
+	}
+	for _, tc := range []struct {
+		table  string
+		prefix string
+	}{
+		{"ingestion_scopes", `s\.`},
+		{"fact_records", `fr\.`},
+	} {
+		re := regexp.MustCompile(`\b` + tc.prefix + `([a-z_][a-z0-9_]*)`)
+		for _, m := range re.FindAllStringSubmatch(sqlText, -1) {
+			want[tc.table][m[1]] = true
+		}
+		if len(want[tc.table]) == 0 {
+			t.Fatalf("no %s columns parsed from cloudtrail SQL", tc.table)
+		}
+	}
+	got := map[string]map[string]bool{}
+	for _, g := range coreserve.SecurityFindingsCoverageReadGrants() {
+		if g.Privilege != coreserve.AdminMutationPrivilegeSelect {
+			continue
+		}
+		got[g.Table] = map[string]bool{}
+		for _, c := range g.Columns {
+			got[g.Table][c] = true
+		}
+	}
+	for table, wantCols := range want {
+		for col := range wantCols {
+			if !got[table][col] {
+				t.Errorf("cloudtrail SQL reads %s.%s but SecurityFindingsCoverageReadGrants does not grant it", table, col)
+			}
+		}
+	}
+}
+
 // TestSecurityFindingsCoverageReadGrantsReturnsCopies proves the getter
 // hands out a fresh slice per call, so a host cannot corrupt the shared
 // manifest by mutating a result.

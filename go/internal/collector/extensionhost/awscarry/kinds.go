@@ -29,7 +29,12 @@ const regionField = "region"
 const (
 	exclusionWarning        = "warning facts describe the new generation's own failures and are never carried"
 	exclusionServiceAttempt = "service attempt facts record the new generation's own collection outcomes and are never carried"
-	exclusionNoSchema       = "no payload schema is registered, so no service key or region is declared"
+	// exclusionCloudTrailActivityRetention covers aws_cloudtrail_activity_summary
+	// (Arbiter Ruling 4, eshu-hq/eshu#12858): summaries carry personal data
+	// (source_ip_address, user_agent, assumed-role session names) retained for
+	// the active generation only with no history or carry-forward.
+	exclusionCloudTrailActivityRetention = "finding-anchored CloudTrail activity summaries carry personal data retained for the active generation only with no history or carry-forward"
+	exclusionNoSchema                    = "no payload schema is registered, so no service key or region is declared"
 	// exclusionSSMHostSupersession covers the SSM host inventory kinds
 	// (accepted record eshu-hq/eshu#9302, ruling on eshu-hq/eshu#12586). The
 	// live claim path emits them under the opt-in ssm_host_inventory service,
@@ -93,13 +98,14 @@ var kindRules = map[string]kindRule{
 	cloud.SecurityFindingFactKind:              {key: ServiceKeySourceService},
 	cloud.ResourceVulnerabilityPostureFactKind: {key: ServiceKeySourceService},
 
-	cloud.AWSWarningFactKind:             {exclusion: exclusionWarning},
-	cloud.AWSServiceAttemptFactKind:      {exclusion: exclusionServiceAttempt},
-	cloud.SSMHostApplicationFactKind:     {exclusion: exclusionSSMHostSupersession},
-	cloud.SSMHostPlatformFactKind:        {exclusion: exclusionSSMHostSupersession},
-	cloud.AWSTagObservationFactKind:      {exclusion: exclusionNoSchema},
-	cloud.TrustedAdvisorCheckFactKind:    {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
-	cloud.TrustedAdvisorResourceFactKind: {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
+	cloud.AWSWarningFactKind:                   {exclusion: exclusionWarning},
+	cloud.AWSServiceAttemptFactKind:            {exclusion: exclusionServiceAttempt},
+	cloud.AWSCloudTrailActivitySummaryFactKind: {exclusion: exclusionCloudTrailActivityRetention},
+	cloud.SSMHostApplicationFactKind:           {exclusion: exclusionSSMHostSupersession},
+	cloud.SSMHostPlatformFactKind:              {exclusion: exclusionSSMHostSupersession},
+	cloud.AWSTagObservationFactKind:            {exclusion: exclusionNoSchema},
+	cloud.TrustedAdvisorCheckFactKind:          {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
+	cloud.TrustedAdvisorResourceFactKind:       {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
 }
 
 // KindSelector names one carried fact kind and how the source reader matches

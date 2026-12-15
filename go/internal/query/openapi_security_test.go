@@ -32,3 +32,18 @@ func TestOpenAPISpecIncludesHardcodedSecretInvestigation(t *testing.T) {
 		t.Fatal("hardcoded secret request schema missing include_suppressed")
 	}
 }
+
+func TestOpenAPISpecIncludesSecurityCloudTrailActivity(t *testing.T) {
+	t.Parallel()
+
+	var spec map[string]any
+	if err := json.Unmarshal([]byte(OpenAPISpec()), &spec); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v, want nil", err)
+	}
+	paths := testutil.MustMapField(t, spec, "paths")
+	path := testutil.MustMapField(t, paths, "/api/v0/security/cloudtrail/activity")
+	get := testutil.MustMapField(t, path, "get")
+	if got := get["operationId"]; got != "listSecurityCloudTrailActivity" {
+		t.Fatalf("operationId = %v, want listSecurityCloudTrailActivity", got)
+	}
+}

@@ -214,6 +214,7 @@ the `querycontract.CoreReadContractsVersion` port set.
 | `GET /api/v0/secrets-iam/privilege-posture-observations` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/secrets-iam/secret-access-paths` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/vault/inventory` | SecretsIAM | paths/infrastructure/secrets_iam.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
+| `GET /api/v0/security/cloudtrail/activity` | Security | paths/security/cloudtrail_activity.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/compute-posture` | ComputePosture | paths/security/compute_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/compute-posture/summary` | ComputePosture | paths/security/compute_posture.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |
 | `GET /api/v0/security/cve/{cve_id}/correlation` | Security | paths/security/cve_correlation.go | read | reader (ReadStore/graph/content, no durable writes) | newRouter |

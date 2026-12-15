@@ -853,6 +853,8 @@ var migrationShippedChecksums = map[string]string{
 	"507_incident_finding_keys.sql": "216fbff7c5f484d8c5bc57e218603037854319e573de6254bfcb03c49a663868",
 	// #11944 Stage 2B PR2b: durable readiness marker and DB-cursor progress tables for online domain_family backfill.
 	"508_fact_records_domain_family_backfill_markers.sql": "89c9bc341c9b6a427fd410eec5a171d23292d147e57703b75e33cfccb29948c6",
+	// #12858: extend immutable fact_domain_family(TEXT) with aws_cloudtrail_activity_summary -> cloud_infra.
+	"509_fact_domain_family_cloudtrail_activity_summary.sql": "8c62a400f2d03de65c554df0eb97b06fabcc0c18c70d92ed96eb898c9f44be77",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

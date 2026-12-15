@@ -88,7 +88,7 @@ func installSatelliteActivation(t *testing.T, home string) {
 
 // TestSatelliteActivationAdmitsGrantedManifest proves the activation loader
 // admits the installed AWS satellite manifest under its live producer
-// grants: all sixteen core-owned kinds resolve, so the planner can build
+// grants: all seventeen core-owned kinds resolve, so the planner can build
 // the aws collector instance.
 func TestSatelliteActivationAdmitsGrantedManifest(t *testing.T) {
 	t.Parallel()
@@ -100,7 +100,7 @@ func TestSatelliteActivationAdmitsGrantedManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadInstalledManifestForActivation() error = %v, want nil", err)
 	}
-	if got, want := len(manifest.Spec.EmittedFacts), 16; got != want {
+	if got, want := len(manifest.Spec.EmittedFacts), 17; got != want {
 		t.Fatalf("EmittedFacts = %d, want %d", got, want)
 	}
 	if got, want := manifest.Spec.CollectorKinds, []string{"aws"}; len(got) != 1 || got[0] != want[0] {

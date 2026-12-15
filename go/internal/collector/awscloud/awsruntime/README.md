@@ -79,6 +79,20 @@ See `doc.go` for the godoc contract.
   calls these; in this repository they are exercised only by tests.
 - `ScannerFactory` - creates a service scanner for one target and lease.
 - `ServiceScanner` - scans one service claim into fact envelopes.
+- `CloudTrailLookupConfig` / `CloudTrailActivityEnricher` /
+  `CloudTrailEnricherDeps` / `CloudTrailEnricherBuilder` /
+  `CloudTrailLookupEnvParser` / `LookupCloudTrailActivityEnricherBuilder` /
+  `ApplyCloudTrailLookupEnv` - dual-opt-in
+  (`Config.CloudTrailLookupEnabled` via `ApplyCloudTrailLookupEnv` +
+  `TargetScope.CloudTrailLookup.Enabled`, both default `false`) registration
+  and hook for bounded finding-anchored CloudTrail `LookupEvents` enrichment
+  (#12858). `service/cloudtrail/runtimebind` registers both hooks on its
+  `ScannerRegistration` (`CloudTrailLookupEnvParser`,
+  `CloudTrailEnricherBuilder`) through `awsruntime.Register`, while no core
+  command under `go/cmd/...` builds a `ClaimedSource` and the feature stays
+  dormant in shipped binaries until the extracted `eshu-collector-aws-cloud`
+  satellite ports `ClaimedSource` and calls `ApplyCloudTrailLookupEnv` at
+  process startup (`eshu-hq/eshu-collector-aws-cloud#122`).
 - `CheckpointStore` - durable pagination checkpoint store used by long service
   scans.
 - `ScanStatusStore` - durable scanner-side status store for start, API count,

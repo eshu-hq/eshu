@@ -20,7 +20,9 @@ the kind and schema-version constants declared here.
 
 - `AWSFactKinds`/`AWSSchemaVersion` — resource, relationship, tag, DNS,
   image-reference, security-group-rule, derived IAM permission, derived
-  resource-policy permission, warning, and service-attempt evidence
+  resource-policy permission, warning, service-attempt, and bounded
+  finding-anchored CloudTrail activity summary (`aws_cloudtrail_activity_summary`,
+  `#12858`) evidence
 - `AzureFactKinds`/`AzureSchemaVersion` — resource, relationship, tag,
   identity, resource-change, DNS, image-reference, and collection-warning
   evidence

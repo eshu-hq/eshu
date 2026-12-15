@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/codemodel"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	querycloudtrail "github.com/eshu-hq/eshu/go/internal/query/security/cloudtrail"
 	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
 	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
 	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
@@ -436,6 +437,7 @@ func newCoreSecurityHandler(
 		SBOMAttachmentAggregates: supplyChain.SBOMAttachmentAggregates,
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
 		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
+		CloudTrailActivity:       querycloudtrail.NewPostgresStoreWithReadStore(reader),
 		PostureTimeout:           querysecurity.ResolvePostureTimeout(getenv, logger),
 		Profile:                  profile,
 		Instruments:              instruments,

@@ -371,6 +371,8 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 508 (#11944 Stage 2B PR2b) adds durable marker and DB-cursor
 	// progress tables for online fact_records.domain_family backfill.
 	"fact_records_domain_family_backfill_markers",
+	// Migration 509 (#12858) adds aws_cloudtrail_activity_summary to fact_domain_family(TEXT).
+	"fact_domain_family_cloudtrail_activity_summary",
 }
 
 var orderedBootstrapDefinitionNames = append(

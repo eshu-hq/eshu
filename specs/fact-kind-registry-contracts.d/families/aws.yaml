@@ -10,8 +10,9 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/cloud/inventory
 truth_profile: provider_gated
 provider_key_independent: false
-declaration: go/internal/facts/cloud/aws.go:130
+declaration: go/internal/facts/cloud/aws.go:139
 kinds:
+    - aws_cloudtrail_activity_summary
     - aws_dns_record
     - aws_iam_permission
     - aws_image_reference
@@ -28,6 +29,7 @@ producers:
       path: .
       authority_mode: core_issued_grant
       kinds:
+        - aws_cloudtrail_activity_summary
         - aws_dns_record
         - aws_iam_permission
         - aws_image_reference

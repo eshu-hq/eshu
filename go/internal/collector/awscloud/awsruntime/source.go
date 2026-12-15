@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -27,15 +28,17 @@ import (
 
 // ClaimedSource resolves one AWS workflow claim into a collected generation.
 type ClaimedSource struct {
-	Config      Config
-	Credentials CredentialProvider
-	Scanners    ScannerFactory
-	Clock       func() time.Time
-	Tracer      trace.Tracer
-	Instruments *telemetry.Instruments
-	Limiter     *AccountLimiter
-	Checkpoints CheckpointStore
-	ScanStatus  ScanStatusStore
+	Config             Config
+	Credentials        CredentialProvider
+	Scanners           ScannerFactory
+	Clock              func() time.Time
+	Tracer             trace.Tracer
+	Instruments        *telemetry.Instruments
+	Limiter            *AccountLimiter
+	Checkpoints        CheckpointStore
+	ScanStatus         ScanStatusStore
+	Logger             *slog.Logger
+	CloudTrailEnricher CloudTrailActivityEnricher
 }
 
 type claimTarget struct {
@@ -123,6 +126,15 @@ func (s ClaimedSource) NextClaimed(
 			return collector.CollectedGeneration{}, false, statusErr
 		}
 		return collector.CollectedGeneration{}, false, scanErr
+	}
+	if s.Config.CloudTrailLookupEnabled && target.CloudTrailLookup.Enabled {
+		if enricher := s.resolveCloudTrailEnricher(); enricher != nil {
+			enriched, enrichErr := enricher.EnrichClaim(scanCtx, target, boundary, lease, envelopes)
+			if enrichErr != nil {
+				return collector.CollectedGeneration{}, false, fmt.Errorf("enrich AWS CloudTrail activity: %w", enrichErr)
+			}
+			envelopes = append(envelopes, enriched...)
+		}
 	}
 	if err := s.observeScanStatus(ctx, boundary, apiRecorder.Snapshot(), envelopes, nil); err != nil {
 		return collector.CollectedGeneration{}, false, err
@@ -300,6 +312,7 @@ func (s ClaimedSource) targetForClaim(item workflow.WorkItem) (Target, error) {
 			ServiceKind:         claim.ServiceKind,
 			Credentials:         candidate.Credentials,
 			AllowEmptySuccessor: candidate.AllowEmptySuccessor,
+			CloudTrailLookup:    candidate.CloudTrailLookup,
 		}, nil
 	}
 	return Target{}, fmt.Errorf(
@@ -374,6 +387,22 @@ func (s ClaimedSource) scopeAndGeneration(
 		TrustedDeletion: target.AllowEmptySuccessor || s.Config.AllowEmptySuccessor,
 	}
 	return scopeValue, generationValue, generationValue.ValidateForScope(scopeValue)
+}
+
+func (s ClaimedSource) resolveCloudTrailEnricher() CloudTrailActivityEnricher {
+	if s.CloudTrailEnricher != nil {
+		return s.CloudTrailEnricher
+	}
+	build, ok := LookupCloudTrailActivityEnricherBuilder()
+	if !ok {
+		return nil
+	}
+	return build(CloudTrailEnricherDeps{
+		EnvEnabled:  s.Config.CloudTrailLookupEnabled,
+		Tracer:      s.Tracer,
+		Instruments: s.Instruments,
+		Logger:      s.Logger,
+	})
 }
 
 func (s ClaimedSource) now() time.Time {
