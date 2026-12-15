@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"os"
 	"strings"
@@ -122,44 +121,12 @@ func TestHeartbeatingSubprocessOutlivesShortLeaseTTLCompletesCleanly(t *testing.
 		},
 	}
 
-	runner := ProcessRunner{
-		Command: os.Args[0],
-		Args:    []string{"-test.run=^TestExecutionTimeoutHelperSubprocess$"},
-		Env: []string{
-			executionTimeoutHelperEnv + "=sleep_complete",
-			"ESHU_HELPER_SLEEP=350ms",
-		},
-	}
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	source, err := NewSource(Config{
-		Manifest:             testManifest(),
-		CollectorInstanceID:  item.CollectorInstanceID,
-		ScopeKind:            scope.KindRepository,
-		ConfigHandle:         "cfg-scorecard",
-		Runner:               runner,
-		StatusRecorder:       NewStatusTelemetry(nil, logger),
-		MaxExecutionDuration: 5 * time.Second,
-	})
-	if err != nil {
-		t.Fatalf("NewSource() error = %v", err)
-	}
-
 	committer := &serviceCommitter{}
-	service := collector.ClaimedService{
-		ControlStore:        store,
-		Source:              source,
-		Committer:           committer,
-		CollectorKind:       item.CollectorKind,
-		CollectorInstanceID: item.CollectorInstanceID,
-		OwnerID:             item.CurrentOwnerID,
-		ClaimIDFunc:         func() string { return item.CurrentClaimID },
-		PollInterval:        10 * time.Millisecond,
-		ClaimLeaseTTL:       120 * time.Millisecond,
-		HeartbeatInterval:   30 * time.Millisecond,
-		MaxAttempts:         3,
-		Logger:              logger,
-	}
+	service := newExecutionTimeoutService(t, item, store, committer, nil, logs,
+		[]string{executionTimeoutHelperEnv + "=sleep_complete", "ESHU_HELPER_SLEEP=350ms"},
+		5*time.Second, 120*time.Millisecond, 30*time.Millisecond,
+	)
 
 	if err := service.Run(ctx); err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
@@ -204,54 +171,16 @@ func TestHeartbeatLeaseLossCancelsSubprocessPromptly(t *testing.T) {
 			}
 			return nil
 		},
-		onRetryable: func(workflow.ClaimMutation) {
-			cancel()
-		},
-		onTerminal: func(workflow.ClaimMutation) {
-			cancel()
-		},
+		onRetryable: func(workflow.ClaimMutation) { cancel() },
+		onTerminal:  func(workflow.ClaimMutation) { cancel() },
 	}
 
-	runner := ProcessRunner{
-		Command: os.Args[0],
-		Args:    []string{"-test.run=^TestExecutionTimeoutHelperSubprocess$"},
-		Env:     []string{executionTimeoutHelperEnv + "=sleep_forever"},
-	}
-	reader := sdkmetric.NewManualReader()
-	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
-	if err != nil {
-		t.Fatalf("NewInstruments() error = %v", err)
-	}
+	reader, inst := newExecutionTimeoutInstruments(t)
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	source, err := NewSource(Config{
-		Manifest:             testManifest(),
-		CollectorInstanceID:  item.CollectorInstanceID,
-		ScopeKind:            scope.KindRepository,
-		ConfigHandle:         "cfg-scorecard",
-		Runner:               runner,
-		StatusRecorder:       NewStatusTelemetry(inst, logger),
-		Instruments:          inst,
-		MaxExecutionDuration: 15 * time.Second,
-	})
-	if err != nil {
-		t.Fatalf("NewSource() error = %v", err)
-	}
-
-	service := collector.ClaimedService{
-		ControlStore:        store,
-		Source:              source,
-		Committer:           &serviceCommitter{},
-		CollectorKind:       item.CollectorKind,
-		CollectorInstanceID: item.CollectorInstanceID,
-		OwnerID:             item.CurrentOwnerID,
-		ClaimIDFunc:         func() string { return item.CurrentClaimID },
-		PollInterval:        10 * time.Millisecond,
-		ClaimLeaseTTL:       200 * time.Millisecond,
-		HeartbeatInterval:   30 * time.Millisecond,
-		MaxAttempts:         3,
-		Logger:              logger,
-	}
+	service := newExecutionTimeoutService(t, item, store, &serviceCommitter{}, inst, logs,
+		[]string{executionTimeoutHelperEnv + "=sleep_forever"},
+		15*time.Second, 200*time.Millisecond, 30*time.Millisecond,
+	)
 
 	started := time.Now()
 	if err := service.Run(ctx); err != nil {
@@ -292,59 +221,19 @@ func TestMaxExecutionDurationCancelsSubprocessPromptlyWithElapsedLog(t *testing.
 	defer cancel()
 
 	store := &executionTimeoutClaimStore{
-		item:  item,
-		claim: claim,
-		onHeartbeat: func() error {
-			return nil
-		},
-		onRetryable: func(workflow.ClaimMutation) {
-			cancel()
-		},
-		onTerminal: func(workflow.ClaimMutation) {
-			cancel()
-		},
+		item:        item,
+		claim:       claim,
+		onHeartbeat: func() error { return nil },
+		onRetryable: func(workflow.ClaimMutation) { cancel() },
+		onTerminal:  func(workflow.ClaimMutation) { cancel() },
 	}
 
-	runner := ProcessRunner{
-		Command: os.Args[0],
-		Args:    []string{"-test.run=^TestExecutionTimeoutHelperSubprocess$"},
-		Env:     []string{executionTimeoutHelperEnv + "=sleep_forever"},
-	}
-	reader := sdkmetric.NewManualReader()
-	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
-	if err != nil {
-		t.Fatalf("NewInstruments() error = %v", err)
-	}
+	reader, inst := newExecutionTimeoutInstruments(t)
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	source, err := NewSource(Config{
-		Manifest:             testManifest(),
-		CollectorInstanceID:  item.CollectorInstanceID,
-		ScopeKind:            scope.KindRepository,
-		ConfigHandle:         "cfg-scorecard",
-		Runner:               runner,
-		StatusRecorder:       NewStatusTelemetry(inst, logger),
-		Instruments:          inst,
-		MaxExecutionDuration: 200 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatalf("NewSource() error = %v", err)
-	}
-
-	service := collector.ClaimedService{
-		ControlStore:        store,
-		Source:              source,
-		Committer:           &serviceCommitter{},
-		CollectorKind:       item.CollectorKind,
-		CollectorInstanceID: item.CollectorInstanceID,
-		OwnerID:             item.CurrentOwnerID,
-		ClaimIDFunc:         func() string { return item.CurrentClaimID },
-		PollInterval:        10 * time.Millisecond,
-		ClaimLeaseTTL:       5 * time.Second,
-		HeartbeatInterval:   40 * time.Millisecond,
-		MaxAttempts:         3,
-		Logger:              logger,
-	}
+	service := newExecutionTimeoutService(t, item, store, &serviceCommitter{}, inst, logs,
+		[]string{executionTimeoutHelperEnv + "=sleep_forever"},
+		200*time.Millisecond, 5*time.Second, 40*time.Millisecond,
+	)
 
 	started := time.Now()
 	if err := service.Run(ctx); err != nil {
@@ -526,5 +415,57 @@ func (s *executionTimeoutClaimStore) FailClaimTerminal(_ context.Context, m work
 	return nil
 }
 
-// Verify sentinel compatibility check helper compiles cleanly once implemented.
-var _ = errors.Is
+func newExecutionTimeoutInstruments(t *testing.T) (*sdkmetric.ManualReader, *telemetry.Instruments) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	return reader, inst
+}
+
+func newExecutionTimeoutService(
+	t *testing.T,
+	item workflow.WorkItem,
+	store *executionTimeoutClaimStore,
+	committer *serviceCommitter,
+	inst *telemetry.Instruments,
+	logs *bytes.Buffer,
+	env []string,
+	maxExecutionDuration, leaseTTL, heartbeatInterval time.Duration,
+) collector.ClaimedService {
+	t.Helper()
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	source, err := NewSource(Config{
+		Manifest:            testManifest(),
+		CollectorInstanceID: item.CollectorInstanceID,
+		ScopeKind:           scope.KindRepository,
+		ConfigHandle:        "cfg-scorecard",
+		Runner: ProcessRunner{
+			Command: os.Args[0],
+			Args:    []string{"-test.run=^TestExecutionTimeoutHelperSubprocess$"},
+			Env:     env,
+		},
+		StatusRecorder:       NewStatusTelemetry(inst, logger),
+		Instruments:          inst,
+		MaxExecutionDuration: maxExecutionDuration,
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v", err)
+	}
+	return collector.ClaimedService{
+		ControlStore:        store,
+		Source:              source,
+		Committer:           committer,
+		CollectorKind:       item.CollectorKind,
+		CollectorInstanceID: item.CollectorInstanceID,
+		OwnerID:             item.CurrentOwnerID,
+		ClaimIDFunc:         func() string { return item.CurrentClaimID },
+		PollInterval:        10 * time.Millisecond,
+		ClaimLeaseTTL:       leaseTTL,
+		HeartbeatInterval:   heartbeatInterval,
+		MaxAttempts:         3,
+		Logger:              logger,
+	}
+}

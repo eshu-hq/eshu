@@ -264,9 +264,6 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		return fmt.Errorf("heartbeat claimed %s work item: %w", s.claimedKindLabel(), err)
 	}
 
-	claimCtx, heartbeatErr, stopHeartbeat := s.startClaimHeartbeat(ctx, mutation, item, runSpan)
-	defer stopHeartbeat()
-
 	dispatchMutation, grantedLease, err := s.grantDispatchLease(ctx, item, claim)
 	if err != nil {
 		// Track B1 (eshu-hq/eshu#10791): mirror the collect/commit outer
@@ -281,6 +278,9 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 	}
 	s.recordClaimDispatchLease(ctx, item, grantedLease)
 	item.LeaseExpiresAt = grantedLease
+
+	claimCtx, heartbeatErr, stopHeartbeat := s.startClaimHeartbeat(ctx, dispatchMutation, item, runSpan)
+	defer stopHeartbeat()
 
 	collected, ok, err := s.Source.NextClaimed(claimCtx, item)
 	if err != nil {

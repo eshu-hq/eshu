@@ -128,6 +128,30 @@ func (s ClaimedService) recordClaimLeaseLost(
 	}
 }
 
+// recordClaimHeartbeatTransientFailure logs a bounded WARN when a non-fenced
+// background heartbeat fails while the local lease deadline has not yet
+// elapsed, so transient store or network blips remain visible without aborting
+// an active claim prematurely (#12854).
+func (s ClaimedService) recordClaimHeartbeatTransientFailure(
+	ctx context.Context,
+	item workflow.WorkItem,
+	remainingSeconds float64,
+	timedOut bool,
+) {
+	if s.Logger == nil {
+		return
+	}
+	if remainingSeconds < 0 {
+		remainingSeconds = 0
+	}
+	s.Logger.WarnContext(ctx, "claim heartbeat transient error; retrying before lease expiry",
+		"collector_kind", string(s.CollectorKind),
+		"source_system", item.SourceSystem,
+		"lease_remaining_seconds", remainingSeconds,
+		"timed_out", timedOut,
+	)
+}
+
 // providerThrottleOutcome reports whether a retryable failure's backoff used a
 // provider-supplied Retry-After delay or fell back to the local poll interval.
 func (s ClaimedService) providerThrottleOutcome(err error) string {
