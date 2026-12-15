@@ -50,7 +50,7 @@ func TestSecurityFindingFamilySchemaConstraintsAndSanitization(t *testing.T) {
 			wantPresent: []string{
 				"fix_available", "exploit_available", "epss_score", "cve_id",
 				"package_name", "installed_version", "fixed_version",
-				"remediation_action", "archived_count",
+				"remediation_action", "archived_count", "is_sample",
 			},
 		},
 		{

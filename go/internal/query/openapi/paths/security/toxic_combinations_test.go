@@ -57,6 +57,36 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if scoped, ok := summaryOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("findings/summary x-scoped-token-support = %v, want true", summaryOp["x-scoped-token-support"])
 	}
+	wantNewParams := []string{
+		"until", "first_seen_since", "first_seen_until",
+		"remote_ip", "principal_arn", "access_key_id", "role_session_name",
+		"include_samples",
+	}
+	for _, tc := range []struct {
+		name string
+		op   map[string]any
+	}{
+		{"findings", findingsOp},
+		{"findings/summary", summaryOp},
+	} {
+		rawParams, _ := tc.op["parameters"].([]any)
+		seen := make(map[string]bool, len(rawParams))
+		for _, p := range rawParams {
+			if m, ok := p.(map[string]any); ok {
+				if name, ok := m["name"].(string); ok {
+					seen[name] = true
+				}
+			}
+		}
+		for _, want := range wantNewParams {
+			if !seen[want] {
+				t.Fatalf("%s OpenAPI parameters missing %q", tc.name, want)
+			}
+		}
+	}
+	if !strings.Contains(securityFindingsRoutes, `"is_sample"`) {
+		t.Fatal("findings OpenAPI item schema missing is_sample property")
+	}
 
 	coverageOp, ok := parsed["/api/v0/security/findings/coverage"]["get"]
 	if !ok {

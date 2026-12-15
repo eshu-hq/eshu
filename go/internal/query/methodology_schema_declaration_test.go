@@ -33,15 +33,11 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12263,
-	Reason: "Adds additive uid constraints for WorkItem, DocumentationDocument, and DocumentationSection, range indexes for Repository.normalized_remote_url and WorkItem keys, and the Neo4j-only synchronous fulltext index documentation_document_referenced_work_item_keys_ft (#12263) plus the compatible predecessor chain; the base tree cannot apply those schema definitions, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12855,
+	Reason: "Adds additive CloudSecurityFinding range indexes for actor_principal_id, actor_role_session_name, actor_user_name, is_sample, first_seen_at, and last_seen_at plus the cloud_security_finding_actor_ft fulltext index (#12855) and compatible predecessor chain; the base tree cannot apply those schema definitions, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
-		"go/internal/graph/schema.go",
 		"go/internal/graph/schema_application.go",
-		"go/internal/graph/schema_execution.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_statements.go",
-		"go/internal/graph/schema_tables.go",
 		"go/internal/graph/schema_tables_fulltext.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},

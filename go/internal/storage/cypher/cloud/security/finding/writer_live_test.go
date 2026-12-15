@@ -391,3 +391,85 @@ func TestCloudSecurityFindingWriterLiveConcurrentCoalesceNoLostContribution(t *t
 
 	assertFindingState(ctx, t, runner, findingUID, "guardduty", []string{"guardduty", "securityhub"}, nil)
 }
+
+// TestCloudSecurityFindingWriterLivePromotedActorAndSampleProperties proves
+// GraphWriter persists top-level indexed actor_* and is_sample properties plus
+// full ActorSummary session identity JSON in live Neo4j and that the default
+// non-sample predicate excludes is_sample=true while retaining nil and false.
+func TestCloudSecurityFindingWriterLivePromotedActorAndSampleProperties(t *testing.T) {
+	runner := openFindingBoltRunner(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := graph.EnsureSchema(ctx, runner, slog.Default()); err != nil {
+		t.Fatalf("EnsureSchema: %v", err)
+	}
+
+	suffix := fmt.Sprintf("live-actor-%d", time.Now().UnixNano())
+	acct := "333344445555"
+	scope := "aws:" + acct + ":us-east-1:guardduty:" + suffix
+	sampleUID := "cloud_security_finding:aws:" + acct + ":us-east-1:sample-" + suffix
+	realUID := "cloud_security_finding:aws:" + acct + ":us-east-1:real-" + suffix
+
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_ = runner.Execute(cleanCtx, sourcecypher.Statement{
+			Cypher:     `MATCH (f:CloudSecurityFinding) WHERE f.uid IN $uids DETACH DELETE f`,
+			Parameters: map[string]any{"uids": []string{sampleUID, realUID}},
+		})
+	})
+
+	isTrue := true
+	writer := NewGraphWriter(runner, runner, 10)
+	if err := writer.WriteCloudSecurityFindings(ctx, []Row{
+		{
+			UID: sampleUID, Provider: "aws", SourceService: "guardduty",
+			AccountID: acct, Region: "us-east-1", FindingID: "gd-sample-" + suffix,
+			DedupKey: "dk-sample-" + suffix, FindingType: "UnauthorizedAccess:IAMUser/MaliciousIPCaller",
+			SeverityLabel: "HIGH", RecordState: "ACTIVE",
+			IsSample: &isTrue,
+			ActorSummary: &ActorSummary{
+				PrincipalARN:    strPtrLive("arn:aws:sts::" + acct + ":assumed-role/app/alice@example.com"),
+				PrincipalID:     strPtrLive("AROAEXAMPLE:alice@example.com"),
+				RoleSessionName: strPtrLive("alice@example.com"),
+				UserName:        strPtrLive("app"),
+				AccessKeyID:     strPtrLive("ASIAEXAMPLEKEY"),
+				RemoteIP:        strPtrLive("198.51.100.42"),
+			},
+			ScopeID: scope, GenerationID: "gen-1",
+		},
+		{
+			UID: realUID, Provider: "aws", SourceService: "guardduty",
+			AccountID: acct, Region: "us-east-1", FindingID: "gd-real-" + suffix,
+			DedupKey: "dk-real-" + suffix, FindingType: "Recon:EC2/Portscan",
+			SeverityLabel: "MEDIUM", RecordState: "ACTIVE",
+			ScopeID: scope, GenerationID: "gen-1",
+		},
+	}, scope, "gen-1"); err != nil {
+		t.Fatalf("WriteCloudSecurityFindings: %v", err)
+	}
+
+	rows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding)
+WHERE f.uid IN $uids AND (f.is_sample IS NULL OR f.is_sample = false)
+RETURN f.uid AS uid`, map[string]any{"uids": []string{sampleUID, realUID}})
+	if err != nil {
+		t.Fatalf("query non-sample findings: %v", err)
+	}
+	if len(rows) != 1 || rows[0]["uid"] != realUID {
+		t.Fatalf("non-sample rows = %#v, want only %q", rows, realUID)
+	}
+	sampleRows, err := runner.Run(ctx, `MATCH (f:CloudSecurityFinding)
+WHERE f.actor_role_session_name = $session AND f.actor_remote_ip = $ip AND f.uid = $uid
+RETURN f.is_sample AS is_sample, f.actor_principal_arn AS arn, f.actor_access_key_id AS key_id`, map[string]any{
+		"session": "alice@example.com",
+		"ip":      "198.51.100.42",
+		"uid":     sampleUID,
+	})
+	if err != nil {
+		t.Fatalf("query promoted actor fields: %v", err)
+	}
+	if len(sampleRows) != 1 || sampleRows[0]["is_sample"] != true || sampleRows[0]["key_id"] != "ASIAEXAMPLEKEY" {
+		t.Fatalf("promoted actor rows = %#v", sampleRows)
+	}
+}

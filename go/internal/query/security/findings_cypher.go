@@ -6,13 +6,13 @@ package security
 import (
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 type parsedFindingsQuery struct {
@@ -37,9 +37,9 @@ var allowedFindingStatuses = map[string][]string{
 }
 
 var allowedFindingSorts = map[string]string{
-	"severity":         "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
-	"last_seen_desc":   "ORDER BY coalesce(f.last_seen_at, '') DESC, coalesce(f.severity_rank, 0) DESC, f.uid ASC",
-	"event_count_desc": "ORDER BY coalesce(f.event_count, 0) DESC, coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
+	"severity":         "ORDER BY coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC",
+	"last_seen_desc":   "ORDER BY " + findingLastSeenSortExpr + " DESC, coalesce(f.severity_rank, 0) DESC, f.uid ASC",
+	"event_count_desc": "ORDER BY coalesce(f.event_count, 0) DESC, coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC",
 }
 
 func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error) {
@@ -82,13 +82,58 @@ func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error)
 		}
 		filters.FindingType = v
 	}
-	if q.Has("since") {
-		raw := strings.TrimSpace(q.Get("since"))
-		parsed, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			return SecurityFindingsFilters{}, fmt.Errorf("since must be a valid RFC 3339 timestamp")
+	var (
+		sinceTime, untilTime           time.Time
+		hasSince, hasUntil             bool
+		firstSinceTime, firstUntilTime time.Time
+		hasFirstSince, hasFirstUntil   bool
+	)
+	for _, tf := range []struct {
+		name string
+		dst  *string
+		ts   *time.Time
+		seen *bool
+	}{
+		{"since", &filters.Since, &sinceTime, &hasSince},
+		{"until", &filters.Until, &untilTime, &hasUntil},
+		{"first_seen_since", &filters.FirstSeenSince, &firstSinceTime, &hasFirstSince},
+		{"first_seen_until", &filters.FirstSeenUntil, &firstUntilTime, &hasFirstUntil},
+	} {
+		if q.Has(tf.name) {
+			raw := strings.TrimSpace(q.Get(tf.name))
+			parsed, err := time.Parse(time.RFC3339Nano, raw)
+			if err != nil {
+				return SecurityFindingsFilters{}, fmt.Errorf("%s must be a valid RFC 3339 timestamp", tf.name)
+			}
+			utc := parsed.UTC()
+			*tf.dst = utc.Format(secfinding.CanonicalTimestampLayout)
+			*tf.ts = utc
+			*tf.seen = true
 		}
-		filters.Since = parsed.UTC().Format(time.RFC3339)
+	}
+	if hasSince && hasUntil && sinceTime.After(untilTime) {
+		return SecurityFindingsFilters{}, fmt.Errorf("since must be less than or equal to until")
+	}
+	if hasFirstSince && hasFirstUntil && firstSinceTime.After(firstUntilTime) {
+		return SecurityFindingsFilters{}, fmt.Errorf("first_seen_since must be less than or equal to first_seen_until")
+	}
+	for _, af := range []struct {
+		name   string
+		maxLen int
+		dst    *string
+	}{
+		{"remote_ip", maxFilterValueLength, &filters.RemoteIP},
+		{"principal_arn", maxResourceFilterLength, &filters.PrincipalARN},
+		{"access_key_id", maxFilterValueLength, &filters.AccessKeyID},
+		{"role_session_name", maxFilterValueLength, &filters.RoleSessionName},
+	} {
+		if q.Has(af.name) {
+			v := strings.TrimSpace(q.Get(af.name))
+			if v == "" || len(v) > af.maxLen {
+				return SecurityFindingsFilters{}, fmt.Errorf("%s must be 1..%d characters", af.name, af.maxLen)
+			}
+			*af.dst = v
+		}
 	}
 	if q.Has("severity") {
 		v := strings.ToUpper(strings.TrimSpace(q.Get("severity")))
@@ -112,6 +157,7 @@ func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error)
 		{"fix_available", &filters.FixAvailable},
 		{"deduped_only", &filters.DedupedOnly},
 		{"dedup_delegated_admin", &filters.DedupDelegatedAdmin},
+		{"include_samples", &filters.IncludeSamples},
 	} {
 		if q.Has(bf.name) {
 			raw := strings.ToLower(strings.TrimSpace(q.Get(bf.name)))
@@ -212,9 +258,10 @@ const cloudSecurityFindingReturnColumns = `       f.uid AS uid,
        coalesce(f.console_url, '') AS console_url,
        coalesce(f.cve_id, '') AS cve_id,
        f.exploit_available AS exploit_available,
-       f.fix_available AS fix_available`
+       f.fix_available AS fix_available,
+       f.is_sample AS is_sample`
 
-const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC"
+const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, " + findingLastSeenSortExpr + " DESC, f.uid ASC"
 
 // cloudSecurityFindingAffectedResourcesCypher hydrates :AFFECTS targets in a
 // separate single-clause UNWIND query so NornicDB never evaluates WITH ...
@@ -262,9 +309,26 @@ func buildFindingPredicates(
 		params["finding_type"] = pq.Filters.FindingType
 	}
 	predicates = append(predicates, "f.record_state IN $record_states")
-	if pq.Filters.Since != "" {
-		predicates = append(predicates, "coalesce(f.last_seen_at, '') >= $since")
-		params["since"] = pq.Filters.Since
+	if pq.Filters.IncludeSamples == nil || !*pq.Filters.IncludeSamples {
+		predicates = append(predicates, "coalesce(f.is_sample, false) = false")
+	}
+	predicates = appendFindingTimePredicates(predicates, params, "f.last_seen_at", "since", "until", pq.Filters.Since, pq.Filters.Until)
+	predicates = appendFindingTimePredicates(predicates, params, "f.first_seen_at", "first_seen_since", "first_seen_until", pq.Filters.FirstSeenSince, pq.Filters.FirstSeenUntil)
+	if pq.Filters.RemoteIP != "" {
+		predicates = append(predicates, "f.actor_remote_ip = $remote_ip")
+		params["remote_ip"] = pq.Filters.RemoteIP
+	}
+	if pq.Filters.PrincipalARN != "" {
+		predicates = append(predicates, "f.actor_principal_arn = $principal_arn")
+		params["principal_arn"] = pq.Filters.PrincipalARN
+	}
+	if pq.Filters.AccessKeyID != "" {
+		predicates = append(predicates, "f.actor_access_key_id = $access_key_id")
+		params["access_key_id"] = pq.Filters.AccessKeyID
+	}
+	if pq.Filters.RoleSessionName != "" {
+		predicates = append(predicates, "f.actor_role_session_name = $role_session_name")
+		params["role_session_name"] = pq.Filters.RoleSessionName
 	}
 	if pq.Filters.Query != "" {
 		predicates = append(predicates, "(toLower(coalesce(f.title, '')) CONTAINS $query_lower OR toLower(coalesce(f.finding_type, '')) CONTAINS $query_lower OR toLower(coalesce(f.cve_id, '')) CONTAINS $query_lower OR toLower(coalesce(f.finding_id, '')) CONTAINS $query_lower)")
@@ -314,7 +378,7 @@ const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
-         coalesce(f.last_seen_at, '') DESC,
+         ` + findingLastSeenSortExpr + ` DESC,
          f.uid ASC
 WITH effective_dedup_key, head(collect(f)) AS f`
 
@@ -326,7 +390,7 @@ const delegatedAdminDedupClauseWithServices = `WITH CASE WHEN trim(coalesce(f.de
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
          coalesce(f.severity_rank, 0) DESC,
-         coalesce(f.last_seen_at, '') DESC,
+         ` + findingLastSeenSortExpr + ` DESC,
          f.uid ASC
 WITH effective_dedup_key, collect(f) AS dedup_copies
 WITH effective_dedup_key, head(dedup_copies) AS f,
@@ -418,72 +482,4 @@ func buildCloudSecurityFindingsResourceQueries(
 		orderClause + "\nLIMIT $resource_fetch_limit"
 
 	return jsonQuery, edgeQuery, params, fetchLimit
-}
-
-func mergeAndPaginateFindingRows(
-	rows []map[string]any,
-	offset, limit int,
-	hitFetchCap bool,
-	sortKey string,
-	dedupDelegatedAdmin bool,
-) ([]map[string]any, bool, int) {
-	byUID := make(map[string]map[string]any, len(rows))
-	ordered := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		uid := stringValue(row["uid"])
-		if uid == "" {
-			continue
-		}
-		if _, dup := byUID[uid]; dup {
-			continue
-		}
-		byUID[uid] = row
-		ordered = append(ordered, row)
-	}
-	if dedupDelegatedAdmin {
-		ordered = dedupFindingRowsByDedupKey(ordered)
-	}
-	sort.Slice(ordered, func(i, j int) bool {
-		ri, rj := intValue(ordered[i]["severity_rank"]), intValue(ordered[j]["severity_rank"])
-		li, lj := stringValue(ordered[i]["last_seen_at"]), stringValue(ordered[j]["last_seen_at"])
-		switch sortKey {
-		case "last_seen_desc":
-			if li != lj {
-				return li > lj
-			}
-			if ri != rj {
-				return ri > rj
-			}
-		case "event_count_desc":
-			ei, ej := intValue(ordered[i]["event_count"]), intValue(ordered[j]["event_count"])
-			if ei != ej {
-				return ei > ej
-			}
-			if ri != rj {
-				return ri > rj
-			}
-			if li != lj {
-				return li > lj
-			}
-		default:
-			if ri != rj {
-				return ri > rj
-			}
-			if li != lj {
-				return li > lj
-			}
-		}
-		return stringValue(ordered[i]["uid"]) < stringValue(ordered[j]["uid"])
-	})
-	totalMatched := len(ordered)
-	if offset >= len(ordered) {
-		return nil, hitFetchCap, totalMatched
-	}
-	window := ordered[offset:]
-	truncated := hitFetchCap
-	if len(window) > limit {
-		truncated = true
-		window = window[:limit]
-	}
-	return window, truncated, totalMatched
 }

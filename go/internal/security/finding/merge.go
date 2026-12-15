@@ -24,13 +24,16 @@ type ActionSummary struct {
 
 // ActorSummary mirrors sanitized actor attributes carried by a finding.
 type ActorSummary struct {
-	PrincipalARN  *string `json:"principal_arn,omitempty"`
-	PrincipalType *string `json:"principal_type,omitempty"`
-	AccessKeyID   *string `json:"access_key_id,omitempty"`
-	RemoteIP      *string `json:"remote_ip,omitempty"`
-	RemoteASN     *string `json:"remote_asn,omitempty"`
-	RemoteCountry *string `json:"remote_country,omitempty"`
-	UserAgent     *string `json:"user_agent,omitempty"`
+	PrincipalARN    *string `json:"principal_arn,omitempty"`
+	PrincipalType   *string `json:"principal_type,omitempty"`
+	PrincipalID     *string `json:"principal_id,omitempty"`
+	RoleSessionName *string `json:"role_session_name,omitempty"`
+	UserName        *string `json:"user_name,omitempty"`
+	AccessKeyID     *string `json:"access_key_id,omitempty"`
+	RemoteIP        *string `json:"remote_ip,omitempty"`
+	RemoteASN       *string `json:"remote_asn,omitempty"`
+	RemoteCountry   *string `json:"remote_country,omitempty"`
+	UserAgent       *string `json:"user_agent,omitempty"`
 }
 
 // ResourceEdge represents one verified :AFFECTS link to a :CloudResource node,
@@ -86,6 +89,7 @@ type Contribution struct {
 	FixedVersion          *string        `json:"fixed_version,omitempty"`
 	RemediationAction     *string        `json:"remediation_action,omitempty"`
 	ArchivedCount         *int64         `json:"archived_count,omitempty"`
+	IsSample              *bool          `json:"is_sample,omitempty"`
 	Platform              *string        `json:"platform,omitempty"`
 	ImageDigest           *string        `json:"image_digest,omitempty"`
 }
@@ -128,6 +132,7 @@ type Row struct {
 	FixedVersion            *string
 	RemediationAction       *string
 	ArchivedCount           *int64
+	IsSample                *bool
 	Platform                *string
 	ImageDigest             *string
 	ScopeID                 string
@@ -221,6 +226,7 @@ func RowToContribution(row Row) Contribution {
 		FixedVersion:          row.FixedVersion,
 		RemediationAction:     row.RemediationAction,
 		ArchivedCount:         row.ArchivedCount,
+		IsSample:              row.IsSample,
 		Platform:              row.Platform,
 		ImageDigest:           row.ImageDigest,
 	}
@@ -304,6 +310,8 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 	edgeMap := make(map[string]ResourceEdge)
 	imageEdgeMap := make(map[string]ImageEdge)
 
+	hasActive := strings.EqualFold(primary.RecordState, "ACTIVE")
+
 	for _, k := range keys {
 		c := combined[k]
 		if c.SourceService != "" {
@@ -334,6 +342,9 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 		merged.ActorSummary = pickActorSummary(merged.ActorSummary, c.ActorSummary)
 		merged.FixAvailable = pickBoolPtr(merged.FixAvailable, c.FixAvailable)
 		merged.ExploitAvailable = pickBoolPtr(merged.ExploitAvailable, c.ExploitAvailable)
+		if !hasActive || strings.EqualFold(c.RecordState, "ACTIVE") {
+			merged.IsSample = pickIsSample(merged.IsSample, c.IsSample)
+		}
 		merged.CVEID = pickNonEmptyPtr(merged.CVEID, c.CVEID)
 		merged.PackageName = pickNonEmptyPtr(merged.PackageName, c.PackageName)
 		merged.InstalledVersion = pickNonEmptyPtr(merged.InstalledVersion, c.InstalledVersion)
@@ -387,33 +398,8 @@ func MergeContributions(uid string, existing, incoming map[string]Contribution) 
 	merged.SeverityRank = SeverityRank(merged.SeverityLabel)
 	merged.SourceServices = sortedSetKeys(sourceSet)
 	merged.ScopeIDs = sortedSetKeys(scopeSet)
-	merged.AffectedResourceEdges = make([]ResourceEdge, 0, len(edgeMap))
-	for _, edge := range edgeMap {
-		merged.AffectedResourceEdges = append(merged.AffectedResourceEdges, edge)
-	}
-	sort.Slice(merged.AffectedResourceEdges, func(i, j int) bool {
-		a, b := merged.AffectedResourceEdges[i], merged.AffectedResourceEdges[j]
-		if a.ResourceUID != b.ResourceUID {
-			return a.ResourceUID < b.ResourceUID
-		}
-		if a.ResourceARN != b.ResourceARN {
-			return a.ResourceARN < b.ResourceARN
-		}
-		return a.ResourceID < b.ResourceID
-	})
-	if len(imageEdgeMap) > 0 {
-		merged.AffectedImageEdges = make([]ImageEdge, 0, len(imageEdgeMap))
-		for _, img := range imageEdgeMap {
-			merged.AffectedImageEdges = append(merged.AffectedImageEdges, img)
-		}
-		sort.Slice(merged.AffectedImageEdges, func(i, j int) bool {
-			a, b := merged.AffectedImageEdges[i], merged.AffectedImageEdges[j]
-			if a.ImageDigest != b.ImageDigest {
-				return a.ImageDigest < b.ImageDigest
-			}
-			return a.ImageUID < b.ImageUID
-		})
-	}
+	merged.AffectedResourceEdges = sortedResourceEdges(edgeMap)
+	merged.AffectedImageEdges = sortedImageEdges(imageEdgeMap)
 
 	contribBytes, err := json.Marshal(combined)
 	if err != nil {
