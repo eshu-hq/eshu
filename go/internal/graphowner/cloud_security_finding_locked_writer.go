@@ -6,11 +6,16 @@ package graphowner
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
-const familyGuardDutyDetectorArchived = "guardduty_detector_archived"
+const (
+	familyGuardDutyDetectorArchived = "guardduty_detector_archived"
+	familyCloudSecurityFinding      = "cloud_security_finding"
+)
 
 type cloudSecurityFindingTarget interface {
 	WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error
@@ -24,9 +29,9 @@ type cloudSecurityFindingTarget interface {
 }
 
 // CloudSecurityFindingLockedWriter wraps cypherfinding.GraphWriter so
-// WriteGuardDutyDetectorArchivedSummaries serializes :CloudResource property
-// mutations under LockOnlyGate's per-uid advisory locks while forwarding all
-// other finding, posture, and Trusted Advisor graph operations unchanged.
+// WriteCloudSecurityFindings and WriteGuardDutyDetectorArchivedSummaries
+// serialize under LockOnlyGate's advisory locks while forwarding all other
+// finding, posture, and Trusted Advisor graph operations unchanged.
 type CloudSecurityFindingLockedWriter struct {
 	gate   *LockOnlyGate
 	target cloudSecurityFindingTarget
@@ -37,9 +42,60 @@ func NewCloudSecurityFindingLockedWriter(gate *LockOnlyGate, target cloudSecurit
 	return &CloudSecurityFindingLockedWriter{gate: gate, target: target}
 }
 
-// WriteCloudSecurityFindings forwards finding writes unchanged.
+// cloudSecurityFindingLockKey returns the canonical advisory-lock key for one
+// finding row. GraphWriter's read-modify-write conflict unit is the coalesced
+// :CloudSecurityFinding node: rows sharing (account_id, region, dedup_key)
+// coalesce into one node (and delegated-admin copies share that triple under
+// different scope UIDs), so that triple is the lock key when dedup_key is
+// present. Rows without a dedup_key can only conflict on their own UID. The
+// NUL separators keep field boundaries unambiguous.
+func cloudSecurityFindingLockKey(row secfinding.Row) string {
+	if dk := strings.TrimSpace(row.DedupKey); dk != "" {
+		return "cloud_security_finding\x00" + strings.TrimSpace(row.AccountID) + "\x00" +
+			strings.TrimSpace(row.Region) + "\x00" + dk
+	}
+	if uid := strings.TrimSpace(row.UID); uid != "" {
+		return "cloud_security_finding\x00uid\x00" + uid
+	}
+	return ""
+}
+
+// WriteCloudSecurityFindings serializes the target's cross-source
+// read-modify-write coalescing (#12853 A5) under LockOnlyGate. GraphWriter's
+// mutex only serializes one process; two reducer pods writing the same
+// finding from different feeds could each read the pre-merge node and lose
+// the other's source_services entry. Rows are grouped by canonical lock key
+// and keys are sorted before locking; LockUIDs itself acquires in ascending
+// key order, so overlapping batches in opposite order cannot deadlock.
 func (w *CloudSecurityFindingLockedWriter) WriteCloudSecurityFindings(ctx context.Context, rows []secfinding.Row, scopeID, generationID string) error {
-	if err := w.target.WriteCloudSecurityFindings(ctx, rows, scopeID, generationID); err != nil {
+	if len(rows) == 0 {
+		return nil
+	}
+	byKey := make(map[string][]secfinding.Row, len(rows))
+	for _, row := range rows {
+		key := cloudSecurityFindingLockKey(row)
+		byKey[key] = append(byKey[key], row)
+	}
+	keys := make([]string, 0, len(byKey))
+	for key := range byKey {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	lockRows := make([]map[string]any, 0, len(keys))
+	for _, key := range keys {
+		lockRows = append(lockRows, map[string]any{"uid": key})
+	}
+	if err := w.gate.WriteLockedRows(ctx, familyCloudSecurityFinding, lockRows, func(ctx context.Context, chunk []map[string]any) error {
+		chunkRows := make([]secfinding.Row, 0, len(chunk))
+		for _, item := range chunk {
+			key, _ := item["uid"].(string)
+			chunkRows = append(chunkRows, byKey[key]...)
+		}
+		if err := w.target.WriteCloudSecurityFindings(ctx, chunkRows, scopeID, generationID); err != nil {
+			return fmt.Errorf("write cloud security findings chunk: %w", err)
+		}
+		return nil
+	}); err != nil {
 		return fmt.Errorf("graphowner: write cloud security findings: %w", err)
 	}
 	return nil

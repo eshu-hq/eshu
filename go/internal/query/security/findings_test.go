@@ -1198,3 +1198,76 @@ func TestListCloudSecurityFindingsCountQueryErrorDegradesToLowerBound(t *testing
 		}
 	})
 }
+
+// TestFindingsFieldsBeforeBudgetAndCompactView12853 covers #12853 C2:
+// ?fields= is projected before the 256 KiB trim and view=compact drops
+// bulky fields while invalid view values are rejected.
+func TestFindingsFieldsBeforeBudgetAndCompactView12853(t *testing.T) {
+	t.Parallel()
+	refs := "["
+	for i := 0; i < 25; i++ {
+		if i > 0 {
+			refs += ","
+		}
+		refs += fmt.Sprintf(`{"resource_uid":"r-%d","resource_arn":"arn:aws:ec2:us-east-1:111122223333:instance/i-%s","resource_id":"i-%d"}`, i, strings.Repeat("a", 120), i)
+	}
+	refs += "]"
+	rows := make([]map[string]any, 0, 200)
+	for i := 0; i < 200; i++ {
+		rows = append(rows, map[string]any{
+			"uid": fmt.Sprintf("uid-%03d", i), "finding_id": fmt.Sprintf("f-%03d", i),
+			"severity_label": "HIGH", "severity_rank": int64(4), "category": "threat",
+			"source_service": "guardduty", "source_services": []any{"guardduty"},
+			"account_id": "111122223333", "region": "us-east-1", "finding_type": "T",
+			"title": "t", "dedup_key": fmt.Sprintf("dk-%03d", i), "record_state": "ACTIVE",
+			"finding_arn": "arn:finding", "console_url": "https://console.example/x",
+			"affected_resources_json": refs,
+		})
+	}
+	newMux := func() *http.ServeMux {
+		fg := &fakeCVEGraph{handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "AFFECTS") {
+				return nil, nil
+			}
+			return rows, nil
+		}}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		return mux
+	}
+	get := func(url string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		newMux().ServeHTTP(rec, req)
+		return rec
+	}
+	full := get("/api/v0/security/findings?limit=200")
+	narrow := get("/api/v0/security/findings?limit=200&fields=finding_id,severity_label")
+	if full.Code != 200 || narrow.Code != 200 {
+		t.Fatalf("status full=%d narrow=%d bodies %s / %s", full.Code, narrow.Code, full.Body.String()[:200], narrow.Body.String()[:200])
+	}
+	fullCount := strings.Count(full.Body.String(), `"finding_id"`)
+	narrowCount := strings.Count(narrow.Body.String(), `"finding_id"`)
+	if narrowCount <= fullCount || narrowCount != 200 {
+		t.Fatalf("fields projection fit narrow=%d full=%d, want narrow=200 > full", narrowCount, fullCount)
+	}
+	compact := get("/api/v0/security/findings?limit=1&view=compact")
+	if compact.Code != 200 {
+		t.Fatalf("compact status=%d body=%s", compact.Code, compact.Body.String())
+	}
+	for _, bulky := range []string{"https://console.example/x", "arn:finding", `"dedup_key":"dk-`, "arn:aws:ec2:us-east-1:111122223333:instance/i-aaa"} {
+		if strings.Contains(compact.Body.String(), bulky) {
+			t.Fatalf("compact response still carries bulky %q: %s", bulky, compact.Body.String())
+		}
+	}
+	for _, keep := range []string{`"finding_id":"f-000"`, `"severity_label":"HIGH"`, `"source_service":"guardduty"`, `"category":"threat"`} {
+		if !strings.Contains(compact.Body.String(), keep) {
+			t.Fatalf("compact response missing %q: %s", keep, compact.Body.String())
+		}
+	}
+	if rec := get("/api/v0/security/findings?view=wide"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid view status=%d want 400 body=%s", rec.Code, rec.Body.String())
+	}
+}

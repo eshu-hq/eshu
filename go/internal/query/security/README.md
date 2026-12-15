@@ -63,7 +63,9 @@ matches what its list read can see.
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
 | `since` | `string` | Optional RFC 3339 timestamp lower bound (`last_seen_at >= since`) | unset |
 | `q` (list only) | `string` | Optional case-insensitive substring search (`<= 128` chars) across title, finding_type, cve_id, finding_id | unset |
-| `sort` (list only) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
+| `sort` (list) | `string` | `severity\|last_seen_desc\|event_count_desc` | `severity` |
+| `sort` (summary only) | `string` | `count_desc\|critical_desc\|key_asc` | `count_desc` |
+| `view` (list only) | `string` | `compact\|full`; compact clears `affected_resources`, `console_url`, `finding_arn`, `dedup_key` and skips resource hydration | `full` |
 | `severity` | `string` | Optional `CRITICAL\|HIGH\|MEDIUM\|LOW\|INFORMATIONAL` | unset |
 | `status` | `string` | Optional `ACTIVE\|ARCHIVED\|ALL` | `ACTIVE` |
 | `exploit_available` | `bool` | Optional `true\|false` filter on `f.exploit_available = $exploit_available` (unpopulated `NULL` nodes excluded) | unset |
@@ -137,8 +139,16 @@ absent or truncated findings emit explicit `TruthOmission` entries under
 section `findings`, and serialized envelopes stay strictly below `256 KiB`.
 On `GET /api/v0/security/findings/summary`, distinct-finding totals are computed
 ungrouped before group/byte-budget truncation, and serialized envelopes are
-enforced to `<= 4 KiB` (`4096` bytes) with a `groups` omission carrying the
-true total group count when truncated.
+enforced to `<= 16 KiB` (`16384` bytes, inside the 64 KiB MCP budget) with a
+`groups` omission carrying the true total group count when truncated.
+`exploit_available`/`fix_available` `NOT_OBSERVED` omissions count only
+`category='vulnerability'` findings (`vuln_total` minus populated), because
+threat and posture findings never carry that metadata. Both endpoints measure
+the `?fields=`-projected envelope before budget trimming, so a narrow field
+selection fits more rows/groups; `WriteSuccess` then projects the trimmed
+response once. Read-time delegated-admin dedup (`delegatedAdminDedupClause`)
+keeps the winner copy's `source_services` (see its limitation note); the Go
+resource-filter dedup unions every copy's feeds.
 
 Both `GET /api/v0/security/findings` and `GET /api/v0/security/findings/summary`
 also inspect active-generation `aws_warning` coverage facts via

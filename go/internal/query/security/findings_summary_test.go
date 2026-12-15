@@ -219,8 +219,9 @@ func TestSecurityFindingsSummaryUnpopulatedExploitFixOmissions(t *testing.T) {
 						"exploit_available_count":  int64(0),
 						"fix_available_count":      int64(0),
 						"cross_tool_deduped_count": int64(1),
-						"exploit_populated_count":  int64(0),
-						"fix_populated_count":      int64(2),
+						"vuln_total":               int64(10),
+						"vuln_exploit_populated":   int64(0),
+						"vuln_fix_populated":       int64(2),
 						"total_groups":             int64(1),
 					},
 				}, nil
@@ -417,7 +418,7 @@ func TestSecurityFindingsSummaryMultiResourceTypeTruncationAndByteBudget(t *test
 		}
 	})
 
-	t.Run("over_200_groups_preserves_exact_totals_omission_total_and_4kib_ceiling", func(t *testing.T) {
+	t.Run("over_200_groups_preserves_exact_totals_omission_total_and_byte_ceiling", func(t *testing.T) {
 		t.Parallel()
 		manyGroups := make([]map[string]any, 0, maxSummaryGroups+1)
 		for i := 0; i < maxSummaryGroups+1; i++ {
@@ -460,8 +461,8 @@ func TestSecurityFindingsSummaryMultiResourceTypeTruncationAndByteBudget(t *test
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
-		if rec.Body.Len() > 4096 {
-			t.Fatalf("serialized summary response = %d bytes, want <= 4096 bytes", rec.Body.Len())
+		if rec.Body.Len() > maxSummaryResponseBytes {
+			t.Fatalf("serialized summary response = %d bytes, want <= %d bytes", rec.Body.Len(), maxSummaryResponseBytes)
 		}
 		var env struct {
 			Data  SecurityFindingsSummaryResponse `json:"data"`
@@ -480,7 +481,7 @@ func TestSecurityFindingsSummaryMultiResourceTypeTruncationAndByteBudget(t *test
 			t.Fatalf("expected truncated=true on data and truth")
 		}
 		if len(env.Data.Groups) == 0 || len(env.Data.Groups) >= maxSummaryGroups {
-			t.Fatalf("groups len = %d, expected non-empty trimmed prefix under 4 KiB budget", len(env.Data.Groups))
+			t.Fatalf("groups len = %d, expected non-empty trimmed prefix under byte budget", len(env.Data.Groups))
 		}
 		groupOmissionTotal := -1
 		for _, om := range env.Truth.Omissions {
@@ -492,4 +493,124 @@ func TestSecurityFindingsSummaryMultiResourceTypeTruncationAndByteBudget(t *test
 			t.Fatalf("groups omission Total = %d, want 250 (totalGroupCount); omissions=%+v", groupOmissionTotal, env.Truth.Omissions)
 		}
 	})
+}
+
+// TestSummaryExploitFixOmissionsScopedToVulnerabilities12853 is the #12853 A4
+// regression: exploit/fix population is only meaningful for vulnerability
+// findings, so threat/posture summaries must emit zero NOT_OBSERVED omissions
+// for them, while unpopulated vulnerability findings still emit them.
+func TestSummaryExploitFixOmissionsScopedToVulnerabilities12853(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		totals      map[string]any
+		wantExploit int // -1 means no omission
+		wantFix     int
+	}{
+		{"threat_only", map[string]any{"total_findings": int64(10), "vuln_total": int64(0), "vuln_exploit_populated": int64(0), "vuln_fix_populated": int64(0), "total_groups": int64(1)}, -1, -1},
+		{"vuln_unpopulated", map[string]any{"total_findings": int64(10), "vuln_total": int64(4), "vuln_exploit_populated": int64(1), "vuln_fix_populated": int64(4), "total_groups": int64(1)}, 3, -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fg := &fakeCVEGraph{handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+				if strings.Contains(cypher, "AS total_findings") {
+					return []map[string]any{tc.totals}, nil
+				}
+				return []map[string]any{{"key": "guardduty", "count": int64(10), "critical_count": int64(1)}}, nil
+			}}
+			h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+			mux := http.NewServeMux()
+			h.Mount(mux)
+			req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings/summary?group_by=source_service", nil)
+			req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(fg.calls[0].cypher, "vuln_total") || !strings.Contains(fg.calls[0].cypher, "= 'vulnerability'") {
+				t.Fatalf("totals cypher must scope exploit/fix population to vulnerabilities:\n%s", fg.calls[0].cypher)
+			}
+			var env struct {
+				Truth querycontract.TruthEnvelope `json:"truth"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+				t.Fatal(err)
+			}
+			seen := map[string]int{"exploit_available": -1, "fix_available": -1}
+			for _, om := range env.Truth.Omissions {
+				if _, ok := seen[om.Section]; ok {
+					seen[om.Section] = om.Total
+				}
+			}
+			if seen["exploit_available"] != tc.wantExploit || seen["fix_available"] != tc.wantFix {
+				t.Fatalf("omissions=%+v want exploit=%d fix=%d", env.Truth.Omissions, tc.wantExploit, tc.wantFix)
+			}
+		})
+	}
+}
+
+// TestSummarySortAndFieldsBeforeBudget12853 covers #12853 C3: summary sort
+// validation/ordering and ?fields= applied before the byte-budget trim.
+func TestSummarySortAndFieldsBeforeBudget12853(t *testing.T) {
+	t.Parallel()
+	many := make([]map[string]any, 0, 60)
+	for i := 0; i < 60; i++ {
+		many = append(many, map[string]any{
+			"key":   fmt.Sprintf("PACKAGE_VULNERABILITY/CVE-2026-%05d-%s", i, strings.Repeat("x", 160)),
+			"count": int64(10), "critical_count": int64(2), "high_count": int64(8),
+			"exploit_available_count": int64(1), "fix_available_count": int64(5), "cross_tool_deduped_count": int64(1),
+		})
+	}
+	newMux := func() (*fakeCVEGraph, *http.ServeMux) {
+		fg := &fakeCVEGraph{handler: func(cypher string, _ map[string]any) ([]map[string]any, error) {
+			if strings.Contains(cypher, "AS total_findings") {
+				return []map[string]any{{"total_findings": int64(600), "vuln_total": int64(600), "vuln_exploit_populated": int64(600), "vuln_fix_populated": int64(600), "total_groups": int64(60)}}, nil
+			}
+			return many, nil
+		}}
+		h := &Handler{Neo4j: fg, Profile: querycontract.ProfileLocalAuthoritative}
+		mux := http.NewServeMux()
+		h.Mount(mux)
+		return fg, mux
+	}
+	get := func(mux *http.ServeMux, url string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	for sort, want := range map[string]string{
+		"count_desc": "ORDER BY count DESC", "critical_desc": "critical_count DESC", "key_asc": "ORDER BY key ASC",
+	} {
+		fg, mux := newMux()
+		if rec := get(mux, "/api/v0/security/findings/summary?group_by=finding_type&sort="+sort); rec.Code != 200 {
+			t.Fatalf("sort=%s status=%d body=%s", sort, rec.Code, rec.Body.String())
+		}
+		if len(fg.calls) < 2 || !strings.Contains(fg.calls[1].cypher, want) {
+			t.Fatalf("sort=%s cypher missing %q:\n%v", sort, want, fg.calls)
+		}
+	}
+	_, mux := newMux()
+	if rec := get(mux, "/api/v0/security/findings/summary?sort=bogus"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid sort status=%d want 400", rec.Code)
+	}
+	countGroups := func(url string) int {
+		_, m := newMux()
+		rec := get(m, url)
+		if rec.Code != 200 {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		return strings.Count(rec.Body.String(), `"key"`)
+	}
+	full := countGroups("/api/v0/security/findings/summary?group_by=finding_type&limit=60")
+	narrow := countGroups("/api/v0/security/findings/summary?group_by=finding_type&limit=60&fields=key,count")
+	if narrow <= full {
+		t.Fatalf("fields=key,count fit %d groups, want > full %d", narrow, full)
+	}
+	if maxSummaryResponseBytes <= 4096 {
+		t.Fatalf("maxSummaryResponseBytes=%d want >4096", maxSummaryResponseBytes)
+	}
 }

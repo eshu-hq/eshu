@@ -20,8 +20,11 @@ const (
 	// MaxFindingsSummaryOffset is the maximum grouped summary pagination offset.
 	MaxFindingsSummaryOffset = 10000
 
-	maxSummaryGroups        = MaxFindingsSummaryLimit
-	maxSummaryResponseBytes = 4096
+	maxSummaryGroups = MaxFindingsSummaryLimit
+	// maxSummaryResponseBytes bounds the serialized summary envelope. It was
+	// 4096, which trimmed most real group pages; 16 KiB keeps a full grouped
+	// page well inside the 64 KiB MCP response budget (#12853).
+	maxSummaryResponseBytes = 16384
 )
 
 const summaryResourceTypeExpr = "CASE WHEN trim(coalesce(rel.resource_type, '')) <> '' THEN rel.resource_type WHEN trim(coalesce(r.resource_type, '')) <> '' THEN r.resource_type ELSE 'unattributed' END"
@@ -39,6 +42,7 @@ const (
 
 type parsedFindingsSummaryQuery struct {
 	GroupBy summaryGroupBy
+	Sort    string // count_desc (default), critical_desc, or key_asc
 	Limit   int
 	Offset  int
 	Filters SecurityFindingsFilters
@@ -67,6 +71,17 @@ func parseFindingsSummaryQueryParams(r *http.Request) (parsedFindingsSummaryQuer
 			)
 		}
 	}
+	sortKey := "count_desc"
+	if q.Has("sort") {
+		raw := strings.ToLower(strings.TrimSpace(q.Get("sort")))
+		switch raw {
+		case "count_desc", "critical_desc", "key_asc":
+			sortKey = raw
+		default:
+			return parsedFindingsSummaryQuery{}, fmt.Errorf("sort must be one of count_desc, critical_desc, key_asc")
+		}
+	}
+	filters.Sort = sortKey
 	limit := DefaultFindingsSummaryLimit
 	if q.Has("limit") {
 		v, perr := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
@@ -85,13 +100,25 @@ func parseFindingsSummaryQueryParams(r *http.Request) (parsedFindingsSummaryQuer
 	}
 	return parsedFindingsSummaryQuery{
 		GroupBy: groupBy,
+		Sort:    sortKey,
 		Limit:   limit,
 		Offset:  offset,
 		Filters: filters,
 	}, nil
 }
 
-const summaryReturnAggregates = `RETURN group_key AS key,
+// summaryReturnAggregates renders the grouped RETURN with the caller's sort.
+// Aggregates are computed over pre-projected rows, so ordering by an aggregate
+// alias (count, critical_count) or the group key adds no extra traversal.
+func summaryReturnAggregates(sortKey string) string {
+	order := "ORDER BY count DESC, key ASC"
+	switch sortKey {
+	case "critical_desc":
+		order = "ORDER BY critical_count DESC, count DESC, key ASC"
+	case "key_asc":
+		order = "ORDER BY key ASC"
+	}
+	return `RETURN group_key AS key,
        count(*) AS count,
        sum(CASE WHEN sev = 'CRITICAL' THEN 1 ELSE 0 END) AS critical_count,
        sum(CASE WHEN sev = 'HIGH' THEN 1 ELSE 0 END) AS high_count,
@@ -101,8 +128,9 @@ const summaryReturnAggregates = `RETURN group_key AS key,
        sum(CASE WHEN has_exploit THEN 1 ELSE 0 END) AS exploit_available_count,
        sum(CASE WHEN has_fix THEN 1 ELSE 0 END) AS fix_available_count,
        sum(CASE WHEN is_deduped THEN 1 ELSE 0 END) AS cross_tool_deduped_count
-ORDER BY count DESC, key ASC
+` + order + `
 SKIP $offset LIMIT $max_groups`
+}
 
 // buildCloudSecurityFindingsSummaryTotalsQuery computes exact ungrouped
 // distinct-finding totals and total distinct group count before any
@@ -126,8 +154,9 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 			"         sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
 			"         sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
 			"         sum(CASE WHEN size(coalesce(f.source_services, [])) > 1 THEN 1 ELSE 0 END) AS cross_tool_deduped_count,\n" +
-			"         sum(CASE WHEN f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS exploit_populated_count,\n" +
-			"         sum(CASE WHEN f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS fix_populated_count\n" +
+			"         sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' THEN 1 ELSE 0 END) AS vuln_total,\n" +
+			"         sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' AND f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS vuln_exploit_populated,\n" +
+			"         sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' AND f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS vuln_fix_populated\n" +
 			"}\n" +
 			"CALL {\n" +
 			"  MATCH (f:CloudSecurityFinding)\n" +
@@ -139,8 +168,9 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 			"       exploit_available_count,\n" +
 			"       fix_available_count,\n" +
 			"       cross_tool_deduped_count,\n" +
-			"       exploit_populated_count,\n" +
-			"       fix_populated_count,\n" +
+			"       vuln_total,\n" +
+			"       vuln_exploit_populated,\n" +
+			"       vuln_fix_populated,\n" +
 			"       total_groups"
 		return cypher, params
 	}
@@ -151,8 +181,9 @@ func buildCloudSecurityFindingsSummaryTotalsQuery(
 		"       sum(CASE WHEN coalesce(f.exploit_available, false) THEN 1 ELSE 0 END) AS exploit_available_count,\n" +
 		"       sum(CASE WHEN coalesce(f.fix_available, false) THEN 1 ELSE 0 END) AS fix_available_count,\n" +
 		"       sum(CASE WHEN size(coalesce(f.source_services, [])) > 1 THEN 1 ELSE 0 END) AS cross_tool_deduped_count,\n" +
-		"       sum(CASE WHEN f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS exploit_populated_count,\n" +
-		"       sum(CASE WHEN f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS fix_populated_count,\n" +
+		"       sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' THEN 1 ELSE 0 END) AS vuln_total,\n" +
+		"       sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' AND f.exploit_available IS NOT NULL THEN 1 ELSE 0 END) AS vuln_exploit_populated,\n" +
+		"       sum(CASE WHEN toLower(coalesce(f.category, '')) = 'vulnerability' AND f.fix_available IS NOT NULL THEN 1 ELSE 0 END) AS vuln_fix_populated,\n" +
 		"       count(DISTINCT " + groupExpr + ") AS total_groups"
 	return cypher, params
 }
@@ -179,7 +210,7 @@ func buildCloudSecurityFindingsSummaryQuery(
 			"     coalesce(f.exploit_available, false) AS has_exploit,\n" +
 			"     coalesce(f.fix_available, false) AS has_fix,\n" +
 			"     (size(coalesce(f.source_services, [])) > 1) AS is_deduped\n" +
-			summaryReturnAggregates
+			summaryReturnAggregates(pq.Sort)
 		return cypher, params
 	}
 
@@ -190,7 +221,7 @@ func buildCloudSecurityFindingsSummaryQuery(
 		"     coalesce(f.exploit_available, false) AS has_exploit,\n" +
 		"     coalesce(f.fix_available, false) AS has_fix,\n" +
 		"     (size(coalesce(f.source_services, [])) > 1) AS is_deduped\n" +
-		summaryReturnAggregates
+		summaryReturnAggregates(pq.Sort)
 	return cypher, params
 }
 
@@ -214,21 +245,26 @@ func summaryGroupKeyExpr(groupBy summaryGroupBy) string {
 }
 
 type decodedSummaryTotals struct {
-	TotalFindings         int
-	Totals                SecurityFindingsSummaryTotals
-	ExploitPopulatedCount int
-	FixPopulatedCount     int
-	TotalGroups           int
+	TotalFindings int
+	Totals        SecurityFindingsSummaryTotals
+	// Vuln* counts scope exploit/fix population to category='vulnerability'
+	// findings (#12853 A4): threat/posture findings never carry those
+	// properties, so counting them would fabricate NOT_OBSERVED omissions.
+	VulnTotal            int
+	VulnExploitPopulated int
+	VulnFixPopulated     int
+	TotalGroups          int
 }
 
 type decodedSummaryAggregate struct {
-	Groups                []SecurityFindingsSummaryGroup
-	TotalFindings         int
-	Totals                SecurityFindingsSummaryTotals
-	ExploitPopulatedCount int
-	FixPopulatedCount     int
-	TotalGroups           int
-	Truncated             bool
+	Groups               []SecurityFindingsSummaryGroup
+	TotalFindings        int
+	Totals               SecurityFindingsSummaryTotals
+	VulnTotal            int
+	VulnExploitPopulated int
+	VulnFixPopulated     int
+	TotalGroups          int
+	Truncated            bool
 }
 
 func decodeSummaryTotals(row map[string]any) decodedSummaryTotals {
@@ -242,9 +278,10 @@ func decodeSummaryTotals(row map[string]any) decodedSummaryTotals {
 			FixAvailable:     intValue(row["fix_available_count"]),
 			CrossToolDeduped: intValue(row["cross_tool_deduped_count"]),
 		},
-		ExploitPopulatedCount: intValue(row["exploit_populated_count"]),
-		FixPopulatedCount:     intValue(row["fix_populated_count"]),
-		TotalGroups:           intValue(row["total_groups"]),
+		VulnTotal:            intValue(row["vuln_total"]),
+		VulnExploitPopulated: intValue(row["vuln_exploit_populated"]),
+		VulnFixPopulated:     intValue(row["vuln_fix_populated"]),
+		TotalGroups:          intValue(row["total_groups"]),
 	}
 }
 
@@ -253,12 +290,13 @@ func decodeSummaryRows(totals decodedSummaryTotals, rows []map[string]any, limit
 		limit = DefaultFindingsSummaryLimit
 	}
 	out := decodedSummaryAggregate{
-		Groups:                make([]SecurityFindingsSummaryGroup, 0, min(len(rows), limit)),
-		TotalFindings:         totals.TotalFindings,
-		Totals:                totals.Totals,
-		ExploitPopulatedCount: totals.ExploitPopulatedCount,
-		FixPopulatedCount:     totals.FixPopulatedCount,
-		TotalGroups:           totals.TotalGroups,
+		Groups:               make([]SecurityFindingsSummaryGroup, 0, min(len(rows), limit)),
+		TotalFindings:        totals.TotalFindings,
+		Totals:               totals.Totals,
+		VulnTotal:            totals.VulnTotal,
+		VulnExploitPopulated: totals.VulnExploitPopulated,
+		VulnFixPopulated:     totals.VulnFixPopulated,
+		TotalGroups:          totals.TotalGroups,
 	}
 	if len(rows) > limit {
 		out.Truncated = true

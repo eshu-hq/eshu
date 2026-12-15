@@ -17,6 +17,7 @@ import (
 
 type parsedFindingsQuery struct {
 	Filters SecurityFindingsFilters
+	View    string // full (default) or compact; list endpoint only
 	Limit   int
 	Offset  int
 }
@@ -133,7 +134,16 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 	pq := parsedFindingsQuery{
 		Limit:   DefaultFindingsLimit,
 		Offset:  0,
+		View:    "full",
 		Filters: filters,
+	}
+	if q.Has("view") {
+		v := strings.ToLower(strings.TrimSpace(q.Get("view")))
+		if v != "compact" && v != "full" {
+			return parsedFindingsQuery{}, fmt.Errorf("view must be compact or full")
+		}
+		pq.View = v
+		pq.Filters.View = v
 	}
 	if q.Has("resource") {
 		v := strings.TrimSpace(q.Get("resource"))
@@ -297,6 +307,14 @@ func (f SecurityFindingsFilters) dedupDelegatedAdminEnabled() bool {
 	return f.DedupDelegatedAdmin == nil || *f.DedupDelegatedAdmin
 }
 
+// delegatedAdminDedupClause collapses duplicate dedup_key nodes to one winner
+// in Cypher (index-preserving: it only reorders the already-filtered rows).
+// Limitation (#12853): the winner keeps its own source_services; a losing
+// delegated-admin copy's feed is not unioned in this clause. That is safe for
+// same-UID coalesced nodes — the locked writer (graphowner) serializes their
+// read-modify-write merge so one node already carries every feed — and only
+// distinct-UID scope copies can under-report source_services here. The Go
+// resource-filter path (dedupFindingRowsByDedupKey) does union them.
 const delegatedAdminDedupClause = `WITH CASE WHEN trim(coalesce(f.dedup_key, '')) <> '' THEN f.dedup_key ELSE f.uid END AS effective_dedup_key,
      f
 ORDER BY CASE WHEN trim(coalesce(f.affected_resources_json, '')) IN ['', '[]'] THEN 1 ELSE 0 END ASC,
@@ -441,53 +459,4 @@ func mergeAndPaginateFindingRows(
 		window = window[:limit]
 	}
 	return window, truncated, totalMatched
-}
-
-func findingRowHasAffectedResources(row map[string]any) bool {
-	raw := strings.TrimSpace(stringValue(row["affected_resources_json"]))
-	return raw != "" && raw != "[]"
-}
-
-func findingRowBeatsDedupWinner(candidate, winner map[string]any) bool {
-	ch, wh := findingRowHasAffectedResources(candidate), findingRowHasAffectedResources(winner)
-	if ch != wh {
-		return ch
-	}
-	cr, wr := intValue(candidate["severity_rank"]), intValue(winner["severity_rank"])
-	if cr != wr {
-		return cr > wr
-	}
-	cl, wl := stringValue(candidate["last_seen_at"]), stringValue(winner["last_seen_at"])
-	if cl != wl {
-		return cl > wl
-	}
-	return stringValue(candidate["uid"]) < stringValue(winner["uid"])
-}
-
-func dedupFindingRowsByDedupKey(rows []map[string]any) []map[string]any {
-	if len(rows) <= 1 {
-		return rows
-	}
-	winners := make(map[string]map[string]any, len(rows))
-	order := make([]string, 0, len(rows))
-	for _, row := range rows {
-		key := strings.TrimSpace(stringValue(row["dedup_key"]))
-		if key == "" {
-			key = stringValue(row["uid"])
-		}
-		existing, exists := winners[key]
-		if !exists {
-			winners[key] = row
-			order = append(order, key)
-			continue
-		}
-		if findingRowBeatsDedupWinner(row, existing) {
-			winners[key] = row
-		}
-	}
-	out := make([]map[string]any, 0, len(order))
-	for _, key := range order {
-		out = append(out, winners[key])
-	}
-	return out
 }

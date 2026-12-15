@@ -494,3 +494,80 @@ func TestCloudSecurityFindingLockedWriterConcurrentOverlappingDetectorUIDs(t *te
 		}
 	}
 }
+
+// coalescingFindingTarget12853 mirrors GraphWriter's read-modify-write
+// coalescing without its in-process mutex: it reads stored source_services,
+// yields, then writes the union. Only the locked writer's advisory locks can
+// keep two cross-pod calls from losing each other's contribution.
+type coalescingFindingTarget12853 struct {
+	stubCloudSecurityFindingTarget
+	entered chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+	stored  map[string][]string // uid -> source_services; guarded only by the gate lock in this test
+}
+
+func (c *coalescingFindingTarget12853) WriteCloudSecurityFindings(_ context.Context, rows []secfinding.Row, _, _ string) error {
+	if c.calls.Add(1) == 1 {
+		close(c.entered)
+		select {
+		case <-c.release:
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	for _, r := range rows {
+		cur := slices.Clone(c.stored[r.UID])
+		runtime.Gosched()
+		if !slices.Contains(cur, r.SourceService) {
+			cur = append(cur, r.SourceService)
+		}
+		sort.Strings(cur)
+		c.stored[r.UID] = cur
+	}
+	return nil
+}
+
+// TestWriteCloudSecurityFindingsConcurrentCoalesce12853 is the #12853 A5
+// regression: two concurrent cross-tool writes for overlapping findings in
+// opposite batch order must serialize on the same canonical lock keys, keep
+// both source_services, and not deadlock.
+func TestWriteCloudSecurityFindingsConcurrentCoalesce12853(t *testing.T) {
+	t.Parallel()
+	lockStore := newDetectorAdvisoryLockStore()
+	gate := &LockOnlyGate{database: lockStore, store: lockStore}
+	target := &coalescingFindingTarget12853{
+		entered: make(chan struct{}), release: make(chan struct{}),
+		stored: map[string][]string{},
+	}
+	writer := NewCloudSecurityFindingLockedWriter(gate, target)
+	mk := func(uid, svc string) secfinding.Row {
+		return secfinding.Row{UID: uid, AccountID: "111122223333", Region: "us-east-1", DedupKey: "dk-" + uid, SourceService: svc}
+	}
+	batchA := []secfinding.Row{mk("uid-a", "guardduty"), mk("uid-b", "guardduty")}
+	batchB := []secfinding.Row{mk("uid-b", "securityhub"), mk("uid-a", "securityhub")}
+	errCh := make(chan error, 2)
+	go func() { errCh <- writer.WriteCloudSecurityFindings(context.Background(), batchA, "scope-a", "gen-1") }()
+	<-target.entered // first call is inside its RMW; second must wait on the lock
+	go func() { errCh <- writer.WriteCloudSecurityFindings(context.Background(), batchB, "scope-b", "gen-1") }()
+	time.Sleep(50 * time.Millisecond)
+	close(target.release)
+	deadline := time.After(10 * time.Second)
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatalf("WriteCloudSecurityFindings: %v", err)
+			}
+		case <-deadline:
+			t.Fatal("deadlock: concurrent overlapping writes did not finish")
+		}
+	}
+	for _, uid := range []string{"uid-a", "uid-b"} {
+		if got := target.stored[uid]; !slices.Equal(got, []string{"guardduty", "securityhub"}) {
+			t.Fatalf("stored[%s]=%v want both source_services preserved", uid, got)
+		}
+	}
+	if held := lockStore.heldCount(); held != 0 {
+		t.Fatalf("held locks=%d want 0", held)
+	}
+}
