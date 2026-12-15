@@ -330,6 +330,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_domain_family_sql_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR1 postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across all 266 fact_kind mappings, fail-closed SQLSTATE 22023 on NULL/blank/unknown kinds, NOT VALID CHECK enforcement (NULL compat, matching pass, 23514 mismatch, 22023 unknown), and migration 506 idempotent replay"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
     tag: ~
     class: verified_scheduled

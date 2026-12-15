@@ -77,9 +77,9 @@ consume these types as their input or storage shape.
   `supply_chain`, `operations`, `reducer_derived`),
   `ErrUnknownFactDomainFamily`, and `DomainFamilyForFactKind(kind)` — the
   fail-closed, immutable partition-family contract for `fact_records` (#11944).
-  Maps 100% of `FactKindRegistry()` and documented legacy kinds with zero
-  default fallback; blank, unknown, and known-unmapped legacy kinds such as
-  `collector-aws-cloud.record` return `ErrUnknownFactDomainFamily`.
+  Maps 100% of `FactKindRegistry()`, extracted `collector-aws-cloud.*`
+  satellite kinds, and documented legacy kinds with zero default fallback;
+  blank and unknown kinds return `ErrUnknownFactDomainFamily`.
 - `FactKindRegistry()`, `FactKindRegistryEntryFor(kind)`, and
   `ValidateFactKindRegistry(entries)` — the generated fact-kind contract that
   records schema version, lifecycle owner, reducer domain, projection hook,
