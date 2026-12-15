@@ -77,7 +77,7 @@ func runStaleWriterCommitFence(ctx context.Context, s *Suite, backend Backend, c
 		stream := make(chan facts.Envelope, 1)
 		stream <- facts.Envelope{
 			FactID: s.RunID + "-" + factID, ScopeID: item.ScopeID, GenerationID: item.GenerationID,
-			FactKind: "jira_issue", StableFactKey: factID, FencingToken: claim.FencingToken, ObservedAt: claimAt,
+			FactKind: "work_item.record", StableFactKey: factID, FencingToken: claim.FencingToken, ObservedAt: claimAt,
 			SourceRef: facts.Ref{SourceSystem: "jira", FactKey: factID},
 		}
 		close(stream)

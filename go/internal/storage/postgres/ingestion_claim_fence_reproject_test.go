@@ -121,7 +121,7 @@ func TestInTreeClaimedCommitWritesNoFenceRow(t *testing.T) {
 	mutation := claimFenceTestMutation("scope-i", "gen-i", "claim-i", 7)
 	err := store.CommitClaimedScopeGeneration(context.Background(), mutation, claimFenceTestScope("scope-i"),
 		claimFenceTestGeneration("scope-i", "gen-i", now), testfixtures.FactChannel([]facts.Envelope{{
-			FactID: "fact-i", ScopeID: "scope-i", GenerationID: "gen-i", FactKind: "pagerduty_service",
+			FactID: "fact-i", ScopeID: "scope-i", GenerationID: "gen-i", FactKind: "incident_routing.observed_pagerduty_service",
 			StableFactKey: "i", ObservedAt: now,
 		}}))
 	if err != nil {

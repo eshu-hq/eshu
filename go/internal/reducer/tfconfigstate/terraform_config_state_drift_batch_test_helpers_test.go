@@ -82,6 +82,7 @@ type decodedBatchedVersionedFactRow struct {
 	IsTombstone      bool
 	Payload          []byte
 	FencingToken     int64
+	DomainFamily     string
 }
 
 // decodeBatchedVersionedFactCalls flattens every batched ExecContext call
@@ -104,8 +105,8 @@ func decodeBatchedVersionedFactCalls(t *testing.T, calls []fakeWorkloadIdentityE
 // single batched versioned insert call back into per-row records.
 func decodeBatchedVersionedFactCall(t *testing.T, call fakeWorkloadIdentityExecCall) []decodedBatchedVersionedFactRow {
 	t.Helper()
-	if len(call.args) != 17 {
-		t.Fatalf("batched versioned insert args = %d, want 17", len(call.args))
+	if len(call.args) != 18 {
+		t.Fatalf("batched versioned insert args = %d, want 18", len(call.args))
 	}
 	factIDs := stringArg(t, call.args[0], "fact_id")
 	scopeIDs := stringArg(t, call.args[1], "scope_id")
@@ -124,6 +125,7 @@ func decodeBatchedVersionedFactCall(t *testing.T, call fakeWorkloadIdentityExecC
 	isTombstones := boolArg(t, call.args[14], "is_tombstone")
 	payloads := stringArg(t, call.args[15], "payload")
 	fencingTokens := int64Arg(t, call.args[16], "fencing_token")
+	domainFamilies := stringArg(t, call.args[17], "domain_family")
 
 	n := len(factIDs)
 	rows := make([]decodedBatchedVersionedFactRow, n)
@@ -146,6 +148,7 @@ func decodeBatchedVersionedFactCall(t *testing.T, call fakeWorkloadIdentityExecC
 			IsTombstone:      isTombstones[i],
 			Payload:          []byte(payloads[i]),
 			FencingToken:     fencingTokens[i],
+			DomainFamily:     domainFamilies[i],
 		}
 	}
 	return rows

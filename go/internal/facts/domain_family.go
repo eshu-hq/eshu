@@ -6,6 +6,7 @@ package facts
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -49,12 +50,19 @@ const (
 // fact_kind is blank or has no registered domain-family assignment.
 var ErrUnknownFactDomainFamily = errors.New("unknown fact domain family")
 
+// domainFamilyTrimCutset is the exact byte set migration 506's
+// fact_domain_family(TEXT) trims with btrim(kind, E' \t\n\r\f\v'). Go and SQL
+// must trim identically: strings.TrimSpace would also strip wider Unicode
+// spaces (U+0085 NEL, U+00A0 NBSP, U+2003 EM SPACE) that SQL keeps, so a kind
+// wrapped in those would map in Go while SQL raises 22023.
+const domainFamilyTrimCutset = " \t\n\r\f\v"
+
 // DomainFamilyForFactKind returns the canonical immutable domain_family for
 // kind. It fails closed with ErrUnknownFactDomainFamily for blank or unmapped
 // kinds; there is no default partition family, so every persisted kind must
 // belong to the closed mapping below.
 func DomainFamilyForFactKind(kind string) (string, error) {
-	trimmed := strings.TrimSpace(kind)
+	trimmed := strings.Trim(kind, domainFamilyTrimCutset)
 	if trimmed == "" {
 		return "", fmt.Errorf("%w: blank fact kind", ErrUnknownFactDomainFamily)
 	}
@@ -63,6 +71,14 @@ func DomainFamilyForFactKind(kind string) (string, error) {
 		return "", fmt.Errorf("%w: %q", ErrUnknownFactDomainFamily, trimmed)
 	}
 	return string(family), nil
+}
+
+// AllFactKindDomainFamilies returns a copy of the closed fact_kind to
+// domain-family mapping. The copy is safe for callers that enumerate the
+// contract (live Go/SQL parity proofs, writer binding): mutating the returned
+// map never affects the package map or a later call.
+func AllFactKindDomainFamilies() map[string]DomainFamily {
+	return maps.Clone(factKindDomainFamilies)
 }
 
 // factKindDomainFamilies is the closed, deterministic mapping from every

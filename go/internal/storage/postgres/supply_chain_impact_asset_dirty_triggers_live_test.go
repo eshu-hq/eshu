@@ -41,7 +41,7 @@ func listArgs11943(allowedScopes []string, now time.Time) []any {
 }
 
 var live11943Migrations = []string{
-	"ingestion_scopes", "scope_generations", "fact_records", "fact_work_items",
+	"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive", "fact_work_items",
 	"reducer_work_item_reopened_at", "fact_work_items_replay_attempt_baseline",
 	"fact_work_items_last_requeue_reason", "reducer_waiting_items",
 	"supply_chain_impact_canonical_winners", "supply_chain_impact_winners_materialization",

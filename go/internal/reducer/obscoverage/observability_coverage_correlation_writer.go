@@ -40,6 +40,10 @@ func (w PostgresObservabilityCoverageCorrelationWriter) WriteObservabilityCovera
 		return ObservabilityCoverageCorrelationWriteResult{}, fmt.Errorf("observability coverage correlation database is required")
 	}
 	now := factwrite.Now(w.Now)
+	domainFamily, err := facts.DomainFamilyForFactKind(observabilityCoverageCorrelationFactKind)
+	if err != nil {
+		return ObservabilityCoverageCorrelationWriteResult{}, err
+	}
 	for _, decision := range write.Decisions {
 		payload := observabilityCoverageCorrelationPayload(write, decision)
 		payloadJSON, err := json.Marshal(payload)
@@ -64,6 +68,7 @@ func (w PostgresObservabilityCoverageCorrelationWriter) WriteObservabilityCovera
 			now,
 			false,
 			payloadJSON,
+			domainFamily,
 		)
 		if err != nil {
 			return ObservabilityCoverageCorrelationWriteResult{}, fmt.Errorf("write observability coverage correlation fact: %w", err)

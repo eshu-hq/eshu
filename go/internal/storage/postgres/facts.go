@@ -23,13 +23,17 @@ var schemaVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)
 
 const (
 	// factBatchSize is the number of rows per multi-row INSERT batch.
-	// 500 rows * 17 columns = 8500 parameters per query, well under the
+	// 500 rows * 18 columns = 9000 parameters per query, well under the
 	// Postgres limit of 65535. This reduces 91k facts from 91k round trips
 	// to ~184 queries.
 	factBatchSize = 500
 
-	// columnsPerFactRow is the number of columns in the fact_records INSERT.
-	columnsPerFactRow = 17
+	// columnsPerFactRow is the number of columns in the fact_records INSERT:
+	// the 17 content columns plus domain_family (#11944) appended last. The
+	// conflict clause deliberately leaves domain_family out of DO UPDATE SET
+	// (it is a pure function of fact_kind), so a cross-family kind change on
+	// an existing row fails closed on the 506 CHECK instead of moving leaves.
+	columnsPerFactRow = 18
 )
 
 // factUpsertStats summarizes one streaming fact persistence pass without

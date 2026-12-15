@@ -39,7 +39,7 @@ whether a batch runs inside a transaction and what happens when it fails.
 | `Row`, `VersionedRow` | the two row shapes, unversioned and versioned |
 | `BatchInsertFacts`, `BatchInsertVersionedFacts` | batched writes, chunked at `BatchSize` |
 | `DedupeRowsByFactID` | last-write-wins deduplication by fact ID within a batch |
-| `ExecChunk`, `ChunkArgs`, `BatchSize` | the unversioned chunk executor, its positional-argument builder, and the chunk-size bound |
+| `ExecChunk`, `ChunkArgs`, `BatchSize` | the unversioned chunk executor, its positional-argument builder (which resolves `domain_family` per row and fails closed, so it returns `([]any, error)`), and the chunk-size bound |
 | `BatchInsertPrefix`, `BatchInsertSource`, `BatchInsertConflict`, `BatchInsertQuery` | the unversioned statement fragments and their composition |
 | `BatchInsertVersionedQuery` | the schema_version-carrying sibling statement |
 | `Execer` | the minimal `ExecContext` surface, so callers can pass a pool, a connection, or a transaction; a handle that cannot query turns the owner probe off |
@@ -52,7 +52,8 @@ whether a batch runs inside a transaction and what happens when it fails.
 ## Dependencies
 
 `context`, `database/sql` (through `Execer`'s `sql.Result` return), `fmt`,
-`time`, and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
+`time`, `internal/facts` (the `DomainFamilyForFactKind` dual-write binding,
+#11944), and `internal/storage/postgres/db` (the `Queryer` and `Rows` contracts the
 owner probe reads through, #11213). It imports nothing from the reducer root and nothing from a
 domain-family subpackage — that direction is what keeps a family from having to
 import the root back.
@@ -78,12 +79,15 @@ covered by `eshu_dp_reducer_executions_total` and
   a large scope generation cannot build one statement past what the driver and
   server accept. Raising it is a measured change, not a knob.
 - **`ExecChunk` and `execVersionedChunk` stay separate on purpose.** The two
-  statements do not share an arity — the unversioned insert binds 16 columns
-  with `fencing_token` at `$16`; the versioned insert binds 17, interleaving
+  statements do not share an arity — the unversioned insert binds 17 columns
+  with `domain_family` at `$17`; the versioned insert binds 18, interleaving
   `schema_version` at position 6 and shifting every later parameter by one, so
-  `fencing_token` lands at `$17`. A shared argument builder would hide that
+  `domain_family` lands at `$18`. A shared argument builder would hide that
   mapping and risk column misplacement; see the doc comment on `ExecChunk` in
-  `batch_insert.go`.
+  `batch_insert.go`. `domain_family` (#11944) is resolved per row through
+  `facts.DomainFamilyForFactKind` and fails closed before any statement runs,
+  and it stays out of every `DO UPDATE SET` list as a pure function of
+  `fact_kind`; `ChunkArgs` therefore returns `([]any, error)`.
 - **`fencing_token` defaults to 0 and that is deliberate.** Only a writer whose
   intent can be replayed by two workers holding different views of the
   evidence needs to set it; see `Row.FencingToken` and the `BatchInsertQuery`

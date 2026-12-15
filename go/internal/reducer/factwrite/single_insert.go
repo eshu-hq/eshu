@@ -9,7 +9,11 @@ package factwrite
 // shared across every reducer family writer (workload identity, cloud asset
 // resolution, secrets/IAM trust chain, platform materialization, Kubernetes
 // correlation, observability coverage correlation, and others) so a schema
-// change to the canonical fact-write shape only needs one edit.
+// change to the canonical fact-write shape only needs one edit. domain_family
+// (#11944) rides as $16, appended last so the $1..$15 mapping is untouched,
+// and stays out of the DO UPDATE SET list because it is a pure function of
+// fact_kind; every caller resolves it through facts.DomainFamilyForFactKind
+// and fails closed before executing.
 const SingleInsertQuery = `
 INSERT INTO fact_records (
     fact_id,
@@ -26,9 +30,10 @@ INSERT INTO fact_records (
     observed_at,
     ingested_at,
     is_tombstone,
-    payload
+    payload,
+    domain_family
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16
 )
 ON CONFLICT (fact_id) DO UPDATE SET
     fact_kind = EXCLUDED.fact_kind,

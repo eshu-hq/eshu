@@ -40,10 +40,10 @@ func (e containerImageIdentityUnitClaimedExecer) ExecContainerImageIdentityClaim
 	if query != containerImageIdentityCompletedCutoverPublishOnlyQuery {
 		return 0, false, fmt.Errorf("unexpected unit completed-cutover query")
 	}
-	if len(args) != 22 {
-		return 0, false, fmt.Errorf("completed-cutover args = %d, want 22", len(args))
+	if len(args) != 23 {
+		return 0, false, fmt.Errorf("completed-cutover args = %d, want 23", len(args))
 	}
-	if _, err := e.db.ExecContext(ctx, factwrite.BatchInsertQuery, args[:16]...); err != nil {
+	if _, err := e.db.ExecContext(ctx, factwrite.BatchInsertQuery, args[:17]...); err != nil {
 		return 0, false, err
 	}
 	return 0, true, nil

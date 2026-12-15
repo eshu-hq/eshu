@@ -39,7 +39,8 @@ CREATE TABLE fact_records (
   observed_at TIMESTAMPTZ NOT NULL,
   ingested_at TIMESTAMPTZ NOT NULL,
   is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-  payload JSONB NOT NULL DEFAULT '{}'::jsonb
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  domain_family TEXT
 );
 CREATE INDEX fact_records_scope_generation_idx
   ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC);
@@ -202,7 +203,8 @@ CREATE TABLE fact_records (
   fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL,
   source_system TEXT NOT NULL, source_fact_key TEXT NOT NULL, source_uri TEXT,
   source_record_id TEXT, observed_at TIMESTAMPTZ NOT NULL, ingested_at TIMESTAMPTZ NOT NULL,
-  is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
+  is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  domain_family TEXT
 );
 CREATE INDEX fact_records_documentation_findings_visible_idx ON fact_records
 ((payload->>'finding_type'), (payload->>'source_id'), (payload->>'document_id'),

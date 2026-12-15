@@ -1,11 +1,16 @@
 # Partition fact_records by LIST on immutable domain_family (#11944)
 
-Status: Stage 2A, Stage 2A-2, and Stage 2B PR1 landed
+Status: Stage 2A, Stage 2A-2, Stage 2B PR1, and Stage 2B PR2a landed
 (`go/internal/facts/domain_family.go` 100% live-census mapping, instantaneous
 additive migration `go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`,
-and live PG18 Go↔SQL parity proof); Stage 2B online backfill, coordinated
-`eshu-api` + `eshu/go` composite-PK rollout, partitioned `fact_records` DDL,
-and production cutover follow in subsequent PRs.
+live PG18 Go↔SQL parity proof, and all five production `fact_records` writers
+dual-writing `domain_family` appended last with fail-closed
+`DomainFamilyForFactKind` binding — ASCII-only Go/SQL trim parity, dynamic
+`AllFactKindDomainFamilies` parity, same-family `DO UPDATE` preservation,
+cross-family `23514`, and zero-row unmapped-kind failure proven on live
+PG18); Stage 2B online backfill, coordinated `eshu-api` + `eshu/go`
+composite-PK rollout, partitioned `fact_records` DDL, and production cutover
+follow in subsequent PRs.
 
 **Partition `fact_records` into 8 deterministic `LIST (domain_family)` leaves
 backed by a fail-closed `fact_kind -> domain_family` mapping, composite primary

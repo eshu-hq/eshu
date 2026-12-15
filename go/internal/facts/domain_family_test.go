@@ -226,6 +226,104 @@ func TestDomainFamilyBoundaryDisambiguations(t *testing.T) {
 	}
 }
 
+// TestDomainFamilyASCIIOnlyTrimParity pins the Go/SQL trim contract shared
+// with migration 506's fact_domain_family(TEXT): only the six ASCII
+// whitespace bytes (' ', '\t', '\n', '\r', '\f', '\v') are trimmed, matching
+// SQL btrim(kind, E' \t\n\r\f\v'). Wider Unicode spaces (U+0085 NEL,
+// U+00A0 NBSP, U+2003 EM SPACE) are NOT trimmed, so a kind wrapped in them
+// fails closed instead of mapping. strings.TrimSpace would trim those too,
+// silently diverging from SQL on such inputs.
+func TestDomainFamilyASCIIOnlyTrimParity(t *testing.T) {
+	t.Parallel()
+
+	asciiWrapped := []struct {
+		name string
+		kind string
+		want DomainFamily
+	}{
+		{"spaces", "  file  ", DomainFamilyCode},
+		{"tab", "\tshared_followup\t", DomainFamilyCode},
+		{"newline", "\nrepository\n", DomainFamilyCode},
+		{"carriage return", "\rcontent\r", DomainFamilyCode},
+		{"form feed", "\fcontent_entity\f", DomainFamilyCode},
+		{"vertical tab", "\vparsed_file_data\v", DomainFamilyCode},
+		{"mixed ascii", " \t\n\r\f\vci.run \t\n\r\f\v", DomainFamilyKubernetesRuntime},
+	}
+	for _, tc := range asciiWrapped {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := DomainFamilyForFactKind(tc.kind)
+			if err != nil {
+				t.Fatalf("DomainFamilyForFactKind(%q) error = %v, want nil", tc.kind, err)
+			}
+			if got != string(tc.want) {
+				t.Fatalf("DomainFamilyForFactKind(%q) = %q, want %q", tc.kind, got, tc.want)
+			}
+		})
+	}
+
+	unicodeWrapped := []string{
+		"\u0085file\u0085",
+		"\u00a0file\u00a0",
+		"\u2003file\u2003",
+		"\u00a0file",
+		"file\u00a0",
+	}
+	for _, kind := range unicodeWrapped {
+		t.Run("unicode space "+kind, func(t *testing.T) {
+			t.Parallel()
+			got, err := DomainFamilyForFactKind(kind)
+			if err == nil {
+				t.Fatalf("DomainFamilyForFactKind(%q) = (%q, nil), want fail-closed error", kind, got)
+			}
+			if got != "" {
+				t.Fatalf("DomainFamilyForFactKind(%q) returned non-empty family %q on error", kind, got)
+			}
+			if !errors.Is(err, ErrUnknownFactDomainFamily) {
+				t.Fatalf("DomainFamilyForFactKind(%q) error = %v, want errors.Is(ErrUnknownFactDomainFamily)", kind, err)
+			}
+		})
+	}
+}
+
+// TestAllFactKindDomainFamiliesReturnsIsolatedCopy pins that the accessor
+// exposes the full closed map for dynamic parity checks (live PG18 proof,
+// writer binding) while never aliasing the mutable package map: mutating or
+// deleting through the returned map must not change a later call.
+func TestAllFactKindDomainFamiliesReturnsIsolatedCopy(t *testing.T) {
+	t.Parallel()
+
+	first := AllFactKindDomainFamilies()
+	if len(first) == 0 {
+		t.Fatal("AllFactKindDomainFamilies() returned zero entries")
+	}
+	for _, entry := range FactKindRegistry() {
+		if _, ok := first[entry.Kind]; !ok {
+			t.Fatalf("AllFactKindDomainFamilies() missing registered kind %q", entry.Kind)
+		}
+	}
+	for kind, want := range first {
+		got, err := DomainFamilyForFactKind(kind)
+		if err != nil {
+			t.Fatalf("DomainFamilyForFactKind(%q) error = %v, want nil", kind, err)
+		}
+		if got != string(want) {
+			t.Fatalf("AllFactKindDomainFamilies()[%q] = %q, DomainFamilyForFactKind = %q", kind, want, got)
+		}
+	}
+
+	for kind := range first {
+		delete(first, kind)
+	}
+	second := AllFactKindDomainFamilies()
+	if len(second) == 0 {
+		t.Fatal("AllFactKindDomainFamilies() lost entries after the caller deleted from a prior return")
+	}
+	if len(second) != len(factKindDomainFamilies) {
+		t.Fatalf("AllFactKindDomainFamilies() len = %d, want %d", len(second), len(factKindDomainFamilies))
+	}
+}
+
 func TestDomainFamilyFailClosedOnUnknownAndBlankKinds(t *testing.T) {
 	t.Parallel()
 

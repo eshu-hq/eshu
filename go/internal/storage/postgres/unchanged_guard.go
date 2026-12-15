@@ -33,8 +33,12 @@ import (
 var factGuardSkippedColumns = []string{"observed_at", "ingested_at"}
 
 // factGuardKeyColumns are INSERT columns that are never updated: the fact_id
-// conflict target and the scope/generation the row was born in.
-var factGuardKeyColumns = []string{"fact_id", "scope_id", "generation_id"}
+// conflict target, the scope/generation the row was born in, and domain_family
+// (#11944). domain_family is a pure function of fact_kind (which IS guarded
+// and compared), so comparing it again would add a redundant guard leg;
+// listing it here keeps the lockstep check green while the SET list and the
+// guard legs stay byte-identical.
+var factGuardKeyColumns = []string{"fact_id", "scope_id", "generation_id", "domain_family"}
 
 // guardedFactValues holds one envelope's upsertFactBatchSuffix guarded columns
 // with the writer's normalization applied: schema_version, collector_kind,
@@ -45,6 +49,7 @@ var factGuardKeyColumns = []string{"fact_id", "scope_id", "generation_id"}
 // derivation) or fenced rows as unchanged (leaking stale payloads).
 type guardedFactValues struct {
 	factKind         string
+	domainFamily     string
 	stableFactKey    string
 	schemaVersion    string
 	collectorKind    string
@@ -64,8 +69,17 @@ func guardedFactValuesFor(envelope facts.Envelope) (guardedFactValues, error) {
 		return guardedFactValues{}, fmt.Errorf("marshal payload for fact %q: %w", envelope.FactID, err)
 	}
 
+	// domain_family is a pure function of fact_kind resolved before any SQL
+	// runs: an unmapped kind fails the whole batch here rather than reaching
+	// Postgres, where the 506 CHECK would raise 22023 mid-batch instead.
+	domainFamily, err := facts.DomainFamilyForFactKind(envelope.FactKind)
+	if err != nil {
+		return guardedFactValues{}, fmt.Errorf("resolve domain family for fact %q: %w", envelope.FactID, err)
+	}
+
 	return guardedFactValues{
 		factKind:         envelope.FactKind,
+		domainFamily:     domainFamily,
 		stableFactKey:    envelope.StableFactKey,
 		schemaVersion:    payloadstore.EmptyToDefault(envelope.SchemaVersion, "0.0.0"),
 		collectorKind:    payloadstore.EmptyToDefault(envelope.CollectorKind, payloadstore.EmptyToDefault(envelope.SourceRef.SourceSystem, "unknown")),
