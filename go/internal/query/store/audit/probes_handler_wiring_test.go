@@ -34,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	querycloudtrail "github.com/eshu-hq/eshu/go/internal/query/security/cloudtrail"
 	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
 	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
 	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
@@ -150,6 +151,7 @@ func wiredSecurityHandler(store db.ReadStore, graph *audit.GraphRecorder, profil
 		SBOMAttachmentAggregates: query.NewPostgresSBOMAttestationAttachmentAggregateStoreWithReadStore(store),
 		CollectorReadiness:       querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(store),
 		FindingsCoverage:         querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(store),
+		CloudTrailActivity:       querycloudtrail.NewPostgresStoreWithReadStore(store),
 		Profile:                  profile,
 	}
 }

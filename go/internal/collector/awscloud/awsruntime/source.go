@@ -27,15 +27,16 @@ import (
 
 // ClaimedSource resolves one AWS workflow claim into a collected generation.
 type ClaimedSource struct {
-	Config      Config
-	Credentials CredentialProvider
-	Scanners    ScannerFactory
-	Clock       func() time.Time
-	Tracer      trace.Tracer
-	Instruments *telemetry.Instruments
-	Limiter     *AccountLimiter
-	Checkpoints CheckpointStore
-	ScanStatus  ScanStatusStore
+	Config             Config
+	Credentials        CredentialProvider
+	Scanners           ScannerFactory
+	Clock              func() time.Time
+	Tracer             trace.Tracer
+	Instruments        *telemetry.Instruments
+	Limiter            *AccountLimiter
+	Checkpoints        CheckpointStore
+	ScanStatus         ScanStatusStore
+	CloudTrailEnricher CloudTrailActivityEnricher
 }
 
 type claimTarget struct {
@@ -123,6 +124,13 @@ func (s ClaimedSource) NextClaimed(
 			return collector.CollectedGeneration{}, false, statusErr
 		}
 		return collector.CollectedGeneration{}, false, scanErr
+	}
+	if s.CloudTrailEnricher != nil && s.Config.CloudTrailLookupEnabled && target.CloudTrailLookup.Enabled {
+		enriched, enrichErr := s.CloudTrailEnricher.EnrichClaim(scanCtx, target, boundary, lease, envelopes)
+		if enrichErr != nil {
+			return collector.CollectedGeneration{}, false, fmt.Errorf("enrich AWS CloudTrail activity: %w", enrichErr)
+		}
+		envelopes = append(envelopes, enriched...)
 	}
 	if err := s.observeScanStatus(ctx, boundary, apiRecorder.Snapshot(), envelopes, nil); err != nil {
 		return collector.CollectedGeneration{}, false, err
@@ -300,6 +308,7 @@ func (s ClaimedSource) targetForClaim(item workflow.WorkItem) (Target, error) {
 			ServiceKind:         claim.ServiceKind,
 			Credentials:         candidate.Credentials,
 			AllowEmptySuccessor: candidate.AllowEmptySuccessor,
+			CloudTrailLookup:    candidate.CloudTrailLookup,
 		}, nil
 	}
 	return Target{}, fmt.Errorf(

@@ -212,7 +212,7 @@ func TestExcludedKindsHaveReasons(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{
-		"aws_warning", "aws_service_attempt", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform",
+		"aws_warning", "aws_service_attempt", "aws_cloudtrail_activity_summary", "aws_tag_observation", "aws_ssm_host_application", "aws_ssm_host_platform",
 		"cloud_trusted_advisor_check", "cloud_trusted_advisor_resource",
 	} {
 		if rule, ok := kindRules[kind]; !ok || rule.key != "" {

@@ -22,6 +22,14 @@ version — pinning this module pins the fixture pack too.
 
 ### Added
 
+- `aws/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.27` (Part of
+  eshu-hq/eshu#12858): adds `aws_cloudtrail_activity_summary`
+  (`CloudTrailActivitySummary`, `CloudTrailActivityEvent`,
+  `FactKindAWSCloudTrailActivitySummary`,
+  `DecodeAWSCloudTrailActivitySummary`, `EncodeAWSCloudTrailActivitySummary`)
+  at schema `1.0.0`, plus `securityfinding/v1` additive optional actor session
+  fields (`principal_id`, `role_session_name`, `user_name`) and `is_sample`
+  mirrored from `v0.1.0-rc.26`.
 - `secretsiam/v1` mirrors eshu-sdk `factschema/v0.1.0-rc.25`
   (eshu-hq/eshu-sdk#111, core eshu-hq/eshu#12262): adds
   `vault_identity_group` (`VaultIdentityGroup`, `FactKindVaultIdentityGroup`,

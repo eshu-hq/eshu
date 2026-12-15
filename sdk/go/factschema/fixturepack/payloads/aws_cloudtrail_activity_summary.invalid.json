@@ -1,0 +1,11 @@
+{
+  "account_id": "123456789012",
+  "region": "us-east-1",
+  "anchor_finding_uid": "arn:aws:guardduty:us-east-1:123456789012:detector/det-1/finding/finding-001",
+  "anchor_finding_updated_at": "2026-12-15T12:00:00Z",
+  "anchor_value": "ASIAEXAMPLEKEYID1234",
+  "window_start": "2026-12-15T10:30:00Z",
+  "window_end": "2026-12-15T12:30:00Z",
+  "events": [],
+  "truncated": false
+}

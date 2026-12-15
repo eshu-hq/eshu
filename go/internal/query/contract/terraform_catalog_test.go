@@ -29,6 +29,7 @@ func TestCanonicalCapabilityOrderIncludesTerraformCatalog(t *testing.T) {
 		"security.trusted_advisor.checks.summary",
 		"security.trusted_advisor.checks.list",
 		"security.trusted_advisor.resources.list",
+		"security.cloudtrail.activity.list",
 		"ssm_host_inventory.readback.summary",
 		"platform_impact.host_blast_radius",
 		"replatforming.posture",

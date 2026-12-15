@@ -13,8 +13,11 @@
 //     as AWS GuardDuty, AWS Security Hub, AWS Inspector, AWS Config, AWS
 //     Health, and future GCP/Azure finding feeds, including additive-optional
 //     vulnerability enrichment (CVE, package/version, EPSS, fix/exploit flags,
-//     remediation action, archived counts) and container image metadata on
-//     AffectedResource.
+//     remediation action, archived counts), container image metadata on
+//     AffectedResource, actor session identity on ActorSummary
+//     (principal_id, role_session_name, user_name), and the is_sample flag
+//     for provider-generated synthetic findings (for example GuardDuty
+//     CreateSampleFindings).
 //   - "cloud_resource_vulnerability_posture" (CloudResourceVulnerabilityPosture):
 //     per-resource vulnerability scan coverage status and severity/remediation
 //     aggregate counts.

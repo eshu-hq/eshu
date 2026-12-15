@@ -30,7 +30,10 @@ onto `APIRouter` and exposed through `coreserve.NewCoreServeMux`.
     `cloudflare_waf_ruleset` fact (`source_fact_id`). Detail is only ever read
     from nodes that pass the caller's `r.scope_id IN $allowed_scope_ids`
     predicate, so rule summaries never leak across scope grants.
-- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, status (`CollectorReadiness`), and findings coverage warning (`FindingsCoverage`) ports for CVE correlation, composite posture, top remediation ranking, and active-generation findings coverage disclosure (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
+- **Bounded CloudTrail Activity Summaries**: `GET /api/v0/security/cloudtrail/activity` (`security.cloudtrail.activity.list`, delegated to `internal/query/security/cloudtrail`)
+  - `RequiredProfile`: `local-authoritative`, truth ceiling: `derived`, `LocalLightweight`: `501`
+  - Reads active-generation `aws_cloudtrail_activity_summary` facts from PostgreSQL with scoped-token isolation and returns `NOT_OBSERVED` (`reason: permission_denied` when an active `aws_warning` records `warning_kind=permission_denied` & `operation=LookupEvents`, or `uncollected` when absent).
+- **Backend Dependency**: Graph (`querycontract.GraphQuery`) for toxic combinations, findings, and findings summary; optional abstract read-only supply-chain, catalog, content, status (`CollectorReadiness`), findings coverage warning (`FindingsCoverage`), and CloudTrail activity (`CloudTrailActivity`) ports (zero raw `sql.DB` or `ReadStore` fields on `Handler`).
 
 ## CVE Correlation Container and SBOM Legs
 

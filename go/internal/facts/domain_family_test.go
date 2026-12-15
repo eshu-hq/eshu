@@ -173,6 +173,7 @@ func TestDomainFamilyBoundaryDisambiguations(t *testing.T) {
 		{name: "secrets iam coverage warning goes to identity_secrets", kind: "secrets_iam_coverage_warning", want: DomainFamilyIdentitySecrets},
 		{name: "cloudflare zone goes to cloud_infra", kind: "cloudflare_zone", want: DomainFamilyCloudInfra},
 		{name: "cloud security finding goes to cloud_infra", kind: "cloud_security_finding", want: DomainFamilyCloudInfra},
+		{name: "aws cloudtrail activity summary goes to cloud_infra", kind: "aws_cloudtrail_activity_summary", want: DomainFamilyCloudInfra},
 		{name: "terraform state resource goes to cloud_infra", kind: "terraform_state_resource", want: DomainFamilyCloudInfra},
 
 		// Documentation vs code vs semantic boundaries

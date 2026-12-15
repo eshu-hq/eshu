@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/secrets"
 	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
+	querycloudtrail "github.com/eshu-hq/eshu/go/internal/query/security/cloudtrail"
 	computeposture "github.com/eshu-hq/eshu/go/internal/query/security/compute/posture"
 	remediationprogress "github.com/eshu-hq/eshu/go/internal/query/security/progress"
 	trustedadvisor "github.com/eshu-hq/eshu/go/internal/query/security/trusted/advisor"
@@ -409,6 +410,7 @@ func newSecurityHandler(
 		Content:            contentReader,
 		CollectorReadiness: querysecurity.NewPostgresCollectorReadinessSummaryStoreWithReadStore(reader),
 		FindingsCoverage:   querysecurity.NewPostgresFindingsCoverageStoreWithReadStore(reader),
+		CloudTrailActivity: querycloudtrail.NewPostgresStoreWithReadStore(reader),
 		Profile:            profile,
 		Instruments:        instruments,
 		Logger:             logger,

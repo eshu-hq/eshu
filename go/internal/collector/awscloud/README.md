@@ -98,6 +98,9 @@ See `doc.go` for the godoc contract.
   fencing token shared by one claimed AWS scan.
 - `ResourceObservation` - one AWS resource ready for envelope emission.
 - `RelationshipObservation` - one AWS relationship ready for envelope
+- `CloudTrailActivitySummaryObservation` / `NewCloudTrailActivitySummaryEnvelope` -
+  validated `aws_cloudtrail_activity_summary` fact builder for bounded
+  finding-anchored CloudTrail enrichment (#12858).
   emission.
 - `ImageReferenceObservation` - one ECR image digest and tag reference.
 - `DNSRecordObservation` - one Route 53 DNS record observation.

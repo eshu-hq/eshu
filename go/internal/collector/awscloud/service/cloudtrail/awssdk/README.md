@@ -20,6 +20,13 @@ scanner package and `awsruntime`.
 - `Client.ListTrails`, `Client.ListEventDataStores`, `Client.ListChannels`,
   `Client.ListDashboards` - the metadata read paths required by the
   scanner-owned `Client` interface.
+- `NewLookupClient(config, boundary, limiter, tracer, instruments) *LookupClient` -
+  dedicated opt-in `LookupEvents`-only adapter (#12858) satisfying
+  `cloudtrail.ActivityLookupClient`. Its internal `lookupEventsAPIClient`
+  interface exposes ONLY `LookupEvents` (enforced by
+  `TestLookupEventsAPIClientInterfaceAllowsOnlyLookupEvents`), parses raw
+  `CloudTrailEvent` JSON in memory, drops sensitive fields, and emits only
+  strictly redacted event tuples.
 
 The internal `apiClient` interface is the SDK-side security boundary: it
 omits `LookupEvents`, every Lake query data-plane method, and every mutation

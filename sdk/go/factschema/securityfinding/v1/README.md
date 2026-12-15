@@ -49,6 +49,11 @@ violation:
   `remediation_action`, `archived_count`, plus container image fields on
   `AffectedResource` (`platform`, `image_digest`, `image_tags`,
   `repository_name`).
+- **Additive optional actor session identity** (`eshu-hq/eshu-sdk#133`), on
+  `ActorSummary`: `principal_id`, `role_session_name`, and `user_name`.
+- **Additive optional sample flag** (`eshu-hq/eshu-sdk#133`): `is_sample`
+  (`*bool`, `omitempty`) distinguishes synthetic sample findings from real
+  activity.
 - **Timestamps (when present)**: `first_seen_at`, `last_seen_at`
   (`time.RFC3339Nano`).
 

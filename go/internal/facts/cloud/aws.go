@@ -54,6 +54,10 @@ const (
 	// or "failed"), distinguishing a clean empty collection from one that did
 	// not run (eshu-hq/eshu#12522).
 	AWSServiceAttemptFactKind = "aws_service_attempt"
+	// AWSCloudTrailActivitySummaryFactKind identifies one bounded,
+	// finding-anchored summary of redacted AWS CloudTrail LookupEvents tuples
+	// retained for the active generation only (eshu-hq/eshu#12858).
+	AWSCloudTrailActivitySummaryFactKind = "aws_cloudtrail_activity_summary"
 	// AWSWarningEffectPostureTruncated is the aws_warning attributes.effect of a
 	// resource vulnerability posture read the collector cut short (deadline,
 	// record budget, or error) while keeping the rows it had read
@@ -84,6 +88,9 @@ const (
 	AWSWarningSchemaVersion = "1.0.0"
 	// AWSServiceAttemptSchemaVersion is the first AWS service attempt fact schema.
 	AWSServiceAttemptSchemaVersion = "1.0.0"
+	// AWSCloudTrailActivitySummarySchemaVersion is the first AWS CloudTrail
+	// activity summary fact schema.
+	AWSCloudTrailActivitySummarySchemaVersion = "1.0.0"
 )
 
 var awsFactKinds = []string{
@@ -97,19 +104,21 @@ var awsFactKinds = []string{
 	AWSResourcePolicyPermissionFactKind,
 	AWSWarningFactKind,
 	AWSServiceAttemptFactKind,
+	AWSCloudTrailActivitySummaryFactKind,
 }
 
 var awsSchemaVersions = map[string]string{
-	AWSResourceFactKind:                 AWSResourceSchemaVersion,
-	AWSRelationshipFactKind:             AWSRelationshipSchemaVersion,
-	AWSTagObservationFactKind:           AWSTagObservationSchemaVersion,
-	AWSDNSRecordFactKind:                AWSDNSRecordSchemaVersion,
-	AWSImageReferenceFactKind:           AWSImageReferenceSchemaVersion,
-	AWSSecurityGroupRuleFactKind:        AWSSecurityGroupRuleSchemaVersion,
-	AWSIAMPermissionFactKind:            AWSIAMPermissionSchemaVersion,
-	AWSResourcePolicyPermissionFactKind: AWSResourcePolicyPermissionSchemaVersion,
-	AWSWarningFactKind:                  AWSWarningSchemaVersion,
-	AWSServiceAttemptFactKind:           AWSServiceAttemptSchemaVersion,
+	AWSResourceFactKind:                  AWSResourceSchemaVersion,
+	AWSRelationshipFactKind:              AWSRelationshipSchemaVersion,
+	AWSTagObservationFactKind:            AWSTagObservationSchemaVersion,
+	AWSDNSRecordFactKind:                 AWSDNSRecordSchemaVersion,
+	AWSImageReferenceFactKind:            AWSImageReferenceSchemaVersion,
+	AWSSecurityGroupRuleFactKind:         AWSSecurityGroupRuleSchemaVersion,
+	AWSIAMPermissionFactKind:             AWSIAMPermissionSchemaVersion,
+	AWSResourcePolicyPermissionFactKind:  AWSResourcePolicyPermissionSchemaVersion,
+	AWSWarningFactKind:                   AWSWarningSchemaVersion,
+	AWSServiceAttemptFactKind:            AWSServiceAttemptSchemaVersion,
+	AWSCloudTrailActivitySummaryFactKind: AWSCloudTrailActivitySummarySchemaVersion,
 }
 
 // AWSFactKinds returns the accepted AWS fact kinds in their emission order.
@@ -140,6 +149,7 @@ var AWSFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
+		{Kind: "aws_cloudtrail_activity_summary", ReadSurface: "GET /api/v0/security/cloudtrail/activity", PayloadSchema: "sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json", Disposition: "read_only", NoReducerReason: "Consumed by active-generation query read surfaces only; no reducer domain projects CloudTrail events into the graph (Arbiter Ruling 4, eshu-hq/eshu#12858).", NoReducerEvidence: "read consumption in go/internal/storage/postgres/security/cloudtrail and go/internal/query/security/cloudtrail"},
 		{Kind: "aws_dns_record", ReducerDomain: "dns_record_materialization", ProjectionHook: "dns_record_materialization", ReadSurface: "GET /api/v0/cloud/dns-records", PayloadSchema: "sdk/go/factschema/schema/aws_dns_record.v1.schema.json"},
 		{Kind: "aws_iam_permission", PayloadSchema: "sdk/go/factschema/schema/aws_iam_permission.v1.schema.json"},
 		{Kind: "aws_image_reference", PayloadSchema: "sdk/go/factschema/schema/aws_image_reference.v1.schema.json"},
@@ -152,6 +162,6 @@ var AWSFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "aws_warning", PayloadSchema: "sdk/go/factschema/schema/aws_warning.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-aws-cloud", Repository: "eshu-hq/eshu-collector-aws-cloud", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"aws_dns_record", "aws_iam_permission", "aws_image_reference", "aws_relationship", "aws_resource", "aws_resource_policy_permission", "aws_security_group_rule", "aws_service_attempt", "aws_tag_observation", "aws_warning"}},
+		{ID: "collector-aws-cloud", Repository: "eshu-hq/eshu-collector-aws-cloud", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"aws_cloudtrail_activity_summary", "aws_dns_record", "aws_iam_permission", "aws_image_reference", "aws_relationship", "aws_resource", "aws_resource_policy_permission", "aws_security_group_rule", "aws_service_attempt", "aws_tag_observation", "aws_warning"}},
 	},
 })

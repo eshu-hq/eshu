@@ -21,4 +21,11 @@
 // trail-to-SNS-topic, and event-data-store-to-KMS-key relationships. Event
 // selector and insight selector evidence is persisted as bounded summaries
 // (selector counts and resource-type counts) rather than selector bodies.
+//
+// As a strictly bounded, dual-opt-in exception (Arbiter Ruling 4,
+// eshu-hq/eshu#12858), ActivityEnricher consumes a separate
+// ActivityLookupClient interface (never Client) when BOTH per-target
+// cloudtrail_lookup.enabled AND ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED are true to
+// emit redacted aws_cloudtrail_activity_summary facts for HIGH/CRITICAL
+// non-sample GuardDuty finding actors.
 package cloudtrail

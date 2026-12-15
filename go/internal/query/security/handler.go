@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycloudtrail "github.com/eshu-hq/eshu/go/internal/query/security/cloudtrail"
 	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
@@ -38,6 +39,7 @@ type Handler struct {
 	SBOMAttachmentAggregates supplychain.SBOMAttestationAttachmentAggregateStore
 	CollectorReadiness       CollectorReadinessSummaryStore
 	FindingsCoverage         FindingsCoverageStore
+	CloudTrailActivity       querycloudtrail.Store
 	Profile                  querycontract.QueryProfile
 	Instruments              *telemetry.Instruments
 	Logger                   *slog.Logger
@@ -54,6 +56,23 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/remediation/resources", h.listRemediationResources)
 	mux.HandleFunc("GET /api/v0/security/network/security-groups", h.listSecurityGroups)
 	mux.HandleFunc("GET /api/v0/security/edge/cloudflare", h.listCloudflareEdge)
+	mux.HandleFunc("GET /api/v0/security/cloudtrail/activity", h.listCloudTrailActivity)
+}
+
+func (h *Handler) listCloudTrailActivity(w http.ResponseWriter, r *http.Request) {
+	var (
+		store  querycloudtrail.Store
+		logger *slog.Logger
+	)
+	if h != nil {
+		store = h.CloudTrailActivity
+		logger = h.Logger
+	}
+	querycloudtrail.HandleList(w, r, querycloudtrail.Deps{
+		Store:   store,
+		Profile: h.profile(),
+		Logger:  logger,
+	})
 }
 
 func (h *Handler) profile() querycontract.QueryProfile {

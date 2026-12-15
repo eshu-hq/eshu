@@ -387,6 +387,7 @@ coverage:
   - {surface: capability:security.trusted_advisor.checks.summary, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.checks.summary, proof_gate: capability-inventory}
   - {surface: capability:security.trusted_advisor.checks.list, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.checks.list, proof_gate: capability-inventory}
   - {surface: capability:security.trusted_advisor.resources.list, scenario: capability_claim, scenario_type: baseline, ref: security.trusted_advisor.resources.list, proof_gate: capability-inventory}
+  - {surface: capability:security.cloudtrail.activity.list, scenario: capability_claim, scenario_type: baseline, ref: security.cloudtrail.activity.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.code_hints.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.code_hints.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_evidence.documentation_observations.list, scenario: capability_claim, scenario_type: baseline, ref: semantic_evidence.documentation_observations.list, proof_gate: capability-inventory}
   - {surface: capability:semantic_extraction.status, scenario: capability_claim, scenario_type: baseline, ref: semantic_extraction.status, proof_gate: capability-inventory}

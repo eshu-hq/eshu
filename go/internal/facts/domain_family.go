@@ -106,6 +106,7 @@ var factKindDomainFamilies = map[string]DomainFamily{
 	"semantic.documentation_observation": DomainFamilyDocumentation,
 
 	// cloud_infra (registered: non-IAM aws/gcp, azure, cloud_*, cloudflare_*, posture, terraform_state_*)
+	"aws_cloudtrail_activity_summary":      DomainFamilyCloudInfra,
 	"aws_dns_record":                       DomainFamilyCloudInfra,
 	"aws_image_reference":                  DomainFamilyCloudInfra,
 	"aws_relationship":                     DomainFamilyCloudInfra,

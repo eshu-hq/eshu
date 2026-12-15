@@ -41,3 +41,18 @@ func TestWireCloudPostureSecurityHandlersWiresECRRuntimeReferences(t *testing.T)
 		t.Fatalf("ComputePosture.ECRReferences = %#v, want nil when graphReader is nil", withoutGraph.ComputePosture)
 	}
 }
+
+func TestNewSecurityHandlerWiresCloudTrailActivityStore(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	withReader := newSecurityHandler(refusingRouterReadStore{}, nil, nil, nil, query.QueryProfile(""), nil, logger)
+	if withReader == nil || withReader.CloudTrailActivity == nil {
+		t.Fatalf("CloudTrailActivity = %#v, want non-nil when reader is configured", withReader)
+	}
+
+	withoutReader := newSecurityHandler(nil, nil, nil, nil, query.QueryProfile(""), nil, logger)
+	if withoutReader == nil || withoutReader.CloudTrailActivity != nil {
+		t.Fatalf("CloudTrailActivity = %#v, want nil when reader is nil", withoutReader)
+	}
+}

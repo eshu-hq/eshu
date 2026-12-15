@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 542,
-    "covered": 528,
-    "uncovered": 1,
+    "total": 544,
+    "covered": 529,
+    "uncovered": 2,
     "unresolved": 0,
     "exempt": 13,
     "proof_off": 0,
-    "percent_satisfied": 99.82
+    "percent_satisfied": 99.63
   },
   "registry_summaries": [
     {
@@ -23,8 +23,8 @@
     },
     {
       "registry": "capability_matrix",
-      "total": 203,
-      "covered": 203,
+      "total": 204,
+      "covered": 204,
       "uncovered": 0,
       "unresolved": 0,
       "exempt": 0,
@@ -43,13 +43,13 @@
     },
     {
       "registry": "fact_kind_registry",
-      "total": 30,
+      "total": 31,
       "covered": 29,
-      "uncovered": 0,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 96.77
     },
     {
       "registry": "parser_backing_ledger",
@@ -125,13 +125,13 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 284,
-      "covered": 281,
-      "uncovered": 0,
+      "total": 286,
+      "covered": 282,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 3,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 99.65
     },
     {
       "scenario_type": "cost",
@@ -1907,6 +1907,16 @@
     },
     {
       "registry": "capability_matrix",
+      "key": "capability:security.cloudtrail.activity.list",
+      "scenario_type": "baseline",
+      "status": "covered",
+      "scenario": "capability_claim",
+      "ref": "security.cloudtrail.activity.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"security.cloudtrail.activity.list\" matrix profile proofs present (supported=3 refusal=1)"
+    },
+    {
+      "registry": "capability_matrix",
       "key": "capability:security.compute_posture.list",
       "scenario_type": "baseline",
       "status": "covered",
@@ -2684,6 +2694,13 @@
       "ref": "GET /api/v0/secrets-iam/posture-summary?scope_id=supply-chain-demo",
       "proof_gate": "golden-corpus-gate-neo4j",
       "detail": "snapshot HTTP query shape \"GET /api/v0/secrets-iam/posture-summary?scope_id=supply-chain-demo\""
+    },
+    {
+      "registry": "fact_kind_registry",
+      "key": "read_surface:GET /api/v0/security/cloudtrail/activity",
+      "scenario_type": "baseline",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type baseline"
     },
     {
       "registry": "fact_kind_registry",
@@ -5565,6 +5582,7 @@
     }
   ],
   "gaps": [
+    "read_surface:GET /api/v0/security/cloudtrail/activity",
     "retractable_edge:DERIVED_OWNED_BY|delta_tombstone"
   ],
   "proof_off_surfaces": null,

@@ -697,3 +697,18 @@ func TestListToxicCombinationsCountQueryErrorDegradesToLowerBound(t *testing.T) 
 		}
 	})
 }
+
+func TestHandlerMountsCloudTrailActivityRoute(t *testing.T) {
+	t.Parallel()
+
+	h := &Handler{Profile: querycontract.ProfileLocalAuthoritative}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/security/cloudtrail/activity?anchor_kind=invalid", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for invalid anchor_kind (body=%s)", rec.Code, rec.Body.String())
+	}
+}

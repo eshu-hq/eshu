@@ -79,6 +79,10 @@ See `doc.go` for the godoc contract.
   calls these; in this repository they are exercised only by tests.
 - `ScannerFactory` - creates a service scanner for one target and lease.
 - `ServiceScanner` - scans one service claim into fact envelopes.
+- `CloudTrailLookupConfig` / `CloudTrailActivityEnricher` - dual-opt-in
+  (`Config.CloudTrailLookupEnabled` + `TargetScope.CloudTrailLookup.Enabled`,
+  both default `false`) hook for bounded finding-anchored CloudTrail
+  `LookupEvents` enrichment (#12858).
 - `CheckpointStore` - durable pagination checkpoint store used by long service
   scans.
 - `ScanStatusStore` - durable scanner-side status store for start, API count,

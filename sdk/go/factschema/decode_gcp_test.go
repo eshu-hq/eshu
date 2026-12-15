@@ -99,6 +99,11 @@ type requiredCollectionKey struct {
 // (omitempty) so a nil/absent collection never dead-letters a valid fact.
 // TestPayloadStructShapeConvention (decode_test.go) reads this allow-list.
 var intentionalRequiredCollections = map[requiredCollectionKey]struct{}{
+	// aws_cloudtrail_activity_summary.events: EncodeAWSCloudTrailActivitySummary
+	// normalizes a nil Events slice to [] so the key is always present as an
+	// array (never omitted or null), distinguishing an observed empty lookup
+	// window from a malformed payload.
+	{FactKindAWSCloudTrailActivitySummary, "events"}: {},
 	// gcp_iam_policy_observation.members: gcpcloud.NewIAMPolicyObservationEnvelope
 	// (iam_policy_observation.go:84-86) rejects an observation with zero
 	// fingerprinted members before the envelope is built, so members is the
