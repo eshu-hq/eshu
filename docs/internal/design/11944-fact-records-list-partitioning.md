@@ -1,8 +1,9 @@
 # Partition fact_records by LIST on immutable domain_family (#11944)
 
-Status: Stage 2A Go contract landed (`go/internal/facts/domain_family.go`);
+Status: Stage 2A and Stage 2A-2 Go contracts landed (`go/internal/facts/domain_family.go`);
 Stage 2B SQL/DDL migration, partitioned `fact_records` DDL, and production
-cutover remain deferred pending pre-DDL census and composite-PK read audit.
+cutover remain deferred pending maintenance-window rare-kind census and
+coordinated `eshu-api` + `eshu/go` composite-PK rollout.
 
 **Partition `fact_records` into 8 deterministic `LIST (domain_family)` leaves
 backed by a fail-closed `fact_kind -> domain_family` mapping, composite primary
@@ -77,7 +78,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
 
 | `domain_family` | Leaf table | Fact-kind ownership (registered + legacy) |
 | --- | --- | --- |
-| `code` | `fact_records_code` | `repository`, `file`, `fileFact`, `content`, `content_entity`, `parsed_file_data`, `code_taint_evidence`, `code_interproc_evidence`, `code_dataflow_function`, `codeowners.*`, `config_key_divergence`, `ref_overlay.*`, `submodule.*`, `runtime_declaration.*`, `semantic.code_hint` |
+| `code` | `fact_records_code` | `repository`, `file`, `fileFact`, `content`, `content_entity`, `parsed_file_data`, `shared_followup` (Git repository collector follow-up trigger marker, `go/internal/collector/repo/git/followup_facts.go`), `code_taint_evidence`, `code_interproc_evidence`, `code_dataflow_function`, `codeowners.*`, `config_key_divergence`, `ref_overlay.*`, `submodule.*`, `runtime_declaration.*`, `semantic.code_hint` |
 | `documentation` | `fact_records_documentation` | `documentation_*`, `semantic.documentation_observation` |
 | `cloud_infra` | `fact_records_cloud_infra` | Non-IAM `aws_*`, `azure_*`, non-IAM `gcp_*`, `cloud_*` (`cloud_security_finding`, `cloud_resource_vulnerability_posture`, `cloud_trusted_advisor_*`), `cloudflare_*`, `ec2_instance_posture`, `rds_instance_posture`, `s3_bucket_posture`, `terraform_state_*`, `crossplane_*` |
 | `identity_secrets` | `fact_records_identity_secrets` | `aws_iam_*`, `gcp_iam_*`, `eks_irsa_annotation`, `eks_pod_identity_association`, `k8s_*`, `s3_external_principal_grant`, `secrets_iam_*`, `vault_*` |
@@ -90,26 +91,34 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
 
 1. One canonical Go resolver `facts.DomainFamilyForFactKind(kind string) (string, error)`
    (returning `facts.ErrUnknownFactDomainFamily` on blank or unmapped kinds;
-   landed in Stage 2A at `go/internal/facts/domain_family.go`) and one mirrored
-   SQL `IMMUTABLE` helper `fact_domain_family(fact_kind TEXT)` (deferred to
-   Stage 2B) own the mapping. A contract test (`domain_family_test.go`)
+   landed in Stage 2A and extended in Stage 2A-2 at `go/internal/facts/domain_family.go`)
+   and one mirrored SQL `IMMUTABLE` helper `fact_domain_family(fact_kind TEXT)`
+   (deferred to Stage 2B) own the mapping. A contract test (`domain_family_test.go`)
    verifies 100% exhaustiveness against `FactKindRegistry()` (225 registered
    kinds) and known legacy/unregistered kinds (`fileFact`, `repositoryFact`,
    `content`, `content_entity`, `content_entityFact`, `parsed_file_data`,
-   `code_*`, `crossplane_*`, `reducer_eshu_search_document`, and unregistered
-   `reducer_*` kinds).
+   `shared_followup` — Git repository collector follow-up trigger marker in
+   `go/internal/collector/repo/git/followup_facts.go`, `code_*`, `crossplane_*`,
+   `reducer_eshu_search_document`, and unregistered `reducer_*` kinds).
 2. **Fail-closed on unknown kind:** Both Go writers and SQL `fact_domain_family`
    return an error (`ErrUnknownFactDomainFamily`) / `RAISE EXCEPTION` for any
    unmapped `fact_kind`. Because no `DEFAULT` partition exists, Postgres also
    rejects any row whose `domain_family` does not match one of the 8 lists.
-3. **Known-unmapped legacy kinds pending live census (DDL gate):** The QA
-   environment `fact_records` table contains legacy
-   `fact_kind = 'collector-aws-cloud.record'` (`1.22%`, `~735k` rows) that is
-   not in `FactKindRegistry()` and was missing from the Stage 1 table above. Because family assignment is immutable once
-   released, do **not** guess a family for `collector-aws-cloud.record`: it is
-   explicitly recorded as **known-unmapped** and **MUST fail closed**
-   (`ErrUnknownFactDomainFamily`) in Stage 2A pending a full live distinct
-   `fact_kind` census across live environments before Stage 2B DDL/backfill.
+3. **QA environment `pg_stats` MCV census and remaining DDL gate:** The Wave 5A
+   QA environment `pg_stats` MCV census inspected `48` MCVs out of
+   `n_distinct = 79` across `~51.6M` rows (`567 GB`, `165` indexes):
+   - `46` MCVs were already mapped in Stage 2A.
+   - `shared_followup` (rank 32 at `0.11%`, emitted by
+     `go/internal/collector/repo/git/followup_facts.go`) is mapped to `code` in
+     Stage 2A-2.
+   - Legacy `fact_kind = 'collector-aws-cloud.record'` (rank 9 at `1.11%`,
+     with zero non-test emitters in the codebase) is **retained fail-closed**
+     (`ErrUnknownFactDomainFamily`); because family assignment is immutable once
+     released, Stage 2A-2 does **not** guess a family for it before Stage 2B
+     disposition/backfill.
+   - The remaining `~31` below-MCV rare `fact_kind` values are gated on a
+     maintenance-window scan before Stage 2B DDL/backfill because no global
+     leading-`fact_kind` index exists on `fact_records`.
 4. **Immutable mapping guard:** A `CHECK (domain_family = fact_domain_family(fact_kind))`
    constraint on `fact_records` guarantees `domain_family` can never disagree
    with `fact_kind`. Changing a kind's assigned family after release is
@@ -130,9 +139,23 @@ partitioned table to include the partition key:
   dropped (following `#7420`, which already removed key-sidecar FKs) or
   converted to `(domain_family, fact_id)` before cutover; PostgreSQL cannot
   swap or drop a parent relation with live inbound FKs to `(fact_id)`.
-- **`eshu-api` composite-PK read audit (DDL gate):** `eshu-api#69` closed
-  `2026-12-07`, while a full `eshu-api` composite-PK `(domain_family, fact_id)`
-  read audit remains an explicit pre-DDL gate before Stage 2B cutover.
+- **Verified Stage 2B composite-PK plumbing inventory (pre-DDL gate):**
+  - **`eshu-api`:** **19** `internal/*/grants.go` 17-column `fact_records`
+    `SELECT` manifests, **21** `003_fact_records.sql` SHA-256 pin tests
+    (16 `grants_pin_test.go` + 5 `internal/findingsread/grants_*_pin_test.go`),
+    and `internal/supplywrite/` (`ON CONFLICT (fact_id)` upsert plus `probe.go`
+    boot-time single-column `indnkeyatts = 1` arbiter check on
+    `fact_records(fact_id)` that would fail boot with `VerdictIncompatible`
+    without coordinated rollout).
+  - **`eshu/go`:** **5** production `fact_records` `ON CONFLICT (fact_id)`
+    writers (`reducer/eshusearch/eshu_search_document_writer_queries.go`,
+    `reducer/factwrite/batch_insert.go`,
+    `reducer/factwrite/batch_insert_versioned.go`,
+    `reducer/factwrite/single_insert.go`, `storage/postgres/facts_streaming.go` —
+    excluding 2 sidecar-table writers on
+    `relationship_reference_candidate_keys` and
+    `supply_chain_impact_finding_supports`), plus **34** non-test `.go` files
+    referencing `fact_records` + `fact_id` without `fact_kind`.
 
 ### 3. PG18 `ON ONLY` + per-partition `CONCURRENTLY` + `ATTACH PARTITION` parity
 
@@ -217,10 +240,11 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
 
 ## Implementation plan (Stage 2 follow-up)
 
-- **Contracts (`go/internal/facts/`, Stage 2A landed):** `DomainFamily` type, 8
-  constants, `ErrUnknownFactDomainFamily`, `DomainFamilyForFactKind`, and
-  exhaustiveness/boundary/fail-closed tests covering every entry in
-  `fact_kind_registry.generated.go` and documented legacy kinds.
+- **Contracts (`go/internal/facts/`, Stage 2A + Stage 2A-2 landed):**
+  `DomainFamily` type, 8 constants, `ErrUnknownFactDomainFamily`,
+  `DomainFamilyForFactKind`, and exhaustiveness/boundary/fail-closed tests
+  covering every entry in `fact_kind_registry.generated.go` and documented
+  legacy kinds (including `shared_followup` -> `code` in Stage 2A-2).
 - **Schema & migration (`go/internal/storage/postgres/`, Stage 2B deferred):**
   - Update `schema_fact_records.go` and per-domain index files for partitioned
     bootstrap + leaf-local partial indexes.
@@ -241,13 +265,16 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
 ## Acceptance criteria
 
 - [x] Go exhaustiveness test proves 100% of registered + documented legacy
-      `fact_kind` values map to one of the 8 families in `facts.DomainFamilyForFactKind`
-      and unknown/known-unmapped kinds (`collector-aws-cloud.record`) fail closed
-      (Stage 2A).
-- [ ] Full live distinct `fact_kind` census resolves all known-unmapped legacy
-      kinds (including `collector-aws-cloud.record`), `eshu-api` composite-PK
-      read audit passes, and SQL `fact_domain_family()` parity is proven
-      (Stage 2B pre-DDL gate).
+      `fact_kind` values (including `shared_followup` -> `code`) map to one of
+      the 8 families in `facts.DomainFamilyForFactKind` and
+      unknown/known-unmapped kinds (`collector-aws-cloud.record`) fail closed
+      (Stage 2A + Stage 2A-2).
+- [ ] Maintenance-window rare-kind index/table scan resolves the `~31`
+      below-MCV `fact_kind` values and legacy `collector-aws-cloud.record`
+      disposition, coordinated `eshu-api` (19 `grants.go` manifests, 21 pin
+      tests, `supplywrite` + `probe.go` arbiter check) and `eshu/go` (5
+      `ON CONFLICT` writers, 34 `fact_id`-only readers/references) updates land,
+      and SQL `fact_domain_family()` parity is proven (Stage 2B pre-DDL gate).
 - [ ] Live Postgres 18 test proves fresh bootstrap and migrated unpartitioned
       databases converge to identical `pg_inherits`, `pg_constraint`, and
       `pg_index` parity across all 8 leaves.

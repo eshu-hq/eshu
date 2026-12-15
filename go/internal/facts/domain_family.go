@@ -86,6 +86,7 @@ var factKindDomainFamilies = map[string]DomainFamily{
 	"content_entity":          DomainFamilyCode,
 	"content_entityFact":      DomainFamilyCode,
 	"parsed_file_data":        DomainFamilyCode,
+	"shared_followup":         DomainFamilyCode,
 	"code_dataflow_scanned":   DomainFamilyCode,
 	"code_dataflow_function":  DomainFamilyCode,
 	"code_function_summary":   DomainFamilyCode,

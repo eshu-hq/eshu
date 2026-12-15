@@ -91,6 +91,7 @@ func TestDomainFamilyLegacyKinds(t *testing.T) {
 		{kind: "content", want: DomainFamilyCode},
 		{kind: "content_entity", want: DomainFamilyCode},
 		{kind: "parsed_file_data", want: DomainFamilyCode},
+		{kind: "shared_followup", want: DomainFamilyCode},
 		{kind: "code_dataflow_scanned", want: DomainFamilyCode},
 		{kind: "code_dataflow_function", want: DomainFamilyCode},
 		{kind: "code_function_summary", want: DomainFamilyCode},
@@ -315,6 +316,7 @@ func expectedDomainFamilyByADRRule(kind string) (DomainFamily, bool) {
 		kind == "content_entity",
 		kind == "content_entityFact",
 		kind == "parsed_file_data",
+		kind == "shared_followup",
 		kind == "config_key_divergence",
 		kind == "semantic.code_hint":
 		return DomainFamilyCode, true
