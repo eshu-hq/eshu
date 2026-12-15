@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { ObservabilityPage } from "./ObservabilityPage";
 import type { EshuApiClient } from "../api/client";
@@ -104,5 +104,25 @@ describe("ObservabilityPage", () => {
     expect(
       screen.queryByText("Observability coverage is unavailable for every provider."),
     ).not.toBeInTheDocument();
+  });
+
+  it("supports standalone keyboard tab navigation without a Router", async () => {
+    const client = {
+      getJson: async () => ({ correlations: [], truncated: false }),
+      get: async () => ({
+        data: { dashboards: [], count: 0, limit: 50, truncated: false },
+        error: null,
+        truth: null,
+      }),
+    } as unknown as EshuApiClient;
+
+    render(<ObservabilityPage client={client} />);
+
+    const coverageTab = screen.getByRole("tab", { name: "Coverage & Matrix" });
+    const dashboardsTab = screen.getByRole("tab", { name: "Dashboards" });
+    coverageTab.focus();
+    fireEvent.keyDown(coverageTab, { key: "ArrowRight" });
+    await waitFor(() => expect(dashboardsTab).toHaveAttribute("aria-selected", "true"));
+    expect(document.activeElement).toBe(dashboardsTab);
   });
 });

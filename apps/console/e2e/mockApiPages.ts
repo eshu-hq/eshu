@@ -439,10 +439,29 @@ export async function handlePageRoute(
 
   // ── Page-level: observability ──
   if (method === "GET" && path.includes("/observability/")) {
+    const assetKey = path.includes("/observability/dashboards")
+      ? "dashboards"
+      : path.includes("/observability/rules")
+        ? "rules"
+        : path.includes("/observability/signals")
+          ? "signals"
+          : null;
+    const payload = assetKey
+      ? envelope(
+          {
+            [assetKey]: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          `observability.${assetKey}`,
+        )
+      : envelope({ correlations: [] }, "observability.coverage");
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify(envelope({ correlations: [] }, "observability.coverage")),
+      body: JSON.stringify(payload),
     });
     return true;
   }
