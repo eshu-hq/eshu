@@ -12,7 +12,7 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 54,
+      "useEffect": 53,
       "setTimeout": 7,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
@@ -45,9 +45,6 @@
         "useEffect": 3
       },
       "apps/console/src/pages/HomePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/IncidentContextPage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/LoginPage.tsx": {

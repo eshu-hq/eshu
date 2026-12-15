@@ -1,0 +1,185 @@
+/* pages/incidents/incidentsWorkbench.css
+ * Token-only styles for the zero-useEffect 4-tab /incidents workbench.
+ */
+
+.inc-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.inc-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: color-mix(in oklab, var(--bone) 80%, var(--muted));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+
+.inc-tab:hover {
+  background: var(--bg-raised);
+  color: var(--bone);
+}
+
+.inc-tab:focus-visible {
+  outline: 2px solid var(--line-2);
+  outline-offset: 2px;
+}
+
+.inc-tab.active {
+  background: var(--bg-panel);
+  border-color: var(--line-2);
+  color: var(--bone);
+}
+
+.inc-panel {
+  margin-top: 14px;
+}
+
+.inc-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.inc-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inc-pill {
+  background: var(--bg-field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--bone-dim);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 12px;
+}
+
+.inc-pill:hover {
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.inc-pill.active {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.inc-filter-bar {
+  align-items: end;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+}
+
+.inc-field {
+  color: var(--subtle);
+  display: grid;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 5px;
+  min-width: 140px;
+  text-transform: uppercase;
+}
+
+.inc-field-grow {
+  flex: 1 1 220px;
+}
+
+.inc-filter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.inc-hint {
+  font-size: 0.78rem;
+  margin: -6px 2px 0;
+}
+
+.inc-active-chip-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inc-error-bar {
+  align-items: center;
+  background: color-mix(in oklab, var(--crit) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in oklab, var(--crit) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  color: var(--bone);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+
+.inc-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.inc-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inc-wrap-cell {
+  overflow-wrap: anywhere;
+}
+
+.inc-subline {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.inc-badge-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inc-oncall-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inc-oncall-item {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inc-pager {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.inc-pager-btns {
+  display: flex;
+  gap: 8px;
+}

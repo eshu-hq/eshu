@@ -1,4 +1,4 @@
-import type { EshuApiClient } from "./client";
+import type { EshuApiClient, EshuApiRequestOptions } from "./client";
 import { EshuEnvelopeError, type EshuTruth } from "./envelope";
 import type {
   IncidentAnswerMetadataRecord,
@@ -164,13 +164,14 @@ export interface IncidentRecommendedNextCall {
 export async function loadIncidentContext(
   client: EshuApiClient,
   rawInput: IncidentContextInput,
+  options?: EshuApiRequestOptions,
 ): Promise<IncidentContextLoadResult> {
   const input = normalizeInput(rawInput);
   if (input.incidentId.length === 0) {
     return { error: "incident id is required", status: "unavailable" };
   }
   try {
-    const envelope = await client.get<IncidentContextResponse>(incidentContextPath(input));
+    const envelope = await client.get<IncidentContextResponse>(incidentContextPath(input), options);
     if (envelope.error !== null) {
       throw new EshuEnvelopeError(envelope.error);
     }

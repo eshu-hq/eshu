@@ -1,20 +1,38 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+// pages/IncidentContextPage.tsx
+// Zero-useEffect 4-tab Incident & On-Call workbench:
+//   - Fleet Incidents: GET /api/v0/incidents (cursor-paginated)
+//   - Incident Context: GET /api/v0/incidents/{incident_id}/context
+//   - Services & Escalation: GET /api/v0/incidents/services & /escalation-policies
+//   - On-Call Schedules: GET /api/v0/incidents/oncall
+// Each tab owns its own async resource and mounts only when active, so inactive
+// tabs issue no requests. Preserves all /incidents and /incidents/:id/context
+// deep links and quick-jump lookup form.
+
+import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
+import { IncidentContextTab } from "./incidents/IncidentContextTab";
+import { IncidentsFleetTab } from "./incidents/IncidentsFleetTab";
 import {
-  AmbiguousEvidence,
-  EvidencePath,
-  IncidentSummary,
-  MissingEvidence,
-  RelatedChanges,
-  Timeline,
-  statRows,
-} from "./IncidentContextSections";
-import type { EshuApiClient } from "../api/client";
-import { loadIncidentContext, type IncidentContextLoadResult } from "../api/incidentContext";
-import { Badge, Panel, StatTile } from "../components/atoms";
-import type { ConsoleModel } from "../console/types";
+  buildIncidentsTabSearch,
+  INCIDENTS_TABS,
+  parseIncidentsTab,
+  type IncidentsTabId,
+} from "./incidents/incidentsTabState";
 import "./incidentContextPage.css";
+import "./incidents/incidentsWorkbench.css";
+import type { EshuApiClient } from "../api/client";
+import type { FleetIncidentRow } from "../api/incidentFleet";
+import { Badge } from "../components/atoms";
+import { PageLoading } from "../components/PageLoading";
+import type { ConsoleModel } from "../console/types";
+
+const IncidentsServicesTab = lazy(() =>
+  import("./incidents/IncidentsServicesTab").then((m) => ({ default: m.IncidentsServicesTab })),
+);
+const IncidentsOnCallTab = lazy(() =>
+  import("./incidents/IncidentsOnCallTab").then((m) => ({ default: m.IncidentsOnCallTab })),
+);
 
 interface IncidentFormState {
   readonly incidentId: string;
@@ -36,49 +54,79 @@ export function IncidentContextPage({
   readonly onOpenService?: (name: string) => void;
 }): React.JSX.Element {
   const routeParams = useParams();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [form, setForm] = useState<IncidentFormState>(() =>
-    formFromSearch(searchParams, routeParams.incidentId),
+  const [searchParams, setSearchParams] = useSearchParams();
+  const routeKey = `${routeParams.incidentId ?? ""}|${searchParams.toString()}`;
+
+  return (
+    <IncidentWorkbenchShell
+      client={client}
+      key={routeKey}
+      model={model}
+      onOpenService={onOpenService}
+      routeIncidentId={routeParams.incidentId}
+      searchParams={searchParams}
+      setSearchParams={setSearchParams}
+    />
   );
-  const [result, setResult] = useState<IncidentContextLoadResult | null>(null);
-  const [busy, setBusy] = useState(false);
+}
+
+function IncidentWorkbenchShell({
+  client,
+  model,
+  onOpenService,
+  routeIncidentId,
+  searchParams,
+  setSearchParams,
+}: {
+  readonly client?: EshuApiClient;
+  readonly model: ConsoleModel;
+  readonly onOpenService?: (name: string) => void;
+  readonly routeIncidentId: string | undefined;
+  readonly searchParams: URLSearchParams;
+  readonly setSearchParams: ReturnType<typeof useSearchParams>[1];
+}): React.JSX.Element {
+  const navigate = useNavigate();
+  const initialForm = formFromSearch(searchParams, routeIncidentId);
+  const hasIncidentAnchor = initialForm.incidentId.trim().length > 0;
+  const activeTab = parseIncidentsTab(searchParams.get("tab"), hasIncidentAnchor);
+
+  const [form, setForm] = useState<IncidentFormState>(initialForm);
   const [error, setError] = useState("");
+  const [fleetServiceFilter, setFleetServiceFilter] = useState(
+    () => searchParams.get("fleet_service_id") ?? "",
+  );
+  const [fleetPolicyFilter, setFleetPolicyFilter] = useState(
+    () => searchParams.get("fleet_policy_id") ?? "",
+  );
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
   const canLoad = model.source === "live" && client !== undefined;
 
-  const runReview = useCallback(
-    async (next: IncidentFormState) => {
-      const incidentId = next.incidentId.trim();
-      if (!client || incidentId.length === 0) {
-        return;
-      }
-      setBusy(true);
-      setError("");
-      try {
-        const loaded = await loadIncidentContext(client, {
-          incidentId,
-          limit: Number(next.limit),
-          provider: next.provider,
-          scopeId: next.scopeId,
-          serviceId: next.serviceId,
-          since: next.since,
-          until: next.until,
-        });
-        setResult(loaded);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [client],
-  );
-
-  useEffect(() => {
-    const next = formFromSearch(searchParams, routeParams.incidentId);
-    setForm(next);
-    if (canLoad && next.incidentId.trim().length > 0) {
-      void runReview(next);
+  function selectTab(nextTab: IncidentsTabId): void {
+    if (nextTab === activeTab) return;
+    if (routeIncidentId && nextTab !== "context") {
+      const next = buildIncidentsTabSearch(searchParams, nextTab);
+      const qs = next.toString();
+      void navigate(`/incidents${qs ? `?${qs}` : ""}`);
+      return;
     }
-  }, [canLoad, routeParams.incidentId, runReview, searchParams]);
+    setSearchParams(buildIncidentsTabSearch(searchParams, nextTab), { replace: true });
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    const count = INCIDENTS_TABS.length;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = INCIDENTS_TABS[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -87,6 +135,7 @@ export function IncidentContextPage({
       setError("Incident id is required.");
       return;
     }
+    setError("");
     const params = new URLSearchParams({
       provider: form.provider.trim() || "pagerduty",
     });
@@ -103,186 +152,210 @@ export function IncidentContextPage({
     });
   }
 
-  const context = result?.status === "ready" ? result.context : null;
-  const stats = useMemo(() => statRows(context), [context]);
+  function openIncidentFromFleet(row: FleetIncidentRow): void {
+    const params = new URLSearchParams({ provider: row.provider || "pagerduty" });
+    addParam(params, "scope_id", row.scopeId);
+    addParam(params, "service_id", row.serviceId);
+    void navigate({
+      pathname: `/incidents/${encodeURIComponent(row.incidentId)}/context`,
+      search: params.toString(),
+    });
+  }
+
+  function jumpToFleetFiltered(opts: {
+    readonly serviceId?: string;
+    readonly policyId?: string;
+  }): void {
+    setFleetServiceFilter(opts.serviceId ?? "");
+    setFleetPolicyFilter(opts.policyId ?? "");
+    const next = new URLSearchParams();
+    if (opts.serviceId) next.set("fleet_service_id", opts.serviceId);
+    if (opts.policyId) next.set("fleet_policy_id", opts.policyId);
+    void navigate(`/incidents${next.toString() ? `?${next.toString()}` : ""}`);
+  }
+
+  const lazyFallback = <PageLoading message="Loading incidents tab." title="Loading tab" />;
 
   return (
     <div className="page incident-context-page" style={{ maxWidth: "none" }}>
       <div className="page-intro incident-intro">
-        <h2>Incident context</h2>
+        <div>
+          <h2>Incident context</h2>
+          <p>
+            Browse observed fleet incidents, inspect code-to-cloud incident context, and review
+            PagerDuty services, escalation policies, and active on-call rosters.
+          </p>
+        </div>
         <Badge tone={canLoad ? "teal" : "warn"}>{canLoad ? "live API" : "connect live API"}</Badge>
       </div>
 
-      <form className="incident-query" onSubmit={submit}>
-        <label className="incident-query-id">
-          <span>Incident id</span>
-          <input
-            aria-label="Incident id"
-            className="popover-input mono"
-            onChange={(event) =>
-              setForm((current) => ({ ...current, incidentId: event.target.value }))
-            }
-            placeholder="PABC123"
-            value={form.incidentId}
-          />
-        </label>
-        <label>
-          <span>Provider</span>
-          <input
-            aria-label="Provider"
-            className="popover-input mono"
-            onChange={(event) =>
-              setForm((current) => ({ ...current, provider: event.target.value }))
-            }
-            value={form.provider}
-          />
-        </label>
-        <label>
-          <span>Scope id</span>
-          <input
-            aria-label="Scope id"
-            className="popover-input mono"
-            onChange={(event) =>
-              setForm((current) => ({ ...current, scopeId: event.target.value }))
-            }
-            placeholder="optional"
-            value={form.scopeId}
-          />
-        </label>
-        <label>
-          <span>Service id</span>
-          <input
-            aria-label="Service id"
-            className="popover-input mono"
-            onChange={(event) =>
-              setForm((current) => ({ ...current, serviceId: event.target.value }))
-            }
-            placeholder="optional"
-            value={form.serviceId}
-          />
-        </label>
-        <label>
-          <span>Since</span>
-          <input
-            aria-label="Since"
-            className="popover-input mono"
-            onChange={(event) => setForm((current) => ({ ...current, since: event.target.value }))}
-            placeholder="RFC3339"
-            value={form.since}
-          />
-        </label>
-        <label>
-          <span>Until</span>
-          <input
-            aria-label="Until"
-            className="popover-input mono"
-            onChange={(event) => setForm((current) => ({ ...current, until: event.target.value }))}
-            placeholder="RFC3339"
-            value={form.until}
-          />
-        </label>
-        <label>
-          <span>Limit</span>
-          <input
-            aria-label="Limit"
-            className="popover-input mono"
-            inputMode="numeric"
-            onChange={(event) => setForm((current) => ({ ...current, limit: event.target.value }))}
-            value={form.limit}
-          />
-        </label>
-        <button className="btn-ghost active" disabled={!canLoad || busy} type="submit">
-          {busy ? "Loading..." : "Review incident"}
-        </button>
-      </form>
+      <div aria-label="Incidents workbench views" className="inc-tabs" role="tablist">
+        {INCIDENTS_TABS.map((tab, index) => {
+          const isSelected = tab.id === activeTab;
+          return (
+            <button
+              aria-controls={`incidents-panel-${tab.id}`}
+              aria-selected={isSelected}
+              className={isSelected ? "inc-tab active" : "inc-tab"}
+              id={`incidents-tab-${tab.id}`}
+              key={tab.id}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              role="tab"
+              tabIndex={isSelected ? 0 : -1}
+              title={tab.description}
+              type="button"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "fleet" || activeTab === "context" ? (
+        <form className="incident-query" onSubmit={submit}>
+          <label className="incident-query-id">
+            <span>Incident id</span>
+            <input
+              aria-label="Incident id"
+              className="popover-input mono"
+              onChange={(event) =>
+                setForm((current) => ({ ...current, incidentId: event.target.value }))
+              }
+              placeholder="PABC123"
+              value={form.incidentId}
+            />
+          </label>
+          <label>
+            <span>Provider</span>
+            <input
+              aria-label="Provider"
+              className="popover-input mono"
+              onChange={(event) =>
+                setForm((current) => ({ ...current, provider: event.target.value }))
+              }
+              value={form.provider}
+            />
+          </label>
+          <label>
+            <span>Scope id</span>
+            <input
+              aria-label="Scope id"
+              className="popover-input mono"
+              onChange={(event) =>
+                setForm((current) => ({ ...current, scopeId: event.target.value }))
+              }
+              placeholder="optional"
+              value={form.scopeId}
+            />
+          </label>
+          <label>
+            <span>Service id</span>
+            <input
+              aria-label="Service id"
+              className="popover-input mono"
+              onChange={(event) =>
+                setForm((current) => ({ ...current, serviceId: event.target.value }))
+              }
+              placeholder="optional"
+              value={form.serviceId}
+            />
+          </label>
+          {activeTab === "context" ? (
+            <>
+              <label>
+                <span>Since</span>
+                <input
+                  aria-label="Since"
+                  className="popover-input mono"
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, since: event.target.value }))
+                  }
+                  placeholder="RFC3339"
+                  value={form.since}
+                />
+              </label>
+              <label>
+                <span>Until</span>
+                <input
+                  aria-label="Until"
+                  className="popover-input mono"
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, until: event.target.value }))
+                  }
+                  placeholder="RFC3339"
+                  value={form.until}
+                />
+              </label>
+              <label>
+                <span>Limit</span>
+                <input
+                  aria-label="Limit"
+                  className="popover-input mono"
+                  inputMode="numeric"
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, limit: event.target.value }))
+                  }
+                  value={form.limit}
+                />
+              </label>
+            </>
+          ) : null}
+          <button className="btn-ghost active" disabled={!canLoad} type="submit">
+            Review incident
+          </button>
+        </form>
+      ) : null}
 
       {!canLoad ? <p className="inline-state">Live Eshu API connection unavailable.</p> : null}
       {error ? <p className="src-err">{error}</p> : null}
-      {result?.status === "unavailable" ? <p className="src-err">{result.error}</p> : null}
 
-      <div className="grid g-4 mt">
-        {stats.map((stat) => (
-          <StatTile
-            color={stat.color}
-            key={stat.label}
-            label={stat.label}
-            sub={stat.sub}
-            value={stat.value}
+      <div
+        aria-labelledby={`incidents-tab-${activeTab}`}
+        className="inc-panel"
+        id={`incidents-panel-${activeTab}`}
+        role="tabpanel"
+      >
+        {activeTab === "fleet" ? (
+          <IncidentsFleetTab
+            client={client}
+            initialEscalationPolicyId={fleetPolicyFilter}
+            initialServiceId={fleetServiceFilter}
+            live={canLoad}
+            onInspectIncident={openIncidentFromFleet}
           />
-        ))}
-      </div>
-
-      <div className="incident-layout mt">
-        <Panel title="Incident">
-          {busy ? <p className="empty">Loading incident context...</p> : null}
-          {!busy && context === null ? <p className="empty">No incident context loaded.</p> : null}
-          {context !== null ? (
-            <IncidentSummary
-              incident={context.incident}
-              onOpenService={onOpenService}
-              truth={result?.status === "ready" ? result.truth : null}
+        ) : activeTab === "context" ? (
+          <IncidentContextTab
+            client={client}
+            live={canLoad}
+            onOpenService={onOpenService}
+            query={{
+              incidentId: initialForm.incidentId,
+              limit: Number(initialForm.limit),
+              provider: initialForm.provider,
+              scopeId: initialForm.scopeId,
+              serviceId: initialForm.serviceId,
+              since: initialForm.since,
+              until: initialForm.until,
+            }}
+          />
+        ) : activeTab === "services" ? (
+          <Suspense fallback={lazyFallback}>
+            <IncidentsServicesTab
+              client={client}
+              live={canLoad}
+              onFilterIncidentsByPolicy={(policyId) => jumpToFleetFiltered({ policyId })}
+              onFilterIncidentsByService={(serviceId) => jumpToFleetFiltered({ serviceId })}
             />
-          ) : null}
-        </Panel>
-        <Panel
-          sub={context?.answerMetadata.coverage.queryShape ?? "incident_context_evidence_path"}
-          title="Coverage"
-        >
-          {context !== null ? (
-            <div className="incident-coverage">
-              <span>{context.query.provider}</span>
-              <span>{context.query.scopeId || "unscoped"}</span>
-              <span>limit {context.query.limit}</span>
-              <span>{context.truncated ? "truncated" : "complete"}</span>
-              {context.answerMetadata.partialReasons.map((reason) => (
-                <span key={reason}>{reason.replace(/_/g, " ")}</span>
-              ))}
-            </div>
-          ) : (
-            <p className="empty">No coverage metadata loaded.</p>
-          )}
-        </Panel>
-      </div>
-
-      <div className="incident-evidence-grid mt">
-        <Panel title="Evidence path">
-          {context !== null ? (
-            <EvidencePath rows={context.evidencePath} />
-          ) : (
-            <p className="empty">No evidence path loaded.</p>
-          )}
-        </Panel>
-        <Panel title="Missing evidence">
-          {context !== null ? (
-            <MissingEvidence rows={context.missingEvidence} />
-          ) : (
-            <p className="empty">No missing evidence loaded.</p>
-          )}
-        </Panel>
-        <Panel title="Ambiguity">
-          {context !== null ? (
-            <AmbiguousEvidence rows={context.ambiguousEvidence} />
-          ) : (
-            <p className="empty">No ambiguous evidence loaded.</p>
-          )}
-        </Panel>
-      </div>
-
-      <div className="incident-lower-grid mt">
-        <Panel title="Related changes">
-          {context !== null ? (
-            <RelatedChanges rows={context.relatedChanges} />
-          ) : (
-            <p className="empty">No related changes loaded.</p>
-          )}
-        </Panel>
-        <Panel title="Timeline">
-          {context !== null ? (
-            <Timeline rows={context.timeline} />
-          ) : (
-            <p className="empty">No timeline loaded.</p>
-          )}
-        </Panel>
+          </Suspense>
+        ) : (
+          <Suspense fallback={lazyFallback}>
+            <IncidentsOnCallTab client={client} live={canLoad} />
+          </Suspense>
+        )}
       </div>
     </div>
   );

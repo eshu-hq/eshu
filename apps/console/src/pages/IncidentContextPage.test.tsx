@@ -68,6 +68,13 @@ describe("IncidentContextPage", () => {
     const client = {
       get: async (path: string) => {
         calls.push(path);
+        if (path.startsWith("/api/v0/incidents?")) {
+          return {
+            data: { incidents: [], count: 0, limit: 50, truncated: false },
+            error: null,
+            truth: null,
+          };
+        }
         return {
           data: incidentContextPayload(),
           error: null,
@@ -114,9 +121,9 @@ describe("IncidentContextPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review incident" }));
 
     await waitFor(() => {
-      expect(calls).toEqual([
+      expect(calls).toContain(
         "/api/v0/incidents/PABC123/context?provider=pagerduty&scope_id=pd-prod&limit=25",
-      ]);
+      );
     });
     expect(screen.getByTestId("incident-context-location")).toHaveTextContent(
       "/incidents/PABC123/context?provider=pagerduty&scope_id=pd-prod",
