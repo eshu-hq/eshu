@@ -93,9 +93,6 @@ func (h *Handler) readFindingsCoverage(
 	filters SecurityFindingsFilters,
 	route string,
 ) (FindingsCoverageSummary, error) {
-	// A nil store means the host did not wire coverage (no-DB mount or a
-	// unit test handler): report no gaps. A wired store that fails returns
-	// its error below, which callers turn into a coverage omission.
 	if h == nil || h.FindingsCoverage == nil {
 		return FindingsCoverageSummary{}, nil
 	}

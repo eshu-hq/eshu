@@ -5,7 +5,9 @@ package query
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -199,25 +202,51 @@ func covGrantStatement(t *testing.T, g covGrantRow, role, schema string) string 
 	}
 }
 
-// setupCovGrantRole (re)creates a NOLOGIN role holding exactly grants.
+// covGrantRandomHex returns n random bytes hex-encoded, mirroring the
+// mutation harness's randomHex. Role names are cluster-global, not
+// per-database, so every role this proof creates carries a random suffix:
+// concurrent runs against the same Postgres cluster must never collide on
+// a sequential name (the mutation harness pattern in
+// go/internal/core/admin/mutation/harness_test.go).
+func covGrantRandomHex(t *testing.T, n int) string {
+	t.Helper()
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatalf("random role suffix: %v", err)
+	}
+	return hex.EncodeToString(buf)
+}
+
+// setupCovGrantRole creates a NOLOGIN role holding exactly grants.
 // Grants target current_schema() rather than the manifest's "public":
 // the isolated-schema harness puts the tables in its own schema, and
-// unqualified table references in the queries resolve there.
+// unqualified table references in the queries resolve there. Cleanup
+// revokes the role's privileges and drops what it owns before dropping
+// the role itself, and reports every failure instead of discarding it
+// (a bare DROP ROLE over a role still holding grants fails with 2BP01
+// and silently leaks the cluster-global role).
 func setupCovGrantRole(t *testing.T, ctx context.Context, database *sql.DB, role string, grants []covGrantRow) {
 	t.Helper()
 	var schema string
 	if err := database.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
 		t.Fatalf("current_schema(): %v", err)
 	}
-	if _, err := database.ExecContext(ctx, "DROP ROLE IF EXISTS "+role); err != nil {
-		t.Fatalf("drop role %s: %v", role, err)
-	}
 	if _, err := database.ExecContext(ctx, "CREATE ROLE "+role+" NOLOGIN"); err != nil {
 		t.Fatalf("create role %s: %v", role, err)
 	}
 	t.Cleanup(func() {
-		cleanupCtx := context.Background()
-		_, _ = database.ExecContext(cleanupCtx, "DROP ROLE IF EXISTS "+role)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		for _, stmt := range []string{
+			"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA " + schema + " FROM " + role,
+			"REVOKE ALL PRIVILEGES ON SCHEMA " + schema + " FROM " + role,
+			"DROP OWNED BY " + role,
+			"DROP ROLE " + role,
+		} {
+			if _, err := database.ExecContext(cleanupCtx, stmt); err != nil {
+				t.Errorf("cleanup %s: %v", stmt, err)
+			}
+		}
 	})
 	for _, g := range grants {
 		stmt := covGrantStatement(t, g, role, schema)
@@ -437,18 +466,29 @@ func TestSecurityFindingsCoverageWarningsRestrictedRoleLive(t *testing.T) {
 
 	manifest := covGrantManifest(t)
 	queries := covGrantQueries()
-	roleSeq := 0
+	// Roles are cluster-global: a sequential name collides with a
+	// concurrent run on the same Postgres cluster, so every role gets a
+	// random hex suffix (mirrors the mutation harness createRole).
 	nextRole := func() string {
-		roleSeq++
-		return fmt.Sprintf("eshu_cov_grant_proof_%d", roleSeq)
+		return "eshu_cov_grant_proof_" + covGrantRandomHex(t, 6)
 	}
 
 	t.Run("pre-fix impactread columns fail 42501", func(t *testing.T) {
+		// The exact pre-fix (v0.9.22) eshu_api_impact_read census: the
+		// manifest minus source_system, status, and observed_at, plus
+		// the payload/scope columns the impact role held that the
+		// coverage queries never name.
 		prefix := covGrantWithout(manifest, map[string]bool{
 			"ingestion_scopes.source_system": true,
 			"ingestion_scopes.status":        true,
 			"fact_records.observed_at":       true,
 		})
+		for i := range prefix {
+			if prefix[i].Table == "ingestion_scopes" && prefix[i].Privilege == "AdminMutationPrivilegeSelect" {
+				prefix[i].Columns = append(prefix[i].Columns,
+					"payload", "scope_kind", "source_key")
+			}
+		}
 		role := nextRole()
 		setupCovGrantRole(t, ctx, database, role, prefix)
 		for _, q := range queries {

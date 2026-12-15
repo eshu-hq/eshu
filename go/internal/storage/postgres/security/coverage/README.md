@@ -114,18 +114,6 @@ until the grants land, and the Postgres-legged impact routes serve 503
 in that window. Do not grant these columns to `eshu_api_findings_read`
 in place of the impact role; that role does not run these queries.
 
-## Nil Store Behavior
-
-`NewStore(nil)` returns nil, and `Handler.readFindingsCoverage` in
-`go/internal/query/security` treats a nil `FindingsCoverage` store as
-"coverage not wired" and returns an empty summary with no error, so
-the response reports fresh with no coverage omission. That is the
-expected behavior for no-DB mounts and unit tests that omit the store.
-A wired store whose read fails returns the wrapped error instead, which
-the caller turns into a `coverage` omission and a freshness downgrade.
-A DB-backed mount that wants coverage omissions must wire the store
-from its reader pool, as the serve router does.
-
 ## Telemetry
 
 This package emits no metrics or logs directly; callers in

@@ -76,6 +76,7 @@ workflows:
   - go/internal/query/documentation_facts_label_authz_live_test.go
   - go/internal/query/documentation_related_generation_live_test.go
   - go/internal/query/documentation_target_facts_differential_live_test.go
+  - go/internal/query/findings_coverage_grants_live_test.go
   - go/internal/query/findings_coverage_live_test.go
   - go/internal/query/findings_winners_route_live_test.go
   - go/internal/query/iac/inventory.go
