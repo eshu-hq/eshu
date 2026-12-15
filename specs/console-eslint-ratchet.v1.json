@@ -2,18 +2,17 @@
   "version": "v1",
   "description": "Shrink-only ESLint ratchet baseline for console pages/admin raw side-effect primitives and eslint-disable comments (#12038). Counts may only decrease.",
   "eslintDisable": {
-    "maxTotal": 7,
+    "maxTotal": 6,
     "files": {
       "apps/console/src/App.tsx": 1,
-      "apps/console/src/pages/AskPage.tsx": 1,
       "apps/console/src/pages/SetupPage.tsx": 1,
       "apps/console/src/pages/useReachableFindingPage.ts": 4
     }
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 23,
-      "setTimeout": 3,
+      "useEffect": 9,
+      "setTimeout": 2,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
@@ -21,27 +20,11 @@
       "apps/console/src/pages/AccessDeniedPage.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/AskPage.tsx": {
-        "useEffect": 4,
-        "setTimeout": 1
-      },
       "apps/console/src/pages/AuthGate.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/ContentSearchPage.tsx": {
-        "useEffect": 3
-      },
-      "apps/console/src/pages/GuidedQuestionsPage.tsx": {
-        "useEffect": 3
-      },
       "apps/console/src/pages/LoginPage.tsx": {
         "useEffect": 1
-      },
-      "apps/console/src/pages/SemanticRepositorySelector.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/SemanticSearchPage.tsx": {
-        "useEffect": 3
       },
       "apps/console/src/pages/ServiceCodeInvestigationPanel.tsx": {
         "useEffect": 1

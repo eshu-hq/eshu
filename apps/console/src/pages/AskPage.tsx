@@ -7,7 +7,7 @@
 // page leads with the truth label and evidence, stays useful when narration is
 // off (evidence-only), and presents the disabled/scoped/demo states cleanly.
 import { Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import {
@@ -24,11 +24,20 @@ import { AskInput } from "../components/ask/AskInput";
 import { ReasoningTrace } from "../components/ask/ReasoningTrace";
 import { AskErrorView, DemoState, DisabledState } from "../components/ask/states";
 import type { SourceState } from "../components/SourceControls";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import { useTransientFlag } from "../hooks/useTransientFlag";
 import "./askPage.css";
 
 type Phase = "idle" | "streaming" | "done" | "error";
 
 const FORMAT_STORAGE_KEY = "eshu.ask.format";
+
+const DEFAULT_PROBE: AskNarrationProbe = {
+  state: "available",
+  reason: "",
+  providerConfigured: true,
+};
 
 // Generic example prompts. They intentionally use placeholder service names so
 // no customer or workspace identity is baked into the console.
@@ -63,29 +72,20 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
   const [traces, setTraces] = useState<readonly AskTraceStep[]>([]);
   const [answer, setAnswer] = useState<AskAnswer | null>(null);
   const [error, setError] = useState<AskError | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const [probe, setProbe] = useState<AskNarrationProbe>({
-    state: "available",
-    reason: "",
-    providerConfigured: true,
-  });
+  const [invalid, triggerInvalid, clearInvalid] = useTransientFlag(1600);
   const abortRef = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(FORMAT_STORAGE_KEY, format);
-    } catch {
-      // Storage can be unavailable (private mode); the selection is still applied.
-    }
-  }, [format]);
-
-  // Capability probe decides disabled vs evidence-only presentation.
-  useEffect(() => {
-    let alive = true;
-    void askNarrationStatus({ baseUrl: source.base, apiKey: source.key }).then((result) => {
-      if (alive) {
-        setProbe(result);
+  // Capability probe decides disabled vs evidence-only presentation. Retain the
+  // last resolved probe while a new source's probe is in flight so switching
+  // away from a disabled source does not briefly flash the askable input.
+  const probeResource = useAsyncResource(
+    () => askNarrationStatus({ baseUrl: source.base, apiKey: source.key }),
+    [source.base, source.key],
+    {
+      enabled: true,
+      fallbackError: "",
+      onSuccess: (result) => {
         // Ask a ?q= question once on arrival, only when Ask can answer it.
         if (
           initialQuestion.length > 0 &&
@@ -96,39 +96,42 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
           autoAskedRef.current = true;
           submit(initialQuestion);
         }
-      }
-    });
-    return () => {
-      alive = false;
-    };
-    // initialQuestion is fixed for this mount and submit only reads current
-    // state, so the probe re-runs only when the connection changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source.base, source.key]);
+      },
+    },
+  );
+  const probe = probeResource.data ?? DEFAULT_PROBE;
 
   // Abort any in-flight stream on unmount.
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-    },
-    [],
-  );
+  useUnmountCleanup(() => {
+    abortRef.current?.abort();
+  });
 
   // Move focus to the answer heading when a run completes.
-  useEffect(() => {
-    if (phase === "done" && answer) {
-      headingRef.current?.focus();
+  useFocusWhen(headingRef, phase === "done" && answer !== null);
+
+  function handleFormatChange(next: AskFormat): void {
+    setFormat(next);
+    try {
+      localStorage.setItem(FORMAT_STORAGE_KEY, next);
+    } catch {
+      // Storage can be unavailable (private mode); the selection is still applied.
     }
-  }, [phase, answer]);
+  }
+
+  function handleQuestionChange(next: string): void {
+    if (invalid && next.trim().length > 0) {
+      clearInvalid();
+    }
+    setQuestion(next);
+  }
 
   function submit(override?: string): void {
     const next = (typeof override === "string" ? override : question).trim();
     if (next.length === 0) {
-      setInvalid(true);
-      setTimeout(() => setInvalid(false), 1600);
+      triggerInvalid();
       return;
     }
-    setInvalid(false);
+    clearInvalid();
     if (typeof override === "string") {
       setQuestion(override);
     }
@@ -217,8 +220,8 @@ function AskLive({ source }: { readonly source: SourceState }): React.JSX.Elemen
         format={format}
         invalid={invalid}
         onCancel={cancel}
-        onFormatChange={setFormat}
-        onQuestionChange={setQuestion}
+        onFormatChange={handleFormatChange}
+        onQuestionChange={handleQuestionChange}
         onSubmit={() => submit()}
         question={question}
         streaming={streaming}

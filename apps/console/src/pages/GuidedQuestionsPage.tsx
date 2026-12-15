@@ -11,7 +11,7 @@
 // Distinct from demo mode by design (issue #4746): demo mode ships fixtures
 // only and has no playbook engine to run, so it renders an explanatory state
 // and never calls the API client -- mirroring AskPage's demo treatment.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 
 import type { EshuApiClient } from "../api/client";
 import {
@@ -26,7 +26,19 @@ import {
 import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
 import type { SourceState } from "../components/SourceControls";
 import { uiFresh, uiTruth } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import "./guidedQuestionsPage.css";
 import "./liveInventory.css";
+
+const UNAVAILABLE_CATALOG: PlaybookCatalogPage = {
+  playbooks: [],
+  versions: [],
+  count: 0,
+  truth: null,
+  provenance: "unavailable",
+  truncated: false,
+};
 
 export function GuidedQuestionsPage({
   client,
@@ -70,29 +82,65 @@ function Intro(): React.JSX.Element {
 }
 
 function GuidedQuestionsLive({ client }: { readonly client?: EshuApiClient }): React.JSX.Element {
-  const [catalog, setCatalog] = useState<PlaybookCatalogPage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedFamily, setSelectedFamily] = useState<string>("all");
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setCatalog({
-        playbooks: [],
-        versions: [],
-        count: 0,
-        truth: null,
-        provenance: "unavailable",
-        truncated: false,
-      });
-      return;
+  const catalogRes = useAsyncResource(
+    async () => {
+      if (!client) return { client, page: UNAVAILABLE_CATALOG };
+      return { client, page: await listPlaybooks(client) };
+    },
+    [client],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Guided questions catalog unavailable",
+    },
+  );
+
+  const catalog: PlaybookCatalogPage | null = !client
+    ? UNAVAILABLE_CATALOG
+    : catalogRes.data?.client === client
+      ? catalogRes.data.page
+      : catalogRes.error
+        ? UNAVAILABLE_CATALOG
+        : null;
+
+  const families = useMemo(() => {
+    if (!catalog) return [];
+    const counts = new Map<string, number>();
+    for (const playbook of catalog.playbooks) {
+      const key = playbook.promptFamily.trim() || "general";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    void listPlaybooks(client).then((page) => {
-      if (!cancelled) setCatalog(page);
+    return Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [catalog]);
+
+  const activeFamily =
+    selectedFamily === "all" || families.some(([family]) => family === selectedFamily)
+      ? selectedFamily
+      : "all";
+
+  const visiblePlaybooks = useMemo(() => {
+    if (!catalog) return [];
+    const needle = searchQuery.trim().toLowerCase();
+    return catalog.playbooks.filter((playbook) => {
+      const familyKey = playbook.promptFamily.trim() || "general";
+      if (activeFamily !== "all" && familyKey !== activeFamily) return false;
+      if (!needle) return true;
+      const haystack = [
+        playbook.name,
+        playbook.description,
+        playbook.promptFamily,
+        playbook.id,
+        ...playbook.requiredInputs.map((input) => input.name),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(needle);
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  }, [catalog, activeFamily, searchQuery]);
 
   return (
     <div className="page">
@@ -115,19 +163,65 @@ function GuidedQuestionsLive({ client }: { readonly client?: EshuApiClient }): R
               truncated.
             </p>
           ) : null}
-          <ul aria-label="Guided questions" className="evidence-card-list mt">
-            {catalog.playbooks.map((playbook) => (
-              <PlaybookCard
-                client={client}
-                key={playbook.id}
-                onToggle={() =>
-                  setSelectedId((current) => (current === playbook.id ? null : playbook.id))
-                }
-                playbook={playbook}
-                selected={selectedId === playbook.id}
+
+          <div className="gq-toolbar mt">
+            <div className="gq-toolbar-top">
+              <input
+                aria-label="Filter guided questions"
+                className="popover-input gq-search-input"
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Filter playbooks by name, family, or input…"
+                type="search"
+                value={searchQuery}
               />
-            ))}
-          </ul>
+              <span className="gq-count mono">
+                {visiblePlaybooks.length} of {catalog.playbooks.length} playbooks
+              </span>
+            </div>
+            {families.length > 1 ? (
+              <div aria-label="Filter by prompt family" className="gq-family-pills" role="group">
+                <button
+                  aria-pressed={activeFamily === "all"}
+                  className={`gq-pill${activeFamily === "all" ? " active" : ""}`}
+                  onClick={() => setSelectedFamily("all")}
+                  type="button"
+                >
+                  <span>All</span>
+                  <span className="gq-pill-count">{catalog.playbooks.length}</span>
+                </button>
+                {families.map(([family, count]) => (
+                  <button
+                    aria-pressed={activeFamily === family}
+                    className={`gq-pill${activeFamily === family ? " active" : ""}`}
+                    key={family}
+                    onClick={() => setSelectedFamily(family)}
+                    type="button"
+                  >
+                    <span>{family}</span>
+                    <span className="gq-pill-count">{count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {visiblePlaybooks.length === 0 ? (
+            <p className="empty mt">No guided questions match the current filter.</p>
+          ) : (
+            <ul aria-label="Guided questions" className="gq-grid mt">
+              {visiblePlaybooks.map((playbook) => (
+                <PlaybookCard
+                  client={client}
+                  key={playbook.id}
+                  onToggle={() =>
+                    setSelectedId((current) => (current === playbook.id ? null : playbook.id))
+                  }
+                  playbook={playbook}
+                  selected={selectedId === playbook.id}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
     </div>
@@ -146,29 +240,29 @@ function PlaybookCard({
   readonly selected: boolean;
 }): React.JSX.Element {
   return (
-    <li className="evidence-card">
-      <div className="panel-action-stack">
-        <div>
-          <h3>{playbook.name}</h3>
-          {playbook.description ? <p>{playbook.description}</p> : null}
-        </div>
+    <li className={`gq-card${selected ? " is-expanded" : ""}`}>
+      <div className="gq-card-head">
+        <h3>{playbook.name}</h3>
         {playbook.promptFamily ? <Badge tone="violet">{playbook.promptFamily}</Badge> : null}
       </div>
-      <p className="mono">
-        {playbook.requiredInputs.length === 0
-          ? "no inputs required"
-          : playbook.requiredInputs
-              .map((input) => (input.required ? `${input.name} *` : input.name))
-              .join(", ")}
-      </p>
-      <button
-        aria-expanded={selected}
-        className="btn-ghost active"
-        onClick={onToggle}
-        type="button"
-      >
-        {selected ? "Hide" : "Run"}
-      </button>
+      {playbook.description ? <p className="gq-card-desc">{playbook.description}</p> : null}
+      <div className="gq-card-foot">
+        <p className="gq-inputs mono">
+          {playbook.requiredInputs.length === 0
+            ? "no inputs required"
+            : playbook.requiredInputs
+                .map((input) => (input.required ? `${input.name} *` : input.name))
+                .join(", ")}
+        </p>
+        <button
+          aria-expanded={selected}
+          className="btn-ghost active gq-run-btn"
+          onClick={onToggle}
+          type="button"
+        >
+          {selected ? "Hide" : "Run"}
+        </button>
+      </div>
       {selected ? <PlaybookRunner client={client} playbook={playbook} /> : null}
     </li>
   );
@@ -188,6 +282,7 @@ function PlaybookRunner({
   const [phase, setPhase] = useState<RunPhase>("idle");
   const [error, setError] = useState("");
   const [resolved, setResolved] = useState<ResolvedPlaybook | null>(null);
+  const [resolveSeq, setResolveSeq] = useState(0);
   const [truth, setTruth] = useState<{
     level: string;
     freshness: string;
@@ -196,20 +291,13 @@ function PlaybookRunner({
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Gate the in-flight resolvePlaybook callbacks so collapsing the panel
   // ("Hide") or navigating away mid-request does not set state on an unmounted
-  // component (mirrors GuidedQuestionsLive's cancelled-flag pattern).
+  // component.
   const mountedRef = useRef(true);
-  useEffect(
-    () => () => {
-      mountedRef.current = false;
-    },
-    [],
-  );
+  useUnmountCleanup(() => {
+    mountedRef.current = false;
+  });
 
-  useEffect(() => {
-    if (phase === "resolved") {
-      headingRef.current?.focus();
-    }
-  }, [phase]);
+  useFocusWhen(headingRef, phase === "resolved" && resolved !== null, resolveSeq);
 
   function run(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -245,6 +333,7 @@ function PlaybookRunner({
               }
             : null,
         );
+        setResolveSeq((seq) => seq + 1);
         setPhase("resolved");
       })
       .catch((runError: unknown) => {
@@ -255,14 +344,14 @@ function PlaybookRunner({
   }
 
   return (
-    <div className="mt">
-      <form aria-label={`Run ${playbook.name}`} className="panel-action-stack" onSubmit={run}>
+    <div className="gq-runner">
+      <form aria-label={`Run ${playbook.name}`} className="gq-runner-form" onSubmit={run}>
         {playbook.requiredInputs.map((input) => (
-          <label key={input.name}>
+          <label className="gq-runner-field" key={input.name}>
             <span>
               {input.name}
               {input.required ? " *" : ""}
-            </span>{" "}
+            </span>
             <input
               aria-label={input.name}
               className="popover-input mono"
@@ -274,12 +363,16 @@ function PlaybookRunner({
             />
           </label>
         ))}
-        <button className="btn-ghost active" disabled={phase === "resolving"} type="submit">
+        <button
+          className="btn-ghost active gq-run-btn"
+          disabled={phase === "resolving"}
+          type="submit"
+        >
           {phase === "resolving" ? "Resolving…" : "Resolve"}
         </button>
       </form>
 
-      {validationError ? <p className="src-err">{validationError}</p> : null}
+      {validationError ? <p className="src-err mt">{validationError}</p> : null}
 
       {phase === "error" ? (
         <div className="mt">
@@ -315,12 +408,12 @@ function ResolvedPlaybookView({
 }): React.JSX.Element {
   return (
     <Panel className="mt">
-      <div className="panel-action-stack">
+      <div className="gq-resolved-head">
         <h3 ref={headingRef} tabIndex={-1}>
           Resolved plan
         </h3>
         {truth ? (
-          <div className="panel-action-stack">
+          <div className="gq-resolved-meta">
             <span className="mono">{truth.capability}</span>
             <TruthChip level={uiTruth(truth.level)} />
             <FreshDot state={uiFresh(truth.freshness)} />
@@ -354,7 +447,7 @@ function ResolvedCallItem({ call }: { readonly call: ResolvedCall }): React.JSX.
   const argEntries = Object.entries(call.arguments);
   return (
     <li className="evidence-card">
-      <div className="panel-action-stack">
+      <div className="gq-call-head">
         <span className="mono">{call.tool}</span>
         <Badge tone="teal">{call.expectedTruth}</Badge>
       </div>

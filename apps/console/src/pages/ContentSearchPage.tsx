@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 
 import type { EshuApiClient } from "../api/client";
@@ -8,8 +8,10 @@ import {
   type FileSearchResponse,
   type FileSearchResult,
 } from "../api/contentSearch";
+import { Panel } from "../components/atoms";
 import type { RepositoryCatalogState } from "../repositoryCatalogLifecycle";
 import { loadingRepositoryCatalog } from "../repositoryCatalogLifecycle";
+import "./semanticSearchPage.css";
 
 export interface ContentSearchNavigationState {
   readonly query?: string;
@@ -35,6 +37,8 @@ interface ReadyState {
   readonly pass: number;
 }
 
+const EXAMPLE_PATTERNS: readonly string[] = ["Dockerfile", "terraform", "values.yaml", "main.go"];
+
 export function ContentSearchPage({
   client,
   repositoryCatalog = loadingRepositoryCatalog,
@@ -44,42 +48,68 @@ export function ContentSearchPage({
 }): React.JSX.Element {
   const location = useLocation();
   const navigation = location.state as ContentSearchNavigationState | null;
+  return (
+    <ContentSearchSession
+      client={client}
+      key={location.key}
+      navigation={navigation}
+      repositoryCatalog={repositoryCatalog}
+    />
+  );
+}
+
+function ContentSearchSession({
+  client,
+  navigation,
+  repositoryCatalog,
+}: {
+  readonly client?: EshuApiClient;
+  readonly navigation: ContentSearchNavigationState | null;
+  readonly repositoryCatalog: RepositoryCatalogState;
+}): React.JSX.Element {
   const [query, setQuery] = useState(navigation?.query ?? "");
-  const [repoId, setRepoId] = useState(navigation?.repoId ?? "");
+  const [manualRepo, setManualRepo] = useState<{
+    readonly picked: boolean;
+    readonly value: string;
+  }>({
+    picked: Boolean(navigation?.repoId),
+    value: navigation?.repoId ?? "",
+  });
   const [limit, setLimit] = useState(navigation?.limit ?? 50);
-  const [unresolvedScope, setUnresolvedScope] = useState("");
+  const [trackedClient, setTrackedClient] = useState(client);
+  const [clientEpoch, setClientEpoch] = useState(0);
   const [state, setState] = useState<SearchState>({ status: "idle" });
   const generation = useRef(0);
+  const epochRef = useRef(clientEpoch);
 
-  useEffect(() => {
-    generation.current += 1;
+  if (trackedClient !== client) {
+    setTrackedClient(client);
+    setClientEpoch((epoch) => epoch + 1);
     setState({ status: "idle" });
-  }, [client]);
+  }
+  epochRef.current = clientEpoch;
 
-  useEffect(() => {
-    generation.current += 1;
-    setState({ status: "idle" });
-    setQuery(navigation?.query ?? "");
-    setRepoId(navigation?.repoId ?? "");
-    setLimit(navigation?.limit ?? 50);
-    setUnresolvedScope(navigation?.repoName && !navigation.repoId ? navigation.repoName : "");
-  }, [location.key, navigation]);
+  let repoId = manualRepo.value;
+  let unresolvedScope = "";
+  if (!manualRepo.picked && navigation?.repoName && !navigation.repoId) {
+    if (repositoryCatalog.kind === "ready") {
+      const matches = repositoryCatalog.repositories.filter(
+        (repository) => repository.name === navigation.repoName,
+      );
+      if (matches.length === 1 && matches[0]) {
+        repoId = matches[0].id;
+      } else {
+        unresolvedScope = navigation.repoName;
+      }
+    } else {
+      unresolvedScope = navigation.repoName;
+    }
+  }
 
-  useEffect(() => {
-    if (
-      !unresolvedScope ||
-      repositoryCatalog.kind !== "ready" ||
-      navigation?.repoName !== unresolvedScope ||
-      navigation.repoId
-    )
-      return;
-    const matches = repositoryCatalog.repositories.filter(
-      (repository) => repository.name === unresolvedScope,
-    );
-    if (matches.length !== 1) return;
-    setRepoId(matches[0].id);
-    setUnresolvedScope("");
-  }, [navigation, repositoryCatalog, unresolvedScope]);
+  const repoNameById = useMemo(
+    () => new Map(repositoryCatalog.repositories.map((repo) => [repo.id, repo.name])),
+    [repositoryCatalog.repositories],
+  );
 
   function clearResults(): void {
     generation.current += 1;
@@ -88,11 +118,12 @@ export function ContentSearchPage({
 
   async function run(request: FileSearchRequest, previous?: ReadyState): Promise<void> {
     if (!client) return;
+    const startedEpoch = epochRef.current;
     const current = ++generation.current;
     setState({ status: "loading", previous });
     try {
       const page = await searchFileContent(client, request);
-      if (generation.current !== current) return;
+      if (generation.current !== current || epochRef.current !== startedEpoch) return;
       const prior = previous?.results ?? [];
       const targetLimit = previous?.targetLimit ?? page.limit;
       const remaining = Math.max(0, targetLimit - prior.length);
@@ -109,7 +140,7 @@ export function ContentSearchPage({
         pass: (previous?.pass ?? 0) + 1,
       });
     } catch (error) {
-      if (generation.current === current) {
+      if (generation.current === current && epochRef.current === startedEpoch) {
         setState({
           status: "error",
           message: error instanceof Error ? error.message : "File search failed",
@@ -149,6 +180,7 @@ export function ContentSearchPage({
 
   const ready =
     state.status === "ready" ? state : state.status === "loading" ? state.previous : undefined;
+
   return (
     <div className="page content-search-page">
       <div className="page-intro">
@@ -158,142 +190,218 @@ export function ContentSearchPage({
           result explains how far this request got.
         </p>
       </div>
-      <form aria-label="File content search" className="semantic-search-form" onSubmit={submit}>
-        <label className="semantic-search-field">
-          <span>Content pattern</span>
-          <input
-            aria-label="Content pattern"
-            className="popover-input"
-            value={query}
-            onChange={(event) => {
-              clearResults();
-              setQuery(event.target.value);
-            }}
-          />
-        </label>
-        <label className="semantic-search-field">
-          <span>Repository</span>
-          <select
-            aria-label="Repository"
-            className="popover-input"
-            value={repoId}
-            onChange={(event) => {
-              clearResults();
-              setUnresolvedScope("");
-              setRepoId(event.target.value);
-            }}
-          >
-            <option value="">All authorized repositories</option>
-            {repositoryCatalog.repositories.map((repo) => (
-              <option key={repo.id} value={repo.id}>
-                {repo.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="semantic-search-field">
-          <span>Page size</span>
-          <input
-            aria-label="Page size"
-            className="popover-input"
-            type="number"
-            min={1}
-            max={200}
-            value={limit}
-            onChange={(event) => {
-              clearResults();
-              setLimit(Number(event.target.value));
-            }}
-          />
-        </label>
-        <button
-          className="btn-ghost active"
-          type="submit"
-          disabled={
-            !client ||
-            !query.trim() ||
-            unresolvedScope !== "" ||
-            limit < 1 ||
-            limit > 200 ||
-            state.status === "loading"
-          }
+
+      <Panel
+        className="mt"
+        sub="Filter by repository to avoid scanning budget caps across large catalogs"
+        title="Search indexed files"
+      >
+        <form
+          aria-label="File content search"
+          className="semantic-search-form content-search-form"
+          onSubmit={submit}
         >
-          {state.status === "loading" ? "Searching…" : "Fresh search"}
-        </button>
-      </form>
-      {!client && <p role="status">Connect to the API to search file content.</p>}
-      {unresolvedScope && (
-        <p role="alert">
-          Repository {unresolvedScope} is unavailable in this session. Select an authorized
-          repository before searching.
-        </p>
-      )}
-      {state.status === "error" && <p role="alert">{state.message}</p>}
-      {ready && (
-        <section aria-label="File content results">
-          {ready.page.incomplete ? (
-            <div role="status">
-              {ready.page.partial ? (
-                <>
-                  <p>
-                    Partial result, pass {ready.pass}: scanned{" "}
-                    {ready.page.partial.rowsScannedInOrder} indexed files
-                    {ready.page.documentsNotSearched >= 0
-                      ? " of " +
-                        (ready.page.partial.rowsScannedInOrder + ready.page.documentsNotSearched)
-                      : "; total remaining is unknown"}{" "}
-                    in this pass.
-                  </p>
-                  <p>
-                    {ready.page.partial.progressed
-                      ? "Only the searched prefix is represented. Resume from the cursor to continue."
-                      : "This pass made no progress. An unchanged resume would repeat the same request."}
-                  </p>
-                  <p>{ready.page.partial.hint}</p>
-                </>
-              ) : (
-                <p>
-                  Partial result: unread file count{" "}
-                  {ready.page.documentsNotSearched < 0
-                    ? "unknown"
-                    : ready.page.documentsNotSearched}
-                  . No resume cursor was returned; try a repository scope.
-                </p>
-              )}
-              {ready.page.resume && (
-                <button
-                  type="button"
-                  onClick={() => resume(ready)}
-                  disabled={state.status === "loading"}
-                >
-                  Resume search
-                </button>
-              )}
-            </div>
-          ) : (
-            <p role="status">
-              Exact page: {ready.results.length} matches shown.
-              {ready.hasMore ? " More matches follow this page." : " Search complete."}
-            </p>
-          )}
-          {ready.results.length === 0 && <p>No matches in the searched portion.</p>}
-          <ul className="content-search-results">
-            {ready.results.map((result) => (
-              <li key={result.repoId + ":" + result.relativePath}>
-                <strong>{result.relativePath}</strong> <span>{result.repoId}</span>
-                <small>
-                  {result.language} · {result.lineCount} lines
-                </small>
-                <pre>{result.content.slice(0, 500)}</pre>
-              </li>
-            ))}
-          </ul>
-          {!ready.page.incomplete && ready.hasMore && (
-            <button type="button" onClick={() => nextPage(ready)}>
-              Next page
+          <label className="semantic-search-field">
+            <span>Content pattern</span>
+            <input
+              aria-label="Content pattern"
+              className="popover-input"
+              placeholder="e.g. createClient, ESHU_API_, values.yaml…"
+              value={query}
+              onChange={(event) => {
+                clearResults();
+                setQuery(event.target.value);
+              }}
+            />
+          </label>
+          <label className="semantic-search-field">
+            <span>Repository</span>
+            <select
+              aria-label="Repository"
+              className="popover-input"
+              value={repoId}
+              onChange={(event) => {
+                clearResults();
+                setManualRepo({ picked: true, value: event.target.value });
+              }}
+            >
+              <option value="">All authorized repositories</option>
+              {repositoryCatalog.repositories.map((repo) => (
+                <option key={repo.id} value={repo.id}>
+                  {repo.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="semantic-search-field">
+            <span>Page size</span>
+            <input
+              aria-label="Page size"
+              className="popover-input mono"
+              type="number"
+              min={1}
+              max={200}
+              value={limit}
+              onChange={(event) => {
+                clearResults();
+                setLimit(Number(event.target.value));
+              }}
+            />
+          </label>
+          <button
+            className="btn-ghost active semantic-search-submit"
+            type="submit"
+            disabled={
+              !client ||
+              !query.trim() ||
+              unresolvedScope !== "" ||
+              limit < 1 ||
+              limit > 200 ||
+              state.status === "loading"
+            }
+          >
+            {state.status === "loading" ? "Searching…" : "Fresh search"}
+          </button>
+        </form>
+
+        <div className="content-search-examples">
+          <span className="content-search-examples-label">Try</span>
+          {EXAMPLE_PATTERNS.map((pattern) => (
+            <button
+              className="sem-lang-chip mono"
+              key={pattern}
+              onClick={() => {
+                clearResults();
+                setQuery(pattern);
+              }}
+              type="button"
+            >
+              {pattern}
             </button>
-          )}
-        </section>
+          ))}
+        </div>
+
+        {!client ? (
+          <p className="inline-state semantic-search-note" role="status">
+            Connect to the API to search file content.
+          </p>
+        ) : null}
+        {unresolvedScope ? (
+          <p className="src-err semantic-search-note" role="alert">
+            Repository {unresolvedScope} is unavailable in this session. Select an authorized
+            repository before searching.
+          </p>
+        ) : null}
+        {state.status === "error" ? (
+          <p className="src-err semantic-search-note" role="alert">
+            {state.message}
+          </p>
+        ) : null}
+      </Panel>
+
+      {ready ? (
+        <Panel
+          className="mt"
+          sub={`${ready.results.length} match${ready.results.length === 1 ? "" : "es"} shown`}
+          title="Results"
+        >
+          <section aria-label="File content results">
+            {ready.page.incomplete ? (
+              <div className="content-search-status" role="status">
+                {ready.page.partial ? (
+                  <>
+                    <p>
+                      Partial result, pass {ready.pass}: scanned{" "}
+                      {ready.page.partial.rowsScannedInOrder} indexed files
+                      {ready.page.documentsNotSearched >= 0
+                        ? " of " +
+                          (ready.page.partial.rowsScannedInOrder + ready.page.documentsNotSearched)
+                        : "; total remaining is unknown"}{" "}
+                      in this pass.
+                    </p>
+                    <p>
+                      {ready.page.partial.progressed
+                        ? "Only the searched prefix is represented. Resume from the cursor to continue."
+                        : "This pass made no progress. An unchanged resume would repeat the same request."}
+                    </p>
+                    <p>{ready.page.partial.hint}</p>
+                  </>
+                ) : (
+                  <p>
+                    Partial result: unread file count{" "}
+                    {ready.page.documentsNotSearched < 0
+                      ? "unknown"
+                      : ready.page.documentsNotSearched}
+                    . No resume cursor was returned; try a repository scope.
+                  </p>
+                )}
+                {ready.page.resume ? (
+                  <div className="content-search-actions">
+                    <button
+                      className="btn-ghost active"
+                      type="button"
+                      onClick={() => resume(ready)}
+                      disabled={state.status === "loading"}
+                    >
+                      Resume search
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="sem-result-announce" role="status">
+                Exact page: {ready.results.length} matches shown.
+                {ready.hasMore ? " More matches follow this page." : " Search complete."}
+              </p>
+            )}
+            {ready.results.length === 0 ? (
+              <p className="empty">No matches in the searched portion.</p>
+            ) : null}
+            <ul className="content-search-results mt">
+              {ready.results.map((result) => {
+                const repoName = repoNameById.get(result.repoId);
+                const repoDisplay =
+                  repoName && repoName !== result.repoId
+                    ? `${repoName} (${result.repoId})`
+                    : result.repoId;
+                return (
+                  <li
+                    className="content-search-result-card"
+                    key={result.repoId + ":" + result.relativePath}
+                  >
+                    <div className="content-search-result-head">
+                      <div>
+                        <strong className="mono">{result.relativePath}</strong>{" "}
+                        <span className="content-search-result-meta">{repoDisplay}</span>
+                      </div>
+                      <small className="content-search-result-meta mono">
+                        {result.language} · {result.lineCount} lines
+                      </small>
+                    </div>
+                    <pre className="content-search-snippet">{result.content.slice(0, 500)}</pre>
+                  </li>
+                );
+              })}
+            </ul>
+            {!ready.page.incomplete && ready.hasMore ? (
+              <div className="content-search-actions">
+                <button className="btn-ghost" type="button" onClick={() => nextPage(ready)}>
+                  Next page
+                </button>
+              </div>
+            ) : null}
+          </section>
+        </Panel>
+      ) : state.status === "loading" ? (
+        <Panel className="mt" title="Results">
+          <p className="empty">Searching indexed files…</p>
+        </Panel>
+      ) : (
+        <Panel className="mt" title="Results">
+          <p className="empty">
+            Enter a content pattern and run a fresh search to inspect matching files.
+          </p>
+        </Panel>
       )}
     </div>
   );

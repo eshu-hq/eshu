@@ -13,7 +13,7 @@
 // SourceToolBreakdown, wired from relationshipsCatalog.ts's per-verb
 // `sourceTools`) — the correct home for edge-provenance faceting, not this
 // document-search page.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import { SemanticRepositorySelector } from "./SemanticRepositorySelector";
@@ -26,6 +26,8 @@ import {
 } from "../api/semanticSearch";
 import { Panel, TruthChip, FreshDot } from "../components/atoms";
 import { uiFresh, uiTruth } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
+import { useCanonicalSearchParam, useFocusWhen } from "../hooks/usePageLifecycle";
 import {
   loadingRepositoryCatalog,
   type RepositoryCatalogState,
@@ -35,6 +37,11 @@ import "./semanticSearchPage.css";
 interface FormState {
   readonly repoId: string;
   readonly query: string;
+}
+
+interface DraftState extends FormState {
+  readonly key: string;
+  readonly cleared: boolean;
 }
 
 type SearchState =
@@ -58,72 +65,78 @@ export function SemanticSearchPage({
   );
   const resolvedRepository =
     repositoryResolution.status === "resolved" ? repositoryResolution.repository : undefined;
-  const [form, setForm] = useState<FormState>({
-    repoId: resolvedRepository?.id ?? "",
-    query: request.query,
-  });
-  const [result, setResult] = useState<SearchState>({ status: "idle" });
+  const languagesKey = request.languages.join(",");
+  const urlKey = `${resolvedRepository?.id ?? ""}\0${request.query}\0${languagesKey}\0${searchParams.toString()}`;
+
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [submitNonce, setSubmitNonce] = useState(0);
+
+  const form: FormState =
+    draft !== null && draft.key === urlKey
+      ? { repoId: draft.repoId, query: draft.query }
+      : { repoId: resolvedRepository?.id ?? "", query: request.query };
+  const draftCleared = draft !== null && draft.key === urlKey && draft.cleared;
+
   const hasLiveClient = client !== undefined;
   const isBounded = resolvedRepository !== undefined && request.query.trim().length > 0;
+  const canRunSearch = Boolean(
+    client && isBounded && resolvedRepository && request.repoId === resolvedRepository.id,
+  );
+  const searchRequestKey = `${resolvedRepository?.id ?? ""}\0${request.query}\0${languagesKey}\0${submitNonce}`;
 
-  // latestLoad sequences concurrent searches: rapid facet toggles or query
-  // resubmits fire overlapping requests, and responses can arrive out of order.
-  // Only the newest request is allowed to commit its result, so a slow earlier
-  // response can never overwrite a newer one with stale (wrong-facet) results.
-  const latestLoad = useRef(0);
-  const load = useCallback(
-    async (next: { repoId: string; query: string; languages: readonly string[] }) => {
-      if (!client) return;
-      const seq = ++latestLoad.current;
-      setResult({ status: "loading" });
-      try {
-        const data = await searchSemantic(client, {
-          repoId: next.repoId,
-          query: next.query,
-          languages: next.languages,
-        });
-        if (seq === latestLoad.current) setResult({ status: "ready", data });
-      } catch (error) {
-        if (seq === latestLoad.current) {
-          setResult({
-            status: "error",
-            message: error instanceof Error ? error.message : "semantic search failed",
-          });
-        }
-      }
+  useCanonicalSearchParam("repo", resolvedRepository?.id, searchParams, setSearchParams);
+
+  const searchRes = useAsyncResource(
+    async () => {
+      if (!client || !resolvedRepository) return null;
+      const data = await searchSemantic(client, {
+        repoId: resolvedRepository.id,
+        query: request.query,
+        languages: request.languages,
+      });
+      return { client, key: searchRequestKey, data };
     },
-    [client],
+    [client, resolvedRepository?.id, request.query, languagesKey, submitNonce],
+    {
+      enabled: canRunSearch,
+      resetDataOnReload: true,
+      fallbackError: "semantic search failed",
+    },
   );
 
-  useEffect(() => {
-    if (!resolvedRepository || request.repoId === resolvedRepository.id) return;
-    const canonical = new URLSearchParams(searchParams);
-    canonical.set("repo", resolvedRepository.id);
-    setSearchParams(canonical, { replace: true });
-  }, [request.repoId, resolvedRepository, searchParams, setSearchParams]);
-
-  useEffect(() => {
-    setForm({ repoId: resolvedRepository?.id ?? "", query: request.query });
-    if (client && isBounded && request.repoId === resolvedRepository?.id) {
-      void load({ ...request, repoId: resolvedRepository.id });
-    } else {
-      // Leaving bounded state (e.g. back-navigating to an unbounded URL) must
-      // also invalidate any in-flight search, or its late response would still
-      // match latestLoad and overwrite this idle state with stale results.
-      latestLoad.current += 1;
-      setResult({ status: "idle" });
-    }
-  }, [client, isBounded, load, request, resolvedRepository]);
+  const result = useMemo<SearchState>(
+    () =>
+      !canRunSearch || draftCleared
+        ? { status: "idle" }
+        : searchRes.loading
+          ? { status: "loading" }
+          : searchRes.error
+            ? { status: "error", message: searchRes.error }
+            : searchRes.data &&
+                searchRes.data.client === client &&
+                searchRes.data.key === searchRequestKey
+              ? { status: "ready", data: searchRes.data.data }
+              : { status: "idle" },
+    [
+      canRunSearch,
+      draftCleared,
+      searchRes.loading,
+      searchRes.error,
+      searchRes.data,
+      client,
+      searchRequestKey,
+    ],
+  );
 
   // announceRef moves focus to the outcome announcement once a search settles
   // (ready or error), so a keyboard/screen-reader user who just submitted the
   // form is taken straight to the result instead of having to hunt for it.
   const announceRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (result.status === "ready" || result.status === "error") {
-      announceRef.current?.focus();
-    }
-  }, [result.status]);
+  useFocusWhen(
+    announceRef,
+    result.status === "ready" || result.status === "error",
+    `${searchRequestKey}:${result.status}`,
+  );
 
   // submit runs a fresh search: repo/query come from the form, and the
   // language selection resets since a new query invalidates the prior facet
@@ -131,22 +144,27 @@ export function SemanticSearchPage({
   // mix entirely).
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    setDraft(null);
     const next = new URLSearchParams();
     if (form.repoId.trim()) next.set("repo", form.repoId.trim());
     if (form.query.trim()) next.set("q", form.query.trim());
-    setSearchParams(next);
+    if (next.toString() === searchParams.toString()) {
+      setSubmitNonce((nonce) => nonce + 1);
+    } else {
+      setSearchParams(next);
+    }
   }
 
   function updateDraft(update: (current: FormState) => FormState): void {
-    latestLoad.current += 1;
-    setResult({ status: "idle" });
-    setForm(update);
+    const next = update(form);
+    setDraft({ key: urlKey, repoId: next.repoId, query: next.query, cleared: true });
   }
 
   // toggleLanguage flips one language in the URL-held selection and lets the
-  // request-effect above re-query automatically (mirrors RelationshipsPage's
+  // async resource above re-query automatically (mirrors RelationshipsPage's
   // applyToolFilter, generalized to a multi-select set).
   function toggleLanguage(language: string): void {
+    setDraft(null);
     const next = new URLSearchParams(searchParams);
     const selected = new Set(request.languages);
     if (selected.has(language)) selected.delete(language);
@@ -184,57 +202,66 @@ export function SemanticSearchPage({
         </p>
       </div>
 
-      <form className="semantic-search-form" onSubmit={submit} aria-label="Semantic search">
-        <div className="semantic-search-field">
-          <span>Repository</span>
-          <SemanticRepositorySelector
-            catalog={repositoryCatalog}
-            onChange={(repoId) => updateDraft((current) => ({ ...current, repoId }))}
-            searchHint={resolvedRepository ? "" : request.repoId}
-            selectedRepositoryId={form.repoId}
-          />
-        </div>
-        <label className="semantic-search-field">
-          <span>Query</span>
-          <input
-            aria-label="Search query"
-            className="popover-input"
-            value={form.query}
-            onChange={(event) =>
-              updateDraft((current) => ({ ...current, query: event.target.value }))
+      <Panel
+        className="mt"
+        sub="Select an authorized repository and describe what to find"
+        title="Query index"
+      >
+        <form className="semantic-search-form" onSubmit={submit} aria-label="Semantic search">
+          <div className="semantic-search-field">
+            <span>Repository</span>
+            <SemanticRepositorySelector
+              catalog={repositoryCatalog}
+              onChange={(repoId) => updateDraft((current) => ({ ...current, repoId }))}
+              searchHint={resolvedRepository ? "" : request.repoId}
+              selectedRepositoryId={form.repoId}
+            />
+          </div>
+          <label className="semantic-search-field">
+            <span>Query</span>
+            <input
+              aria-label="Search query"
+              className="popover-input"
+              placeholder="e.g. authentication middleware, retry backoff, database migrations…"
+              value={form.query}
+              onChange={(event) =>
+                updateDraft((current) => ({ ...current, query: event.target.value }))
+              }
+            />
+          </label>
+          <button
+            className="btn-ghost active semantic-search-submit"
+            type="submit"
+            disabled={
+              !hasLiveClient ||
+              result.status === "loading" ||
+              form.repoId.trim().length === 0 ||
+              form.query.trim().length === 0
             }
-          />
-        </label>
-        <button
-          className="btn-ghost active"
-          type="submit"
-          disabled={
-            !hasLiveClient ||
-            result.status === "loading" ||
-            form.repoId.trim().length === 0 ||
-            form.query.trim().length === 0
-          }
-        >
-          {result.status === "loading" ? "Searching…" : "Search"}
-        </button>
-      </form>
+          >
+            {result.status === "loading" ? "Searching…" : "Search"}
+          </button>
+        </form>
 
-      {!hasLiveClient ? (
-        <p className="inline-state">Live Eshu API connection unavailable.</p>
-      ) : null}
-      {repositoryResolution.message && form.repoId === "" ? (
-        <p className="inline-state semantic-repository-state" role="alert">
-          {repositoryResolution.message}
-        </p>
-      ) : null}
-      {hasLiveClient && !isBounded && !repositoryResolution.message ? (
-        <p className="inline-state">Enter a repository and a query to search.</p>
-      ) : null}
-      {result.status === "error" ? (
-        <p ref={announceRef} className="src-err" role="alert" tabIndex={-1}>
-          ⚠ {result.message}
-        </p>
-      ) : null}
+        {!hasLiveClient ? (
+          <p className="inline-state semantic-search-note">Live Eshu API connection unavailable.</p>
+        ) : null}
+        {repositoryResolution.message && form.repoId === "" ? (
+          <p className="inline-state semantic-repository-state" role="alert">
+            {repositoryResolution.message}
+          </p>
+        ) : null}
+        {hasLiveClient && !isBounded && !repositoryResolution.message ? (
+          <p className="inline-state semantic-search-note">
+            Enter a repository and a query to search.
+          </p>
+        ) : null}
+        {result.status === "error" ? (
+          <p ref={announceRef} className="src-err semantic-search-note" role="alert" tabIndex={-1}>
+            ⚠ {result.message}
+          </p>
+        ) : null}
+      </Panel>
 
       {chipLanguages.length > 0 ? (
         <LanguageFacet
@@ -253,6 +280,7 @@ export function SemanticSearchPage({
       ) : null}
 
       <Panel
+        className="mt"
         title="Results"
         sub={
           result.status === "ready"
