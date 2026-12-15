@@ -48,6 +48,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v0/security/toxic-combinations", h.listToxicCombinations)
 	mux.HandleFunc("GET /api/v0/security/findings", h.listCloudSecurityFindings)
 	mux.HandleFunc("GET /api/v0/security/findings/summary", h.summarizeCloudSecurityFindings)
+	mux.HandleFunc("GET /api/v0/security/findings/coverage", h.getCloudSecurityFindingsCoverage)
 	mux.HandleFunc("GET /api/v0/security/cve/{cve_id}/correlation", h.correlateCVE)
 	mux.HandleFunc("GET /api/v0/security/posture", h.getSecurityPosture)
 	mux.HandleFunc("GET /api/v0/security/remediation/top-actions", h.getTopRemediationActions)

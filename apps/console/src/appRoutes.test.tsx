@@ -105,15 +105,19 @@ describe("AppRoutes /admin capability gating (#4969)", () => {
   it("shows the full Admin area unchanged for an all_scopes session", async () => {
     renderAdmin(makeAuth({ all_scopes: true }));
     expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Invitations")).toBeInTheDocument());
-    expect(screen.getByText("API tokens")).toBeInTheDocument();
-    expect(screen.getByText("Audit")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Users & Roles" })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("tab", { name: "API tokens" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Audit" })).toBeInTheDocument();
   });
 
   it("fails open (renders Admin) when the server does not report catalog enforcement", async () => {
     renderAdmin(makeAuth({ permission_catalog_enforced: false, allowed_permission_features: [] }));
     expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Invitations")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Users & Roles" })).toBeInTheDocument(),
+    );
   });
 });
 

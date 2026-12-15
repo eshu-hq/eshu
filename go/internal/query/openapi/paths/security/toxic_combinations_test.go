@@ -88,6 +88,17 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 		t.Fatal("findings OpenAPI item schema missing is_sample property")
 	}
 
+	coverageOp, ok := parsed["/api/v0/security/findings/coverage"]["get"]
+	if !ok {
+		t.Fatal("missing GET /api/v0/security/findings/coverage operation")
+	}
+	if coverageOp["operationId"] != "getCloudSecurityFindingsCoverage" {
+		t.Fatalf("operationId = %v, want getCloudSecurityFindingsCoverage", coverageOp["operationId"])
+	}
+	if scoped, ok := coverageOp["x-scoped-token-support"].(bool); !ok || !scoped {
+		t.Fatalf("findings/coverage x-scoped-token-support = %v, want true", coverageOp["x-scoped-token-support"])
+	}
+
 	cveOp, ok := parsed["/api/v0/security/cve/{cve_id}/correlation"]["get"]
 	if !ok {
 		t.Fatal("missing GET /api/v0/security/cve/{cve_id}/correlation operation")

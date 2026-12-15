@@ -216,6 +216,7 @@ var spanNames = []string{
 	SpanQueryToxicCombinations,
 	SpanQuerySecurityFindings,
 	SpanQuerySecurityFindingsSummary,
+	SpanQuerySecurityFindingsCoverage,
 	SpanQuerySecurityCVECorrelation,
 	SpanQuerySecurityPosture,
 	SpanQuerySecurityRemediationTopActions,

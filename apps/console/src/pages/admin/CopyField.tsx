@@ -6,7 +6,8 @@
 // Copy/Check icons, same "copied" timeout pattern, so this reads as the same
 // console rather than a bespoke widget for one panel.
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+
+import { useTransientFlag } from "../../hooks/useTransientFlag";
 
 export function CopyField({
   label,
@@ -17,13 +18,12 @@ export function CopyField({
   readonly value: string;
   readonly ariaLabel: string;
 }): React.JSX.Element {
-  const [copied, setCopied] = useState(false);
+  const [copied, triggerCopied] = useTransientFlag(1400);
 
   async function onCopy(): Promise<void> {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
+      triggerCopied();
     } catch {
       // Clipboard access can be denied; the field remains selectable/readable.
     }

@@ -20,15 +20,15 @@ import { Check, Copy, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 
 import type { CreatedAPIToken } from "../../api/userProfile";
+import { useTransientFlag } from "../../hooks/useTransientFlag";
 import { buildMcpConfigSnippet, mcpApiKeyEnvVar } from "../../lib/mcpConfigSnippet";
 
 import "./apiTokenControls.css";
 
-async function copyToClipboard(value: string, mark: (copied: boolean) => void): Promise<void> {
+async function copyToClipboard(value: string, markCopied: () => void): Promise<void> {
   try {
     await navigator.clipboard.writeText(value);
-    mark(true);
-    setTimeout(() => mark(false), 1600);
+    markCopied();
   } catch {
     // Clipboard access can be denied; the value remains selectable/readable.
   }
@@ -51,8 +51,8 @@ export function TokenRevealPanel({
   readonly onDismiss: () => void;
 }): React.JSX.Element {
   const [ack, setAck] = useState(false);
-  const [copiedToken, setCopiedToken] = useState(false);
-  const [copiedConfig, setCopiedConfig] = useState(false);
+  const [copiedToken, triggerCopiedToken] = useTransientFlag(1600);
+  const [copiedConfig, triggerCopiedConfig] = useTransientFlag(1600);
   const configSnippet = buildMcpConfigSnippet(mcpEndpointHost ?? "");
 
   return (
@@ -77,7 +77,7 @@ export function TokenRevealPanel({
         <button
           type="button"
           className="btn-ghost"
-          onClick={() => void copyToClipboard(token.api_token, setCopiedToken)}
+          onClick={() => void copyToClipboard(token.api_token, triggerCopiedToken)}
         >
           {copiedToken ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
           {copiedToken ? "Copied" : "Copy"}
@@ -94,7 +94,7 @@ export function TokenRevealPanel({
         <button
           type="button"
           className="btn-ghost"
-          onClick={() => void copyToClipboard(configSnippet, setCopiedConfig)}
+          onClick={() => void copyToClipboard(configSnippet, triggerCopiedConfig)}
         >
           {copiedConfig ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
           {copiedConfig ? "Copied" : "Copy"}

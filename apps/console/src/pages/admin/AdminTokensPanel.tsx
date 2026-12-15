@@ -1,26 +1,15 @@
 // pages/admin/AdminTokensPanel.tsx
 // API tokens panel: lists every user's generated API tokens within the tenant,
-// offers a per-row Revoke, and (issue #5164) a create form for a
-// service_principal token with a reveal-once panel. Renders token id, class,
-// owning user/service principal, status, display_label, and timestamps ONLY —
-// never the token hash or display-label hash. On a load error the panel
-// renders "unavailable" rather than fabricated rows. Revoke is
-// confirm-then-call, disables while in flight, surfaces success/failure, and
-// refetches on success.
-//
-// Stale-load guard: every useEffect load sets `cancelled = true` in its cleanup.
-// A refreshKey counter re-triggers the effect after a mutation; client changes
-// also re-trigger because client is in the dependency array. Any in-flight load
-// from a prior client or prior key checks `cancelled` before committing state.
-import { useEffect, useState, useCallback } from "react";
+// offers a per-row Revoke, and a create form for a service_principal token.
+import { useCallback, useState } from "react";
 
 import { fmt, dash, truncatedNote } from "./adminFormat";
 import { CreateServicePrincipalTokenControl } from "./CreateServicePrincipalTokenControl";
 import { loadApiTokens, revokeApiToken } from "../../api/adminConsole";
-import type { AdminAPITokenItem } from "../../api/adminConsole";
 import type { EshuApiClient } from "../../api/client";
 import { Panel, Badge } from "../../components/atoms";
 import { useConfirm } from "../../components/useConfirm";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 function statusBadge(status: string | undefined, revokedAt: string | undefined): React.JSX.Element {
   if (revokedAt || status === "revoked") return <Badge tone="crit">revoked</Badge>;
@@ -33,42 +22,17 @@ export function AdminTokensPanel({
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {
-  const [items, setItems] = useState<readonly AdminAPITokenItem[]>([]);
-  const [truncated, setTruncated] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const { confirm, confirmDialog, cancelConfirm } = useConfirm();
+  const { confirm, confirmDialog } = useConfirm(client);
 
-  // A source change invalidates a confirmation opened against the previous
-  // client: this panel does not unmount on a client swap, so an unsettled
-  // dialog would render straight back over the new source's rows and resume
-  // the handler with the old client captured in its closure.
-  useEffect(() => {
-    cancelConfirm();
-  }, [client, cancelConfirm]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setUnavailable(true);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    void loadApiTokens(client).then((r) => {
-      if (cancelled) return;
-      setItems(r.tokens);
-      setTruncated(r.truncated);
-      setUnavailable(r.provenance === "unavailable");
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, refreshKey]);
+  const res = useAsyncResource(() => loadApiTokens(client!), [client, refreshKey], {
+    enabled: Boolean(client),
+    initialLoading: Boolean(client),
+    resetDataOnReload: true,
+    fallbackError: "API tokens unavailable from this source.",
+  });
 
   const onRevoke = useCallback(
     async (tokenId: string) => {
@@ -87,6 +51,11 @@ export function AdminTokensPanel({
     },
     [client, confirm],
   );
+
+  const loading = Boolean(client) && res.loading && res.data === null;
+  const unavailable = !client || Boolean(res.error) || res.data?.provenance === "unavailable";
+  const items = res.data?.tokens ?? [];
+  const truncated = res.data?.truncated ?? false;
 
   if (loading) {
     return (
@@ -115,44 +84,51 @@ export function AdminTokensPanel({
       {items.length === 0 ? (
         <p className="empty-note">No API tokens found.</p>
       ) : (
-        <table className="data-table" aria-label="API tokens">
-          <thead>
-            <tr>
-              <th>Token ID</th>
-              <th>Label</th>
-              <th>Class</th>
-              <th>Owner</th>
-              <th>Status</th>
-              <th>Issued</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((t) => {
-              const revoked = Boolean(t.revoked_at) || t.status === "revoked";
-              return (
-                <tr key={t.token_id}>
-                  <td>{t.token_id}</td>
-                  <td>{dash(t.display_label)}</td>
-                  <td>{dash(t.token_class)}</td>
-                  <td>{dash(t.user_id ?? t.service_principal_id)}</td>
-                  <td>{statusBadge(t.status, t.revoked_at)}</td>
-                  <td>{fmt(t.issued_at)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      disabled={busyId === t.token_id || revoked}
-                      onClick={() => void onRevoke(t.token_id)}
-                    >
-                      {busyId === t.token_id ? "Revoking…" : "Revoke"}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Admin API tokens table"
+          tabIndex={0}
+        >
+          <table className="data-table" aria-label="API tokens">
+            <thead>
+              <tr>
+                <th>Token ID</th>
+                <th>Label</th>
+                <th>Class</th>
+                <th>Owner</th>
+                <th>Status</th>
+                <th>Issued</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((t) => {
+                const revoked = Boolean(t.revoked_at) || t.status === "revoked";
+                return (
+                  <tr key={t.token_id}>
+                    <td className="mono">{t.token_id}</td>
+                    <td>{dash(t.display_label)}</td>
+                    <td>{dash(t.token_class)}</td>
+                    <td className="mono">{dash(t.user_id ?? t.service_principal_id)}</td>
+                    <td>{statusBadge(t.status, t.revoked_at)}</td>
+                    <td>{fmt(t.issued_at)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        disabled={busyId === t.token_id || revoked}
+                        onClick={() => void onRevoke(t.token_id)}
+                      >
+                        {busyId === t.token_id ? "Revoking…" : "Revoke"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {client ? (
         <CreateServicePrincipalTokenControl

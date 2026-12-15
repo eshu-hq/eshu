@@ -17,6 +17,10 @@ const CapabilitySecurityFindingsList = "security.findings.list"
 // findings summary read capability served by Handler.
 const CapabilitySecurityFindingsSummary = "security.findings.summary"
 
+// CapabilitySecurityFindingsCoverage identifies the per-account, per-region
+// AWS scan coverage matrix read capability served by Handler.
+const CapabilitySecurityFindingsCoverage = "security.findings.coverage"
+
 // CapabilitySecurityCVECorrelation identifies the cross-domain CVE correlation
 // read capability served by Handler.
 const CapabilitySecurityCVECorrelation = "security.cve.correlation"
@@ -67,6 +71,16 @@ func init() {
 		},
 		querycontract.CapabilityRegistration{
 			Capability: CapabilitySecurityFindingsSummary,
+			Support: querycontract.CapabilitySupport{
+				LocalLightweightMax:   nil,
+				LocalAuthoritativeMax: &truthDerived,
+				LocalFullStackMax:     &truthDerived,
+				ProductionMax:         &truthDerived,
+				RequiredProfile:       querycontract.ProfileLocalAuthoritative,
+			},
+		},
+		querycontract.CapabilityRegistration{
+			Capability: CapabilitySecurityFindingsCoverage,
 			Support: querycontract.CapabilitySupport{
 				LocalLightweightMax:   nil,
 				LocalAuthoritativeMax: &truthDerived,
