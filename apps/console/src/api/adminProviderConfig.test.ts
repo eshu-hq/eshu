@@ -222,6 +222,9 @@ describe("githubCallbackUri", () => {
     expect(githubCallbackUri("/eshu-api/")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
     expect(githubCallbackUri("/eshu-api")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
     expect(githubCallbackUri("eshu-api")).toBe(`${origin}/eshu-api/api/v0/auth/github/callback`);
+    expect(githubCallbackUri("myhost:8080/eshu-api")).toBe(
+      `${origin}/myhost:8080/eshu-api/api/v0/auth/github/callback`,
+    );
     expect(githubCallbackUri("")).toBe(`${origin}/api/v0/auth/github/callback`);
   });
 });

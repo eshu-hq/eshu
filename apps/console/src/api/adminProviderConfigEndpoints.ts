@@ -29,7 +29,7 @@ export function newClientProviderConfigId(): string {
   return `pc_${hex}`;
 }
 
-const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 
 // normalizeBase resolves a relative API proxy base (such as the Console
 // default "/eshu-api/", a bare-relative "eshu-api", or blank) against
