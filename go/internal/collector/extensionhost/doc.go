@@ -55,14 +55,21 @@
 // arbitrary satellite strings). For host verdicts
 // (ResultOriginHost), ResultRecord also carries a closed bounded FailureReason
 // (HostFailureReason*) plus numeric process exit metadata (LaunchExitCode,
-// LaunchStderrBytes) logged as extension_status.failure_reason,
-// extension_status.exit_code, and extension_status.stderr_bytes without leaking
-// raw stderr or claim identity. Host launch_failure errors wrap typed sentinel
-// causes (ErrDispatchLeaseExpired, ErrProcessLaunch, ErrOCILaunch,
-// ErrDerivedTargetResolve, ErrScopeQueryResolve, ErrDecodeResult, etc.) and
-// expose a bounded FailureOperation token (launch_<reason>) so ClaimedService
-// and collector readiness preserve the launch cause even when
-// attempt_budget_exhausted escalates the claim to terminal. A retryable
+// LaunchStderrBytes, LaunchElapsed) logged as extension_status.failure_reason,
+// extension_status.exit_code, extension_status.stderr_bytes, and
+// extension_status.elapsed_seconds without leaking raw stderr or claim
+// identity. Config.MaxExecutionDuration decouples the satellite's hard
+// execution deadline from the short dispatch-time claim lease TTL renewed by
+// ClaimedService heartbeats (#12854); aborted runs count on
+// eshu_dp_extension_execution_aborts_total and distinguish execution_timeout
+// (ErrExecutionTimeout) from claim_lease_lost (collector.ErrClaimLeaseLost).
+// Host launch_failure errors wrap typed sentinel causes
+// (ErrDispatchLeaseExpired, ErrExecutionTimeout, ErrProcessLaunch,
+// ErrOCILaunch, ErrDerivedTargetResolve, ErrScopeQueryResolve,
+// ErrDecodeResult, etc.) and expose a bounded FailureOperation token
+// (launch_<reason>) so ClaimedService and collector readiness preserve the
+// launch cause even when attempt_budget_exhausted escalates the claim to
+// terminal. A retryable
 // result's classified failure carries the largest status retry_after_seconds,
 // clamped to MaxRetryAfterDelay, as RetryAfterDelay for ClaimedService pacing.
 //

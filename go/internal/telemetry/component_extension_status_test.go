@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -335,5 +337,36 @@ func BenchmarkComponentExtensionStatusRecorder(b *testing.B) {
 	for b.Loop() {
 		recorder.RecordStatus(ctx, "jira", "retryable", "failure", "rate_limited", 3, 1, 250)
 		recorder.RecordResult(ctx, "jira", "retryable", "rate_limited", 120*time.Second)
+	}
+}
+
+// TestExtensionExecutionTimeoutAndLeaseLostInstruments pins the two counters
+// added for #12854: eshu_dp_workflow_claim_lease_lost_total and
+// eshu_dp_extension_execution_aborts_total.
+func TestExtensionExecutionTimeoutAndLeaseLostInstruments(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("extension-timeout-test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+	ctx := context.Background()
+	inst.WorkflowClaimLeaseLost.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("collector_kind", "aws"),
+		attribute.String("source_system", "aws"),
+		attribute.String("outcome", "fenced"),
+	))
+	inst.ExtensionExecutionAborts.Add(ctx, 1, metric.WithAttributes(
+		attribute.String("collector_kind", "aws"),
+		attribute.String("reason", "execution_timeout"),
+	))
+
+	data := collectExtension(t, reader)
+	if got := sumByAttrs(t, data["eshu_dp_workflow_claim_lease_lost_total"]); got["collector_kind=aws,outcome=fenced,source_system=aws,"] != 1 {
+		t.Fatalf("lease lost = %v, want 1 fenced aws observation", got)
+	}
+	if got := sumByAttrs(t, data["eshu_dp_extension_execution_aborts_total"]); got["collector_kind=aws,reason=execution_timeout,"] != 1 {
+		t.Fatalf("execution aborts = %v, want 1 execution_timeout aws observation", got)
 	}
 }
