@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
+	"github.com/eshu-hq/eshu/go/internal/query/fields"
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -566,7 +567,7 @@ func TestListCloudSecurityFindingsCoalescedVisibilityHydrationAndBudgetMargin(t 
 		Limit: DefaultFindingsLimit,
 	}
 	truth := querycontract.BuildTruthEnvelope(querycontract.ProfileLocalAuthoritative, CapabilitySecurityFindingsList, querycontract.TruthBasisAuthoritativeGraph, "test")
-	trimmed, updatedTruth := fitFindingsResponseBudget(resp, truth)
+	trimmed, updatedTruth := fitFindingsResponseBudgetWithFields(resp, truth, fields.Set{})
 	if !updatedTruth.Truncated || !trimmed.Truncated || len(trimmed.Findings) != 0 {
 		t.Fatalf("expected budget cap to trim item exceeding MaxResponseBytes-2048 margin; trimmed=%+v truth=%+v", trimmed, updatedTruth)
 	}
@@ -856,7 +857,7 @@ func TestFitFindingsResponseBudgetRecomputesTotalPagesAndOmitsNonAdvancingNextAr
 			Pagination: pagination.OffsetLowerBound(10, 10, 0, true, suggestedRollupToolSecurityFindings),
 		}
 		truth := querycontract.BuildTruthEnvelope(querycontract.ProfileLocalAuthoritative, CapabilitySecurityFindingsList, querycontract.TruthBasisAuthoritativeGraph, "test")
-		trimmed, _ := fitFindingsResponseBudget(resp, truth)
+		trimmed, _ := fitFindingsResponseBudgetWithFields(resp, truth, fields.Set{})
 
 		if !trimmed.Truncated || trimmed.Count >= 10 || trimmed.Count == 0 {
 			t.Fatalf("expected budget trim to 1..9 rows, got count=%d truncated=%v", trimmed.Count, trimmed.Truncated)
@@ -884,7 +885,7 @@ func TestFitFindingsResponseBudgetRecomputesTotalPagesAndOmitsNonAdvancingNextAr
 			Pagination: pagination.OffsetLowerBound(1, 50, 0, true, suggestedRollupToolSecurityFindings),
 		}
 		truth := querycontract.BuildTruthEnvelope(querycontract.ProfileLocalAuthoritative, CapabilitySecurityFindingsList, querycontract.TruthBasisAuthoritativeGraph, "test")
-		trimmed, _ := fitFindingsResponseBudget(resp, truth)
+		trimmed, _ := fitFindingsResponseBudgetWithFields(resp, truth, fields.Set{})
 
 		if trimmed.Count != 0 || !trimmed.Truncated {
 			t.Fatalf("expected trimmed to 0 rows, got count=%d truncated=%v", trimmed.Count, trimmed.Truncated)

@@ -329,14 +329,6 @@ func projectedEnvelopeBytes(data any, truth *querycontract.TruthEnvelope, set fi
 	return len(b)
 }
 
-func fitFindingsResponseBudget(
-	resp SecurityFindingsResponse,
-	truth *querycontract.TruthEnvelope,
-	coverageOmissions ...querycontract.TruthOmission,
-) (SecurityFindingsResponse, *querycontract.TruthEnvelope) {
-	return fitFindingsResponseBudgetWithFields(resp, truth, fields.Set{}, coverageOmissions...)
-}
-
 // fitFindingsResponseBudgetWithFields trims trailing findings until the
 // ?fields=-projected envelope fits the 256 KiB budget.
 func fitFindingsResponseBudgetWithFields(
