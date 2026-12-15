@@ -53,6 +53,16 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	if writers.cloudflare == nil {
 		t.Fatal("newCanonicalGraphWriters().cloudflare = nil, want non-nil")
 	}
+	if writers.incidentFinding == nil {
+		t.Fatal("newCanonicalGraphWriters().incidentFinding = nil, want non-nil")
+	}
+	if got := newIncidentFindingProjector(nil, writers, nil, nil); got != nil {
+		t.Fatalf("newIncidentFindingProjector with nil graphReader = %#v, want nil", got)
+	}
+	wiredBridge := newIncidentFindingProjector(nil, writers, stubCypherReader{}, &telemetry.Instruments{})
+	if wiredBridge == nil || wiredBridge.Keys == nil || wiredBridge.Findings == nil || wiredBridge.Writer != writers.incidentFinding {
+		t.Fatalf("newIncidentFindingProjector wired = %#v, want non-nil Keys/Findings/Writer", wiredBridge)
+	}
 
 	wiredInst := &telemetry.Instruments{}
 	wiredLogger := slog.New(slog.NewTextHandler(io.Discard, nil))

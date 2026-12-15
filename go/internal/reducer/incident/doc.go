@@ -57,6 +57,13 @@
 // intent. The production implementation is the work item graph projector in
 // reducer/workitem/graphmodel.
 //
+// When [IncidentRoutingMaterializationHandler].FindingCorrelation is set, the
+// handler also calls it after the graph phase with the incident evidence
+// joined from the generation's records and alerts, so TRIGGERED_BY_FINDING
+// edges to CloudSecurityFinding nodes re-resolve (#12857). An error fails
+// the intent. The production implementation is the bridge projector in
+// reducer/incidentfinding.
+//
 // A #12436 zero-refresh intent (reducercontract.IsZeroRefresh) reaches the
 // routing handler when a complete pagerduty or terraform_state generation
 // carried no incident, incident-context, or incident-routing facts.

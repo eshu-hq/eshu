@@ -303,4 +303,7 @@ func TestNewRouterWiresInfraEcosystemSummariesAndLogger(t *testing.T) {
 	if router.Infra.EcosystemSummaries == nil {
 		t.Errorf("newRouter().Infra.EcosystemSummaries = nil, want wired from contentReader")
 	}
+	if router.Incident == nil || router.Incident.SecurityFindings == nil {
+		t.Errorf("newRouter().Incident.SecurityFindings = nil, want wired from neo4jReader")
+	}
 }

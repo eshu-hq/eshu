@@ -509,6 +509,7 @@ func buildReducerServiceWithLSNReader(
 		VaultInventoryProjector:             newVaultInventoryProjector(database, factStore, instruments),
 		SupplyChainGraphProjector:           newSupplyChainGraphProjector(graphWriters, instruments),
 		WorkItemGraphProjector:              newWorkItemGraphProjector(database, graphWriters, instruments),
+		IncidentFindingProjector:            newIncidentFindingProjector(database, graphWriters, graphReader, instruments),
 		DocumentGraphProjector:              newDocumentGraphProjector(graphWriters, instruments),
 		AdvisoryGroupImpactWriter:           graphWriters.supplyChain,
 		ServiceCatalogCorrelationWriter: servicecatalog.PostgresServiceCatalogCorrelationWriter{

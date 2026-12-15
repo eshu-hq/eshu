@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
+	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
@@ -593,6 +594,12 @@ type DefaultHandlers struct {
 	// incident_routing_materialization re-resolve TRACKED_BY. Nil leaves both
 	// domains unchanged.
 	WorkItemGraphProjector *workitemgraph.Projector
+
+	// IncidentFindingProjector, when non-nil, makes
+	// incident_routing_materialization and cloud_security_finding
+	// materialization re-resolve TRIGGERED_BY_FINDING from both arrival
+	// orders (#12857). Nil leaves both domains unchanged.
+	IncidentFindingProjector *incidentfinding.Projector
 
 	// DocumentGraphProjector makes documentation_materialization also write
 	// the generation's #12263 DocumentationDocument nodes and their AlertRule

@@ -33,12 +33,11 @@ import (
 // the declaration goes inert, and the pin behaves as before. Any other PR
 // leaves the zero value alone.
 var methodologyCommittedSchemaDeclaration = methodologyRewriteDeclaration{
-	Issue:  12855,
-	Reason: "Adds additive CloudSecurityFinding range indexes for actor_principal_id, actor_role_session_name, actor_user_name, is_sample, first_seen_at, and last_seen_at plus the cloud_security_finding_actor_ft fulltext index (#12855) and compatible predecessor chain; the base tree cannot apply those schema definitions, so the paired Base/Candidate sides in this run both measure candidate schema.",
+	Issue:  12857,
+	Reason: "Adds additive range indexes cloud_security_finding_finding_arn on CloudSecurityFinding.finding_arn and cloud_security_finding_finding_id on CloudSecurityFinding.finding_id (#12857) plus the compatible predecessor chain; the base tree cannot apply those schema definitions, so the paired Base/Candidate sides in this run both measure candidate schema.",
 	Paths: []string{
 		"go/internal/graph/schema_application.go",
 		"go/internal/graph/schema_predecessors.go",
-		"go/internal/graph/schema_tables_fulltext.go",
 		"go/internal/graph/schema_tables_indexes.go",
 	},
 }

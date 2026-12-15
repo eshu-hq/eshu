@@ -4,13 +4,17 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
 	vaultinventory "github.com/eshu-hq/eshu/go/internal/reducer/vault/inventory"
 	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
+	incidentfindingwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incidentfinding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pggcpiam "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel"
 	incidentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
+	pgincidentfinding "github.com/eshu-hq/eshu/go/internal/storage/postgres/incidentfinding"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -44,6 +48,22 @@ func newWorkItemGraphProjector(database db.ExecQueryer, writers canonicalGraphWr
 		Rows:        pgworkitem.NewStore(database),
 		Incidents:   incidentstore.PostgresActiveIncidentURLLoader{DB: database},
 		Writer:      writers.workItemGraph,
+		Instruments: instruments,
+	}
+}
+
+// newIncidentFindingProjector builds the #12857 incident–security-finding
+// bridge projector: the Postgres finding-key side table, the graph finding
+// index over the canonical reader, and the claimed edge writer. Without a
+// graph reader the bridge stays off.
+func newIncidentFindingProjector(database db.ExecQueryer, writers canonicalGraphWriters, graphReader querycontract.GraphQuery, instruments *telemetry.Instruments) *incidentfinding.Projector {
+	if graphReader == nil {
+		return nil
+	}
+	return &incidentfinding.Projector{
+		Keys:        pgincidentfinding.NewStore(database),
+		Findings:    incidentfindingwriter.Index{Runner: graphReader},
+		Writer:      writers.incidentFinding,
 		Instruments: instruments,
 	}
 }

@@ -38,6 +38,20 @@ func TestToxicCombinationsOpenAPIFragmentIsValidAndScoped(t *testing.T) {
 	if scoped, ok := findingsOp["x-scoped-token-support"].(bool); !ok || !scoped {
 		t.Fatalf("findings x-scoped-token-support = %v, want true", findingsOp["x-scoped-token-support"])
 	}
+	// Pin #12857 paged filter and required response fields on GET /api/v0/security/findings.
+	if !strings.Contains(Routes, `"name": "paged"`) {
+		t.Fatal("findings OpenAPI must declare paged query parameter")
+	}
+	itemSchema := findingsOp["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)["findings"].(map[string]any)["items"].(map[string]any)
+	reqFields := map[string]bool{}
+	for _, r := range itemSchema["required"].([]any) {
+		reqFields[r.(string)] = true
+	}
+	for _, wantReq := range []string{"paged", "incident_count"} {
+		if !reqFields[wantReq] {
+			t.Fatalf("findings item required missing %q: %v", wantReq, itemSchema["required"])
+		}
+	}
 	for _, want := range []string{`"/api/v0/security/toxic-combinations"`, `"/api/v0/security/findings"`} {
 		if !strings.Contains(Routes, want) || !strings.Contains(Routes, `"#/components/schemas/PaginationMetadata"`) {
 			t.Fatalf("security Routes missing %s PaginationMetadata $ref", want)

@@ -326,13 +326,14 @@ func newIncidentHandlerWithGraph(reader db.ReadStore, graph query.GraphQuery, lo
 		fleetStore = incident.NewPostgresFleetStoreWithReadStore(reader)
 	}
 	return &query.IncidentHandler{
-		Context:       query.NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
-		Fleet:         &incident.FleetHandler{Store: fleetStore, Profile: profile},
-		Observability: obsassets.NewObservabilityEnricher(reader, graph),
-		IncidentFleet: incident.NewFleetEnricher(fleetStore, graph),
-		Logger:        logger,
-		Profile:       profile,
+		Context:          query.NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:       store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:            &incident.FleetHandler{Store: fleetStore, Profile: profile},
+		Observability:    obsassets.NewObservabilityEnricher(reader, graph),
+		IncidentFleet:    incident.NewFleetEnricher(fleetStore, graph),
+		SecurityFindings: incident.NewGraphFindingLinkEnricher(graph),
+		Logger:           logger,
+		Profile:          profile,
 	}
 }
 

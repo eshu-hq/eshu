@@ -365,6 +365,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 506 (#11944 Stage 2B PR1) adds immutable fact_domain_family(TEXT),
 	// nullable fact_records.domain_family, and NOT VALID CHECK constraint.
 	"fact_records_domain_family_additive",
+	// Migration 507 (#12857) adds the incident_finding_keys side table for
+	// incident-to-cloud-security-finding correlation.
+	"incident_finding_keys",
 }
 
 var orderedBootstrapDefinitionNames = append(

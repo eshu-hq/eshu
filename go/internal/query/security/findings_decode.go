@@ -66,6 +66,8 @@ func decodeCloudSecurityFindingRow(row map[string]any) CloudSecurityFindingItem 
 		FixAvailable:      boolPtrValue(row["fix_available"]),
 		IsSample:          boolPtrValue(row["is_sample"]),
 	}
+	item.LinkedIncidents, item.IncidentCount = decodeLinkedIncidents(row["linked_incidents"])
+	item.Paged = item.IncidentCount > 0
 	if len(item.SourceServices) == 0 && item.SourceService != "" {
 		item.SourceServices = []string{item.SourceService}
 	} else if len(item.SourceServices) > 1 {
