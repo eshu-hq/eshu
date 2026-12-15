@@ -178,7 +178,7 @@ func openLiveDriver(t *testing.T) (*liveExecutor, *Writer, string) {
 			e.exec(t, stmt, nil)
 		}
 	}
-	return e, NewWriter(e, 2), fmt.Sprintf("%d", time.Now().UnixNano())
+	return e, NewIncidentFindingGraphWriter(e, 2), fmt.Sprintf("%d", time.Now().UnixNano())
 }
 
 // liveSet builds the desired set for the seeded pair.

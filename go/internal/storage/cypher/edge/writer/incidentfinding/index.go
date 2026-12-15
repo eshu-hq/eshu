@@ -18,11 +18,9 @@ import (
 // ambiguous flood from widening the read.
 const candidateLimit = 8
 
-// GraphQueryRunner executes read-only graph queries for Index. It mirrors
-// the finding reducer's local runner contract.
-type GraphQueryRunner interface {
-	Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)
-}
+// GraphQueryRunner executes read-only graph queries for Index. It aliases
+// the bridge package's runner contract.
+type GraphQueryRunner = bridge.GraphQueryRunner
 
 // Index reads committed :CloudSecurityFinding candidates for the bridge. It
 // implements bridge.FindingIndex.
@@ -47,25 +45,12 @@ func (ix Index) CandidatesForIncident(ctx context.Context, inc bridge.IncidentEv
 	}
 	seen := map[string]struct{}{}
 	var out []bridge.FindingCandidate
-	add := func(rows []map[string]any) {
-		for _, row := range rows {
-			c := decodeCandidate(row)
-			if c.FindingUID == "" {
-				continue
-			}
-			if _, dup := seen[c.FindingUID]; dup {
-				continue
-			}
-			seen[c.FindingUID] = struct{}{}
-			out = append(out, c)
-		}
-	}
 	if len(exactKeys) > 0 {
 		rows, err := ix.Runner.Run(ctx, ExactCandidatesCypher, map[string]any{"keys": exactKeys, "limit": candidateLimit})
 		if err != nil {
 			return nil, fmt.Errorf("read exact finding candidates: %w", err)
 		}
-		add(rows)
+		out = appendIncidentFindingCandidates(out, seen, rows)
 		if len(out) > 0 {
 			return out, nil
 		}
@@ -88,42 +73,57 @@ func (ix Index) CandidatesForIncident(ctx context.Context, inc bridge.IncidentEv
 		if err != nil {
 			return nil, fmt.Errorf("read derived finding candidates: %w", err)
 		}
-		add(rows)
+		out = appendIncidentFindingCandidates(out, seen, rows)
 	}
 	return out, nil
 }
 
-// decodeCandidate maps one graph row onto a FindingCandidate. Seen times
+func appendIncidentFindingCandidates(out []bridge.FindingCandidate, seen map[string]struct{}, rows []map[string]any) []bridge.FindingCandidate {
+	for _, row := range rows {
+		c := decodeIncidentFindingCandidate(row)
+		if c.FindingUID == "" {
+			continue
+		}
+		if _, dup := seen[c.FindingUID]; dup {
+			continue
+		}
+		seen[c.FindingUID] = struct{}{}
+		out = append(out, c)
+	}
+	return out
+}
+
+// decodeIncidentFindingCandidate maps one graph row onto a FindingCandidate. Seen times
 // arrive as RFC3339 strings; an unparseable value stays zero, which the
 // matcher treats as outside the derived window.
-func decodeCandidate(row map[string]any) bridge.FindingCandidate {
+func decodeIncidentFindingCandidate(row map[string]any) bridge.FindingCandidate {
 	return bridge.FindingCandidate{
-		FindingUID:  stringValue(row["uid"]),
-		FindingID:   stringValue(row["finding_id"]),
-		FindingARN:  stringValue(row["finding_arn"]),
-		AccountID:   stringValue(row["account_id"]),
-		FindingType: stringValue(row["finding_type"]),
-		ScopeID:     stringValue(row["scope_id"]),
-		FirstSeenAt: parseTime(stringValue(row["first_seen_at"])),
-		LastSeenAt:  parseTime(stringValue(row["last_seen_at"])),
-		IsSample:    boolValue(row["is_sample"]),
+		FindingUID:  incidentFindingStringValue(row["uid"]),
+		FindingID:   incidentFindingStringValue(row["finding_id"]),
+		FindingARN:  incidentFindingStringValue(row["finding_arn"]),
+		AccountID:   incidentFindingStringValue(row["account_id"]),
+		FindingType: incidentFindingStringValue(row["finding_type"]),
+		ScopeID:     incidentFindingStringValue(row["scope_id"]),
+		FirstSeenAt: parseIncidentFindingTime(incidentFindingStringValue(row["first_seen_at"])),
+		LastSeenAt:  parseIncidentFindingTime(incidentFindingStringValue(row["last_seen_at"])),
+		IsSample:    incidentFindingBoolValue(row["is_sample"]),
 	}
 }
 
-// stringValue reads a string cell, tolerating a missing or mistyped value.
-func stringValue(v any) string {
+// incidentFindingStringValue reads a string cell, tolerating a missing or mistyped value.
+func incidentFindingStringValue(v any) string {
 	s, _ := v.(string)
 	return s
 }
 
-// boolValue reads a bool cell, tolerating a missing or mistyped value.
-func boolValue(v any) bool {
+// incidentFindingBoolValue reads a bool cell, tolerating a missing or mistyped value.
+func incidentFindingBoolValue(v any) bool {
 	b, _ := v.(bool)
 	return b
 }
 
-// parseTime parses an RFC3339 timestamp; anything else stays zero.
-func parseTime(s string) time.Time {
+// parseIncidentFindingTime parses an RFC3339 timestamp; anything else stays zero.
+func parseIncidentFindingTime(s string) time.Time {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
 		return time.Time{}

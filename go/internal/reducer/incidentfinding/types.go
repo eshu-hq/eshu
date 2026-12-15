@@ -119,6 +119,11 @@ type KeyStore interface {
 	IncidentsForFindingKeys(ctx context.Context, keys []string) ([]IncidentEvidence, error)
 }
 
+// GraphQueryRunner executes one read-only Cypher statement and returns its rows.
+type GraphQueryRunner interface {
+	Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)
+}
+
 // FindingIndex returns the committed finding candidates for one incident:
 // exact-key hits plus the bounded derived pool (same account and type near
 // the incident time). Implementations must stay anchor-indexed and bounded.

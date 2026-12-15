@@ -219,7 +219,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		advisoryGroup:                   edgewriter.NewAdvisoryGroupWriter(exec, batchSize),
 		supplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
 		workItemGraph:                   workitemwriter.NewWorkItemGraphWriter(exec, batchSize),
-		incidentFinding:                 incidentfindingwriter.NewWriter(exec, batchSize),
+		incidentFinding:                 incidentfindingwriter.NewIncidentFindingGraphWriter(exec, batchSize),
 		documentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
 		codeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		iamCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),

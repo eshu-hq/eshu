@@ -42,9 +42,9 @@ type Writer struct {
 	batchSize int
 }
 
-// NewWriter returns a Writer backed by executor. A batchSize of 0 or less
-// uses sourcecypher.DefaultBatchSize.
-func NewWriter(executor sourcecypher.Executor, batchSize int) *Writer {
+// NewIncidentFindingGraphWriter returns a Writer backed by executor. A
+// batchSize of 0 or less uses sourcecypher.DefaultBatchSize.
+func NewIncidentFindingGraphWriter(executor sourcecypher.Executor, batchSize int) *Writer {
 	if batchSize <= 0 {
 		batchSize = sourcecypher.DefaultBatchSize
 	}
@@ -57,11 +57,11 @@ func (w *Writer) ClaimIncidentFinding(ctx context.Context, sets []bridge.Inciden
 	if w == nil || w.executor == nil {
 		return bridge.ClaimResult{}, fmt.Errorf("incident finding writer executor is required")
 	}
-	params, err := setParams(sets, claim)
+	params, err := incidentFindingSetParams(sets, claim)
 	if err != nil {
 		return bridge.ClaimResult{}, err
 	}
-	counts, counted, err := w.run(ctx, markCounted(w.batch(FindingClaimCypher, params, "finding_claim", sourcecypher.OperationCanonicalUpsert), countClaimed))
+	counts, counted, err := w.runIncidentFindingStatements(ctx, markIncidentFindingCounted(w.incidentFindingBatch(FindingClaimCypher, params, "finding_claim", sourcecypher.OperationCanonicalUpsert), countClaimed))
 	if err != nil {
 		return bridge.ClaimResult{}, err
 	}
@@ -75,7 +75,7 @@ func (w *Writer) WriteIncidentFinding(ctx context.Context, sets []bridge.Inciden
 	if w == nil || w.executor == nil {
 		return bridge.WriteStats{}, fmt.Errorf("incident finding writer executor is required")
 	}
-	params, err := setParams(sets, claim)
+	params, err := incidentFindingSetParams(sets, claim)
 	if err != nil {
 		return bridge.WriteStats{}, err
 	}
@@ -83,12 +83,12 @@ func (w *Writer) WriteIncidentFinding(ctx context.Context, sets []bridge.Inciden
 	// Incidents with no desired edge still retract and release below; the
 	// merge and props batches carry one flat row per edge, so an empty set
 	// contributes nothing there.
-	edges := edgeParams(sets, claim)
-	stmts = append(stmts, w.batch(TriggeredByFindingMergeCypher, edges, "triggered_by_finding_merge", sourcecypher.OperationCanonicalUpsert)...)
-	stmts = append(stmts, w.batch(TriggeredByFindingPropsCypher, edges, "triggered_by_finding_props", sourcecypher.OperationCanonicalUpsert)...)
-	stmts = append(stmts, w.batch(TriggeredByFindingRetractCypher, params, "triggered_by_finding_retract", sourcecypher.OperationCanonicalRetract)...)
-	stmts = append(stmts, markCounted(w.batch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased)...)
-	counts, counted, err := w.run(ctx, stmts)
+	edges := incidentFindingEdgeParams(sets, claim)
+	stmts = append(stmts, w.incidentFindingBatch(TriggeredByFindingMergeCypher, edges, "triggered_by_finding_merge", sourcecypher.OperationCanonicalUpsert)...)
+	stmts = append(stmts, w.incidentFindingBatch(TriggeredByFindingPropsCypher, edges, "triggered_by_finding_props", sourcecypher.OperationCanonicalUpsert)...)
+	stmts = append(stmts, w.incidentFindingBatch(TriggeredByFindingRetractCypher, params, "triggered_by_finding_retract", sourcecypher.OperationCanonicalRetract)...)
+	stmts = append(stmts, markIncidentFindingCounted(w.incidentFindingBatch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased)...)
+	counts, counted, err := w.runIncidentFindingStatements(ctx, stmts)
 	if err != nil {
 		return bridge.WriteStats{}, err
 	}
@@ -101,19 +101,19 @@ func (w *Writer) ReleaseIncidentFinding(ctx context.Context, sets []bridge.Incid
 	if w == nil || w.executor == nil {
 		return fmt.Errorf("incident finding writer executor is required")
 	}
-	params, err := setParams(sets, claim)
+	params, err := incidentFindingSetParams(sets, claim)
 	if err != nil {
 		return err
 	}
-	_, _, err = w.run(ctx, markCounted(w.batch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased))
+	_, _, err = w.runIncidentFindingStatements(ctx, markIncidentFindingCounted(w.incidentFindingBatch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased))
 	return err
 }
 
-// setParams binds one UNWIND row per set, sorted by incident uid, each with
+// incidentFindingSetParams binds one UNWIND row per set, sorted by incident uid, each with
 // the keep list the retract complements. The claim, retract, and release
-// statements use these rows, and setParams also holds the fence validation
-// that edgeParams relies on.
-func setParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error) {
+// statements use these rows, and incidentFindingSetParams also holds the fence validation
+// that incidentFindingEdgeParams relies on.
+func incidentFindingSetParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error) {
 	if strings.TrimSpace(claim) == "" {
 		return nil, fmt.Errorf("incident finding bridge needs a claim token")
 	}
@@ -138,11 +138,11 @@ func setParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error
 	return params, nil
 }
 
-// edgeParams binds one flat UNWIND row per edge, sorted by incident uid and
+// incidentFindingEdgeParams binds one flat UNWIND row per edge, sorted by incident uid and
 // then finding uid, for the merge and props statements. Each row repeats its
 // incident's exact fence and claim, because row is the only map binding a
-// graph write may store. Callers validate sets with setParams first.
-func edgeParams(sets []bridge.IncidentSet, claim string) []map[string]any {
+// graph write may store. Callers validate sets with incidentFindingSetParams first.
+func incidentFindingEdgeParams(sets []bridge.IncidentSet, claim string) []map[string]any {
 	var params []map[string]any
 	for _, set := range sets {
 		for _, e := range set.Edges {
@@ -165,9 +165,9 @@ func edgeParams(sets []bridge.IncidentSet, claim string) []map[string]any {
 	return params
 }
 
-// batch builds the batched statements for one Cypher body with this
+// incidentFindingBatch builds the batched statements for one Cypher body with this
 // writer's phase and entity metadata.
-func (w *Writer) batch(cypher string, rows []map[string]any, step string, operation sourcecypher.Operation) []sourcecypher.Statement {
+func (w *Writer) incidentFindingBatch(cypher string, rows []map[string]any, step string, operation sourcecypher.Operation) []sourcecypher.Statement {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -183,19 +183,19 @@ func (w *Writer) batch(cypher string, rows []map[string]any, step string, operat
 	return stmts
 }
 
-// markCounted tags stmts as counted statements of kind.
-func markCounted(stmts []sourcecypher.Statement, kind countKind) []sourcecypher.Statement {
+// markIncidentFindingCounted tags stmts as counted statements of kind.
+func markIncidentFindingCounted(stmts []sourcecypher.Statement, kind countKind) []sourcecypher.Statement {
 	for i := range stmts {
 		stmts[i].Parameters[countedKey] = kind
 	}
 	return stmts
 }
 
-// run executes stmts one at a time, collecting counted-write totals when
+// runIncidentFindingStatements executes stmts one at a time, collecting counted-write totals when
 // the executor supports them. A counted statement whose executor reports
 // unsupported falls back to a plain execute and reports counted=false, so
 // callers never read a zero as a fence rejection.
-func (w *Writer) run(ctx context.Context, stmts []sourcecypher.Statement) (map[countKind]int64, bool, error) {
+func (w *Writer) runIncidentFindingStatements(ctx context.Context, stmts []sourcecypher.Statement) (map[countKind]int64, bool, error) {
 	counts := map[countKind]int64{}
 	counter, canCount := w.executor.(sourcecypher.CountedWriteExecutor)
 	counted := canCount

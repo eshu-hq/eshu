@@ -55,7 +55,7 @@ func testSet() bridge.IncidentSet {
 func TestWriteStatementsAreFencedAndAnchorOnly(t *testing.T) {
 	t.Parallel()
 	exec := &captureExecutor{}
-	w := NewWriter(exec, 0)
+	w := NewIncidentFindingGraphWriter(exec, 0)
 	ctx := context.Background()
 	if _, err := w.ClaimIncidentFinding(ctx, []bridge.IncidentSet{testSet()}, "claim-1"); err != nil {
 		t.Fatal(err)
@@ -116,10 +116,10 @@ func TestSetParamsSortsKeepListAndRejectsBlankFence(t *testing.T) {
 	t.Parallel()
 	bad := testSet()
 	bad.GenerationID = ""
-	if _, err := setParams([]bridge.IncidentSet{bad}, "claim-1"); err == nil {
+	if _, err := incidentFindingSetParams([]bridge.IncidentSet{bad}, "claim-1"); err == nil {
 		t.Fatal("setParams accepted a blank generation fence")
 	}
-	if _, err := setParams([]bridge.IncidentSet{testSet()}, ""); err == nil {
+	if _, err := incidentFindingSetParams([]bridge.IncidentSet{testSet()}, ""); err == nil {
 		t.Fatal("setParams accepted a blank claim")
 	}
 	unsorted := testSet()
@@ -128,7 +128,7 @@ func TestSetParamsSortsKeepListAndRejectsBlankFence(t *testing.T) {
 		{FindingUID: "cloud-security-finding:a"},
 		{FindingUID: "cloud-security-finding:m"},
 	}
-	params, err := setParams([]bridge.IncidentSet{unsorted}, "claim-1")
+	params, err := incidentFindingSetParams([]bridge.IncidentSet{unsorted}, "claim-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestWriteFlattensEdgesIntoSortedRows(t *testing.T) {
 		},
 	}
 	exec := &captureExecutor{}
-	if _, err := NewWriter(exec, 0).WriteIncidentFinding(context.Background(), sets, "claim-1"); err != nil {
+	if _, err := NewIncidentFindingGraphWriter(exec, 0).WriteIncidentFinding(context.Background(), sets, "claim-1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(exec.stmts) != 4 {
