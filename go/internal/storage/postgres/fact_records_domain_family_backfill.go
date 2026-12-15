@@ -245,7 +245,9 @@ func runFactRecordsDomainFamilyBatch(
 		}
 	}
 
-	nextSweepRows := sweepRowsUpdated + updated
+	// Track observed NULL candidates (not just RowsAffected) so a row skipped
+	// by a concurrent fact_kind rewrite can never let a sweep stamp ready.
+	nextSweepRows := sweepRowsUpdated + int64(len(batch))
 	if len(batch) < pageSize {
 		return finishDomainFamilySweep(ctx, tx, nextSweepRows, sweepNumber, updated, report)
 	}

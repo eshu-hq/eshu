@@ -90,6 +90,9 @@ func (t *domainFamilyFakeTx) QueryContext(ctx context.Context, query string, arg
 		for _, id := range ids {
 			out = append(out, []any{id, t.db.records[id].factKind})
 		}
+		if t.db.onSelect != nil {
+			t.db.onSelect(t.db.selectBatchCalls, t.db)
+		}
 		return &domainFamilyFakeRows{rows: out}, nil
 	default:
 		return t.db.QueryContext(ctx, query, args...)
@@ -167,6 +170,7 @@ type domainFamilyFakeDB struct {
 	updateBatchCalls int
 	markReadyCalls   int
 	beginCalls       int
+	onSelect         func(call int, d *domainFamilyFakeDB)
 	onCommit         func(call int, d *domainFamilyFakeDB)
 }
 
@@ -382,5 +386,70 @@ func TestFactRecordsDomainFamilyUpdateSQLIsGuarded(t *testing.T) {
 		if !strings.Contains(selectFactRecordsDomainFamilyBatchSQL, fragment) {
 			t.Fatalf("selectFactRecordsDomainFamilyBatchSQL missing keyset clause %q", fragment)
 		}
+	}
+}
+
+func TestFactRecordsDomainFamilyBackfillSkippedUpdateDoesNotStampReady(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		pageSize int
+	}{
+		{name: "partial_final_batch", pageSize: 5},
+		{name: "full_page_then_empty_eof", pageSize: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := newDomainFamilyFakeDB()
+			fake.records["fact-001"] = domainFamilyFakeRow{factID: "fact-001", factKind: "file"}
+			fake.onSelect = func(call int, d *domainFamilyFakeDB) {
+				if call == 1 {
+					rec := d.records["fact-001"]
+					rec.factKind = "content"
+					d.records["fact-001"] = rec
+				}
+			}
+
+			r1, err := RunFactRecordsDomainFamilyBackfillPass(context.Background(), fake, FactRecordsDomainFamilyBackfillOptions{
+				BatchesPerPass: 5,
+				PageSize:       tc.pageSize,
+				PassBudget:     time.Minute,
+			})
+			if err != nil {
+				t.Fatalf("pass 1: %v", err)
+			}
+			if !r1.SweepComplete || r1.Ready || r1.MarkedReady || r1.RowsUpdated != 0 || fake.ready || fake.markReadyCalls != 0 {
+				t.Fatalf("skipped update must not stamp ready: report=%+v fakeReady=%v markCalls=%d", r1, fake.ready, fake.markReadyCalls)
+			}
+			if fake.records["fact-001"].domainFamily != nil {
+				t.Fatalf("fact-001 must remain NULL after concurrent fact_kind rewrite")
+			}
+
+			r2, err := RunFactRecordsDomainFamilyBackfillPass(context.Background(), fake, FactRecordsDomainFamilyBackfillOptions{
+				BatchesPerPass: 5,
+				PageSize:       tc.pageSize,
+				PassBudget:     time.Minute,
+			})
+			if err != nil {
+				t.Fatalf("pass 2: %v", err)
+			}
+			if r2.RowsUpdated != 1 || !r2.SweepComplete || r2.Ready || fake.ready {
+				t.Fatalf("pass 2 must fill skipped row without stamping ready yet: report=%+v fakeReady=%v", r2, fake.ready)
+			}
+
+			r3, err := RunFactRecordsDomainFamilyBackfillPass(context.Background(), fake, FactRecordsDomainFamilyBackfillOptions{
+				BatchesPerPass: 5,
+				PageSize:       tc.pageSize,
+				PassBudget:     time.Minute,
+			})
+			if err != nil {
+				t.Fatalf("pass 3: %v", err)
+			}
+			if !r3.SweepComplete || !r3.Ready || !r3.MarkedReady || !fake.ready {
+				t.Fatalf("pass 3 clean zero-observation sweep must stamp ready: report=%+v fakeReady=%v", r3, fake.ready)
+			}
+		})
 	}
 }
