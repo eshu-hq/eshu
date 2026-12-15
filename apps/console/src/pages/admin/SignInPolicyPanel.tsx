@@ -10,13 +10,14 @@
 // inline error rather than a client-side check — the guardrail cannot be
 // evaluated correctly from the console alone (it depends on server-side
 // provider-connection-test and SSO-admin-proof state).
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import { fmt } from "./adminFormat";
 import { loadAdminSignInPolicy, updateAdminSignInPolicy } from "../../api/adminSignInPolicy";
 import type { AdminSignInPolicy, SignInPolicyUpdateInput } from "../../api/adminSignInPolicy";
 import type { EshuApiClient } from "../../api/client";
 import { Panel } from "../../components/atoms";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 // secondsToMinutesInput/minutesInputToSeconds convert the wire's
 // idle/absolute *_timeout_seconds fields to a whole-minutes form field —
@@ -43,35 +44,27 @@ export function SignInPolicyPanel({
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {
-  const [policy, setPolicy] = useState<AdminSignInPolicy | undefined>(undefined);
-  const [unavailable, setUnavailable] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [policyOverride, setPolicyOverride] = useState<{
+    readonly client: EshuApiClient | undefined;
+    readonly policy: AdminSignInPolicy;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeIsError, setNoticeIsError] = useState(false);
   const [idleMinutesInput, setIdleMinutesInput] = useState("");
   const [absoluteMinutesInput, setAbsoluteMinutesInput] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setUnavailable(true);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    void loadAdminSignInPolicy(client).then((r) => {
-      if (cancelled) return;
-      setPolicy(r.policy);
-      setUnavailable(r.provenance === "unavailable");
-      setIdleMinutesInput(secondsToMinutesInput(r.policy?.idle_timeout_seconds));
-      setAbsoluteMinutesInput(secondsToMinutesInput(r.policy?.absolute_timeout_seconds));
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  const res = useAsyncResource(() => loadAdminSignInPolicy(client!), [client], {
+    enabled: Boolean(client),
+    initialLoading: Boolean(client),
+    resetDataOnReload: true,
+    fallbackError: "Sign-in policy unavailable from this source.",
+    onSuccess: (loaded) => {
+      setPolicyOverride(null);
+      setIdleMinutesInput(secondsToMinutesInput(loaded.policy?.idle_timeout_seconds));
+      setAbsoluteMinutesInput(secondsToMinutesInput(loaded.policy?.absolute_timeout_seconds));
+    },
+  });
 
   const applyUpdate = useCallback(
     async (input: SignInPolicyUpdateInput) => {
@@ -82,7 +75,7 @@ export function SignInPolicyPanel({
       const outcome = await updateAdminSignInPolicy(client, input);
       setSaving(false);
       if (outcome.ok && outcome.policy) {
-        setPolicy(outcome.policy);
+        setPolicyOverride({ client, policy: outcome.policy });
         setIdleMinutesInput(secondsToMinutesInput(outcome.policy.idle_timeout_seconds));
         setAbsoluteMinutesInput(secondsToMinutesInput(outcome.policy.absolute_timeout_seconds));
         setNotice("Sign-in policy updated.");
@@ -93,6 +86,11 @@ export function SignInPolicyPanel({
     },
     [client],
   );
+
+  const loading = Boolean(client) && res.loading && res.data === null;
+  const unavailable = !client || Boolean(res.error) || res.data?.provenance === "unavailable";
+  const policy =
+    policyOverride && policyOverride.client === client ? policyOverride.policy : res.data?.policy;
 
   if (loading) {
     return (

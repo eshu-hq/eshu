@@ -8,7 +8,7 @@
 // Stale-load guard: rotate/revoke are confirm-then-call, disable the acted-on
 // row while in flight, and call onChanged to make the parent refetch the
 // list — the same refreshKey pattern AdminTokensPanel.tsx uses.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { CreateApiTokenControl } from "./CreateApiTokenControl";
 import { fmt, isExpired } from "./tokenFormat";
@@ -41,13 +41,7 @@ export function TokensSection({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [rotated, setRotated] = useState<CreatedAPIToken | null>(null);
-  const { confirm, confirmDialog, cancelConfirm } = useConfirm();
-
-  // A source change invalidates a confirmation opened against the previous
-  // client — see AdminTokensPanel for the full reasoning.
-  useEffect(() => {
-    cancelConfirm();
-  }, [client, cancelConfirm]);
+  const { confirm, confirmDialog } = useConfirm(client);
 
   async function handleRotate(tokenId: string): Promise<void> {
     if (!client) return;
@@ -117,53 +111,55 @@ export function TokensSection({
       {tokens.length === 0 ? (
         <p className="empty-note">No tokens found.</p>
       ) : (
-        <table className="data-table" aria-label="API tokens">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Label</th>
-              <th>Class</th>
-              <th>Issued</th>
-              <th>Expires</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tokens.map((t) => {
-              const revoked = Boolean(t.revoked_at);
-              const expired = isExpired(t.expires_at);
-              return (
-                <tr key={t.token_id}>
-                  <td>{t.token_id}</td>
-                  <td>{t.display_label ?? "—"}</td>
-                  <td>{t.token_class ?? "—"}</td>
-                  <td>{fmt(t.issued_at)}</td>
-                  <td>{fmt(t.expires_at)}</td>
-                  <td>{statusBadge(revoked, expired)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      disabled={!client || busyId === t.token_id || revoked}
-                      onClick={() => void handleRotate(t.token_id)}
-                    >
-                      {busyId === t.token_id ? "Working…" : "Rotate"}
-                    </button>{" "}
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      disabled={!client || busyId === t.token_id || revoked}
-                      onClick={() => void handleRevoke(t.token_id)}
-                    >
-                      {busyId === t.token_id ? "Working…" : "Revoke"}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-scroll" tabIndex={0}>
+          <table className="data-table" aria-label="API tokens">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Label</th>
+                <th>Class</th>
+                <th>Issued</th>
+                <th>Expires</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tokens.map((t) => {
+                const revoked = Boolean(t.revoked_at);
+                const expired = isExpired(t.expires_at);
+                return (
+                  <tr key={t.token_id}>
+                    <td className="mono">{t.token_id}</td>
+                    <td>{t.display_label ?? "—"}</td>
+                    <td>{t.token_class ?? "—"}</td>
+                    <td>{fmt(t.issued_at)}</td>
+                    <td>{fmt(t.expires_at)}</td>
+                    <td>{statusBadge(revoked, expired)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        disabled={!client || busyId === t.token_id || revoked}
+                        onClick={() => void handleRotate(t.token_id)}
+                      >
+                        {busyId === t.token_id ? "Working…" : "Rotate"}
+                      </button>{" "}
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        disabled={!client || busyId === t.token_id || revoked}
+                        onClick={() => void handleRevoke(t.token_id)}
+                      >
+                        {busyId === t.token_id ? "Working…" : "Revoke"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {client ? <CreateApiTokenControl client={client} onCreated={onChanged} /> : null}
     </Panel>

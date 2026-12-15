@@ -1,27 +1,13 @@
 // pages/AdminPage.tsx
-// Console admin UX (issue #3703, #3462 criterion #4): a capability-aware admin
-// surface covering invitations, role assignments, roles & grants, Identity &
-// Access (providers, group mappings, sign-in policy — #4967), API tokens,
-// audit, and the live evidence bundle (issue #4045). Each concern is its own
-// panel component (under apps/console/src/pages/admin/) that loads its own
-// data, renders metadata only (no secrets/hashes/invite-codes/external-group
-// names), and surfaces "unavailable" on a load error rather than fabricated
-// rows.
+// Console admin UX (issue #3703, #3462 criterion #4): a capability-aware
+// tabbed admin workbench covering Identity & Access (providers, group mappings,
+// sign-in policy — #4967), Users & Roles (invitations, role assignments, roles
+// & grants), API tokens, Audit, and Evidence bundle (#4045).
 //
-// This page is UX only — the server enforces authorization on every request.
-// The /admin route is gated by AdminRouteGuard (auth/AdminRouteGuard.tsx);
-// each panel below is additionally gated by its own permission family via
-// visibleAdminPanels (auth/capabilityAccess.ts) so a delegated role — e.g.
-// one holding only `tokens` — sees just its panel (issue #4969). Fail-open
-// (every panel) whenever the catalog is not enforced, preserving the
-// pre-#4969 #3703 contract.
-//
-// AdminIdentityAccessPanel (the #4967 provider-config CRUD area — the
-// heaviest addition on this page) is loaded via React.lazy/dynamic import to
-// keep it out of the eager main chunk, the same pattern appRoutes.tsx already
-// uses for WorkspacePage, needed to stay under the console bundle-budget gate
-// (scripts/console-bundle-budget.mjs).
-import { lazy, Suspense } from "react";
+// Each tab mounts lazily only when selected, avoiding a 10-request fan-out on
+// initial /admin load while preserving per-panel permission-family gating via
+// visibleAdminPanels (auth/capabilityAccess.ts).
+import { lazy, Suspense, useMemo, useState } from "react";
 
 import type { BrowserSessionAuth, EshuApiClient } from "../api/client";
 import { visibleAdminPanels } from "../auth/capabilityAccess";
@@ -38,48 +24,112 @@ const AdminIdentityAccessPanel = lazy(() =>
   import("./admin/AdminIdentityAccessPanel").then((m) => ({ default: m.AdminIdentityAccessPanel })),
 );
 
+type AdminTabId = "identityAccess" | "accessRoles" | "tokens" | "audit" | "evidenceBundle";
+
+interface AdminTabDef {
+  readonly id: AdminTabId;
+  readonly label: string;
+}
+
 export function AdminPage({
   client,
   baseUrl,
   auth,
 }: {
   readonly client?: EshuApiClient;
-  // baseUrl is the Eshu API origin, used to render the read-only OIDC
-  // redirect URI / SAML SP entity id + ACS URL an operator copies into their
-  // IdP (#4967). Defaults to "" (relative URLs) when not supplied.
   readonly baseUrl?: string;
-  // auth drives per-panel family gating (#4969). Undefined fails open
-  // (every panel renders), matching capabilityAccess.ts's ambiguous-case
-  // policy.
   readonly auth?: BrowserSessionAuth | null;
 }): React.JSX.Element {
   const visible = visibleAdminPanels(auth);
+  const tabs = useMemo<readonly AdminTabDef[]>(() => {
+    const list: AdminTabDef[] = [];
+    if (visible.has("identityAccess")) {
+      list.push({ id: "identityAccess", label: "Identity & Access" });
+    }
+    if (visible.has("invitations") || visible.has("assignments") || visible.has("roles")) {
+      list.push({ id: "accessRoles", label: "Users & Roles" });
+    }
+    if (visible.has("tokens")) {
+      list.push({ id: "tokens", label: "API tokens" });
+    }
+    if (visible.has("audit")) {
+      list.push({ id: "audit", label: "Audit" });
+    }
+    if (visible.has("evidenceBundle")) {
+      list.push({ id: "evidenceBundle", label: "Evidence bundle" });
+    }
+    return list;
+  }, [visible]);
+
+  const [selectedTab, setSelectedTab] = useState<AdminTabId>("identityAccess");
+  const activeTab: AdminTabId | null = tabs.some((t) => t.id === selectedTab)
+    ? selectedTab
+    : (tabs[0]?.id ?? null);
+
   return (
     <section className="page-shell">
       <h1>Admin</h1>
       <p className="admin-subtitle">
-        Capability-aware admin UX. The server enforces authorization on every request; this surface
-        renders metadata only and never exposes secrets.
+        Capability-aware admin workbench. The server enforces authorization on every request; this
+        surface renders metadata only and never exposes secrets.
       </p>
-      <div className="panel-grid">
-        {visible.has("invitations") ? <AdminInvitationsPanel client={client} /> : null}
-        {visible.has("assignments") ? <AdminAssignmentsPanel client={client} /> : null}
-        {visible.has("roles") ? <AdminRolesPanel client={client} /> : null}
-        {visible.has("identityAccess") ? (
-          <Suspense
-            fallback={
-              <section className="panel identity-access-panel">
-                <p className="empty-note">Loading Identity & Access…</p>
-              </section>
-            }
+
+      {tabs.length > 0 ? (
+        <>
+          {tabs.length > 1 ? (
+            <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+              {tabs.map((tab) => {
+                const selected = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    id={`admin-tab-${tab.id}`}
+                    role="tab"
+                    type="button"
+                    aria-selected={selected}
+                    aria-controls={`admin-panel-${tab.id}`}
+                    className={`admin-tab${selected ? " active" : ""}`}
+                    onClick={() => setSelectedTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div
+            className="panel-grid"
+            id={activeTab ? `admin-panel-${activeTab}` : undefined}
+            role={tabs.length > 1 ? "tabpanel" : undefined}
+            aria-labelledby={tabs.length > 1 && activeTab ? `admin-tab-${activeTab}` : undefined}
           >
-            <AdminIdentityAccessPanel client={client} baseUrl={baseUrl} />
-          </Suspense>
-        ) : null}
-        {visible.has("tokens") ? <AdminTokensPanel client={client} /> : null}
-        {visible.has("audit") ? <AdminAuditPanel client={client} /> : null}
-        {visible.has("evidenceBundle") ? <EvidenceBundlePanel client={client} /> : null}
-      </div>
+            {activeTab === "identityAccess" ? (
+              <Suspense
+                fallback={
+                  <section className="panel identity-access-panel">
+                    <p className="empty-note">Loading Identity &amp; Access…</p>
+                  </section>
+                }
+              >
+                <AdminIdentityAccessPanel client={client} baseUrl={baseUrl} />
+              </Suspense>
+            ) : null}
+
+            {activeTab === "accessRoles" ? (
+              <>
+                {visible.has("invitations") ? <AdminInvitationsPanel client={client} /> : null}
+                {visible.has("assignments") ? <AdminAssignmentsPanel client={client} /> : null}
+                {visible.has("roles") ? <AdminRolesPanel client={client} /> : null}
+              </>
+            ) : null}
+
+            {activeTab === "tokens" ? <AdminTokensPanel client={client} /> : null}
+            {activeTab === "audit" ? <AdminAuditPanel client={client} /> : null}
+            {activeTab === "evidenceBundle" ? <EvidenceBundlePanel client={client} /> : null}
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }

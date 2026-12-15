@@ -1,0 +1,39 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useTransientFlag } from "./useTransientFlag";
+
+describe("useTransientFlag", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("activates on trigger and resets after durationMs", () => {
+    const { result } = renderHook(() => useTransientFlag(1400));
+    expect(result.current[0]).toBe(false);
+
+    act(() => {
+      result.current[1]();
+    });
+    expect(result.current[0]).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(1400);
+    });
+    expect(result.current[0]).toBe(false);
+  });
+
+  it("clears pending timer cleanly on unmount", () => {
+    const clearSpy = vi.spyOn(globalThis, "clearTimeout");
+    const { result, unmount } = renderHook(() => useTransientFlag(1400));
+
+    act(() => {
+      result.current[1]();
+    });
+    unmount();
+    expect(clearSpy).toHaveBeenCalled();
+  });
+});
