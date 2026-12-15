@@ -299,6 +299,55 @@ describe("ProfilePage", () => {
     render(<ProfilePage client={client} />);
     await waitFor(() => expect(screen.getByText("none")).toBeInTheDocument());
   });
+
+  it("never renders stale sessions or profile rows from a previous client after a client swap", async () => {
+    const clientA = {
+      getJson: async (path: string) => {
+        if (path === "/api/v0/auth/profile") return profileFixture;
+        if (path === "/api/v0/auth/sessions") {
+          return {
+            sessions: [
+              {
+                issued_at: "2026-06-24T10:00:00Z",
+                last_seen_at: "2026-06-24T10:05:00Z",
+                idle_expires_at: "2026-06-24T11:00:00Z",
+                absolute_expires_at: "2026-06-25T10:00:00Z",
+                workspace_id: "ws-source-a-only",
+                current: true,
+              },
+            ],
+          };
+        }
+        return tokensFixture;
+      },
+    } as unknown as EshuApiClient;
+
+    const pending = new Promise<never>(() => {});
+    const clientB = {
+      getJson: async (path: string) => {
+        if (path === "/api/v0/auth/sessions") return pending;
+        if (path === "/api/v0/auth/profile") {
+          return {
+            external_provider_config_id: "idp-source-b",
+            active_tenant_id: "ten-b",
+            active_workspace_id: "ws-b",
+            role_ids: ["viewer"],
+            permission_catalog_enforced: false,
+            mfa: { has_active_mfa: false },
+            memberships: [],
+          };
+        }
+        return { tokens: [] };
+      },
+    } as unknown as EshuApiClient;
+
+    const { rerender } = render(<ProfilePage client={clientA} />);
+    expect(await screen.findByText("ws-source-a-only")).toBeInTheDocument();
+
+    rerender(<ProfilePage client={clientB} />);
+    expect(screen.queryByText("ws-source-a-only")).not.toBeInTheDocument();
+    expect(await screen.findByText("Loading profile…")).toBeInTheDocument();
+  });
 });
 
 // ---------------------------------------------------------------------------

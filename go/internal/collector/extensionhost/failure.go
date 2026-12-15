@@ -14,7 +14,14 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // Typed host-side launch failure sentinels wrapped with %w so callers and
@@ -24,6 +31,9 @@ var (
 	// ErrDispatchLeaseExpired marks a claim refused before launch because its
 	// dispatch-granted lease was already expired.
 	ErrDispatchLeaseExpired = errors.New("claim dispatch lease already expired")
+	// ErrExecutionTimeout marks a satellite run canceled because it exceeded
+	// the host's configured MaxExecutionDuration ceiling (#12854).
+	ErrExecutionTimeout = errors.New("extension execution timeout exceeded")
 	// ErrStdoutLimitExceeded marks a satellite result whose stdout exceeded the
 	// configured byte cap.
 	ErrStdoutLimitExceeded = errors.New("extension stdout limit exceeded")
@@ -52,6 +62,8 @@ var (
 // or raw satellite stderr text.
 const (
 	HostFailureReasonExpiredDispatchLease = "expired_dispatch_lease"
+	HostFailureReasonExecutionTimeout     = "execution_timeout"
+	HostFailureReasonClaimLeaseLost       = "claim_lease_lost"
 	HostFailureReasonContextDeadline      = "context_deadline_exceeded"
 	HostFailureReasonContextCanceled      = "context_canceled"
 	HostFailureReasonProcessExit          = "process_exit_error"
@@ -109,7 +121,10 @@ type extensionFailure struct {
 	// retryAfter is the provider-requested delay before the next attempt,
 	// already clamped to MaxRetryAfterDelay. Zero means no request.
 	retryAfter time.Duration
-	cause      error
+	// elapsed records the wall-clock execution duration of an aborted launch
+	// (execution timeout, lease loss, or cancellation) for structured logging.
+	elapsed time.Duration
+	cause   error
 }
 
 // processLaunchError wraps a ProcessRunner or OCIRunner execution error with
@@ -247,6 +262,10 @@ func classifyHostFailureReason(class string, cause error) string {
 		return HostFailureReasonExpiredDispatchLease
 	case errors.Is(cause, ErrStdoutLimitExceeded):
 		return HostFailureReasonStdoutLimitExceeded
+	case errors.Is(cause, collector.ErrClaimLeaseLost):
+		return HostFailureReasonClaimLeaseLost
+	case errors.Is(cause, ErrExecutionTimeout):
+		return HostFailureReasonExecutionTimeout
 	case errors.Is(cause, context.DeadlineExceeded):
 		return HostFailureReasonContextDeadline
 	case errors.Is(cause, context.Canceled):
@@ -362,4 +381,102 @@ func failureClassFromStatus(result sdkcollector.Result, fallback string) string 
 		}
 	}
 	return fallback
+}
+
+// classifyExecutionAbort distinguishes claim lease-loss cancellation, host
+// MaxExecutionDuration timeout, legacy/parent context deadline exceeded, and
+// external cancellation after a satellite run returns an error (#12854).
+// Terminal or non-launch verdicts (such as invalid_result, identity_mismatch,
+// or stdout_limit_exceeded) are never overwritten.
+func (s *Source) classifyExecutionAbort(
+	ctx context.Context,
+	runCtx context.Context,
+	item workflow.WorkItem,
+	elapsed time.Duration,
+	err error,
+) (extensionFailure, bool) {
+	var existing extensionFailure
+	if errors.As(err, &existing) && (existing.terminal || existing.class != FailureClassLaunchFailure) {
+		return extensionFailure{}, false
+	}
+	baseErr := err
+	if errors.As(err, &existing) && existing.cause != nil {
+		baseErr = existing.cause
+	}
+	if errors.Is(baseErr, collector.ErrClaimLeaseLost) ||
+		(errors.Is(baseErr, context.Canceled) && errors.Is(context.Cause(ctx), collector.ErrClaimLeaseLost)) {
+		parentCause := context.Cause(ctx)
+		if !errors.Is(parentCause, collector.ErrClaimLeaseLost) {
+			parentCause = baseErr
+		}
+		s.recordExecutionAbort(ctx, item, HostFailureReasonClaimLeaseLost, elapsed)
+		cause := fmt.Errorf("%w: extension canceled after claim lease loss (elapsed_seconds=%.3f)", parentCause, elapsed.Seconds())
+		if baseErr != nil && !errors.Is(parentCause, baseErr) {
+			cause = fmt.Errorf("%w: %w", cause, baseErr)
+		}
+		return extensionFailure{
+			class:   FailureClassLaunchFailure,
+			reason:  HostFailureReasonClaimLeaseLost,
+			elapsed: elapsed,
+			cause:   cause,
+		}, true
+	}
+	if errors.Is(baseErr, ErrExecutionTimeout) ||
+		(errors.Is(baseErr, context.DeadlineExceeded) && errors.Is(context.Cause(runCtx), ErrExecutionTimeout) && ctx.Err() == nil) {
+		s.recordExecutionAbort(ctx, item, HostFailureReasonExecutionTimeout, elapsed)
+		return extensionFailure{
+			class:   FailureClassLaunchFailure,
+			reason:  HostFailureReasonExecutionTimeout,
+			elapsed: elapsed,
+			cause: fmt.Errorf(
+				"%w: %w (elapsed_seconds=%.3f max_execution_seconds=%.3f)",
+				ErrExecutionTimeout,
+				context.DeadlineExceeded,
+				elapsed.Seconds(),
+				s.maxExecutionDuration.Seconds(),
+			),
+		}, true
+	}
+	if errors.Is(baseErr, context.DeadlineExceeded) {
+		s.recordExecutionAbort(ctx, item, HostFailureReasonContextDeadline, elapsed)
+		return extensionFailure{
+			class:   FailureClassLaunchFailure,
+			reason:  HostFailureReasonContextDeadline,
+			elapsed: elapsed,
+			cause:   baseErr,
+		}, true
+	}
+	if errors.Is(baseErr, context.Canceled) {
+		s.recordExecutionAbort(ctx, item, HostFailureReasonContextCanceled, elapsed)
+		return extensionFailure{
+			class:   FailureClassLaunchFailure,
+			reason:  HostFailureReasonContextCanceled,
+			elapsed: elapsed,
+			cause:   baseErr,
+		}, true
+	}
+	return extensionFailure{}, false
+}
+
+func (s *Source) recordExecutionAbort(ctx context.Context, item workflow.WorkItem, reason string, elapsed time.Duration) {
+	kind := unknownCollectorKind
+	if _, ok := s.collectorKinds[item.CollectorKind]; ok {
+		kind = string(item.CollectorKind)
+	}
+	if s.instruments != nil && s.instruments.ExtensionExecutionAborts != nil {
+		s.instruments.ExtensionExecutionAborts.Add(ctx, 1, metric.WithAttributes(
+			telemetry.AttrCollectorKind(kind),
+			telemetry.AttrReason(reason),
+		))
+	}
+	if span := trace.SpanFromContext(ctx); span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String("failure_reason", reason),
+			attribute.Float64("elapsed_seconds", elapsed.Seconds()),
+		}
+		if reason == HostFailureReasonExecutionTimeout && s.maxExecutionDuration > 0 {
+			attrs = append(attrs, attribute.Float64("max_execution_seconds", s.maxExecutionDuration.Seconds()))
+		}
+		span.AddEvent("extensionhost.execution_aborted", trace.WithAttributes(attrs...))
+	}
 }

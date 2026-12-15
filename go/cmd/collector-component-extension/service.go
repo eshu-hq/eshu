@@ -176,12 +176,13 @@ func buildClaimedService(
 		}
 	}
 	source, err := extensionhost.NewSource(extensionhost.Config{
-		Manifest:            config.Manifest,
-		CollectorInstanceID: config.Instance.InstanceID,
-		ScopeKind:           config.ScopeKind,
-		ConfigHandle:        config.ConfigHandle,
-		Config:              config.ExtensionConfig,
-		Runner:              runner,
+		Manifest:             config.Manifest,
+		CollectorInstanceID:  config.Instance.InstanceID,
+		ScopeKind:            config.ScopeKind,
+		ConfigHandle:         config.ConfigHandle,
+		Config:               config.ExtensionConfig,
+		Runner:               runner,
+		MaxExecutionDuration: config.MaxExecutionDuration,
 		// Stay-core carve-out: slot-scope run rows live only in core
 		// Postgres, so the resolver stays bound to controlStore even
 		// when claims flow through the plane client above. The plane
@@ -279,6 +280,7 @@ func buildClaimedService(
 		Clock:               time.Now,
 		Tracer:              tracer,
 		Instruments:         instruments,
+		Logger:              logger,
 	}, nil
 }
 

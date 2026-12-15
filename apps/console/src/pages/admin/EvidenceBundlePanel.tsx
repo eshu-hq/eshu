@@ -26,8 +26,6 @@
 // not a certification for whoever reads it later. See
 // docs/public/reference/evidence-bundle.md#redaction. This panel shows those
 // fields as plain facts and nothing more.
-import { useEffect, useState } from "react";
-
 import type { EshuApiClient } from "../../api/client";
 import { loadEvidenceBundle } from "../../api/evidenceBundle";
 import type {
@@ -36,6 +34,8 @@ import type {
   EvidenceBundleWire,
 } from "../../api/evidenceBundle";
 import { Badge, Panel } from "../../components/atoms";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
+import { downloadJsonFile } from "../../lib/downloadJson";
 
 const FORBIDDEN_NOTE =
   "Evidence bundle is stack-wide (no repository or tenant selector) and this session's auth mode is not accepted for it, the same posture as its two stack-wide source routes. Run `eshu evidence bundle export --live`, or call GET /api/v0/evidence/bundle with a shared or admin token, instead.";
@@ -63,29 +63,20 @@ export function EvidenceBundlePanel({
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {
-  const [bundle, setBundle] = useState<EvidenceBundleWire | null>(null);
-  const [provenance, setProvenance] = useState<EvidenceBundleProvenance>("live");
-  const [loading, setLoading] = useState(true);
+  const res = useAsyncResource(() => loadEvidenceBundle(client!), [client], {
+    enabled: Boolean(client),
+    initialLoading: Boolean(client),
+    resetDataOnReload: true,
+    fallbackError: "Evidence bundle unavailable from this source.",
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setProvenance("unavailable");
-      setBundle(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    void loadEvidenceBundle(client).then((result) => {
-      if (cancelled) return;
-      setBundle(result.bundle);
-      setProvenance(result.provenance);
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  const loading = Boolean(client) && res.loading && res.data === null;
+  const bundle: EvidenceBundleWire | null = client ? (res.data?.bundle ?? null) : null;
+  const provenance: EvidenceBundleProvenance = !client
+    ? "unavailable"
+    : res.error
+      ? "unavailable"
+      : (res.data?.provenance ?? "unavailable");
 
   if (loading) {
     return (
@@ -128,15 +119,7 @@ export function EvidenceBundlePanel({
 
 function DownloadButton({ bundle }: { readonly bundle: EvidenceBundleWire }): React.JSX.Element {
   function download(): void {
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "evidence-bundle.json";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    downloadJsonFile("evidence-bundle.json", bundle);
   }
 
   return (
@@ -219,21 +202,23 @@ function MissingEvidenceTable({
     return <p className="empty-note">No missing-evidence gaps reported.</p>;
   }
   return (
-    <table className="data-table" aria-label="Missing evidence">
-      <thead>
-        <tr>
-          <th>Family</th>
-          <th>Reason</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.family}>
-            <td>{row.family}</td>
-            <td>{row.reason}</td>
+    <div className="table-scroll" role="region" aria-label="Missing evidence table" tabIndex={0}>
+      <table className="data-table" aria-label="Missing evidence">
+        <thead>
+          <tr>
+            <th>Family</th>
+            <th>Reason</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.family}>
+              <td className="mono">{row.family}</td>
+              <td>{row.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

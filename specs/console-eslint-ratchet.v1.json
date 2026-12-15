@@ -12,8 +12,8 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 53,
-      "setTimeout": 7,
+      "useEffect": 28,
+      "setTimeout": 4,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
@@ -28,18 +28,12 @@
       "apps/console/src/pages/AuthGate.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/CapabilityMatrixPage.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/ContentSearchPage.tsx": {
         "useEffect": 3
       },
       "apps/console/src/pages/DashboardPage.tsx": {
         "useEffect": 2,
         "setTimeout": 1
-      },
-      "apps/console/src/pages/FreshnessCausalityPage.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/GuidedQuestionsPage.tsx": {
         "useEffect": 3
@@ -48,9 +42,6 @@
         "useEffect": 1
       },
       "apps/console/src/pages/LoginPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/ProfilePage.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/SemanticRepositorySelector.tsx": {
@@ -68,62 +59,10 @@
       "apps/console/src/pages/SetupPage.tsx": {
         "useEffect": 2
       },
-      "apps/console/src/pages/StatusPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/SurfaceInventoryPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/TOTPEnrollmentControl.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/WorkspacePage.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/admin/AdminAssignmentsPanel.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/AdminAuditPanel.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/admin/AdminIdPGroupMappingsPanel.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/AdminInvitationsPanel.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/AdminProvidersPanel.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/AdminRolesPanel.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/admin/AdminTokensPanel.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/CopyField.tsx": {
-        "setTimeout": 1
-      },
-      "apps/console/src/pages/admin/EvidenceBundlePanel.tsx": {
-        "useEffect": 1,
-        "setTimeout": 1
-      },
-      "apps/console/src/pages/admin/ProviderConfigDrawer.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/admin/SignInPolicyPanel.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/home/KnowledgeHomePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/operations/OperationsLiveBoard.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/tokens/TokenRevealPanel.tsx": {
-        "setTimeout": 1
-      },
-      "apps/console/src/pages/tokens/TokensSection.tsx": {
         "useEffect": 1
       },
       "apps/console/src/pages/useDashboardSuggestedQuestions.ts": {

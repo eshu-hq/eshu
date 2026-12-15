@@ -37,10 +37,34 @@ type FindingsCoverageSummary struct {
 	WarningsTruncated      bool
 }
 
+// FindingsCoverageMatrixFilter scopes active-generation AWS scan coverage
+// matrix reads to the caller's grants and request filters.
+type FindingsCoverageMatrixFilter struct {
+	Scoped          bool
+	AllowedScopeIDs []string
+	AccountID       string
+	Region          string
+	SourceService   string
+	Status          string
+}
+
+// FindingsCoverageMatrix holds the filtered, sorted per-(account_id, region,
+// source_service) matrix rows, top-level rollup summary, and truncation flags.
+type FindingsCoverageMatrix struct {
+	Rows              []pgseccov.MatrixRow
+	Summary           pgseccov.MatrixSummary
+	ObservedData      bool
+	ScopesTruncated   bool
+	AttemptsTruncated bool
+	WarningsTruncated bool
+}
+
 // FindingsCoverageStore reads active-generation security findings coverage gaps
-// (unread, capped, not subscribed) across authorized AWS scopes.
+// (unread, capped, not subscribed) and the per-account, per-region coverage
+// matrix across authorized AWS scopes.
 type FindingsCoverageStore interface {
 	SummarizeFindingsCoverage(context.Context, FindingsCoverageFilter) (FindingsCoverageSummary, error)
+	ReadCoverageMatrix(context.Context, FindingsCoverageMatrixFilter) (FindingsCoverageMatrix, error)
 }
 
 // PostgresFindingsCoverageStore adapts storage/postgres/security/coverage.Store
@@ -84,6 +108,36 @@ func (s PostgresFindingsCoverageStore) SummarizeFindingsCoverage(
 		NotSubscribedByService: summary.NotSubscribedByService,
 		ScopesTruncated:        summary.ScopesTruncated,
 		WarningsTruncated:      summary.WarningsTruncated,
+	}, nil
+}
+
+// ReadCoverageMatrix returns the deterministic per-account, per-region AWS scan
+// coverage matrix and rollup summary across authorized active AWS scopes.
+func (s PostgresFindingsCoverageStore) ReadCoverageMatrix(
+	ctx context.Context,
+	filter FindingsCoverageMatrixFilter,
+) (FindingsCoverageMatrix, error) {
+	if s.store == nil {
+		return FindingsCoverageMatrix{}, fmt.Errorf("security findings coverage reader is required")
+	}
+	res, err := s.store.ReadMatrix(ctx, pgseccov.MatrixFilter{
+		Scoped:          filter.Scoped,
+		AllowedScopeIDs: filter.AllowedScopeIDs,
+		AccountID:       filter.AccountID,
+		Region:          filter.Region,
+		SourceService:   filter.SourceService,
+		Status:          filter.Status,
+	})
+	if err != nil {
+		return FindingsCoverageMatrix{}, fmt.Errorf("read security findings coverage matrix: %w", err)
+	}
+	return FindingsCoverageMatrix{
+		Rows:              res.Rows,
+		Summary:           res.Summary,
+		ObservedData:      res.ObservedData,
+		ScopesTruncated:   res.ScopesTruncated,
+		AttemptsTruncated: res.AttemptsTruncated,
+		WarningsTruncated: res.WarningsTruncated,
 	}, nil
 }
 

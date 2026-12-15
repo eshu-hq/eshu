@@ -7,8 +7,8 @@
 // snippet as a wrong-but-plausible MCP host). Without a configured
 // mcpEndpointHost, the panel must render the unmistakable placeholder
 // instead.
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TokenRevealPanel } from "./TokenRevealPanel";
 import type { CreatedAPIToken } from "../../api/userProfile";
@@ -50,5 +50,32 @@ describe("TokenRevealPanel — MCP config snippet endpoint", () => {
       />,
     );
     expect(configFieldValue()).toContain("https://eshu.example.com/mcp/message");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows transient Copied feedback via useTransientFlag and resets after 1600ms", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<TokenRevealPanel token={token} onDismiss={() => {}} />);
+    const copyButtons = screen.getAllByRole("button", { name: "Copy" });
+    await act(async () => {
+      fireEvent.click(copyButtons[0]!);
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith("raw-generated-token");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(screen.queryByRole("button", { name: "Copied" })).not.toBeInTheDocument();
   });
 });

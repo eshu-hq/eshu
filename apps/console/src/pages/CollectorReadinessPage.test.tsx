@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { CollectorReadinessPage } from "./CollectorReadinessPage";
 import type { CollectorReadinessRow } from "../api/collectorReadiness";
@@ -30,6 +30,21 @@ describe("CollectorReadinessPage", () => {
     expect(
       screen.getByText("claim-driven collector registered with claims disabled"),
     ).toBeInTheDocument();
+  });
+
+  it("filters collectors by readiness pill and search query", () => {
+    render(<CollectorReadinessPage rows={rows} provenance="live" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Failed (1)" }));
+    expect(screen.getByText("AWS Cloud")).toBeInTheDocument();
+    expect(screen.queryByText("Git Repository")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All (8)" }));
+    fireEvent.change(screen.getByLabelText("Filter collector readiness"), {
+      target: { value: "git-primary" },
+    });
+    expect(screen.getByText("Git Repository")).toBeInTheDocument();
+    expect(screen.queryByText("AWS Cloud")).not.toBeInTheDocument();
   });
 });
 

@@ -152,15 +152,23 @@ status counts because an unvalidated result's statuses are not trusted.
 `ResultRecord` holds no scope, instance, work item, generation, or URL value by
 construction. For host verdicts (`ResultOriginHost`), `ResultRecord` carries a
 bounded closed `FailureReason` (`HostFailureReason*`) plus numeric process
-metadata (`LaunchExitCode`, `LaunchStderrBytes`) emitted on the
-`component extension result` log line as `extension_status.failure_reason`,
-`extension_status.exit_code`, and `extension_status.stderr_bytes` without ever
-logging raw stderr strings or claim identifiers. Host `launch_failure` errors
-wrap typed sentinels (`ErrDispatchLeaseExpired`, `ErrProcessLaunch`,
-`ErrOCILaunch`, `ErrDerivedTargetResolve`, `ErrScopeQueryResolve`,
-`ErrDecodeResult`, `ErrEncodeRequest`, `ErrRunnerConfig`,
-`ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a bounded
-`FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
+metadata (`LaunchExitCode`, `LaunchStderrBytes`, `LaunchElapsed`) emitted on
+the `component extension result` log line as `extension_status.failure_reason`,
+`extension_status.exit_code`, `extension_status.stderr_bytes`, and
+`extension_status.elapsed_seconds` without ever logging raw stderr strings or
+claim identifiers. `Config.MaxExecutionDuration` decouples the satellite's hard
+execution deadline from `item.LeaseExpiresAt` (#12854): when positive, the host
+ships `now + MaxExecutionDuration` (clamped to any tighter parent context
+deadline) on `Request.Claim.Deadline` and the runner context, while background
+heartbeats cancel the parent context immediately with
+`collector.ErrClaimLeaseLost` on lease loss. Aborted runs emit
+`eshu_dp_extension_execution_aborts_total` (`collector_kind`, `reason`) and a
+`extensionhost.execution_aborted` span event. Host `launch_failure` errors wrap
+typed sentinels (`ErrDispatchLeaseExpired`, `ErrExecutionTimeout`,
+`ErrProcessLaunch`, `ErrOCILaunch`, `ErrDerivedTargetResolve`,
+`ErrScopeQueryResolve`, `ErrDecodeResult`, `ErrEncodeRequest`,
+`ErrRunnerConfig`, `ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a
+bounded `FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
 `ClaimedService` and collector status APIs preserve the underlying launch cause
 across retries and `attempt_budget_exhausted` escalations.
 

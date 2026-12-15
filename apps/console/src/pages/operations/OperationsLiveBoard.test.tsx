@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -400,5 +400,55 @@ describe("OperationsPage live operations board", () => {
       await screen.findByText(/Live operations board is unavailable/i, {}, suspenseCrossingTimeout),
     ).toBeInTheDocument();
     expect(screen.getByText("GET /api/v0/repositories/language-inventory")).toBeInTheDocument();
+  });
+
+  it("stops polling when paused, refreshes once on demand while paused, and resumes polling", async () => {
+    const get = vi.fn(async () => ({ data: operationsWire(), error: null, truth: null }));
+    const client = { get } as unknown as EshuApiClient;
+
+    // Wait for lazy OperationsLiveBoard chunk under real timers first, then test pause/resume.
+    render(<OperationsPage model={demoModel} client={client} pollMs={200} />, {
+      wrapper: MemoryRouter,
+    });
+    const pauseBtn = await screen.findByRole(
+      "button",
+      { name: "Pause polling" },
+      suspenseCrossingTimeout,
+    );
+    expect(get.mock.calls.length).toBeGreaterThanOrEqual(1);
+
+    vi.useFakeTimers();
+    fireEvent.click(pauseBtn);
+    const countWhenPaused = get.mock.calls.length;
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(countWhenPaused);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh now" }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(countWhenPaused + 1);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(countWhenPaused + 1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume polling" }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBe(countWhenPaused + 2);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(get.mock.calls.length).toBeGreaterThan(countWhenPaused + 2);
   });
 });

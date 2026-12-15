@@ -1,3 +1,5 @@
+import { useMemo, useState } from "react";
+
 import type { CollectorReadinessRow, CollectorReadinessState } from "../api/collectorReadiness";
 import type { SectionProvenance } from "../api/eshuConsoleLive";
 import { Badge, CollectorGlyph, Panel, StatTile } from "../components/atoms";
@@ -7,6 +9,8 @@ interface CollectorReadinessPageProps {
   readonly provenance: SectionProvenance;
   readonly rows: readonly CollectorReadinessRow[];
 }
+
+type ReadinessFilter = "all" | "blocked" | "failed" | "implemented" | "unsupported";
 
 const STATE_TONE: Record<CollectorReadinessState, "crit" | "neutral" | "teal" | "warn"> = {
   disabled: "neutral",
@@ -23,13 +27,42 @@ export function CollectorReadinessPage({
   provenance,
   rows,
 }: CollectorReadinessPageProps): React.JSX.Element {
-  const groups = groupedRows(rows);
+  const [filter, setFilter] = useState<ReadinessFilter>("all");
+  const [query, setQuery] = useState("");
+
   const implemented = rows.filter((row) => row.state === "implemented").length;
+  const failed = rows.filter((row) => row.state === "failed").length;
   const blocked = rows.filter((row) =>
     ["failed", "gated", "partial", "stale"].includes(row.state),
   ).length;
   const hidden = rows.filter((row) => row.state === "permission_hidden").length;
   const unsupported = rows.filter((row) => row.state === "unsupported").length;
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (filter === "failed" && row.state !== "failed") return false;
+      if (filter === "blocked" && !["failed", "gated", "partial", "stale"].includes(row.state)) {
+        return false;
+      }
+      if (filter === "implemented" && row.state !== "implemented") return false;
+      if (filter === "unsupported" && row.state !== "unsupported") return false;
+      if (needle === "") return true;
+      return `${row.displayName} ${row.instanceId} ${row.kind} ${row.family} ${row.stateLabel} ${row.blockingGate}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [filter, query, rows]);
+
+  const groups = useMemo(() => groupedRows(filtered), [filtered]);
+  const pills: readonly { readonly id: ReadinessFilter; readonly label: string }[] = [
+    { id: "all", label: `All (${rows.length})` },
+    { id: "failed", label: `Failed (${failed})` },
+    { id: "blocked", label: `Blocked (${blocked})` },
+    { id: "implemented", label: `Implemented (${implemented})` },
+    { id: "unsupported", label: `Unsupported (${unsupported})` },
+  ];
+
   return (
     <div className="page collector-readiness-page">
       <div className="page-intro">
@@ -72,11 +105,47 @@ export function CollectorReadinessPage({
           confused with redacted evidence.
         </p>
       </Panel>
+      {rows.length > 0 ? (
+        <div className="collector-readiness-toolbar mt">
+          <div
+            className="collector-readiness-pills"
+            role="group"
+            aria-label="Filter collectors by readiness state"
+          >
+            {pills.map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                aria-pressed={filter === pill.id}
+                className={`collector-readiness-pill${filter === pill.id ? " active" : ""}`}
+                onClick={() => setFilter(pill.id)}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+          <div className="searchbox compact">
+            <input
+              aria-label="Filter collector readiness"
+              placeholder="Filter collector, instance, or gate…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        </div>
+      ) : null}
       {groups.map(([family, familyRows]) => (
         <section aria-label={family} className="collector-readiness-family mt" key={family}>
           <Panel className="flush" title={family} sub={`${familyRows.length} collectors`}>
-            <div className="collector-readiness-scroll">
+            <div className="collector-readiness-scroll" tabIndex={0}>
               <table className="tbl collector-readiness-table">
+                <colgroup>
+                  <col style={{ width: "22%" }} />
+                  <col style={{ width: "13%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "21%" }} />
+                  <col style={{ width: "24%" }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Collector</th>
@@ -119,6 +188,10 @@ export function CollectorReadinessPage({
       {rows.length === 0 ? (
         <Panel className="mt">
           <p className="empty">No collector readiness rows from this source.</p>
+        </Panel>
+      ) : groups.length === 0 ? (
+        <Panel className="mt">
+          <p className="empty">No collectors match the active readiness filter.</p>
         </Panel>
       ) : null}
     </div>
