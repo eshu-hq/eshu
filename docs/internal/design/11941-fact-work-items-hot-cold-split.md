@@ -240,21 +240,24 @@ lock root:**
   evaluate `NOT EXISTS (... fact_work_items_history)` as true, wait on the
   active-table `DELETE`, and then insert a duplicate work item after commit.
   Archival therefore runs in two distinct transactions:
-  1. **Phase 1 (Copy):** Serialize archivers under a single transaction advisory
-     lock (`pg_advisory_xact_lock`), select a bounded batch of committed
-     terminal rows past the grace window, and `INSERT INTO fact_work_items_history`
-     guarded by `AND NOT EXISTS (SELECT 1 FROM fact_work_items_history h WHERE h.work_item_id = ...)`
-     under that lock, stamping `archived_at` and recording the batch's
-     `work_item_id`, `updated_at`, and commit `xid8`. Because `archived_at` is
-     part of `PRIMARY KEY (archived_at, work_item_id)`, `ON CONFLICT (archived_at, work_item_id) DO NOTHING`
-     alone cannot prevent two concurrent archivers stamping different
-     `archived_at` values from inserting duplicate `work_item_id` rows.
+  1. **Phase 1 (Copy):** Serialize archivers under
+     `pg_advisory_xact_lock(hashtextextended('eshu.fact_work_items_archive_phase1', 0))`
+     and execute a single-statement
+     `INSERT INTO fact_work_items_history (...) SELECT ... FROM fact_work_items w WHERE ... AND NOT EXISTS (SELECT 1 FROM fact_work_items_history h WHERE h.work_item_id = w.work_item_id)`
+     for a bounded batch of committed terminal rows past the grace window,
+     stamping `archived_at` and recording the batch's `work_item_id`,
+     `updated_at`, and commit `xid8`. Because `archived_at` is part of
+     `PRIMARY KEY (archived_at, work_item_id)`, `ON CONFLICT (archived_at, work_item_id) DO NOTHING`
+     alone cannot prevent two concurrent archivers with different `archived_at`
+     values from inserting duplicate `work_item_id` rows.
   2. **Phase 2 (Prune):** Only after `phase1_xid` is strictly older (compared
      in `xid8` space) than the oldest non-null `backend_xmin` / `backend_xid`
      in `pg_stat_activity` (excluding self) and strictly older than the oldest
-     `transaction` in `pg_prepared_xacts` (a `NULL` horizon from both means no
-     active snapshot holder exists, so the barrier passes), delete the batch
-     from `fact_work_items` with `FOR UPDATE SKIP LOCKED`, re-checking
+     `transaction` in `pg_prepared_xacts` (a `NULL` horizon from both primary
+     writer views passes; `pg_replication_slots` `xmin`/`catalog_xmin` pin
+     vacuum for read-only standbys and decoders that cannot execute primary
+     `Enqueue` writes), delete the batch from `fact_work_items` with
+     `FOR UPDATE SKIP LOCKED`, re-checking
      `status IN ('succeeded', 'superseded', 'dead_letter', 'failed') AND updated_at = $expected`.
      If a concurrent reopen modified the active row between Phase 1 and Phase 2,
      Phase 2 skips it cleanly. `pg_snapshot_xmin(pg_current_snapshot())` is
@@ -275,7 +278,7 @@ lock root:**
 #### Atomic reopen/replay promotion and query-surface contracts
 
 Repo-wide census (`rg -n --glob '!**/*_test.go' '(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+fact_work_items\b' go/`,
-verified at HEAD `527a1f832f` with zero unlisted terminal `fact_work_items`
+verified at base `73138c7e8f` with zero unlisted terminal `fact_work_items`
 write sites): every reopen or replay promotion locks and deletes matching rows
 from `fact_work_items_history` in ascending `work_item_id COLLATE "C"` order
 (Lock-Order Rule L1) and upserts them into `fact_work_items` via
@@ -342,8 +345,8 @@ completes.
   - **Exp 1** (`1,200` pending / `280` claimed projector burst): `ProjectorClaim`
     split regressed `606 -> 2,004 ms` solely because accurate split cost
     (`1,495,371`) crossed `jit_optimize_above_cost = 500,000`
-    (`JIT Total = 1,646.8 ms` = `82.5%` of runtime; non-JIT was `348.1 ms`, 28%
-    faster than baseline). This LLVM JIT crossing is an **open risk requiring
+    (`JIT Total = 1,646.8 ms` = `82.5%` of runtime; non-JIT fell from `483.5 ms`
+    to `348.1 ms`, `28%` faster than baseline). This LLVM JIT crossing is an **open risk requiring
     its own A/B test** (no JIT setting change authorized on this evidence).
   - **Exp 2:** adding the 4 missing partial indexes (`043`, `378`, `433`, `483`)
     changed results by `< 0.2%`.
@@ -457,27 +460,29 @@ proof suite must still pass both gates:
 <details>
 <summary>Evidence and measurements</summary>
 
-- QA standby ground truth & PG18 Exp 1–5 diagnostic runs: `133,008` rows
-  (`660 MB` heap / `84,458` pages for `193 MB` live data = `~3.4x` bloat;
-  `1,817 MB` across `13` indexes), `6,113` active reducer rows across `4,509`
-  pages (`0` active projector rows); Exp 4 `ClaimBatch` `26,260 -> 3,998`
-  buffers (`84.8%`) and `70.65 -> 56.30 ms`, `Claim` `12,840 -> 1,896` buffers
-  (`85.2%`) and `23.91 -> 16.79 ms`, `ProjectorClaim` `5,824 -> 5,957` buffers
-  and `226.78 -> 5.29 ms`; Exp 1 `ProjectorClaim` `606 -> 2,004 ms` on
-  `jit_optimize_above_cost = 500000` (`1,646.8 ms` JIT); Exp 2 `< 0.2%` delta;
+- QA standby ground truth (`2026-12-15`, one day after the `2026-12-14`
+  `133,585`-row Context snapshot due to normal queue churn) & PG18 Exp 1–5
+  diagnostic runs: `133,008` rows (`660 MB` heap / `84,458` pages for `193 MB`
+  live data = `~3.4x` bloat; `1,817 MB` across `13` indexes), `6,113` active
+  reducer rows across `4,509` pages (`0` active projector rows); Exp 4
+  `ClaimBatch` `26,260 -> 3,998` buffers (`84.8%`) and `70.65 -> 56.30 ms`,
+  `Claim` `12,840 -> 1,896` buffers (`85.2%`) and `23.91 -> 16.79 ms`,
+  `ProjectorClaim` `5,824 -> 5,957` buffers and `226.78 -> 5.29 ms`; Exp 1
+  `ProjectorClaim` `606 -> 2,004 ms` on `jit_optimize_above_cost = 500000`
+  (`1,646.8 ms` JIT; non-JIT `483.5 -> 348.1 ms`); Exp 2 `< 0.2%` delta;
   Exp 5 `pg_snapshot_xmin` falsification (`backend_xmin = 4399`,
   `pg_snapshot_xmin = 4401`).
-- Terminal `UPDATE`/`INSERT`/`DELETE` census verified against HEAD `527a1f832f`
+- Terminal `UPDATE`/`INSERT`/`DELETE` census verified at base `73138c7e8f`
   via `rg -n --glob '!**/*_test.go' '(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+fact_work_items\b' go/`
   (zero unlisted terminal `fact_work_items` write sites).
-- Inbound FK inventory (`7` `ON DELETE CASCADE` FKs) verified against HEAD
-  `527a1f832f` via `rg "REFERENCES fact_work_items" go/internal/storage/postgres/migrations/`
+- Inbound FK inventory (`7` `ON DELETE CASCADE` FKs) verified at base
+  `73138c7e8f` via `rg "REFERENCES fact_work_items" go/internal/storage/postgres/migrations/`
   across `006`, `193`, `317`, `318`, `321` (2 tables), and `322`.
-- Live trigger inventory (`7` active triggers) verified against HEAD
-  `527a1f832f` across `088` (`schema_container_image_identity_claim_epoch.go`),
+- Live trigger inventory (`7` active triggers) verified at base `73138c7e8f`
+  across `088` (`schema_container_image_identity_claim_epoch.go`),
   `093`/`112`/`120`/`365`/`465`, `096` (3 triggers), and `382`.
-- `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` callers verified against HEAD
-  `527a1f832f` in `go/internal/storage/postgres/repository_retirements_fence_sql.go`
+- `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` callers verified at base
+  `73138c7e8f` in `go/internal/storage/postgres/repository_retirements_fence_sql.go`
   and `go/internal/storage/postgres/rebuild/reset/claim_fence.go`, with
   least-privilege `DELETE` grants in
   `go/internal/core/admin/mutation/repository_retirements.go` and
