@@ -155,3 +155,86 @@
   display: flex;
   gap: 8px;
 }
+
+/* Signal source cards on Tab 1 (Coverage & Matrix): responsive 4-column grid. */
+.signal-source-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.signal-source {
+  align-items: center;
+  background: var(--bg-field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.signal-source > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.signal-source-name {
+  color: var(--bone);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.signal-source-sub {
+  color: var(--muted);
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+
+/* .btn has no global rule; workbench owns button chrome for filter/pager actions. */
+.obs-tab-body .btn {
+  align-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 600;
+  gap: 6px;
+  height: 36px;
+  justify-content: center;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.obs-tab-body .btn.primary {
+  background: var(--deep-teal);
+  border-color: var(--deep-teal);
+  color: #ffffff;
+}
+
+.obs-tab-body .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.obs-tab-body .btn.ghost {
+  background: var(--bg-field);
+  border-color: var(--line-2);
+  color: var(--bone-dim);
+}
+
+.obs-tab-body .btn.ghost:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--edge);
+  color: var(--bone);
+}
+
+.obs-tab-body .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.obs-tab-body .btn:focus-visible {
+  outline: 2px solid var(--teal-bright);
+  outline-offset: 2px;
+}

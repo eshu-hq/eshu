@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StatusPage } from "./StatusPage";
@@ -252,5 +252,30 @@ describe("StatusPage", () => {
     } as unknown as EshuApiClient;
     render(<StatusPage client={client} />);
     expect(await screen.findByText(/unavailable/i)).toBeInTheDocument();
+  });
+
+  it("renders collector instance IDs alongside display names, filters by state/text, and toggles polling pause", async () => {
+    const client = statusClient();
+    render(<StatusPage client={client} pollMs={50000} />);
+
+    expect(await screen.findByText("aws-1")).toBeInTheDocument();
+    expect(screen.getByText("sbom-1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Stalled (1)" }));
+    expect(screen.getByText("sbom-1")).toBeInTheDocument();
+    expect(screen.queryByText("aws-1")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "All (3)" }));
+    fireEvent.change(screen.getByLabelText("Filter collectors"), { target: { value: "aws-1" } });
+    expect(screen.getByText("aws-1")).toBeInTheDocument();
+    expect(screen.queryByText("sbom-1")).not.toBeInTheDocument();
+
+    const pauseBtn = screen.getByRole("button", { name: "Pause polling" });
+    expect(pauseBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pauseBtn);
+    expect(screen.getByRole("button", { name: "Resume polling" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });

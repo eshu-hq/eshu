@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 import type { EshuApiClient } from "../api/client";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../api/freshnessCausality";
 import { Panel, StatTile, Badge, FreshDot } from "../components/atoms";
 import { uiFresh } from "../console/types";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
 // stateToFresh maps the overall causality state to the console freshness dot.
 function stateToFresh(state: FreshnessOverallState | "unknown"): "fresh" | "lagging" | "stale" {
@@ -32,22 +33,20 @@ export function FreshnessCausalityPage({
 }: {
   readonly client?: EshuApiClient;
 }): React.JSX.Element {
-  const [model, setModel] = useState<FreshnessModel | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!client) {
-      setModel(initialModel);
-      return;
-    }
-    void loadFreshnessCausality(client).then((page) => {
-      if (cancelled) return;
-      setModel(page);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const resource = useAsyncResource<FreshnessModel>(
+    () => loadFreshnessCausality(client!),
+    [client, refreshNonce],
+    {
+      enabled: Boolean(client),
+      fallbackError: "Freshness causality unavailable from this source.",
+    },
+  );
+  const model: FreshnessModel | null = !client
+    ? initialModel
+    : resource.error
+      ? initialModel
+      : resource.data;
 
   const unavailable = model !== null && model.provenance === "unavailable";
   const observedCauses = (model?.causes ?? []).filter((c) => c.observed);
@@ -74,27 +73,29 @@ export function FreshnessCausalityPage({
       <div className="grid g-4">
         <StatTile
           label="Active generations"
-          value={model === null || unavailable ? "—" : model.generations.active}
+          value={model === null || unavailable ? "—" : model.generations.active.toLocaleString()}
           color="var(--teal)"
           sub="current truth"
         />
         <StatTile
           label="Pending generations"
-          value={model === null || unavailable ? "—" : model.generations.pending}
+          value={model === null || unavailable ? "—" : model.generations.pending.toLocaleString()}
           color="var(--blue)"
           sub="catch-up in flight"
         />
         <StatTile
           label="Retired (superseded)"
-          value={model === null || unavailable ? "—" : model.generations.superseded}
+          value={
+            model === null || unavailable ? "—" : model.generations.superseded.toLocaleString()
+          }
           color="var(--violet)"
           sub="evidence retracting"
         />
         <StatTile
           label="Pending projection"
-          value={model === null || unavailable ? "—" : model.pending.outstanding}
+          value={model === null || unavailable ? "—" : model.pending.outstanding.toLocaleString()}
           color="var(--ember)"
-          sub={`${model?.pending.dead_letter ?? 0} dead-lettered`}
+          sub={`${(model?.pending.dead_letter ?? 0).toLocaleString()} dead-lettered`}
         />
       </div>
 
@@ -103,12 +104,22 @@ export function FreshnessCausalityPage({
         title="Freshness causes"
         sub={sub}
         action={
-          model && !unavailable ? (
-            <div className="panel-action-stack">
-              <FreshDot state={stateToFresh(model.state)} />
-              {model.scoped ? <Badge tone="violet">scoped view</Badge> : null}
-            </div>
-          ) : null
+          <div className="panel-action-stack">
+            {model && !unavailable ? <FreshDot state={stateToFresh(model.state)} /> : null}
+            {model && !unavailable && model.scoped ? (
+              <Badge tone="violet">scoped view</Badge>
+            ) : null}
+            {client ? (
+              <button
+                className="btn-ghost"
+                disabled={resource.loading}
+                onClick={() => setRefreshNonce((n) => n + 1)}
+                type="button"
+              >
+                Refresh
+              </button>
+            ) : null}
+          </div>
         }
       >
         {model === null ? (
@@ -120,12 +131,12 @@ export function FreshnessCausalityPage({
           <p className="empty">Freshness causality unavailable from this source.</p>
         ) : (
           <>
-            <p className="muted" style={{ margin: "0 0 0.75rem" }}>
+            <p className="muted" style={{ margin: 0, padding: "12px 18px 8px" }}>
               {observedCauses.length === 0
                 ? "No freshness causes are currently observed in the runtime."
                 : `${observedCauses.length} cause${observedCauses.length === 1 ? "" : "s"} currently observed.`}
             </p>
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0}>
               <table className="tbl wide">
                 <thead>
                   <tr>
@@ -173,7 +184,7 @@ export function FreshnessCausalityPage({
         ) : model.transitions.length === 0 ? (
           <p className="empty">No recent generation transitions.</p>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0}>
             <table className="tbl wide">
               <thead>
                 <tr>

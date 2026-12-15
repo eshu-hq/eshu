@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { OperationsPage } from "./OperationsPage";
@@ -142,6 +142,17 @@ describe("OperationsPage", () => {
     );
 
     expect(screen.queryByText("ArgoCD deployed workloads")).not.toBeInTheDocument();
+  });
+
+  it("uses graph backend health copy without stale NornicDB branding and filters ingesters", () => {
+    render(<OperationsPage model={demoModel} />);
+
+    expect(screen.getByText(/graph backend health/i)).toBeInTheDocument();
+    expect(screen.queryByText(/NornicDB/i)).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText("Filter ingesters");
+    fireEvent.change(input, { target: { value: "nonexistent-ingester-xyz" } });
+    expect(screen.getByText("No ingesters match this filter.")).toBeInTheDocument();
   });
 });
 
