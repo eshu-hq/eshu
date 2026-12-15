@@ -306,7 +306,7 @@ func TestContractShapesLane3Evidence(t *testing.T) {
 		requireExactKeys(t, props, "incident context",
 			"query", "incident", "timeline", "related_changes", "evidence_path",
 			"missing_evidence", "ambiguous_evidence", "offset", "truncated", "next_offset",
-			"pagination", "answer_metadata", "observability", "pagerduty_context")
+			"pagination", "answer_metadata", "observability", "pagerduty_context", "linked_security_findings")
 		requireAllDescribed(t, props, "incident context")
 		obsProps := propsOf(t, child(t, props, "observability", "incident context"), "incident context observability")
 		requireExactKeys(t, obsProps, "incident context observability",

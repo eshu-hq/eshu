@@ -292,6 +292,11 @@ const IncidentContext = `
                         "binding_truncated": {"type": "boolean", "description": "True when the graph binding hit its entity bound."}
                       },
                       "required": ["status", "source", "services", "escalation_policies", "current_on_calls", "recent_incidents", "count", "limit", "truncated", "binding_truncated"]
+                    },
+                    "linked_security_findings": {
+                      "type": "array",
+                      "description": "Bounded cloud security findings that triggered this incident through (:Incident)-[:TRIGGERED_BY_FINDING]->(:CloudSecurityFinding), at most ten, ordered by finding uid. Present only when at least one finding links; a failed graph read keeps the response and omits the section.",
+                      "items": {"type": "object", "description": "One linked finding (incident/model IncidentContextLinkedFinding).", "properties": {"finding_uid": {"type": "string", "description": "Canonical CloudSecurityFinding node UID."}, "finding_id": {"type": "string", "description": "Provider-native finding identifier."}, "title": {"type": "string", "description": "Bounded finding title."}, "severity_label": {"type": "string", "description": "Normalized severity label."}, "source_service": {"type": "string", "description": "Security feed that reported the finding."}, "account_id": {"type": "string", "description": "Cloud account identifier."}, "region": {"type": "string", "description": "Cloud region."}, "finding_type": {"type": "string", "description": "Provider finding type."}, "resolution_method": {"type": "string", "enum": ["finding_id_exact", "finding_arn_exact", "account_type_time_window"], "description": "How the edge was proved."}, "source_confidence": {"type": "string", "enum": ["exact", "derived"], "description": "Exact key proof or bounded derivation."}}}
                     }
                   },
                   "required": ["query", "incident", "timeline", "related_changes", "evidence_path", "missing_evidence", "ambiguous_evidence", "offset", "truncated", "pagination", "answer_metadata"]

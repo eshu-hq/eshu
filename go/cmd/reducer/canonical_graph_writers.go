@@ -44,6 +44,7 @@ import (
 	cloudflarecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloudflare"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
+	incidentfindingwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incidentfinding"
 	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
 	workitemwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -94,6 +95,7 @@ type canonicalGraphWriters struct {
 	advisoryGroup                   *edgewriter.AdvisoryGroupWriter
 	supplyChain                     *supplychainwriter.Writer
 	workItemGraph                   *workitemwriter.Writer
+	incidentFinding                 *incidentfindingwriter.Writer
 	documentGraph                   *documentwriter.Writer
 	codeInterprocEvidence           *edgewriter.CodeInterprocEvidenceWriter
 	iamCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
@@ -217,6 +219,7 @@ func newCanonicalGraphWriters(exec sourcecypher.Executor, reader sourcecypher.Po
 		advisoryGroup:                   edgewriter.NewAdvisoryGroupWriter(exec, batchSize),
 		supplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
 		workItemGraph:                   workitemwriter.NewWorkItemGraphWriter(exec, batchSize),
+		incidentFinding:                 incidentfindingwriter.NewWriter(exec, batchSize),
 		documentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
 		codeInterprocEvidence:           edgewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		iamCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),

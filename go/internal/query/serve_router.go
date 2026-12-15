@@ -445,13 +445,14 @@ func completeCoreReadRouter(deps CoreServeDeps, stores *coreRouterStores, router
 	router.Images = &ImageHandler{Neo4j: graphReader, Profile: profile}
 	router.TagHistory = &TagHistoryHandler{Neo4j: graphReader, Profile: profile}
 	router.Incident = &IncidentHandler{
-		Context:       NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
-		Fleet:         &incident.FleetHandler{Store: incidentFleetStore, Profile: profile},
-		Observability: obsassets.NewObservabilityEnricher(reader, graphReader),
-		IncidentFleet: incident.NewFleetEnricher(incidentFleetStore, graphReader),
-		Logger:        logger,
-		Profile:       profile,
+		Context:          NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:       store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:            &incident.FleetHandler{Store: incidentFleetStore, Profile: profile},
+		Observability:    obsassets.NewObservabilityEnricher(reader, graphReader),
+		IncidentFleet:    incident.NewFleetEnricher(incidentFleetStore, graphReader),
+		SecurityFindings: incident.NewGraphFindingLinkEnricher(graphReader),
+		Logger:           logger,
+		Profile:          profile,
 	}
 	router.WorkItems = &WorkItemHandler{Evidence: workitem.NewPostgresEvidenceStoreWithReadStore(reader), ReadModel: workitem.NewPostgresReadModelStoreWithReadStore(reader), Profile: profile}
 	router.Visualization = &VisualizationHandler{}

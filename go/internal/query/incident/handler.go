@@ -42,8 +42,11 @@ type IncidentHandler struct {
 	// redacted on-call responder, and recent-incident context to incident
 	// context answers.
 	IncidentFleet FleetEnricher
-	Logger        *slog.Logger
-	Profile       querycontract.QueryProfile
+	// SecurityFindings attaches the bounded TRIGGERED_BY_FINDING findings
+	// that triggered the incident (#12857). Nil leaves the section empty.
+	SecurityFindings FindingLinkEnricher
+	Logger           *slog.Logger
+	Profile          querycontract.QueryProfile
 }
 
 // Mount registers incident-context and optional fleet incident/PagerDuty routes.
@@ -370,5 +373,21 @@ func (h *IncidentHandler) attachIncidentContextEnrichments(
 	}
 	if obsSection.Count > 0 || obsSection.Status == obsassets.EnrichmentStatusReadFailed {
 		response.Observability = obsSection.Map()
+	}
+	if h.SecurityFindings != nil {
+		linked, linkErr := h.SecurityFindings.ForIncident(ctx, incidentID)
+		if linkErr != nil {
+			span.RecordError(linkErr)
+			if h.Logger != nil {
+				h.Logger.WarnContext(ctx, "incident linked findings enrichment failed",
+					telemetry.FailureClassAttr("incident_finding_link_read_failed"),
+					"incident_id", snapshot.Incident.ProviderIncidentID,
+					"error", linkErr.Error(),
+				)
+			}
+		} else if len(linked) > 0 {
+			response.LinkedSecurityFindings = linked
+		}
+		span.SetAttributes(attribute.Int("eshu.linked_security_findings.count", len(response.LinkedSecurityFindings)))
 	}
 }

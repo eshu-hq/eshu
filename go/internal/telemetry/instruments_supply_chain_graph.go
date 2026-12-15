@@ -49,6 +49,15 @@ const (
 	SupplyChainGraphOutcomeFenceRejected = "fence_rejected"
 	// SupplyChainGraphOutcomeFailed counts writes that returned an error.
 	SupplyChainGraphOutcomeFailed = "failed"
+	// GraphBridgeOutcomeExact counts incident-security-finding edges an
+	// exact finding key proved (#12857), on the bridge counter.
+	GraphBridgeOutcomeExact = "exact"
+	// GraphBridgeOutcomeDerived counts incident-security-finding edges the
+	// bounded account/type/time derivation proved (#12857).
+	GraphBridgeOutcomeDerived = "derived"
+	// GraphBridgeOutcomeUnlinked counts incidents no tier linked (#12857):
+	// the honest negative, distinct from ambiguous_skipped.
+	GraphBridgeOutcomeUnlinked = "unlinked"
 )
 
 // registerSupplyChainGraphInstruments registers the #12258 graph write

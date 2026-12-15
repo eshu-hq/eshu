@@ -288,23 +288,51 @@ func checkEvidenceNodeSoleCreators(found map[string][]string) []string {
 	return violations
 }
 
+// evidenceEdgeAttacherAllowlist names labels with a reviewed second
+// edge-attacher beyond the sole creator. CloudSecurityFinding carries the
+// #12857 incident bridge: TRIGGERED_BY_FINDING is incident-owned evidence
+// whose retraction contract is designed for the cascade — a finding
+// DETACH DELETE removes its incident edges with the node, and the incident
+// side retracts by (scope_id, evidence_source). The bridge writer MATCHes
+// both anchors and never creates a finding node, so the creator census
+// above stays sole-creator.
+var evidenceEdgeAttacherAllowlist = map[string][]string{
+	"CloudSecurityFinding": {"graph_writer.go", "incident_finding_cypher.go"},
+}
+
 // checkEvidenceEdgeAttachers returns a violation per evidence label whose
-// edge-attachers are not exactly its allowlisted owner file. The owner MERGEs
-// its own edge in the same write template that creates the nodes, so it is
-// the one expected attacher; a second file MERGEing an edge onto these nodes
-// means DETACH DELETE would cascade-delete foreign edges with them, and a
-// missing owner means the writer stopped attaching its own edge. Files compare
-// by basename like the creator check.
+// edge-attachers are not exactly its allowlisted files: the owner file, plus
+// any reviewed second attacher. An unreviewed file MERGEing an edge onto
+// these nodes means DETACH DELETE would cascade-delete foreign edges with
+// them, and a missing owner means the writer stopped attaching its own
+// edge. Files compare by basename like the creator check.
 func checkEvidenceEdgeAttachers(found map[string][]string) []string {
 	var violations []string
 	for label, wantFile := range evidenceNodeSoleCreators {
-		got := found[label]
-		bases := make([]string, 0, len(got))
-		for _, f := range got {
-			bases = append(bases, filepath.Base(f))
+		want := evidenceEdgeAttacherAllowlist[label]
+		if len(want) == 0 {
+			want = []string{wantFile}
 		}
-		if len(got) != 1 || bases[0] != wantFile {
-			violations = append(violations, label+": edge-attachers = "+strings.Join(got, ",")+", want exactly "+wantFile)
+		got := found[label]
+		allowed := make(map[string]struct{}, len(want))
+		for _, w := range want {
+			allowed[w] = struct{}{}
+		}
+		ownerPresent := false
+		unreviewed := false
+		for _, f := range got {
+			base := filepath.Base(f)
+			if base == wantFile {
+				ownerPresent = true
+			}
+			if _, ok := allowed[base]; !ok {
+				unreviewed = true
+			}
+		}
+		if !ownerPresent || unreviewed {
+			sortedWant := append([]string(nil), want...)
+			sort.Strings(sortedWant)
+			violations = append(violations, label+": edge-attachers = "+strings.Join(got, ",")+", want the owner plus only reviewed attachers "+strings.Join(sortedWant, ","))
 		}
 	}
 	sort.Strings(violations)

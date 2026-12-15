@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package incidentfinding
+
+import sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+
+// fenceIsWinner admits a row only while the Incident still carries the
+// row's exact (scope_id, generation_id) fence: the generation that
+// materialized the incident the caller read.
+const fenceIsWinner = `n.scope_id = row.scope_id AND n.generation_id = row.generation_id`
+
+// findingLock takes the Incident's write lock before any guard property is
+// read, mirroring the TRACKED_BY tracking lock, so a concurrent claim
+// cannot slip between this statement's guard check and its write.
+const findingLock = `SET n._finding_lock = true
+REMOVE n._finding_lock
+WITH n, row
+WHERE `
+
+// claimHeld extends fenceIsWinner: the node still carries this write's
+// claim token.
+const claimHeld = ` AND n.finding_claim = row.claim`
+
+// matchedReturn returns how many rows reached the end of the statement, as
+// the counted-write column.
+const matchedReturn = `
+RETURN count(n) AS ` + sourcecypher.MatchedCountColumn
+
+// FindingClaimCypher stamps the write's claim token on each Incident that
+// carries the row's exact fence, superseding any earlier claim. It returns
+// the claimed count.
+const FindingClaimCypher = `UNWIND $rows AS row
+MATCH (n:Incident {uid: row.uid})
+` + findingLock + fenceIsWinner + `
+SET n.finding_claim = row.claim` + matchedReturn
+
+// TriggeredByFindingMergeCypher MERGEs one TRIGGERED_BY_FINDING edge per
+// desired finding. Both anchors are MATCHed by their uid constraints and
+// never created. scope_id and evidence_source sit in the MERGE pattern as
+// the edge identity beside the endpoints; the remaining properties are SET
+// from the row so a re-match under a new generation refreshes them. No
+// wall-clock property is written, so replays converge.
+const TriggeredByFindingMergeCypher = `UNWIND $rows AS row
+MATCH (n:Incident {uid: row.uid})
+` + findingLock + fenceIsWinner + claimHeld + `
+UNWIND row.edges AS edge
+MATCH (f:CloudSecurityFinding {uid: edge.finding_uid})
+MERGE (n)-[e:TRIGGERED_BY_FINDING {scope_id: row.scope_id, evidence_source: row.evidence_source}]->(f)
+SET e.resolution_method = edge.resolution_method,
+    e.source_confidence = edge.source_confidence,
+    e.matched_key = edge.matched_key,
+    e.matched_field = edge.matched_field,
+    e.finding_scope_id = edge.finding_scope_id,
+    e.generation_id = edge.generation_id`
+
+// TriggeredByFindingRetractCypher deletes the TRIGGERED_BY_FINDING edges of
+// the Incident whose finding left the desired set, under the same fence
+// and claim guard. It touches only edges carrying this bridge's
+// evidence_source, so a tombstoned incident's (scope_id, evidence_source)
+// retract stays exact.
+const TriggeredByFindingRetractCypher = `UNWIND $rows AS row
+MATCH (n:Incident {uid: row.uid})
+` + findingLock + fenceIsWinner + claimHeld + `
+MATCH (n)-[e:TRIGGERED_BY_FINDING]->(f:CloudSecurityFinding)
+WHERE e.evidence_source = row.evidence_source AND NOT f.uid IN row.keep_finding_uids
+DELETE e`
+
+// FindingReleaseCypher removes the claim token from each Incident that
+// still carries it. A token a later claim replaced is left alone. It
+// returns the released count.
+const FindingReleaseCypher = `UNWIND $rows AS row
+MATCH (n:Incident {uid: row.uid})
+` + findingLock + `n.finding_claim = row.claim
+REMOVE n.finding_claim` + matchedReturn
+
+// ExactCandidatesCypher reads committed findings by exact finding_arn or
+// finding_id. Both properties are indexed lookup anchors on
+// :CloudSecurityFinding; the key list is the incident's extracted keys.
+const ExactCandidatesCypher = `
+MATCH (f:CloudSecurityFinding)
+WHERE f.finding_arn IN $keys OR f.finding_id IN $keys
+RETURN f.uid AS uid, coalesce(f.finding_id, '') AS finding_id,
+       coalesce(f.finding_arn, '') AS finding_arn,
+       coalesce(f.account_id, '') AS account_id,
+       coalesce(f.finding_type, '') AS finding_type,
+       coalesce(f.scope_id, '') AS scope_id,
+       coalesce(f.first_seen_at, '') AS first_seen_at,
+       coalesce(f.last_seen_at, '') AS last_seen_at,
+       coalesce(f.is_sample, false) AS is_sample
+LIMIT $limit`
+
+// DerivedCandidatesCypher reads the bounded derived pool: one account and
+// finding type whose seen window overlaps the incident window. The caller
+// passes RFC3339 bounds widened by the derived window; the matcher applies
+// the exact ±15 minute rule and the ambiguity rule.
+const DerivedCandidatesCypher = `
+MATCH (f:CloudSecurityFinding)
+WHERE f.account_id = $account_id AND f.finding_type = $finding_type
+  AND coalesce(f.last_seen_at, f.first_seen_at, '') >= $window_start
+  AND coalesce(f.first_seen_at, f.last_seen_at, '') <= $window_end
+RETURN f.uid AS uid, coalesce(f.finding_id, '') AS finding_id,
+       coalesce(f.finding_arn, '') AS finding_arn,
+       coalesce(f.account_id, '') AS account_id,
+       coalesce(f.finding_type, '') AS finding_type,
+       coalesce(f.scope_id, '') AS scope_id,
+       coalesce(f.first_seen_at, '') AS first_seen_at,
+       coalesce(f.last_seen_at, '') AS last_seen_at,
+       coalesce(f.is_sample, false) AS is_sample
+LIMIT $limit`

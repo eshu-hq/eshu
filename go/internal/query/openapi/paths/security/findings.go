@@ -27,6 +27,7 @@ const securityFindingsRoutes = `
           {"name": "deduped_only", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional filter restricting to findings coalesced across multiple security tools (size(source_services) > 1 when true)."},
           {"name": "dedup_delegated_admin", "in": "query", "required": false, "schema": {"type": "boolean", "default": true}, "description": "Collapse duplicate delegated-admin/member-account rows sharing identical dedup_key, preferring the copy with non-empty affected_resources (default true)."},
           {"name": "resource", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 512}, "description": "Optional affected resource ARN, resource_id, or UID filter."},
+          {"name": "paged", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Optional PagerDuty linkage filter over (:Incident)-[:TRIGGERED_BY_FINDING]->(finding): true keeps findings that paged, false keeps findings that never paged (for example HIGH GuardDuty findings with paged=false). Invalid values return 400."},
           {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "default": 50, "minimum": 1, "maximum": 200}, "description": "Maximum findings returned per page (1-200, default 50)."},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "integer", "default": 0, "minimum": 0}, "description": "Zero-based pagination offset."}
         ],
@@ -90,7 +91,11 @@ const securityFindingsRoutes = `
                           "console_url": {"type": "string", "description": "Provider console deep link when sanitized cleanly."},
                           "cve_id": {"type": "string", "description": "Explicit CVE identifier when populated on the finding node."},
                           "exploit_available": {"type": "boolean", "description": "Whether a known exploit is available when populated on the finding node."},
-                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."}
+                          "fix_available": {"type": "boolean", "description": "Whether a fix or patch is available when populated on the finding node."},
+                          "is_sample": {"type": "boolean", "description": "Whether GuardDuty reported this as a sample finding; absent when the source did not say. Sample findings still link to the incidents they paged."},
+                          "paged": {"type": "boolean", "description": "Whether any PagerDuty Incident was triggered by this finding through TRIGGERED_BY_FINDING."},
+                          "incident_count": {"type": "integer", "description": "Full count of linked PagerDuty incidents, even when linked_incidents is capped."},
+                          "linked_incidents": {"type": "array", "description": "Up to five compact linked PagerDuty incidents.", "items": {"type": "object", "description": "One compact linked PagerDuty incident.", "properties": {"incident_uid": {"type": "string", "description": "Canonical Incident node UID."}, "incident_key": {"type": "string", "description": "Provider incident id."}, "title": {"type": "string", "description": "Bounded incident title."}, "status": {"type": "string", "description": "Incident status."}, "service_name": {"type": "string", "description": "PagerDuty service display name when resolved."}, "resolution_method": {"type": "string", "enum": ["finding_id_exact", "finding_arn_exact", "account_type_time_window"], "description": "How the edge was proved."}, "source_confidence": {"type": "string", "enum": ["exact", "derived"], "description": "Exact key proof or bounded derivation."}}}}
                         }
                       }
                     },

@@ -70,7 +70,11 @@ type IncidentRoutingMaterializationHandler struct {
 	ReadModelProjector IncidentReadModelProjector
 	// WorkItemTracking, when set, runs after the graph phase of every
 	// non-superseded generation. Its error fails the intent.
-	WorkItemTracking     WorkItemTracking
+	WorkItemTracking WorkItemTracking
+	// FindingCorrelation, when set, runs after the graph phase of every
+	// non-superseded generation and re-resolves TRIGGERED_BY_FINDING from
+	// the generation's incident evidence. Its error fails the intent.
+	FindingCorrelation   FindingCorrelation
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Instruments          *telemetry.Instruments
 	// Clock times the graph phase for the completion log. Nil falls back
@@ -142,6 +146,12 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	if h.WorkItemTracking != nil {
 		if err := h.WorkItemTracking.ReconcileIncidentTracking(ctx, intent.ScopeID, intent.GenerationID, raw.Facts); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("reconcile incident work item tracking: %w", err)
+		}
+	}
+	if h.FindingCorrelation != nil {
+		evidence := incidentFindingEvidence(intent.ScopeID, intent.GenerationID, raw.Facts)
+		if err := h.FindingCorrelation.ReconcileIncidents(ctx, intent.ScopeID, intent.GenerationID, evidence); err != nil {
+			return reducercontract.Result{}, fmt.Errorf("reconcile incident security findings: %w", err)
 		}
 	}
 	if zeroRefresh {

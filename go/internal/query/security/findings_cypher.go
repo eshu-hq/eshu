@@ -149,6 +149,9 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 		}
 		pq.Filters.Query = v
 	}
+	if err := parsePagedFilter(r, &pq); err != nil {
+		return parsedFindingsQuery{}, err
+	}
 	if q.Has("sort") {
 		v := strings.ToLower(strings.TrimSpace(q.Get("sort")))
 		if _, ok := allowedFindingSorts[v]; !ok {
@@ -202,7 +205,8 @@ const cloudSecurityFindingReturnColumns = `       f.uid AS uid,
        coalesce(f.console_url, '') AS console_url,
        coalesce(f.cve_id, '') AS cve_id,
        f.exploit_available AS exploit_available,
-       f.fix_available AS fix_available`
+       f.fix_available AS fix_available,
+       f.is_sample AS is_sample`
 
 const cloudSecurityFindingOrderClause = "ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC"
 
@@ -275,6 +279,9 @@ func buildFindingPredicates(
 	if pq.Filters.FixAvailable != nil {
 		predicates = append(predicates, "f.fix_available = $fix_available")
 		params["fix_available"] = *pq.Filters.FixAvailable
+	}
+	if pq.Filters.Paged != nil {
+		predicates = append(predicates, pagedPredicate(*pq.Filters.Paged))
 	}
 	if pq.Filters.DedupedOnly != nil {
 		if *pq.Filters.DedupedOnly {

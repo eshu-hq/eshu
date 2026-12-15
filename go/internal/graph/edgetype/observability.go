@@ -73,6 +73,11 @@ const (
 	// TriggeredByRule is the "TRIGGERED_BY_RULE" graph relationship type
 	// from an Incident to the uniquely named AlertRule that triggered it.
 	TriggeredByRule EdgeType = "TRIGGERED_BY_RULE"
+	// TriggeredByFinding is the "TRIGGERED_BY_FINDING" graph relationship
+	// type from an Incident to the CloudSecurityFinding that triggered it
+	// (#12857). The incident owns the edge because the matching evidence
+	// (alert_key, summary, title) lives on the incident side.
+	TriggeredByFinding EdgeType = "TRIGGERED_BY_FINDING"
 	// CorrelatedChange is the "CORRELATED_CHANGE" graph relationship type
 	// reserved for an Incident correlated to an exact change record. No
 	// current fact kind carries an exact change join key, so no writer

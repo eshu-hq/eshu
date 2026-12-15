@@ -34,6 +34,9 @@ func appendIncidentAndCodeEvidenceAdditiveDomains(definitions []DomainDefinition
 		if handlers.WorkItemGraphProjector != nil {
 			handler.WorkItemTracking = handlers.WorkItemGraphProjector
 		}
+		if handlers.IncidentFindingProjector != nil {
+			handler.FindingCorrelation = handlers.IncidentFindingProjector
+		}
 		incidentRouting.Handler = handler
 		definitions = append(definitions, incidentRouting)
 	}

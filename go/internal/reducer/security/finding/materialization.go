@@ -97,9 +97,11 @@ type Handler struct {
 	// PostureExposureProjector, when set, reconciles canonical graph exposure
 	// into the posture rows just written (#12549).
 	PostureExposureProjector PostureExposureProjector
-	Clock                    clock.Clock
-	Tracer                   trace.Tracer
-	Instruments              *telemetry.Instruments
+	// IncidentCorrelation re-resolves TRIGGERED_BY_FINDING after the write (#12857).
+	IncidentCorrelation IncidentCorrelation
+	Clock               clock.Clock
+	Tracer              trace.Tracer
+	Instruments         *telemetry.Instruments
 }
 
 func (h Handler) nowTime() time.Time {
@@ -285,6 +287,9 @@ func (h Handler) writeGraphRecords(
 	if err := h.GraphWriter.WriteCloudSecurityFindings(ctx, rows, intent.ScopeID, intent.GenerationID); err != nil {
 		return fmt.Errorf("write cloud security findings: %w", err)
 	}
+	if err := h.reconcileIncidentCorrelation(ctx, rows, intent.ScopeID); err != nil {
+		return err
+	}
 	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && len(postureRows) > 0 {
 		if err := postureWriter.WriteVulnerabilityPostures(ctx, postureRows, intent.ScopeID, intent.GenerationID); err != nil {
 			return fmt.Errorf("write vulnerability postures: %w", err)
@@ -445,53 +450,4 @@ func (h Handler) retractStaleGraphRecords(
 		}
 	}
 	return retracted, nil
-}
-
-func collectServicesToRetract(
-	ctx context.Context,
-	writer GraphWriter,
-	scopeID string,
-	accountIDs []string,
-	coverage batchServiceCoverage,
-) ([]string, error) {
-	seen := make(map[string]struct{}, len(coverage.observedFindingServices)+1)
-	for svc := range coverage.observedFindingServices {
-		seen[svc] = struct{}{}
-	}
-	if isFindingServiceSlice(coverage.serviceSlice) {
-		seen[coverage.serviceSlice] = struct{}{}
-		// The finding store prunes the legacy token on this slice too, so a
-		// writer that cannot list it must still retract it.
-		if serviceMatchesSlice("inspector", coverage.serviceSlice) {
-			seen["inspector"] = struct{}{}
-		}
-		if lister, ok := writer.(ScopeSourceServiceLister); ok {
-			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
-			if err != nil {
-				return nil, err
-			}
-			for _, svc := range existing {
-				svcNorm := strings.ToLower(strings.TrimSpace(svc))
-				if serviceMatchesSlice(svcNorm, coverage.serviceSlice) {
-					seen[svcNorm] = struct{}{}
-				}
-			}
-		}
-		return sortedStringKeys(seen), nil
-	}
-	if coverage.serviceSlice == "" {
-		if lister, ok := writer.(ScopeSourceServiceLister); ok {
-			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
-			if err != nil {
-				return nil, err
-			}
-			for _, svc := range existing {
-				svcNorm := strings.ToLower(strings.TrimSpace(svc))
-				if svcNorm != "" {
-					seen[svcNorm] = struct{}{}
-				}
-			}
-		}
-	}
-	return sortedStringKeys(seen), nil
 }

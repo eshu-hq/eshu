@@ -71,6 +71,7 @@ matches what its list read can see.
 | `deduped_only` | `bool` | Optional `true\|false` filter on `size(coalesce(f.source_services, [])) > 1` | unset |
 | `dedup_delegated_admin` | `bool` | Collapse identical `dedup_key` rows across delegated-admin and member scopes, preferring copies with non-empty `affected_resources` | `true` |
 | `resource` (list only) | `string` | Optional affected resource ARN/ID/UID match (`<= 512` chars) | unset |
+| `paged` (list only) | `bool` | Optional `true\|false` filter on inbound `TRIGGERED_BY_FINDING` edges (#12857); `false` lists findings that never paged | unset |
 | `limit` | `int` | Integer `1..200` (applies to list rows and summary groups) | `50` |
 | `offset` | `int` | Integer `0..100000` on list, `0..10000` on summary | `0` |
 

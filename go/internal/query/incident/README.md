@@ -3,7 +3,8 @@
 The HTTP read for bounded PagerDuty incident context and fleet incident /
 PagerDuty read-model queries (`#12237`): `IncidentHandler` behind
 `GET /api/v0/incidents/{incident_id}/context` (with optional bounded
-`observability` and `pagerduty_context` enrichments), `FleetHandler` behind
+`observability`, `pagerduty_context`, and `linked_security_findings`
+enrichments), `FleetHandler` behind
 `GET /api/v0/incidents`, `GET /api/v0/incidents/services`,
 `GET /api/v0/incidents/escalation-policies`, and `GET /api/v0/incidents/oncall`,
 the shared `FleetEnricher`, the scoped-token authorization boundary, and the
@@ -13,7 +14,8 @@ Layout:
 
 - `handler.go` — `IncidentHandler`: route registration (including optional
   `Fleet` mount), capability and profile gating, filter normalization, store
-  dispatch, non-fatal `observability` and `pagerduty_context` enrichment, and
+  dispatch, non-fatal `observability`, `pagerduty_context`, and
+  `linked_security_findings` enrichment, and
   the response envelope.
 - `fleet_*.go` — `FleetHandler`, `PostgresFleetStore`, `FleetEnricher`,
   keyset cursors, SQL builders, and redacted projections over
