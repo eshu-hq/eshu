@@ -465,4 +465,27 @@ describe("DashboardPage", () => {
     expect(client.postJson).not.toHaveBeenCalled();
     expect(client.post).not.toHaveBeenCalled();
   });
+
+  it("renders formatted queue counts and explicit empty states when relationships and findings are empty", () => {
+    const base = emptySnapshot("live");
+    const model = modelFromSnapshot({
+      ...base,
+      runtime: {
+        ...base.runtime,
+        queueOutstanding: 5985,
+        inFlight: 33,
+        deadLetters: 386,
+      },
+    });
+    render(<DashboardPage model={model} />);
+
+    expect(screen.getByText("6.0k")).toBeInTheDocument();
+    expect(
+      screen.getByText("No typed relationships loaded for the current topology selection."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No high-severity findings in the current summary window."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/NornicDB/i)).not.toBeInTheDocument();
+  });
 });

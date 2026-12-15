@@ -149,7 +149,13 @@ export function attentionItems(data: KnowledgeHomeData): AttentionItem[] {
       tone: "warning",
       title: `${plural(broken.length, "data source")} stopped updating`,
       detail: broken
-        .map((row) => row.display_name ?? row.collector_kind)
+        .map((row) => {
+          const label = row.display_name ?? row.collector_kind;
+          const instance = row.instance_id?.trim();
+          return instance && instance !== label && instance !== row.collector_kind
+            ? `${label} (${instance})`
+            : label;
+        })
         .slice(0, 4)
         .join(", "),
       href: "/collector-readiness",

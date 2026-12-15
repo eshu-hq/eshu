@@ -137,54 +137,61 @@ export function ObservabilityCoverageTab({
 
       <div
         className="grid"
-        style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,2.2fr)", gap: "var(--gap)" }}
+        style={{ gridTemplateColumns: "minmax(0,1.25fr) minmax(0,2fr)", gap: "var(--gap)" }}
       >
         <Panel sub="covered / gaps" title="By provider">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Total</th>
-                <th>Covered</th>
-                <th>Gaps</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {providers.map((p) => (
-                <tr key={p.provider}>
-                  <td className="t-name">{p.provider}</td>
-                  <td className="mono">{p.total}</td>
-                  <td>
-                    <Badge tone="teal">{p.covered}</Badge>
-                  </td>
-                  <td>
-                    {p.gaps > 0 ? (
-                      <Badge tone="crit">{p.gaps}</Badge>
-                    ) : (
-                      <span className="t-mut">0</span>
-                    )}
-                  </td>
-                  <td>
-                    {p.source === "unavailable" ? (
-                      <Badge dot tone="crit">
-                        {p.source}
-                      </Badge>
-                    ) : (
-                      <span className="t-mut">{p.source}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {snap !== null && snap.providers.every((p) => p.total === 0) ? (
+          <div
+            className="table-scroll"
+            role="region"
+            aria-label="Coverage by provider table"
+            tabIndex={0}
+          >
+            <table className="tbl">
+              <thead>
                 <tr>
-                  <td className="empty" colSpan={5}>
-                    {err ? `Failed to load: ${err}` : providerEmptyMessage}
-                  </td>
+                  <th>Provider</th>
+                  <th>Total</th>
+                  <th>Covered</th>
+                  <th>Gaps</th>
+                  <th>State</th>
                 </tr>
-              ) : null}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {providers.map((p) => (
+                  <tr key={p.provider}>
+                    <td className="t-name">{p.provider}</td>
+                    <td className="mono">{p.total}</td>
+                    <td>
+                      <Badge tone="teal">{p.covered}</Badge>
+                    </td>
+                    <td>
+                      {p.gaps > 0 ? (
+                        <Badge tone="crit">{p.gaps}</Badge>
+                      ) : (
+                        <span className="t-mut">0</span>
+                      )}
+                    </td>
+                    <td>
+                      {p.source === "unavailable" ? (
+                        <Badge dot tone="crit">
+                          {p.source}
+                        </Badge>
+                      ) : (
+                        <span className="t-mut">{p.source}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {snap !== null && snap.providers.every((p) => p.total === 0) ? (
+                  <tr>
+                    <td className="empty" colSpan={5}>
+                      {err ? `Failed to load: ${err}` : providerEmptyMessage}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
           {snap && snap.signals.length > 0 ? (
             <>
               <div className="section-label" style={{ marginTop: 14 }}>

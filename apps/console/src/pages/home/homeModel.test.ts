@@ -126,4 +126,39 @@ describe("Home model", () => {
     expect(questions).toContain("Which services are affected by CVE-2025-13465?");
     expect(questions.length).toBeLessThanOrEqual(4);
   });
+
+  it("includes collector instance IDs when multiple broken data sources share a display name", () => {
+    const baseRow = demoCollectorReadiness.readiness?.[0];
+    if (!baseRow) throw new Error("missing demo readiness fixture row");
+    const items = attentionItems({
+      ...readyData,
+      collectors: {
+        status: "ready",
+        truth: null,
+        data: {
+          ...demoCollectorReadiness,
+          readiness: [
+            {
+              ...baseRow,
+              collector_kind: "documentation",
+              display_name: "Documentation",
+              instance_id: "confluence-cx-qa",
+              promotion_state: "stale",
+            },
+            {
+              ...baseRow,
+              collector_kind: "documentation",
+              display_name: "Documentation",
+              instance_id: "docs-persisted-facts",
+              promotion_state: "failed",
+            },
+          ],
+        },
+      },
+    });
+    const broken = items.find((item) => item.id === "collectors");
+    expect(broken?.detail).toBe(
+      "Documentation (confluence-cx-qa), Documentation (docs-persisted-facts)",
+    );
+  });
 });

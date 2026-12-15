@@ -12,8 +12,8 @@
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 28,
-      "setTimeout": 4,
+      "useEffect": 23,
+      "setTimeout": 3,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
@@ -31,15 +31,8 @@
       "apps/console/src/pages/ContentSearchPage.tsx": {
         "useEffect": 3
       },
-      "apps/console/src/pages/DashboardPage.tsx": {
-        "useEffect": 2,
-        "setTimeout": 1
-      },
       "apps/console/src/pages/GuidedQuestionsPage.tsx": {
         "useEffect": 3
-      },
-      "apps/console/src/pages/HomePage.tsx": {
-        "useEffect": 1
       },
       "apps/console/src/pages/LoginPage.tsx": {
         "useEffect": 1
@@ -60,12 +53,6 @@
         "useEffect": 2
       },
       "apps/console/src/pages/WorkspacePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/home/KnowledgeHomePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/useDashboardSuggestedQuestions.ts": {
         "useEffect": 1
       },
       "apps/console/src/pages/useImpactInventory.ts": {

@@ -282,4 +282,18 @@ describe("Observability 4-tab workbench", () => {
     fireEvent.click(prevBtn);
     expect(await screen.findByText("Checkout Golden Signals")).toBeInTheDocument();
   });
+
+  it("wraps the By provider coverage table in an accessible horizontal scroll region", async () => {
+    const { client } = makeClient();
+    render(
+      <MemoryRouter initialEntries={["/observability"]}>
+        <Routes>
+          <Route element={<ObservabilityPage client={client} />} path="/observability" />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const region = await screen.findByRole("region", { name: "Coverage by provider table" });
+    expect(region).toHaveAttribute("tabindex", "0");
+  });
 });
