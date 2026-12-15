@@ -233,16 +233,14 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-
-	allSnapshots := append(postureSnapshots, findingSnapshots...)
-	if err := h.persistPostgresStores(ctx, intent, skipRetract, fence, coverage, pgPostureRows, allSnapshots, pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
+	if err := h.reconcileIncidentCorrelation(ctx, rows, intent.ScopeID); err != nil {
+		return reducercontract.Result{}, err
+	}
+	if err := h.persistPostgresStores(ctx, intent, skipRetract, fence, coverage, pgPostureRows, append(postureSnapshots, findingSnapshots...), pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
 		return reducercontract.Result{}, err
 	}
 
-	totalNodes := len(rows) + len(postureRows) + len(taCheckRows)
-	totalEdges := findingEdges + postureEdges + taEdges
-	totalUnresolved := findingUnresolved + postureUnresolved + taUnresolved
-
+	totalEdges, totalUnresolved := findingEdges+postureEdges+taEdges, findingUnresolved+postureUnresolved+taUnresolved
 	slog.InfoContext(
 		ctx, "cloud security finding materialization completed",
 		log.ScopeID(intent.ScopeID),
@@ -265,7 +263,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		IntentID:        intent.IntentID,
 		Domain:          reducercontract.DomainCloudSecurityFindingMaterialization,
 		Status:          reducercontract.ResultStatusSucceeded,
-		CanonicalWrites: totalNodes + totalEdges + len(controlPlane.detectorArchived),
+		CanonicalWrites: len(rows) + len(postureRows) + len(taCheckRows) + totalEdges + len(controlPlane.detectorArchived),
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d cloud security findings, %d posture nodes, %d trusted advisor checks, and %d AFFECTS edges (%d unresolved anchors)",
 			len(rows), len(postureRows), len(taCheckRows), totalEdges, totalUnresolved,
@@ -286,9 +284,6 @@ func (h Handler) writeGraphRecords(
 ) error {
 	if err := h.GraphWriter.WriteCloudSecurityFindings(ctx, rows, intent.ScopeID, intent.GenerationID); err != nil {
 		return fmt.Errorf("write cloud security findings: %w", err)
-	}
-	if err := h.reconcileIncidentCorrelation(ctx, rows, intent.ScopeID); err != nil {
-		return err
 	}
 	if postureWriter, ok := h.GraphWriter.(PostureGraphWriter); ok && len(postureRows) > 0 {
 		if err := postureWriter.WriteVulnerabilityPostures(ctx, postureRows, intent.ScopeID, intent.GenerationID); err != nil {

@@ -513,10 +513,10 @@ source_coverage:
       - {symbol: "(*Handler).hydrateToxicHostMetadata", count: 1, non_hot: {class: keyed_support, source_sha256: 7fdaedffab379640dd7eb56d6ec72667bb43f5cc302a8b5f6aae19ad85a1bda5, key_bound: bounded_key_batch, max_keys: 100, max_results: 100}}
   - file: security/findings.go
     calls:
-      - {symbol: "(*Handler).listCloudSecurityFindings", count: 4, non_hot: {class: keyed_support, source_sha256: 2ab5c5ba701fa386e89af8dcc2890082b51f076e5d30a2d5519d846acd62af62, key_bound: single_key, max_results: 201}}
+      - {symbol: "(*Handler).listCloudSecurityFindings", count: 4, non_hot: {class: keyed_support, source_sha256: 4f096c6718fb145c6d4dd9c3f38c2e61e6130eff4c8a9d6e70a7bddbbd659af7, key_bound: single_key, max_results: 201}}
   - file: security/findings_incidents.go
     calls:
-      - {symbol: "(*Handler).hydrateFindingPage", count: 3, non_hot: {class: keyed_support, source_sha256: 9ece450c51fe894f9bb6b78463a868ca265866ef5d4c40031ba252c3db6fd80d, key_bound: bounded_key_batch, max_keys: 200, max_results: 1000}}
+      - {symbol: "(*Handler).hydrateFindingPage", count: 3, non_hot: {class: keyed_support, source_sha256: ff3d155db6d573811cfcba825a97568a67e458206158fd23f185e6b4bb5813cf, key_bound: bounded_key_batch, max_keys: 200, max_results: 1000}}
   - file: security/findings_summary.go
     calls:
       - {symbol: "(*Handler).summarizeCloudSecurityFindings", count: 2, non_hot: {class: keyed_support, source_sha256: 7cb1df248303935fca76ca41cd1dc6202044c1998556adb09910a5133b7e951a, key_bound: single_key, max_results: 201}}
@@ -580,7 +580,7 @@ source_coverage:
       - {symbol: "(GraphTopologyReader).bind", count: 1, non_hot: {class: keyed_support, source_sha256: 34f38395f12a72e2d43de54be3f0ecd2b6bbb4306da470416a449f83d22426d5, key_bound: single_key, max_results: 501}}
   - file: incident/context_findings.go
     calls:
-      - {symbol: "(GraphFindingLinkEnricher).ForIncident", count: 1, non_hot: {class: keyed_support, source_sha256: 404f3e40bc0ef8e3787d2a400384cb25b27315ad84c0a217b3256dbc2da73075, key_bound: single_key, max_results: 10}}
+      - {symbol: "(GraphFindingLinkEnricher).ForIncident", count: 1, non_hot: {class: keyed_support, source_sha256: d70f75b2497828d663b8c4f3266e5aeb163c59cadf0d5ce6e189948179991504, key_bound: single_key, max_results: 10}}
   - file: incident/fleet_enrich_graph.go
     calls:
       - {symbol: "(FleetEnricher).bindServices", count: 1, non_hot: {class: keyed_support, source_sha256: c2c1128a029647c0e753386cf4e1e851967042d4aa15e03baf7924eae7ce6eaa, key_bound: single_key, max_results: 26}}

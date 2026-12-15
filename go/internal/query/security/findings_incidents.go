@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // maxLinkedIncidentsPerFinding bounds the incident refs one finding item
@@ -45,10 +48,34 @@ RETURN f.uid AS finding_uid,
        coalesce(e.source_confidence, '') AS source_confidence
 ORDER BY f.uid ASC, i.uid ASC`
 
+// cloudSecurityFindingIncidentsScopedCypher is the scoped-token twin of
+// cloudSecurityFindingIncidentsCypher, restricting hydrated Incident nodes to
+// the caller's granted scopes.
+const cloudSecurityFindingIncidentsScopedCypher = `UNWIND $finding_uids AS target_finding_uid
+MATCH (i:Incident)-[e:TRIGGERED_BY_FINDING]->(f:CloudSecurityFinding {uid: target_finding_uid})
+WHERE i.scope_id IN $allowed_scope_ids
+RETURN f.uid AS finding_uid,
+       i.uid AS incident_uid,
+       coalesce(i.provider_id, '') AS incident_key,
+       coalesce(i.title, '') AS title,
+       coalesce(i.status, '') AS status,
+       coalesce(i.service_id, '') AS service_id,
+       coalesce(e.resolution_method, '') AS resolution_method,
+       coalesce(e.source_confidence, '') AS source_confidence
+ORDER BY f.uid ASC, i.uid ASC`
+
 // pagerDutyServiceNamesCypher reads service names by exact provider id for
 // the incidents one findings page linked.
 const pagerDutyServiceNamesCypher = `UNWIND $service_ids AS sid
 MATCH (svc:PagerDutyService {provider_id: sid})
+RETURN sid AS service_id, coalesce(svc.name, '') AS service_name`
+
+// pagerDutyServiceNamesScopedCypher is the scoped-token twin of
+// pagerDutyServiceNamesCypher, restricting PagerDutyService nodes to the
+// caller's granted scopes.
+const pagerDutyServiceNamesScopedCypher = `UNWIND $service_ids AS sid
+MATCH (svc:PagerDutyService {provider_id: sid})
+WHERE svc.scope_id IN $allowed_scope_ids
 RETURN sid AS service_id, coalesce(svc.name, '') AS service_name`
 
 // collectIncidentServiceIDs returns the distinct service ids the incident
@@ -84,8 +111,10 @@ func attachServiceNames(incidentRows, nameRows []map[string]any) {
 
 // hydrateFindingPage runs the bounded per-page hydrations of the findings
 // list: AFFECTS resources, TRIGGERED_BY_FINDING incidents, and their
-// PagerDuty service names. Each read is keyed on the page's finding uids.
-func (h *Handler) hydrateFindingPage(ctx context.Context, rows []map[string]any, findingUIDs []string) error {
+// PagerDuty service names. Each read is keyed on the page's finding uids,
+// and when access.Scoped() is true both incident and service reads filter on
+// allowed_scope_ids so unauthorized incidents never leak.
+func (h *Handler) hydrateFindingPage(ctx context.Context, access querycontract.RepositoryAccessFilter, rows []map[string]any, findingUIDs []string) error {
 	edgeRows, err := h.Neo4j.Run(ctx, cloudSecurityFindingAffectedResourcesCypher, map[string]any{
 		"finding_uids": findingUIDs,
 	})
@@ -93,16 +122,30 @@ func (h *Handler) hydrateFindingPage(ctx context.Context, rows []map[string]any,
 		return fmt.Errorf("hydrate affected resources: %w", err)
 	}
 	attachHydratedAffectedResources(rows, edgeRows)
-	incidentRows, err := h.Neo4j.Run(ctx, cloudSecurityFindingIncidentsCypher, map[string]any{
+	incidentCypher := cloudSecurityFindingIncidentsCypher
+	incidentParams := map[string]any{
 		"finding_uids": findingUIDs,
-	})
+	}
+	var allowedScopeIDs []string
+	if access.Scoped() {
+		allowedScopeIDs = ownership.GrantIDs(access)
+		incidentCypher = cloudSecurityFindingIncidentsScopedCypher
+		incidentParams["allowed_scope_ids"] = allowedScopeIDs
+	}
+	incidentRows, err := h.Neo4j.Run(ctx, incidentCypher, incidentParams)
 	if err != nil {
 		return fmt.Errorf("hydrate linked incidents: %w", err)
 	}
 	if serviceIDs := collectIncidentServiceIDs(incidentRows); len(serviceIDs) > 0 {
-		nameRows, err := h.Neo4j.Run(ctx, pagerDutyServiceNamesCypher, map[string]any{
+		nameCypher := pagerDutyServiceNamesCypher
+		nameParams := map[string]any{
 			"service_ids": serviceIDs,
-		})
+		}
+		if access.Scoped() {
+			nameCypher = pagerDutyServiceNamesScopedCypher
+			nameParams["allowed_scope_ids"] = allowedScopeIDs
+		}
+		nameRows, err := h.Neo4j.Run(ctx, nameCypher, nameParams)
 		if err != nil {
 			return fmt.Errorf("hydrate incident service names: %w", err)
 		}
@@ -131,12 +174,17 @@ func parsePagedFilter(r *http.Request, pq *parsedFindingsQuery) error {
 
 // pagedPredicate is the Cypher existence predicate for the paged filter,
 // in the EXISTS { MATCH } form the query layer uses for scoped existence
-// checks.
-func pagedPredicate(paged bool) string {
-	if paged {
-		return "EXISTS { MATCH (f)<-[:TRIGGERED_BY_FINDING]-(:Incident) }"
+// checks. Under a scoped token, only incidents inside $allowed_scope_ids
+// qualify so ungranted incidents never leak through paged=true|false.
+func pagedPredicate(access querycontract.RepositoryAccessFilter, paged bool) string {
+	match := "MATCH (f)<-[:TRIGGERED_BY_FINDING]-(:Incident)"
+	if access.Scoped() {
+		match = "MATCH (f)<-[:TRIGGERED_BY_FINDING]-(i:Incident) WHERE i.scope_id IN $allowed_scope_ids"
 	}
-	return "NOT EXISTS { MATCH (f)<-[:TRIGGERED_BY_FINDING]-(:Incident) }"
+	if paged {
+		return "EXISTS { " + match + " }"
+	}
+	return "NOT EXISTS { " + match + " }"
 }
 
 // attachLinkedIncidents folds the hydration rows into each finding row as

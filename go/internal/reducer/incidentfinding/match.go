@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	// findingARNPattern extracts GuardDuty and Security Hub finding ARNs.
-	findingARNPattern = regexp.MustCompile(`arn:aws:(?:guardduty|securityhub):[^\s"',\]]+`)
+	// findingARNPattern extracts GuardDuty and Security Hub finding ARNs,
+	// excluding surrounding prose delimiters.
+	findingARNPattern = regexp.MustCompile(`arn:aws:(?:guardduty|securityhub):[^\s"',\])}>;]+`)
 	// guardDutyIDPattern extracts a bare 32-hex GuardDuty finding id.
 	guardDutyIDPattern = regexp.MustCompile(`\b[0-9a-f]{32}\b`)
 	// accountPattern extracts a 12-digit AWS account id.
@@ -63,7 +64,7 @@ func ExtractKeys(inc IncidentEvidence) []string {
 	}
 	for _, f := range inc.fields() {
 		for _, arn := range findingARNPattern.FindAllString(f.text, -1) {
-			add(arn)
+			add(trimARN(arn))
 		}
 		for _, id := range guardDutyIDPattern.FindAllString(f.text, -1) {
 			add(id)
@@ -102,7 +103,7 @@ func FindingKeys(f FindingCandidate) []string {
 func extractAccount(inc IncidentEvidence) string {
 	for _, f := range inc.fields() {
 		for _, arn := range findingARNPattern.FindAllString(f.text, -1) {
-			if acct := accountPattern.FindString(arn); acct != "" {
+			if acct := accountPattern.FindString(trimARN(arn)); acct != "" {
 				return acct
 			}
 		}
@@ -113,6 +114,12 @@ func extractAccount(inc IncidentEvidence) string {
 		}
 	}
 	return ""
+}
+
+// trimARN strips trailing sentence punctuation (e.g. periods in prose) from an
+// extracted finding ARN.
+func trimARN(arn string) string {
+	return strings.TrimRight(arn, ".")
 }
 
 // Match resolves one incident against its candidates with deterministic
@@ -149,15 +156,20 @@ func Match(inc IncidentEvidence, candidates []FindingCandidate) (edges []Edge, a
 	if account == "" || inc.CreatedAt.IsZero() {
 		return nil, false
 	}
+	seenDerived := map[string]struct{}{}
 	var derived []Edge
 	for _, c := range candidates {
 		if c.FindingUID == "" || c.AccountID != account || c.FindingType == "" {
+			continue
+		}
+		if _, dup := seenDerived[c.FindingUID]; dup {
 			continue
 		}
 		field, ok := fieldContaining(inc, c.FindingType)
 		if !ok || !withinWindow(inc.CreatedAt, c) {
 			continue
 		}
+		seenDerived[c.FindingUID] = struct{}{}
 		e := base
 		e.FindingUID, e.ResolutionMethod, e.SourceConfidence = c.FindingUID, ResolutionAccountTypeTimeWindow, ConfidenceDerived
 		e.MatchedKey, e.MatchedField, e.FindingScopeID = DerivedKey(account, c.FindingType), field, c.ScopeID

@@ -11,15 +11,24 @@ import (
 	"time"
 
 	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // Table is the side table migration 506 creates.
 const Table = "incident_finding_keys"
 
-// replaceDeleteSQL clears one scope generation's rows before the fresh set
-// lands; the (scope_id, generation_id) index serves it.
-const replaceDeleteSQL = `DELETE FROM incident_finding_keys WHERE scope_id = $1 AND generation_id = $2`
+// lockScopeSQL serializes per-scope replaces using a transaction-scoped
+// FIPS-safe 64-bit advisory lock (never md5).
+const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('incident_finding_keys|' || $1, 0))`
+
+// activeGenerationSQL reads the scope's current active generation so a
+// superseded generation never deletes or overwrites a newer generation's keys.
+const activeGenerationSQL = `SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = $1`
+
+// replaceDeleteSQL clears one scope's current rows before the fresh set lands;
+// incident_finding_keys_scope_generation_idx leads with scope_id and serves it.
+const replaceDeleteSQL = `DELETE FROM incident_finding_keys WHERE scope_id = $1`
 
 // insertSQL upserts one key row. The conflict target is the primary key, so
 // a concurrent replay of the same generation converges instead of erroring.
@@ -57,15 +66,19 @@ func NewStore(database db.ExecQueryer) *Store {
 	return s
 }
 
-// ReplaceIncidentKeys swaps one scope generation's key rows in a single
-// transaction when a transaction surface is available: delete the old set,
-// insert the fresh one. An empty row set still deletes, so a generation
-// whose incidents lost their finding keys retracts its stale rows.
+// ReplaceIncidentKeys swaps one scope's current key rows in a single
+// transaction when a transaction surface is available: lock the scope, check
+// ingestion_scopes.active_generation_id so a superseded generation never
+// overwrites or deletes a newer one, delete the scope's old rows, and insert
+// the fresh set. An empty row set still deletes, so a generation whose
+// incidents lost their finding keys retracts its stale rows.
 func (s *Store) ReplaceIncidentKeys(ctx context.Context, scopeID, generationID string, rows []bridge.KeyRow) error {
 	if s == nil || s.DB == nil {
 		return fmt.Errorf("incident finding key store database is required")
 	}
-	if strings.TrimSpace(scopeID) == "" || strings.TrimSpace(generationID) == "" {
+	scopeID = strings.TrimSpace(scopeID)
+	generationID = strings.TrimSpace(generationID)
+	if scopeID == "" || generationID == "" {
 		return fmt.Errorf("incident finding key replace requires scope and generation")
 	}
 	exec := db.ExecQueryer(s.DB)
@@ -78,8 +91,18 @@ func (s *Store) ReplaceIncidentKeys(ctx context.Context, scopeID, generationID s
 		}
 		defer func() { _ = tx.Rollback() }()
 		exec = tx
+		if _, err := tx.ExecContext(ctx, lockScopeSQL, scopeID); err != nil {
+			return fmt.Errorf("lock incident finding keys scope: %w", err)
+		}
 	}
-	if _, err := exec.ExecContext(ctx, replaceDeleteSQL, scopeID, generationID); err != nil {
+	activeID, err := activeGeneration(ctx, exec, scopeID)
+	if err != nil {
+		return err
+	}
+	if activeID != "" && activeID != generationID {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, replaceDeleteSQL, scopeID); err != nil {
 		return fmt.Errorf("delete stale incident finding keys: %w", err)
 	}
 	for _, row := range rows {
@@ -99,6 +122,31 @@ func (s *Store) ReplaceIncidentKeys(ctx context.Context, scopeID, generationID s
 	return nil
 }
 
+func activeGeneration(ctx context.Context, q db.Queryer, scopeID string) (string, error) {
+	rows, err := q.QueryContext(ctx, activeGenerationSQL, scopeID)
+	if err != nil {
+		return "", fmt.Errorf("read incident finding keys active generation: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", fmt.Errorf("iterate incident finding keys active generation: %w", err)
+		}
+		return "", nil
+	}
+	var active sql.NullString
+	if err := rows.Scan(&active); err != nil {
+		return "", fmt.Errorf("scan incident finding keys active generation: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("iterate incident finding keys active generation: %w", err)
+	}
+	if !active.Valid {
+		return "", nil
+	}
+	return strings.TrimSpace(active.String), nil
+}
+
 // IncidentsForFindingKeys returns the distinct incident evidence rows
 // behind keys, ordered by incident uid for deterministic re-projection.
 func (s *Store) IncidentsForFindingKeys(ctx context.Context, keys []string) ([]bridge.IncidentEvidence, error) {
@@ -108,7 +156,7 @@ func (s *Store) IncidentsForFindingKeys(ctx context.Context, keys []string) ([]b
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	rows, err := s.DB.QueryContext(ctx, lookupSQL, keys)
+	rows, err := s.DB.QueryContext(ctx, lookupSQL, array.Of(keys))
 	if err != nil {
 		return nil, fmt.Errorf("lookup incidents by finding key: %w", err)
 	}

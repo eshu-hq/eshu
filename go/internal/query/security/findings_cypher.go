@@ -281,7 +281,7 @@ func buildFindingPredicates(
 		params["fix_available"] = *pq.Filters.FixAvailable
 	}
 	if pq.Filters.Paged != nil {
-		predicates = append(predicates, pagedPredicate(*pq.Filters.Paged))
+		predicates = append(predicates, pagedPredicate(access, *pq.Filters.Paged))
 	}
 	if pq.Filters.DedupedOnly != nil {
 		if *pq.Filters.DedupedOnly {

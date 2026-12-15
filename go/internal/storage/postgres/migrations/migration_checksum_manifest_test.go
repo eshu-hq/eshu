@@ -847,7 +847,7 @@ var migrationShippedChecksums = map[string]string{
 	"503_work_items_current_external_links_gin.sql":           "17fb62c302ec0273a600e61ba826bafe97e5ae47ecd147a4f51b27c35689b7af",
 	"504_work_items_current_updated_browse_idx.sql":           "40b7b6cf239d54751ff3bed9c7c0d721b83dd9354befcfd03e4f6240d80fbb20",
 	"505_work_items_current_components_gin_idx.sql":           "588d63703d065172a0f6503a6e504ae4440385b7e32ccc9efd0daad0026a702f",
-	"506_incident_finding_keys.sql":                           "3b068d71d65ed742fdc11c5668018e2cbbf36195c9e64827fbcce16bc91d9adf",
+	"506_incident_finding_keys.sql":                           "216fbff7c5f484d8c5bc57e218603037854319e573de6254bfcb03c49a663868",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

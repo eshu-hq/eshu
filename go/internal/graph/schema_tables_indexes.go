@@ -249,6 +249,10 @@ var schemaPerformanceIndexes = []string{
 	// explicit cve_id properties (#12417).
 	"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
 	"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
+	// Backs exact finding_arn and finding_id index seeks for PagerDuty
+	// incident-to-cloud-security-finding correlation (#12857).
+	"CREATE INDEX cloud_security_finding_finding_arn IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_arn)",
+	"CREATE INDEX cloud_security_finding_finding_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_id)",
 	// Backs ResourceVulnerabilityPosture and TrustedAdvisorCheck scoped reads,
 	// retractions, container-image digest lookups, and Security Hub dedup joins (#12455).
 	"CREATE INDEX resource_vulnerability_posture_scope_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.scope_id)",

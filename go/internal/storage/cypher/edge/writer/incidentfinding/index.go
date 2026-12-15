@@ -81,8 +81,8 @@ func (ix Index) CandidatesForIncident(ctx context.Context, inc bridge.IncidentEv
 		}
 		rows, err := ix.Runner.Run(ctx, DerivedCandidatesCypher, map[string]any{
 			"account_id": account, "finding_type": findingType,
-			"window_start": inc.CreatedAt.Add(-bridge.DerivedWindow).Format(time.RFC3339),
-			"window_end":   inc.CreatedAt.Add(bridge.DerivedWindow).Format(time.RFC3339),
+			"window_start": inc.CreatedAt.Add(-bridge.DerivedWindow).UTC().Format(time.RFC3339),
+			"window_end":   inc.CreatedAt.Add(bridge.DerivedWindow).UTC().Format(time.RFC3339),
 			"limit":        candidateLimit,
 		})
 		if err != nil {

@@ -155,7 +155,7 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 	}
 
 	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
-		if err := h.hydrateFindingPage(r.Context(), rows, findingUIDs); err != nil {
+		if err := h.hydrateFindingPage(r.Context(), access, rows, findingUIDs); err != nil {
 			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings page hydration failed")
 			return
 		}

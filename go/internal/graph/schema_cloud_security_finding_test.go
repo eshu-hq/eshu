@@ -37,6 +37,8 @@ func TestCloudSecurityFindingSchemaConstraintIndexesAndEdgeType(t *testing.T) {
 		"CREATE INDEX cloud_security_finding_dedup_key IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.dedup_key)",
 		"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
 		"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
+		"CREATE INDEX cloud_security_finding_finding_arn IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_arn)",
+		"CREATE INDEX cloud_security_finding_finding_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_id)",
 		"CREATE CONSTRAINT resource_vulnerability_posture_uid_unique IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) REQUIRE n.uid IS UNIQUE",
 		"CREATE INDEX resource_vulnerability_posture_scope_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.scope_id)",
 		"CREATE INDEX resource_vulnerability_posture_account_id IF NOT EXISTS FOR (n:ResourceVulnerabilityPosture) ON (n.account_id)",

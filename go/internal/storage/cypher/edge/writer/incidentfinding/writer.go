@@ -89,6 +89,7 @@ func (w *Writer) WriteIncidentFinding(ctx context.Context, sets []bridge.Inciden
 		}
 	}
 	stmts = append(stmts, w.batch(TriggeredByFindingMergeCypher, mergeParams, "triggered_by_finding_merge", sourcecypher.OperationCanonicalUpsert)...)
+	stmts = append(stmts, w.batch(TriggeredByFindingPropsCypher, mergeParams, "triggered_by_finding_props", sourcecypher.OperationCanonicalUpsert)...)
 	stmts = append(stmts, w.batch(TriggeredByFindingRetractCypher, params, "triggered_by_finding_retract", sourcecypher.OperationCanonicalRetract)...)
 	stmts = append(stmts, markCounted(w.batch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased)...)
 	counts, counted, err := w.run(ctx, stmts)
@@ -125,9 +126,11 @@ func setParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error
 		if strings.TrimSpace(set.IncidentUID) == "" || strings.TrimSpace(set.ScopeID) == "" || strings.TrimSpace(set.GenerationID) == "" {
 			return nil, fmt.Errorf("incident finding set needs an incident uid, scope, and generation fence")
 		}
-		edges := make([]map[string]any, 0, len(set.Edges))
-		keep := make([]string, 0, len(set.Edges))
-		for _, e := range set.Edges {
+		sortedEdges := append([]bridge.Edge(nil), set.Edges...)
+		sort.Slice(sortedEdges, func(i, j int) bool { return sortedEdges[i].FindingUID < sortedEdges[j].FindingUID })
+		edges := make([]map[string]any, 0, len(sortedEdges))
+		keep := make([]string, 0, len(sortedEdges))
+		for _, e := range sortedEdges {
 			keep = append(keep, e.FindingUID)
 			edges = append(edges, map[string]any{
 				"finding_uid": e.FindingUID, "resolution_method": e.ResolutionMethod,

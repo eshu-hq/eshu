@@ -600,7 +600,7 @@ import (
 // components GIN indexes (531 = 529 + 2).
 // 506 (#12857) adds the incident_finding_keys side table (532 = 531 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "6b30e483f330aabcae7c35bb263acba33954aef97644332e122e421804916a35"
+	goldenBootstrapDefinitionsDigest = "39a19ae62a79171b333257ee92f3b10572150c71369545f318167491e7d7c542"
 	goldenBootstrapDefinitionsCount  = 532
 )
 

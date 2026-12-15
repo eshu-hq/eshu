@@ -124,8 +124,8 @@ const (
 	// CloudSecurityFinding on top of #12231; #12236, #12462, #12455, #12550, the #12258
 	// supply-chain graph id constraints and repository_id indexes, and the
 	// #12263 work item and documentation graph follow (schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "1511b6ce7ea2f9de3b2d34e2ea63fad71cbfe152512c853ba9a405d38741bc0a"
-	graphSchemaNornicDBFingerprint = "4cb3a85548be9ade594476f72e8a5157aebfcb204298770488eea7a0bbd72bdc"
+	graphSchemaNeo4jFingerprint    = "64acf908d99d2e0e13e45a2137310bafcd13f1fe5e17cad982160bd6cabb8981"
+	graphSchemaNornicDBFingerprint = "5466fe351ab0caec6bf5b9d0c134fe571e325e14c025f07d7bf9e247458e4226"
 )
 
 // graphSchemaPreModuleIdentityFingerprints maps a backend to the digest an

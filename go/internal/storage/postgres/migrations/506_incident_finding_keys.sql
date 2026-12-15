@@ -3,7 +3,8 @@
 
 -- #12857: side table of finding keys extracted from PagerDuty incident
 -- alerts (alert_key, summary, title). The incident-side caller replaces one
--- scope generation's rows after its graph phase; the finding-side caller
+-- scope's current rows after its graph phase (serialized per scope and fenced
+-- against ingestion_scopes.active_generation_id); the finding-side caller
 -- reads candidate incidents back by finding_key after the
 -- :CloudSecurityFinding nodes land, so a finding that arrives after its
 -- incident still links. finding_key carries exact finding ARNs, exact
@@ -14,7 +15,7 @@
 CREATE TABLE IF NOT EXISTS incident_finding_keys (
     finding_key   text NOT NULL,
     incident_uid  text NOT NULL,
-    scope_id      text NOT NULL,
+    scope_id      text NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
     generation_id text NOT NULL,
     title         text NOT NULL DEFAULT '',
     alert_key     text NOT NULL DEFAULT '',
@@ -25,7 +26,7 @@ CREATE TABLE IF NOT EXISTS incident_finding_keys (
 
 -- The finding-side lookup is an equality probe on finding_key alone; the
 -- primary key already serves it. This index serves the incident-side
--- replace, which deletes one scope generation's rows before inserting the
--- fresh set.
+-- replace, which deletes one scope's rows before inserting the fresh set
+-- (leading column scope_id) and supports generation inspection.
 CREATE INDEX IF NOT EXISTS incident_finding_keys_scope_generation_idx
     ON incident_finding_keys (scope_id, generation_id);

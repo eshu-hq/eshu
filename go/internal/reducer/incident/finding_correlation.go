@@ -54,6 +54,8 @@ func incidentFindingEvidence(scopeID, generationID string, rawFacts []facts.Enve
 		return ev
 	}
 	hasRecord := map[string]bool{}
+	alertTimes := map[string]time.Time{}
+	observedFallback := map[string]time.Time{}
 	for _, env := range rawFacts {
 		if env.IsTombstone {
 			continue
@@ -61,35 +63,50 @@ func incidentFindingEvidence(scopeID, generationID string, rawFacts []facts.Enve
 		switch env.FactKind {
 		case factKindIncidentRecord:
 			v, err := schemadecode.DecodeIncidentRecord(env)
-			if err != nil || strings.TrimSpace(v.ProviderIncidentID) == "" {
+			if err != nil || !strings.EqualFold(strings.TrimSpace(v.Provider), "pagerduty") {
 				continue
 			}
-			ev := get(strings.TrimSpace(v.ProviderIncidentID))
-			ev.Title = derefIncident(v.Title)
-			if ev.CreatedAt.IsZero() {
-				ev.CreatedAt = env.ObservedAt
+			id := strings.TrimSpace(v.ProviderIncidentID)
+			if id == "" {
+				continue
 			}
-			hasRecord[strings.TrimSpace(v.ProviderIncidentID)] = true
+			ev := get(id)
+			ev.Title = derefIncident(v.Title)
+			if !env.ObservedAt.IsZero() && (observedFallback[id].IsZero() || env.ObservedAt.Before(observedFallback[id])) {
+				observedFallback[id] = env.ObservedAt
+			}
+			hasRecord[id] = true
 		case factKindIncidentAlert:
 			v, err := schemadecode.DecodeIncidentAlert(env)
-			if err != nil || strings.TrimSpace(v.IncidentID) == "" {
+			if err != nil || !strings.EqualFold(strings.TrimSpace(v.Provider), "pagerduty") {
 				continue
 			}
-			ev := get(strings.TrimSpace(v.IncidentID))
+			id := strings.TrimSpace(v.IncidentID)
+			if id == "" {
+				continue
+			}
+			ev := get(id)
 			// Several alerts may group under one incident; keep every
 			// proof text so an exact key in any alert can match.
 			ev.AlertKey = joinProof(ev.AlertKey, derefIncident(v.AlertKey))
 			ev.Summary = joinProof(ev.Summary, derefIncident(v.Summary))
-			if at := parseIncidentTime(derefIncident(v.CreatedAt)); !at.IsZero() && (ev.CreatedAt.IsZero() || at.Before(ev.CreatedAt)) {
-				ev.CreatedAt = at
+			if at := parseIncidentTime(derefIncident(v.CreatedAt)); !at.IsZero() && (alertTimes[id].IsZero() || at.Before(alertTimes[id])) {
+				alertTimes[id] = at
 			}
 		}
 	}
 	out := make([]bridge.IncidentEvidence, 0, len(order))
 	for _, id := range order {
-		if hasRecord[id] {
-			out = append(out, *byID[id])
+		if !hasRecord[id] {
+			continue
 		}
+		ev := *byID[id]
+		if !alertTimes[id].IsZero() {
+			ev.CreatedAt = alertTimes[id]
+		} else {
+			ev.CreatedAt = observedFallback[id]
+		}
+		out = append(out, ev)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].IncidentUID < out[j].IncidentUID })
 	return out

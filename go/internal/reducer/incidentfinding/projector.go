@@ -10,6 +10,9 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -95,6 +98,23 @@ func (p *Projector) project(ctx context.Context, incidents []IncidentEvidence) e
 		p.record(ctx, telemetry.SupplyChainGraphOutcomeFailed, 1)
 		return fmt.Errorf("claim incident finding bridge: %w", err)
 	}
+	var fenceRejected int64
+	if claimed.Counted {
+		if notClaimed := int64(len(incidents) - claimed.Claimed); notClaimed > 0 {
+			fenceRejected += notClaimed
+		}
+		if claimed.Claimed == 0 {
+			p.record(ctx, telemetry.SupplyChainGraphOutcomeFenceRejected, fenceRejected)
+			stampSpan(ctx, 0, 0, 0, 0, fenceRejected)
+			slog.WarnContext(ctx, "incident security finding bridge claim rejected by stale fence",
+				slog.String("family", Family),
+				slog.String("fence_rejection_reason", "stale_fence"),
+				slog.Int("incidents", len(incidents)),
+				slog.Int64("fence_rejected", fenceRejected),
+			)
+			return nil
+		}
+	}
 	sets := make([]IncidentSet, len(incidents))
 	var exact, derived, ambiguous, unlinked int64
 	for i, inc := range incidents {
@@ -126,22 +146,52 @@ func (p *Projector) project(ctx context.Context, incidents []IncidentEvidence) e
 		p.record(ctx, telemetry.SupplyChainGraphOutcomeFailed, 1)
 		return fmt.Errorf("write incident finding bridge: %w", err)
 	}
-	p.record(ctx, telemetry.GraphBridgeOutcomeExact, exact)
-	p.record(ctx, telemetry.GraphBridgeOutcomeDerived, derived)
-	p.record(ctx, telemetry.SupplyChainGraphOutcomeAmbiguousSkipped, ambiguous)
-	p.record(ctx, telemetry.GraphBridgeOutcomeUnlinked, unlinked)
 	if claimed.Counted && written.Counted {
-		if rejected := int64(claimed.Claimed - written.Released); rejected > 0 {
-			p.record(ctx, telemetry.SupplyChainGraphOutcomeFenceRejected, rejected)
+		if superseded := int64(claimed.Claimed - written.Released); superseded > 0 {
+			fenceRejected += superseded
 		}
 	}
+	var recordedExact, recordedDerived, recordedAmbiguous, recordedUnlinked int64
+	if !written.Counted || written.Released > 0 {
+		recordedExact, recordedDerived, recordedAmbiguous, recordedUnlinked = exact, derived, ambiguous, unlinked
+		p.record(ctx, telemetry.GraphBridgeOutcomeExact, recordedExact)
+		p.record(ctx, telemetry.GraphBridgeOutcomeDerived, recordedDerived)
+		p.record(ctx, telemetry.SupplyChainGraphOutcomeAmbiguousSkipped, recordedAmbiguous)
+		p.record(ctx, telemetry.GraphBridgeOutcomeUnlinked, recordedUnlinked)
+	}
+	if fenceRejected > 0 {
+		p.record(ctx, telemetry.SupplyChainGraphOutcomeFenceRejected, fenceRejected)
+		slog.WarnContext(ctx, "incident security finding bridge write rejected by stale fence",
+			slog.String("family", Family),
+			slog.String("fence_rejection_reason", "stale_fence"),
+			slog.Int("incidents", len(incidents)),
+			slog.Int64("fence_rejected", fenceRejected),
+		)
+	}
+	stampSpan(ctx, recordedExact, recordedDerived, recordedAmbiguous, recordedUnlinked, fenceRejected)
 	slog.InfoContext(ctx, "incident security finding bridge projected",
 		slog.String("family", Family),
 		slog.Int("incidents", len(incidents)),
-		slog.Int64("exact", exact), slog.Int64("derived", derived),
-		slog.Int64("ambiguous_skipped", ambiguous), slog.Int64("unlinked", unlinked),
+		slog.Int64("exact", recordedExact), slog.Int64("derived", recordedDerived),
+		slog.Int64("ambiguous_skipped", recordedAmbiguous), slog.Int64("unlinked", recordedUnlinked),
+		slog.Int64("fence_rejected", fenceRejected),
 	)
 	return nil
+}
+
+// stampSpan records bounded outcome counts on the caller's span when active.
+func stampSpan(ctx context.Context, exact, derived, ambiguous, unlinked, fenceRejected int64) {
+	span := trace.SpanFromContext(ctx)
+	if !span.IsRecording() {
+		return
+	}
+	span.SetAttributes(
+		attribute.Int64("incident_security_finding.exact", exact),
+		attribute.Int64("incident_security_finding.derived", derived),
+		attribute.Int64("incident_security_finding.ambiguous_skipped", ambiguous),
+		attribute.Int64("incident_security_finding.unlinked", unlinked),
+		attribute.Int64("incident_security_finding.fence_rejected", fenceRejected),
+	)
 }
 
 // release clears claim on error paths. The release Cypher checks the stored

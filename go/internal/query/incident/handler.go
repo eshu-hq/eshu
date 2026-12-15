@@ -374,8 +374,8 @@ func (h *IncidentHandler) attachIncidentContextEnrichments(
 	if obsSection.Count > 0 || obsSection.Status == obsassets.EnrichmentStatusReadFailed {
 		response.Observability = obsSection.Map()
 	}
-	if h.SecurityFindings != nil {
-		linked, linkErr := h.SecurityFindings.ForIncident(ctx, incidentID)
+	if h.SecurityFindings != nil && strings.EqualFold(strings.TrimSpace(snapshot.Incident.Provider), "pagerduty") {
+		linked, linkErr := h.SecurityFindings.ForIncident(ctx, incidentID, access)
 		if linkErr != nil {
 			span.RecordError(linkErr)
 			if h.Logger != nil {

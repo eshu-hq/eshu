@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -21,6 +22,18 @@ type captureExecutor struct {
 func (c *captureExecutor) Execute(_ context.Context, stmt sourcecypher.Statement) error {
 	c.stmts = append(c.stmts, stmt)
 	return nil
+}
+
+type captureQueryRunner struct {
+	cyphers []string
+	params  []map[string]any
+	rows    []map[string]any
+}
+
+func (r *captureQueryRunner) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	r.cyphers = append(r.cyphers, cypher)
+	r.params = append(r.params, params)
+	return r.rows, nil
 }
 
 // testSet is one incident set with a single exact edge.
@@ -50,8 +63,8 @@ func TestWriteStatementsAreFencedAndAnchorOnly(t *testing.T) {
 	if _, err := w.WriteIncidentFinding(ctx, []bridge.IncidentSet{testSet()}, "claim-1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(exec.stmts) != 4 {
-		t.Fatalf("statements = %d, want claim + merge + retract + release", len(exec.stmts))
+	if len(exec.stmts) != 5 {
+		t.Fatalf("statements = %d, want claim + merge + props + retract + release", len(exec.stmts))
 	}
 	for _, stmt := range exec.stmts {
 		if strings.Contains(stmt.Cypher, "CREATE (") || strings.Contains(stmt.Cypher, "MERGE (n:") || strings.Contains(stmt.Cypher, "MERGE (f:") {
@@ -60,25 +73,31 @@ func TestWriteStatementsAreFencedAndAnchorOnly(t *testing.T) {
 		if stmt.Parameters[sourcecypher.StatementMetadataPhaseKey] != Phase {
 			t.Errorf("statement phase = %v, want %s", stmt.Parameters[sourcecypher.StatementMetadataPhaseKey], Phase)
 		}
+		if strings.Contains(stmt.Cypher, "matched_at") {
+			t.Errorf("statement must not stamp a wall-clock matched_at: %s", stmt.Cypher)
+		}
 	}
 	merge := exec.stmts[1].Cypher
-	for _, want := range []string{"MATCH (f:CloudSecurityFinding {uid: edge.finding_uid})", "TRIGGERED_BY_FINDING", "n.finding_claim = row.claim", "matched_at"} {
-		present := strings.Contains(merge, want)
-		if want == "matched_at" && present {
-			t.Error("merge must not stamp a wall-clock matched_at")
-		}
-		if want != "matched_at" && !present {
+	for _, want := range []string{"MATCH (f:CloudSecurityFinding {uid: edge.finding_uid})", "TRIGGERED_BY_FINDING", "n.finding_claim = row.claim"} {
+		if !strings.Contains(merge, want) {
 			t.Errorf("merge missing %q:\n%s", want, merge)
 		}
 	}
-	if !strings.Contains(exec.stmts[2].Cypher, "e.evidence_source = row.evidence_source") {
-		t.Error("retract must be evidence-scoped")
+	props := exec.stmts[2].Cypher
+	for _, want := range []string{"n.finding_claim = row.claim", "e.resolution_method = edge.resolution_method", "e.generation_id = edge.generation_id"} {
+		if !strings.Contains(props, want) {
+			t.Errorf("props missing %q:\n%s", want, props)
+		}
+	}
+	retract := exec.stmts[3].Cypher
+	if !strings.Contains(retract, "e.scope_id = row.scope_id") || !strings.Contains(retract, "e.evidence_source = row.evidence_source") {
+		t.Errorf("retract must be scope- and evidence-scoped:\n%s", retract)
 	}
 }
 
-// TestSetParamsRejectsBlankFence proves a set without its fence never
-// reaches the graph.
-func TestSetParamsRejectsBlankFence(t *testing.T) {
+// TestSetParamsSortsEdgesAndRejectsBlankFence proves setParams sorts edges
+// deterministically by finding_uid and rejects blank fences or claims.
+func TestSetParamsSortsEdgesAndRejectsBlankFence(t *testing.T) {
 	t.Parallel()
 	bad := testSet()
 	bad.GenerationID = ""
@@ -88,14 +107,62 @@ func TestSetParamsRejectsBlankFence(t *testing.T) {
 	if _, err := setParams([]bridge.IncidentSet{testSet()}, ""); err == nil {
 		t.Fatal("setParams accepted a blank claim")
 	}
+	unsorted := testSet()
+	unsorted.Edges = []bridge.Edge{
+		{FindingUID: "cloud-security-finding:z"},
+		{FindingUID: "cloud-security-finding:a"},
+		{FindingUID: "cloud-security-finding:m"},
+	}
+	params, err := setParams([]bridge.IncidentSet{unsorted}, "claim-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edges := params[0]["edges"].([]map[string]any)
+	want := []string{"cloud-security-finding:a", "cloud-security-finding:m", "cloud-security-finding:z"}
+	for i, w := range want {
+		if edges[i]["finding_uid"] != w {
+			t.Fatalf("edges[%d].finding_uid = %v, want %s", i, edges[i]["finding_uid"], w)
+		}
+	}
 }
 
-// TestCandidateCypherIsBounded pins the LIMIT on both candidate reads.
-func TestCandidateCypherIsBounded(t *testing.T) {
+// TestCandidateCypherIsBoundedAndOrdered pins the UNION index-seek shape,
+// deterministic ORDER BY f.uid ASC, and LIMIT $limit on candidate reads.
+func TestCandidateCypherIsBoundedAndOrdered(t *testing.T) {
 	t.Parallel()
+	if !strings.Contains(ExactCandidatesCypher, "UNION") {
+		t.Errorf("exact candidate read must use UNION for dual index seeks:\n%s", ExactCandidatesCypher)
+	}
 	for name, cypher := range map[string]string{"exact": ExactCandidatesCypher, "derived": DerivedCandidatesCypher} {
-		if !strings.Contains(cypher, "LIMIT $limit") {
-			t.Errorf("%s candidate read is unbounded", name)
+		orderIdx := strings.Index(cypher, "ORDER BY f.uid ASC")
+		limitIdx := strings.Index(cypher, "LIMIT $limit")
+		if orderIdx < 0 || limitIdx < 0 || orderIdx > limitIdx {
+			t.Errorf("%s candidate read must ORDER BY f.uid ASC before LIMIT $limit:\n%s", name, cypher)
 		}
+	}
+}
+
+// TestDerivedWindowFormattedInUTC verifies non-UTC incident timestamps are
+// normalized to UTC RFC3339 before querying DerivedCandidatesCypher.
+func TestDerivedWindowFormattedInUTC(t *testing.T) {
+	t.Parallel()
+	runner := &captureQueryRunner{}
+	ix := Index{Runner: runner}
+	est := time.FixedZone("EST", -5*3600)
+	inc := bridge.IncidentEvidence{
+		IncidentUID: "incident:pagerduty:P1",
+		CreatedAt:   time.Date(2026, 12, 8, 11, 5, 0, 0, est), // 16:05:00Z
+	}
+	if _, err := ix.CandidatesForIncident(context.Background(), inc, []string{"account_type:123456789012:UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.params) != 1 {
+		t.Fatalf("runner calls = %d, want 1", len(runner.params))
+	}
+	if got := runner.params[0]["window_start"]; got != "2026-12-08T15:50:00Z" {
+		t.Fatalf("window_start = %v, want 2026-12-08T15:50:00Z", got)
+	}
+	if got := runner.params[0]["window_end"]; got != "2026-12-08T16:20:00Z" {
+		t.Fatalf("window_end = %v, want 2026-12-08T16:20:00Z", got)
 	}
 }

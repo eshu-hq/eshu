@@ -362,6 +362,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// components GIN indexes on work_items_current.
 	"work_items_current_updated_browse_idx",
 	"work_items_current_components_gin_idx",
+	// Migration 506 (#12857) adds the incident_finding_keys side table for
+	// incident-to-cloud-security-finding correlation.
+	"incident_finding_keys",
 }
 
 var orderedBootstrapDefinitionNames = append(

@@ -46,7 +46,7 @@ const securityFindingsRoutes = `
                       "items": {
                         "type": "object",
                         "description": "One normalized CloudSecurityFinding node with coalesced feed metadata and linked resources.",
-                        "required": ["uid", "provider", "source_service", "account_id", "region", "finding_id", "dedup_key", "finding_type", "severity_label", "severity_rank", "record_state", "affected_resources"],
+                        "required": ["uid", "provider", "source_service", "account_id", "region", "finding_id", "dedup_key", "finding_type", "severity_label", "severity_rank", "record_state", "affected_resources", "paged", "incident_count"],
                         "properties": {
                           "uid": {"type": "string", "description": "Canonical CloudSecurityFinding node UID."},
                           "provider": {"type": "string", "description": "Cloud provider identifier."},

@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/incident/model"
+	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // maxLinkedFindingsPerIncident bounds the finding refs one incident
@@ -18,9 +20,10 @@ import (
 const maxLinkedFindingsPerIncident = 10
 
 // FindingLinkEnricher resolves the bounded cloud security findings that
-// triggered one incident. A nil enricher leaves the section empty.
+// triggered one incident within caller grants. A nil enricher leaves the
+// section empty.
 type FindingLinkEnricher interface {
-	ForIncident(ctx context.Context, providerIncidentID string) ([]model.IncidentContextLinkedFinding, error)
+	ForIncident(ctx context.Context, providerIncidentID string, access querycontract.RepositoryAccessFilter) ([]model.IncidentContextLinkedFinding, error)
 }
 
 // GraphQueryRunner executes read-only graph queries for the enricher.
@@ -45,6 +48,25 @@ RETURN f.uid AS finding_uid,
 ORDER BY f.uid ASC
 LIMIT $limit`
 
+// incidentLinkedFindingsScopedCypher is the scoped-token twin of
+// incidentLinkedFindingsCypher, restricting returned findings to the caller's
+// granted scopes so ungranted AWS findings never leak through an incident.
+const incidentLinkedFindingsScopedCypher = `
+MATCH (i:Incident {uid: $incident_uid})-[e:TRIGGERED_BY_FINDING]->(f:CloudSecurityFinding)
+WHERE (f.scope_id IN $allowed_scope_ids OR any(sid IN coalesce(f.scope_ids, []) WHERE sid IN $allowed_scope_ids))
+RETURN f.uid AS finding_uid,
+       coalesce(f.finding_id, '') AS finding_id,
+       coalesce(f.title, '') AS title,
+       coalesce(f.severity_label, '') AS severity_label,
+       coalesce(f.source_service, '') AS source_service,
+       coalesce(f.account_id, '') AS account_id,
+       coalesce(f.region, '') AS region,
+       coalesce(f.finding_type, '') AS finding_type,
+       coalesce(e.resolution_method, '') AS resolution_method,
+       coalesce(e.source_confidence, '') AS source_confidence
+ORDER BY f.uid ASC
+LIMIT $limit`
+
 // GraphFindingLinkEnricher reads linked findings from the canonical graph.
 type GraphFindingLinkEnricher struct {
 	Graph GraphQueryRunner
@@ -56,16 +78,23 @@ func NewGraphFindingLinkEnricher(graph GraphQueryRunner) GraphFindingLinkEnriche
 	return GraphFindingLinkEnricher{Graph: graph}
 }
 
-// ForIncident returns the incident's linked findings, at most
-// maxLinkedFindingsPerIncident, or nil when the incident has none.
-func (e GraphFindingLinkEnricher) ForIncident(ctx context.Context, providerIncidentID string) ([]model.IncidentContextLinkedFinding, error) {
-	if e.Graph == nil || strings.TrimSpace(providerIncidentID) == "" {
+// ForIncident returns the incident's linked findings visible under access, at
+// most maxLinkedFindingsPerIncident, or nil when the incident has none or the
+// caller has an empty scoped grant.
+func (e GraphFindingLinkEnricher) ForIncident(ctx context.Context, providerIncidentID string, access querycontract.RepositoryAccessFilter) ([]model.IncidentContextLinkedFinding, error) {
+	if e.Graph == nil || strings.TrimSpace(providerIncidentID) == "" || access.Empty() {
 		return nil, nil
 	}
-	rows, err := e.Graph.Run(ctx, incidentLinkedFindingsCypher, map[string]any{
+	cypher := incidentLinkedFindingsCypher
+	params := map[string]any{
 		"incident_uid": pagerdutyIncidentUID(providerIncidentID),
 		"limit":        maxLinkedFindingsPerIncident,
-	})
+	}
+	if access.Scoped() {
+		cypher = incidentLinkedFindingsScopedCypher
+		params["allowed_scope_ids"] = ownership.GrantIDs(access)
+	}
+	rows, err := e.Graph.Run(ctx, cypher, params)
 	if err != nil {
 		return nil, fmt.Errorf("read linked security findings for incident: %w", err)
 	}
