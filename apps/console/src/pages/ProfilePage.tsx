@@ -316,9 +316,9 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
 
   const loading =
     Boolean(client) &&
-    ((profileRes.loading && profileData === null && !profileRes.error) ||
-      (sessionsRes.loading && sessionsData === null && !sessionsRes.error) ||
-      (tokensRes.loading && tokensData === null && !tokensRes.error));
+    ((profileData === null && !profileRes.error) ||
+      (sessionsData === null && !sessionsRes.error) ||
+      (tokensData === null && !tokensRes.error));
 
   const profile = client ? (profileData?.data ?? null) : null;
   const profileUnavailable =

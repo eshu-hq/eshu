@@ -60,17 +60,20 @@ export function SignInPolicyPanel({
   const activeClientRef = useRef(client);
   activeClientRef.current = client;
 
-  const res = useAsyncResource(() => loadAdminSignInPolicy(client!), [client], {
-    enabled: Boolean(client),
-    initialLoading: Boolean(client),
-    resetDataOnReload: true,
-    fallbackError: "Sign-in policy unavailable from this source.",
-    onSuccess: (loaded) => {
-      setPolicyOverride(null);
-      setIdleMinutesInput(secondsToMinutesInput(loaded.policy?.idle_timeout_seconds));
-      setAbsoluteMinutesInput(secondsToMinutesInput(loaded.policy?.absolute_timeout_seconds));
+  const res = useAsyncResource(
+    async () => ({ client, result: await loadAdminSignInPolicy(client!) }),
+    [client],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Sign-in policy unavailable from this source.",
+      onSuccess: ({ result: loaded }) => {
+        setPolicyOverride(null);
+        setIdleMinutesInput(secondsToMinutesInput(loaded.policy?.idle_timeout_seconds));
+        setAbsoluteMinutesInput(secondsToMinutesInput(loaded.policy?.absolute_timeout_seconds));
+      },
     },
-  });
+  );
 
   const applyUpdate = useCallback(
     async (input: SignInPolicyUpdateInput) => {
@@ -103,10 +106,11 @@ export function SignInPolicyPanel({
     noticeState && noticeState.client === client && noticeState.isError,
   );
 
-  const loading = Boolean(client) && res.loading && res.data === null;
-  const unavailable = !client || Boolean(res.error) || res.data?.provenance === "unavailable";
+  const loadedData = res.data && res.data.client === client ? res.data.result : null;
+  const loading = Boolean(client) && loadedData === null && !res.error;
+  const unavailable = !client || Boolean(res.error) || loadedData?.provenance === "unavailable";
   const policy =
-    policyOverride && policyOverride.client === client ? policyOverride.policy : res.data?.policy;
+    policyOverride && policyOverride.client === client ? policyOverride.policy : loadedData?.policy;
 
   if (loading) {
     return (
