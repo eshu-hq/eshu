@@ -7,7 +7,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net"
+	"strings"
 	"sync"
 
 	"go.opentelemetry.io/otel"
@@ -128,8 +132,23 @@ func emitLookupAuditLog(
 	eventCount int,
 	outcome string,
 	truncated bool,
+	errorReason string,
 ) {
 	if logger == nil {
+		return
+	}
+	if errorReason != "" {
+		logger.WarnContext(ctx, "aws cloudtrail bounded lookup failed",
+			"finding_uid", anchor.FindingUID,
+			"account_id", accountID,
+			"region", region,
+			"window_start", anchor.WindowStart.UTC().Format("2006-01-02T15:04:05Z"),
+			"window_end", anchor.WindowEnd.UTC().Format("2006-01-02T15:04:05Z"),
+			"event_count", eventCount,
+			"outcome", outcome,
+			"error_reason", errorReason,
+			"truncated", truncated,
+		)
 		return
 	}
 	logger.InfoContext(ctx, "aws cloudtrail bounded lookup completed",
@@ -142,4 +161,60 @@ func emitLookupAuditLog(
 		"outcome", outcome,
 		"truncated", truncated,
 	)
+}
+
+func classifyLookupErrorReason(err error) string {
+	if err == nil {
+		return ""
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "context_canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "context_deadline_exceeded"
+	case errors.Is(err, ErrLookupPermissionDenied):
+		return "permission_denied"
+	case errors.Is(err, ErrLookupThrottled):
+		return "throttled"
+	}
+	var coded interface{ ErrorCode() string }
+	if errors.As(err, &coded) {
+		if code := sanitizeLookupErrorToken(coded.ErrorCode(), 64); code != "" {
+			return "api_error:" + code
+		}
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		if netErr.Timeout() {
+			return "network_timeout"
+		}
+		return "network_error"
+	}
+	if typ := sanitizeLookupErrorToken(fmt.Sprintf("%T", err), 64); typ != "" {
+		return "error_type:" + typ
+	}
+	return "unknown_error"
+}
+
+func sanitizeLookupErrorToken(raw string, maxLen int) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(min(len(trimmed), maxLen))
+	for _, r := range trimmed {
+		if b.Len() >= maxLen {
+			break
+		}
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+		case r == '_' || r == '-' || r == '.' || r == ':' || r == '*':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
 }

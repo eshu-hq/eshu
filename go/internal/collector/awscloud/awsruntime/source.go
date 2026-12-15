@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ type ClaimedSource struct {
 	Limiter            *AccountLimiter
 	Checkpoints        CheckpointStore
 	ScanStatus         ScanStatusStore
+	Logger             *slog.Logger
 	CloudTrailEnricher CloudTrailActivityEnricher
 }
 
@@ -125,12 +127,14 @@ func (s ClaimedSource) NextClaimed(
 		}
 		return collector.CollectedGeneration{}, false, scanErr
 	}
-	if s.CloudTrailEnricher != nil && s.Config.CloudTrailLookupEnabled && target.CloudTrailLookup.Enabled {
-		enriched, enrichErr := s.CloudTrailEnricher.EnrichClaim(scanCtx, target, boundary, lease, envelopes)
-		if enrichErr != nil {
-			return collector.CollectedGeneration{}, false, fmt.Errorf("enrich AWS CloudTrail activity: %w", enrichErr)
+	if s.Config.CloudTrailLookupEnabled && target.CloudTrailLookup.Enabled {
+		if enricher := s.resolveCloudTrailEnricher(); enricher != nil {
+			enriched, enrichErr := enricher.EnrichClaim(scanCtx, target, boundary, lease, envelopes)
+			if enrichErr != nil {
+				return collector.CollectedGeneration{}, false, fmt.Errorf("enrich AWS CloudTrail activity: %w", enrichErr)
+			}
+			envelopes = append(envelopes, enriched...)
 		}
-		envelopes = append(envelopes, enriched...)
 	}
 	if err := s.observeScanStatus(ctx, boundary, apiRecorder.Snapshot(), envelopes, nil); err != nil {
 		return collector.CollectedGeneration{}, false, err
@@ -383,6 +387,22 @@ func (s ClaimedSource) scopeAndGeneration(
 		TrustedDeletion: target.AllowEmptySuccessor || s.Config.AllowEmptySuccessor,
 	}
 	return scopeValue, generationValue, generationValue.ValidateForScope(scopeValue)
+}
+
+func (s ClaimedSource) resolveCloudTrailEnricher() CloudTrailActivityEnricher {
+	if s.CloudTrailEnricher != nil {
+		return s.CloudTrailEnricher
+	}
+	build, ok := LookupCloudTrailActivityEnricherBuilder()
+	if !ok {
+		return nil
+	}
+	return build(CloudTrailEnricherDeps{
+		EnvEnabled:  s.Config.CloudTrailLookupEnabled,
+		Tracer:      s.Tracer,
+		Instruments: s.Instruments,
+		Logger:      s.Logger,
+	})
 }
 
 func (s ClaimedSource) now() time.Time {

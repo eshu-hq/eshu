@@ -81,7 +81,6 @@ type ActivityEnricher struct {
 	TargetConfig LookupConfig
 	EnvEnabled   bool
 	MaxAnchors   int
-	SeenAnchors  map[AnchorKey]struct{}
 	Tracer       trace.Tracer
 	Logger       *slog.Logger
 	Clock        func() time.Time
@@ -118,7 +117,7 @@ func (e *ActivityEnricher) Enrich(
 	}
 	boundary = canonicalLookupBoundary(boundary, e.now(boundary))
 
-	eligible := e.filterUnseenAnchors(anchors)
+	eligible := dedupeAnchorsInBatch(anchors)
 	if len(eligible) == 0 {
 		return nil, nil
 	}
@@ -159,7 +158,9 @@ func (e *ActivityEnricher) Enrich(
 	)
 
 	for _, anchor := range eligible {
-		key := AnchorKey{FindingUID: anchor.FindingUID, UpdatedAt: anchor.UpdatedAt}
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("cloudtrail lookup canceled: %w", err)
+		}
 		anchorCtx, span := startLookupAnchorSpan(ctx, e.Tracer, boundary.AccountID, boundary.Region, anchor)
 
 		res, err := e.Client.LookupActivity(anchorCtx, ActivityLookupRequest{
@@ -170,10 +171,21 @@ func (e *ActivityEnricher) Enrich(
 			MaxEvents:   awsv1.CloudTrailActivityMaxEvents,
 		})
 		if err != nil {
+			errorReason := classifyLookupErrorReason(err)
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+				recordLookupOutcome(anchorCtx, LookupOutcomeError)
+				finishLookupAnchorSpan(span, 0, LookupOutcomeError)
+				emitLookupAuditLog(anchorCtx, e.Logger, boundary.AccountID, boundary.Region, anchor, 0, LookupOutcomeError, false, errorReason)
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					return nil, fmt.Errorf("cloudtrail lookup canceled: %w", err)
+				}
+				return nil, fmt.Errorf("cloudtrail lookup canceled: %w", ctx.Err())
+			}
+
 			outcome := classifyLookupOutcome(err)
 			recordLookupOutcome(anchorCtx, outcome)
 			finishLookupAnchorSpan(span, 0, outcome)
-			emitLookupAuditLog(anchorCtx, e.Logger, boundary.AccountID, boundary.Region, anchor, 0, outcome, false)
+			emitLookupAuditLog(anchorCtx, e.Logger, boundary.AccountID, boundary.Region, anchor, 0, outcome, false, errorReason)
 
 			if errors.Is(err, ErrLookupPermissionDenied) {
 				warnEnv, warnErr := awscloud.NewWarningEnvelope(awscloud.WarningObservation{
@@ -219,11 +231,7 @@ func (e *ActivityEnricher) Enrich(
 		}
 		recordLookupOutcome(anchorCtx, outcome)
 		finishLookupAnchorSpan(span, len(events), outcome)
-		emitLookupAuditLog(anchorCtx, e.Logger, boundary.AccountID, boundary.Region, anchor, len(events), outcome, truncated)
-
-		if e.SeenAnchors != nil {
-			e.SeenAnchors[key] = struct{}{}
-		}
+		emitLookupAuditLog(anchorCtx, e.Logger, boundary.AccountID, boundary.Region, anchor, len(events), outcome, truncated, "")
 
 		summaryEnv, err := awscloud.NewCloudTrailActivitySummaryEnvelope(awscloud.CloudTrailActivitySummaryObservation{
 			Boundary:               boundary,
@@ -306,7 +314,7 @@ func appendSummaryLookupWarnings(
 	return envelopes, nil
 }
 
-func (e *ActivityEnricher) filterUnseenAnchors(anchors []FindingAnchor) []FindingAnchor {
+func dedupeAnchorsInBatch(anchors []FindingAnchor) []FindingAnchor {
 	seenBatch := make(map[AnchorKey]struct{}, len(anchors))
 	out := make([]FindingAnchor, 0, len(anchors))
 	for _, anchor := range anchors {
@@ -319,11 +327,6 @@ func (e *ActivityEnricher) filterUnseenAnchors(anchors []FindingAnchor) []Findin
 		}
 		if _, dup := seenBatch[key]; dup {
 			continue
-		}
-		if e.SeenAnchors != nil {
-			if _, seenBefore := e.SeenAnchors[key]; seenBefore {
-				continue
-			}
 		}
 		seenBatch[key] = struct{}{}
 		out = append(out, anchor)

@@ -18,6 +18,7 @@ read historical generations.
 ## Exported surface
 
 - `CapabilitySecurityCloudTrailActivity` (`"security.cloudtrail.activity.list"`)
+- `MaxResponseBytes` (`256 * 1024` byte serialized envelope budget)
 - `Store`, `NewPostgresStoreWithReadStore(reader db.Queryer) Store`
 - `HandleList(w, r, Deps)`
 - `Filters`, `ActivitySummaryItem`, `ListResponse`

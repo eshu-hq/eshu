@@ -4,8 +4,12 @@
 package cloudtrail
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -214,9 +218,9 @@ func TestExtractGuardDutyAnchorsFiltersAndWindowClamping(t *testing.T) {
 func TestEnrichEnforcesCapsDeduplicationWarningsAndGracefulDegradation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("anchor cap at 20 and unchanged finding deduplication", func(t *testing.T) {
+	t.Run("anchor cap at 20 and in-batch deduplication", func(t *testing.T) {
 		t.Parallel()
-		anchors := make([]FindingAnchor, 0, 25)
+		anchors := make([]FindingAnchor, 0, 26)
 		base := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 		for i := 0; i < 25; i++ {
 			anchors = append(anchors, FindingAnchor{
@@ -229,13 +233,13 @@ func TestEnrichEnforcesCapsDeduplicationWarningsAndGracefulDegradation(t *testin
 				WindowEnd:     base.Add(2 * time.Hour),
 			})
 		}
+		// Duplicate of finding-00 within the same batch must collapse to 1 call.
+		anchors = append(anchors, anchors[0])
 		client := &fakeActivityLookupClient{}
-		seen := map[AnchorKey]struct{}{}
 		enricher := &ActivityEnricher{
 			Client:       client,
 			TargetConfig: LookupConfig{Enabled: true},
 			EnvEnabled:   true,
-			SeenAnchors:  seen,
 		}
 		envs, err := enricher.Enrich(context.Background(), testLookupBoundary(), anchors)
 		if err != nil {
@@ -257,16 +261,6 @@ func TestEnrichEnforcesCapsDeduplicationWarningsAndGracefulDegradation(t *testin
 		}
 		if summaries != 20 || capWarnings != 1 {
 			t.Fatalf("summaries=%d capWarnings=%d, want 20 and 1", summaries, capWarnings)
-		}
-
-		// Re-running with the first 20 unchanged anchors must skip all 20.
-		client.calls = nil
-		second, err := enricher.Enrich(context.Background(), testLookupBoundary(), anchors[:20])
-		if err != nil {
-			t.Fatalf("second Enrich() error = %v", err)
-		}
-		if len(client.calls) != 0 || len(second) != 0 {
-			t.Fatalf("unchanged anchors re-queried: calls=%d envs=%d", len(client.calls), len(second))
 		}
 	})
 
@@ -361,6 +355,134 @@ func TestEnrichEnforcesCapsDeduplicationWarningsAndGracefulDegradation(t *testin
 		}
 		if !sawSummary || !sawCapWarn || !sawThrottleWarn {
 			t.Fatalf("sawSummary=%v sawCapWarn=%v sawThrottleWarn=%v, want all true", sawSummary, sawCapWarn, sawThrottleWarn)
+		}
+	})
+}
+
+type codedLookupError struct{ code string }
+
+func (e codedLookupError) Error() string     { return "aws error with secret token CANARY_SECRET_XYZ" }
+func (e codedLookupError) ErrorCode() string { return e.code }
+
+func TestEnrichTwoSuccessiveGenerationsBothEmitSummary(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	anchor := FindingAnchor{
+		FindingUID:    "finding-cross-gen",
+		UpdatedAt:     "2026-12-15T11:00:00Z",
+		SeverityLabel: "CRITICAL",
+		AnchorKind:    awsv1.CloudTrailAnchorKindAccessKeyID,
+		AnchorValue:   "ASIAEXAMPLE123456789",
+		WindowStart:   base,
+		WindowEnd:     base.Add(time.Hour),
+	}
+	client := &fakeActivityLookupClient{}
+	enricher := &ActivityEnricher{
+		Client:       client,
+		TargetConfig: LookupConfig{Enabled: true},
+		EnvEnabled:   true,
+	}
+
+	b1 := testLookupBoundary()
+	b1.GenerationID = "gen-1"
+	gen1, err := enricher.Enrich(context.Background(), b1, []FindingAnchor{anchor})
+	if err != nil {
+		t.Fatalf("gen-1 Enrich() error = %v", err)
+	}
+
+	b2 := testLookupBoundary()
+	b2.GenerationID = "gen-2"
+	gen2, err := enricher.Enrich(context.Background(), b2, []FindingAnchor{anchor})
+	if err != nil {
+		t.Fatalf("gen-2 Enrich() error = %v", err)
+	}
+
+	if len(client.calls) != 2 || len(gen1) != 1 || len(gen2) != 1 {
+		t.Fatalf("calls=%d gen1=%d gen2=%d, want 2, 1, 1", len(client.calls), len(gen1), len(gen2))
+	}
+	if gen1[0].GenerationID != "gen-1" || gen2[0].GenerationID != "gen-2" {
+		t.Fatalf("generations = (%q, %q), want (gen-1, gen-2)", gen1[0].GenerationID, gen2[0].GenerationID)
+	}
+}
+
+func TestEnrichPropagatesContextCancellationAndLogsErrorReason(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	anchors := []FindingAnchor{
+		{FindingUID: "f-1", UpdatedAt: "2026-12-15T11:00:00Z", SeverityLabel: "CRITICAL", AnchorKind: awsv1.CloudTrailAnchorKindAccessKeyID, AnchorValue: "ASIA1", WindowStart: base, WindowEnd: base.Add(time.Hour)},
+		{FindingUID: "f-2", UpdatedAt: "2026-12-15T11:00:00Z", SeverityLabel: "HIGH", AnchorKind: awsv1.CloudTrailAnchorKindAccessKeyID, AnchorValue: "ASIA2", WindowStart: base, WindowEnd: base.Add(time.Hour)},
+	}
+
+	t.Run("context.Canceled aborts loop and returns wrapped error", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		client := &fakeActivityLookupClient{
+			fn: func(context.Context, ActivityLookupRequest) (ActivityLookupResult, error) {
+				cancel()
+				return ActivityLookupResult{}, fmt.Errorf("wait limiter: %w", context.Canceled)
+			},
+		}
+		enricher := &ActivityEnricher{Client: client, TargetConfig: LookupConfig{Enabled: true}, EnvEnabled: true}
+		_, err := enricher.Enrich(ctx, testLookupBoundary(), anchors)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Enrich() error = %v, want wrapped context.Canceled", err)
+		}
+		if len(client.calls) != 1 {
+			t.Fatalf("calls = %d, want 1 (aborted after cancellation)", len(client.calls))
+		}
+	})
+
+	t.Run("context.DeadlineExceeded aborts loop and returns wrapped error", func(t *testing.T) {
+		t.Parallel()
+		client := &fakeActivityLookupClient{
+			fn: func(context.Context, ActivityLookupRequest) (ActivityLookupResult, error) {
+				return ActivityLookupResult{}, fmt.Errorf("sdk call: %w", context.DeadlineExceeded)
+			},
+		}
+		enricher := &ActivityEnricher{Client: client, TargetConfig: LookupConfig{Enabled: true}, EnvEnabled: true}
+		_, err := enricher.Enrich(context.Background(), testLookupBoundary(), anchors)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Enrich() error = %v, want wrapped context.DeadlineExceeded", err)
+		}
+		if len(client.calls) != 1 {
+			t.Fatalf("calls = %d, want 1 (aborted after deadline)", len(client.calls))
+		}
+	})
+
+	t.Run("generic lookup error logs bounded secret-free error_reason", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		client := &fakeActivityLookupClient{
+			fn: func(context.Context, ActivityLookupRequest) (ActivityLookupResult, error) {
+				return ActivityLookupResult{}, codedLookupError{code: "InvalidLookupAttributesException"}
+			},
+		}
+		enricher := &ActivityEnricher{
+			Client:       client,
+			TargetConfig: LookupConfig{Enabled: true},
+			EnvEnabled:   true,
+			Logger:       logger,
+		}
+		envs, err := enricher.Enrich(context.Background(), testLookupBoundary(), anchors[:1])
+		if err != nil {
+			t.Fatalf("Enrich() error = %v, want nil on non-cancellation lookup error", err)
+		}
+		if len(envs) != 1 || envs[0].FactKind != cloud.AWSWarningFactKind {
+			t.Fatalf("envelopes = %+v, want 1 loader_failed warning", envs)
+		}
+		rawLog := buf.String()
+		if strings.Contains(rawLog, "CANARY_SECRET_XYZ") {
+			t.Fatalf("audit log leaked raw error text: %s", rawLog)
+		}
+		var entry map[string]any
+		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry); err != nil {
+			t.Fatalf("unmarshal audit log: %v", err)
+		}
+		if entry["error_reason"] != "api_error:InvalidLookupAttributesException" {
+			t.Fatalf("error_reason = %v, want api_error:InvalidLookupAttributesException", entry["error_reason"])
 		}
 	})
 }

@@ -16,7 +16,7 @@ import (
 )
 
 // AnchorKey uniquely keys a finding anchor on (finding_uid, updated_at) so
-// unchanged findings are not re-queried within a scan cycle.
+// duplicate findings within a single generation batch are collapsed.
 type AnchorKey struct {
 	FindingUID string
 	UpdatedAt  string

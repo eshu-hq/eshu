@@ -62,7 +62,11 @@ func redactCloudTrailEvent(
 	var parsed rawCloudTrailEvent
 	if body := strings.TrimSpace(aws.ToString(raw.CloudTrailEvent)); body != "" {
 		// Unmarshal only the redacted allowlist; drop raw JSON immediately.
-		_ = json.Unmarshal([]byte(body), &parsed)
+		// Fail closed on malformed CloudTrailEvent JSON so principal_arn
+		// anchors and redacted fields never silently pass through unverified.
+		if err := json.Unmarshal([]byte(body), &parsed); err != nil {
+			return awsv1.CloudTrailActivityEvent{}, false, false
+		}
 	}
 
 	if req.AnchorKind == awsv1.CloudTrailAnchorKindPrincipalARN {
@@ -115,15 +119,19 @@ func redactCloudTrailEvent(
 
 func matchesPrincipalARNAnchor(anchorARN string, id *rawCloudTrailUserID) bool {
 	if id == nil {
-		return true
+		return false
 	}
 	target := strings.TrimSpace(anchorARN)
+	if target == "" {
+		return false
+	}
 	evARN := strings.TrimSpace(id.ARN)
-	if evARN == "" || evARN == target {
+	if evARN != "" && evARN == target {
 		return true
 	}
 	if id.SessionContext != nil && id.SessionContext.SessionIssuer != nil {
-		return strings.TrimSpace(id.SessionContext.SessionIssuer.ARN) == target
+		issuerARN := strings.TrimSpace(id.SessionContext.SessionIssuer.ARN)
+		return issuerARN != "" && issuerARN == target
 	}
 	return false
 }

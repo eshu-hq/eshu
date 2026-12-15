@@ -27,6 +27,7 @@ func TestCloudTrailActivityOpenAPIDocumentsRouteAndNotObservedReasons(t *testing
 	for _, want := range []string{
 		`"finding_uid"`, `"account_id"`, `"region"`, `"anchor_kind"`, `"anchor_value"`,
 		`"NOT_OBSERVED"`, `"permission_denied"`, `"uncollected"`,
+		`"has_more"`, `"next_offset"`, `"#/components/responses/InternalError"`,
 	} {
 		if !strings.Contains(securityCloudTrailActivityRoutes, want) {
 			t.Fatalf("cloudtrail activity OpenAPI fragment missing %s", want)

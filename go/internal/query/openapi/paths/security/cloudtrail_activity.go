@@ -27,7 +27,7 @@ const securityCloudTrailActivityRoutes = `
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "summaries", "count", "limit", "offset", "truncated", "pagination", "filters", "scoped"],
+                  "required": ["status", "summaries", "count", "limit", "offset", "has_more", "next_offset", "truncated", "pagination", "filters", "scoped"],
                   "properties": {
                     "status": {"type": "string", "enum": ["observed", "NOT_OBSERVED"], "description": "Observation status for active-generation CloudTrail activity summaries."},
                     "reason": {"type": "string", "enum": ["permission_denied", "uncollected"], "description": "Present when status=NOT_OBSERVED: permission_denied when an active aws_warning recorded permission_denied for LookupEvents, or uncollected when absent."},
@@ -85,7 +85,9 @@ const securityCloudTrailActivityRoutes = `
                     "count": {"type": "integer", "description": "Number of summaries returned on this page."},
                     "limit": {"type": "integer", "description": "Requested page size."},
                     "offset": {"type": "integer", "description": "Requested offset."},
-                    "truncated": {"type": "boolean", "description": "True when additional summaries exist beyond this page or inspection caps were reached."},
+                    "has_more": {"type": "boolean", "description": "True when additional matched summaries exist beyond this page."},
+                    "next_offset": {"type": ["integer", "null"], "description": "Next zero-based offset when has_more is true; null when complete or past max offset."},
+                    "truncated": {"type": "boolean", "description": "True when additional summaries exist beyond this page, the 256 KiB response budget was reached, or inspection caps were reached."},
                     "pagination": {"$ref": "#/components/schemas/PaginationMetadata", "description": "Canonical pagination metadata."},
                     "filters": {
                       "type": "object",
@@ -106,6 +108,7 @@ const securityCloudTrailActivityRoutes = `
           },
           "400": {"$ref": "#/components/responses/BadRequest"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "500": {"$ref": "#/components/responses/InternalError"},
           "501": {"$ref": "#/components/responses/NotImplemented"},
           "503": {"$ref": "#/components/responses/ServiceUnavailable"}
         }

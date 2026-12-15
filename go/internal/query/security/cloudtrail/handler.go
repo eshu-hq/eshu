@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -127,6 +126,8 @@ type ListResponse struct {
 	Count      int                   `json:"count"`
 	Limit      int                   `json:"limit"`
 	Offset     int                   `json:"offset"`
+	HasMore    bool                  `json:"has_more"`
+	NextOffset *int                  `json:"next_offset"`
 	Truncated  bool                  `json:"truncated"`
 	Pagination pagination.Metadata   `json:"pagination"`
 	Filters    Filters               `json:"filters"`
@@ -189,6 +190,8 @@ func HandleList(w http.ResponseWriter, r *http.Request, deps Deps) {
 			Count:      0,
 			Limit:      pq.Limit,
 			Offset:     pq.Offset,
+			HasMore:    false,
+			NextOffset: nil,
 			Truncated:  false,
 			Pagination: pagination.OffsetExact(0, pq.Limit, pq.Offset, 0, false, ""),
 			Filters:    pq.Filters,
@@ -229,8 +232,8 @@ func HandleList(w http.ResponseWriter, r *http.Request, deps Deps) {
 		return
 	}
 
-	items := decodeAndFilterSummaries(page.Rows, pq.Filters, deps.Logger, r.Context())
-	resp, truth := buildListResponse(r.Context(), deps, profile, access, pq, filter, page, items)
+	items, decodeErrors := decodeAndFilterSummaries(page.Rows, pq.Filters, deps.Logger, r.Context())
+	resp, truth := buildListResponse(r.Context(), deps, profile, access, pq, filter, page, items, decodeErrors)
 
 	recordQueryDuration(r.Context(), start, "ok")
 	span.SetAttributes(
@@ -239,190 +242,6 @@ func HandleList(w http.ResponseWriter, r *http.Request, deps Deps) {
 		attribute.String("eshu.observation_status", resp.Status),
 	)
 	querycontract.WriteSuccess(w, r, http.StatusOK, resp, truth)
-}
-
-func buildListResponse(
-	ctx context.Context,
-	deps Deps,
-	profile querycontract.QueryProfile,
-	access querycontract.RepositoryAccessFilter,
-	pq parsedQuery,
-	filter pgct.Filter,
-	page pgct.ActiveSummaryPage,
-	items []ActivitySummaryItem,
-) (ListResponse, *querycontract.TruthEnvelope) {
-	total := len(items)
-	paged, truncated := slicePage(items, pq.Offset, pq.Limit)
-	if page.ScopesTruncated || page.RowsTruncated {
-		truncated = true
-	}
-
-	status := StatusObserved
-	reason := ""
-	var omissions []querycontract.TruthOmission
-	if total == 0 {
-		status = StatusNotObserved
-		reason, omissions = resolveNotObservedState(ctx, deps, filter)
-	}
-	if page.ScopesTruncated {
-		omissions = append(omissions, querycontract.TruthOmission{
-			Section: "cloudtrail_activity.scopes_truncated",
-			Detail:  fmt.Sprintf("active AWS scope inspection reached the %d-scope cap", pgct.MaxScopes),
-		})
-	}
-	if page.RowsTruncated {
-		omissions = append(omissions, querycontract.TruthOmission{
-			Section: "cloudtrail_activity.rows_truncated",
-			Detail:  fmt.Sprintf("per-scope active CloudTrail activity summary inspection reached the %d-row cap", pgct.MaxRowsPerScope),
-		})
-	}
-
-	var paginationMeta pagination.Metadata
-	if page.ScopesTruncated || page.RowsTruncated {
-		paginationMeta = pagination.OffsetLowerBound(len(paged), pq.Limit, pq.Offset, truncated, "").WithMinTotalCount(total)
-	} else {
-		paginationMeta = pagination.OffsetExact(len(paged), pq.Limit, pq.Offset, total, truncated, "")
-	}
-
-	resp := ListResponse{
-		Status:     status,
-		Reason:     reason,
-		Summaries:  paged,
-		Count:      len(paged),
-		Limit:      pq.Limit,
-		Offset:     pq.Offset,
-		Truncated:  truncated,
-		Pagination: paginationMeta,
-		Filters:    pq.Filters,
-		Scoped:     access.Scoped(),
-	}
-	truth := querycontract.BuildTruthEnvelope(
-		profile,
-		CapabilitySecurityCloudTrailActivity,
-		querycontract.TruthBasisSemanticFacts,
-		"served from active-generation aws_cloudtrail_activity_summary facts in PostgreSQL",
-	)
-	if len(omissions) > 0 {
-		truth.Omissions = omissions
-	}
-	return resp, truth
-}
-
-func resolveNotObservedState(
-	ctx context.Context,
-	deps Deps,
-	filter pgct.Filter,
-) (string, []querycontract.TruthOmission) {
-	denied, denyErr := deps.Store.HasLookupPermissionDenied(ctx, filter)
-	if denyErr != nil {
-		if deps.Logger != nil {
-			deps.Logger.WarnContext(ctx, "cloudtrail lookup permission_denied probe failed", "error", denyErr)
-		}
-		return ReasonUncollected, []querycontract.TruthOmission{{
-			Section: "cloudtrail_activity",
-			Detail:  "NOT_OBSERVED: reason=uncollected (permission_denied warning probe failed)",
-		}}
-	}
-	if denied {
-		return ReasonPermissionDenied, []querycontract.TruthOmission{{
-			Section: "cloudtrail_activity",
-			Detail:  "NOT_OBSERVED: reason=permission_denied (collector recorded aws_warning warning_kind=permission_denied for operation=LookupEvents)",
-		}}
-	}
-	return ReasonUncollected, []querycontract.TruthOmission{{
-		Section: "cloudtrail_activity",
-		Detail:  "NOT_OBSERVED: reason=uncollected (no active-generation aws_cloudtrail_activity_summary facts observed for query filters)",
-	}}
-}
-
-func decodeAndFilterSummaries(
-	rows []pgct.RawSummaryRow,
-	filters Filters,
-	logger *slog.Logger,
-	ctx context.Context,
-) []ActivitySummaryItem {
-	items := make([]ActivitySummaryItem, 0, len(rows))
-	for _, row := range rows {
-		summary, err := decodeAWSCloudTrailActivitySummary(row.Payload)
-		if err != nil {
-			if logger != nil {
-				logger.WarnContext(ctx, "skipping invalid aws_cloudtrail_activity_summary row", "fact_id", row.FactID, "error", err)
-			}
-			continue
-		}
-		if !matchesFilters(summary, filters) {
-			continue
-		}
-		events := summary.Events
-		if events == nil {
-			events = []awsv1.CloudTrailActivityEvent{}
-		}
-		sourceService := ""
-		if summary.SourceService != nil {
-			sourceService = *summary.SourceService
-		}
-		items = append(items, ActivitySummaryItem{
-			ScopeID:                row.ScopeID,
-			GenerationID:           row.GenerationID,
-			FactID:                 row.FactID,
-			ObservedAt:             row.ObservedAt.UTC().Format(time.RFC3339),
-			AccountID:              summary.AccountID,
-			Region:                 summary.Region,
-			AnchorFindingUID:       summary.AnchorFindingUID,
-			AnchorFindingUpdatedAt: summary.AnchorFindingUpdatedAt,
-			AnchorKind:             summary.AnchorKind,
-			AnchorValue:            summary.AnchorValue,
-			WindowStart:            summary.WindowStart,
-			WindowEnd:              summary.WindowEnd,
-			Events:                 events,
-			EventCount:             len(events),
-			Truncated:              summary.Truncated,
-			SourceService:          sourceService,
-		})
-	}
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].ObservedAt != items[j].ObservedAt {
-			return items[i].ObservedAt > items[j].ObservedAt
-		}
-		if items[i].AnchorFindingUID != items[j].AnchorFindingUID {
-			return items[i].AnchorFindingUID < items[j].AnchorFindingUID
-		}
-		return items[i].FactID < items[j].FactID
-	})
-	return items
-}
-
-func matchesFilters(summary awsv1.CloudTrailActivitySummary, f Filters) bool {
-	if f.FindingUID != "" && summary.AnchorFindingUID != f.FindingUID {
-		return false
-	}
-	if f.AccountID != "" && summary.AccountID != f.AccountID {
-		return false
-	}
-	if f.Region != "" && summary.Region != f.Region {
-		return false
-	}
-	if f.AnchorKind != "" && summary.AnchorKind != f.AnchorKind {
-		return false
-	}
-	if f.AnchorValue != "" && summary.AnchorValue != f.AnchorValue {
-		return false
-	}
-	return true
-}
-
-func slicePage(items []ActivitySummaryItem, offset, limit int) ([]ActivitySummaryItem, bool) {
-	if offset >= len(items) {
-		return []ActivitySummaryItem{}, false
-	}
-	end := offset + limit
-	truncated := false
-	if end < len(items) {
-		truncated = true
-	} else {
-		end = len(items)
-	}
-	return items[offset:end], truncated
 }
 
 func parseQueryParams(r *http.Request) (parsedQuery, error) {

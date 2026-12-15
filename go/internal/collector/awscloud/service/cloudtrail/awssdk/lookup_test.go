@@ -310,4 +310,62 @@ func TestLookupClientPrincipalARNFilteringAndErrorClassification(t *testing.T) {
 			t.Fatalf("error = %v, want ErrLookupThrottled", err)
 		}
 	})
+
+	t.Run("principal_arn fails closed on malformed JSON, missing userIdentity, and empty ARN", func(t *testing.T) {
+		t.Parallel()
+		targetARN := "arn:aws:iam::123456789012:role/target-role"
+		api := &fakeLookupEventsAPI{
+			pages: []*awscloudtrail.LookupEventsOutput{{
+				Events: []cttypes.Event{
+					{
+						EventId:         aws.String("evt-malformed-json"),
+						EventTime:       aws.Time(evTime),
+						EventSource:     aws.String("s3.amazonaws.com"),
+						EventName:       aws.String("ListBuckets"),
+						CloudTrailEvent: aws.String(`{"userIdentity": {not-valid-json`),
+					},
+					{
+						EventId:         aws.String("evt-missing-user-identity"),
+						EventTime:       aws.Time(evTime),
+						EventSource:     aws.String("s3.amazonaws.com"),
+						EventName:       aws.String("ListBuckets"),
+						CloudTrailEvent: aws.String(`{"awsRegion":"us-east-1"}`),
+					},
+					{
+						EventId:         aws.String("evt-empty-arn"),
+						EventTime:       aws.Time(evTime),
+						EventSource:     aws.String("s3.amazonaws.com"),
+						EventName:       aws.String("ListBuckets"),
+						CloudTrailEvent: aws.String(`{"awsRegion":"us-east-1","userIdentity":{"arn":"   "}}`),
+					},
+					{
+						EventId:     aws.String("evt-empty-body"),
+						EventTime:   aws.Time(evTime),
+						EventSource: aws.String("s3.amazonaws.com"),
+						EventName:   aws.String("ListBuckets"),
+					},
+					{
+						EventId:         aws.String("evt-issuer-match"),
+						EventTime:       aws.Time(evTime),
+						EventSource:     aws.String("s3.amazonaws.com"),
+						EventName:       aws.String("ListBuckets"),
+						CloudTrailEvent: aws.String(`{"awsRegion":"us-east-1","userIdentity":{"arn":"","sessionContext":{"sessionIssuer":{"arn":"arn:aws:iam::123456789012:role/target-role"}}}}`),
+					},
+				},
+			}},
+		}
+		client := &LookupClient{client: api, boundary: boundary}
+		res, err := client.LookupActivity(context.Background(), cloudtrailservice.ActivityLookupRequest{
+			AnchorKind:  awsv1.CloudTrailAnchorKindPrincipalARN,
+			AnchorValue: targetARN,
+			WindowStart: evTime.Add(-time.Hour),
+			WindowEnd:   evTime.Add(time.Hour),
+		})
+		if err != nil {
+			t.Fatalf("LookupActivity() error = %v", err)
+		}
+		if len(res.Events) != 1 || res.Events[0].EventID != "evt-issuer-match" {
+			t.Fatalf("Events = %+v, want ONLY evt-issuer-match (malformed/missing/empty must fail closed)", res.Events)
+		}
+	})
 }
