@@ -58,9 +58,18 @@ func TestWriteEshuSearchDocumentsUpsertsAndRetires(t *testing.T) {
 	if !strings.Contains(insert.query, "INSERT INTO fact_records") {
 		t.Fatalf("missing fact insert: %#v", db.execs)
 	}
-	// Bulk insert uses 15 parallel slice args (one slice per column).
-	if got, want := len(insert.args), 15; got != want {
+	// Bulk insert uses 16 parallel slice args (one slice per column).
+	if got, want := len(insert.args), 16; got != want {
 		t.Fatalf("insert arg count = %d, want %d", got, want)
+	}
+	domainFamilies, ok := insert.args[15].([]string)
+	if !ok || len(domainFamilies) != 2 {
+		t.Fatalf("domain_family arg = %T, want []string with 2 elements", insert.args[15])
+	}
+	for i, got := range domainFamilies {
+		if got != "reducer_derived" {
+			t.Fatalf("domain_family[%d] = %q, want reducer_derived", i, got)
+		}
 	}
 	// Each arg is now a slice; verify the first element of each slice.
 	factKinds, ok := insert.args[3].([]string)

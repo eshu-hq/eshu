@@ -124,7 +124,11 @@ func timedFixtureRows(n int) ([]factwrite.VersionedRow, []changedRow, []map[stri
 	payloads := make([]map[string]any, 0, n)
 	for i := 0; i < n; i++ {
 		cve := fmt.Sprintf("CVE-2026-%d", i)
-		rows = append(rows, factwrite.VersionedRow{FactID: fmt.Sprintf("fact-%d", i)})
+		// The fake supports maintainer records rows through
+		// BatchInsertVersionedFacts, which resolves domain_family (#11944)
+		// and fails closed on blank kinds, so the fixture carries the
+		// mapped impact finding kind the production writer emits.
+		rows = append(rows, factwrite.VersionedRow{FactID: fmt.Sprintf("fact-%d", i), FactKind: supplyChainImpactFactKind})
 		meta = append(meta, changedRow{
 			factID: fmt.Sprintf("fact-%d", i),
 			cveID:  cve,

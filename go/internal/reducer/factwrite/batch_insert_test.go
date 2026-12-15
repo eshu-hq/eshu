@@ -6,11 +6,14 @@ package factwrite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // recordingExecer captures the statements and argument counts a batch produces,
@@ -88,6 +91,7 @@ func TestBatchInsertFactsChunksAtBatchSize(t *testing.T) {
 	rows := make([]Row, BatchSize+7)
 	for i := range rows {
 		rows[i].FactID = "fact-" + itoa(i)
+		rows[i].FactKind = "reducer_container_image_identity"
 	}
 
 	rec := &recordingExecer{}
@@ -108,7 +112,11 @@ func TestBatchInsertFactsChunksAtBatchSize(t *testing.T) {
 				i, got, placeholders)
 		}
 	}
-	if got := len(ChunkArgs(rows[:3])); got != rec.argCounts[0] {
+	chunkArgs, err := ChunkArgs(rows[:3])
+	if err != nil {
+		t.Fatalf("ChunkArgs returned error = %v, want nil", err)
+	}
+	if got := len(chunkArgs); got != rec.argCounts[0] {
 		t.Errorf("ChunkArgs binds %d arguments for 3 rows but a full chunk bound %d; the count must not depend on row count",
 			got, rec.argCounts[0])
 	}
@@ -131,6 +139,7 @@ func TestBatchInsertFactsRepeatedStableFactIDUpserts(t *testing.T) {
 	row := Row{
 		FactID:        "fact-stable-1",
 		StableFactKey: "stable-1",
+		FactKind:      "reducer_container_image_identity",
 		Payload:       `{"state":"reconciled"}`,
 	}
 
@@ -342,7 +351,7 @@ func TestChunkArgsColumnOrderMatchesTheStatement(t *testing.T) {
 		FactID:           "sentinel-fact-id",
 		ScopeID:          "sentinel-scope-id",
 		GenerationID:     "sentinel-generation-id",
-		FactKind:         "sentinel-fact-kind",
+		FactKind:         "reducer_container_image_identity",
 		StableFactKey:    "sentinel-stable-fact-key",
 		CollectorKind:    "sentinel-collector-kind",
 		SourceConfidence: "sentinel-source-confidence",
@@ -357,7 +366,10 @@ func TestChunkArgsColumnOrderMatchesTheStatement(t *testing.T) {
 		FencingToken:     42,
 	}
 
-	args := ChunkArgs([]Row{row})
+	args, err := ChunkArgs([]Row{row})
+	if err != nil {
+		t.Fatalf("ChunkArgs returned error = %v, want nil", err)
+	}
 
 	want := []struct {
 		name string
@@ -379,6 +391,7 @@ func TestChunkArgsColumnOrderMatchesTheStatement(t *testing.T) {
 		{"is_tombstone", []bool{row.IsTombstone}},
 		{"payload", []string{row.Payload}},
 		{"fencing_token", []int64{row.FencingToken}},
+		{"domain_family", []string{"reducer_derived"}},
 	}
 	if len(args) != len(want) {
 		t.Fatalf("ChunkArgs returned %d arrays, want %d", len(args), len(want))
@@ -426,7 +439,7 @@ func TestBatchInsertVersionedFactsColumnOrderMatchesTheStatement(t *testing.T) {
 		FactID:           "sentinel-fact-id",
 		ScopeID:          "sentinel-scope-id",
 		GenerationID:     "sentinel-generation-id",
-		FactKind:         "sentinel-fact-kind",
+		FactKind:         "reducer_aws_cloud_runtime_drift_finding",
 		StableFactKey:    "sentinel-stable-fact-key",
 		SchemaVersion:    "sentinel-schema-version",
 		CollectorKind:    "sentinel-collector-kind",
@@ -472,6 +485,7 @@ func TestBatchInsertVersionedFactsColumnOrderMatchesTheStatement(t *testing.T) {
 		{"is_tombstone", []bool{row.IsTombstone}},
 		{"payload", []string{row.Payload}},
 		{"fencing_token", []int64{row.FencingToken}},
+		{"domain_family", []string{"reducer_derived"}},
 	}
 	if len(args) != len(want) {
 		t.Fatalf("versioned exec bound %d arguments, want %d", len(args), len(want))
@@ -500,6 +514,36 @@ func TestBatchInsertVersionedFactsColumnOrderMatchesTheStatement(t *testing.T) {
 	// alias list that actually routes each $N bind parameter to a column.
 	// assertStagesAgree closes that hole for all three positional stages.
 	assertStagesAgree(t, "BatchInsertVersionedQuery", BatchInsertVersionedQuery)
+}
+
+// TestChunkArgsFailsClosedOnUnmappedKind pins that an unmapped fact_kind fails
+// the whole chunk before any statement runs: ChunkArgs reports
+// ErrUnknownFactDomainFamily and BatchInsertFacts/BatchInsertVersionedFacts
+// issue zero ExecContext calls, so no partial batch can reach Postgres.
+func TestChunkArgsFailsClosedOnUnmappedKind(t *testing.T) {
+	t.Parallel()
+
+	row := Row{FactID: "fact-unmapped-1", FactKind: "unmapped.synthetic_kind"}
+	if _, err := ChunkArgs([]Row{row}); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("ChunkArgs error = %v, want errors.Is(ErrUnknownFactDomainFamily)", err)
+	}
+
+	rec := &recordingExecer{}
+	if err := BatchInsertFacts(context.Background(), rec, []Row{row}); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("BatchInsertFacts error = %v, want errors.Is(ErrUnknownFactDomainFamily)", err)
+	}
+	if len(rec.queries) != 0 {
+		t.Fatalf("BatchInsertFacts issued %d statements for an unmapped kind, want 0", len(rec.queries))
+	}
+
+	versioned := VersionedRow{FactID: "fact-unmapped-1", FactKind: "unmapped.synthetic_kind"}
+	capExec := &captureExecer{}
+	if err := BatchInsertVersionedFacts(context.Background(), capExec, []VersionedRow{versioned}); !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("BatchInsertVersionedFacts error = %v, want errors.Is(ErrUnknownFactDomainFamily)", err)
+	}
+	if len(capExec.calls) != 0 {
+		t.Fatalf("BatchInsertVersionedFacts issued %d statements for an unmapped kind, want 0", len(capExec.calls))
+	}
 }
 
 func itoa(i int) string {

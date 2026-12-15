@@ -25,6 +25,13 @@
 // rows so a large generation cannot build a single statement past what the
 // driver and server will accept.
 //
+// Every statement dual-writes domain_family (#11944) resolved per row through
+// facts.DomainFamilyForFactKind, failing closed before any statement runs on
+// an unmapped kind. It rides appended last (after fencing_token) and stays out
+// of every DO UPDATE SET list as a pure function of fact_kind, so a
+// cross-family conflict update fails on the 506 CHECK instead of moving rows
+// across partitions.
+//
 // Now and CollectorKind are the two small primitives every fact writer needs
 // before it can build a row: the UTC-normalized write timestamp and the
 // normalized collector-kind column value. They live here rather than beside any

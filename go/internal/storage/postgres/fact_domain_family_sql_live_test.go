@@ -20,58 +20,23 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// legacyAndUnregisteredDomainFamilyKinds enumerates every non-registry kind
-// mapped by facts.DomainFamilyForFactKind (legacy git/code/parser kinds,
-// legacy crossplane_* kinds, extracted eshu-collector-aws-cloud satellite
-// kinds, and unregistered reducer-emitted kinds). Combined with
-// facts.FactKindRegistry() this covers 100% of the 266-kind contract.
-var legacyAndUnregisteredDomainFamilyKinds = []string{
-	// code (legacy & unregistered parser/code-intelligence kinds)
-	"fileFact",
-	"repositoryFact",
-	"content",
-	"content_entity",
-	"content_entityFact",
-	"parsed_file_data",
-	"shared_followup",
-	"code_dataflow_scanned",
-	"code_dataflow_function",
-	"code_function_summary",
-	"code_function_source",
-	"code_taint_evidence",
-	"code_interproc_evidence",
-
-	// cloud_infra (legacy crossplane_* + extracted collector-aws-cloud.* satellite)
-	"crossplane_claim",
-	"crossplane_claims",
-	"crossplane_composition",
-	"crossplane_compositions",
-	"crossplane_resource",
-	"crossplane_xrd",
-	"crossplane_xrds",
-	"collector-aws-cloud.record",
-	"collector-aws-cloud.snapshot",
-	"collector-aws-cloud.warning",
-
-	// reducer_derived (unregistered reducer-emitted kinds)
-	"reducer_ci_cd_run_correlation",
-	"reducer_cloud_resource_identity",
-	"reducer_container_image_identity",
-	"reducer_eshu_search_document",
-	"reducer_file_reachability_digest",
-	"reducer_incident_repository_correlation",
-	"reducer_kubernetes_correlation",
-	"reducer_observability_coverage_correlation",
-	"reducer_platform_materialization",
-	"reducer_sbom_attestation_attachment",
-	"reducer_secrets_iam_identity_trust_chain",
-	"reducer_secrets_iam_posture_gap",
-	"reducer_secrets_iam_privilege_posture_observation",
-	"reducer_secrets_iam_secret_access_path",
-	"reducer_secrets_iam_vault_cloud_bridge",
-	"reducer_security_alert_reconciliation",
-	"reducer_service_catalog_correlation",
-	"reducer_workload_identity",
+// allDomainFamilyKinds returns every kind in the closed Go contract, sorted.
+// It reads facts.AllFactKindDomainFamilies dynamically (a copy isolated from
+// the package map) instead of maintaining a hand-written list, so any future
+// kind registration is automatically covered by the parity proof below — and
+// any kind missing from migration 506's SQL CASE fails the closed-set check.
+func allDomainFamilyKinds(t *testing.T) []string {
+	t.Helper()
+	all := facts.AllFactKindDomainFamilies()
+	if len(all) == 0 {
+		t.Fatal("facts.AllFactKindDomainFamilies() returned zero entries")
+	}
+	kinds := make([]string, 0, len(all))
+	for kind := range all {
+		kinds = append(kinds, kind)
+	}
+	slices.Sort(kinds)
+	return kinds
 }
 
 func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
@@ -132,12 +97,14 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 
 // TestFactDomainFamilySQLParityAndConstraintLive proves #11944 Stage 2B PR1 on
 // live PostgreSQL 18:
-//  1. 100% Go<->SQL parity across all 225 registered + 41 legacy/satellite/
-//     unregistered kinds (including whitespace trimming and exact closed-set
-//     equality against migration 506's CASE branches), plus pg_proc metadata
-//     (IMMUTABLE, PARALLEL SAFE, non-STRICT).
-//  2. Fail-closed parity on NULL, blank, whitespace, and unknown kinds in both
-//     Go (ErrUnknownFactDomainFamily) and SQL (SQLSTATE 22023).
+//  1. 100% Go<->SQL parity across every kind in the closed Go contract, read
+//     dynamically via facts.AllFactKindDomainFamilies (including ASCII-only
+//     whitespace trimming and exact closed-set equality against migration
+//     506's CASE branches), plus pg_proc metadata (IMMUTABLE, PARALLEL SAFE,
+//     non-STRICT).
+//  2. Fail-closed parity on NULL, blank, whitespace (ASCII-only trims map;
+//     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
+//     (ErrUnknownFactDomainFamily) and SQL (SQLSTATE 22023).
 //  3. Metadata-only CHECK constraint fact_records_domain_family_matches_kind_chk
 //     (NOT VALID) allows NULL domain_family (old-binary compatibility), accepts
 //     matching domain_family, rejects mismatched domain_family with SQLSTATE
@@ -162,20 +129,17 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 			provolatile, proparallel, proisstrict)
 	}
 
-	// 2. Build the full 266-kind union (225 registered + 41 legacy/satellite/unregistered)
-	// and verify exact closed-set equality with migration 506's SQL CASE branches.
-	expectedSet := make(map[string]struct{}, len(facts.FactKindRegistry())+len(legacyAndUnregisteredDomainFamilyKinds))
+	// 2. Build the full kind union dynamically from the closed Go map and verify
+	// exact closed-set equality with migration 506's SQL CASE branches. The
+	// registry and extracted-family enumerations stay as independent
+	// cross-checks that the dynamic map did not silently shrink.
+	allKinds := allDomainFamilyKinds(t)
+	goFamilies := facts.AllFactKindDomainFamilies()
 	for _, entry := range facts.FactKindRegistry() {
-		expectedSet[entry.Kind] = struct{}{}
+		if _, ok := goFamilies[entry.Kind]; !ok {
+			t.Fatalf("registered kind %q missing from facts.AllFactKindDomainFamilies()", entry.Kind)
+		}
 	}
-	for _, kind := range legacyAndUnregisteredDomainFamilyKinds {
-		expectedSet[kind] = struct{}{}
-	}
-	allKinds := make([]string, 0, len(expectedSet))
-	for kind := range expectedSet {
-		allKinds = append(allKinds, kind)
-	}
-	slices.Sort(allKinds)
 
 	migrationSQL := postgres.MigrationSQL("fact_records_domain_family_additive")
 	sqlKinds := extractSQLMappedKinds(t, migrationSQL)
@@ -197,7 +161,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 			t.Fatalf("Go<->SQL mismatch for %q: SQL=%q Go=%q", kind, gotFamily, wantFamily)
 		}
 	}
-	for _, raw := range []string{"  collector-aws-cloud.record  ", "\tshared_followup\n", " \rfile\t "} {
+	for _, raw := range []string{"  collector-aws-cloud.record  ", "\tshared_followup\n", " \rfile\t ", "\vparsed_file_data\f", "documentation_document"} {
 		wantFamily, err := facts.DomainFamilyForFactKind(raw)
 		if err != nil {
 			t.Fatalf("Go DomainFamilyForFactKind(%q) error = %v, want nil", raw, err)
@@ -220,10 +184,18 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 			nullPG.Message, "unknown fact domain family: <null>")
 	}
 
+	// Wider Unicode spaces (U+0085 NEL, U+00A0 NBSP, U+2003 EM SPACE) are outside
+	// both the Go cutset and SQL's btrim set, so kinds wrapped in them fail
+	// closed on both sides instead of mapping.
 	invalidKinds := []string{
 		"",
 		"   ",
 		"\t\n\r",
+		"\u0085file\u0085",
+		"\u00a0file\u00a0",
+		"\u2003file\u2003",
+		"\u00a0file",
+		"file\u00a0",
 		"unknown_fact_kind",
 		"unmapped.synthetic_kind",
 		"collector-aws-cloud.unknown",

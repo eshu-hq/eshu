@@ -243,6 +243,7 @@ func openFactCrossBatchFencingSchema(t *testing.T, ctx context.Context, dsn stri
 		MigrationSQL("scope_generations"),
 		MigrationSQL("fact_work_items"),
 		factRecordSchemaSQL,
+		MigrationSQL("fact_records_domain_family_additive"),
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply fencing schema: %v", err)

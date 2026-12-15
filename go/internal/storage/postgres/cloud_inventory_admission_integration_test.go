@@ -277,11 +277,11 @@ func decodeCloudInventoryBatchedRows(t *testing.T, execs []fakeExecCall) []cloud
 	t.Helper()
 	var rows []cloudInventoryBatchedRow
 	for _, exec := range execs {
-		// 16 columns: the 15 the batched insert has always carried plus the
+		// 17 columns: the 16 the batched insert has always carried (plus the
 		// trailing fencing_token (#5847), which every writer binds even when it
-		// leaves the value at 0.
-		if len(exec.args) != 16 {
-			t.Fatalf("batched insert args = %d, want 16", len(exec.args))
+		// leaves the value at 0) plus domain_family (#11944) appended last.
+		if len(exec.args) != 17 {
+			t.Fatalf("batched insert args = %d, want 17", len(exec.args))
 		}
 		factIDs, ok := exec.args[0].([]string)
 		if !ok {

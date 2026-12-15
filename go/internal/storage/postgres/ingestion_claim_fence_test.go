@@ -289,7 +289,7 @@ func TestPlaneCommitPinsWithoutSameTxHeartbeat(t *testing.T) {
 		claimFenceTestScope("scope-f"), claimFenceTestGeneration("scope-f", "gen-f", now),
 		testfixtures.FactChannel([]facts.Envelope{{
 			FactID: "fact-f", ScopeID: "scope-f", GenerationID: "gen-f",
-			FactKind: "pagerduty_service", StableFactKey: "f", ObservedAt: now,
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: "f", ObservedAt: now,
 			Payload: map[string]any{"serial": float64(1)},
 		}}))
 	if err != nil {

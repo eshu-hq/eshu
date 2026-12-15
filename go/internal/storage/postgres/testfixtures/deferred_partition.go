@@ -61,7 +61,8 @@ CREATE TABLE fact_records (
     observed_at TIMESTAMPTZ NOT NULL,
     ingested_at TIMESTAMPTZ NOT NULL,
     is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    domain_family TEXT NULL
 );
 
 CREATE INDEX fact_records_scope_generation_idx

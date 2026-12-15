@@ -3,6 +3,43 @@
 
 package eshusearch
 
+import (
+	"context"
+	"fmt"
+)
+
+// retireSearchDocumentFacts runs the single generation-authoritative fact retire
+// over the union keep-set. An empty keep-set retires every document for the
+// generation, which is the correct stale-clearing behavior for an empty write.
+// It lives with the retire query it executes so the writer file stays under the
+// repository 500-line filelength gate; the logic is byte-identical to its
+// former home in eshu_search_document_writer.go.
+func (w PostgresEshuSearchDocumentWriter) retireSearchDocumentFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	keepFactIDs []string,
+) (int, error) {
+	retireResult, err := w.DB.ExecContext(
+		ctx,
+		eshuSearchDocumentRetireQuery,
+		EshuSearchDocumentFactKind,
+		scopeID,
+		generationID,
+		keepFactIDs,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("retire stale eshu search documents: %w", err)
+	}
+	retired := 0
+	if retireResult != nil {
+		if affected, affErr := retireResult.RowsAffected(); affErr == nil && affected > 0 {
+			retired = int(affected)
+		}
+	}
+	return retired, nil
+}
+
 // eshuSearchDocumentRetireQuery removes search-document facts in one generation
 // that are not in the freshly written set, so a source row dropped within a
 // generation retires its document. An empty written set matches the empty array
@@ -56,7 +93,8 @@ INSERT INTO fact_records (
     observed_at,
     ingested_at,
     is_tombstone,
-    payload
+    payload,
+    domain_family
 )
 SELECT
     fact_id,
@@ -73,7 +111,8 @@ SELECT
     observed_at,
     ingested_at,
     is_tombstone,
-    payload::jsonb
+    payload::jsonb,
+    domain_family
 FROM unnest(
     $1::text[],
     $2::text[],
@@ -89,7 +128,8 @@ FROM unnest(
     $12::timestamptz[],
     $13::timestamptz[],
     $14::bool[],
-    $15::text[]
+    $15::text[],
+    $16::text[]
 ) AS t(
     fact_id,
     scope_id,
@@ -105,7 +145,8 @@ FROM unnest(
     observed_at,
     ingested_at,
     is_tombstone,
-    payload
+    payload,
+    domain_family
 )
 ON CONFLICT (fact_id) DO UPDATE SET
     fact_kind         = EXCLUDED.fact_kind,

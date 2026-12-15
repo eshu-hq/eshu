@@ -318,7 +318,7 @@ func TestWriteContainerImageIdentityDecisionsCommitsPublicationAndLegacyCleanupA
 	if tx.queries[3] != containerImageIdentityPublishAndLegacyCleanupQuery {
 		t.Fatalf("fourth transaction query is not final publication+legacy cleanup:\n%s", tx.queries[3])
 	}
-	if got, want := tx.args[3][16], write.LegacyFactIDs; !equalRetireIDArgument(got, want) {
+	if got, want := tx.args[3][17], write.LegacyFactIDs; !equalRetireIDArgument(got, want) {
 		t.Fatalf("legacy IDs arg = %#v, want %#v", got, want)
 	}
 	insertedFactIDs := append([]string(nil), tx.args[2][0].([]string)...)

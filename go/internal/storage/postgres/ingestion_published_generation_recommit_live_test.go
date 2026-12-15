@@ -57,6 +57,9 @@ INSERT INTO fact_work_items (
 	if _, err := database.ExecContext(context.Background(), MigrationSQL("fact_records")); err != nil {
 		t.Fatalf("create fact_records table: %v", err)
 	}
+	if _, err := database.ExecContext(context.Background(), MigrationSQL("fact_records_domain_family_additive")); err != nil {
+		t.Fatalf("apply fact_records_domain_family_additive migration: %v", err)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	store := NewIngestionStore(SQLDB{DB: database})

@@ -31,6 +31,7 @@ type BatchedFactRow struct {
 	IsTombstone      bool
 	Payload          []byte
 	FencingToken     int64
+	DomainFamily     string
 }
 
 // DecodeBatchedFactCalls flattens every batched ExecContext call recorded by
@@ -54,8 +55,8 @@ func DecodeBatchedFactCalls(t testing.TB, calls []ExecCall) []BatchedFactRow {
 // [factwrite.ChunkArgs] flattens them.
 func decodeBatchedFactCall(t testing.TB, call ExecCall) []BatchedFactRow {
 	t.Helper()
-	if len(call.Args) != 16 {
-		t.Fatalf("batched insert args = %d, want 16", len(call.Args))
+	if len(call.Args) != 17 {
+		t.Fatalf("batched insert args = %d, want 17", len(call.Args))
 	}
 	factIDs := stringArg(t, call.Args[0], "fact_id")
 	scopeIDs := stringArg(t, call.Args[1], "scope_id")
@@ -73,6 +74,7 @@ func decodeBatchedFactCall(t testing.TB, call ExecCall) []BatchedFactRow {
 	isTombstones := boolArg(t, call.Args[13], "is_tombstone")
 	payloads := stringArg(t, call.Args[14], "payload")
 	fencingTokens := int64Arg(t, call.Args[15], "fencing_token")
+	domainFamilies := stringArg(t, call.Args[16], "domain_family")
 
 	n := len(factIDs)
 	rows := make([]BatchedFactRow, n)
@@ -94,6 +96,7 @@ func decodeBatchedFactCall(t testing.TB, call ExecCall) []BatchedFactRow {
 			IsTombstone:      isTombstones[i],
 			Payload:          []byte(payloads[i]),
 			FencingToken:     fencingTokens[i],
+			DomainFamily:     domainFamilies[i],
 		}
 	}
 	return rows

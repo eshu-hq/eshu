@@ -14,14 +14,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
+// ownerLiveProofFactKind is the durable kind the owner-proof rows carry. It is a
+// registered mapped kind (#11944: reducer_workload_identity -> reducer_derived)
+// rather than a synthetic proof-local kind so the dual-write columns resolve:
+// an unmapped kind fails every writer closed before any statement runs.
+const ownerLiveProofFactKind = "reducer_workload_identity"
+
 func ownerLiveRow(factID, scopeID, generationID string, token int64, tag string, at time.Time) factwrite.Row {
 	return factwrite.Row{
-		FactID: factID, ScopeID: scopeID, GenerationID: generationID, FactKind: "reducer_owner_proof",
+		FactID: factID, ScopeID: scopeID, GenerationID: generationID, FactKind: ownerLiveProofFactKind,
 		StableFactKey: "k:" + factID, CollectorKind: "git", SourceConfidence: "inferred",
 		SourceSystem: "git", SourceFactKey: "src", ObservedAt: at, IngestedAt: at,
 		Payload: `{"owner":"` + tag + `"}`, FencingToken: token,
@@ -41,9 +48,13 @@ func ownerLiveVersioned(row factwrite.Row) factwrite.VersionedRow {
 // single proof drives all of them.
 func ownerLiveWriters(store SQLDB) map[string]func(context.Context, factwrite.Row) error {
 	single := func(ctx context.Context, row factwrite.Row) error {
+		domainFamily, err := facts.DomainFamilyForFactKind(row.FactKind)
+		if err != nil {
+			return err
+		}
 		result, err := store.ExecContext(ctx, factwrite.SingleInsertQuery,
 			row.FactID, row.ScopeID, row.GenerationID, row.FactKind, row.StableFactKey, row.CollectorKind,
-			row.SourceConfidence, row.SourceSystem, row.SourceFactKey, nil, nil, row.ObservedAt, row.IngestedAt, false, row.Payload)
+			row.SourceConfidence, row.SourceSystem, row.SourceFactKey, nil, nil, row.ObservedAt, row.IngestedAt, false, row.Payload, domainFamily)
 		if err != nil {
 			return err
 		}
