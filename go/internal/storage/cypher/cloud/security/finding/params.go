@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -108,8 +109,8 @@ func buildNodeRowParams(r Row) (map[string]any, error) {
 		"title":                     optStringParam(r.Title),
 		"severity_score":            optFloat64Param(r.SeverityScore),
 		"workflow_status":           optStringParam(r.WorkflowStatus),
-		"first_seen_at":             optStringParam(r.FirstSeenAt),
-		"last_seen_at":              optStringParam(r.LastSeenAt),
+		"first_seen_at":             optCanonicalTimestampParam(r.FirstSeenAt),
+		"last_seen_at":              optCanonicalTimestampParam(r.LastSeenAt),
 		"event_count":               optInt64Param(r.EventCount),
 		"action_type":               optStringParam(r.ActionType),
 		"action_summary_json":       actionJSON,
@@ -145,6 +146,13 @@ func optStringParam(p *string) any {
 		return nil
 	}
 	return *p
+}
+
+func optCanonicalTimestampParam(p *string) any {
+	if p == nil {
+		return nil
+	}
+	return secfinding.CanonicalizeTimestamp(*p)
 }
 
 func optTrimmedStringParam(p *string) any {

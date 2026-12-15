@@ -10,9 +10,10 @@
 // (capability "security.findings.list") and GET /api/v0/security/findings/summary
 // (capability "security.findings.summary") reading normalized
 // :CloudSecurityFinding nodes and their :AFFECTS links to :CloudResource nodes
-// via strictly indexed anchors (including time-range bounds, promoted actor
-// identity properties, and default exclusion of synthetic is_sample=true
-// findings on list, summary, and posture reads) while inspecting active-generation AWS
+// via strictly indexed anchors (including fixed-width UTC nanosecond time-range
+// bounds and promoted actor identity properties, with post-anchor default
+// exclusion of synthetic is_sample=true findings shared across list, summary,
+// posture, and remediation endpoints via buildFindingPredicates) while inspecting active-generation AWS
 // aws_warning facts (warning-backed unread / claim-budget-exhausted,
 // cap-truncated, not-subscribed, and scope/warning-cap-truncated gaps;
 // DISABLED Inspector v2 accounts or zero-detector GuardDuty regions that emit

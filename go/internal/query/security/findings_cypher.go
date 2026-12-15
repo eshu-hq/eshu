@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query/impact/ownership"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 type parsedFindingsQuery struct {
@@ -104,7 +105,7 @@ func parseSharedFindingFilters(r *http.Request) (SecurityFindingsFilters, error)
 				return SecurityFindingsFilters{}, fmt.Errorf("%s must be a valid RFC 3339 timestamp", tf.name)
 			}
 			utc := parsed.UTC()
-			*tf.dst = utc.Format(time.RFC3339Nano)
+			*tf.dst = utc.Format(secfinding.CanonicalTimestampLayout)
 			*tf.ts = utc
 			*tf.seen = true
 		}
@@ -303,19 +304,19 @@ func buildFindingPredicates(
 	}
 	if pq.Filters.Since != "" {
 		predicates = append(predicates, "f.last_seen_at >= $since")
-		params["since"] = pq.Filters.Since
+		params["since"] = secfinding.CanonicalizeTimestamp(pq.Filters.Since)
 	}
 	if pq.Filters.Until != "" {
 		predicates = append(predicates, "f.last_seen_at <= $until")
-		params["until"] = pq.Filters.Until
+		params["until"] = secfinding.CanonicalizeTimestamp(pq.Filters.Until)
 	}
 	if pq.Filters.FirstSeenSince != "" {
 		predicates = append(predicates, "f.first_seen_at >= $first_seen_since")
-		params["first_seen_since"] = pq.Filters.FirstSeenSince
+		params["first_seen_since"] = secfinding.CanonicalizeTimestamp(pq.Filters.FirstSeenSince)
 	}
 	if pq.Filters.FirstSeenUntil != "" {
 		predicates = append(predicates, "f.first_seen_at <= $first_seen_until")
-		params["first_seen_until"] = pq.Filters.FirstSeenUntil
+		params["first_seen_until"] = secfinding.CanonicalizeTimestamp(pq.Filters.FirstSeenUntil)
 	}
 	if pq.Filters.RemoteIP != "" {
 		predicates = append(predicates, "f.actor_remote_ip = $remote_ip")

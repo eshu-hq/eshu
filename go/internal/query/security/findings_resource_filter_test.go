@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
 // TestListCloudSecurityFindingsResourceFilterRejectsUnrelatedJSONSubstrings
@@ -211,9 +212,10 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 				t.Fatalf("findings cypher missing %q:\n%s", want, capturedCypher)
 			}
 		}
-		if capturedParams["until"] != "2026-12-10T12:30:00.5Z" ||
-			capturedParams["first_seen_since"] != "2026-11-01T00:00:00Z" ||
-			capturedParams["first_seen_until"] != "2026-12-05T00:00:00Z" ||
+		if capturedParams["since"] != "2026-12-01T00:00:00.000000000Z" ||
+			capturedParams["until"] != "2026-12-10T12:30:00.500000000Z" ||
+			capturedParams["first_seen_since"] != "2026-11-01T00:00:00.000000000Z" ||
+			capturedParams["first_seen_until"] != "2026-12-05T00:00:00.000000000Z" ||
 			capturedParams["remote_ip"] != "198.51.100.42" ||
 			capturedParams["role_session_name"] != "alice@example.com" {
 			t.Fatalf("unexpected params: %#v", capturedParams)
@@ -241,7 +243,7 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 		if env.Data.Findings[1].IsSample != nil {
 			t.Fatalf("second.IsSample = %v, want nil", *env.Data.Findings[1].IsSample)
 		}
-		if env.Data.Filters.Until != "2026-12-10T12:30:00.5Z" ||
+		if env.Data.Filters.Until != "2026-12-10T12:30:00.500000000Z" ||
 			env.Data.Filters.RoleSessionName != "alice@example.com" ||
 			env.Data.Filters.RemoteIP != "198.51.100.42" {
 			t.Fatalf("echoed filters = %+v", env.Data.Filters)
@@ -354,6 +356,71 @@ func TestCloudSecurityFindingsTimeActorAndSampleFilters(t *testing.T) {
 					t.Fatalf("%s%s status = %d, want 400; body=%s", base, q, rec.Code, rec.Body.String())
 				}
 			}
+		}
+	})
+}
+
+func TestCloudSecurityFindingsTimestampLexicographicalBoundaryOrder(t *testing.T) {
+	t.Parallel()
+
+	// Regression test for #12855 P1: fixed-width UTC nanosecond formatting ensures
+	// Cypher lexicographical >= / <= comparisons match chronological instant order
+	// across fractional-second, whole-second, and timezone-offset boundaries.
+	t.Run("fractional stored vs whole-second until excludes later finding", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?until=2026-12-15T12:00:00Z", nil)
+		pq, err := parseFindingsQueryParams(req)
+		if err != nil {
+			t.Fatalf("parseFindingsQueryParams: %v", err)
+		}
+		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		untilParam, _ := params["until"].(string)
+		if untilParam != "2026-12-15T12:00:00.000000000Z" {
+			t.Fatalf("params[until] = %q, want 2026-12-15T12:00:00.000000000Z", untilParam)
+		}
+		stored := secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00.123Z")
+		if stored <= untilParam {
+			t.Fatalf("lexicographical %q <= %q should be false (123ms after until)", stored, untilParam)
+		}
+	})
+
+	t.Run("whole-second stored vs fractional since excludes earlier finding", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?since=2026-12-15T12:00:00.123Z", nil)
+		pq, err := parseFindingsQueryParams(req)
+		if err != nil {
+			t.Fatalf("parseFindingsQueryParams: %v", err)
+		}
+		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		sinceParam, _ := params["since"].(string)
+		if sinceParam != "2026-12-15T12:00:00.123000000Z" {
+			t.Fatalf("params[since] = %q, want 2026-12-15T12:00:00.123000000Z", sinceParam)
+		}
+		stored := secfinding.CanonicalizeTimestamp("2026-12-15T12:00:00Z")
+		if stored >= sinceParam {
+			t.Fatalf("lexicographical %q >= %q should be false (123ms before since)", stored, sinceParam)
+		}
+	})
+
+	t.Run("positive timezone offset stored vs UTC since excludes earlier instant", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/security/findings?first_seen_since=2026-12-08T09:00:00Z&first_seen_until=2026-12-08T12:00:00%2B02:00", nil)
+		pq, err := parseFindingsQueryParams(req)
+		if err != nil {
+			t.Fatalf("parseFindingsQueryParams: %v", err)
+		}
+		_, params := buildFindingPredicates(querycontract.RepositoryAccessFilter{}, pq)
+		sinceParam, _ := params["first_seen_since"].(string)
+		untilParam, _ := params["first_seen_until"].(string)
+		if sinceParam != "2026-12-08T09:00:00.000000000Z" {
+			t.Fatalf("params[first_seen_since] = %q, want 2026-12-08T09:00:00.000000000Z", sinceParam)
+		}
+		if untilParam != "2026-12-08T10:00:00.000000000Z" {
+			t.Fatalf("params[first_seen_until] = %q, want 2026-12-08T10:00:00.000000000Z", untilParam)
+		}
+		stored := secfinding.CanonicalizeTimestamp("2026-12-08T10:00:00+02:00")
+		if stored >= sinceParam {
+			t.Fatalf("lexicographical %q >= %q should be false (08:00Z before 09:00Z)", stored, sinceParam)
 		}
 	})
 }

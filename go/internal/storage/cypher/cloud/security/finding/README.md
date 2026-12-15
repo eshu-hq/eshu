@@ -16,7 +16,11 @@ in Neo4j / NornicDB (`graph_writer.go`, `posture_writer.go`,
   `remediation_action`, `archived_count`, `platform`, `image_digest`),
   top-level indexed actor/sample properties (`actor_remote_ip`,
   `actor_principal_arn`, `actor_access_key_id`, `actor_role_session_name`,
-  `is_sample`), and full `actor_summary_json` (including `principal_id`,
+  `is_sample`), canonical fixed-width UTC nanosecond timestamps
+  (`first_seen_at`, `last_seen_at` formatted with
+  `CanonicalTimestampLayout`, leaving non-parseable legacy/empty strings
+  untouched so lexicographical range-index comparisons match chronological
+  order), and full `actor_summary_json` (including `principal_id`,
   `role_session_name`, `user_name`). Each
   contributing `(scope_id, source_service)` pair is recorded in
   `source_contributions_json` and merged in priority order (`guardduty` >

@@ -216,3 +216,64 @@ func TestNodeUpsertCypherAndParamsPromoteActorAndSampleProperties(t *testing.T) 
 		}
 	}
 }
+
+func TestNodeParamsCanonicalizeTimestampsForLexicographicalOrder(t *testing.T) {
+	t.Parallel()
+
+	sPtr := func(s string) *string { return &s }
+
+	for _, tc := range []struct {
+		name      string
+		firstSeen *string
+		lastSeen  *string
+		wantFirst any
+		wantLast  any
+	}{
+		{
+			name:      "whole-second UTC padded to 9 fractional digits",
+			firstSeen: sPtr("2026-12-15T12:00:00Z"),
+			lastSeen:  sPtr("2026-12-15T12:00:00.123Z"),
+			wantFirst: "2026-12-15T12:00:00.000000000Z",
+			wantLast:  "2026-12-15T12:00:00.123000000Z",
+		},
+		{
+			name:      "non-UTC offset converted to UTC fixed-width nanoseconds",
+			firstSeen: sPtr("2026-12-08T10:00:00+02:00"),
+			lastSeen:  sPtr("2026-12-08T09:00:00Z"),
+			wantFirst: "2026-12-08T08:00:00.000000000Z",
+			wantLast:  "2026-12-08T09:00:00.000000000Z",
+		},
+		{
+			name:      "non-parseable legacy and empty strings preserved untouched",
+			firstSeen: sPtr("legacy-unparseable-ts"),
+			lastSeen:  sPtr(""),
+			wantFirst: "legacy-unparseable-ts",
+			wantLast:  "",
+		},
+		{
+			name:      "nil pointers stay nil",
+			firstSeen: nil,
+			lastSeen:  nil,
+			wantFirst: nil,
+			wantLast:  nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			params, err := buildNodeRowParams(Row{
+				UID:         "csf:ts",
+				FirstSeenAt: tc.firstSeen,
+				LastSeenAt:  tc.lastSeen,
+			})
+			if err != nil {
+				t.Fatalf("buildNodeRowParams() error = %v", err)
+			}
+			if params["first_seen_at"] != tc.wantFirst {
+				t.Fatalf("first_seen_at = %#v, want %#v", params["first_seen_at"], tc.wantFirst)
+			}
+			if params["last_seen_at"] != tc.wantLast {
+				t.Fatalf("last_seen_at = %#v, want %#v", params["last_seen_at"], tc.wantLast)
+			}
+		})
+	}
+}

@@ -61,10 +61,10 @@ matches what its list read can see.
 | `source_service` | `string` | Optional lowercase feed filter (`<= 64` chars) | unset |
 | `category` | `string` | Optional lowercase category filter (`<= 64` chars) | unset |
 | `finding_type` | `string` | Optional exact finding_type filter (`<= 256` chars) | unset |
-| `since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound (`f.last_seen_at >= $since`) | unset |
-| `until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound (`f.last_seen_at <= $until`, must be `>= since`) | unset |
-| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound (`f.first_seen_at >= $first_seen_since`) | unset |
-| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound (`f.first_seen_at <= $first_seen_until`, must be `>= first_seen_since`) | unset |
+| `since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound formatted to fixed-width UTC nanoseconds (`f.last_seen_at >= $since`) | unset |
+| `until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound formatted to fixed-width UTC nanoseconds (`f.last_seen_at <= $until`, must be `>= since`) | unset |
+| `first_seen_since` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive lower bound formatted to fixed-width UTC nanoseconds (`f.first_seen_at >= $first_seen_since`) | unset |
+| `first_seen_until` | `string` | Optional RFC 3339 / RFC 3339Nano inclusive upper bound formatted to fixed-width UTC nanoseconds (`f.first_seen_at <= $first_seen_until`, must be `>= first_seen_since`) | unset |
 | `remote_ip` | `string` | Optional exact actor remote IP filter (`<= 128` chars, matches `f.actor_remote_ip`) | unset |
 | `principal_arn` | `string` | Optional exact actor principal ARN filter (`<= 512` chars, matches `f.actor_principal_arn`) | unset |
 | `access_key_id` | `string` | Optional exact actor public access key ID filter (`<= 128` chars, matches `f.actor_access_key_id`) | unset |
@@ -133,13 +133,23 @@ and over-fetch `limit + 1` rows to populate `truncated`.
   reads coalesced `:CloudSecurityFinding` nodes via strictly indexed entry
   anchors (`account_id`, `severity_label`, `category`, `record_state`,
   `last_seen_at`, `first_seen_at`, `actor_remote_ip`, `actor_principal_arn`,
-  `actor_access_key_id`, `actor_role_session_name`, and `is_sample`,
-  matching coalesced `scope_ids` for scoped grants and `source_services` on
-  feed filters), excludes synthetic sample findings (`f.is_sample = true`) by
-  default on `/findings`, `/findings/summary`, and `/posture` (retaining
-  pre-migration `NULL` and explicit `false` nodes), and hydrates linked
-  `:AFFECTS` `:CloudResource` targets in a separate single-clause `UNWIND`
-  query.
+  `actor_access_key_id`, and `actor_role_session_name`, matching coalesced
+  `scope_ids` for scoped grants and `source_services` on feed filters), and
+  hydrates linked `:AFFECTS` `:CloudResource` targets in a separate
+  single-clause `UNWIND` query.
+  - **Sample exclusion & index semantics**: `(f.is_sample IS NULL OR f.is_sample = false)`
+    is a post-anchor filter (not a standalone strictly-indexed entry anchor),
+    while explicit `f.is_sample = true` equality can seek the
+    `cloud_security_finding_is_sample` index. Synthetic sample findings
+    (`f.is_sample = true`) are excluded by default (retaining pre-migration
+    `NULL` and explicit `false` nodes) across `/findings`, `/findings/summary`,
+    `/posture`, and — because they share `buildFindingPredicates` — the
+    remediation endpoints (`/remediation/top-actions` and
+    `/remediation/resources`).
+  - **Rollout replay requirement**: pre-existing `:CloudSecurityFinding` nodes
+    written before `#12855` lack promoted `actor_*` properties and fixed-width
+    UTC nanosecond timestamps (`2006-01-02T15:04:05.000000000Z`) until
+    re-materialized by the next finding scope generation/replay.
 
 ## Truth Omissions & Response Size Budget
 

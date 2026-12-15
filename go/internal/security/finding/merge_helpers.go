@@ -10,6 +10,27 @@ import (
 	"time"
 )
 
+// CanonicalTimestampLayout formats UTC timestamps to fixed-width RFC 3339
+// nanoseconds so lexicographical Neo4j range-index comparisons (>=, <=, ORDER
+// BY) match chronological instant order across whole-second, variable-fraction,
+// and timezone-offset inputs.
+const CanonicalTimestampLayout = "2006-01-02T15:04:05.000000000Z"
+
+// CanonicalizeTimestamp parses a valid RFC 3339 / RFC 3339Nano timestamp and
+// formats it in CanonicalTimestampLayout (fixed-width UTC nanoseconds). Empty
+// or non-parseable legacy strings are returned untouched.
+func CanonicalizeTimestamp(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return raw
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return raw
+	}
+	return parsed.UTC().Format(CanonicalTimestampLayout)
+}
+
 func sortedSetKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

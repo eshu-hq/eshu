@@ -437,3 +437,56 @@ func TestMergeContributionsActorSessionIdentityAndIsSample(t *testing.T) {
 		}
 	})
 }
+
+func TestCanonicalizeTimestampLexicographicalOrder(t *testing.T) {
+	t.Parallel()
+
+	// All 3 boundary cases where variable-width RFC3339 strings disagree with
+	// chronological order under lexicographical comparison:
+	for _, tc := range []struct {
+		name   string
+		a, b   string
+		wantLT bool
+		wantGT bool
+	}{
+		{
+			name:   "fractional stored after whole-second until",
+			a:      "2026-12-15T12:00:00.123Z",
+			b:      "2026-12-15T12:00:00Z",
+			wantGT: true,
+		},
+		{
+			name:   "whole-second stored before fractional since",
+			a:      "2026-12-15T12:00:00Z",
+			b:      "2026-12-15T12:00:00.123Z",
+			wantLT: true,
+		},
+		{
+			name:   "positive timezone offset before UTC since",
+			a:      "2026-12-08T10:00:00+02:00",
+			b:      "2026-12-08T09:00:00Z",
+			wantLT: true,
+		},
+		{
+			name: "equivalent instants across offset and fractional width compare equal",
+			a:    "2026-12-08T10:00:00+02:00",
+			b:    "2026-12-08T08:00:00.000Z",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ca, cb := CanonicalizeTimestamp(tc.a), CanonicalizeTimestamp(tc.b)
+			if (ca < cb) != tc.wantLT || (ca > cb) != tc.wantGT {
+				t.Fatalf("CanonicalizeTimestamp(%q)=%q vs (%q)=%q: lt=%v gt=%v, want lt=%v gt=%v",
+					tc.a, ca, tc.b, cb, ca < cb, ca > cb, tc.wantLT, tc.wantGT)
+			}
+		})
+	}
+
+	if got := CanonicalizeTimestamp(""); got != "" {
+		t.Fatalf("CanonicalizeTimestamp(empty) = %q, want empty", got)
+	}
+	if got := CanonicalizeTimestamp("legacy-non-rfc3339"); got != "legacy-non-rfc3339" {
+		t.Fatalf("CanonicalizeTimestamp(invalid) = %q, want untouched", got)
+	}
+}
