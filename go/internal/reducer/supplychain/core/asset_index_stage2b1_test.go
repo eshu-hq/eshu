@@ -753,7 +753,7 @@ func TestExtractVulnInvalidationCVEIDsHandlesEPSSKEVTombstones(t *testing.T) {
 	}
 }
 
-func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testing.T) {
+func TestPostWriteFanOutUnderCutoverBypassesHolderFanOut(t *testing.T) {
 	t.Parallel()
 
 	port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
@@ -794,6 +794,18 @@ func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testi
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
+	// Stage 2B-3 bypass: no holder reads of any kind and no reopens. The
+	// attached oci_registry scope re-derives through the attachment Ack and
+	// catalog dirty triggers (fanout_cutover.go), not through holder fan-out.
+	if len(fanOut.findCalls) != 0 {
+		t.Fatalf("FindHolderScopes calls = %d, want 0 under active cutover", len(fanOut.findCalls))
+	}
+	if len(fanOut.massCalls) != 0 || len(fanOut.routingMassCalls) != 0 {
+		t.Fatalf("holder mass probes = %d/%d, want 0/0 under active cutover", len(fanOut.massCalls), len(fanOut.routingMassCalls))
+	}
+	if len(fanOut.reopened) != 0 {
+		t.Fatalf("reopened holders = %v, want none under active cutover bypass", fanOut.reopened)
+	}
 	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
 		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover asset pass", res.replayCleared, len(fanOut.clearCalls))
 	}
@@ -802,12 +814,6 @@ func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testi
 	}
 	if _, stillStamped := fanOut.payload[PayloadKeyFanOutOrigin]; stillStamped {
 		t.Fatal("PayloadKeyFanOutOrigin was not consumed under cutover")
-	}
-	if slices.Contains(fanOut.reopened, "vuln-intel://nvd/cve") {
-		t.Fatalf("vuln-intel:// holder should be skipped under cutover: %v", fanOut.reopened)
-	}
-	if !slices.Contains(fanOut.reopened, "oci_registry:ghcr.io/acme/web") {
-		t.Fatalf("attached oci_registry holder must still reopen on sbom-attestation retraction: %v", fanOut.reopened)
 	}
 
 	// Cutover active suppression invalidation error must propagate instead of swallowing.

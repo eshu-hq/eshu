@@ -127,6 +127,19 @@ func (h SupplyChainImpactHandler) postWriteFanOutAndInvalidate(
 		withFanOutAffectedProducts(withFanOutOriginToken(withFanOutOrigin(withFullPassMarker(writeResult, intent, loaded), loaded.scopeFactKinds), fencingToken), intent.ScopeID, loaded.envelopes),
 		cutoverReady && h.isAssetOwnedPass(intent),
 	)
+	// Under active cutover no holder holds a stale copy of this pass's
+	// rewrite (fanout_cutover.go), so skip the holder reads and reopens
+	// entirely and keep only this pass's own state bookkeeping.
+	if cutoverReady {
+		fanOut, err := h.postWriteCutoverBypass(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds))
+		if err != nil {
+			return fanOutResult{}, err
+		}
+		if err := h.invalidateOperatorSuppressionAssets(ctx, intent, envelopes, writeResult, cutoverReady); err != nil {
+			return fanOut, err
+		}
+		return fanOut, nil
+	}
 	fanOut, err := h.fanOutHolders(ctx, intent, writeWithState, fanOutCause(loaded.scopeFactKinds), inFlightAtLoad)
 	if err != nil {
 		return fanOutResult{}, err

@@ -405,8 +405,10 @@ func startSupplyChainImpactStage2Loops(
 	waitOwnerScopeFill := startOwnerScopeFillIfEnabled(ctx, getenv, db, instruments, logger)
 	waitAssetIndexBackfill := startAssetIndexBackfillIfEnabled(ctx, getenv, db, instruments, logger)
 	waitAssetDirtyTriggerConsumer := startAssetDirtyTriggerConsumerIfEnabled(ctx, consumerAllowed, getenv, db, instruments, logger)
+	waitLegacyVulnIntelRetract := startLegacyVulnIntelRetractIfCutoverEnabled(ctx, getenv, db, instruments, logger)
 	return func() {
 		waitAssetDirtyTriggerConsumer()
+		waitLegacyVulnIntelRetract()
 		waitAssetIndexBackfill()
 		waitOwnerScopeFill()
 	}
