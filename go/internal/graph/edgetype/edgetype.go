@@ -370,7 +370,7 @@ var registered = []EdgeType{
 	AffectsService, CorrelatedChange, DependsOnService, DocumentedIn, EscalatesVia, LogsFor,
 	MonitorsCloudResource, MonitorsWorkload, ObservesNamespace, ObservesWorkload, ObservedCalls,
 	OwnedByRepo, PagesService, QueriesDatasource, RoutesToSchedule, SupportsWorkload,
-	TracesWorkload, TriggeredByRule,
+	TracesWorkload, TriggeredByFinding, TriggeredByRule,
 	// Supply-chain graph (#12258); see supplychain.go.
 	AffectedByImage, AffectedByWorkload, ContainsComponent, DeployedToEnvironment,
 	FlagsRepository, HasAttestation, HasSBOM, ProducesImage, ReferencesAdvisory,

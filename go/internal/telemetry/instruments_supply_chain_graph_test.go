@@ -77,13 +77,17 @@ func TestGraphBridgeWritesContract(t *testing.T) {
 	if instruments.GraphBridgeWrites == nil {
 		t.Fatal("GraphBridgeWrites counter not registered")
 	}
+	if got, want := []string{GraphBridgeOutcomeExact, GraphBridgeOutcomeDerived, GraphBridgeOutcomeUnlinked}, []string{"exact", "derived", "unlinked"}; !slices.Equal(got, want) {
+		t.Fatalf("bridge outcomes = %v, want %v", got, want)
+	}
 	instruments.RecordGraphBridgeWrites(context.Background(), "work_item_graph", SupplyChainGraphOutcomeAmbiguousSkipped, 2)
 	instruments.RecordGraphBridgeWrites(context.Background(), "work_item_graph", SupplyChainGraphOutcomeFailed, 0)
+	instruments.RecordGraphBridgeWrites(context.Background(), "incident_security_finding", GraphBridgeOutcomeExact, 3)
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("collect: %v", err)
 	}
-	var total int64
+	gotByKey := map[string]int64{}
 	for _, scope := range rm.ScopeMetrics {
 		for _, m := range scope.Metrics {
 			if m.Name != "eshu_dp_graph_bridge_writes_total" {
@@ -92,14 +96,13 @@ func TestGraphBridgeWritesContract(t *testing.T) {
 			for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
 				family, _ := point.Attributes.Value(MetricDimensionOwnershipFamily)
 				outcome, _ := point.Attributes.Value(MetricDimensionOutcome)
-				if family.AsString() != "work_item_graph" || outcome.AsString() != SupplyChainGraphOutcomeAmbiguousSkipped {
-					t.Fatalf("unexpected point labels family=%q outcome=%q", family.AsString(), outcome.AsString())
-				}
-				total += point.Value
+				gotByKey[family.AsString()+"|"+outcome.AsString()] += point.Value
 			}
 		}
 	}
-	if total != 2 {
-		t.Fatalf("recorded total = %d, want 2 (a zero count must not record)", total)
+	if gotByKey["work_item_graph|"+SupplyChainGraphOutcomeAmbiguousSkipped] != 2 ||
+		gotByKey["incident_security_finding|"+GraphBridgeOutcomeExact] != 3 ||
+		len(gotByKey) != 2 {
+		t.Fatalf("recorded bridge counts = %v, want only work_item_graph=2 and incident_security_finding/exact=3", gotByKey)
 	}
 }

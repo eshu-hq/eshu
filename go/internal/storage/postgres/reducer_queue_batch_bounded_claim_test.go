@@ -67,8 +67,18 @@ func TestClaimBatchQueryStaysBatchBounded(t *testing.T) {
 			t.Fatalf("batch claim query lost its split batch bound %q:\n%s", want, query)
 		}
 	}
-	if limits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(uncommented, -1); len(limits) != 2 {
-		t.Fatalf("batch claim query has %d LIMIT clauses, want exactly 2 (reserved LIMIT 1 + rest LIMIT ($8 - reserved)):\n%s", len(limits), query)
+	// #11941 Wave 11B-PR1 caps semantic_scalars.proj_done at LIMIT $6 (which
+	// stays batch/cap bounded), while the lock tail itself still carries
+	// exactly two LIMIT clauses (reserved LIMIT 1 + rest LIMIT ($8 - reserved)).
+	if limits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(uncommented, -1); len(limits) != 3 {
+		t.Fatalf("batch claim query has %d LIMIT clauses, want 3 (proj_done_capped LIMIT $6 + reserved LIMIT 1 + rest LIMIT ($8 - reserved)):\n%s", len(limits), query)
+	}
+	_, lockTail, hasLockTail := strings.Cut(uncommented, "locked_search_doc_reserved AS")
+	if !hasLockTail {
+		t.Fatalf("batch claim query missing locked_search_doc_reserved:\n%s", query)
+	}
+	if tailLimits := regexp.MustCompile(`(?i)\bLIMIT\b`).FindAllString(lockTail, -1); len(tailLimits) != 2 {
+		t.Fatalf("lock tail has %d LIMIT clauses, want exactly 2 (reserved LIMIT 1 + rest LIMIT ($8 - reserved)):\n%s", len(tailLimits), lockTail)
 	}
 	if got, want := db.queries[0].args[7], 5; got != want {
 		t.Fatalf("batch claim $8 = %v, want %v (the caller limit must reach the bound)", got, want)

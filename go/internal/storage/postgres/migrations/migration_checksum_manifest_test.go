@@ -849,8 +849,10 @@ var migrationShippedChecksums = map[string]string{
 	"505_work_items_current_components_gin_idx.sql":           "588d63703d065172a0f6503a6e504ae4440385b7e32ccc9efd0daad0026a702f",
 	// #11944 Stage 2B PR1: instantaneous additive domain_family metadata DDL + immutable fact_domain_family(TEXT).
 	"506_fact_records_domain_family_additive.sql": "add024b07cc3c194b61f5f3abbb1a0c9808808e8d9528fc51835e28a75343a22",
+	// #12857: incident_finding_keys side table for incident-to-cloud-security-finding correlation.
+	"507_incident_finding_keys.sql": "216fbff7c5f484d8c5bc57e218603037854319e573de6254bfcb03c49a663868",
 	// #12858: extend immutable fact_domain_family(TEXT) with aws_cloudtrail_activity_summary -> cloud_infra.
-	"507_fact_domain_family_cloudtrail_activity_summary.sql": "8c62a400f2d03de65c554df0eb97b06fabcc0c18c70d92ed96eb898c9f44be77",
+	"508_fact_domain_family_cloudtrail_activity_summary.sql": "8c62a400f2d03de65c554df0eb97b06fabcc0c18c70d92ed96eb898c9f44be77",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

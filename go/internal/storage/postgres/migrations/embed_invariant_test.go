@@ -600,11 +600,12 @@ import (
 // components GIN indexes (531 = 529 + 2).
 // 506 (#11944 Stage 2B PR1) adds fact_domain_family(TEXT), nullable
 // fact_records.domain_family, and NOT VALID check constraint (532 = 531 + 1).
-// 507 (#12858) extends fact_domain_family(TEXT) with
-// aws_cloudtrail_activity_summary -> cloud_infra (533 = 532 + 1).
+// 507 (#12857) adds the incident_finding_keys side table (533 = 532 + 1).
+// 508 (#12858) extends fact_domain_family(TEXT) with
+// aws_cloudtrail_activity_summary -> cloud_infra (534 = 533 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "a2858a52d2449dffd05c3a1f19319a9869fa9e3e902a30a88115f25130221758"
-	goldenBootstrapDefinitionsCount  = 533
+	goldenBootstrapDefinitionsDigest = "4251ef909dce49fd3ace0cf44eee4578770eb536ea15dd4aa3ecb3616a6b7c0e"
+	goldenBootstrapDefinitionsCount  = 534
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

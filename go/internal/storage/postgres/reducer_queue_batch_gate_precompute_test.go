@@ -104,3 +104,126 @@ func TestClaimBatchBaseExcludesLiveLeases(t *testing.T) {
 		}
 	}
 }
+
+// TestClaimBatchScanConsolidationPR1Shape pins the three #11941 Wave 11B-PR1
+// zero-DDL optimizations in both claimReducerWorkBatchQuery and
+// reducerClaimBatchFunnelQuery:
+//
+//  1. CASE-guarded semantic_scalars (never LATERAL) + $6-capped proj_done +
+//     guarded semantic_ranked.
+//  2. Single global claimed/running scan in live_fence_keys feeding
+//     reducer_source_inflight, reducer_domain_inflight, source_heads,
+//     candidate, and semantic_scalars.sem_inflight (without carrying raw
+//     payload JSONB).
+//  3. Single narrow active_reducer_work scan feeding semantic_ranked,
+//     readiness_missing, and base (synthesizing entity_key-only payload).
+func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		query       string
+		wantVisible int
+	}{
+		{"batch_claim", claimReducerWorkBatchQuery, 3},
+		{"batch_funnel", reducerClaimBatchFunnelQuery, 1},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, want := range []string{
+				"active_reducer_work AS MATERIALIZED (",
+				"jsonb_build_object('entity_key', payload->>'entity_key') AS payload",
+				"CASE\n            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
+				"CASE\n            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
+				"LIMIT $6\n                ) AS proj_done_capped",
+				"CASE\n            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
+			} {
+				if !strings.Contains(tc.query, want) {
+					t.Fatalf("%s missing PR1 construct %q", tc.name, want)
+				}
+			}
+
+			// Guarded semantic_ranked reads active_reducer_work once with $5/$7/$2 guards.
+			semRanked := sqlCTESlice(t, tc.query, "semantic_ranked AS MATERIALIZED (", "readiness_missing AS MATERIALIZED (")
+			for _, want := range []string{
+				"FROM active_reducer_work",
+				"WHERE domain = 'semantic_entity_materialization'",
+				"AND $5",
+				"AND $7 > 0",
+				"AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))",
+			} {
+				if !strings.Contains(semRanked, want) {
+					t.Fatalf("%s semantic_ranked missing %q:\n%s", tc.name, want, semRanked)
+				}
+			}
+
+			// readiness_missing and base must read active_reducer_work, not re-scan fact_work_items.
+			readinessMissing := sqlCTESlice(t, tc.query, "readiness_missing AS MATERIALIZED (", "base AS MATERIALIZED (")
+			if !strings.Contains(readinessMissing, "FROM active_reducer_work AS w") {
+				t.Fatalf("%s readiness_missing must read active_reducer_work:\n%s", tc.name, readinessMissing)
+			}
+			if strings.Contains(readinessMissing, "FROM fact_work_items") {
+				t.Fatalf("%s readiness_missing still scans fact_work_items:\n%s", tc.name, readinessMissing)
+			}
+			baseSection := sqlCTESlice(t, tc.query, "base AS MATERIALIZED (", "reps_ranked AS MATERIALIZED (")
+			if !strings.Contains(baseSection, "FROM active_reducer_work\n") {
+				t.Fatalf("%s base must read active_reducer_work:\n%s", tc.name, baseSection)
+			}
+			if strings.Contains(baseSection, "FROM fact_work_items") {
+				t.Fatalf("%s base still scans fact_work_items:\n%s", tc.name, baseSection)
+			}
+
+			// semantic_scalars must use CASE (never LATERAL) and read live_fence_keys for sem_inflight.
+			scalars := sqlCTESlice(t, tc.query, "semantic_scalars AS MATERIALIZED (", "active_reducer_work AS MATERIALIZED (")
+			if strings.Contains(strings.ToUpper(scalars), "LATERAL") {
+				t.Fatalf("%s semantic_scalars must use CASE, never LATERAL:\n%s", tc.name, scalars)
+			}
+			if !strings.Contains(scalars, "FROM live_fence_keys") {
+				t.Fatalf("%s semantic_scalars sem_inflight must read live_fence_keys:\n%s", tc.name, scalars)
+			}
+
+			// live_fence_keys must not project raw payload or filter by $2 / claim_until,
+			// and both reducer_source_inflight and reducer_domain_inflight must read from it.
+			fenceSection := sqlCTESlice(t, tc.query, "live_fence_keys AS MATERIALIZED (", "reducer_source_inflight AS MATERIALIZED (")
+			if strings.Contains(fenceSection, "AS payload") || strings.Contains(fenceSection, ", payload\n") {
+				t.Fatalf("%s live_fence_keys must not carry raw payload:\n%s", tc.name, fenceSection)
+			}
+			srcInflight := sqlCTESlice(t, tc.query, "reducer_source_inflight AS MATERIALIZED (", "reducer_domain_inflight AS MATERIALIZED (")
+			domInflight := sqlCTESlice(t, tc.query, "reducer_domain_inflight AS MATERIALIZED (", "projector_live_scopes AS MATERIALIZED (")
+			for label, sec := range map[string]string{
+				"reducer_source_inflight": srcInflight,
+				"reducer_domain_inflight": domInflight,
+			} {
+				if !strings.Contains(sec, "FROM live_fence_keys") || !strings.Contains(sec, "WHERE claim_until > $1") {
+					t.Fatalf("%s %s must aggregate live_fence_keys WHERE claim_until > $1:\n%s", tc.name, label, sec)
+				}
+				if strings.Contains(sec, "FROM fact_work_items") {
+					t.Fatalf("%s %s still scans fact_work_items:\n%s", tc.name, label, sec)
+				}
+			}
+
+			// Active-eligibility visibility filter appears once in the shared candidate
+			// chain (only in active_reducer_work), plus the two EvalPlanQual
+			// lock_target rechecks in batch_claim.
+			if got := strings.Count(tc.query, "visible_at <= clock_timestamp()"); got != tc.wantVisible {
+				t.Fatalf("%s scans active reducer visibility %d times, want %d", tc.name, got, tc.wantVisible)
+			}
+		})
+	}
+}
+
+func sqlCTESlice(t *testing.T, query, startNeedle, endNeedle string) string {
+	t.Helper()
+	start := strings.Index(query, startNeedle)
+	if start < 0 {
+		t.Fatalf("query missing start marker %q", startNeedle)
+	}
+	rest := query[start:]
+	end := strings.Index(rest, endNeedle)
+	if end < 0 {
+		t.Fatalf("query missing end marker %q after %q", endNeedle, startNeedle)
+	}
+	return rest[:end]
+}

@@ -44,6 +44,10 @@ func TestPortClassificationResidueIsIntentional(t *testing.T) {
 	sort.Strings(residue)
 
 	want := []string{
+		// Read-only: the #12857 incident-finding bridge reads committed
+		// CloudSecurityFinding candidates and writes nothing; edges are
+		// written through WriteIncidentFinding.
+		"CandidatesForIncident",
 		"HasCanonicalCodeTargets",
 		// Read-only: probes existing scope contributions so vanished finding feeds
 		// still undergo lifecycle retraction; writes nothing (#12405).

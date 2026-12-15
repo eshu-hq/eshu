@@ -128,6 +128,11 @@ type SecurityFindingsFilters struct {
 	DedupedOnly         *bool  `json:"deduped_only,omitempty"`
 	DedupDelegatedAdmin *bool  `json:"dedup_delegated_admin,omitempty"`
 	IncludeSamples      *bool  `json:"include_samples,omitempty"`
+	// Paged, when set, keeps only findings an incident was triggered by
+	// (true) or never paged (false), through TRIGGERED_BY_FINDING (#12857).
+	// Sample exclusion still applies, so paged samples need
+	// include_samples=true.
+	Paged *bool `json:"paged,omitempty"`
 }
 
 // AffectedResourceRef describes one cloud resource linked to a :CloudSecurityFinding.
@@ -196,7 +201,16 @@ type CloudSecurityFindingItem struct {
 	CVEID             string                `json:"cve_id,omitempty"`
 	ExploitAvailable  *bool                 `json:"exploit_available,omitempty"`
 	FixAvailable      *bool                 `json:"fix_available,omitempty"`
-	IsSample          *bool                 `json:"is_sample,omitempty"`
+	// IsSample marks a provider-generated synthetic sample finding when
+	// the source reported it; nil means the source did not say. Samples
+	// stay excluded unless include_samples=true (#12855).
+	IsSample *bool `json:"is_sample,omitempty"`
+	// Paged reports whether any PagerDuty incident was triggered by this
+	// finding; IncidentCount is the full linked count and LinkedIncidents
+	// carries at most five compact refs (#12857).
+	Paged           bool                `json:"paged"`
+	IncidentCount   int                 `json:"incident_count"`
+	LinkedIncidents []LinkedIncidentRef `json:"linked_incidents,omitempty"`
 }
 
 // SecurityFindingsResponse is the response payload returned under data for

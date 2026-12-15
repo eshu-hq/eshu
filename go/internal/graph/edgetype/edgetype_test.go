@@ -147,6 +147,7 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		SupportsWorkload:                   "SUPPORTS_WORKLOAD",
 		TracesWorkload:                     "TRACES_WORKLOAD",
 		TriggeredByRule:                    "TRIGGERED_BY_RULE",
+		TriggeredByFinding:                 "TRIGGERED_BY_FINDING",
 		AffectedByImage:                    "AFFECTED_BY_IMAGE",
 		AffectedByWorkload:                 "AFFECTED_BY_WORKLOAD",
 		ContainsComponent:                  "CONTAINS_COMPONENT",

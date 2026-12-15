@@ -205,6 +205,9 @@ func parseFindingsQueryParams(r *http.Request) (parsedFindingsQuery, error) {
 		}
 		pq.Filters.Query = v
 	}
+	if err := parsePagedFilter(r, &pq); err != nil {
+		return parsedFindingsQuery{}, err
+	}
 	if q.Has("sort") {
 		v := strings.ToLower(strings.TrimSpace(q.Get("sort")))
 		if _, ok := allowedFindingSorts[v]; !ok {
@@ -349,6 +352,9 @@ func buildFindingPredicates(
 	if pq.Filters.FixAvailable != nil {
 		predicates = append(predicates, "f.fix_available = $fix_available")
 		params["fix_available"] = *pq.Filters.FixAvailable
+	}
+	if pq.Filters.Paged != nil {
+		predicates = append(predicates, pagedPredicate(access, *pq.Filters.Paged))
 	}
 	if pq.Filters.DedupedOnly != nil {
 		if *pq.Filters.DedupedOnly {

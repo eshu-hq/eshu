@@ -38,6 +38,12 @@
 -- to newUpstream.
 
 
+-- #11941 Wave 11B-PR1 re-derivation: upstream scan consolidation and
+-- CASE-guarded semantic_scalars before candidate stay byte-identical to
+-- reducerClaimBatchCandidateChainCTEs() so oldUpstream == newUpstream
+-- isolates only the #10916 rejoin removal.
+
+
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -213,29 +219,40 @@ stale_reducer_candidates AS MATERIALIZED (
                     OR (carrier_generation.ingested_at = stale_generation.ingested_at
                         AND carrier_generation.generation_id > stale_generation.generation_id))))
 ),
-reducer_source_inflight AS MATERIALIZED (
+-- live_fence_keys: single global scan of all claimed/running reducer
+-- rows (#10630 step 2, #11916, #11941 Wave 11B-PR1), feeding both
+-- expired-aware conflict-key fencing and live (claim_until > $1) tallies.
+live_fence_keys AS MATERIALIZED (
     SELECT
-        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        count(*) AS reducer_source_inflight_count
+        work_item_id,
+        domain,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        claim_until,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
-      AND claim_until > $1
+),
+reducer_source_inflight AS MATERIALIZED (
+    SELECT
+        reducer_source_system,
+        count(*) AS reducer_source_inflight_count
+    FROM live_fence_keys
+    WHERE claim_until > $1
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
--- the locked CTE. Same scan shape as reducer_source_inflight above (claimed/running
--- with a live lease), grouped by domain instead of source_system, so a ready
--- row of a domain with no inflight work sorts ahead of an older same-source
--- backlog that is already being worked.
+-- the locked CTE. Reads live_fence_keys with a live lease (claim_until > $1),
+-- grouped by domain instead of source_system, so a ready row of a domain
+-- with no inflight work sorts ahead of an older same-source backlog that is
+-- already being worked.
 reducer_domain_inflight AS MATERIALIZED (
     SELECT
         domain AS reducer_domain,
         count(*) AS reducer_domain_inflight_count
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND status IN ('claimed', 'running')
-      AND claim_until > $1
+    FROM live_fence_keys
+    WHERE claim_until > $1
     GROUP BY domain
 ),
 projector_live_scopes AS MATERIALIZED (
@@ -246,34 +263,75 @@ projector_live_scopes AS MATERIALIZED (
 ),
 semantic_scalars AS MATERIALIZED (
     SELECT
-        EXISTS (
-            SELECT 1 FROM fact_work_items
-            WHERE stage = 'projector' AND domain = 'source_local'
-              AND status IN ('pending', 'retrying', 'claimed', 'running')
-        ) AS proj_any_live,
-        (SELECT count(*) FROM fact_work_items
-          WHERE stage = 'projector' AND domain = 'source_local'
-            AND status = 'succeeded') AS proj_done,
-        (SELECT count(*) FROM fact_work_items
-          WHERE stage = 'reducer' AND domain = 'semantic_entity_materialization'
-            AND status IN ('claimed', 'running') AND claim_until > $1) AS sem_inflight
+        CASE
+            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN EXISTS (
+                SELECT 1 FROM fact_work_items
+                WHERE stage = 'projector' AND domain = 'source_local'
+                  AND status IN ('pending', 'retrying', 'claimed', 'running')
+            )
+            ELSE false
+        END AS proj_any_live,
+        CASE
+            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN (
+                SELECT count(*)
+                FROM (
+                    SELECT 1 FROM fact_work_items
+                    WHERE stage = 'projector' AND domain = 'source_local'
+                      AND status = 'succeeded'
+                    LIMIT $6
+                ) AS proj_done_capped
+            )
+            ELSE 0::bigint
+        END AS proj_done,
+        CASE
+            WHEN ($5 AND $7 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))
+            THEN (
+                SELECT count(*)
+                FROM live_fence_keys
+                WHERE domain = 'semantic_entity_materialization'
+                  AND claim_until > $1
+            )
+            ELSE 0::bigint
+        END AS sem_inflight
+),
+active_reducer_work AS MATERIALIZED (
+    SELECT
+        work_item_id,
+        domain,
+        scope_id,
+        generation_id,
+        conflict_domain,
+        COALESCE(conflict_key, scope_id) AS ckey,
+        updated_at,
+        status,
+        COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
+        jsonb_build_object('entity_key', payload->>'entity_key') AS payload
+    FROM fact_work_items
+    WHERE stage = 'reducer'
+      AND status IN ('pending', 'retrying', 'claimed', 'running')
+      -- #6828: visibility runs on the clock that stamped the row (same fix
+      -- as the single-claim query): the $1 arm covers app-stamped retry
+      -- rows and simulated clocks, the pending arm covers trigger-stamped
+      -- reopened rows on the database clock.
+      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
+      AND (claim_until IS NULL OR claim_until <= $1)
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
 ),
 semantic_ranked AS MATERIALIZED (
     SELECT work_item_id,
            row_number() OVER (ORDER BY updated_at ASC, work_item_id ASC) AS sem_rank
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND domain = 'semantic_entity_materialization'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
-      AND (claim_until IS NULL OR claim_until <= $1)
+    FROM active_reducer_work
+    WHERE domain = 'semantic_entity_materialization'
+      AND $5
+      AND $7 > 0
+      AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[]))
 ),
 readiness_missing AS MATERIALIZED (
     SELECT w.work_item_id
-    FROM fact_work_items AS w
-    WHERE w.stage = 'reducer'
-      AND w.status IN ('pending', 'retrying', 'claimed', 'running')
-      AND EXISTS (
+    FROM active_reducer_work AS w
+    WHERE EXISTS (
           SELECT 1
           FROM reducer_claim_readiness_domains AS readiness_req
           WHERE readiness_req.domain = w.domain
@@ -293,66 +351,46 @@ readiness_missing AS MATERIALIZED (
       )
 ),
 -- base: every shared gate (readiness, projector drain, semantic caps) read
--- through JOINs from the precomputed gate CTEs above (#10565 step 1), which
--- evaluate each gate once per claim. The per-row correlated SubPlans they
--- replace used to re-run once per candidate row.
+-- through JOINs from the precomputed gate CTEs above (#10565 step 1, #11941
+-- Wave 11B-PR1) over the single narrow active_reducer_work scan.
 base AS MATERIALIZED (
     SELECT
-        fact_work_items.work_item_id,
-        fact_work_items.domain,
-        fact_work_items.scope_id,
-        fact_work_items.generation_id,
-        fact_work_items.conflict_domain,
-        COALESCE(fact_work_items.conflict_key, fact_work_items.scope_id) AS ckey,
-        fact_work_items.updated_at,
-        fact_work_items.status,
-        COALESCE(NULLIF(BTRIM(fact_work_items.payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        CASE WHEN fact_work_items.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
-        CASE WHEN fact_work_items.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
+        active_reducer_work.work_item_id,
+        active_reducer_work.domain,
+        active_reducer_work.scope_id,
+        active_reducer_work.generation_id,
+        active_reducer_work.conflict_domain,
+        active_reducer_work.ckey,
+        active_reducer_work.updated_at,
+        active_reducer_work.status,
+        active_reducer_work.reducer_source_system,
+        CASE WHEN active_reducer_work.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS is_search_doc,
+        CASE WHEN active_reducer_work.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS claimed_running_first,
         (readiness_missing.work_item_id IS NULL) AS readiness_ok,
         ($5 = false OR projector_live_scopes.scope_id IS NULL) AS projector_ok,
-        CASE WHEN fact_work_items.domain <> 'semantic_entity_materialization' THEN true
+        CASE WHEN active_reducer_work.domain <> 'semantic_entity_materialization' THEN true
         ELSE (
             ($5 = false OR NOT semantic_scalars.proj_any_live)
             AND ($5 = false OR $6 <= 0 OR semantic_scalars.proj_done >= $6)
             AND ($5 = false OR $7 <= 0 OR semantic_scalars.sem_inflight < $7)
             AND ($5 = false OR $7 <= 0 OR COALESCE(semantic_ranked.sem_rank, 0) <= $7 - semantic_scalars.sem_inflight)
         ) END AS semantic_ok
-    FROM fact_work_items
+    FROM active_reducer_work
     CROSS JOIN semantic_scalars
     LEFT JOIN projector_live_scopes
-      ON projector_live_scopes.scope_id = fact_work_items.scope_id
+      ON projector_live_scopes.scope_id = active_reducer_work.scope_id
     LEFT JOIN readiness_missing
-      ON readiness_missing.work_item_id = fact_work_items.work_item_id
+      ON readiness_missing.work_item_id = active_reducer_work.work_item_id
     LEFT JOIN semantic_ranked
-      ON semantic_ranked.work_item_id = fact_work_items.work_item_id
-    WHERE stage = 'reducer'
-      AND status IN ('pending', 'retrying', 'claimed', 'running')
-      -- #10863: stale-generation rows are fenced read-only here; the
-      -- periodic sweep terminalizes them out of band, so a fenced row
-      -- stays pending (diagnosable, replayable) until it runs.
-      AND NOT EXISTS (
-          SELECT 1
-          FROM stale_reducer_candidates AS superseded
-          WHERE superseded.work_item_id = fact_work_items.work_item_id
-      )
-      -- #6828: visibility runs on the clock that stamped the row (same fix
-      -- as the single-claim query): the $1 arm covers app-stamped retry
-      -- rows and simulated clocks, the pending arm covers trigger-stamped
-      -- reopened rows on the database clock.
-      AND (visible_at IS NULL OR visible_at <= $1 OR (status = 'pending' AND visible_at <= clock_timestamp()))
-      AND (claim_until IS NULL OR claim_until <= $1)
-      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
-),
--- live_fence_keys: the once-per-claim live-lease conflict-key set
--- (#10630 step 2). Declared here, ahead of its only reader `candidate`,
--- because the gate precomputes above feed `base` while this set feeds
--- the fence below; WITH order only requires it before `candidate`.
-live_fence_keys AS MATERIALIZED (
-    SELECT conflict_domain, COALESCE(conflict_key, scope_id) AS ckey, work_item_id
-    FROM fact_work_items
-    WHERE stage = 'reducer'
-      AND status IN ('claimed', 'running')
+      ON semantic_ranked.work_item_id = active_reducer_work.work_item_id
+    WHERE NOT EXISTS (
+        -- #10863: stale-generation rows are fenced read-only here; the
+        -- periodic sweep terminalizes them out of band, so a fenced row
+        -- stays pending (diagnosable, replayable) until it runs.
+        SELECT 1
+        FROM stale_reducer_candidates AS superseded
+        WHERE superseded.work_item_id = active_reducer_work.work_item_id
+    )
 ),
 -- reps_ranked / reps: representative and fairness windows computed once over
 -- the whole readiness-gated candidate set, replacing the correlated

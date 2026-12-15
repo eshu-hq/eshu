@@ -3,7 +3,11 @@
 
 package model
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestBuildIncidentContextResponseKeepsPagerDutyOnlyContextUseful(t *testing.T) {
 	t.Parallel()
@@ -158,6 +162,45 @@ func TestBuildIncidentContextResponseWithholdsNextOffsetPastMaxOffsetCap(t *test
 	}
 	if len(got.Pagination.NextArgs) != 0 {
 		t.Fatalf("Pagination.NextArgs = %#v, want empty past MaxOffset", got.Pagination.NextArgs)
+	}
+}
+
+func TestIncidentContextResponseSerializesLinkedSecurityFindings(t *testing.T) {
+	t.Parallel()
+
+	emptyResp := IncidentContextResponse{}
+	emptyJSON, err := json.Marshal(emptyResp)
+	if err != nil {
+		t.Fatalf("marshal empty: %v", err)
+	}
+	if strings.Contains(string(emptyJSON), "linked_security_findings") {
+		t.Fatalf("empty linked_security_findings must be omitted: %s", emptyJSON)
+	}
+
+	populated := IncidentContextResponse{
+		LinkedSecurityFindings: []IncidentContextLinkedFinding{{
+			FindingUID:       "cloud-security-finding:f1",
+			FindingID:        "0123456789abcdef0123456789abcdef",
+			Title:            "DNS exfil",
+			SeverityLabel:    "HIGH",
+			SourceService:    "guardduty",
+			AccountID:        "123456789012",
+			Region:           "us-east-1",
+			FindingType:      "Trojan:EC2/DNSDataExfiltration",
+			ResolutionMethod: "finding_arn_exact",
+			SourceConfidence: "exact",
+		}},
+	}
+	raw, err := json.Marshal(populated)
+	if err != nil {
+		t.Fatalf("marshal populated: %v", err)
+	}
+	var roundTrip IncidentContextResponse
+	if err := json.Unmarshal(raw, &roundTrip); err != nil {
+		t.Fatalf("unmarshal populated: %v", err)
+	}
+	if len(roundTrip.LinkedSecurityFindings) != 1 || roundTrip.LinkedSecurityFindings[0] != populated.LinkedSecurityFindings[0] {
+		t.Fatalf("roundTrip = %+v, want %+v", roundTrip.LinkedSecurityFindings, populated.LinkedSecurityFindings)
 	}
 }
 

@@ -30,12 +30,13 @@ func wiredGraphEntityInventoryHandler(graph *audit.GraphRecorder) *query.GraphEn
 
 func wiredIncidentHandler(reader db.ReadStore, graph *audit.GraphRecorder) *query.IncidentHandler {
 	return &query.IncidentHandler{
-		Context:       query.NewPostgresIncidentContextStoreWithReadStore(reader),
-		Authorizer:    store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
-		Fleet:         &incident.FleetHandler{Store: incident.NewPostgresFleetStoreWithReadStore(reader)},
-		Observability: obsassets.NewObservabilityEnricher(reader, graph),
-		IncidentFleet: incident.NewFleetEnricherWithReadStore(reader, graph),
-		Logger:        slog.Default(),
+		Context:          query.NewPostgresIncidentContextStoreWithReadStore(reader),
+		Authorizer:       store.NewPostgresIncidentRepositoryAuthorizerWithReadStore(reader),
+		Fleet:            &incident.FleetHandler{Store: incident.NewPostgresFleetStoreWithReadStore(reader)},
+		Observability:    obsassets.NewObservabilityEnricher(reader, graph),
+		IncidentFleet:    incident.NewFleetEnricherWithReadStore(reader, graph),
+		SecurityFindings: incident.NewGraphFindingLinkEnricher(graph),
+		Logger:           slog.Default(),
 	}
 }
 

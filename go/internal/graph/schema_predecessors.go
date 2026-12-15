@@ -253,15 +253,23 @@ const (
 	// identity changes.
 	graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint    = "1511b6ce7ea2f9de3b2d34e2ea63fad71cbfe152512c853ba9a405d38741bc0a"
 	graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint = "4cb3a85548be9ade594476f72e8a5157aebfcb204298770488eea7a0bbd72bdc"
+
+	// #12857: immediate pre-incident-finding-indexes tips (the #12855 tip).
+	// Adding CloudSecurityFinding finding_arn and finding_id secondary indexes
+	// is additive and index-only: it changes no MERGE or MATCH identity.
+	graphSchemaNeo4jPreIncidentFindingIndexesFingerprint    = "ecb1d6127e44eaf8df08d34ea0675a09c7ebdfa1322e0d41188bf958719e54fb"
+	graphSchemaNornicDBPreIncidentFindingIndexesFingerprint = "af186bb3c875d4c51307e1fcc2f97ee17aad83266d019fc459497bf721279551"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
+		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
+		graphSchemaNeo4jFingerprint:                          {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},
+		graphSchemaNeo4jPreIncidentFindingIndexesFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint},
 		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
-		graphSchemaNeo4jFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint},
-		// #12263: additive work item and documentation graph constraints and indexes on top of #12258.
 		graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint},
-		graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint:             {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
+		// #12263: additive work item and documentation graph constraints and indexes on top of #12258.
+		graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint: {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
 		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
 		graphSchemaNeo4jPreSupplyChainGraphFingerprint: {graphSchemaNeo4jPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
@@ -311,12 +319,14 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
+		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
+		graphSchemaNornicDBFingerprint:                          {graphSchemaNornicDBPreIncidentFindingIndexesFingerprint},
+		graphSchemaNornicDBPreIncidentFindingIndexesFingerprint: {graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint},
 		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
-		graphSchemaNornicDBFingerprint: {graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint},
-		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
 		graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint},
-		graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint:             {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
-		graphSchemaNornicDBPreSupplyChainGraphFingerprint:                       {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
+		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
+		graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint: {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
+		graphSchemaNornicDBPreSupplyChainGraphFingerprint:           {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},
 		// #12550: additive cloud_resource_running_image_digest secondary index on top of #12455.
 		graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint: {graphSchemaNornicDBPreCloudPostureBridgesFingerprint},
 		// #12455: additive ResourceVulnerabilityPosture and TrustedAdvisorCheck

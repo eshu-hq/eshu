@@ -97,9 +97,11 @@ type Handler struct {
 	// PostureExposureProjector, when set, reconciles canonical graph exposure
 	// into the posture rows just written (#12549).
 	PostureExposureProjector PostureExposureProjector
-	Clock                    clock.Clock
-	Tracer                   trace.Tracer
-	Instruments              *telemetry.Instruments
+	// IncidentCorrelation re-resolves TRIGGERED_BY_FINDING after the write (#12857).
+	IncidentCorrelation IncidentCorrelation
+	Clock               clock.Clock
+	Tracer              trace.Tracer
+	Instruments         *telemetry.Instruments
 }
 
 func (h Handler) nowTime() time.Time {
@@ -231,16 +233,14 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-
-	allSnapshots := append(postureSnapshots, findingSnapshots...)
-	if err := h.persistPostgresStores(ctx, intent, skipRetract, fence, coverage, pgPostureRows, allSnapshots, pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
+	if err := h.reconcileIncidentCorrelation(ctx, rows, intent.ScopeID); err != nil {
+		return reducercontract.Result{}, err
+	}
+	if err := h.persistPostgresStores(ctx, intent, skipRetract, fence, coverage, pgPostureRows, append(postureSnapshots, findingSnapshots...), pgFindingRows, pgTAChecks, pgTAResources, controlPlane); err != nil {
 		return reducercontract.Result{}, err
 	}
 
-	totalNodes := len(rows) + len(postureRows) + len(taCheckRows)
-	totalEdges := findingEdges + postureEdges + taEdges
-	totalUnresolved := findingUnresolved + postureUnresolved + taUnresolved
-
+	totalEdges, totalUnresolved := findingEdges+postureEdges+taEdges, findingUnresolved+postureUnresolved+taUnresolved
 	slog.InfoContext(
 		ctx, "cloud security finding materialization completed",
 		log.ScopeID(intent.ScopeID),
@@ -263,7 +263,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		IntentID:        intent.IntentID,
 		Domain:          reducercontract.DomainCloudSecurityFindingMaterialization,
 		Status:          reducercontract.ResultStatusSucceeded,
-		CanonicalWrites: totalNodes + totalEdges + len(controlPlane.detectorArchived),
+		CanonicalWrites: len(rows) + len(postureRows) + len(taCheckRows) + totalEdges + len(controlPlane.detectorArchived),
 		EvidenceSummary: fmt.Sprintf(
 			"materialized %d cloud security findings, %d posture nodes, %d trusted advisor checks, and %d AFFECTS edges (%d unresolved anchors)",
 			len(rows), len(postureRows), len(taCheckRows), totalEdges, totalUnresolved,
@@ -445,53 +445,4 @@ func (h Handler) retractStaleGraphRecords(
 		}
 	}
 	return retracted, nil
-}
-
-func collectServicesToRetract(
-	ctx context.Context,
-	writer GraphWriter,
-	scopeID string,
-	accountIDs []string,
-	coverage batchServiceCoverage,
-) ([]string, error) {
-	seen := make(map[string]struct{}, len(coverage.observedFindingServices)+1)
-	for svc := range coverage.observedFindingServices {
-		seen[svc] = struct{}{}
-	}
-	if isFindingServiceSlice(coverage.serviceSlice) {
-		seen[coverage.serviceSlice] = struct{}{}
-		// The finding store prunes the legacy token on this slice too, so a
-		// writer that cannot list it must still retract it.
-		if serviceMatchesSlice("inspector", coverage.serviceSlice) {
-			seen["inspector"] = struct{}{}
-		}
-		if lister, ok := writer.(ScopeSourceServiceLister); ok {
-			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
-			if err != nil {
-				return nil, err
-			}
-			for _, svc := range existing {
-				svcNorm := strings.ToLower(strings.TrimSpace(svc))
-				if serviceMatchesSlice(svcNorm, coverage.serviceSlice) {
-					seen[svcNorm] = struct{}{}
-				}
-			}
-		}
-		return sortedStringKeys(seen), nil
-	}
-	if coverage.serviceSlice == "" {
-		if lister, ok := writer.(ScopeSourceServiceLister); ok {
-			existing, err := lister.ListScopeSourceServices(ctx, []string{scopeID}, accountIDs)
-			if err != nil {
-				return nil, err
-			}
-			for _, svc := range existing {
-				svcNorm := strings.ToLower(strings.TrimSpace(svc))
-				if svcNorm != "" {
-					seen[svcNorm] = struct{}{}
-				}
-			}
-		}
-	}
-	return sortedStringKeys(seen), nil
 }

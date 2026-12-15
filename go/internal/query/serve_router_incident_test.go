@@ -193,3 +193,20 @@ func TestCoreRouterIncidentContextSubStoreFailureIsServerFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestCoreRouterWiresIncidentSecurityFindingsEnricher proves BuildCoreRouter
+// wires the #12857 TRIGGERED_BY_FINDING enricher onto router.Incident.
+func TestCoreRouterWiresIncidentSecurityFindingsEnricher(t *testing.T) {
+	t.Parallel()
+	database, _ := testutil.OpenRoutedQueryTestDB(t, nil)
+	router, err := query.BuildCoreRouter(query.CoreServeDeps{
+		DB:      database,
+		Profile: query.ProfileProduction,
+	})
+	if err != nil {
+		t.Fatalf("BuildCoreRouter() error = %v", err)
+	}
+	if router.Incident == nil || router.Incident.SecurityFindings == nil {
+		t.Fatalf("router.Incident.SecurityFindings = %#v, want wired enricher", router.Incident)
+	}
+}

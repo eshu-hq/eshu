@@ -30,6 +30,8 @@ pattern), so it is genuinely a fixed, enumerable constant despite carrying the
 
 - `EdgeType` — a string type whose value is the exact Cypher relationship type.
 - One constant per registered edge type (including `MatchesState` and `TracksState`).
+- The #12857 `TRIGGERED_BY_FINDING` edge type, in `observability.go`:
+  Incident to CloudSecurityFinding, owned by the incident side.
 - The #12263 work item and documentation edge types, in `workitem.go`:
   `LINKED_TO_REPO`, `CHILD_OF`, `BLOCKS`, `RELATES_TO`, `TRACKED_BY`
   (Incident to WorkItem), and `DOCUMENTS_REPO`.

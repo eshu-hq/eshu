@@ -187,6 +187,10 @@ normalized `:CloudSecurityFinding`, `:ResourceVulnerabilityPosture`, and
   each projection logs `cloud posture exposure projected` with
   `trigger=vulnerability_posture`, `account_id`, `region`, `candidates`,
   `classified`, and `updated`.
+- **Incident Correlation (#12857)**: when `Handler.IncidentCorrelation` is
+  wired, the handler re-resolves `TRIGGERED_BY_FINDING` for the GuardDuty
+  and Security Hub rows it just wrote, through the bridge projector in
+  `reducer/incidentfinding`. A correlation error fails the work item.
 
 ## Telemetry
 

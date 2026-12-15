@@ -267,10 +267,21 @@ func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T
 			t.Fatalf("scoped query missing %q:\n%s", wantClause, call.cypher)
 		}
 	}
-	lastCall := graph.calls[len(graph.calls)-1]
-	if !strings.Contains(lastCall.cypher, "UNWIND $finding_uids AS target_finding_uid") ||
-		!strings.Contains(lastCall.cypher, "MATCH (f:CloudSecurityFinding {uid: target_finding_uid})-[:AFFECTS]->(r:CloudResource)") {
-		t.Fatalf("expected separate UNWIND AFFECTS hydration query as last call, got:\n%s", lastCall.cypher)
+	// The page hydration runs as separate UNWIND queries after the list
+	// read: AFFECTS resources first, then the #12857 TRIGGERED_BY_FINDING
+	// incident linkage.
+	hydration := graph.calls[1:]
+	sawAffects, sawIncidents := false, false
+	for _, hc := range hydration {
+		if strings.Contains(hc.cypher, "MATCH (f:CloudSecurityFinding {uid: target_finding_uid})-[:AFFECTS]->(r:CloudResource)") {
+			sawAffects = true
+		}
+		if strings.Contains(hc.cypher, "MATCH (i:Incident)-[e:TRIGGERED_BY_FINDING]->(f:CloudSecurityFinding {uid: target_finding_uid})") {
+			sawIncidents = true
+		}
+	}
+	if !sawAffects || !sawIncidents {
+		t.Fatalf("expected separate UNWIND AFFECTS and TRIGGERED_BY_FINDING hydration queries, got %d hydration calls", len(hydration))
 	}
 	if _, hasLimitPlusOne := call.params["resource_fetch_limit"]; !hasLimitPlusOne {
 		if got := call.params["limit_plus_one"]; got != 2 {

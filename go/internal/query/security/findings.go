@@ -102,16 +102,11 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		accountNames = h.hydrateAccountNames(r.Context(), access, routeSecurityFindings, accountIDs)
 	}
 
-	// view=compact drops affected_resources, so skip its hydration read.
-	if findingUIDs := collectFindingUIDs(rows); pq.View != "compact" && len(findingUIDs) > 0 {
-		edgeRows, err := h.Neo4j.Run(r.Context(), cloudSecurityFindingAffectedResourcesCypher, map[string]any{
-			"finding_uids": findingUIDs,
-		})
-		if err != nil {
-			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings resource hydration failed")
+	if findingUIDs := collectFindingUIDs(rows); len(findingUIDs) > 0 {
+		if err := h.hydrateFindingPage(r.Context(), access, pq.View != "compact", rows, findingUIDs); err != nil {
+			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings page hydration failed")
 			return
 		}
-		attachHydratedAffectedResources(rows, edgeRows)
 	}
 
 	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, accountNames, page.truncated, page.exactTotal, page.hasExactTotal, page.minTotal)

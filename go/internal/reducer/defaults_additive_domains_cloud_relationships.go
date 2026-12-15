@@ -252,7 +252,7 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 		return definitions
 	}
 	def := cloudsecurityfinding.MaterializationDomainDefinition()
-	def.Handler = cloudsecurityfinding.Handler{
+	findingHandler := cloudsecurityfinding.Handler{
 		FactLoader:                   handlers.FactLoader,
 		ResourceLookup:               handlers.CloudSecurityFindingResourceLookup,
 		GraphWriter:                  handlers.CloudSecurityFindingGraphWriter,
@@ -267,6 +267,10 @@ func appendCloudSecurityFindingMaterializationDomain(definitions []DomainDefinit
 		Tracer:                       handlers.Tracer,
 		Instruments:                  handlers.Instruments,
 	}
+	if handlers.IncidentFindingProjector != nil {
+		findingHandler.IncidentCorrelation = handlers.IncidentFindingProjector
+	}
+	def.Handler = findingHandler
 	return append(definitions, def)
 }
 
