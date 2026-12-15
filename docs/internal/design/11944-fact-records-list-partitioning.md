@@ -140,10 +140,10 @@ partitioned table to include the partition key:
   converted to `(domain_family, fact_id)` before cutover; PostgreSQL cannot
   swap or drop a parent relation with live inbound FKs to `(fact_id)`.
 - **Verified Stage 2B composite-PK plumbing inventory (pre-DDL gate):**
-  - **`eshu-api`:** **19** `internal/*/grants.go` 17-column `fact_records`
-    `SELECT` manifests, **21** `003_fact_records.sql` SHA-256 pin tests
-    (16 `grants_pin_test.go` + 5 `internal/findingsread/grants_*_pin_test.go`),
-    and `internal/supplywrite/` (`ON CONFLICT (fact_id)` upsert plus `probe.go`
+  - **`eshu-api` (sibling repository):** **19** `grants.go` 17-column
+    `fact_records` `SELECT` manifests, **21** `003_fact_records.sql` SHA-256
+    pin tests (16 package grant pin tests + 5 findings-read grant pin tests),
+    and the `supplywrite` package (`ON CONFLICT (fact_id)` upsert plus `probe`
     boot-time single-column `indnkeyatts = 1` arbiter check on
     `fact_records(fact_id)` that would fail boot with `VerdictIncompatible`
     without coordinated rollout).
