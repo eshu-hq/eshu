@@ -33,11 +33,14 @@ describe("AdminPage", () => {
     expect(screen.getByRole("tab", { name: "Audit" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Evidence bundle" })).toBeInTheDocument();
 
-    // Default tab loads Identity & Access without eagerly mounting Audit/Tokens.
+    // Default tab loads Identity & Access without eagerly mounting or fetching Audit/Tokens.
     expect(await screen.findByRole("tab", { name: "Providers" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Group → role mappings" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sign-in policy" })).toBeInTheDocument();
     expect(screen.queryByText("Role assignments")).not.toBeInTheDocument();
+    const initialPaths = getJson.mock.calls.map((call) => String(call[0]));
+    expect(initialPaths.some((p) => p.includes("/audit"))).toBe(false);
+    expect(initialPaths.some((p) => p.includes("/tokens"))).toBe(false);
 
     fireEvent.click(screen.getByRole("tab", { name: "Users & Roles" }));
     expect(await screen.findByText("Invitations")).toBeInTheDocument();
@@ -52,6 +55,74 @@ describe("AdminPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Evidence bundle" }));
     expect(await screen.findByText(/GET \/api\/v0\/evidence\/bundle/)).toBeInTheDocument();
+  });
+
+  it("preserves mounted panel state (such as a newly created token) across tab switches", async () => {
+    const getJson = vi.fn(async (path: string) => {
+      if (path.includes("/tokens")) return { tokens: [] };
+      return {};
+    });
+    const postJson = vi.fn(async () => ({
+      token_id: "tok_sp_1",
+      raw_token: "eshu_tok_once_secret_value",
+      name: "ci-bot",
+      principal_kind: "service",
+    }));
+    const client = { getJson, postJson } as unknown as EshuApiClient;
+    render(<AdminPage client={client} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "API tokens" }));
+    expect(await screen.findByText("No API tokens found.")).toBeInTheDocument();
+
+    // Open the service-principal token form and type a draft service principal ID, then switch away and back.
+    fireEvent.click(screen.getByRole("button", { name: "Create service principal token" }));
+    const spInput = screen.getByLabelText("Service principal ID") as HTMLInputElement;
+    fireEvent.change(spInput, { target: { value: "sp_deploy_bot" } });
+    expect(spInput.value).toBe("sp_deploy_bot");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Audit" }));
+    expect(await screen.findByText("No audit events found.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "API tokens" }));
+    expect((screen.getByLabelText("Service principal ID") as HTMLInputElement).value).toBe(
+      "sp_deploy_bot",
+    );
+  });
+
+  it("supports ArrowRight and Home/End keyboard navigation across top-level tabs", async () => {
+    const client = { getJson: vi.fn(async () => ({})) } as unknown as EshuApiClient;
+    render(<AdminPage client={client} />);
+
+    const firstTab = screen.getByRole("tab", { name: "Identity & Access" });
+    const secondTab = screen.getByRole("tab", { name: "Users & Roles" });
+    const lastTab = screen.getByRole("tab", { name: "Evidence bundle" });
+
+    firstTab.focus();
+    fireEvent.keyDown(firstTab, { key: "ArrowRight" });
+    expect(secondTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(secondTab);
+
+    fireEvent.keyDown(secondTab, { key: "End" });
+    expect(lastTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(lastTab);
+
+    fireEvent.keyDown(lastTab, { key: "Home" });
+    expect(firstTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(firstTab);
+  });
+
+  it("gates sub-panels inside Users & Roles for a roles_grants-only grant", async () => {
+    const client = { getJson: async () => ({}) } as unknown as EshuApiClient;
+    render(
+      <AdminPage
+        client={client}
+        auth={makeAuth({ allowed_permission_features: ["roles_grants"] })}
+      />,
+    );
+    expect(await screen.findByText("Roles & grants")).toBeInTheDocument();
+    expect(screen.getByText("Role assignments")).toBeInTheDocument();
+    expect(screen.queryByText("Invitations")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
   it("degrades active panels to 'unavailable' when loaders fail (no fabrication)", async () => {

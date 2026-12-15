@@ -91,7 +91,12 @@ export function AdminRolesPanel({
       {roles.length === 0 ? (
         <p className="empty-note">No roles found.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Roles and grants table"
+          tabIndex={0}
+        >
           <table className="data-table" aria-label="Roles and grants">
             <thead>
               <tr>
@@ -105,7 +110,7 @@ export function AdminRolesPanel({
               {filtered.map((role) => {
                 const grants = role.grants ?? [];
                 const collapsible = grants.length > INLINE_GRANT_LIMIT;
-                const expanded = expandedRoles.has(role.role_id);
+                const expanded = query.trim() !== "" || expandedRoles.has(role.role_id);
                 const visibleGrants = collapsible && !expanded ? [] : grants;
                 return (
                   <tr key={role.role_id}>

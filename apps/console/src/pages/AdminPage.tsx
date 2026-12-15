@@ -4,10 +4,11 @@
 // sign-in policy — #4967), Users & Roles (invitations, role assignments, roles
 // & grants), API tokens, Audit, and Evidence bundle (#4045).
 //
-// Each tab mounts lazily only when selected, avoiding a 10-request fan-out on
-// initial /admin load while preserving per-panel permission-family gating via
-// visibleAdminPanels (auth/capabilityAccess.ts).
-import { lazy, Suspense, useMemo, useState } from "react";
+// Each tab mounts lazily on first visit and stays mounted (hidden when
+// inactive) so switching tabs never destroys a reveal-once service-principal
+// token or an in-progress ProviderConfigDrawer, while still avoiding a
+// 10-request fan-out on initial /admin load.
+import { lazy, Suspense, useRef, useState } from "react";
 
 import type { BrowserSessionAuth, EshuApiClient } from "../api/client";
 import { visibleAdminPanels } from "../auth/capabilityAccess";
@@ -41,33 +42,84 @@ export function AdminPage({
   readonly auth?: BrowserSessionAuth | null;
 }): React.JSX.Element {
   const visible = visibleAdminPanels(auth);
-  const tabs = useMemo<readonly AdminTabDef[]>(() => {
-    const list: AdminTabDef[] = [];
-    if (visible.has("identityAccess")) {
-      list.push({ id: "identityAccess", label: "Identity & Access" });
-    }
-    if (visible.has("invitations") || visible.has("assignments") || visible.has("roles")) {
-      list.push({ id: "accessRoles", label: "Users & Roles" });
-    }
-    if (visible.has("tokens")) {
-      list.push({ id: "tokens", label: "API tokens" });
-    }
-    if (visible.has("audit")) {
-      list.push({ id: "audit", label: "Audit" });
-    }
-    if (visible.has("evidenceBundle")) {
-      list.push({ id: "evidenceBundle", label: "Evidence bundle" });
-    }
-    return list;
-  }, [visible]);
+  const tabs: AdminTabDef[] = [];
+  if (visible.has("identityAccess")) {
+    tabs.push({ id: "identityAccess", label: "Identity & Access" });
+  }
+  if (visible.has("invitations") || visible.has("assignments") || visible.has("roles")) {
+    tabs.push({ id: "accessRoles", label: "Users & Roles" });
+  }
+  if (visible.has("tokens")) {
+    tabs.push({ id: "tokens", label: "API tokens" });
+  }
+  if (visible.has("audit")) {
+    tabs.push({ id: "audit", label: "Audit" });
+  }
+  if (visible.has("evidenceBundle")) {
+    tabs.push({ id: "evidenceBundle", label: "Evidence bundle" });
+  }
 
   const [selectedTab, setSelectedTab] = useState<AdminTabId>("identityAccess");
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<AdminTabId>>(() => new Set());
+  const tabRefs = useRef<Partial<Record<AdminTabId, HTMLButtonElement | null>>>({});
+
   const activeTab: AdminTabId | null = tabs.some((t) => t.id === selectedTab)
     ? selectedTab
     : (tabs[0]?.id ?? null);
 
+  function selectTab(next: AdminTabId): void {
+    setSelectedTab(next);
+    setVisitedTabs((prev) => (prev.has(next) ? prev : new Set([...prev, next])));
+  }
+
+  function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number): void {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = tabs[nextIndex];
+    if (!target) return;
+    selectTab(target.id);
+    tabRefs.current[target.id]?.focus();
+  }
+
+  function isMounted(id: AdminTabId): boolean {
+    return activeTab === id || visitedTabs.has(id);
+  }
+
+  function renderTabContent(id: AdminTabId): React.JSX.Element | null {
+    if (id === "identityAccess") {
+      return (
+        <Suspense
+          fallback={
+            <section className="panel identity-access-panel">
+              <p className="empty-note">Loading Identity &amp; Access…</p>
+            </section>
+          }
+        >
+          <AdminIdentityAccessPanel client={client} baseUrl={baseUrl} />
+        </Suspense>
+      );
+    }
+    if (id === "accessRoles") {
+      return (
+        <>
+          {visible.has("invitations") ? <AdminInvitationsPanel client={client} /> : null}
+          {visible.has("assignments") ? <AdminAssignmentsPanel client={client} /> : null}
+          {visible.has("roles") ? <AdminRolesPanel client={client} /> : null}
+        </>
+      );
+    }
+    if (id === "tokens") return <AdminTokensPanel client={client} />;
+    if (id === "audit") return <AdminAuditPanel client={client} />;
+    return <EvidenceBundlePanel client={client} />;
+  }
+
   return (
-    <section className="page-shell">
+    <section className="page-shell identity-shell">
       <h1>Admin</h1>
       <p className="admin-subtitle">
         Capability-aware admin workbench. The server enforces authorization on every request; this
@@ -78,18 +130,23 @@ export function AdminPage({
         <>
           {tabs.length > 1 ? (
             <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-              {tabs.map((tab) => {
+              {tabs.map((tab, index) => {
                 const selected = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    ref={(el) => {
+                      tabRefs.current[tab.id] = el;
+                    }}
                     id={`admin-tab-${tab.id}`}
                     role="tab"
                     type="button"
+                    tabIndex={selected ? 0 : -1}
                     aria-selected={selected}
                     aria-controls={`admin-panel-${tab.id}`}
                     className={`admin-tab${selected ? " active" : ""}`}
-                    onClick={() => setSelectedTab(tab.id)}
+                    onClick={() => selectTab(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, index)}
                   >
                     {tab.label}
                   </button>
@@ -98,36 +155,22 @@ export function AdminPage({
             </div>
           ) : null}
 
-          <div
-            className="panel-grid"
-            id={activeTab ? `admin-panel-${activeTab}` : undefined}
-            role={tabs.length > 1 ? "tabpanel" : undefined}
-            aria-labelledby={tabs.length > 1 && activeTab ? `admin-tab-${activeTab}` : undefined}
-          >
-            {activeTab === "identityAccess" ? (
-              <Suspense
-                fallback={
-                  <section className="panel identity-access-panel">
-                    <p className="empty-note">Loading Identity &amp; Access…</p>
-                  </section>
-                }
+          {tabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            const mounted = isMounted(tab.id);
+            return (
+              <div
+                key={tab.id}
+                className="panel-grid"
+                id={`admin-panel-${tab.id}`}
+                role={tabs.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={tabs.length > 1 ? `admin-tab-${tab.id}` : undefined}
+                hidden={!selected}
               >
-                <AdminIdentityAccessPanel client={client} baseUrl={baseUrl} />
-              </Suspense>
-            ) : null}
-
-            {activeTab === "accessRoles" ? (
-              <>
-                {visible.has("invitations") ? <AdminInvitationsPanel client={client} /> : null}
-                {visible.has("assignments") ? <AdminAssignmentsPanel client={client} /> : null}
-                {visible.has("roles") ? <AdminRolesPanel client={client} /> : null}
-              </>
-            ) : null}
-
-            {activeTab === "tokens" ? <AdminTokensPanel client={client} /> : null}
-            {activeTab === "audit" ? <AdminAuditPanel client={client} /> : null}
-            {activeTab === "evidenceBundle" ? <EvidenceBundlePanel client={client} /> : null}
-          </div>
+                {mounted ? renderTabContent(tab.id) : null}
+              </div>
+            );
+          })}
         </>
       ) : null}
     </section>

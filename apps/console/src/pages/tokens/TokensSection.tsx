@@ -111,7 +111,7 @@ export function TokensSection({
       {tokens.length === 0 ? (
         <p className="empty-note">No tokens found.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div className="table-scroll" role="region" aria-label="API tokens table" tabIndex={0}>
           <table className="data-table" aria-label="API tokens">
             <thead>
               <tr>

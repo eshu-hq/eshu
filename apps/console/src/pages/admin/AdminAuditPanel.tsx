@@ -216,7 +216,7 @@ export function AdminAuditPanel({
               />
             </div>
           </div>
-          <div className="table-scroll" tabIndex={0}>
+          <div className="table-scroll" role="region" aria-label="Audit events table" tabIndex={0}>
             <table className="data-table" aria-label="Audit events">
               <thead>
                 <tr>

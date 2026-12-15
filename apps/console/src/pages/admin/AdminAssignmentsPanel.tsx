@@ -161,7 +161,12 @@ export function AdminAssignmentsPanel({
       {items.length === 0 ? (
         <p className="empty-note">No role assignments found.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div
+          className="table-scroll"
+          role="region"
+          aria-label="Role assignments table"
+          tabIndex={0}
+        >
           <table className="data-table" aria-label="Role assignments">
             <thead>
               <tr>

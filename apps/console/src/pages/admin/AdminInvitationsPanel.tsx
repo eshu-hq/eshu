@@ -85,7 +85,7 @@ export function AdminInvitationsPanel({
       {items.length === 0 ? (
         <p className="empty-note">No invitations found.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div className="table-scroll" role="region" aria-label="Invitations table" tabIndex={0}>
           <table className="data-table" aria-label="Invitations">
             <thead>
               <tr>

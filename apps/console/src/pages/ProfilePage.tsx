@@ -121,7 +121,7 @@ function ContextSection({
         </dd>
       </dl>
       {memberships.length > 0 ? (
-        <div className="table-scroll" tabIndex={0}>
+        <div className="table-scroll" role="region" aria-label="Memberships table" tabIndex={0}>
           <table className="data-table" aria-label="Memberships">
             <thead>
               <tr>
@@ -233,7 +233,7 @@ function SessionsSection({
   }
   return (
     <Panel title="Browser sessions">
-      <div className="table-scroll" tabIndex={0}>
+      <div className="table-scroll" role="region" aria-label="Browser sessions table" tabIndex={0}>
         <table className="data-table" aria-label="Browser sessions">
           <thead>
             <tr>
@@ -279,37 +279,51 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
   const [profileRefresh, setProfileRefresh] = useState(0);
   const [tokensRefresh, setTokensRefresh] = useState(0);
 
-  const profileRes = useAsyncResource(() => loadProfile(client!), [client, profileRefresh], {
-    enabled: Boolean(client),
-    initialLoading: Boolean(client),
-    fallbackError: "Profile unavailable from this source.",
-  });
+  const profileRes = useAsyncResource(
+    async () => ({ client, result: await loadProfile(client!) }),
+    [client, profileRefresh],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Profile unavailable from this source.",
+    },
+  );
   const sessionsRes = useAsyncResource(() => loadSessions(client!), [client], {
     enabled: Boolean(client),
     initialLoading: Boolean(client),
+    resetDataOnReload: true,
     fallbackError: "Sessions unavailable from this source.",
   });
-  const tokensRes = useAsyncResource(() => loadTokens(client!), [client, tokensRefresh], {
-    enabled: Boolean(client),
-    initialLoading: Boolean(client),
-    fallbackError: "Tokens unavailable from this source.",
-  });
+  const tokensRes = useAsyncResource(
+    async () => ({ client, result: await loadTokens(client!) }),
+    [client, tokensRefresh],
+    {
+      enabled: Boolean(client),
+      initialLoading: Boolean(client),
+      fallbackError: "Tokens unavailable from this source.",
+    },
+  );
+
+  const profileData =
+    profileRes.data && profileRes.data.client === client ? profileRes.data.result : null;
+  const tokensData =
+    tokensRes.data && tokensRes.data.client === client ? tokensRes.data.result : null;
 
   const loading =
     Boolean(client) &&
-    ((profileRes.loading && !profileRes.loaded) ||
-      (sessionsRes.loading && !sessionsRes.loaded) ||
-      (tokensRes.loading && !tokensRes.loaded));
+    ((profileRes.loading && profileData === null && !profileRes.error) ||
+      (sessionsRes.loading && sessionsRes.data === null && !sessionsRes.error) ||
+      (tokensRes.loading && tokensData === null && !tokensRes.error));
 
-  const profile = client ? (profileRes.data?.data ?? null) : null;
+  const profile = client ? (profileData?.data ?? null) : null;
   const profileUnavailable =
-    !client || Boolean(profileRes.error) || profileRes.data?.provenance === "unavailable";
+    !client || Boolean(profileRes.error) || profileData?.provenance === "unavailable";
   const sessions = client ? (sessionsRes.data?.sessions ?? []) : [];
   const sessionsUnavailable =
     !client || Boolean(sessionsRes.error) || sessionsRes.data?.provenance === "unavailable";
-  const tokens = client ? (tokensRes.data?.tokens ?? []) : [];
+  const tokens = client ? (tokensData?.tokens ?? []) : [];
   const tokensUnavailable =
-    !client || Boolean(tokensRes.error) || tokensRes.data?.provenance === "unavailable";
+    !client || Boolean(tokensRes.error) || tokensData?.provenance === "unavailable";
 
   // reloadProfile refreshes only the MFA-status-bearing profile panel after
   // a successful TOTP enrollment (issue #4986).
@@ -330,7 +344,7 @@ export function ProfilePage({ client }: { readonly client?: EshuApiClient }): Re
   }
 
   return (
-    <section className="page-shell">
+    <section className="page-shell identity-shell">
       <h1>Profile</h1>
       <div className="panel-grid">
         <IdentitySection

@@ -226,7 +226,7 @@ export function AdminProvidersPanel({
       {items.length === 0 ? (
         <p className="empty-note">No identity providers configured.</p>
       ) : (
-        <div className="table-scroll" tabIndex={0}>
+        <div className="table-scroll" role="region" aria-label="Providers table" tabIndex={0}>
           <table className="data-table" aria-label="Providers">
             <thead>
               <tr>

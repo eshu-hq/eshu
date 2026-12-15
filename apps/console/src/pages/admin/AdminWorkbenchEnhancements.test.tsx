@@ -75,11 +75,57 @@ describe("Admin workbench panel enhancements", () => {
     );
     expect(screen.getByText(/cloud_iac/)).toBeInTheDocument();
 
+    // Collapse again, then verify searching for a collapsed grant auto-expands the row.
+    fireEvent.click(screen.getByRole("button", { name: "Hide 4 grants" }));
+    expect(screen.queryByText(/cloud_iac/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filter roles and grants"), {
+      target: { value: "cloud_iac" },
+    });
+    expect(screen.getByText(/cloud_iac/)).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText("Filter roles and grants"), {
       target: { value: "ask_search" },
     });
     expect(screen.getByText("viewer")).toBeInTheDocument();
     expect(screen.queryByText("owner")).not.toBeInTheDocument();
+  });
+
+  it("AdminAuditPanel renders summary StatTiles, caps rows at 25, and toggles Show all / Show top 25", async () => {
+    const events = Array.from({ length: 30 }, (_, i) => ({
+      event_type: `event_${String(i + 1).padStart(2, "0")}`,
+      decision: i % 3 === 0 ? "denied" : "allowed",
+      reason_code: "ok",
+      occurred_at: "2026-12-15T00:00:00Z",
+    }));
+    const client = {
+      getJson: async (path: string) => {
+        if (path.endsWith("/audit/summary")) {
+          return {
+            total: 30,
+            allowed: 20,
+            denied: 10,
+            unavailable: 0,
+            last_occurred_at: "2026-12-15T00:00:00Z",
+          };
+        }
+        return { events };
+      },
+    } as unknown as EshuApiClient;
+
+    render(<AdminAuditPanel client={client} />);
+    expect(await screen.findByText("event_01")).toBeInTheDocument();
+    expect(screen.getByText("event_25")).toBeInTheDocument();
+    expect(screen.queryByText("event_26")).not.toBeInTheDocument();
+    expect(screen.getByText("Total events")).toBeInTheDocument();
+    expect(screen.getByText("30")).toBeInTheDocument();
+    expect(screen.getByText("20")).toBeInTheDocument();
+    expect(screen.getByText("10")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all (30)" }));
+    expect(screen.getByText("event_30")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show top 25" }));
+    expect(screen.queryByText("event_26")).not.toBeInTheDocument();
   });
 
   it("AdminAuditPanel filters events by decision pill and search query", async () => {

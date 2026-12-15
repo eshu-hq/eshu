@@ -178,36 +178,38 @@
   font-size: 0.72rem;
 }
 
-/* Shared layout & table styling for Profile and Admin pages (.page-shell). */
-.page-shell {
+/* Shared layout & table styling for Profile and Admin pages (.identity-shell).
+   Scoped to .identity-shell (not .page-shell, which App.tsx uses as the app-wide
+   route wrapper) so .kv-list and .data-table rules never leak onto other routes. */
+.identity-shell {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
 }
 
-.page-shell > h1 {
+.identity-shell > h1 {
   color: var(--bone);
   font-size: 1.45rem;
   font-weight: 700;
   margin: 0;
 }
 
-.page-shell .panel-grid {
+.identity-shell .panel-grid {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
 
-.page-shell .kv-list {
+.identity-shell .kv-list {
   display: grid;
   gap: 8px 18px;
   grid-template-columns: minmax(140px, 190px) minmax(0, 1fr);
   margin: 0 0 12px;
 }
 
-.page-shell .kv-list dt {
+.identity-shell .kv-list dt {
   color: var(--subtle);
   font-size: 0.78rem;
   font-weight: 700;
@@ -215,7 +217,7 @@
   text-transform: uppercase;
 }
 
-.page-shell .kv-list dd {
+.identity-shell .kv-list dd {
   align-items: center;
   color: var(--bone);
   display: flex;
@@ -225,14 +227,14 @@
   overflow-wrap: anywhere;
 }
 
-.page-shell .data-table {
+.identity-shell .data-table {
   border-collapse: collapse;
   font-size: 0.84rem;
   width: 100%;
 }
 
-.page-shell .data-table th,
-.page-shell .data-table td {
+.identity-shell .data-table th,
+.identity-shell .data-table td {
   border-top: 1px solid var(--line);
   padding: 10px 12px;
   text-align: left;
@@ -240,7 +242,7 @@
   overflow-wrap: anywhere;
 }
 
-.page-shell .data-table th {
+.identity-shell .data-table th {
   border-top: none;
   color: var(--subtle);
   font-size: 0.72rem;
@@ -250,7 +252,7 @@
   white-space: nowrap;
 }
 
-.page-shell .data-table tbody tr:hover {
+.identity-shell .data-table tbody tr:hover {
   background: color-mix(in oklab, var(--bg-raised) 55%, transparent);
 }
 
@@ -344,7 +346,7 @@
 }
 
 @media (max-width: 680px) {
-  .page-shell .kv-list {
+  .identity-shell .kv-list {
     grid-template-columns: 1fr;
   }
 }

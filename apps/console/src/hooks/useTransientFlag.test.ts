@@ -26,14 +26,19 @@ describe("useTransientFlag", () => {
     expect(result.current[0]).toBe(false);
   });
 
-  it("clears pending timer cleanly on unmount", () => {
+  it("clears pending timer cleanly on unmount and does not fire afterward", () => {
     const clearSpy = vi.spyOn(globalThis, "clearTimeout");
     const { result, unmount } = renderHook(() => useTransientFlag(1400));
 
     act(() => {
       result.current[1]();
     });
+    expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(clearSpy).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
   });
 });

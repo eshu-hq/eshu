@@ -202,7 +202,7 @@ function MissingEvidenceTable({
     return <p className="empty-note">No missing-evidence gaps reported.</p>;
   }
   return (
-    <div className="table-scroll" tabIndex={0}>
+    <div className="table-scroll" role="region" aria-label="Missing evidence table" tabIndex={0}>
       <table className="data-table" aria-label="Missing evidence">
         <thead>
           <tr>
