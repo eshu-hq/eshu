@@ -340,6 +340,11 @@ tests:
     class: verified_scheduled
     reason: "#11944 Stage 2B PR2a postgres-scheduled readiness_a proof on live PostgreSQL 18: all five production fact_records writers dual-write the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR2b postgres-scheduled readiness_a proof on live PostgreSQL 18: zero extra index, fail-closed unmapped kind rollback without cursor advance, resumable DB-cursor crash recovery, MaxOpenConns=1 safety, two-sweep behind-cursor convergence, advisory lock (5318, 11944), concurrent passes, 10k-row fact_records_pkey EXPLAIN (no seq scan / no sort), WAL bytes measurement, and VALIDATE CONSTRAINT"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
     tag: ~
     class: verified_scheduled

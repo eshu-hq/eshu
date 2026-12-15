@@ -231,4 +231,8 @@
 // Resource identifiers that may carry sensitive names use SafeResourceLogAttrs
 // before they enter logs, which preserves correlation through a deterministic
 // fingerprint and bounded type fields without copying the raw identifier.
+// FactRecordsDomainFamilyBackfill* (#11944 Stage 2B PR2b) reports bounded pass
+// counts, durations, ready state, committed rows updated, and last success
+// unixtime using only the closed outcome dimension (contended, failed,
+// incomplete, ready).
 package telemetry

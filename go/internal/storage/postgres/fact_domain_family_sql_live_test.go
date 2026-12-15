@@ -24,7 +24,7 @@ import (
 // It reads facts.AllFactKindDomainFamilies dynamically (a copy isolated from
 // the package map) instead of maintaining a hand-written list, so any future
 // kind registration is automatically covered by the parity proof below — and
-// any kind missing from migration 508's SQL CASE fails the closed-set check.
+// any kind missing from migration 509's SQL CASE fails the closed-set check.
 func allDomainFamilyKinds(t *testing.T) []string {
 	t.Helper()
 	all := facts.AllFactKindDomainFamilies()
@@ -97,11 +97,11 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 }
 
 // TestFactDomainFamilySQLParityAndConstraintLive proves #11944 Stage 2B PR1
-// (and additive updates such as #12858 migration 508) on live PostgreSQL 18:
+// (and additive updates such as #12858 migration 509) on live PostgreSQL 18:
 //  1. 100% Go<->SQL parity across every kind in the closed Go contract, read
 //     dynamically via facts.AllFactKindDomainFamilies (including ASCII-only
 //     whitespace trimming and exact closed-set equality against the latest
-//     fact_domain_family migration 508's CASE branches), plus pg_proc metadata
+//     fact_domain_family migration 509's CASE branches), plus pg_proc metadata
 //     (IMMUTABLE, PARALLEL SAFE, non-STRICT).
 //  2. Fail-closed parity on NULL, blank, whitespace (ASCII-only trims map;
 //     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
@@ -111,7 +111,7 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 //     matching domain_family, rejects mismatched domain_family with SQLSTATE
 //     23514, and rejects unknown fact_kind with non-null domain_family with
 //     SQLSTATE 22023 on both INSERT and UPDATE.
-//  4. Re-applying migrations 506 and 508 in order is idempotent with zero error.
+//  4. Re-applying migrations 506 and 509 in order is idempotent with zero error.
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
@@ -131,7 +131,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	}
 
 	// 2. Build the full kind union dynamically from the closed Go map and verify
-	// exact closed-set equality with migration 508's SQL CASE branches. The
+	// exact closed-set equality with migration 509's SQL CASE branches. The
 	// registry and extracted-family enumerations stay as independent
 	// cross-checks that the dynamic map did not silently shrink.
 	allKinds := allDomainFamilyKinds(t)

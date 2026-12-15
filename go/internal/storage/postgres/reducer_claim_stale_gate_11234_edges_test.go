@@ -39,6 +39,7 @@ var staleGate11234EdgeVerdicts = map[string]struct {
 	"edge-two-older-b":      {true, "deployment_mapping"},
 	"edge-gen-other-scope":  {false, "deployment_mapping"}, // generation row belongs to another scope
 	"edge-filtered-out":     {true, "code_drifted"},        // fenced, but outside the domain filter
+	"edge-aliased-stale":    {true, "deployment_mapping"},  // another scope's active_generation_id aliases this scope's superseded generation
 }
 
 // staleGate11234EdgeDomains is the domain filter for the filtered run: it
@@ -161,6 +162,15 @@ VALUES ($1, $2, $3, $3, 'cloud_resource_uid', 'canonical_nodes_committed', $4, $
 	scope("edge-s-9", "edge-a-9")
 	gen("edge-a-9", "edge-s-9", "active", t0)
 	row("edge-gen-other-scope", "edge-s-9", "edge-o-1", "pending", `{}`)
+	// Scope 10: another scope's active_generation_id aliases scope 10's
+	// superseded older generation. Because ingestion_scopes.active_generation_id
+	// has no composite same-scope FK, the prefilter must match on both
+	// (scope_id, active_generation_id) so this row is still fenced.
+	scope("edge-s-10", "edge-a-10")
+	gen("edge-a-10", "edge-s-10", "active", t0)
+	gen("edge-o-10", "edge-s-10", "superseded", older)
+	scope("edge-s-10-alias", "edge-o-10")
+	row("edge-aliased-stale", "edge-s-10", "edge-o-10", "pending", `{}`)
 	return t0.Add(time.Hour)
 }
 

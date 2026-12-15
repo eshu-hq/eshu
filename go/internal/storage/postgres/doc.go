@@ -496,5 +496,5 @@
 // not budget-truncated; otherwise that collapse commits as a prefold step
 // (#11836). A keyed tick expands its admitted scope pairs oldest first from
 // the supports plain identifier columns up to ChunkMaxScopeRows supports rows;
-// the pairs it defers stay queued with the watermark under them.
+// the pairs it defers stay queued with the watermark under them. RunFactRecordsDomainFamilyBackfillPass and FactRecordsDomainFamilyReady (#11944 Stage 2B PR2b) backfill NULL fact_records.domain_family rows in bounded fact_records_pkey keyset transactions using a durable DB cursor, fail closed on unmapped fact_kinds without moving the cursor, and stamp fact_records_domain_family_v1 only after a clean sweep.
 package postgres

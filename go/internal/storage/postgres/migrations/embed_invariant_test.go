@@ -601,11 +601,13 @@ import (
 // 506 (#11944 Stage 2B PR1) adds fact_domain_family(TEXT), nullable
 // fact_records.domain_family, and NOT VALID check constraint (532 = 531 + 1).
 // 507 (#12857) adds the incident_finding_keys side table (533 = 532 + 1).
-// 508 (#12858) extends fact_domain_family(TEXT) with
-// aws_cloudtrail_activity_summary -> cloud_infra (534 = 533 + 1).
+// 508 (#11944 Stage 2B PR2b) adds fact_records_domain_family_backfill_markers
+// and fact_records_domain_family_backfill_progress (534 = 533 + 1).
+// 509 (#12858) extends fact_domain_family(TEXT) with
+// aws_cloudtrail_activity_summary -> cloud_infra (535 = 534 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "4251ef909dce49fd3ace0cf44eee4578770eb536ea15dd4aa3ecb3616a6b7c0e"
-	goldenBootstrapDefinitionsCount  = 534
+	goldenBootstrapDefinitionsDigest = "fbefd9246a8543fee3d1f9ba130b8afb6d8e74cdd39399906072b021e98a26fe"
+	goldenBootstrapDefinitionsCount  = 535
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

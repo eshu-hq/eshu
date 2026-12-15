@@ -418,7 +418,7 @@ func TestStaleGate11234KeepsTheStalePredicate(t *testing.T) {
 	for name, mutant := range map[string][2]string{
 		"third body line":       {"AND stale.status IN ('pending', 'retrying')", "AND stale.status IN ('pending')"},
 		"lateral ON text":       {"AND active_generation.scope_id = scope.scope_id", "AND active_generation.scope_id IS NOT NULL"},
-		"lateral without fence": {"        OFFSET 0\n", ""},
+		"lateral without fence": {"\n        OFFSET 0\n", "\n"},
 		"null active failed":    {"AND stale_generation.status = 'superseded'", "AND stale_generation.status IN ('superseded', 'failed')"},
 	} {
 		mutated := strings.Replace(gate, mutant[0], mutant[1], 1)
@@ -447,11 +447,30 @@ func TestStaleGate11234KeepsTheStalePredicate(t *testing.T) {
 	}
 	for _, want := range []string{
 		"stale_gate_rows AS MATERIALIZED (",
-		"AND work.generation_id IS DISTINCT FROM work_scope.active_generation_id",
+		"WHERE active_generation_id IS NOT NULL",
+		"WHERE active_scope.active_generation_id = work.generation_id",
+		"AND active_scope.scope_id = work.scope_id",
 	} {
 		if !strings.Contains(gate, want) {
 			t.Fatalf("stale gate missing %q", want)
 		}
+	}
+	// The prefilter must not join ingestion_scopes per work row: the
+	// NOT EXISTS anti-join over the OFFSET 0 active-only subquery keeps
+	// hash-anti-join planning and unconditional (scope_id, generation_id)
+	// parity. Scoped to stale_gate_rows, since stale_reducer_candidates
+	// still reads ingestion_scopes (AS scope) for its own lookup.
+	rowsHead, _, _ := strings.Cut(gate, staleGate11234BodyHead)
+	for _, want := range []string{
+		"AND NOT EXISTS (",
+		"OFFSET 0",
+	} {
+		if !strings.Contains(rowsHead, want) {
+			t.Fatalf("stale_gate_rows missing %q", want)
+		}
+	}
+	if strings.Contains(rowsHead, "JOIN ingestion_scopes") {
+		t.Fatal("stale_gate_rows still contains forbidden JOIN ingestion_scopes")
 	}
 }
 

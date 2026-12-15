@@ -2294,6 +2294,26 @@ type Instruments struct {
 	// last successful elected relationship reference candidate key backfill
 	// pass (#12019).
 	RelationshipReferenceKeyBackfillLastSuccess metric.Int64Gauge
+	// FactRecordsDomainFamilyBackfillPasses counts elected, contended, and
+	// failed fact_records.domain_family backfill passes by closed outcome
+	// (#11944 Stage 2B PR2b).
+	FactRecordsDomainFamilyBackfillPasses metric.Int64Counter
+	// FactRecordsDomainFamilyBackfillDuration measures each
+	// fact_records.domain_family backfill election and pass by closed outcome
+	// (#11944 Stage 2B PR2b).
+	FactRecordsDomainFamilyBackfillDuration metric.Float64Histogram
+	// FactRecordsDomainFamilyBackfillReady is 1 once
+	// fact_records_domain_family_v1 is stamped after a clean sweep, else 0
+	// (#11944 Stage 2B PR2b).
+	FactRecordsDomainFamilyBackfillReady metric.Int64Gauge
+	// FactRecordsDomainFamilyBackfillRowsUpdated counts committed
+	// fact_records rows whose NULL domain_family was backfilled (#11944 Stage
+	// 2B PR2b).
+	FactRecordsDomainFamilyBackfillRowsUpdated metric.Int64Counter
+	// FactRecordsDomainFamilyBackfillLastSuccess is the Unix second of the
+	// last successful elected fact_records.domain_family backfill pass (#11944
+	// Stage 2B PR2b).
+	FactRecordsDomainFamilyBackfillLastSuccess metric.Int64Gauge
 	// PackageManifestNonASCIINames counts manifest dependency rows, written by
 	// the ingester's sidecar writer, whose package name holds a non-ASCII byte.
 	// Their consumption keys keep those letters as written instead of folding
@@ -8398,6 +8418,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerRelationshipReferenceKeyBackfillInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerFactRecordsDomainFamilyBackfillInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSupplyChainImpactAssetDirtyTriggerInstruments(meter, inst); err != nil {
