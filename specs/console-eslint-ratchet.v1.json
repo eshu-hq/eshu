@@ -47,9 +47,6 @@
       "apps/console/src/pages/HomePage.tsx": {
         "useEffect": 1
       },
-      "apps/console/src/pages/IncidentContextPage.tsx": {
-        "useEffect": 1
-      },
       "apps/console/src/pages/LoginPage.tsx": {
         "useEffect": 1
       },

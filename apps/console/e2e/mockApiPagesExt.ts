@@ -14,7 +14,83 @@ export async function handlePageRouteExt(
 ): Promise<boolean> {
   if (await handleWorkspaceStoryRoute(route, path, method)) return true;
 
-  // ── Page-level: incident context ──
+  // ── Page-level: incident fleet & context ──
+  if (method === "GET" && (path === "/api/v0/incidents" || path.startsWith("/api/v0/incidents?"))) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            incidents: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "incidents.list",
+        ),
+      ),
+    });
+    return true;
+  }
+  if (method === "GET" && path.includes("/incidents/services")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            services: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "incidents.services",
+        ),
+      ),
+    });
+    return true;
+  }
+  if (method === "GET" && path.includes("/incidents/escalation-policies")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            escalation_policies: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "incidents.escalation_policies",
+        ),
+      ),
+    });
+    return true;
+  }
+  if (method === "GET" && path.includes("/incidents/oncall")) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        envelope(
+          {
+            schedules: [],
+            count: 0,
+            limit: 50,
+            truncated: false,
+            pagination: { mode: "cursor", returned: 0, limit: 50, has_more: false },
+          },
+          "incidents.oncall",
+        ),
+      ),
+    });
+    return true;
+  }
   if (method === "GET" && path.includes("/incidents/")) {
     await route.fulfill({
       status: 200,
