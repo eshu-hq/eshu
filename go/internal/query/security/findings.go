@@ -5,7 +5,9 @@ package security
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -88,68 +90,12 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	var (
-		rows          []map[string]any
-		truncated     bool
-		exactTotal    int
-		hasExactTotal bool
-		minTotal      int
-	)
-
-	if pq.Filters.Resource != "" {
-		jsonQuery, edgeQuery, params, fetchLimit := buildCloudSecurityFindingsResourceQueries(access, pq)
-		jsonRows, err := h.Neo4j.Run(r.Context(), jsonQuery, params)
-		if err != nil {
-			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings query failed")
-			return
-		}
-		edgeMatchRows, err := h.Neo4j.Run(r.Context(), edgeQuery, params)
-		if err != nil {
-			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings resource filter query failed")
-			return
-		}
-		hitFetchCap := len(jsonRows) >= fetchLimit || len(edgeMatchRows) >= fetchLimit
-		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
-		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
-		var matchedTotal int
-		rows, truncated, matchedTotal = mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort, pq.Filters.dedupDelegatedAdminEnabled())
-		if !hitFetchCap {
-			exactTotal = matchedTotal
-			hasExactTotal = true
-		} else {
-			minTotal = matchedTotal
-		}
-	} else {
-		cypher, params := buildCloudSecurityFindingsQuery(access, pq)
-		rawRows, err := h.Neo4j.Run(r.Context(), cypher, params)
-		if err != nil {
-			handleFindingsQueryError(w, r, finishErr, err, "cloud security findings query failed")
-			return
-		}
-		rows = rawRows
-		if len(rows) > pq.Limit {
-			truncated = true
-			rows = rows[:pq.Limit]
-		}
-		if !truncated && (pq.Offset == 0 || len(rows) > 0) {
-			exactTotal = pq.Offset + len(rows)
-			hasExactTotal = true
-		} else {
-			countCypher, countParams := buildCloudSecurityFindingsCountQuery(access, pq)
-			countRows, err := h.Neo4j.Run(r.Context(), countCypher, countParams)
-			if err != nil {
-				h.recordPaginationCountError(r.Context(), routeSecurityFindings, "cloud_security_findings_count", err)
-				if len(rows) > 0 {
-					minTotal = pq.Offset + len(rows)
-				}
-			} else {
-				exactTotal, hasExactTotal = extractCypherCount(countRows)
-				if !hasExactTotal && len(rows) > 0 {
-					minTotal = pq.Offset + len(rows)
-				}
-			}
-		}
+	page, fallbackMsg, err := h.fetchCloudSecurityFindingsPage(r.Context(), access, pq)
+	if err != nil {
+		handleFindingsQueryError(w, r, finishErr, err, fallbackMsg)
+		return
 	}
+	rows := page.rows
 
 	var accountNames map[string]string
 	if accountIDs := collectFindingAccountIDs(rows); len(accountIDs) > 0 {
@@ -163,7 +109,75 @@ func (h *Handler) listCloudSecurityFindings(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, accountNames, truncated, exactTotal, hasExactTotal, minTotal)
+	h.respondCloudSecurityFindings(w, r, start, span, access, pq, rows, accountNames, page.truncated, page.exactTotal, page.hasExactTotal, page.minTotal)
+}
+
+type findingsPageResult struct {
+	rows          []map[string]any
+	truncated     bool
+	exactTotal    int
+	hasExactTotal bool
+	minTotal      int
+}
+
+func (h *Handler) fetchCloudSecurityFindingsPage(
+	ctx context.Context,
+	access querycontract.RepositoryAccessFilter,
+	pq parsedFindingsQuery,
+) (findingsPageResult, string, error) {
+	if pq.Filters.Resource != "" {
+		jsonQuery, edgeQuery, params, fetchLimit := buildCloudSecurityFindingsResourceQueries(access, pq)
+		jsonRows, err := h.Neo4j.Run(ctx, jsonQuery, params)
+		if err != nil {
+			return findingsPageResult{}, "cloud security findings query failed", fmt.Errorf("resource json query: %w", err)
+		}
+		edgeMatchRows, err := h.Neo4j.Run(ctx, edgeQuery, params)
+		if err != nil {
+			return findingsPageResult{}, "cloud security findings resource filter query failed", fmt.Errorf("resource edge query: %w", err)
+		}
+		hitFetchCap := len(jsonRows) >= fetchLimit || len(edgeMatchRows) >= fetchLimit
+		matchedJSONRows := filterResourceJSONRows(jsonRows, pq.Filters.Resource)
+		combined := append(append(make([]map[string]any, 0, len(matchedJSONRows)+len(edgeMatchRows)), matchedJSONRows...), edgeMatchRows...)
+		rows, truncated, matchedTotal := mergeAndPaginateFindingRows(combined, pq.Offset, pq.Limit, hitFetchCap, pq.Filters.Sort, pq.Filters.dedupDelegatedAdminEnabled())
+		res := findingsPageResult{rows: rows, truncated: truncated}
+		if !hitFetchCap {
+			res.exactTotal = matchedTotal
+			res.hasExactTotal = true
+		} else {
+			res.minTotal = matchedTotal
+		}
+		return res, "", nil
+	}
+
+	cypher, params := buildCloudSecurityFindingsQuery(access, pq)
+	rawRows, err := h.Neo4j.Run(ctx, cypher, params)
+	if err != nil {
+		return findingsPageResult{}, "cloud security findings query failed", fmt.Errorf("findings list query: %w", err)
+	}
+	res := findingsPageResult{rows: rawRows}
+	if len(res.rows) > pq.Limit {
+		res.truncated = true
+		res.rows = res.rows[:pq.Limit]
+	}
+	if !res.truncated && (pq.Offset == 0 || len(res.rows) > 0) {
+		res.exactTotal = pq.Offset + len(res.rows)
+		res.hasExactTotal = true
+		return res, "", nil
+	}
+	countCypher, countParams := buildCloudSecurityFindingsCountQuery(access, pq)
+	countRows, err := h.Neo4j.Run(ctx, countCypher, countParams)
+	if err != nil {
+		h.recordPaginationCountError(ctx, routeSecurityFindings, "cloud_security_findings_count", err)
+		if len(res.rows) > 0 {
+			res.minTotal = pq.Offset + len(res.rows)
+		}
+		return res, "", nil
+	}
+	res.exactTotal, res.hasExactTotal = extractCypherCount(countRows)
+	if !res.hasExactTotal && len(res.rows) > 0 {
+		res.minTotal = pq.Offset + len(res.rows)
+	}
+	return res, "", nil
 }
 
 func handleFindingsQueryError(

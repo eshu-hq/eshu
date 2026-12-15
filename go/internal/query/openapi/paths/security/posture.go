@@ -40,7 +40,7 @@ const securityPostureRoutes = `
                     },
                     "cloud_findings": {
                       "type": "object",
-                      "description": "Active Neo4j CloudSecurityFinding counts grouped by source_service and severity.",
+                      "description": "Active non-sample Neo4j CloudSecurityFinding counts grouped by source_service and severity (synthetic sample findings with is_sample=true are excluded by default).",
                       "required": ["total_findings", "by_source_service", "by_severity", "exploit_available", "fix_available", "cross_tool_deduped", "available"],
                       "properties": {
                         "total_findings": {"type": "integer", "description": "Total active cloud security findings."},

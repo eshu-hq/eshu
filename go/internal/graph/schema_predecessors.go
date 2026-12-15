@@ -245,18 +245,29 @@ const (
 	graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint    = "8b27a615de6e6b7d516bfa9cdb6fccf4140f9ef547a247b1245b55750b152050"
 	graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint = "eb9fae8f8d7d0da905b780d24541629047fd864fc82f9f4a03307319a49d6090"
 
-	// #12857: immediate pre-incident-finding-indexes tips (the #12263 tip).
+	// #12855: immediate pre-CloudSecurityFinding time/actor/sample index tips
+	// (the #12263 tip). Adding the seven secondary range indexes on
+	// CloudSecurityFinding (last_seen_at, first_seen_at, actor_remote_ip,
+	// actor_principal_arn, actor_access_key_id, actor_role_session_name,
+	// is_sample) is additive and index-only: no existing MERGE or MATCH
+	// identity changes.
+	graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint    = "1511b6ce7ea2f9de3b2d34e2ea63fad71cbfe152512c853ba9a405d38741bc0a"
+	graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint = "4cb3a85548be9ade594476f72e8a5157aebfcb204298770488eea7a0bbd72bdc"
+
+	// #12857: immediate pre-incident-finding-indexes tips (the #12855 tip).
 	// Adding CloudSecurityFinding finding_arn and finding_id secondary indexes
 	// is additive and index-only: it changes no MERGE or MATCH identity.
-	graphSchemaNeo4jPreIncidentFindingIndexesFingerprint    = "1511b6ce7ea2f9de3b2d34e2ea63fad71cbfe152512c853ba9a405d38741bc0a"
-	graphSchemaNornicDBPreIncidentFindingIndexesFingerprint = "4cb3a85548be9ade594476f72e8a5157aebfcb204298770488eea7a0bbd72bdc"
+	graphSchemaNeo4jPreIncidentFindingIndexesFingerprint    = "ecb1d6127e44eaf8df08d34ea0675a09c7ebdfa1322e0d41188bf958719e54fb"
+	graphSchemaNornicDBPreIncidentFindingIndexesFingerprint = "af186bb3c875d4c51307e1fcc2f97ee17aad83266d019fc459497bf721279551"
 )
 
 var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 	SchemaBackendNeo4j: {
-		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12263.
+		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
 		graphSchemaNeo4jFingerprint:                          {graphSchemaNeo4jPreIncidentFindingIndexesFingerprint},
-		graphSchemaNeo4jPreIncidentFindingIndexesFingerprint: {graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint},
+		graphSchemaNeo4jPreIncidentFindingIndexesFingerprint: {graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint},
+		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
+		graphSchemaNeo4jPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint},
 		// #12263: additive work item and documentation graph constraints and indexes on top of #12258.
 		graphSchemaNeo4jPreWorkItemDocumentationGraphFingerprint: {graphSchemaNeo4jPreSupplyChainGraphFingerprint},
 		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
@@ -308,9 +319,11 @@ var graphSchemaCompatibleFingerprints = map[SchemaBackend]map[string][]string{
 		},
 	},
 	SchemaBackendNornicDB: {
-		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12263.
+		// #12857: additive CloudSecurityFinding finding_arn and finding_id indexes on top of #12855.
 		graphSchemaNornicDBFingerprint:                          {graphSchemaNornicDBPreIncidentFindingIndexesFingerprint},
-		graphSchemaNornicDBPreIncidentFindingIndexesFingerprint: {graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint},
+		graphSchemaNornicDBPreIncidentFindingIndexesFingerprint: {graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint},
+		// #12855: additive CloudSecurityFinding time/actor/sample secondary indexes on top of #12263.
+		graphSchemaNornicDBPreCloudSecurityFindingActorSampleIndexesFingerprint: {graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint},
 		// #12258: additive supply-chain graph id constraints and repository_id indexes on top of #12550.
 		graphSchemaNornicDBPreWorkItemDocumentationGraphFingerprint: {graphSchemaNornicDBPreSupplyChainGraphFingerprint},
 		graphSchemaNornicDBPreSupplyChainGraphFingerprint:           {graphSchemaNornicDBPreCloudResourceRunningImageDigestIndexFingerprint},

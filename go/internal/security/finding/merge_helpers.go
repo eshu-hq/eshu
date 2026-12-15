@@ -10,6 +10,27 @@ import (
 	"time"
 )
 
+// CanonicalTimestampLayout formats UTC timestamps to fixed-width RFC 3339
+// nanoseconds so lexicographical Neo4j range-index comparisons (>=, <=, ORDER
+// BY) match chronological instant order across whole-second, variable-fraction,
+// and timezone-offset inputs.
+const CanonicalTimestampLayout = "2006-01-02T15:04:05.000000000Z"
+
+// CanonicalizeTimestamp parses a valid RFC 3339 / RFC 3339Nano timestamp and
+// formats it in CanonicalTimestampLayout (fixed-width UTC nanoseconds). Empty
+// or non-parseable legacy strings are returned untouched.
+func CanonicalizeTimestamp(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return raw
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return raw
+	}
+	return parsed.UTC().Format(CanonicalTimestampLayout)
+}
+
 func sortedSetKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -72,6 +93,24 @@ func pickBoolPtr(cur, fallback *bool) *bool {
 	return nil
 }
 
+// pickIsSample coalesces optional sample flags deterministically: any explicit
+// true wins over false or nil, explicit false wins over nil, and all-nil stays
+// nil without fabricating false.
+func pickIsSample(cur, next *bool) *bool {
+	if next == nil {
+		return cur
+	}
+	if *next {
+		v := true
+		return &v
+	}
+	if cur == nil {
+		v := false
+		return &v
+	}
+	return cur
+}
+
 func pickActionSummary(cur, fb *ActionSummary) *ActionSummary {
 	if fb == nil {
 		return cur
@@ -108,6 +147,9 @@ func pickActorSummary(cur, fb *ActorSummary) *ActorSummary {
 	out := *cur
 	out.PrincipalARN = pickNonEmptyPtr(out.PrincipalARN, fb.PrincipalARN)
 	out.PrincipalType = pickNonEmptyPtr(out.PrincipalType, fb.PrincipalType)
+	out.PrincipalID = pickNonEmptyPtr(out.PrincipalID, fb.PrincipalID)
+	out.RoleSessionName = pickNonEmptyPtr(out.RoleSessionName, fb.RoleSessionName)
+	out.UserName = pickNonEmptyPtr(out.UserName, fb.UserName)
 	out.AccessKeyID = pickNonEmptyPtr(out.AccessKeyID, fb.AccessKeyID)
 	out.RemoteIP = pickNonEmptyPtr(out.RemoteIP, fb.RemoteIP)
 	out.RemoteASN = pickNonEmptyPtr(out.RemoteASN, fb.RemoteASN)
@@ -137,5 +179,41 @@ func slicesCloneImageEdges(in []ImageEdge) []ImageEdge {
 		e.ImageTags = slices.Clone(e.ImageTags)
 		out[i] = e
 	}
+	return out
+}
+
+func sortedResourceEdges(edgeMap map[string]ResourceEdge) []ResourceEdge {
+	out := make([]ResourceEdge, 0, len(edgeMap))
+	for _, edge := range edgeMap {
+		out = append(out, edge)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.ResourceUID != b.ResourceUID {
+			return a.ResourceUID < b.ResourceUID
+		}
+		if a.ResourceARN != b.ResourceARN {
+			return a.ResourceARN < b.ResourceARN
+		}
+		return a.ResourceID < b.ResourceID
+	})
+	return out
+}
+
+func sortedImageEdges(imageEdgeMap map[string]ImageEdge) []ImageEdge {
+	if len(imageEdgeMap) == 0 {
+		return nil
+	}
+	out := make([]ImageEdge, 0, len(imageEdgeMap))
+	for _, img := range imageEdgeMap {
+		out = append(out, img)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.ImageDigest != b.ImageDigest {
+			return a.ImageDigest < b.ImageDigest
+		}
+		return a.ImageUID < b.ImageUID
+	})
 	return out
 }

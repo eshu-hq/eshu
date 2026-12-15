@@ -112,6 +112,13 @@ type SecurityFindingsFilters struct {
 	Severity            string `json:"severity,omitempty"`
 	Status              string `json:"status,omitempty"`
 	Since               string `json:"since,omitempty"`
+	Until               string `json:"until,omitempty"`
+	FirstSeenSince      string `json:"first_seen_since,omitempty"`
+	FirstSeenUntil      string `json:"first_seen_until,omitempty"`
+	RemoteIP            string `json:"remote_ip,omitempty"`
+	PrincipalARN        string `json:"principal_arn,omitempty"`
+	AccessKeyID         string `json:"access_key_id,omitempty"`
+	RoleSessionName     string `json:"role_session_name,omitempty"`
 	Query               string `json:"q,omitempty"`
 	Sort                string `json:"sort,omitempty"`
 	View                string `json:"view,omitempty"`
@@ -120,8 +127,11 @@ type SecurityFindingsFilters struct {
 	FixAvailable        *bool  `json:"fix_available,omitempty"`
 	DedupedOnly         *bool  `json:"deduped_only,omitempty"`
 	DedupDelegatedAdmin *bool  `json:"dedup_delegated_admin,omitempty"`
+	IncludeSamples      *bool  `json:"include_samples,omitempty"`
 	// Paged, when set, keeps only findings an incident was triggered by
 	// (true) or never paged (false), through TRIGGERED_BY_FINDING (#12857).
+	// Sample exclusion still applies, so paged samples need
+	// include_samples=true.
 	Paged *bool `json:"paged,omitempty"`
 }
 
@@ -146,13 +156,16 @@ type ActionSummary struct {
 
 // ActorSummary mirrors the sanitized actor context on a cloud security finding.
 type ActorSummary struct {
-	PrincipalARN  string `json:"principal_arn,omitempty"`
-	PrincipalType string `json:"principal_type,omitempty"`
-	AccessKeyID   string `json:"access_key_id,omitempty"`
-	RemoteIP      string `json:"remote_ip,omitempty"`
-	RemoteASN     string `json:"remote_asn,omitempty"`
-	RemoteCountry string `json:"remote_country,omitempty"`
-	UserAgent     string `json:"user_agent,omitempty"`
+	PrincipalARN    string `json:"principal_arn,omitempty"`
+	PrincipalType   string `json:"principal_type,omitempty"`
+	PrincipalID     string `json:"principal_id,omitempty"`
+	RoleSessionName string `json:"role_session_name,omitempty"`
+	UserName        string `json:"user_name,omitempty"`
+	AccessKeyID     string `json:"access_key_id,omitempty"`
+	RemoteIP        string `json:"remote_ip,omitempty"`
+	RemoteASN       string `json:"remote_asn,omitempty"`
+	RemoteCountry   string `json:"remote_country,omitempty"`
+	UserAgent       string `json:"user_agent,omitempty"`
 }
 
 // CloudSecurityFindingItem represents one materialized :CloudSecurityFinding graph node.
@@ -188,8 +201,9 @@ type CloudSecurityFindingItem struct {
 	CVEID             string                `json:"cve_id,omitempty"`
 	ExploitAvailable  *bool                 `json:"exploit_available,omitempty"`
 	FixAvailable      *bool                 `json:"fix_available,omitempty"`
-	// IsSample marks a GuardDuty sample finding when the source reported
-	// it; nil means the source did not say (#12857).
+	// IsSample marks a provider-generated synthetic sample finding when
+	// the source reported it; nil means the source did not say. Samples
+	// stay excluded unless include_samples=true (#12855).
 	IsSample *bool `json:"is_sample,omitempty"`
 	// Paged reports whether any PagerDuty incident was triggered by this
 	// finding; IncidentCount is the full linked count and LinkedIncidents

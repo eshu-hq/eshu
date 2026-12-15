@@ -10,7 +10,11 @@
 // (capability "security.findings.list") and GET /api/v0/security/findings/summary
 // (capability "security.findings.summary") reading normalized
 // :CloudSecurityFinding nodes and their :AFFECTS links to :CloudResource nodes
-// via strictly indexed anchors while inspecting active-generation AWS
+// via strictly indexed anchors (including ±15h-widened indexed time-range
+// bounds with Cypher CASE-guarded exact-instant datetime() pushdown and promoted
+// actor identity properties; synthetic is_sample=true findings are excluded by
+// default with include_samples=true opt-in on list/summary and unconditional
+// exclusion on posture and remediation endpoints via buildFindingPredicates) while inspecting active-generation AWS
 // aws_warning facts (warning-backed unread / claim-budget-exhausted,
 // cap-truncated, not-subscribed, and scope/warning-cap-truncated gaps;
 // DISABLED Inspector v2 accounts or zero-detector GuardDuty regions that emit

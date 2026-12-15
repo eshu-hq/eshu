@@ -69,3 +69,38 @@ var neo4jDocumentationWorkItemKeyIndexes = []string{
 		"ON EACH [n.referenced_work_item_keys] " +
 		"OPTIONS {indexConfig: {`fulltext.analyzer`: 'keyword', `fulltext.eventually_consistent`: false}}",
 }
+
+// neo4jRetirementLookupIndexes are single-property RANGE indexes applied
+// on Neo4j only for the #8659 graph retraction. parameter_path backs the
+// G5p root-prefix Parameter seek: the composite Parameter uniqueness
+// constraint leads with name, so a path-only predicate cannot seek it,
+// and live Neo4j EXPLAIN moved the prefix match from NodeByLabelScan to
+// NodeIndexSeekByRange on this index. NornicDB keeps its existing
+// nornicdb_parameter_path_lookup for the same label and property, which
+// already seeks that shape there, so no backend ever holds two indexes
+// on Parameter.path.
+var neo4jRetirementLookupIndexes = []string{
+	"CREATE INDEX parameter_path IF NOT EXISTS FOR (p:Parameter) ON (p.path)",
+}
+
+// neo4jUIDLookupIndexes are uid RANGE indexes applied on Neo4j only, the
+// mirror of the NornicDB-only lookup lists above. Rationale is MERGEd on uid
+// (canonical/node/rationale_edges.go) but carries no uid uniqueness
+// constraint. Its uids reach API callers as the source_id of EXPLAINS
+// neighbours on the relationships row, and the Neo4j entity-id anchor
+// (codemodel.Neo4jEntityIDAnchor) seeks them through this index instead of
+// scanning every node (#7057). DocumentationSection carried a sibling
+// documentation_section_uid index until #12263 gave it a uid uniqueness
+// constraint (uidConstraintLabels), whose backing index replaces it. NornicDB readers resolve the label first and
+// never use that anchor, so these stay off the NornicDB dialect: a NornicDB
+// fingerprint bump would force a full schema re-apply on every existing store,
+// and re-issued property indexes re-backfill there (nornicdb-pitfalls.md).
+var neo4jUIDLookupIndexes = []string{
+	"CREATE INDEX rationale_uid IF NOT EXISTS FOR (r:Rationale) ON (r.uid)",
+}
+
+// neo4jInfraSearchKeyIndexes is the Neo4j-only #7245 FULLTEXT index over the
+// infra search key and overflow flag (neo4jInfraSearchKeyIndex). It is not in
+// schemaFulltextIndexes: NornicDB gets no form of it. It is also not folded
+// into infra_search_index, which has a different label set and no reader.
+var neo4jInfraSearchKeyIndexes = []string{neo4jInfraSearchKeyIndex()}

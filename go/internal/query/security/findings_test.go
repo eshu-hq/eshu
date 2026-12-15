@@ -261,7 +261,7 @@ func TestListCloudSecurityFindingsIndexedAnchorsFiltersAndOmissions(t *testing.T
 		"f.category = $category",
 		"f.severity_label = $severity",
 		"f.record_state IN $record_states",
-		"ORDER BY coalesce(f.severity_rank, 0) DESC, coalesce(f.last_seen_at, '') DESC, f.uid ASC",
+		findingsOrderClause("severity"),
 	} {
 		if !strings.Contains(call.cypher, wantClause) {
 			t.Fatalf("scoped query missing %q:\n%s", wantClause, call.cypher)

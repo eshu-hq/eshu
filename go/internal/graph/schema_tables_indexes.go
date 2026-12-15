@@ -249,6 +249,17 @@ var schemaPerformanceIndexes = []string{
 	// explicit cve_id properties (#12417).
 	"CREATE INDEX cloud_security_finding_finding_type IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_type)",
 	"CREATE INDEX cloud_security_finding_cve_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.cve_id)",
+	// Backs GET /api/v0/security/findings and /findings/summary time-range
+	// (since/until, first_seen_since/first_seen_until), actor identity
+	// (remote_ip, principal_arn, access_key_id, role_session_name), and sample
+	// filtering (#12855).
+	"CREATE INDEX cloud_security_finding_last_seen_at IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.last_seen_at)",
+	"CREATE INDEX cloud_security_finding_first_seen_at IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.first_seen_at)",
+	"CREATE INDEX cloud_security_finding_actor_remote_ip IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.actor_remote_ip)",
+	"CREATE INDEX cloud_security_finding_actor_principal_arn IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.actor_principal_arn)",
+	"CREATE INDEX cloud_security_finding_actor_access_key_id IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.actor_access_key_id)",
+	"CREATE INDEX cloud_security_finding_actor_role_session_name IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.actor_role_session_name)",
+	"CREATE INDEX cloud_security_finding_is_sample IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.is_sample)",
 	// Backs exact finding_arn and finding_id index seeks for PagerDuty
 	// incident-to-cloud-security-finding correlation (#12857).
 	"CREATE INDEX cloud_security_finding_finding_arn IF NOT EXISTS FOR (n:CloudSecurityFinding) ON (n.finding_arn)",
@@ -460,38 +471,3 @@ var nornicDBMergeLookupIndexes = []string{
 	// single-property lookup to avoid a label scan per row (#8816).
 	"CREATE INDEX nornicdb_runtime_declaration_repo_id_lookup IF NOT EXISTS FOR (d:RuntimeDeclaration) ON (d.repo_id)",
 }
-
-// neo4jRetirementLookupIndexes are single-property RANGE indexes applied
-// on Neo4j only for the #8659 graph retraction. parameter_path backs the
-// G5p root-prefix Parameter seek: the composite Parameter uniqueness
-// constraint leads with name, so a path-only predicate cannot seek it,
-// and live Neo4j EXPLAIN moved the prefix match from NodeByLabelScan to
-// NodeIndexSeekByRange on this index. NornicDB keeps its existing
-// nornicdb_parameter_path_lookup for the same label and property, which
-// already seeks that shape there, so no backend ever holds two indexes
-// on Parameter.path.
-var neo4jRetirementLookupIndexes = []string{
-	"CREATE INDEX parameter_path IF NOT EXISTS FOR (p:Parameter) ON (p.path)",
-}
-
-// neo4jUIDLookupIndexes are uid RANGE indexes applied on Neo4j only, the
-// mirror of the NornicDB-only lookup lists above. Rationale is MERGEd on uid
-// (canonical/node/rationale_edges.go) but carries no uid uniqueness
-// constraint. Its uids reach API callers as the source_id of EXPLAINS
-// neighbours on the relationships row, and the Neo4j entity-id anchor
-// (codemodel.Neo4jEntityIDAnchor) seeks them through this index instead of
-// scanning every node (#7057). DocumentationSection carried a sibling
-// documentation_section_uid index until #12263 gave it a uid uniqueness
-// constraint (uidConstraintLabels), whose backing index replaces it. NornicDB readers resolve the label first and
-// never use that anchor, so these stay off the NornicDB dialect: a NornicDB
-// fingerprint bump would force a full schema re-apply on every existing store,
-// and re-issued property indexes re-backfill there (nornicdb-pitfalls.md).
-var neo4jUIDLookupIndexes = []string{
-	"CREATE INDEX rationale_uid IF NOT EXISTS FOR (r:Rationale) ON (r.uid)",
-}
-
-// neo4jInfraSearchKeyIndexes is the Neo4j-only #7245 FULLTEXT index over the
-// infra search key and overflow flag (neo4jInfraSearchKeyIndex). It is not in
-// schemaFulltextIndexes: NornicDB gets no form of it. It is also not folded
-// into infra_search_index, which has a different label set and no reader.
-var neo4jInfraSearchKeyIndexes = []string{neo4jInfraSearchKeyIndex()}

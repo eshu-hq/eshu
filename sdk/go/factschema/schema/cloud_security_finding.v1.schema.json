@@ -78,6 +78,12 @@
             "null"
           ]
         },
+        "principal_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "principal_type": {
           "type": [
             "string",
@@ -102,7 +108,19 @@
             "null"
           ]
         },
+        "role_session_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "user_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_name": {
           "type": [
             "string",
             "null"
@@ -278,6 +296,12 @@
     "installed_version": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "is_sample": {
+      "type": [
+        "boolean",
         "null"
       ]
     },
