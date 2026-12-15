@@ -43,7 +43,7 @@ func (w PostgresKubernetesCorrelationWriter) WriteKubernetesCorrelations(
 	now := factwrite.Now(w.Now)
 	domainFamily, err := facts.DomainFamilyForFactKind(kubernetesCorrelationFactKind)
 	if err != nil {
-		return KubernetesCorrelationWriteResult{}, fmt.Errorf("resolve domain family for kubernetes correlation facts: %w", err)
+		return KubernetesCorrelationWriteResult{}, err
 	}
 	for _, decision := range write.Decisions {
 		payload := kubernetesCorrelationPayload(write, decision)

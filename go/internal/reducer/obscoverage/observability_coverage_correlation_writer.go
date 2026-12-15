@@ -42,7 +42,7 @@ func (w PostgresObservabilityCoverageCorrelationWriter) WriteObservabilityCovera
 	now := factwrite.Now(w.Now)
 	domainFamily, err := facts.DomainFamilyForFactKind(observabilityCoverageCorrelationFactKind)
 	if err != nil {
-		return ObservabilityCoverageCorrelationWriteResult{}, fmt.Errorf("resolve domain family for observability coverage facts: %w", err)
+		return ObservabilityCoverageCorrelationWriteResult{}, err
 	}
 	for _, decision := range write.Decisions {
 		payload := observabilityCoverageCorrelationPayload(write, decision)

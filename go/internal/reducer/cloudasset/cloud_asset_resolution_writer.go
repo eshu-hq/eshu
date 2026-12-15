@@ -41,7 +41,7 @@ func (w PostgresCloudAssetResolutionWriter) WriteCloudAssetResolution(
 
 	domainFamily, err := facts.DomainFamilyForFactKind("reducer_cloud_asset_resolution")
 	if err != nil {
-		return CloudAssetResolutionWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+		return CloudAssetResolutionWriteResult{}, err
 	}
 
 	result, err := w.DB.ExecContext(

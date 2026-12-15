@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -60,6 +61,26 @@ func TestDeduplicateEnvelopesKeepsLastPositionOnFencingTokenTie(t *testing.T) {
 	}
 	if got, want := deduped[1].Payload["version"], "last"; got != want {
 		t.Fatalf("deduped[1] payload version = %v, want %q", got, want)
+	}
+}
+
+func TestBuildFactInsertBatchPlaceholderIndices(t *testing.T) {
+	t.Parallel()
+
+	query, args, err := buildUpsertFactBatchQuery(upsertFactBatchSuffix, []facts.Envelope{
+		testDedupEnvelope("fact-1", 1, "v1"),
+		testDedupEnvelope("fact-2", 2, "v2"),
+	})
+	if err != nil {
+		t.Fatalf("buildUpsertFactBatchQuery() error = %v, want nil", err)
+	}
+	if got, want := len(args), 2*columnsPerFactRow; got != want {
+		t.Fatalf("len(args) = %d, want %d", got, want)
+	}
+	for _, want := range []string{"$16, $17::jsonb, $18)", "$34, $35::jsonb, $36)"} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("query missing placeholder suffix %q:\n%s", want, query)
+		}
 	}
 }
 

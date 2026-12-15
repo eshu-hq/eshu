@@ -42,7 +42,7 @@ func (w PostgresPlatformMaterializationWriter) WritePlatformMaterialization(
 
 	domainFamily, err := facts.DomainFamilyForFactKind(reducercontract.PlatformMaterializationFactKind)
 	if err != nil {
-		return PlatformMaterializationWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+		return PlatformMaterializationWriteResult{}, err
 	}
 
 	result, err := w.DB.ExecContext(

@@ -358,7 +358,7 @@ func (w PostgresEshuSearchDocumentWriter) insertSearchDocumentFacts(
 	// Postgres, where the 506 CHECK would raise 22023 mid-batch instead.
 	domainFamily, err := facts.DomainFamilyForFactKind(EshuSearchDocumentFactKind)
 	if err != nil {
-		return nil, nil, fmt.Errorf("resolve domain family for eshu search documents: %w", err)
+		return nil, nil, err
 	}
 	factIDs := make([]string, 0, count)
 	scopeIDs := make([]string, 0, count)

@@ -45,7 +45,7 @@ func (w PostgresWorkloadIdentityWriter) WriteWorkloadIdentity(
 
 	domainFamily, err := facts.DomainFamilyForFactKind(workloadIdentityFactKind)
 	if err != nil {
-		return WorkloadIdentityWriteResult{}, fmt.Errorf("resolve domain family for fact %q: %w", write.IntentID, err)
+		return WorkloadIdentityWriteResult{}, err
 	}
 
 	result, err := w.DB.ExecContext(
