@@ -453,14 +453,23 @@ func TestStaleGate11234KeepsTheStalePredicate(t *testing.T) {
 			t.Fatalf("stale gate missing %q", want)
 		}
 	}
-	// The prefilter must not join ingestion_scopes per work row: the
-	// NOT EXISTS anti-join probes only the unique partial index on
-	// active_generation_id. Scoped to stale_gate_rows, since
+	// The prefilter must not join ingestion_scopes per work row or filter
+	// on active_scope.scope_id (which would disqualify Index Only Scan on
+	// ingestion_scopes_active_generation_idx): the NOT EXISTS anti-join
+	// probes only active_generation_id. Scoped to stale_gate_rows, since
 	// stale_reducer_candidates still reads ingestion_scopes (AS scope)
 	// for its own active-generation lookup.
 	rowsHead, _, _ := strings.Cut(gate, staleGate11234BodyHead)
-	if strings.Contains(rowsHead, "JOIN ingestion_scopes AS work_scope") {
-		t.Fatal("stale_gate_rows still joins ingestion_scopes AS work_scope")
+	if !strings.Contains(rowsHead, "AND NOT EXISTS (") {
+		t.Fatal("stale_gate_rows missing NOT EXISTS anti-join prefilter")
+	}
+	for _, forbidden := range []string{
+		"JOIN ingestion_scopes",
+		"active_scope.scope_id",
+	} {
+		if strings.Contains(rowsHead, forbidden) {
+			t.Fatalf("stale_gate_rows still contains forbidden %q", forbidden)
+		}
 	}
 }
 

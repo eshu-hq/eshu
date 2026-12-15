@@ -54,12 +54,16 @@ package postgres
 // any probe of scope_generations: no join of the work rows to
 // ingestion_scopes, so zero per-row ingestion_scopes_pkey loops and zero
 // hashing (and TOAST detoast) of the wide scope_id. Exact parity with the
-// old per-scope IS DISTINCT FROM prefilter: work.generation_id is NOT NULL
-// with a foreign key to scope_generations(generation_id), and the partial
-// index holds at most one scope per active id, so the anti-join is one
-// Index Only Scan per work row; the NULL retired-scope case still passes
-// the prefilter (NULL never satisfies =) and stale_reducer_candidates
-// re-derives the own-scope lookup before fencing anything. With no stale
+// old per-scope IS DISTINCT FROM prefilter under the repo-wide invariant that
+// every writer of ingestion_scopes.active_generation_id assigns a generation
+// owned by that scope (the same NOT EXISTS idiom used by relationship
+// retention): work.generation_id is NOT NULL with a foreign key to
+// scope_generations(generation_id), and the partial index holds at most one
+// scope per active id, so the anti-join uses an Index Only Scan without
+// touching ingestion_scopes_pkey or TOASTed scope_id values; the NULL
+// retired-scope case still passes the prefilter (NULL never satisfies =) and
+// stale_reducer_candidates re-derives the own-scope lookup before fencing
+// anything. With no stale
 // row (the normal state) it is empty and nothing below it runs per row.
 // Each such row then looks up its scope's active generation through a
 // CROSS JOIN LATERAL ... OFFSET 0 of two primary-key probes; it yields no

@@ -42,6 +42,9 @@
 -- CASE-guarded semantic_scalars before candidate stay byte-identical to
 -- reducerClaimBatchCandidateChainCTEs() so oldUpstream == newUpstream
 -- isolates only the #10916 rejoin removal.
+-- #11941 PR2 re-derivation: stale_gate_rows uses NOT EXISTS on
+-- ingestion_scopes.active_generation_id so oldUpstream == newUpstream stays
+-- byte-identical while isolating only the #10916 rejoin removal.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
