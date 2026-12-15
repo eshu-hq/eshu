@@ -790,6 +790,7 @@ internal/facts/code/flow_read_kinds.go:23:6: unreachable func: FlowReadFactKinds
 internal/facts/delta_union.go:131:6: unreachable func: LiveFileRelativePath
 internal/facts/docs/encode.go:16:6: unreachable func: EncodeSource
 internal/facts/docs/encode.go:82:6: unreachable func: EncodeLink
+internal/facts/domain_family.go:80:6: unreachable func: AllFactKindDomainFamilies
 internal/facts/encode/payload.go:10:6: unreachable func: IntPtr
 internal/facts/fact_kind_registry.go:102:6: unreachable func: validateFactKindRegistryEntry
 internal/facts/fact_kind_registry.go:82:6: unreachable func: ValidateFactKindRegistry

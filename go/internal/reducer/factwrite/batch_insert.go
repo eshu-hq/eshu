@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // BatchInsertPrefix opens the writer-local bulk insert that sends N fact
@@ -40,7 +42,10 @@ import (
 //
 // The column is appended last rather than interleaved at its table position so
 // the existing $1..$15 bind mapping — which IS the column contract this
-// statement is reviewed on — is untouched by the addition.
+// statement is reviewed on — is untouched by the addition. domain_family
+// (#11944) follows the same rule one step later: appended after fencing_token
+// at $17 so the $1..$16 mapping stays untouched, and kept out of the DO UPDATE
+// SET list because it is a pure function of fact_kind.
 //
 // # Why the conflict clause is guarded rather than merged
 //
@@ -111,7 +116,8 @@ INSERT INTO fact_records (
     ingested_at,
     is_tombstone,
     payload,
-    fencing_token
+    fencing_token,
+    domain_family
 )
 `
 
@@ -144,7 +150,8 @@ SELECT
     ingested_at,
     is_tombstone,
     payload::jsonb,
-    fencing_token
+    fencing_token,
+    domain_family
 FROM unnest(
     $1::text[],
     $2::text[],
@@ -161,7 +168,8 @@ FROM unnest(
     $13::timestamptz[],
     $14::bool[],
     $15::text[],
-    $16::bigint[]
+    $16::bigint[],
+    $17::text[]
 ) AS t(
     fact_id,
     scope_id,
@@ -178,7 +186,8 @@ FROM unnest(
     ingested_at,
     is_tombstone,
     payload,
-    fencing_token
+    fencing_token,
+    domain_family
 )
 `
 
@@ -216,9 +225,9 @@ const BatchInsertQuery = BatchInsertPrefix +
 	BatchInsertConflict
 
 // BatchSize bounds how many fact rows are sent per unnest statement.
-// The unversioned insert binds 16 columns per row, fencing_token last at $16;
-// the versioned one binds 17, interleaving schema_version at position 6 and
-// carrying fencing_token at $17. So 1000 rows consumes at most 17000 bind
+// The unversioned insert binds 17 columns per row, domain_family last at $17;
+// the versioned one binds 18, interleaving schema_version at position 6 and
+// carrying domain_family at $18. So 1000 rows consumes at most 18000 bind
 // parameters, well under Postgres' 65535 parameter ceiling, while keeping each
 // statement large enough to amortise round-trip cost. The bound also caps
 // per-statement memory and lock footprint for a single scope.
@@ -313,10 +322,10 @@ func BatchInsertFacts(
 // This and execVersionedChunk are deliberately kept as separate,
 // explicit parallel functions rather than unified behind a shared helper. Each
 // mirrors one distinct positional query, and the two do not even share an
-// arity: the unversioned insert binds 16 columns, with fencing_token appended
-// last at $16; the versioned insert binds 17, interleaving schema_version at
-// position 6 and shifting every later parameter by one, so fencing_token lands
-// at $17 instead. Different arity, different mapping, is precisely the shape a
+// arity: the unversioned insert binds 17 columns, with domain_family appended
+// last at $17; the versioned insert binds 18, interleaving schema_version at
+// position 6 and shifting every later parameter by one, so domain_family lands
+// at $18 instead. Different arity, different mapping, is precisely the shape a
 // shared builder would silently get wrong — and the array order here IS the
 // column↔bind-parameter contract this change was reviewed on. Collapsing
 // them behind a generic argument builder would hide that mapping and reintroduce
@@ -327,10 +336,14 @@ func ExecChunk(
 	db Execer,
 	chunk []Row,
 ) error {
+	args, err := ChunkArgs(chunk)
+	if err != nil {
+		return err
+	}
 	result, err := db.ExecContext(
 		ctx,
 		BatchInsertQuery,
-		ChunkArgs(chunk)...,
+		args...,
 	)
 	if err != nil {
 		return fmt.Errorf("batch insert reducer facts: %w", err)
@@ -342,8 +355,11 @@ func ExecChunk(
 // statement expects: one array per column, in the column order the INSERT
 // declares. The argument count must equal the statement's placeholder count —
 // nothing in the type system enforces that, and a mismatch surfaces only on a
-// non-empty batch.
-func ChunkArgs(chunk []Row) []any {
+// non-empty batch. domain_family is resolved per row through
+// facts.DomainFamilyForFactKind before any argument is built, so an unmapped
+// kind fails the whole chunk here with zero statements executed rather than
+// reaching Postgres, where the 506 CHECK would raise 22023 mid-batch instead.
+func ChunkArgs(chunk []Row) ([]any, error) {
 	n := len(chunk)
 	factIDs := make([]string, n)
 	scopeIDs := make([]string, n)
@@ -361,8 +377,13 @@ func ChunkArgs(chunk []Row) []any {
 	isTombstones := make([]bool, n)
 	payloads := make([]string, n)
 	fencingTokens := make([]int64, n)
+	domainFamilies := make([]string, n)
 
 	for i, row := range chunk {
+		domainFamily, err := facts.DomainFamilyForFactKind(row.FactKind)
+		if err != nil {
+			return nil, fmt.Errorf("resolve domain family for fact %q: %w", row.FactID, err)
+		}
 		factIDs[i] = row.FactID
 		scopeIDs[i] = row.ScopeID
 		generationIDs[i] = row.GenerationID
@@ -379,6 +400,7 @@ func ChunkArgs(chunk []Row) []any {
 		isTombstones[i] = row.IsTombstone
 		payloads[i] = row.Payload
 		fencingTokens[i] = row.FencingToken
+		domainFamilies[i] = domainFamily
 	}
 
 	return []any{
@@ -398,5 +420,6 @@ func ChunkArgs(chunk []Row) []any {
 		isTombstones,
 		payloads,
 		fencingTokens,
-	}
+		domainFamilies,
+	}, nil
 }

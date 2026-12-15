@@ -103,6 +103,10 @@ func (w PostgresSecretsIAMTrustChainWriter) writePayload(
 	if err != nil {
 		return fmt.Errorf("marshal secrets/IAM trust-chain payload: %w", err)
 	}
+	domainFamily, err := facts.DomainFamilyForFactKind(factKind)
+	if err != nil {
+		return fmt.Errorf("resolve domain family for fact %q: %w", secretsIAMReadModelFactID(write, factKind, modelID), err)
+	}
 	result, err := w.DB.ExecContext(
 		ctx,
 		factwrite.SingleInsertQuery,
@@ -121,6 +125,7 @@ func (w PostgresSecretsIAMTrustChainWriter) writePayload(
 		now,
 		false,
 		payloadJSON,
+		domainFamily,
 	)
 	if err != nil {
 		return fmt.Errorf("write secrets/IAM trust-chain fact: %w", err)

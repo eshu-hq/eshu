@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // BatchInsertVersionedQuery is the schema_version-carrying sibling
@@ -14,7 +16,8 @@ import (
 //
 // It carries fencing_token (#5848) the same way BatchInsertQuery
 // does for its unversioned callers: the bind ($17, appended last so the
-// existing $1..$16 mapping stays untouched) AND the
+// existing $1..$16 mapping stays untouched, with domain_family (#11944)
+// appended after it at $18) AND the
 // `fact_records.fencing_token <= EXCLUDED.fencing_token` conflict guard. Both
 // are required together — without the bind every row rests at the table
 // default 0 and the guard admits every pass unconditionally; without the
@@ -70,7 +73,8 @@ INSERT INTO fact_records (
     ingested_at,
     is_tombstone,
     payload,
-    fencing_token
+    fencing_token,
+    domain_family
 )
 SELECT
     fact_id,
@@ -89,7 +93,8 @@ SELECT
     ingested_at,
     is_tombstone,
     payload::jsonb,
-    fencing_token
+    fencing_token,
+    domain_family
 FROM unnest(
     $1::text[],
     $2::text[],
@@ -107,7 +112,8 @@ FROM unnest(
     $14::timestamptz[],
     $15::bool[],
     $16::text[],
-    $17::bigint[]
+    $17::bigint[],
+    $18::text[]
 ) AS t(
     fact_id,
     scope_id,
@@ -125,7 +131,8 @@ FROM unnest(
     ingested_at,
     is_tombstone,
     payload,
-    fencing_token
+    fencing_token,
+    domain_family
 )
 ON CONFLICT (fact_id) DO UPDATE SET
     fact_kind         = EXCLUDED.fact_kind,
@@ -204,7 +211,10 @@ func BatchInsertVersionedFacts(
 }
 
 // execVersionedChunk sends one bounded chunk as a single unnest
-// statement.
+// statement. domain_family (#11944) is resolved per row through
+// facts.DomainFamilyForFactKind before the statement runs, so an unmapped
+// kind fails the whole chunk here with zero statements executed rather than
+// reaching Postgres, where the 506 CHECK would raise 22023 mid-batch instead.
 func execVersionedChunk(
 	ctx context.Context,
 	db Execer,
@@ -228,8 +238,13 @@ func execVersionedChunk(
 	isTombstones := make([]bool, n)
 	payloads := make([]string, n)
 	fencingTokens := make([]int64, n)
+	domainFamilies := make([]string, n)
 
 	for i, row := range chunk {
+		domainFamily, err := facts.DomainFamilyForFactKind(row.FactKind)
+		if err != nil {
+			return fmt.Errorf("resolve domain family for fact %q: %w", row.FactID, err)
+		}
 		factIDs[i] = row.FactID
 		scopeIDs[i] = row.ScopeID
 		generationIDs[i] = row.GenerationID
@@ -247,6 +262,7 @@ func execVersionedChunk(
 		isTombstones[i] = row.IsTombstone
 		payloads[i] = row.Payload
 		fencingTokens[i] = row.FencingToken
+		domainFamilies[i] = domainFamily
 	}
 
 	result, err := db.ExecContext(
@@ -269,6 +285,7 @@ func execVersionedChunk(
 		isTombstones,
 		payloads,
 		fencingTokens,
+		domainFamilies,
 	)
 	if err != nil {
 		return fmt.Errorf("batch insert versioned reducer facts: %w", err)

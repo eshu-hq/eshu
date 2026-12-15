@@ -40,12 +40,12 @@ const containerImageIdentityPublishAndLegacyCleanupQuery = `WITH published AS (
 RETURNING 1
 )
 DELETE FROM fact_records AS fact
-WHERE fact.fact_id = ANY($17::text[])
+WHERE fact.fact_id = ANY($18::text[])
   AND fact.fact_kind = 'reducer_container_image_identity'
   AND fact.is_tombstone = FALSE
-  AND fact.scope_id = $18
-  AND fact.generation_id = $19
-  AND fact.fencing_token <= $20
+  AND fact.scope_id = $19
+  AND fact.generation_id = $20
+  AND fact.fencing_token <= $21
 `
 
 const containerImageIdentityCompletedCutoverWriteQuery = `
@@ -53,13 +53,13 @@ WITH current_claim AS MATERIALIZED (
     UPDATE fact_work_items AS work_item
     SET status = 'running',
         container_image_identity_v2_authorized_status = 'running'
-    WHERE work_item.work_item_id = $21
-      AND work_item.scope_id = $18
-      AND work_item.generation_id = $19
+    WHERE work_item.work_item_id = $22
+      AND work_item.scope_id = $19
+      AND work_item.generation_id = $20
       AND work_item.stage = 'reducer'
       AND work_item.domain = 'container_image_identity'
       AND work_item.status IN ('claimed', 'running')
-      AND work_item.container_image_identity_claim_epoch = $22
+      AND work_item.container_image_identity_claim_epoch = $23
       AND work_item.container_image_identity_v2_required
       AND EXISTS (
           SELECT 1
@@ -80,12 +80,12 @@ RETURNING 1
 ),
 deleted AS (
     DELETE FROM fact_records AS fact
-    WHERE fact.fact_id = ANY($17::text[])
+    WHERE fact.fact_id = ANY($18::text[])
       AND fact.fact_kind = 'reducer_container_image_identity'
       AND fact.is_tombstone = FALSE
-      AND fact.scope_id = $18
-      AND fact.generation_id = $19
-      AND fact.fencing_token <= $20
+      AND fact.scope_id = $19
+      AND fact.generation_id = $20
+      AND fact.fencing_token <= $21
       AND EXISTS (SELECT 1 FROM current_claim)
     RETURNING 1
 )
@@ -98,13 +98,13 @@ WITH current_claim AS MATERIALIZED (
     UPDATE fact_work_items AS work_item
     SET status = 'running',
         container_image_identity_v2_authorized_status = 'running'
-    WHERE work_item.work_item_id = $21
-      AND work_item.scope_id = $18
-      AND work_item.generation_id = $19
+    WHERE work_item.work_item_id = $22
+      AND work_item.scope_id = $19
+      AND work_item.generation_id = $20
       AND work_item.stage = 'reducer'
       AND work_item.domain = 'container_image_identity'
       AND work_item.status IN ('claimed', 'running')
-      AND work_item.container_image_identity_claim_epoch = $22
+      AND work_item.container_image_identity_claim_epoch = $23
       AND work_item.container_image_identity_v2_required
       AND EXISTS (
           SELECT 1
@@ -117,7 +117,7 @@ WITH current_claim AS MATERIALIZED (
     RETURNING 1
 ),
 legacy_cleanup_input AS MATERIALIZED (
-    SELECT $17::text[] AS fact_ids, $20::bigint AS fencing_token
+    SELECT $18::text[] AS fact_ids, $21::bigint AS fencing_token
 ),
 published AS (
 ` + factwrite.BatchInsertPrefix +
@@ -300,8 +300,12 @@ func execContainerImageIdentityPublicationsAndCleanup(
 			}
 			continue
 		}
+		chunkArgs, err := factwrite.ChunkArgs(rows[start:end])
+		if err != nil {
+			return 0, err
+		}
 		args := append(
-			factwrite.ChunkArgs(rows[start:end]),
+			chunkArgs,
 			legacyFactIDs,
 			scopeID,
 			generationID,
@@ -326,8 +330,12 @@ func execContainerImageIdentityPublicationsAndCleanup(
 	}
 
 	// A defensive empty-publication path still executes cleanup atomically.
+	emptyArgs, err := factwrite.ChunkArgs(nil)
+	if err != nil {
+		return 0, err
+	}
 	args := append(
-		factwrite.ChunkArgs(nil),
+		emptyArgs,
 		legacyFactIDs,
 		scopeID,
 		generationID,
@@ -363,8 +371,12 @@ func execContainerImageIdentityCompletedCutoverWrite(
 	workItemID string,
 	claimEpoch int64,
 ) (int, bool, error) {
+	chunkArgs, err := factwrite.ChunkArgs(rows)
+	if err != nil {
+		return 0, false, err
+	}
 	args := append(
-		factwrite.ChunkArgs(rows),
+		chunkArgs,
 		legacyFactIDs,
 		scopeID,
 		generationID,

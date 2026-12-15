@@ -75,11 +75,16 @@ consume these types as their input or storage shape.
 - `DomainFamily`, the eight `DomainFamily*` constants (`code`,
   `documentation`, `cloud_infra`, `identity_secrets`, `kubernetes_runtime`,
   `supply_chain`, `operations`, `reducer_derived`),
-  `ErrUnknownFactDomainFamily`, and `DomainFamilyForFactKind(kind)` — the
-  fail-closed, immutable partition-family contract for `fact_records` (#11944).
-  Maps 100% of `FactKindRegistry()`, extracted `collector-aws-cloud.*`
-  satellite kinds, and documented legacy kinds with zero default fallback;
-  blank and unknown kinds return `ErrUnknownFactDomainFamily`.
+  `ErrUnknownFactDomainFamily`, `DomainFamilyForFactKind(kind)`, and
+  `AllFactKindDomainFamilies()` — the fail-closed, immutable partition-family
+  contract for `fact_records` (#11944). Maps 100% of `FactKindRegistry()`,
+  extracted `collector-aws-cloud.*` satellite kinds, and documented legacy
+  kinds with zero default fallback; blank and unknown kinds return
+  `ErrUnknownFactDomainFamily`. The Go trim is ASCII-only (`strings.Trim`
+  with `" \t\n\r\f\v"`), matching SQL migration `506`'s
+  `btrim(kind, E' \t\n\r\f\v')`, so wider Unicode spaces fail closed on both
+  sides; `AllFactKindDomainFamilies` returns an isolated copy of the closed
+  map for dynamic parity checks and writer binding.
 - `FactKindRegistry()`, `FactKindRegistryEntryFor(kind)`, and
   `ValidateFactKindRegistry(entries)` — the generated fact-kind contract that
   records schema version, lifecycle owner, reducer domain, projection hook,

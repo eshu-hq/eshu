@@ -22,7 +22,10 @@ func TestDocumentationWriteProofUsesCompleteProductionBatch(t *testing.T) {
 	if got, want := len(args), factBatchSize*columnsPerFactRow; got != want {
 		t.Fatalf("write proof arguments = %d, want %d", got, want)
 	}
-	if got := strings.Count(query, "::jsonb)"); got != factBatchSize {
+	// Each VALUES row carries exactly one ::jsonb payload cast followed by the
+	// trailing domain_family bind (#11944), so the cast count equals the row
+	// count.
+	if got := strings.Count(query, "::jsonb, $"); got != factBatchSize {
 		t.Fatalf("write proof VALUES rows = %d, want %d", got, factBatchSize)
 	}
 	if !strings.Contains(query, ") VALUES ") {

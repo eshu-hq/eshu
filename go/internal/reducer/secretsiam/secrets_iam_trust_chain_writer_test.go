@@ -6,8 +6,11 @@ package secretsiam
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 // fakeSecretsIAMExecer records every single-row insert the writer issues. It is
@@ -65,6 +68,28 @@ func TestPostgresSecretsIAMTrustChainWriterKeysFactsByScopeGeneration(t *testing
 	}
 	if db.execs[0].args[4] == db.execs[1].args[4] {
 		t.Fatalf("stable_fact_key collided across scope/generation: %v", db.execs[0].args[4])
+	}
+}
+
+func TestPostgresSecretsIAMTrustChainWriterRejectsUnmappedFactKind(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.June, 2, 12, 0, 0, 0, time.UTC)
+	db := &fakeSecretsIAMExecer{}
+	writer := PostgresSecretsIAMTrustChainWriter{DB: db}
+	err := writer.writePayload(
+		context.Background(),
+		now,
+		secretsIAMTrustChainWriteForScope("scope-a", "generation-a"),
+		"unmapped_secrets_iam_kind",
+		"model-1",
+		map[string]any{"k": "v"},
+	)
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("writePayload() error = %v, want %v", err, facts.ErrUnknownFactDomainFamily)
+	}
+	if len(db.execs) != 0 {
+		t.Fatalf("ExecContext calls = %d, want 0", len(db.execs))
 	}
 }
 

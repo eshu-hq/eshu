@@ -6,11 +6,14 @@ package containerimage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 
 	"github.com/eshu-hq/eshu/go/internal/truth"
 )
@@ -203,4 +206,53 @@ func unmarshalContainerImageIdentityPayload(t *testing.T, raw any) map[string]an
 		t.Fatalf("unmarshal payload: %v", err)
 	}
 	return payload
+}
+
+func TestContainerImageIdentityWriterAtomicEmptyCleanupAndUnmappedKind(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeWorkloadIdentityExecer{}
+	deleted, err := execContainerImageIdentityPublicationsAndCleanup(
+		context.Background(),
+		db,
+		nil,
+		[]string{"legacy-fact-1"},
+		"repo:team-api",
+		"generation-git",
+		1,
+	)
+	if err != nil {
+		t.Fatalf("execContainerImageIdentityPublicationsAndCleanup(empty) error = %v, want nil", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("deleted = %d, want 1", deleted)
+	}
+	if got, want := len(db.execs), 1; got != want {
+		t.Fatalf("ExecContext calls = %d, want %d", got, want)
+	}
+	if got, want := len(db.execs[0].args), 21; got != want {
+		t.Fatalf("empty-publication cleanup args = %d, want %d", got, want)
+	}
+
+	deleted, claimValid, err := execContainerImageIdentityCompletedCutoverWrite(
+		context.Background(),
+		containerImageIdentityUnitClaimedExecer{db: db},
+		[]factwrite.Row{{FactKind: "unmapped_container_image_kind"}},
+		nil,
+		true,
+		"repo:team-api",
+		"generation-git",
+		1,
+		"work-item-1",
+		1,
+	)
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("execContainerImageIdentityCompletedCutoverWrite() error = %v, want %v", err, facts.ErrUnknownFactDomainFamily)
+	}
+	if deleted != 0 {
+		t.Fatalf("deleted = %d, want 0", deleted)
+	}
+	if claimValid {
+		t.Fatal("claimValid = true, want false on domain-family resolution error")
+	}
 }

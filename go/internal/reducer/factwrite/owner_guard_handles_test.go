@@ -75,7 +75,9 @@ func (l *lenderExecer) QueryFactOwners(context.Context, string, ...any) (db.Rows
 
 func ownerTestRow(id, scope string) Row {
 	at := time.Date(2026, time.November, 22, 0, 0, 0, 0, time.UTC)
-	return Row{FactID: id, ScopeID: scope, GenerationID: "gen", FactKind: "k", ObservedAt: at, IngestedAt: at, Payload: "{}"}
+	// The kind must be mapped so the dual-write (#11944) resolves: ChunkArgs
+	// fails closed on unmapped kinds before these owner-probe paths run.
+	return Row{FactID: id, ScopeID: scope, GenerationID: "gen", FactKind: "reducer_workload_identity", ObservedAt: at, IngestedAt: at, Payload: "{}"}
 }
 
 func ownerTestVersioned(id, scope string) VersionedRow {

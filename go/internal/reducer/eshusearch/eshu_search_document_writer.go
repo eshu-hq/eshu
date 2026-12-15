@@ -352,6 +352,14 @@ func (w PostgresEshuSearchDocumentWriter) insertSearchDocumentFacts(
 	documents []searchdocs.Document,
 ) ([]eshuSearchIndexDocumentWrite, []string, error) {
 	count := len(documents)
+	// Every document in one write shares EshuSearchDocumentFactKind, so its
+	// domain_family (#11944) is resolved once before the loop; an unmapped
+	// kind fails here with zero statements executed rather than reaching
+	// Postgres, where the 506 CHECK would raise 22023 mid-batch instead.
+	domainFamily, err := facts.DomainFamilyForFactKind(EshuSearchDocumentFactKind)
+	if err != nil {
+		return nil, nil, err
+	}
 	factIDs := make([]string, 0, count)
 	scopeIDs := make([]string, 0, count)
 	generationIDs := make([]string, 0, count)
@@ -367,6 +375,7 @@ func (w PostgresEshuSearchDocumentWriter) insertSearchDocumentFacts(
 	ingestedAts := make([]time.Time, 0, count)
 	isTombstones := make([]bool, 0, count)
 	payloads := make([]string, 0, count)
+	domainFamilies := make([]string, 0, count)
 	indexRows := make([]eshuSearchIndexDocumentWrite, 0, count)
 
 	collectorKind := factwrite.CollectorKind(sourceSystem)
@@ -398,6 +407,7 @@ func (w PostgresEshuSearchDocumentWriter) insertSearchDocumentFacts(
 		ingestedAts = append(ingestedAts, now)
 		isTombstones = append(isTombstones, false)
 		payloads = append(payloads, string(payloadJSON))
+		domainFamilies = append(domainFamilies, domainFamily)
 
 		indexRows = append(indexRows, newEshuSearchIndexDocumentWrite(scopeID, generationID, factID, doc))
 	}
@@ -420,39 +430,11 @@ func (w PostgresEshuSearchDocumentWriter) insertSearchDocumentFacts(
 		ingestedAts,
 		isTombstones,
 		payloads,
+		domainFamilies,
 	); err != nil {
 		return nil, nil, fmt.Errorf("write eshu search document facts: %w", err)
 	}
 	return indexRows, factIDs, nil
-}
-
-// retireSearchDocumentFacts runs the single generation-authoritative fact retire
-// over the union keep-set. An empty keep-set retires every document for the
-// generation, which is the correct stale-clearing behavior for an empty write.
-func (w PostgresEshuSearchDocumentWriter) retireSearchDocumentFacts(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-	keepFactIDs []string,
-) (int, error) {
-	retireResult, err := w.DB.ExecContext(
-		ctx,
-		eshuSearchDocumentRetireQuery,
-		EshuSearchDocumentFactKind,
-		scopeID,
-		generationID,
-		keepFactIDs,
-	)
-	if err != nil {
-		return 0, fmt.Errorf("retire stale eshu search documents: %w", err)
-	}
-	retired := 0
-	if retireResult != nil {
-		if affected, affErr := retireResult.RowsAffected(); affErr == nil && affected > 0 {
-			retired = int(affected)
-		}
-	}
-	return retired, nil
 }
 
 // eshuSearchDocumentFactID derives the deterministic fact id for one document.

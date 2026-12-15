@@ -48,7 +48,7 @@ func backstopFactStream(scopeID, generationID string, count int) <-chan facts.En
 		id := fmt.Sprintf("fact-%d", i)
 		envelopes = append(envelopes, facts.Envelope{
 			FactID: id, ScopeID: scopeID, GenerationID: generationID,
-			FactKind: "work_item_record", StableFactKey: "jira:issue:" + id,
+			FactKind: "work_item.record", StableFactKey: "jira:issue:" + id,
 			ObservedAt: time.Date(2026, time.October, 11, 11, 59, 0, 0, time.UTC),
 		})
 	}

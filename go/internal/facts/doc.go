@@ -45,8 +45,11 @@
 // families (code, documentation, cloud_infra, identity_secrets,
 // kubernetes_runtime, supply_chain, operations, reducer_derived) for ADR
 // #11944. Blank and unmapped kinds fail closed with ErrUnknownFactDomainFamily;
-// there is no default family. Changing an existing kind's assigned
-// DomainFamily after release is forbidden without an explicit data migration.
+// there is no default family. The trim is ASCII-only to match SQL migration
+// 506's btrim set, and AllFactKindDomainFamilies returns an isolated copy of
+// the closed map for dynamic parity checks and writer binding. Changing an
+// existing kind's assigned DomainFamily after release is forbidden without an
+// explicit data migration.
 //
 // # Nested fact families
 //

@@ -90,7 +90,7 @@ func (l *claimFenceLive) commit(store IngestionStore, mutation workflow.ClaimMut
 	for _, factID := range factIDs {
 		envelopes = append(envelopes, facts.Envelope{
 			FactID: factID, ScopeID: scopeID, GenerationID: generationID,
-			FactKind: "pagerduty_service", StableFactKey: factID, SourceRef: facts.Ref{SourceSystem: "pagerduty", FactKey: factID},
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: factID, SourceRef: facts.Ref{SourceSystem: "pagerduty", FactKey: factID},
 			FencingToken: mutation.FencingToken, ObservedAt: l.clock.now(),
 			Payload: map[string]any{"writer_token": float64(mutation.FencingToken)},
 		})
@@ -244,7 +244,7 @@ func TestClaimPlaneFenceStaleRepinCancelsCommitLive(t *testing.T) {
 		defer close(stream)
 		stream <- facts.Envelope{
 			FactID: "fact-t3-a", ScopeID: "scope-t3", GenerationID: "gen-t3",
-			FactKind: "pagerduty_service", StableFactKey: "a", FencingToken: 1, ObservedAt: live.clock.now(),
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: "a", FencingToken: 1, ObservedAt: live.clock.now(),
 		}
 		ticks <- time.Time{}
 		for len(pinner.snapshot()) < 2 {
@@ -253,7 +253,7 @@ func TestClaimPlaneFenceStaleRepinCancelsCommitLive(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		stream <- facts.Envelope{
 			FactID: "fact-t3-b", ScopeID: "scope-t3", GenerationID: "gen-t3",
-			FactKind: "pagerduty_service", StableFactKey: "b", FencingToken: 1, ObservedAt: live.clock.now(),
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: "b", FencingToken: 1, ObservedAt: live.clock.now(),
 		}
 	}()
 	mutation := claimFenceTestMutation("scope-t3", "gen-t3", "claim-t3", 1)
@@ -349,13 +349,13 @@ func TestClaimPlaneFenceHungRepinDoesNotHoldADurableCommitLive(t *testing.T) {
 		defer close(stream)
 		stream <- facts.Envelope{
 			FactID: "fact-p21-a", ScopeID: "scope-p21", GenerationID: "gen-p21",
-			FactKind: "pagerduty_service", StableFactKey: "a", FencingToken: 1, ObservedAt: live.clock.now(),
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: "a", FencingToken: 1, ObservedAt: live.clock.now(),
 		}
 		ticks <- time.Time{}
 		<-pinner.entered
 		stream <- facts.Envelope{
 			FactID: "fact-p21-b", ScopeID: "scope-p21", GenerationID: "gen-p21",
-			FactKind: "pagerduty_service", StableFactKey: "b", FencingToken: 1, ObservedAt: live.clock.now(),
+			FactKind: "incident_routing.observed_pagerduty_service", StableFactKey: "b", FencingToken: 1, ObservedAt: live.clock.now(),
 		}
 	}()
 	mutation := claimFenceTestMutation("scope-p21", "gen-p21", "claim-p21", 1)

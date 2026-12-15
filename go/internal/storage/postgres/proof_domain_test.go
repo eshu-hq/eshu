@@ -85,7 +85,7 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 			FactID:        "fact-3",
 			ScopeID:       "scope-123",
 			GenerationID:  "generation-456",
-			FactKind:      "shared_follow_up",
+			FactKind:      "shared_followup",
 			StableFactKey: "shared:workload_identity",
 			ObservedAt:    generation.ObservedAt,
 			Payload: map[string]any{

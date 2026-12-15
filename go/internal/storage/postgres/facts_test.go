@@ -53,6 +53,9 @@ func TestFactStoreUpsertFactsPersistsPayload(t *testing.T) {
 	if !ok || !strings.Contains(string(payload), "eshu") {
 		t.Fatalf("payload arg = %#v, want json payload", db.execs[0].args[16])
 	}
+	if got, want := db.execs[0].args[17], "code"; got != want {
+		t.Fatalf("domain_family arg = %#v, want %q (repository maps to code)", got, want)
+	}
 }
 
 func TestFactStoreUpsertFactsPersistsCollectorContractFields(t *testing.T) {
@@ -323,8 +326,9 @@ func TestUpsertFactsDeduplicatesByFactID(t *testing.T) {
 	if got, want := db.execs[0].args[columnsPerFactRow].(string), "dup-1"; got != want {
 		t.Fatalf("second row fact_id = %q, want %q", got, want)
 	}
-	// Verify "new" payload won (last occurrence).
-	payload := db.execs[0].args[2*columnsPerFactRow-1].([]byte)
+	// Verify "new" payload won (last occurrence). The payload is the second to
+	// last column of each row: domain_family (#11944) rides last.
+	payload := db.execs[0].args[2*columnsPerFactRow-2].([]byte)
 	if !strings.Contains(string(payload), "new") {
 		t.Fatalf("deduped payload = %s, want 'new' version", payload)
 	}
@@ -477,5 +481,30 @@ func TestFactStoreCountFactsNilDB(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "database is required") {
 		t.Fatalf("CountFacts() error = %q, want database is required", err)
+	}
+}
+
+func TestUpsertFactsFailsClosedOnUnmappedFactKind(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{}
+	now := time.Date(2026, time.May, 9, 9, 0, 0, 0, time.UTC)
+	envelopes := []facts.Envelope{
+		{
+			FactID: "fact-ok", ScopeID: "scope-123", GenerationID: "generation-456",
+			FactKind: "file", StableFactKey: "file:a.go", ObservedAt: now,
+		},
+		{
+			FactID: "fact-bad", ScopeID: "scope-123", GenerationID: "generation-456",
+			FactKind: "unmapped.synthetic_kind", StableFactKey: "bad:1", ObservedAt: now,
+		},
+	}
+
+	err := upsertFacts(context.Background(), db, envelopes)
+	if !errors.Is(err, facts.ErrUnknownFactDomainFamily) {
+		t.Fatalf("upsertFacts() error = %v, want errors.Is(ErrUnknownFactDomainFamily)", err)
+	}
+	if len(db.execs) != 0 || len(db.queries) != 0 {
+		t.Fatalf("fail-closed upsert executed SQL: execs=%d queries=%d, want 0/0", len(db.execs), len(db.queries))
 	}
 }

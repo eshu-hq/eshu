@@ -41,6 +41,10 @@ func (w PostgresKubernetesCorrelationWriter) WriteKubernetesCorrelations(
 		return KubernetesCorrelationWriteResult{}, fmt.Errorf("kubernetes correlation database is required")
 	}
 	now := factwrite.Now(w.Now)
+	domainFamily, err := facts.DomainFamilyForFactKind(kubernetesCorrelationFactKind)
+	if err != nil {
+		return KubernetesCorrelationWriteResult{}, err
+	}
 	for _, decision := range write.Decisions {
 		payload := kubernetesCorrelationPayload(write, decision)
 		payloadJSON, err := json.Marshal(payload)
@@ -65,6 +69,7 @@ func (w PostgresKubernetesCorrelationWriter) WriteKubernetesCorrelations(
 			now,
 			false,
 			payloadJSON,
+			domainFamily,
 		)
 		if err != nil {
 			return KubernetesCorrelationWriteResult{}, fmt.Errorf("write kubernetes correlation fact: %w", err)
