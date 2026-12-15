@@ -76,15 +76,30 @@ func TestWriteStatementsAreFencedAndAnchorOnly(t *testing.T) {
 		if strings.Contains(stmt.Cypher, "matched_at") {
 			t.Errorf("statement must not stamp a wall-clock matched_at: %s", stmt.Cypher)
 		}
+		// row must be the only map binding a write stores (#6782 F-6), so
+		// no statement may nest edges under row or UNWIND them as edge.
+		if strings.Contains(stmt.Cypher, "row.edges") || strings.Contains(stmt.Cypher, "AS edge") {
+			t.Errorf("statement nests edges instead of flat rows: %s", stmt.Cypher)
+		}
+		for _, row := range stmt.Parameters["rows"].([]map[string]any) {
+			if _, nested := row["edges"]; nested {
+				t.Errorf("row carries nested edges key: %v", row)
+			}
+		}
 	}
 	merge := exec.stmts[1].Cypher
-	for _, want := range []string{"MATCH (f:CloudSecurityFinding {uid: edge.finding_uid})", "TRIGGERED_BY_FINDING", "n.finding_claim = row.claim"} {
+	for _, want := range []string{"MATCH (f:CloudSecurityFinding {uid: row.finding_uid})", "TRIGGERED_BY_FINDING", "n.finding_claim = row.claim"} {
 		if !strings.Contains(merge, want) {
 			t.Errorf("merge missing %q:\n%s", want, merge)
 		}
 	}
 	props := exec.stmts[2].Cypher
-	for _, want := range []string{"n.finding_claim = row.claim", "e.resolution_method = edge.resolution_method", "e.generation_id = edge.generation_id"} {
+	for _, want := range []string{
+		"n.finding_claim = row.claim", "e.resolution_method = row.resolution_method",
+		"e.source_confidence = row.source_confidence", "e.matched_key = row.matched_key",
+		"e.matched_field = row.matched_field", "e.finding_scope_id = row.finding_scope_id",
+		"e.generation_id = row.edge_generation_id", "uid: row.finding_uid",
+	} {
 		if !strings.Contains(props, want) {
 			t.Errorf("props missing %q:\n%s", want, props)
 		}
@@ -95,9 +110,9 @@ func TestWriteStatementsAreFencedAndAnchorOnly(t *testing.T) {
 	}
 }
 
-// TestSetParamsSortsEdgesAndRejectsBlankFence proves setParams sorts edges
-// deterministically by finding_uid and rejects blank fences or claims.
-func TestSetParamsSortsEdgesAndRejectsBlankFence(t *testing.T) {
+// TestSetParamsSortsKeepListAndRejectsBlankFence proves setParams sorts the
+// retract keep list and rejects blank fences or claims.
+func TestSetParamsSortsKeepListAndRejectsBlankFence(t *testing.T) {
 	t.Parallel()
 	bad := testSet()
 	bad.GenerationID = ""
@@ -117,11 +132,78 @@ func TestSetParamsSortsEdgesAndRejectsBlankFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edges := params[0]["edges"].([]map[string]any)
+	keep := params[0]["keep_finding_uids"].([]string)
 	want := []string{"cloud-security-finding:a", "cloud-security-finding:m", "cloud-security-finding:z"}
 	for i, w := range want {
-		if edges[i]["finding_uid"] != w {
-			t.Fatalf("edges[%d].finding_uid = %v, want %s", i, edges[i]["finding_uid"], w)
+		if keep[i] != w {
+			t.Fatalf("keep_finding_uids[%d] = %v, want %s", i, keep[i], w)
+		}
+	}
+}
+
+// TestWriteFlattensEdgesIntoSortedRows proves the merge and props statements
+// get one flat row per edge, sorted by incident then finding uid, with the
+// incident fence and the edge generation kept apart. An incident with no
+// edge still retracts and releases, but it contributes no edge row.
+func TestWriteFlattensEdgesIntoSortedRows(t *testing.T) {
+	t.Parallel()
+	edge := func(incident, finding string) bridge.Edge {
+		return bridge.Edge{
+			IncidentUID: incident, FindingUID: finding,
+			ResolutionMethod: bridge.ResolutionFindingARNExact, SourceConfidence: bridge.ConfidenceExact,
+			MatchedKey: "key-" + finding, MatchedField: bridge.MatchedFieldAlertKey,
+			ScopeID: "pagerduty:svc", FindingScopeID: "aws:1:us-east-1", GenerationID: "gen-edge",
+		}
+	}
+	sets := []bridge.IncidentSet{
+		{
+			IncidentUID: "incident:P2", ScopeID: "pagerduty:svc", GenerationID: "gen-p2",
+			Edges: []bridge.Edge{edge("incident:P2", "finding:b")},
+		},
+		{IncidentUID: "incident:P0", ScopeID: "pagerduty:svc", GenerationID: "gen-p0"},
+		{
+			IncidentUID: "incident:P1", ScopeID: "pagerduty:svc", GenerationID: "gen-p1",
+			Edges: []bridge.Edge{edge("incident:P1", "finding:z"), edge("incident:P1", "finding:a")},
+		},
+	}
+	exec := &captureExecutor{}
+	if _, err := NewWriter(exec, 0).WriteIncidentFinding(context.Background(), sets, "claim-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(exec.stmts) != 4 {
+		t.Fatalf("statements = %d, want merge + props + retract + release", len(exec.stmts))
+	}
+	rowsOf := func(i int) []map[string]any { return exec.stmts[i].Parameters["rows"].([]map[string]any) }
+	want := [][2]string{{"incident:P1", "finding:a"}, {"incident:P1", "finding:z"}, {"incident:P2", "finding:b"}}
+	for _, stmt := range []int{0, 1} {
+		rows := rowsOf(stmt)
+		if len(rows) != len(want) {
+			t.Fatalf("statement %d rows = %d, want %d flat edge rows", stmt, len(rows), len(want))
+		}
+		for i, w := range want {
+			if rows[i]["uid"] != w[0] || rows[i]["finding_uid"] != w[1] {
+				t.Fatalf("statement %d rows[%d] = (%v, %v), want %v", stmt, i, rows[i]["uid"], rows[i]["finding_uid"], w)
+			}
+		}
+	}
+	first := rowsOf(0)[0]
+	for key, w := range map[string]any{
+		"scope_id": "pagerduty:svc", "generation_id": "gen-p1", "edge_generation_id": "gen-edge",
+		"evidence_source": bridge.EvidenceSource, "claim": "claim-1",
+		"resolution_method": bridge.ResolutionFindingARNExact, "source_confidence": bridge.ConfidenceExact,
+		"matched_key": "key-finding:a", "matched_field": bridge.MatchedFieldAlertKey,
+		"finding_scope_id": "aws:1:us-east-1",
+	} {
+		if first[key] != w {
+			t.Errorf("edge row %s = %v, want %v", key, first[key], w)
+		}
+	}
+	if len(first) != 12 {
+		t.Errorf("edge row keys = %d, want the 12 flat keys: %v", len(first), first)
+	}
+	for _, stmt := range []int{2, 3} {
+		if rows := rowsOf(stmt); len(rows) != 3 {
+			t.Fatalf("statement %d rows = %d, want all 3 incidents, empty included", stmt, len(rows))
 		}
 	}
 }

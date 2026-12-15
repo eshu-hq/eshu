@@ -36,34 +36,35 @@ MATCH (n:Incident {uid: row.uid})
 SET n.finding_claim = row.claim` + matchedReturn
 
 // TriggeredByFindingMergeCypher MERGEs one TRIGGERED_BY_FINDING edge per
-// desired finding. Both anchors are MATCHed by their uid constraints and
-// never created. scope_id and evidence_source sit in the MERGE pattern as
-// the edge identity beside the endpoints; the statement's only SET is the
-// node lock so the index-key guard sweep retains its bound-non-key verdict.
+// flat row, because row is the only map binding a graph write may store.
+// Both anchors are MATCHed by their uid constraints and never created.
+// scope_id and evidence_source sit in the MERGE pattern as the edge identity
+// beside the endpoints; the statement's only SET is the node lock so the
+// index-key guard sweep retains its bound-non-key verdict.
 // TriggeredByFindingPropsCypher refreshes the remaining edge properties right
 // after under the same claim and generation fence.
 const TriggeredByFindingMergeCypher = `UNWIND $rows AS row
 MATCH (n:Incident {uid: row.uid})
 ` + findingLock + fenceIsWinner + claimHeld + `
-UNWIND row.edges AS edge
-MATCH (f:CloudSecurityFinding {uid: edge.finding_uid})
+MATCH (f:CloudSecurityFinding {uid: row.finding_uid})
 MERGE (n)-[e:TRIGGERED_BY_FINDING {scope_id: row.scope_id, evidence_source: row.evidence_source}]->(f)`
 
 // TriggeredByFindingPropsCypher updates the closed property set on every
-// merged TRIGGERED_BY_FINDING edge while the Incident still carries the exact
-// generation fence and claim token. No wall-clock property is written, so
-// replays converge.
+// merged TRIGGERED_BY_FINDING edge, one flat row per edge, while the
+// Incident still carries the exact generation fence and claim token. The
+// row's generation_id is the incident fence, so the generation stamped on
+// the edge travels as edge_generation_id. No wall-clock property is
+// written, so replays converge.
 const TriggeredByFindingPropsCypher = `UNWIND $rows AS row
 MATCH (n:Incident {uid: row.uid})
 WHERE ` + fenceIsWinner + claimHeld + `
-UNWIND row.edges AS edge
-MATCH (n)-[e:TRIGGERED_BY_FINDING {scope_id: row.scope_id, evidence_source: row.evidence_source}]->(f:CloudSecurityFinding {uid: edge.finding_uid})
-SET e.resolution_method = edge.resolution_method,
-    e.source_confidence = edge.source_confidence,
-    e.matched_key = edge.matched_key,
-    e.matched_field = edge.matched_field,
-    e.finding_scope_id = edge.finding_scope_id,
-    e.generation_id = edge.generation_id`
+MATCH (n)-[e:TRIGGERED_BY_FINDING {scope_id: row.scope_id, evidence_source: row.evidence_source}]->(f:CloudSecurityFinding {uid: row.finding_uid})
+SET e.resolution_method = row.resolution_method,
+    e.source_confidence = row.source_confidence,
+    e.matched_key = row.matched_key,
+    e.matched_field = row.matched_field,
+    e.finding_scope_id = row.finding_scope_id,
+    e.generation_id = row.edge_generation_id`
 
 // TriggeredByFindingRetractCypher deletes the TRIGGERED_BY_FINDING edges of
 // the Incident whose finding left the desired set, under the same fence

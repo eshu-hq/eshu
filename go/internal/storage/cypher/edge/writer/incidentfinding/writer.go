@@ -80,16 +80,12 @@ func (w *Writer) WriteIncidentFinding(ctx context.Context, sets []bridge.Inciden
 		return bridge.WriteStats{}, err
 	}
 	var stmts []sourcecypher.Statement
-	// Rows with no desired edge still retract and release; the merge batch
-	// only carries rows that have an edge to UNWIND.
-	var mergeParams []map[string]any
-	for _, p := range params {
-		if edges, _ := p["edges"].([]map[string]any); len(edges) > 0 {
-			mergeParams = append(mergeParams, p)
-		}
-	}
-	stmts = append(stmts, w.batch(TriggeredByFindingMergeCypher, mergeParams, "triggered_by_finding_merge", sourcecypher.OperationCanonicalUpsert)...)
-	stmts = append(stmts, w.batch(TriggeredByFindingPropsCypher, mergeParams, "triggered_by_finding_props", sourcecypher.OperationCanonicalUpsert)...)
+	// Incidents with no desired edge still retract and release below; the
+	// merge and props batches carry one flat row per edge, so an empty set
+	// contributes nothing there.
+	edges := edgeParams(sets, claim)
+	stmts = append(stmts, w.batch(TriggeredByFindingMergeCypher, edges, "triggered_by_finding_merge", sourcecypher.OperationCanonicalUpsert)...)
+	stmts = append(stmts, w.batch(TriggeredByFindingPropsCypher, edges, "triggered_by_finding_props", sourcecypher.OperationCanonicalUpsert)...)
 	stmts = append(stmts, w.batch(TriggeredByFindingRetractCypher, params, "triggered_by_finding_retract", sourcecypher.OperationCanonicalRetract)...)
 	stmts = append(stmts, markCounted(w.batch(FindingReleaseCypher, params, "finding_release", sourcecypher.OperationCanonicalUpsert), countReleased)...)
 	counts, counted, err := w.run(ctx, stmts)
@@ -114,7 +110,9 @@ func (w *Writer) ReleaseIncidentFinding(ctx context.Context, sets []bridge.Incid
 }
 
 // setParams binds one UNWIND row per set, sorted by incident uid, each with
-// the sorted edge rows and the keep list the retract complements.
+// the keep list the retract complements. The claim, retract, and release
+// statements use these rows, and setParams also holds the fence validation
+// that edgeParams relies on.
 func setParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error) {
 	if strings.TrimSpace(claim) == "" {
 		return nil, fmt.Errorf("incident finding bridge needs a claim token")
@@ -126,27 +124,45 @@ func setParams(sets []bridge.IncidentSet, claim string) ([]map[string]any, error
 		if strings.TrimSpace(set.IncidentUID) == "" || strings.TrimSpace(set.ScopeID) == "" || strings.TrimSpace(set.GenerationID) == "" {
 			return nil, fmt.Errorf("incident finding set needs an incident uid, scope, and generation fence")
 		}
-		sortedEdges := append([]bridge.Edge(nil), set.Edges...)
-		sort.Slice(sortedEdges, func(i, j int) bool { return sortedEdges[i].FindingUID < sortedEdges[j].FindingUID })
-		edges := make([]map[string]any, 0, len(sortedEdges))
-		keep := make([]string, 0, len(sortedEdges))
-		for _, e := range sortedEdges {
+		keep := make([]string, 0, len(set.Edges))
+		for _, e := range set.Edges {
 			keep = append(keep, e.FindingUID)
-			edges = append(edges, map[string]any{
-				"finding_uid": e.FindingUID, "resolution_method": e.ResolutionMethod,
-				"source_confidence": e.SourceConfidence, "matched_key": e.MatchedKey,
-				"matched_field": e.MatchedField, "finding_scope_id": e.FindingScopeID,
-				"generation_id": e.GenerationID,
-			})
 		}
 		sort.Strings(keep)
 		params = append(params, map[string]any{
 			"uid": set.IncidentUID, "scope_id": set.ScopeID, "generation_id": set.GenerationID,
 			"evidence_source": bridge.EvidenceSource, "claim": claim,
-			"edges": edges, "keep_finding_uids": keep,
+			"keep_finding_uids": keep,
 		})
 	}
 	return params, nil
+}
+
+// edgeParams binds one flat UNWIND row per edge, sorted by incident uid and
+// then finding uid, for the merge and props statements. Each row repeats its
+// incident's exact fence and claim, because row is the only map binding a
+// graph write may store. Callers validate sets with setParams first.
+func edgeParams(sets []bridge.IncidentSet, claim string) []map[string]any {
+	var params []map[string]any
+	for _, set := range sets {
+		for _, e := range set.Edges {
+			params = append(params, map[string]any{
+				"uid": set.IncidentUID, "scope_id": set.ScopeID, "generation_id": set.GenerationID,
+				"evidence_source": bridge.EvidenceSource, "claim": claim,
+				"finding_uid": e.FindingUID, "resolution_method": e.ResolutionMethod,
+				"source_confidence": e.SourceConfidence, "matched_key": e.MatchedKey,
+				"matched_field": e.MatchedField, "finding_scope_id": e.FindingScopeID,
+				"edge_generation_id": e.GenerationID,
+			})
+		}
+	}
+	sort.SliceStable(params, func(i, j int) bool {
+		if params[i]["uid"] != params[j]["uid"] {
+			return params[i]["uid"].(string) < params[j]["uid"].(string)
+		}
+		return params[i]["finding_uid"].(string) < params[j]["finding_uid"].(string)
+	})
+	return params
 }
 
 // batch builds the batched statements for one Cypher body with this
