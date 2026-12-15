@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -284,16 +287,24 @@ describe("Observability 4-tab workbench", () => {
   });
 
   it("wraps the By provider coverage table in an accessible horizontal scroll region", async () => {
-    const { client } = makeClient();
-    render(
-      <MemoryRouter initialEntries={["/observability"]}>
-        <Routes>
-          <Route element={<ObservabilityPage client={client} />} path="/observability" />
-        </Routes>
-      </MemoryRouter>,
-    );
+    const styleEl = document.createElement("style");
+    styleEl.textContent = readFileSync(resolve(__dirname, "observabilityWorkbench.css"), "utf8");
+    document.head.appendChild(styleEl);
+    try {
+      const { client } = makeClient();
+      render(
+        <MemoryRouter initialEntries={["/observability"]}>
+          <Routes>
+            <Route element={<ObservabilityPage client={client} />} path="/observability" />
+          </Routes>
+        </MemoryRouter>,
+      );
 
-    const region = await screen.findByRole("region", { name: "Coverage by provider table" });
-    expect(region).toHaveAttribute("tabindex", "0");
+      const region = await screen.findByRole("region", { name: "Coverage by provider table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(window.getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      styleEl.remove();
+    }
   });
 });

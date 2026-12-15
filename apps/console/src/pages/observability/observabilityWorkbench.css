@@ -125,6 +125,11 @@
   width: 100%;
 }
 
+.obs-tab-body .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .obs-wrap-cell {
   overflow-wrap: anywhere;
 }
