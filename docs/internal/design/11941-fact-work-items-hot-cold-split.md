@@ -249,11 +249,12 @@ lock root:**
      part of `PRIMARY KEY (archived_at, work_item_id)`, `ON CONFLICT (archived_at, work_item_id) DO NOTHING`
      alone cannot prevent two concurrent archivers stamping different
      `archived_at` values from inserting duplicate `work_item_id` rows.
-  2. **Phase 2 (Prune):** Only after `phase1_xid` is strictly older than the
-     oldest non-null `backend_xmin` / `backend_xid` across `pg_stat_activity`
-     (excluding self) and `pg_prepared_xacts` (a `NULL` horizon means no active
-     snapshot holder exists, so the barrier passes), delete the batch from
-     `fact_work_items` with `FOR UPDATE SKIP LOCKED`, re-checking
+  2. **Phase 2 (Prune):** Only after `phase1_xid` is strictly older (compared
+     in `xid8` space) than the oldest non-null `backend_xmin` / `backend_xid`
+     in `pg_stat_activity` (excluding self) and strictly older than the oldest
+     `transaction` in `pg_prepared_xacts` (a `NULL` horizon from both means no
+     active snapshot holder exists, so the barrier passes), delete the batch
+     from `fact_work_items` with `FOR UPDATE SKIP LOCKED`, re-checking
      `status IN ('succeeded', 'superseded', 'dead_letter', 'failed') AND updated_at = $expected`.
      If a concurrent reopen modified the active row between Phase 1 and Phase 2,
      Phase 2 skips it cleanly. `pg_snapshot_xmin(pg_current_snapshot())` is
@@ -305,13 +306,13 @@ least-privilege roles defined in `go/internal/core/admin/mutation/` and
 re-exported by `go/coreserve/` (`mutation.go`, `reader.go`). Every affected
 operation updates its SQL and grant manifest in lockstep:
 
-- `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter` rows.
-- `skip` (`go/internal/core/admin/mutation/skip.go`): `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows remain skippable; else active-only.
-- `reopen` (`go/internal/core/admin/mutation/reopen.go`): `INSERT` on `fact_work_items` plus `SELECT` and table `DELETE` on `fact_work_items_history`.
-- `replay` (`go/internal/core/admin/mutation/replay.go`): `INSERT` on `fact_work_items` plus `SELECT` and table `DELETE` on `fact_work_items_history` (preserving `fact_replay_events` audit insert and `#7130` fence).
-- `refinalize` (`go/internal/core/admin/mutation/refinalize.go`, shared with `recover_generations`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds `SELECT` + table `DELETE` on `fact_work_items_history`.
-- `repository_retirements` (`go/internal/core/admin/mutation/repository_retirements.go`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds `SELECT`/`UPDATE` on `fact_work_items_history` (plus `DELETE` if purge removes archived rows).
-- Admin read surface (`go/internal/query/admin/store/reader.go`, `ListWorkItems`, `ListReplayEvents`, `go/coreserve/`): `ListWorkItems` unions active + bounded history for terminal/unfiltered listings (deduplicated on `work_item_id`); read-only manifests gain `SELECT` on `fact_work_items_history`.
+- `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): column `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter` rows.
+- `skip` (`go/internal/core/admin/mutation/skip.go`): column `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows remain skippable; else active-only.
+- `reopen` (`go/internal/core/admin/mutation/reopen.go`): column `INSERT` on `fact_work_items` plus column `SELECT` and table `DELETE` on `fact_work_items_history`.
+- `replay` (`go/internal/core/admin/mutation/replay.go`): column `INSERT` on `fact_work_items` plus column `SELECT` and table `DELETE` on `fact_work_items_history` (preserving `fact_replay_events` audit insert and `#7130` fence).
+- `refinalize` (`go/internal/core/admin/mutation/refinalize.go`, shared with `recover_generations`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds column `SELECT` + table `DELETE` on `fact_work_items_history`.
+- `repository_retirements` (`go/internal/core/admin/mutation/repository_retirements.go`): keeps table `DELETE` on `fact_work_items` (`LOCK TABLE`); adds column `SELECT`/`UPDATE` on `fact_work_items_history` (plus table `DELETE` if purge removes archived rows).
+- Admin read surface (`go/internal/query/admin/store/reader.go`, `ListWorkItems`, `ListReplayEvents`, `go/coreserve/`): `ListWorkItems` unions active + bounded history for terminal/unfiltered listings (deduplicated on `work_item_id`); read-only manifests gain column `SELECT` on `fact_work_items_history`.
 
 ### 4. Bar #4 PG18 diagnostic results (partial falsification) and proof plan
 
@@ -320,17 +321,17 @@ operation updates its SQL and grant manifest in lockstep:
 split only after the active-backlog claim floor drops and the bloat census
 completes.
 
-- **QA standby ground truth (read-only snapshot):** `133,008` rows (`2,882 MB`
-  total: `660 MB` heap / `84,458` pages for `193 MB` live tuple data -> `~3.4x`
-  heap bloat; `1,817 MB` across `13` indexes); `6,113` active reducer rows
-  (`4,906` pending, `1,178` retrying, `29` claimed) scattered across `4,509`
-  distinct heap pages (`1.31` rows/page) and `0` active projector rows;
+- **QA standby ground truth (read-only snapshot, `2026-12-15`):** `133,008` rows
+  (`2,882 MB` total: `660 MB` heap / `84,458` pages for `193 MB` live tuple data
+  -> `~3.4x` heap bloat; `1,817 MB` across `13` indexes); `6,113` active reducer
+  rows (`4,906` pending, `1,178` retrying, `29` claimed) scattered across
+  `4,509` distinct heap pages (`~1.36` rows/page) and `0` active projector rows;
   `jit = on` (`jit_above_cost = 100000`, `jit_optimize_above_cost = 500000`).
 - **Exp 1–4 controlled PG18 diagnostic matrix** (all 13 live QA indexes,
   verbatim production claim queries):
   - **Exp 4** (real QA `(stage, status)` + `50` pending / `10` claimed projector
-    burst + realistic payloads + QA `4,695`-page active scatter -> `710`-page
-    split): `ClaimBatch` `26,260 -> 3,998` buffers (`84.8%`, misses `> 90%`) and
+    burst + realistic payloads + synthetic `4,695`-page active scatter ->
+    `710`-page split): `ClaimBatch` `26,260 -> 3,998` buffers (`84.8%`, misses `> 90%`) and
     `70.65 -> 56.30 ms` (misses `< 15 ms` — ~80% of the `56.30 ms` floor is 4
     redundant active scans + 3 full-backlog `Sort`/`WindowAgg` passes over
     `~6,100` active rows in `reps_ranked`, `reps`, and `source_heads`, invariant
