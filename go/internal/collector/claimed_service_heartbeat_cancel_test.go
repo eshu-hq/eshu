@@ -358,6 +358,117 @@ func TestClaimedServiceRepeatedTransientHeartbeatErrorsCancelAtLeaseExpiry(t *te
 	assertClaimLeaseLostCount(t, reader, "fenced", 0)
 }
 
+// TestClaimedServiceHeartbeatRenewalExtendsLocalLeaseDeadline proves that
+// successful background renewals advance the local lease watchdog past
+// ClaimLeaseTTL so a healthy claim running >2x TTL completes cleanly (#12854).
+func TestClaimedServiceHeartbeatRenewalExtendsLocalLeaseDeadline(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	now := time.Now().UTC()
+	item := testClaimedWorkItem(now)
+	item.LeaseExpiresAt = now.Add(time.Minute)
+	claim := testWorkflowClaim(item.WorkItemID, now)
+
+	reader, inst := newTestHeartbeatInstruments(t)
+	var hbCalls atomic.Int32
+	baseStore := &stubClaimStore{
+		item:  item,
+		claim: claim,
+		found: true,
+		heartbeat: func(context.Context, workflow.ClaimMutation) error {
+			hbCalls.Add(1)
+			return nil
+		},
+	}
+	store := &completeHookClaimStore{stubClaimStore: baseStore, onComplete: cancel}
+
+	release := make(chan struct{})
+	time.AfterFunc(360*time.Millisecond, func() { close(release) })
+	source := &waitingClaimedSource{
+		release:   release,
+		collected: FactsFromSlice(testScope(), testGeneration(now), testFacts(now)),
+	}
+	committer := &stubClaimedCommitter{}
+	service := testClaimedService(now, claim, scope.CollectorGit, baseStore, source, committer)
+	service.ControlStore = store
+	service.ClaimLeaseTTL = 150 * time.Millisecond
+	service.HeartbeatInterval = 25 * time.Millisecond
+	service.Clock = time.Now
+	service.Instruments = inst
+
+	if err := service.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v, want nil", err)
+	}
+	if got := source.ctxErr.Load(); got != nil {
+		t.Fatalf("claimCtx canceled with %v despite continuous successful renewals", *got)
+	}
+	if got := hbCalls.Load(); got < 6 {
+		t.Fatalf("heartbeat calls = %d, want >= 6 across >2x ClaimLeaseTTL", got)
+	}
+	if baseStore.completeCalls != 1 || committer.claimedCalls != 1 {
+		t.Fatalf("complete=%d commit=%d, want 1/1", baseStore.completeCalls, committer.claimedCalls)
+	}
+	assertClaimLeaseLostCount(t, reader, "heartbeat_error", 0)
+	assertClaimLeaseLostCount(t, reader, "fenced", 0)
+}
+
+// TestClaimedServiceWatchdogFiresBetweenHeartbeatTicks proves the local lease
+// watchdog cancels claimCtx at ClaimLeaseTTL instead of waiting for a later
+// heartbeat tick when HeartbeatInterval is close to ClaimLeaseTTL (#12854).
+func TestClaimedServiceWatchdogFiresBetweenHeartbeatTicks(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	now := time.Now().UTC()
+	item := testClaimedWorkItem(now)
+	item.LeaseExpiresAt = now.Add(time.Minute)
+	claim := testWorkflowClaim(item.WorkItemID, now)
+
+	reader, inst := newTestHeartbeatInstruments(t)
+	var hbCalls atomic.Int32
+	store := &stubClaimStore{
+		item:  item,
+		claim: claim,
+		found: true,
+		heartbeat: func(context.Context, workflow.ClaimMutation) error {
+			if hbCalls.Add(1) < 3 {
+				return nil
+			}
+			return errors.New("temporary db outage")
+		},
+		retryableFail: func(context.Context, workflow.ClaimMutation) error {
+			cancel()
+			return nil
+		},
+	}
+
+	source := &blockingClaimedSource{started: make(chan struct{})}
+	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
+	service.ClaimLeaseTTL = 180 * time.Millisecond
+	service.HeartbeatInterval = 130 * time.Millisecond
+	service.Clock = time.Now
+	service.Instruments = inst
+
+	started := time.Now()
+	if err := service.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v, want nil", err)
+	}
+	if elapsed := time.Since(started); elapsed > 245*time.Millisecond {
+		t.Fatalf("Run() took %s, want watchdog cancel at ~180ms TTL before 260ms second tick", elapsed)
+	}
+	causePtr := source.causeErr.Load()
+	if causePtr == nil || !errors.Is(*causePtr, ErrClaimLeaseLost) {
+		t.Fatalf("context.Cause(claimCtx) = %v, want errors.Is(_, ErrClaimLeaseLost)", causePtr)
+	}
+	assertClaimLeaseLostCount(t, reader, "heartbeat_error", 1)
+	assertClaimLeaseLostCount(t, reader, "fenced", 0)
+}
+
 func newTestHeartbeatInstruments(t *testing.T) (*sdkmetric.ManualReader, *telemetry.Instruments) {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()

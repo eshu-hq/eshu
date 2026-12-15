@@ -218,7 +218,7 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   A configured `ClaimDispatcher` can choose the next claim target across
   collector families before the service enters the same heartbeat, commit,
   retry, terminal-failure, release, and completion path. Background heartbeat
-  renewal bounds each RPC to the remaining lease window, enforces a local
+  renewal bounds each RPC to `min(remaining lease window, HeartbeatInterval)`, enforces a local
   lease-expiry watchdog, logs a bounded WARN and retries transient non-fenced
   errors while the lease remains valid, and cancels the active claim context
   with `ErrClaimLeaseLost` on fencing or local lease expiry — counting
