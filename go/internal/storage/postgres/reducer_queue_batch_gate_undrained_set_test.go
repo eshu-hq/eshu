@@ -55,7 +55,7 @@ func checkNVDBaselinePartialIndexPredicate(rowSourceSQL, migrationSQL string) er
 			return fmt.Errorf("NVDBaselineUndrainedGenerationRowsSQL missing predicate %q", pair[0])
 		}
 		if !strings.Contains(normalizedDDL, pair[1]) {
-			return fmt.Errorf("migration 509 DDL missing matching predicate %q", pair[1])
+			return fmt.Errorf("migration 510 DDL missing matching predicate %q", pair[1])
 		}
 	}
 	return nil
@@ -63,7 +63,7 @@ func checkNVDBaselinePartialIndexPredicate(rowSourceSQL, migrationSQL string) er
 
 // TestNVDBaselineUndrainedGenerationMatchesPartialIndexPredicate pins the
 // #11941 Wave 16A contract: NVDBaselineUndrainedGenerationRowsSQL carries the
-// exact static prefix and liveliness predicates matching migration 509's
+// exact static prefix and liveliness predicates matching migration 510's
 // fact_work_items_nvd_baseline_live_idx so PostgreSQL can prove the partial
 // index for both gate_waited_generations and NVDBaselineUndrainedGenerationsQuery.
 // Removing the static prefix predicate must fail RED.

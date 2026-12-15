@@ -57,6 +57,18 @@ type Config struct {
 	// an empty or sharply shrunken one. Prefer the per-scope key when
 	// only some scopes may legitimately empty.
 	AllowEmptySuccessor bool
+	// CloudTrailLookupEnabled mirrors ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED
+	// (default false). Both this global gate and per-target
+	// TargetScope.CloudTrailLookup.Enabled must be true before bounded
+	// finding-anchored CloudTrail LookupEvents enrichment runs (#12858).
+	CloudTrailLookupEnabled bool
+}
+
+// CloudTrailLookupConfig holds the per-target opt-in setting for bounded
+// finding-anchored CloudTrail LookupEvents enrichment (Arbiter Ruling 4,
+// eshu-hq/eshu#12858). Defaults to false.
+type CloudTrailLookupConfig struct {
+	Enabled bool `json:"enabled"`
 }
 
 // TargetScope defines which AWS claims this collector instance may process.
@@ -72,6 +84,7 @@ type TargetScope struct {
 	// false: without it the store refuses to replace a content-bearing
 	// active generation with an empty or sharply shrunken one.
 	AllowEmptySuccessor bool
+	CloudTrailLookup    CloudTrailLookupConfig
 	MaxConcurrentClaims int
 	Credentials         CredentialConfig
 }
@@ -93,6 +106,10 @@ type Target struct {
 	// AllowEmptySuccessor carries the matched scope's operator
 	// attestation through to the generation stamp. It defaults to false.
 	AllowEmptySuccessor bool
+	// CloudTrailLookup carries the matched scope's opt-in configuration for
+	// bounded finding-anchored CloudTrail LookupEvents enrichment. Defaults
+	// to false.
+	CloudTrailLookup CloudTrailLookupConfig
 }
 
 // CredentialProvider acquires claim-scoped credentials for an authorized AWS
@@ -123,6 +140,19 @@ type ScannerFactory interface {
 // ServiceScanner scans one AWS service claim into durable fact envelopes.
 type ServiceScanner interface {
 	Scan(context.Context, awscloud.Boundary) ([]facts.Envelope, error)
+}
+
+// CloudTrailActivityEnricher runs optional, dual-opt-in bounded
+// finding-anchored CloudTrail LookupEvents enrichment against GuardDuty
+// findings emitted during the same claim's scan (#12858).
+type CloudTrailActivityEnricher interface {
+	EnrichClaim(
+		ctx context.Context,
+		target Target,
+		boundary awscloud.Boundary,
+		lease CredentialLease,
+		scanEnvelopes []facts.Envelope,
+	) ([]facts.Envelope, error)
 }
 
 // CheckpointStore persists AWS pagination progress for long service scans.

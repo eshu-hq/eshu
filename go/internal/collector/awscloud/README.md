@@ -99,6 +99,9 @@ See `doc.go` for the godoc contract.
 - `ResourceObservation` - one AWS resource ready for envelope emission.
 - `RelationshipObservation` - one AWS relationship ready for envelope
   emission.
+- `CloudTrailActivitySummaryObservation` / `NewCloudTrailActivitySummaryEnvelope` -
+  validated `aws_cloudtrail_activity_summary` fact builder for bounded
+  finding-anchored CloudTrail enrichment (#12858).
 - `ImageReferenceObservation` - one ECR image digest and tag reference.
 - `DNSRecordObservation` - one Route 53 DNS record observation.
 - `WarningObservation` - one non-fatal AWS scan condition.

@@ -1,0 +1,155 @@
+{
+  "$id": "https://eshu.dev/schemas/factschema/aws/v1/cloudtrail_activity_summary.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "anchor_finding_uid": {
+      "type": "string"
+    },
+    "anchor_finding_updated_at": {
+      "type": "string"
+    },
+    "anchor_kind": {
+      "enum": [
+        "access_key_id",
+        "principal_arn"
+      ],
+      "type": "string"
+    },
+    "anchor_value": {
+      "type": "string"
+    },
+    "collector_instance_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "events": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "access_key_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aws_region": {
+            "type": "string"
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_name": {
+            "type": "string"
+          },
+          "event_source": {
+            "type": "string"
+          },
+          "event_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "principal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "read_only": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "resource_arns": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source_ip_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_identity_arn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_identity_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "event_id",
+          "event_time",
+          "event_source",
+          "event_name",
+          "aws_region"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "region": {
+      "type": "string"
+    },
+    "source_service": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "window_end": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "window_start": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "region",
+    "anchor_finding_uid",
+    "anchor_finding_updated_at",
+    "anchor_kind",
+    "anchor_value",
+    "window_start",
+    "window_end",
+    "events",
+    "truncated"
+  ],
+  "title": "Eshu aws_cloudtrail_activity_summary Payload (schema version 1)",
+  "type": "object"
+}

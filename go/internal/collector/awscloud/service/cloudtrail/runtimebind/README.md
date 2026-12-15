@@ -9,11 +9,14 @@ brings the CloudTrail scanner into the production registry.
 
 ## Ownership boundary
 
-This package owns one thing: the `awsruntime.Register` call that wires
-`awscloud.ServiceCloudTrail` to the CloudTrail scanner builder. It does not
-own AWS API calls, CloudTrail domain types, redaction policy, or fact
-emission. Those belong to `internal/collector/awscloud/service/cloudtrail`
-and its `awssdk` adapter.
+This package owns the single `init()` `awsruntime.Register` call that wires
+`awscloud.ServiceCloudTrail` to the metadata CloudTrail scanner builder and
+registers the dual-opt-in bounded finding-anchored CloudTrail activity enricher
+(`ScannerRegistration.CloudTrailEnricherBuilder`,
+`ScannerRegistration.CloudTrailLookupEnvParser`) into `awsruntime`. It does not
+own AWS API calls, CloudTrail domain types, redaction policy, or fact emission.
+Those belong to `internal/collector/awscloud/service/cloudtrail` and its
+`awssdk` adapter.
 
 ## Exported surface
 

@@ -65,6 +65,14 @@ type ScannerRegistration struct {
 	// enforces the non-zero key at scan time; this flag drives the pre-flight
 	// config check and the operator-facing error message.
 	RequiresRedactionKey bool
+	// CloudTrailLookupEnvParser optionally binds the environment parser for
+	// ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED alongside a scanner registration.
+	// Register panics if a parser is already registered.
+	CloudTrailLookupEnvParser CloudTrailLookupEnvParser
+	// CloudTrailEnricherBuilder optionally binds the production bounded
+	// finding-anchored CloudTrail activity enricher builder alongside a scanner
+	// registration. Register panics if a builder is already registered.
+	CloudTrailEnricherBuilder CloudTrailEnricherBuilder
 }
 
 // registryEntry is the stored value for one service_kind. It pairs the builder
@@ -103,9 +111,21 @@ func Register(reg ScannerRegistration) {
 	if _, exists := scannerRegistry[reg.ServiceKind]; exists {
 		panic(fmt.Sprintf("awsruntime.Register: duplicate registration for service_kind %q", reg.ServiceKind))
 	}
+	if reg.CloudTrailLookupEnvParser != nil && cloudTrailLookupEnvParser != nil {
+		panic("awsruntime.Register: duplicate CloudTrailLookupEnvParser registration")
+	}
+	if reg.CloudTrailEnricherBuilder != nil && cloudTrailEnricherBuilder != nil {
+		panic("awsruntime.Register: duplicate CloudTrailEnricherBuilder registration")
+	}
 	scannerRegistry[reg.ServiceKind] = registryEntry{
 		build:                reg.Build,
 		requiresRedactionKey: reg.RequiresRedactionKey,
+	}
+	if reg.CloudTrailLookupEnvParser != nil {
+		cloudTrailLookupEnvParser = reg.CloudTrailLookupEnvParser
+	}
+	if reg.CloudTrailEnricherBuilder != nil {
+		cloudTrailEnricherBuilder = reg.CloudTrailEnricherBuilder
 	}
 }
 

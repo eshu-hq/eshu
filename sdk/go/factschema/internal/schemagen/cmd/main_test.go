@@ -78,3 +78,20 @@ func TestModuleRootContainsAWSServiceAttemptSchema(t *testing.T) {
 		t.Fatalf("generated schema %s is empty", path)
 	}
 }
+
+func TestModuleRootContainsAWSCloudTrailActivitySummarySchema(t *testing.T) {
+	t.Parallel()
+
+	root, err := moduleRootDir()
+	if err != nil {
+		t.Fatalf("moduleRootDir() error = %v", err)
+	}
+	path := filepath.Join(root, "schema", "aws_cloudtrail_activity_summary.v1.schema.json")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("expected generated schema %s: %v", path, err)
+	}
+	if info.Size() == 0 {
+		t.Fatalf("generated schema %s is empty", path)
+	}
+}

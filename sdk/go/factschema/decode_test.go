@@ -303,6 +303,7 @@ var payloadContracts = []struct {
 	{FactKindAWSSecurityGroupRule, "aws_security_group_rule.v1.schema.json", reflect.TypeOf(awsv1.SecurityGroupRule{})},
 	{FactKindAWSWarning, "aws_warning.v1.schema.json", reflect.TypeOf(awsv1.Warning{})},
 	{FactKindAWSServiceAttempt, "aws_service_attempt.v1.schema.json", reflect.TypeOf(awsv1.ServiceAttempt{})},
+	{FactKindAWSCloudTrailActivitySummary, "aws_cloudtrail_activity_summary.v1.schema.json", reflect.TypeOf(awsv1.CloudTrailActivitySummary{})},
 	{FactKindEC2InstancePosture, "ec2_instance_posture.v1.schema.json", reflect.TypeOf(awsv1.EC2InstancePosture{})},
 	{FactKindRDSInstancePosture, "rds_instance_posture.v1.schema.json", reflect.TypeOf(awsv1.RDSInstancePosture{})},
 	{FactKindS3BucketPosture, "s3_bucket_posture.v1.schema.json", reflect.TypeOf(awsv1.S3BucketPosture{})},

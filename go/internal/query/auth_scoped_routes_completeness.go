@@ -212,6 +212,7 @@ var scopedTokenAdvertisedRoutes = map[string]scopedRouteClass{
 	"GET /api/v0/secrets-iam/privilege-posture-observations":                        scopedRouteGrantBound,
 	"GET /api/v0/secrets-iam/secret-access-paths":                                   scopedRouteGrantBound,
 	"GET /api/v0/vault/inventory":                                                   scopedRouteGrantBound,
+	"GET /api/v0/security/cloudtrail/activity":                                      scopedRouteGrantBound,
 	"GET /api/v0/security/compute-posture":                                          scopedRouteGrantBound,
 	"GET /api/v0/security/compute-posture/summary":                                  scopedRouteGrantBound,
 	"GET /api/v0/security/cve/{cve_id}/correlation":                                 scopedRouteGrantBound,

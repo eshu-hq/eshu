@@ -84,6 +84,10 @@ func TestPolicyCoversEveryAWSSchemaKey(t *testing.T) {
 	if len(missing) > 0 {
 		t.Fatalf("%d aws/v1 schema key(s) are not classified by record.Policy: %v", len(missing), missing)
 	}
+	if policy.Fields["user_agent"] != recordpseudo.ClassOpaque || policy.Fields["resource_arns"] != recordpseudo.ClassARN || policy.Fields["source_ip_address"] != recordpseudo.ClassIdent {
+		t.Fatalf("unexpected CloudTrail redaction classes: user_agent=%v resource_arns=%v source_ip_address=%v",
+			policy.Fields["user_agent"], policy.Fields["resource_arns"], policy.Fields["source_ip_address"])
+	}
 }
 
 // TestPolicyIsCopiedPerCall: adjusting one call's table must not leak into

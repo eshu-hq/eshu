@@ -5,13 +5,14 @@
 // "aws" fact family (Contract System v1 §3.1,
 // docs/internal/design/contract-system-v1.md), decoded through the parent
 // factschema package's kind-keyed seam (decode.go, decode_aws.go,
-// decode_aws_attempt.go).
+// decode_aws_attempt.go, decode_aws_cloudtrail.go).
 //
 // AWS fact kinds live here: Resource (aws_resource), Relationship
 // (aws_relationship), DNSRecord (aws_dns_record), ImageReference
 // (aws_image_reference), SecurityGroupRule (aws_security_group_rule), Warning
-// (aws_warning), ServiceAttempt (aws_service_attempt), EC2InstancePosture
-// (ec2_instance_posture),
+// (aws_warning), ServiceAttempt (aws_service_attempt),
+// CloudTrailActivitySummary (aws_cloudtrail_activity_summary),
+// EC2InstancePosture (ec2_instance_posture),
 // RDSInstancePosture (rds_instance_posture), S3BucketPosture
 // (s3_bucket_posture), and S3ExternalPrincipalGrant
 // (s3_external_principal_grant). Each struct's required fields are
@@ -104,6 +105,18 @@
 // deliberately minimal: no counts, attributes, or message, so typed-evidence
 // digests stay stable across clean empty generations. Warning detail belongs on
 // aws_warning.
+//
+// CloudTrailActivitySummary records a bounded, finding-anchored set of
+// redacted CloudTrail LookupEvents tuples (CloudTrailActivityEvent) for one
+// GuardDuty finding actor and time window. The decode seam enforces non-blank
+// identity fields, the closed CloudTrailAnchorKind* enum ("access_key_id" or
+// "principal_arn"), RFC3339 timestamps with window_end >= window_start and a
+// 24h cap, at most 50 events, user_agent <= 256 runes, and at most 10
+// ARN-shaped resource_arns per event. Raw CloudTrailEvent JSON,
+// requestParameters, responseElements, additionalEventData, and errorMessage
+// have no fields by construction. Because source_ip_address, user_agent, and
+// assumed-role session names are personal data, summaries are retained for the
+// active generation only, with no history.
 //
 // Non-polymorphic structs are each scoped to one fact kind with a known field
 // set and carry no Attributes pass-through.

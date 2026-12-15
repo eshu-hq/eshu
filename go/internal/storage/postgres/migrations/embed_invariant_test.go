@@ -603,12 +603,14 @@ import (
 // 507 (#12857) adds the incident_finding_keys side table (533 = 532 + 1).
 // 508 (#11944 Stage 2B PR2b) adds fact_records_domain_family_backfill_markers
 // and fact_records_domain_family_backfill_progress (534 = 533 + 1).
-// 509 (#11941 Wave 16A PR3) adds fact_work_items_nvd_baseline_live_idx
+// 509 (#12858) extends fact_domain_family(TEXT) with
+// aws_cloudtrail_activity_summary -> cloud_infra (535 = 534 + 1).
+// 510 (#11941 Wave 16A PR3) adds fact_work_items_nvd_baseline_live_idx
 // partial concurrent index for NVD baseline undrained-generation lookups
-// (535 = 534 + 1).
+// (536 = 535 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "f94f55c11761d28c46bbdc71472d36bd4ef87fda5dee7a2d09e9024c26667700"
-	goldenBootstrapDefinitionsCount  = 535
+	goldenBootstrapDefinitionsDigest = "a25dd5a166c1782d7147be728391f9e45848c8081c16b74e015f8610e5edcbe9"
+	goldenBootstrapDefinitionsCount  = 536
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

@@ -24,7 +24,7 @@ import (
 // It reads facts.AllFactKindDomainFamilies dynamically (a copy isolated from
 // the package map) instead of maintaining a hand-written list, so any future
 // kind registration is automatically covered by the parity proof below — and
-// any kind missing from migration 506's SQL CASE fails the closed-set check.
+// any kind missing from migration 509's SQL CASE fails the closed-set check.
 func allDomainFamilyKinds(t *testing.T) []string {
 	t.Helper()
 	all := facts.AllFactKindDomainFamilies()
@@ -69,21 +69,22 @@ func requireSQLState(t *testing.T, err error, wantCode, label string) *pgconn.Pg
 }
 
 // extractSQLMappedKinds parses every single-quoted fact_kind literal from the
-// CASE trimmed WHEN ... branches of migration 506 so the live test proves SQL
-// maps the exact closed set of kinds that Go maps (no silent extras or gaps).
+// CASE trimmed WHEN ... branches of the latest fact_domain_family migration so
+// the live test proves SQL maps the exact closed set of kinds that Go maps (no
+// silent extras or gaps).
 func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 	t.Helper()
 	start := strings.Index(migrationSQL, "CASE trimmed")
 	end := strings.Index(migrationSQL, "END CASE;")
 	if start < 0 || end <= start {
-		t.Fatal("migration 506 missing CASE trimmed ... END CASE block")
+		t.Fatal("fact_domain_family migration missing CASE trimmed ... END CASE block")
 	}
 	caseBody := migrationSQL[start:end]
 	whenBlockRE := regexp.MustCompile(`(?s)WHEN\s+(.*?)\s+THEN`)
 	literalRE := regexp.MustCompile(`'([^']+)'`)
 	matches := whenBlockRE.FindAllStringSubmatch(caseBody, -1)
 	if len(matches) != 8 {
-		t.Fatalf("migration 506 CASE WHEN branch count = %d, want 8 fixed families", len(matches))
+		t.Fatalf("fact_domain_family migration CASE WHEN branch count = %d, want 8 fixed families", len(matches))
 	}
 	var kinds []string
 	for _, block := range matches {
@@ -95,13 +96,13 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 	return kinds
 }
 
-// TestFactDomainFamilySQLParityAndConstraintLive proves #11944 Stage 2B PR1 on
-// live PostgreSQL 18:
+// TestFactDomainFamilySQLParityAndConstraintLive proves #11944 Stage 2B PR1
+// (and additive updates such as #12858 migration 509) on live PostgreSQL 18:
 //  1. 100% Go<->SQL parity across every kind in the closed Go contract, read
 //     dynamically via facts.AllFactKindDomainFamilies (including ASCII-only
-//     whitespace trimming and exact closed-set equality against migration
-//     506's CASE branches), plus pg_proc metadata (IMMUTABLE, PARALLEL SAFE,
-//     non-STRICT).
+//     whitespace trimming and exact closed-set equality against the latest
+//     fact_domain_family migration 509's CASE branches), plus pg_proc metadata
+//     (IMMUTABLE, PARALLEL SAFE, non-STRICT).
 //  2. Fail-closed parity on NULL, blank, whitespace (ASCII-only trims map;
 //     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
 //     (ErrUnknownFactDomainFamily) and SQL (SQLSTATE 22023).
@@ -110,7 +111,7 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 //     matching domain_family, rejects mismatched domain_family with SQLSTATE
 //     23514, and rejects unknown fact_kind with non-null domain_family with
 //     SQLSTATE 22023 on both INSERT and UPDATE.
-//  4. Re-applying migration 506 is idempotent with zero error.
+//  4. Re-applying migrations 506 and 509 in order is idempotent with zero error.
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
@@ -130,7 +131,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	}
 
 	// 2. Build the full kind union dynamically from the closed Go map and verify
-	// exact closed-set equality with migration 506's SQL CASE branches. The
+	// exact closed-set equality with migration 509's SQL CASE branches. The
 	// registry and extracted-family enumerations stay as independent
 	// cross-checks that the dynamic map did not silently shrink.
 	allKinds := allDomainFamilyKinds(t)
@@ -141,8 +142,9 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		}
 	}
 
-	migrationSQL := postgres.MigrationSQL("fact_records_domain_family_additive")
-	sqlKinds := extractSQLMappedKinds(t, migrationSQL)
+	migration506SQL := postgres.MigrationSQL("fact_records_domain_family_additive")
+	migration508SQL := postgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")
+	sqlKinds := extractSQLMappedKinds(t, migration508SQL)
 	if !slices.Equal(allKinds, sqlKinds) {
 		t.Fatalf("SQL mapped kind set (%d) differs from Go expected kind set (%d)", len(sqlKinds), len(allKinds))
 	}
@@ -271,7 +273,8 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		t.Fatalf("fact-null-compat domain_family = %q, want NULL", storedFamily.String)
 	}
 
-	// (b) Matching domain_family succeeds for all 3 collector-aws-cloud.* kinds and shared_followup.
+	// (b) Matching domain_family succeeds for all 3 collector-aws-cloud.* kinds,
+	// aws_cloudtrail_activity_summary, and shared_followup.
 	for _, tc := range []struct {
 		id     string
 		kind   string
@@ -280,6 +283,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		{"fact-aws-record", "collector-aws-cloud.record", "cloud_infra"},
 		{"fact-aws-snapshot", "collector-aws-cloud.snapshot", "cloud_infra"},
 		{"fact-aws-warning", "collector-aws-cloud.warning", "cloud_infra"},
+		{"fact-aws-cloudtrail-summary", "aws_cloudtrail_activity_summary", "cloud_infra"},
 		{"fact-shared-followup", "shared_followup", "code"},
 	} {
 		if err := insertFact(tc.id, tc.kind, tc.family); err != nil {
@@ -308,10 +312,21 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		t.Fatalf("UPDATE matching domain_family failed: %v", err)
 	}
 
-	// 6. Prove migration 506 is idempotent when re-applied directly.
-	if _, err := db.ExecContext(ctx, migrationSQL); err != nil {
+	// 6. Prove migrations 506 and 508 are idempotent when re-applied in order
+	// and preserve the 267-kind mapping and CHECK enforcement.
+	if _, err := db.ExecContext(ctx, migration506SQL); err != nil {
 		t.Fatalf("re-applying migration 506 failed: %v", err)
 	}
+	if _, err := db.ExecContext(ctx, migration508SQL); err != nil {
+		t.Fatalf("re-applying migration 508 failed: %v", err)
+	}
+	var ctFamily string
+	if err := db.QueryRowContext(ctx, `SELECT fact_domain_family('aws_cloudtrail_activity_summary')`).Scan(&ctFamily); err != nil {
+		t.Fatalf("fact_domain_family(aws_cloudtrail_activity_summary) after replay error = %v", err)
+	}
+	if ctFamily != "cloud_infra" {
+		t.Fatalf("fact_domain_family(aws_cloudtrail_activity_summary) after replay = %q, want cloud_infra", ctFamily)
+	}
 	mismatchAfterReapply := insertFact("fact-mismatch-after-reapply", "collector-aws-cloud.record", "code")
-	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after migration 506 replay")
+	requireSQLState(t, mismatchAfterReapply, "23514", "INSERT mismatched domain_family after migration 506+508 replay")
 }

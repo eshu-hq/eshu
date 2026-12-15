@@ -18,6 +18,7 @@ func TestAWSFactKindRegistry(t *testing.T) {
 		AWSResourcePolicyPermissionFactKind,
 		AWSWarningFactKind,
 		AWSServiceAttemptFactKind,
+		AWSCloudTrailActivitySummaryFactKind,
 	}
 	if len(kinds) != len(want) {
 		t.Fatalf("len(AWSFactKinds()) = %d, want %d", len(kinds), len(want))
@@ -92,4 +93,25 @@ func TestAWSServiceAttemptFamilyDeclarationReducerConsumed(t *testing.T) {
 		return
 	}
 	t.Fatalf("AWSFamilyDeclaration missing %q", AWSServiceAttemptFactKind)
+}
+
+func TestAWSCloudTrailActivitySummaryFamilyDeclarationReadOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range AWSFamilyDeclaration.Kinds {
+		if kind.Kind != AWSCloudTrailActivitySummaryFactKind {
+			continue
+		}
+		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json" {
+			t.Fatalf("PayloadSchema = %q, want sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json", kind.PayloadSchema)
+		}
+		if kind.ReadSurface != "GET /api/v0/security/cloudtrail/activity" {
+			t.Fatalf("ReadSurface = %q, want GET /api/v0/security/cloudtrail/activity", kind.ReadSurface)
+		}
+		if kind.Disposition != "read_only" {
+			t.Fatalf("Disposition = %q, want read_only", kind.Disposition)
+		}
+		return
+	}
+	t.Fatalf("AWSFamilyDeclaration missing %q", AWSCloudTrailActivitySummaryFactKind)
 }

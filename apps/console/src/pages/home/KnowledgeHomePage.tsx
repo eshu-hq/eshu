@@ -3,7 +3,7 @@
 // Search or ask first; then what needs attention, how to browse, who owns
 // what, and how complete Eshu's knowledge is. Every panel reads a contract-
 // typed endpoint (api/knowledgeHome.ts) and degrades on its own.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { HomeHero } from "./HomeHero";
@@ -29,6 +29,7 @@ import {
 import { loadRole, roleLens, saveRole, suggestedQuestions } from "./roles";
 import type { EshuApiClient } from "../../api/client";
 import { loadKnowledgeHome, loadingHome, type KnowledgeHomeData } from "../../api/knowledgeHome";
+import { useAsyncResource } from "../../hooks/useAsyncResource";
 import "./knowledgeHome.css";
 
 export interface KnowledgeHomePageProps {
@@ -38,20 +39,38 @@ export interface KnowledgeHomePageProps {
 
 export function KnowledgeHomePage({ client, onFind }: KnowledgeHomePageProps): React.JSX.Element {
   const navigate = useNavigate();
-  const [data, setData] = useState<KnowledgeHomeData>(loadingHome);
+  const [sectionState, setSectionState] = useState<{
+    readonly client: EshuApiClient | undefined;
+    readonly data: KnowledgeHomeData;
+  }>({ client, data: loadingHome });
   const [role, setRole] = useState<RoleId>(loadRole);
 
-  useEffect(() => {
-    if (client === undefined) return;
-    const controller = new AbortController();
-    setData(loadingHome);
-    void loadKnowledgeHome(
-      client,
-      (key, section) => setData((current) => ({ ...current, [key]: section })),
-      controller.signal,
-    );
-    return () => controller.abort();
-  }, [client]);
+  useAsyncResource(
+    async (signal) => {
+      const activeClient = client!;
+      setSectionState({ client: activeClient, data: loadingHome });
+      await loadKnowledgeHome(
+        activeClient,
+        (key, section) => {
+          if (signal.aborted) return;
+          setSectionState((current) =>
+            current.client === activeClient
+              ? { client: activeClient, data: { ...current.data, [key]: section } }
+              : { client: activeClient, data: { ...loadingHome, [key]: section } },
+          );
+        },
+        signal,
+      );
+      return true;
+    },
+    [client],
+    {
+      enabled: client !== undefined,
+      fallbackError: "Home unavailable.",
+    },
+  );
+
+  const data = sectionState.client === client ? sectionState.data : loadingHome;
 
   const lens = roleLens(role);
   const questions = useMemo(

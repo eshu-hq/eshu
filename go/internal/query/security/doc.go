@@ -44,5 +44,9 @@
 // group ingress/egress posture, ENI attachments, and risk flags, and
 // GET /api/v0/security/edge/cloudflare (capability "security.edge.cloudflare")
 // reporting Cloudflare DNS, Zone, WAF Ruleset, and Access app origin-bypass
-// posture with downstream toxic host counts.
+// posture with downstream toxic host counts, and
+// GET /api/v0/security/cloudtrail/activity (capability
+// "security.cloudtrail.activity.list", delegated to query/security/cloudtrail)
+// serving active-generation bounded CloudTrail activity summaries with
+// NOT_OBSERVED reason reporting (permission_denied vs uncollected).
 package security

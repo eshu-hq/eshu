@@ -63,10 +63,13 @@ func requiredFieldValue(t *testing.T, typ reflect.Type, jsonName string, nonEmpt
 		case reflect.Slice:
 			if nonEmpty {
 				// One element whose own shape is valid: a []map[string]string
-				// (members) needs a map element; any other slice gets a string
-				// element. Either way this is a present, non-empty collection.
+				// (members) needs a map element; a []struct needs a valid
+				// nested struct map; any other slice gets a string element.
 				if field.Type.Elem().Kind() == reflect.Map {
 					return []any{map[string]any{"k": "v"}}
+				}
+				if field.Type.Elem().Kind() == reflect.Struct {
+					return []any{requiredPayloadForType(t, field.Type.Elem(), nonEmpty)}
 				}
 				return []any{"x"}
 			}
@@ -100,8 +103,12 @@ func requiredFieldValue(t *testing.T, typ reflect.Type, jsonName string, nonEmpt
 			return 0.0
 		default:
 			if nonEmpty {
-				if enumVal, ok := firstJSONSchemaEnum(field.Tag.Get("jsonschema")); ok {
+				tag := field.Tag.Get("jsonschema")
+				if enumVal, ok := firstJSONSchemaEnum(tag); ok {
 					return enumVal
+				}
+				if strings.Contains(tag, "format=date-time") {
+					return "2026-12-15T12:00:00Z"
 				}
 				return "x"
 			}
@@ -172,6 +179,9 @@ func decodeEnvelopeByKind(t *testing.T, env Envelope) error {
 		return err
 	case FactKindAWSServiceAttempt:
 		_, err := DecodeAWSServiceAttempt(env)
+		return err
+	case FactKindAWSCloudTrailActivitySummary:
+		_, err := DecodeAWSCloudTrailActivitySummary(env)
 		return err
 	case FactKindEC2InstancePosture:
 		_, err := DecodeEC2InstancePosture(env)
@@ -829,6 +839,7 @@ var allDecodedKinds = []string{
 	FactKindAWSSecurityGroupRule,
 	FactKindAWSWarning,
 	FactKindAWSServiceAttempt,
+	FactKindAWSCloudTrailActivitySummary,
 	FactKindEC2InstancePosture,
 	FactKindRDSInstancePosture,
 	FactKindS3BucketPosture,
@@ -1151,6 +1162,7 @@ func isStrictNonEmptyRequiredKind(factKind string) bool {
 		FactKindIncidentRoutingObservedPagerDutyServiceDependency,
 		FactKindIncidentAlert,
 		FactKindAWSServiceAttempt,
+		FactKindAWSCloudTrailActivitySummary,
 		FactKindSecurityAlertCodeScanningAlert,
 		FactKindSecurityAlertSecretScanningAlert:
 		return true
@@ -1186,6 +1198,8 @@ func TestDecodeEachKind_UnsupportedMajorDeadLetters(t *testing.T) {
 				_, err = DecodeAWSWarning(env)
 			case FactKindAWSServiceAttempt:
 				_, err = DecodeAWSServiceAttempt(env)
+			case FactKindAWSCloudTrailActivitySummary:
+				_, err = DecodeAWSCloudTrailActivitySummary(env)
 			case FactKindEC2InstancePosture:
 				_, err = DecodeEC2InstancePosture(env)
 			case FactKindRDSInstancePosture:

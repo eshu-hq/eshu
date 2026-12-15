@@ -18,6 +18,9 @@ const (
 	FactKindAWSWarning = "aws_warning"
 	// FactKindAWSServiceAttempt is the "aws_service_attempt" fact kind.
 	FactKindAWSServiceAttempt = "aws_service_attempt"
+	// FactKindAWSCloudTrailActivitySummary is the
+	// "aws_cloudtrail_activity_summary" fact kind.
+	FactKindAWSCloudTrailActivitySummary = "aws_cloudtrail_activity_summary"
 	// FactKindEC2InstancePosture is the "ec2_instance_posture" fact kind.
 	FactKindEC2InstancePosture = "ec2_instance_posture"
 	// FactKindRDSInstancePosture is the "rds_instance_posture" fact kind.

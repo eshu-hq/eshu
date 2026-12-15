@@ -14,26 +14,24 @@ import (
 )
 
 // factKindSchemaFile maps a factschema.FactKind* constant identifier to its
-// checked-in JSON Schema file base name under sdk/go/factschema/schema/. This
-// mirrors the file-naming convention every schema in that directory follows
-// (fact kind name + ".v1.schema.json"); it is intentionally a lookup this
-// file owns (not derived from the fact-kind string via string manipulation
-// alone) so a future schema file rename is a one-line change here rather than
-// a silent lookup miss.
+// checked-in JSON Schema file base name under sdk/go/factschema/schema/
+// (kind + ".v1.schema.json"). Keeping the lookup explicit makes any schema
+// rename a one-line change here rather than a silent miss.
 var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifier to JSON-schema-filename lookup (e.g. vault_secret_engine_mount, k8s_service_account_token_posture); these are schema file names, not credentials.
-	"FactKindAWSResource":                 "aws_resource.v1.schema.json",
-	"FactKindAWSRelationship":             "aws_relationship.v1.schema.json",
-	"FactKindAWSSecurityGroupRule":        "aws_security_group_rule.v1.schema.json",
-	"FactKindEC2InstancePosture":          "ec2_instance_posture.v1.schema.json",
-	"FactKindS3BucketPosture":             "s3_bucket_posture.v1.schema.json",
-	"FactKindRDSInstancePosture":          "rds_instance_posture.v1.schema.json",
-	"FactKindS3ExternalPrincipalGrant":    "s3_external_principal_grant.v1.schema.json",
-	"FactKindAWSIAMPermission":            "aws_iam_permission.v1.schema.json",
-	"FactKindAWSResourcePolicyPermission": "aws_resource_policy_permission.v1.schema.json",
-	"FactKindAWSIAMPrincipal":             "aws_iam_principal.v1.schema.json",
-	"FactKindAWSDNSRecord":                "aws_dns_record.v1.schema.json",
-	"FactKindAWSWarning":                  "aws_warning.v1.schema.json",
-	"FactKindAWSServiceAttempt":           "aws_service_attempt.v1.schema.json",
+	"FactKindAWSResource":                  "aws_resource.v1.schema.json",
+	"FactKindAWSRelationship":              "aws_relationship.v1.schema.json",
+	"FactKindAWSSecurityGroupRule":         "aws_security_group_rule.v1.schema.json",
+	"FactKindEC2InstancePosture":           "ec2_instance_posture.v1.schema.json",
+	"FactKindS3BucketPosture":              "s3_bucket_posture.v1.schema.json",
+	"FactKindRDSInstancePosture":           "rds_instance_posture.v1.schema.json",
+	"FactKindS3ExternalPrincipalGrant":     "s3_external_principal_grant.v1.schema.json",
+	"FactKindAWSIAMPermission":             "aws_iam_permission.v1.schema.json",
+	"FactKindAWSResourcePolicyPermission":  "aws_resource_policy_permission.v1.schema.json",
+	"FactKindAWSIAMPrincipal":              "aws_iam_principal.v1.schema.json",
+	"FactKindAWSDNSRecord":                 "aws_dns_record.v1.schema.json",
+	"FactKindAWSWarning":                   "aws_warning.v1.schema.json",
+	"FactKindAWSServiceAttempt":            "aws_service_attempt.v1.schema.json",
+	"FactKindAWSCloudTrailActivitySummary": "aws_cloudtrail_activity_summary.v1.schema.json",
 	// Cross-provider image_reference family (#4685): the three cloud image
 	// reference kinds the shared container-image-identity reducer decodes
 	// through the typed seam (factschema_decode_imagereference.go). The OCI and

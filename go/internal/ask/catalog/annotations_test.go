@@ -333,6 +333,7 @@ func TestComputePostureProgressTrustedAdvisorAndSSMSummaryAnnotations(t *testing
 		"GET /api/v0/security/trusted-advisor/checks/summary",
 		"GET /api/v0/security/trusted-advisor/checks",
 		"GET /api/v0/security/trusted-advisor/resources",
+		"GET /api/v0/security/cloudtrail/activity",
 		"GET /api/v0/cloud/ssm-host-inventory/summary",
 	} {
 		got, ok := routes[route]

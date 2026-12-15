@@ -1,0 +1,33 @@
+{
+  "account_id": "123456789012",
+  "region": "us-east-1",
+  "anchor_finding_uid": "arn:aws:guardduty:us-east-1:123456789012:detector/det-1/finding/finding-001",
+  "anchor_finding_updated_at": "2026-12-15T12:00:00Z",
+  "anchor_kind": "access_key_id",
+  "anchor_value": "ASIAEXAMPLEKEYID1234",
+  "window_start": "2026-12-15T10:30:00Z",
+  "window_end": "2026-12-15T12:30:00Z",
+  "events": [
+    {
+      "event_id": "11111111-2222-3333-4444-555555555555",
+      "event_time": "2026-12-15T11:15:00Z",
+      "event_source": "s3.amazonaws.com",
+      "event_name": "GetObject",
+      "aws_region": "us-east-1",
+      "source_ip_address": "198.51.100.42",
+      "user_agent": "aws-cli/2.15.0",
+      "error_code": "AccessDenied",
+      "read_only": true,
+      "user_identity_type": "AssumedRole",
+      "user_identity_arn": "arn:aws:sts::123456789012:assumed-role/example-role/alice@example.com",
+      "principal_id": "AROAEXAMPLEPRINCIPAL:alice@example.com",
+      "access_key_id": "ASIAEXAMPLEKEYID1234",
+      "resource_arns": [
+        "arn:aws:s3:::example-bucket"
+      ]
+    }
+  ],
+  "truncated": false,
+  "collector_instance_id": "collector-aws-1",
+  "source_service": "guardduty"
+}

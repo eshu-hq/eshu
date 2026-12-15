@@ -187,6 +187,46 @@ describe("loadSourceBackedSuggestedQuestions", () => {
       "GET /api/v0/supply-chain/impact/findings",
     ]);
   });
+
+  it("displays repository names alongside workload:repository entity IDs in security suggestions", async () => {
+    const client = clientFor((_method, path) => {
+      if (path.startsWith("/api/v0/repositories")) {
+        return {
+          data: { repositories: [{ id: "repository:r_abc123", name: "billing-service" }] },
+          error: null,
+          truth: null,
+        };
+      }
+      if (path === "/api/v0/ecosystem/graph-summary") {
+        return { data: { hot_entities: [] }, error: null, truth: null };
+      }
+      if (path.startsWith("/api/v0/freshness/generations")) {
+        return { data: { generations: [] }, error: null, truth: null };
+      }
+      if (path.includes("severity=critical")) {
+        return {
+          data: {
+            findings: [
+              {
+                advisory_id: "GHSA-9999-test",
+                cvss_score: 9.8,
+                package_name: "nodemailer",
+                workload_ids: ["workload:repository:r_abc123"],
+                severity: "critical",
+              },
+            ],
+          },
+          error: null,
+          truth: null,
+        };
+      }
+      return { data: { findings: [] }, error: null, truth: null };
+    });
+
+    const questions = await loadSourceBackedSuggestedQuestions(client);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]?.reason).toContain("billing-service (workload:repository:r_abc123)");
+  });
 });
 
 function clientFor(

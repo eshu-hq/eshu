@@ -51,6 +51,7 @@ var arnKeys = []string{
 	"execution_role_arn", "role_arn", "role_arns", "principal_arn", "principal_arns", "repository_arn",
 	"bucket_arn", "instance_profile_arn", "profile_arn", "sse_kms_key_arn", "resources", "not_resources",
 	"correlation_anchors", "analyzer_arn", "boundary_policy_arn", "policy_arn", "resource_arn",
+	"resource_arns", "user_identity_arn",
 }
 
 // identKeys carry names or composite ids whose shape the engine sniffs
@@ -63,6 +64,7 @@ var identKeys = []string{
 	"source_statement_id", "statement_sid", "principal_value", "principal_id", "kms_key_id",
 	"performance_insights_kms_key_id", "hosted_zone_id", "correlation_hints", "assume_principals",
 	"finding_id", "path", "values",
+	"access_key_id", "anchor_finding_uid", "anchor_value", "event_id", "source_ip_address",
 }
 
 // awsIDKeys carry AWS-issued prefixed ids (i-, ami-, subnet-, sg-, eni-, vol-, ...).
@@ -86,10 +88,10 @@ var ipv4Keys = []string{"private_ipv4_address", "public_ip_address"}
 // enumKeys hold collector-defined enum values that carry no customer data;
 // they pass through verbatim so a learned token equal to one of their words
 // (a tag value "queue") cannot rewrite aws_sqs_queue.
-var enumKeys = []string{"resource_type", "target_type", "relationship_type", "service_kind", "source_type", "outcome"}
+var enumKeys = []string{"resource_type", "target_type", "relationship_type", "service_kind", "source_type", "outcome", "anchor_kind", "source_service"}
 
 // opaqueKeys are free text that no consumer parses: replaced wholesale.
-var opaqueKeys = []string{"description", "message", "unsupported_key"}
+var opaqueKeys = []string{"description", "message", "unsupported_key", "user_agent"}
 
 // keepKeys are enums, structure, digests, timestamps, numbers and booleans.
 // Nested objects (attributes, alias_target, geo_location, containers, ...)
@@ -122,4 +124,6 @@ var keepKeys = []string{
 	"versioning_enabled", "versioning_status", "ignore_public_acls",
 	"architecture", "capture_time", "epoch", "observation_time", "package_id", "partition",
 	"platform_name", "platform_type", "platform_version", "release",
+	"anchor_finding_updated_at", "aws_region", "error_code", "event_name", "event_source",
+	"event_time", "events", "read_only", "truncated", "user_identity_type", "window_end", "window_start",
 }

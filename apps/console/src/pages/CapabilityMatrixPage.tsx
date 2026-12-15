@@ -207,8 +207,8 @@ export function CapabilityMatrixPage({
                 <colgroup>
                   <col style={{ width: "24%" }} />
                   <col style={{ width: "20%" }} />
-                  <col style={{ width: "25%" }} />
-                  <col style={{ width: "7%" }} />
+                  <col style={{ width: "23%" }} />
+                  <col style={{ width: "9%" }} />
                   <col style={{ width: "14%" }} />
                   <col style={{ width: "10%" }} />
                 </colgroup>

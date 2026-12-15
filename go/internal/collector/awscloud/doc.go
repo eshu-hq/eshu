@@ -24,4 +24,7 @@
 // classifier custom patterns, and workflow graph payloads stay outside the
 // contract. GuardDuty finding-body capture, filter criteria, threat intel set
 // list contents, and IP set list contents also stay outside the contract.
+// NewCloudTrailActivitySummaryEnvelope builds validated, active-generation-only
+// aws_cloudtrail_activity_summary envelopes for the bounded dual-opt-in
+// GuardDuty finding-anchored CloudTrail LookupEvents exception (#12858).
 package awscloud
