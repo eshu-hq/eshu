@@ -233,3 +233,113 @@ func TestExtractEC2InstanceIdentityNodeRowsProjectsDisplayNameAndLaunchMetadata(
 		t.Fatalf("display-only row = %#v", rows[1])
 	}
 }
+
+func TestExtractEC2InstanceIdentityNodeRowsQuarantinesNonStringExtraAttributes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		attrs map[string]any
+	}{
+		{
+			name:  "non-string display_name",
+			attrs: map[string]any{"ami_id": "ami-1", "display_name": 12345},
+		},
+		{
+			name:  "non-string launch_template_id",
+			attrs: map[string]any{"ami_id": "ami-1", "launch_template_id": []string{"lt-0123456789abcdef0"}},
+		},
+		{
+			name:  "non-string autoscaling_group_name",
+			attrs: map[string]any{"ami_id": "ami-1", "autoscaling_group_name": true},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			envelopes := []facts.Envelope{
+				{
+					FactID:   "fact-bad-" + tc.name,
+					FactKind: cloud.AWSResourceFactKind,
+					Payload: map[string]any{
+						"account_id":    testEC2IdentityAccount,
+						"region":        testEC2IdentityRegion,
+						"resource_type": awsv1.ResourceTypeEC2Instance,
+						"resource_id":   "i-bad",
+						"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-bad",
+						"attributes":    tc.attrs,
+					},
+				},
+				ec2InstanceIdentityEnvelope("i-good", "arn:aws:ec2:us-east-1:123456789012:instance/i-good", "ami-good"),
+			}
+
+			rows, quarantined, err := ExtractEC2InstanceIdentityNodeRows(envelopes)
+			if err != nil {
+				t.Fatalf("unexpected fatal error: %v", err)
+			}
+			if len(quarantined) != 1 || quarantined[0].FactID != "fact-bad-"+tc.name {
+				t.Fatalf("quarantined = %+v, want 1 quarantined bad fact", quarantined)
+			}
+			if len(rows) != 1 || rows[0]["uid"] != ec2InstanceIdentityUID("i-good") {
+				t.Fatalf("rows = %#v, want valid sibling i-good preserved", rows)
+			}
+		})
+	}
+}
+
+func TestExtractEC2InstanceIdentityNodeRowsAcceptsStringMapAttributesAndDeduplicatesReingest(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "fact-str-map-1",
+			FactKind: cloud.AWSResourceFactKind,
+			Payload: map[string]any{
+				"account_id":    testEC2IdentityAccount,
+				"region":        testEC2IdentityRegion,
+				"resource_type": awsv1.ResourceTypeEC2Instance,
+				"resource_id":   "i-0000000000000000f",
+				"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-0000000000000000f",
+				"attributes": map[string]string{
+					"ami_id":                 "ami-old",
+					"display_name":           "asg-web-old",
+					"launch_template_id":     "lt-0123456789abcdef0",
+					"autoscaling_group_name": "asg-web",
+				},
+			},
+		},
+		{
+			FactID:   "fact-str-map-2",
+			FactKind: cloud.AWSResourceFactKind,
+			Payload: map[string]any{
+				"account_id":    testEC2IdentityAccount,
+				"region":        testEC2IdentityRegion,
+				"resource_type": awsv1.ResourceTypeEC2Instance,
+				"resource_id":   "i-0000000000000000f",
+				"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-0000000000000000f",
+				"attributes": map[string]string{
+					"ami_id":                 "ami-new",
+					"display_name":           "asg-web-new",
+					"launch_template_id":     "lt-0123456789abcdef0",
+					"autoscaling_group_name": "asg-web",
+				},
+			},
+		},
+	}
+
+	rows, quarantined, err := ExtractEC2InstanceIdentityNodeRows(envelopes)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("quarantined = %d, want 0", len(quarantined))
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1 converged row", len(rows))
+	}
+	if rows[0]["ami_id"] != "ami-new" || rows[0]["display_name"] != "asg-web-new" ||
+		rows[0]["launch_template_id"] != "lt-0123456789abcdef0" || rows[0]["autoscaling_group_name"] != "asg-web" {
+		t.Fatalf("converged row = %#v", rows[0])
+	}
+}

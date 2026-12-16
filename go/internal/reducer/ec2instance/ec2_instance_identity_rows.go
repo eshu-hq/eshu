@@ -4,6 +4,7 @@
 package ec2instance
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -108,10 +109,10 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 	// any stale identity properties, so skipping the write row is the correct
 	// absence, mirroring the uid-invalid skip.
 	amiID := strings.TrimSpace(attrs.AMIID)
-	nested := nestedEC2InstanceAttributes(resource.Attributes)
-	displayName := trimmedStringAttr(nested, "display_name")
-	launchTemplateID := trimmedStringAttr(nested, "launch_template_id")
-	asgName := trimmedStringAttr(nested, "autoscaling_group_name")
+	displayName, launchTemplateID, asgName, extraErr := decodeEC2InstanceExtraIdentityAttributes(resource)
+	if extraErr != nil {
+		return nil, "", false, factdecode.AttributeShapeAsFactDecodeError(env.FactKind, extraErr)
+	}
 	if amiID == "" && displayName == "" && launchTemplateID == "" && asgName == "" {
 		return nil, "", false, nil
 	}
@@ -133,20 +134,52 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 	return row, uid, true, nil
 }
 
-func nestedEC2InstanceAttributes(attrs map[string]any) map[string]any {
-	if len(attrs) == 0 {
-		return nil
+// decodeEC2InstanceExtraIdentityAttributes extracts optional string identity
+// attributes (display_name, launch_template_id, autoscaling_group_name) from
+// resource.Attributes["attributes"]. Mirrors factschema nestedAttributes by
+// supporting both map[string]any and map[string]string and failing with a
+// typed attribute shape error whenever a present field is non-string so
+// malformed inputs quarantine per-fact instead of silently dropping.
+func decodeEC2InstanceExtraIdentityAttributes(resource awsv1.Resource) (displayName, launchTemplateID, asgName string, err error) {
+	if len(resource.Attributes) == 0 {
+		return "", "", "", nil
 	}
-	nested, _ := attrs["attributes"].(map[string]any)
-	return nested
+	rawNested, exists := resource.Attributes["attributes"]
+	if !exists || rawNested == nil {
+		return "", "", "", nil
+	}
+	switch nested := rawNested.(type) {
+	case map[string]any:
+		if displayName, err = decodeOptionalStringAttr(nested, "display_name"); err != nil {
+			return "", "", "", err
+		}
+		if launchTemplateID, err = decodeOptionalStringAttr(nested, "launch_template_id"); err != nil {
+			return "", "", "", err
+		}
+		if asgName, err = decodeOptionalStringAttr(nested, "autoscaling_group_name"); err != nil {
+			return "", "", "", err
+		}
+		return displayName, launchTemplateID, asgName, nil
+	case map[string]string:
+		return strings.TrimSpace(nested["display_name"]),
+			strings.TrimSpace(nested["launch_template_id"]),
+			strings.TrimSpace(nested["autoscaling_group_name"]),
+			nil
+	default:
+		return "", "", "", fmt.Errorf("attributes: expected object, got %T", rawNested)
+	}
 }
 
-func trimmedStringAttr(attrs map[string]any, key string) string {
-	if len(attrs) == 0 {
-		return ""
+func decodeOptionalStringAttr(attrs map[string]any, key string) (string, error) {
+	raw, exists := attrs[key]
+	if !exists || raw == nil {
+		return "", nil
 	}
-	raw, _ := attrs[key].(string)
-	return strings.TrimSpace(raw)
+	str, ok := raw.(string)
+	if !ok {
+		return "", fmt.Errorf("attributes.%s: expected string, got %T", key, raw)
+	}
+	return strings.TrimSpace(str), nil
 }
 
 func optionalStringOrNil(value string) any {

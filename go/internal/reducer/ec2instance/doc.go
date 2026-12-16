@@ -15,14 +15,16 @@
 // cloud_resource_uid / canonical_nodes_committed readiness phase under its
 // own distinct entity key. The identity domain
 // ([EC2InstanceIdentityMaterializationHandler]) gates on that exact phase and
-// SETs only the disjoint ami_id property (retract-first per
+// SETs only the disjoint ami_id, display_name, launch_template_id, and
+// autoscaling_group_name properties (retract-first per
 // scope_id+evidence_source) onto the already-created node — never the base
 // identity/posture fields the node domain owns, so the dual-domain write is
 // safe to MERGE onto the same uid.
 //
 // Both handlers never fabricate graph state: a posture fact that carries
 // neither an instance id nor an arn, a tombstoned instance, and (identity
-// only) an instance with no observed ami_id produce no row. A malformed fact
+// only) an instance where all four identity augment properties are unobserved
+// produce no row. A malformed fact
 // is quarantined per-fact (input_invalid) while every valid fact in the same
 // batch still projects. Rows are deduplicated by uid under the #5007
 // max-source_order_key rule and sorted, so a batched write is byte-stable

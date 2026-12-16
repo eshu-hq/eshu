@@ -334,17 +334,17 @@ func ec2ParentProvenanceUnionArms() string {
 	}
 	paths := []parentPath{
 		{
-			pattern:       "(c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource)",
+			pattern:       "(c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
 			matchBasis:    MatchBasisEC2LaunchTemplateOwner,
 			evidenceKinds: []string{"ec2_instance_uses_launch_template"},
 		},
 		{
-			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource)",
+			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource {resource_type: 'aws_autoscaling_group'})",
 			matchBasis:    MatchBasisEC2AutoScalingGroupOwner,
 			evidenceKinds: []string{"autoscaling_group_contains_instance"},
 		},
 		{
-			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(:CloudResource)-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource)",
+			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(:CloudResource {resource_type: 'aws_autoscaling_group'})-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
 			matchBasis:    MatchBasisEC2LaunchTemplateOwner,
 			evidenceKinds: []string{"autoscaling_group_contains_instance", "autoscaling_group_uses_launch_template"},
 		},
