@@ -135,7 +135,9 @@ export function SetupPage({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to verify setup claim.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -161,7 +163,7 @@ export function SetupPage({
       switch (result.status) {
         case "admin_created":
           setStep("mfa");
-          void runSetupMFA();
+          await runSetupMFA();
           break;
         case "username_conflict":
           setErrorMsg("That username is already in use. Choose a different super-user username.");
@@ -183,7 +185,9 @@ export function SetupPage({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to create super-user account.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -260,7 +264,9 @@ export function SetupPage({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to finalize setup.");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 

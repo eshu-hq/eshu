@@ -471,4 +471,50 @@ describe("SetupPage — step 3 (TOTP QR + recovery codes) and step 4 local seal"
     expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
     expect(screen.getByText("EFGH-5678")).toBeInTheDocument();
   });
+
+  it("keeps MFA loading state active while /setup/mfa is still in flight after admin creation", async () => {
+    let resolveMfa!: (value: unknown) => void;
+    const client = makeClient((path) => {
+      if (path === "/api/v0/auth/setup/claim") return Promise.resolve({ status: "claimed" });
+      if (path === "/api/v0/auth/setup/admin") {
+        return Promise.resolve({
+          status: "admin_created",
+          tenant_id: "default",
+          workspace_id: "default",
+        });
+      }
+      if (path === "/api/v0/auth/setup/mfa") {
+        return new Promise((resolve) => {
+          resolveMfa = resolve;
+        });
+      }
+      return Promise.reject(new Error(`unexpected path ${path}`));
+    });
+
+    renderSetup(client, { claimMode: "setup_token" });
+    fireEvent.change(screen.getByLabelText(/setup token/i), {
+      target: { value: "tok-0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/^new password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    const status = await screen.findByText(/generating your one-time recovery codes/i);
+    expect(status.closest("[aria-busy='true']")).not.toBeNull();
+
+    resolveMfa({
+      status: "mfa_enrolled",
+      recovery_codes: ["KEEP-9999"],
+      auth: mockAuth,
+      csrf_token: "mfa-csrf",
+    });
+    expect(await screen.findByText("KEEP-9999")).toBeInTheDocument();
+  });
 });

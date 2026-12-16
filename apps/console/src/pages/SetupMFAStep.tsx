@@ -54,7 +54,7 @@ export function SetupMFAStep({
 
   if (codes === null) {
     return (
-      <div className="stage">
+      <div className="stage" aria-busy={retrying}>
         <div className="card-head">
           <h2 ref={headingRef} tabIndex={-1}>
             Securing your account
