@@ -87,6 +87,11 @@ var (
 // Migration 449 builds replacement fact_work_items_cross_scope_source_v3_idx
 // (including dns_record_materialization), and migration 450 drops v2_idx
 // concurrently; every tracked install converges once and stays converged.
+// fact_records_domain_family_fact_id_uniq (#11944): migration 511 creates the
+// name and is shipped and immutable (#7002 pins its checksum), so the create
+// stays in the tree. Migration 514 drops it concurrently to eliminate the
+// PostgreSQL ExecInsertIndexTuples UNIQUE_CHECK_YES dual-unique-index 23505
+// concurrency hazard; every tracked install converges once and stays converged.
 var replayRebuiltIndexNames = []string{
 	"fact_records_active_container_image_refs_idx",
 	"fact_records_active_package_dependency_entity_idx",
@@ -94,6 +99,7 @@ var replayRebuiltIndexNames = []string{
 	"fact_records_container_image_identity_service_anchor_idx",
 	"fact_records_container_image_identity_source_repository_anchor_idx",
 	"fact_records_container_image_identity_workload_anchor_idx",
+	"fact_records_domain_family_fact_id_uniq",
 	"fact_records_sci_foreign_member_tokens_v4_idx",
 	"fact_records_supply_chain_impact_advisory_lookup_idx",
 	"fact_records_supply_chain_impact_finding_id_idx",
