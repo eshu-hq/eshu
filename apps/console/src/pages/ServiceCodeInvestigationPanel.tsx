@@ -1,52 +1,40 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { EshuApiClient } from "../api/client";
-import {
-  loadCodeTopicInvestigation,
-  type CodeTopicInvestigation,
-  type CodeTopicNextCall,
-} from "../api/codeTopic";
+import { loadCodeTopicInvestigation, type CodeTopicNextCall } from "../api/codeTopic";
 import type { ServiceSpotlight } from "../api/serviceSpotlight";
 import { APP_ROUTE_PATHS } from "../appRoutePaths";
 import { loadConsoleEnvironment } from "../config/environment";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
 export function ServiceCodeInvestigationPanel({
   spotlight,
 }: {
   readonly spotlight: ServiceSpotlight;
 }): React.JSX.Element | null {
-  const [investigation, setInvestigation] = useState<CodeTopicInvestigation | undefined>();
-
-  useEffect(() => {
-    const environment = loadConsoleEnvironment();
-    if (environment.mode !== "private") {
-      return;
-    }
-    const client = new EshuApiClient({
-      apiKey: environment.apiKey,
-      baseUrl: environment.apiBaseUrl,
-    });
-    let active = true;
-    void loadCodeTopicInvestigation({
-      client,
-      repoName: spotlight.repoName,
-      serviceName: spotlight.name,
-    })
-      .then((loaded) => {
-        if (active) {
-          setInvestigation(loaded);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setInvestigation(undefined);
-        }
+  const environment = loadConsoleEnvironment();
+  const isPrivate = environment.mode === "private";
+  const investigationRes = useAsyncResource(
+    () => {
+      const client = new EshuApiClient({
+        apiKey: environment.apiKey,
+        baseUrl: environment.apiBaseUrl,
       });
-    return () => {
-      active = false;
-    };
-  }, [spotlight.name, spotlight.repoName]);
+      return loadCodeTopicInvestigation({
+        client,
+        repoName: spotlight.repoName,
+        serviceName: spotlight.name,
+      });
+    },
+    [spotlight.name, spotlight.repoName, isPrivate],
+    {
+      enabled: isPrivate,
+      resetDataOnReload: true,
+      fallbackError: "",
+    },
+  );
+  const investigation =
+    isPrivate && !investigationRes.error ? (investigationRes.data ?? undefined) : undefined;
 
   if (investigation === undefined) {
     return null;

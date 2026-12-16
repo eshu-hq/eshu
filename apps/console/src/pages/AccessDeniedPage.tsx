@@ -4,11 +4,12 @@
 // UX-only signal: the server enforces authorization on every admin API
 // route regardless of what this screen shows or hides.
 import { ShieldAlert } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Link } from "react-router";
 
 import { ADMIN_ROUTE_FAMILIES } from "../auth/capabilityAccess";
 import { Badge, Panel } from "../components/atoms";
+import { useFocusWhen } from "../hooks/usePageLifecycle";
 import "./accessDenied.css";
 
 export function AccessDeniedPage(): React.JSX.Element {
@@ -17,9 +18,7 @@ export function AccessDeniedPage(): React.JSX.Element {
   // of staying wherever focus was (often the document body), which silently
   // strands assistive-tech users on the previous page's context (issue #4996).
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
+  useFocusWhen(headingRef, true);
 
   return (
     <section className="page-shell">

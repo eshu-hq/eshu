@@ -378,7 +378,9 @@ function ContentSearchSession({
                         {result.language} · {result.lineCount} lines
                       </small>
                     </div>
-                    <pre className="content-search-snippet">{result.content.slice(0, 500)}</pre>
+                    {result.content.trim().length > 0 ? (
+                      <pre className="content-search-snippet">{result.content.slice(0, 500)}</pre>
+                    ) : null}
                   </li>
                 );
               })}

@@ -6,7 +6,7 @@
 //   4. Sign-in: optionally configure GitHub OAuth or Okta (OIDC/SAML) + owner group
 //      mapping, then permanently seal setup via POST /api/v0/auth/setup/complete
 import { AlertTriangle, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { AuthBrandMark } from "./AuthBrandMark";
 import { SetupIdPStep } from "./SetupIdPStep";
@@ -18,6 +18,7 @@ import { loadCurrentSession } from "../api/authSession";
 import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
 import { claimSetup, completeSetup, completeSetupMFA, createSetupAdmin } from "../api/setupSession";
 import type { SetupProof } from "../api/setupSession";
+import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
 import "./authFlow.css";
 
 export interface SetupPageProps {
@@ -70,14 +71,16 @@ export function SetupPage({
   const [saved, setSaved] = useState(false);
   const [idpChoice, setIdpChoice] = useState<SetupIdPChoice>("local");
   const [mfaFailed, setMfaFailed] = useState(false);
-  const [mfaAttempt, setMfaAttempt] = useState(0);
   const [needsRelogin, setNeedsRelogin] = useState(false);
   const mfaRequested = useRef(false);
+  const mountedRef = useRef(true);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, [step]);
+  useUnmountCleanup(() => {
+    mountedRef.current = false;
+  });
+
+  useFocusWhen(headingRef, true, step);
 
   function currentProof(): SetupProof {
     if (proofMode === "setup_token") {
@@ -162,6 +165,7 @@ export function SetupPage({
       switch (result.status) {
         case "admin_created":
           setStep("mfa");
+          void runSetupMFA();
           break;
         case "username_conflict":
           setErrorMsg("That username is already in use. Choose a different super-user username.");
@@ -188,54 +192,52 @@ export function SetupPage({
   }
 
   // Entering step 3 issues the authenticated owner session with defer_seal=true
-  // and generates the one-time recovery codes. Guarded by mfaRequested so React
-  // StrictMode double-invoke or navigating back from step 4 cannot double-POST.
-  useEffect(() => {
-    if (step !== "mfa" || mfaRequested.current) return;
+  // and generates the one-time recovery codes. Guarded by mfaRequested so
+  // navigating back from step 4 cannot double-POST.
+  async function runSetupMFA(): Promise<void> {
+    if (mfaRequested.current) return;
     mfaRequested.current = true;
     setSubmitting(true);
     setErrorMsg(null);
     setMfaFailed(false);
     setNeedsRelogin(false);
-    void (async () => {
-      try {
-        const result = await completeSetupMFA(client, { proof: currentProof(), deferSeal: true });
-        switch (result.status) {
-          case "completed":
-          case "mfa_enrolled":
-            setCodes(result.recoveryCodes);
-            setSession(result.session);
-            break;
-          case "invalid":
-            setMfaFailed(true);
-            setErrorMsg(invalidProofMessage());
-            break;
-          case "conflict":
-            await handleFinalizedConflict();
-            break;
-          case "gone":
-            setMfaFailed(true);
-            setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
-            break;
-        }
-      } catch (err: unknown) {
-        setMfaFailed(true);
-        setErrorMsg(err instanceof Error ? err.message : "Failed to generate recovery codes.");
-      } finally {
+    try {
+      const result = await completeSetupMFA(client, { proof: currentProof(), deferSeal: true });
+      if (!mountedRef.current) return;
+      switch (result.status) {
+        case "completed":
+        case "mfa_enrolled":
+          setCodes(result.recoveryCodes);
+          setSession(result.session);
+          break;
+        case "invalid":
+          setMfaFailed(true);
+          setErrorMsg(invalidProofMessage());
+          break;
+        case "conflict":
+          await handleFinalizedConflict();
+          break;
+        case "gone":
+          setMfaFailed(true);
+          setErrorMsg(SETUP_UNAVAILABLE_MESSAGE);
+          break;
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setMfaFailed(true);
+      setErrorMsg(err instanceof Error ? err.message : "Failed to generate recovery codes.");
+    } finally {
+      if (mountedRef.current) {
         setSubmitting(false);
       }
-    })();
-    // Intentionally keyed only on step and mfaAttempt: one-shot MFA enrollment
-    // runs on entering step "mfa" or clicking Retry, and client/proof/callback
-    // identity changes must not trigger a second POST /api/v0/auth/setup/mfa.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, mfaAttempt]);
+    }
+  }
 
   function handleRetryMFA(): void {
     mfaRequested.current = false;
     setMfaFailed(false);
     setErrorMsg(null);
-    setMfaAttempt((n) => n + 1);
+    void runSetupMFA();
   }
 
   async function handleSealAndFinish(): Promise<void> {

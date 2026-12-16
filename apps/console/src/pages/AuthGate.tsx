@@ -7,12 +7,13 @@
 // 409/401/403 recovery so the operator can sign in and finish sealing setup.
 // Both LoginPage and SetupPage stay React.lazy to preserve the console bundle
 // budget.
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import type { LoginPageProps } from "./LoginPage";
 import type { BrowserSessionResponse } from "../api/client";
 import { getSetupState } from "../api/setupSession";
 import type { SetupStateResponse } from "../api/setupSession";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 
 const LoginPage = lazy(() =>
   import("./LoginPage").then((module) => ({ default: module.LoginPage })),
@@ -33,41 +34,50 @@ export function AuthGate({
   onSuccess,
   ...loginProps
 }: AuthGateProps): React.JSX.Element {
-  // null = still checking; once GET /api/v0/auth/setup-state answers, holds
-  // the resolved state. A failed check assumes needs_setup=false (fall back to
-  // LoginPage — never surface an unexpected wizard on a transient error).
-  const [setupState, setSetupState] = useState<SetupStateResponse | null>(() =>
-    pendingSetupSession ? { needs_setup: true, bootstrap_mode: "" } : null,
+  const [trackedPending, setTrackedPending] = useState<BrowserSessionResponse | null>(
+    () => pendingSetupSession,
   );
   const [resumeSession, setResumeSession] = useState<BrowserSessionResponse | null>(
     () => pendingSetupSession,
   );
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
-  const prevPendingRef = useRef(pendingSetupSession);
 
-  useEffect(() => {
-    if (pendingSetupSession && pendingSetupSession !== prevPendingRef.current) {
-      prevPendingRef.current = pendingSetupSession;
-      setSetupState({ needs_setup: true, bootstrap_mode: "" });
+  if (pendingSetupSession !== trackedPending) {
+    setTrackedPending(pendingSetupSession);
+    if (pendingSetupSession) {
       setResumeSession(pendingSetupSession);
       setLoginNotice(null);
-      return;
     }
-    prevPendingRef.current = pendingSetupSession;
-    if (pendingSetupSession) return;
-    let cancelled = false;
-    getSetupState(loginProps.client)
-      .then((state) => {
-        if (!cancelled) setSetupState(state);
-      })
-      .catch((err: unknown) => {
+  }
+
+  // null = still checking; once GET /api/v0/auth/setup-state answers, holds
+  // the resolved state. A failed check assumes needs_setup=false (fall back to
+  // LoginPage — never surface an unexpected wizard on a transient error).
+  const setupRes = useAsyncResource(
+    async () => {
+      try {
+        return { client: loginProps.client, state: await getSetupState(loginProps.client) };
+      } catch (err: unknown) {
         console.warn("[eshu] GET /api/v0/auth/setup-state failed — falling back to login", err);
-        if (!cancelled) setSetupState({ needs_setup: false, bootstrap_mode: "" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [loginProps.client, pendingSetupSession]);
+        return {
+          client: loginProps.client,
+          state: { needs_setup: false, bootstrap_mode: "" } satisfies SetupStateResponse,
+        };
+      }
+    },
+    [loginProps.client, Boolean(pendingSetupSession)],
+    {
+      enabled: !pendingSetupSession,
+      initialLoading: !pendingSetupSession,
+      fallbackError: "",
+    },
+  );
+
+  const setupState: SetupStateResponse | null = pendingSetupSession
+    ? { needs_setup: true, bootstrap_mode: "" }
+    : setupRes.data?.client === loginProps.client
+      ? setupRes.data.state
+      : null;
 
   function handleSwitchToLogin(reason?: string): void {
     setResumeSession(null);
