@@ -442,35 +442,40 @@ func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {
 		migrationPath == factRecordsPartitionDeltaTriggerMigrationPath
 }
 
-// factRecordsHasNullDomainFamilyForDeferral checks whether migrations 516,
-// 517, and 517b must defer while the online domain_family backfill drains
-// pre-existing NULL rows (#12911). Checks the O(1) completion marker first,
-// then probes from the saved ctid frontier so mid-backfill runs avoid scanning
-// already-backfilled blocks, falling back to a full-table NULL probe.
+// factRecordsHasNullDomainFamilyForDeferral checks whether migrations 516/517/517b
+// must defer while domain_family backfills (#12911): checks the O(1) marker,
+// then probes ctid >= cursor (and < cursor if empty), logging WARN on error.
 func (executor schemaConnectionExecutor) factRecordsHasNullDomainFamilyForDeferral(ctx context.Context) (bool, error) {
 	var ready bool
-	if err := executor.conn.QueryRowContext(ctx, `
-		SELECT CASE
-			WHEN to_regclass('fact_records_domain_family_backfill_markers') IS NULL THEN FALSE
-			ELSE EXISTS (SELECT 1 FROM fact_records_domain_family_backfill_markers WHERE marker_name = $1)
-		END`, FactRecordsDomainFamilyBackfillMarker).Scan(&ready); err != nil {
+	if err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regclass('fact_records_domain_family_backfill_markers') IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM fact_records_domain_family_backfill_markers WHERE marker_name = $1) END`, FactRecordsDomainFamilyBackfillMarker).Scan(&ready); err != nil {
 		return false, fmt.Errorf("probe fact_records_domain_family_backfill_markers for bootstrap deferral: %w", err)
 	}
 	if ready {
 		return false, nil
 	}
 	var cursor string
-	if err := executor.conn.QueryRowContext(ctx, `
-		SELECT CASE
-			WHEN to_regclass('fact_records_domain_family_backfill_progress') IS NULL THEN ''
-			ELSE COALESCE((SELECT cursor_fact_id FROM fact_records_domain_family_backfill_progress WHERE marker_name = $1), '')
-		END`, FactRecordsDomainFamilyBackfillMarker).Scan(&cursor); err != nil {
+	if err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regclass('fact_records_domain_family_backfill_progress') IS NULL THEN '' ELSE COALESCE((SELECT cursor_fact_id FROM fact_records_domain_family_backfill_progress WHERE marker_name = $1), '') END`, FactRecordsDomainFamilyBackfillMarker).Scan(&cursor); err != nil {
 		return false, fmt.Errorf("read fact_records_domain_family_backfill_progress cursor for bootstrap deferral: %w", err)
 	}
 	if tid, ok := strings.CutPrefix(cursor, "ctid:"); ok && strings.HasPrefix(tid, "(") && strings.HasSuffix(tid, ")") {
 		var frontierNull bool
-		if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE ctid >= $1::tid AND domain_family IS NULL LIMIT 1)`, tid).Scan(&frontierNull); err == nil && frontierNull {
-			return true, nil
+		if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE ctid >= $1::tid AND domain_family IS NULL LIMIT 1)`, tid).Scan(&frontierNull); err != nil {
+			logger := executor.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.WarnContext(ctx, "postgres domain_family deferral frontier probe failed; falling back to full scan",
+				telemetry.EventAttr("bootstrap.postgres.migration.deferral_frontier_probe_failed"),
+				"cursor", cursor, "error", err,
+			)
+		} else if frontierNull || tid == "(0,0)" {
+			return frontierNull, nil
+		} else {
+			var prefixNull bool
+			if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE ctid < $1::tid AND domain_family IS NULL LIMIT 1)`, tid).Scan(&prefixNull); err != nil {
+				return false, fmt.Errorf("probe fact_records.domain_family prefix NULL rows for bootstrap deferral: %w", err)
+			}
+			return prefixNull, nil
 		}
 	}
 	var hasNull bool
