@@ -148,7 +148,7 @@ WHERE scope_id LIKE 'pkg-anchor-scope-%%';
 		t.Fatalf("seed package anchor scopes: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, fmt.Sprintf(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'pkg-anchor-fact-' || g,
     'pkg-anchor-scope-' || ((g-1)/%[1]d+1),
     'pkg-anchor-gen-' || ((g-1)/%[1]d+1),
@@ -160,7 +160,7 @@ SELECT 'pkg-anchor-fact-' || g,
         'entity_name', 'pkg-' || (1+g%%500),
         'entity_metadata', jsonb_build_object(
             'config_kind', 'dependency',
-            'package_manager', (ARRAY['npm','pypi','cargo','gomod'])[1+g%%4]))
+            'package_manager', (ARRAY['npm','pypi','cargo','gomod'])[1+g%%4])), fact_domain_family('content_entity')
 FROM generate_series(1, %[2]d) AS g;
 INSERT INTO package_manifest_consumption_keys (fact_id, scope_id, generation_id, repository_id, ecosystem, package_name)
 SELECT 'pkg-anchor-fact-' || g,

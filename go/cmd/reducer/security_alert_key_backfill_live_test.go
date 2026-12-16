@@ -59,11 +59,11 @@ func seedReducerSecurityAlertFacts(t *testing.T, ctx context.Context, db *sql.DB
 		ON CONFLICT (generation_id) DO NOTHING`,
 		`INSERT INTO fact_records (
 		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		) VALUES
-		('live-alert-1', 'scope-live', 'gen-live', 'security_alert.repository_alert', 'live-alert-1', 'github', 'live-alert-1', NOW(), NOW(), FALSE, '{"repository_id": "acme/live-app", "cve_id": "CVE-2026-1001"}'),
-		('live-cons-1',  'scope-live', 'gen-live', 'reducer_package_consumption_correlation', 'live-cons-1', 'package_registry', 'live-cons-1', NOW(), NOW(), FALSE, '{"repository_id": "acme/live-app", "package_id": "pkg:npm/live-pkg"}'),
-		('live-empty-1', 'scope-live', 'gen-live', 'security_alert.repository_alert', 'live-empty-1', 'github', 'live-empty-1', NOW(), NOW(), FALSE, '{}')`,
+		('live-alert-1', 'scope-live', 'gen-live', 'security_alert.repository_alert', 'live-alert-1', 'github', 'live-alert-1', NOW(), NOW(), FALSE, '{"repository_id": "acme/live-app", "cve_id": "CVE-2026-1001"}', fact_domain_family('security_alert.repository_alert')),
+		('live-cons-1',  'scope-live', 'gen-live', 'reducer_package_consumption_correlation', 'live-cons-1', 'package_registry', 'live-cons-1', NOW(), NOW(), FALSE, '{"repository_id": "acme/live-app", "package_id": "pkg:npm/live-pkg"}', fact_domain_family('reducer_package_consumption_correlation')),
+		('live-empty-1', 'scope-live', 'gen-live', 'security_alert.repository_alert', 'live-empty-1', 'github', 'live-empty-1', NOW(), NOW(), FALSE, '{}', fact_domain_family('security_alert.repository_alert'))`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("seed reducer security alert facts: %v", err)

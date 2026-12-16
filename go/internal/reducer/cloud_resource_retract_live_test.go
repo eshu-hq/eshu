@@ -112,10 +112,10 @@ ON CONFLICT (generation_id) DO UPDATE SET observed_at = EXCLUDED.observed_at, st
 		execSQL(`
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
-   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'aws_resource', $4, '1.0.0',
   'aws', $4, $5, $5, FALSE,
-  ('{"account_id": "111122223333", "region": "us-east-1", "resource_type": "aws_ec2_vpc", "resource_id": "' || $6 || '"}')::jsonb)`,
+  ('{"account_id": "111122223333", "region": "us-east-1", "resource_type": "aws_ec2_vpc", "resource_id": "' || $6 || '"}')::jsonb, fact_domain_family('aws_resource'))`,
 			prefix+"-fact-"+key, scope, gen, key, now, resourceID)
 	}
 	seedFact(gen6, "k-live", "vpc-live")

@@ -136,7 +136,7 @@ func seedReadinessCentralPin(
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -146,7 +146,7 @@ VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
             'entity_metadata', jsonb_build_object(
                 'config_kind', 'dependency', 'package_manager', $6::text,
                 'section', 'PackageVersion', 'value', '13.0.1',
-                'central_version_declaration', true)))`,
+                'central_version_declaration', true)), fact_domain_family('content_entity'))`,
 		factID, scopeID, scopeID+"-gen", repositoryID, name, packageManager); err != nil {
 		t.Fatalf("seed central pin %s: %v", factID, err)
 	}

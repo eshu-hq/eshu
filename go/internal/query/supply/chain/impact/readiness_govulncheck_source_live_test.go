@@ -40,8 +40,8 @@ VALUES ($1, 'repository', 'scanner_worker', $1, 'scanner_worker', $1, clock_time
 		{`INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ($1, $1 || '-gen', 'sync', clock_timestamp(), clock_timestamp(), 'active')`, []any{scopeID}},
 		{`UPDATE ingestion_scopes SET active_generation_id = $1 || '-gen' WHERE scope_id = $1`, []any{scopeID}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1 || '-warning-1', $1, $1 || '-gen', 'scanner_worker.warning', $1 || '-warning-key-1', 'scanner_worker', $1 || '-warning-1', clock_timestamp(), clock_timestamp(), FALSE, $2::jsonb)`, []any{scopeID, payload}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1 || '-warning-1', $1, $1 || '-gen', 'scanner_worker.warning', $1 || '-warning-key-1', 'scanner_worker', $1 || '-warning-1', clock_timestamp(), clock_timestamp(), FALSE, $2::jsonb, fact_domain_family('scanner_worker.warning'))`, []any{scopeID, payload}},
 	} {
 		if _, err := db.ExecContext(ctx, stmt.query, stmt.args...); err != nil {
 			t.Fatalf("seed govulncheck warning scope: %v", err)
@@ -141,8 +141,8 @@ func TestReadinessReportsGovulncheckSourceStateLive(t *testing.T) {
 // warning joins through.
 func seedGovulncheckModuleEvidence(t *testing.T, ctx context.Context, db *sql.DB, scopeID, payload string) {
 	t.Helper()
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1 || '-evidence-1', $1, $1 || '-gen', 'vulnerability.go_module_evidence', $1 || '-evidence-key-1', 'vulnerability_intelligence', $1 || '-evidence-1', clock_timestamp(), clock_timestamp(), FALSE, $2::jsonb)`, scopeID, payload); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1 || '-evidence-1', $1, $1 || '-gen', 'vulnerability.go_module_evidence', $1 || '-evidence-key-1', 'vulnerability_intelligence', $1 || '-evidence-1', clock_timestamp(), clock_timestamp(), FALSE, $2::jsonb, fact_domain_family('vulnerability.go_module_evidence'))`, scopeID, payload); err != nil {
 		t.Fatalf("seed govulncheck module evidence: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, "ANALYZE fact_records"); err != nil {

@@ -94,14 +94,14 @@ VALUES ('scan-generation-a', 'image://derived/target-a', 'snapshot', now(), now(
        ('scan-generation-c', 'image://derived/target-c', 'snapshot', now(), now(), 'active');
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'os-' || suffix, 'image://derived/target-' || suffix, 'scan-generation-' || suffix,
        'vulnerability.os_package', 'os-' || suffix, 'scanner_worker',
-       'os-' || suffix, now(), now(), '{}'::jsonb
+       'os-' || suffix, now(), now(), '{}'::jsonb, fact_domain_family('vulnerability.os_package')
 FROM (VALUES ('a'), ('b'), ('c')) AS packages(suffix);
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'read-finding-' || suffix, 'read-advisory', 'read-advisory-generation',
        'reducer_supply_chain_impact_finding', 'read-finding-' || suffix,
        'reducer', 'read-finding-' || suffix, now(), now(),
@@ -111,15 +111,15 @@ SELECT 'read-finding-' || suffix, 'read-advisory', 'read-advisory-generation',
              THEN 'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
              ELSE 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' END,
           'impact_status', 'affected_exact', 'priority_score', 1,
-          'evidence_fact_ids', jsonb_build_array('os-' || suffix))
+          'evidence_fact_ids', jsonb_build_array('os-' || suffix)), fact_domain_family('reducer_supply_chain_impact_finding')
 FROM (VALUES ('a'), ('b'), ('c')) AS findings(suffix);
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('read-finding-a-stale', 'read-advisory', 'read-advisory-generation',
         'reducer_supply_chain_impact_finding', 'read-finding-a-stale', 'reducer',
         'read-finding-a-stale', now(), now(),
-        '{"finding_id":"finding-a-stale","cve_id":"CVE-2026-9299","package_id":"pkg:deb/debian/openssl","subject_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","impact_status":"affected_exact","priority_score":9,"evidence_fact_ids":["os-a"]}'::jsonb);
+        '{"finding_id":"finding-a-stale","cve_id":"CVE-2026-9299","package_id":"pkg:deb/debian/openssl","subject_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","impact_status":"affected_exact","priority_score":9,"evidence_fact_ids":["os-a"]}'::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'));
 INSERT INTO provisional_finding_authority
   (finding_fact_id, scan_target_id, scan_generation_id, tenant_id, source_scope_id,
    source_activation_epoch, advisory_revision, complete)
@@ -140,11 +140,11 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('read-static-generation', 'read-static', 'snapshot', now(), now(), 'active');
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('read-static-finding', 'read-static', 'read-static-generation',
         'reducer_supply_chain_impact_finding', 'read-static-finding', 'reducer',
         'read-static-finding', now(), now(),
-        '{"finding_id":"static-finding","cve_id":"CVE-2026-STATIC","subject_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","impact_status":"affected_exact"}'::jsonb);
+        '{"finding_id":"static-finding","cve_id":"CVE-2026-STATIC","subject_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","impact_status":"affected_exact"}'::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'));
 INSERT INTO ingestion_scopes
   (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
    observed_at, ingested_at, status, active_generation_id)
@@ -154,11 +154,11 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('orphan-finding-generation', 'image://derived/orphan-finding', 'snapshot', now(), now(), 'active');
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('orphan-finding-fact', 'image://derived/orphan-finding', 'orphan-finding-generation',
         'reducer_supply_chain_impact_finding', 'orphan-finding-fact', 'reducer',
         'orphan-finding-fact', now(), now(),
-        '{"finding_id":"orphan-finding","cve_id":"CVE-2026-ORPHAN","subject_digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","impact_status":"affected_exact"}'::jsonb);
+        '{"finding_id":"orphan-finding","cve_id":"CVE-2026-ORPHAN","subject_digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","impact_status":"affected_exact"}'::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'));
 `); err != nil {
 			t.Fatalf("seed protected finding identity fixture: %v", err)
 		}

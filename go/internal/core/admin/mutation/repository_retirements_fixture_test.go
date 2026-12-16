@@ -77,8 +77,8 @@ VALUES ($1, $2, 'git', $1, 'git', $3, $4, $4, 'active', $5::jsonb)`, sc.id, sc.k
 VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, gen, sc.id, now)
 		db.exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, sc.id, gen)
 		db.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at)
-VALUES ($1, $2, $3, 'package_registry.package', $1, 'git', $1, $4, $4)`, sc.id+"-fact", sc.id, gen, now)
+    source_fact_key, observed_at, ingested_at, domain_family)
+VALUES ($1, $2, $3, 'package_registry.package', $1, 'git', $1, $4, $4, fact_domain_family('package_registry.package'))`, sc.id+"-fact", sc.id, gen, now)
 		db.exec(`INSERT INTO package_registry_identity_keys (fact_id, scope_id, generation_id, ecosystem, package_name, package_id)
 VALUES ($1, $2, $3, 'npm', 'pkg', 'npm://pkg')`, sc.id+"-fact", sc.id, gen)
 		for _, stage := range []string{"projector", "reducer"} {

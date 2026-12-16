@@ -59,13 +59,13 @@ func seedReducerRelationshipReferenceFacts(t *testing.T, ctx context.Context, db
 		ON CONFLICT (generation_id) DO NOTHING`,
 		`INSERT INTO fact_records (
 		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		) VALUES
-		('rel-v0-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-v0-1', 'git', 'rel-v0-1', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","artifact_type":"argocd","content":"kind: Application"}'),
-		('rel-v0-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-v0-2', 'git', 'rel-v0-2', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","content":"uses svc-a"}'),
-		('rel-miss-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'file', 'rel-miss-1', 'git', 'rel-miss-1', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","parsed_file_data":{"flux_git_repositories":[{"url":"https://github.com/acme/svc-b"}]}}'),
-		('rel-miss-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-miss-2', 'git', 'rel-miss-2', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","content":"uses svc-c"}'),
-		('rel-tomb-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-tomb-1', 'git', 'rel-tomb-1', NOW(), NOW(), TRUE, '{"repo_id":"live-rel","artifact_type":"argocd","content":"kind: Application"}')`,
+		('rel-v0-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-v0-1', 'git', 'rel-v0-1', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","artifact_type":"argocd","content":"kind: Application"}', fact_domain_family('content')),
+		('rel-v0-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-v0-2', 'git', 'rel-v0-2', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","content":"uses svc-a"}', fact_domain_family('content')),
+		('rel-miss-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'file', 'rel-miss-1', 'git', 'rel-miss-1', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","parsed_file_data":{"flux_git_repositories":[{"url":"https://github.com/acme/svc-b"}]}}', fact_domain_family('file')),
+		('rel-miss-2', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-miss-2', 'git', 'rel-miss-2', NOW(), NOW(), FALSE, '{"repo_id":"live-rel","content":"uses svc-c"}', fact_domain_family('content')),
+		('rel-tomb-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'content', 'rel-tomb-1', 'git', 'rel-tomb-1', NOW(), NOW(), TRUE, '{"repo_id":"live-rel","artifact_type":"argocd","content":"kind: Application"}', fact_domain_family('content'))`,
 		`INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, keys_version)
 		VALUES
 		('rel-v0-1', 'git-repository-scope:live-rel', 'gen-live-rel', 'live-rel', '|legacy|', 0),

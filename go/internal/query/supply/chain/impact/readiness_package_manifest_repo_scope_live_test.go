@@ -165,7 +165,7 @@ SELECT 'manifest-noise-scope-' || n, 'manifest-noise-gen-' || n, 'sync', clock_t
 FROM generate_series(1, `+strconv.Itoa(seededNoiseRepos)+`) AS n;
 UPDATE ingestion_scopes SET active_generation_id = 'manifest-noise-gen-' || substring(scope_id from 21)
 WHERE scope_id LIKE 'manifest-noise-scope-%';
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'manifest-noise-var-' || n || '-' || p,
        'manifest-noise-scope-' || n, 'manifest-noise-gen-' || n,
        'content_entity', 'manifest-noise-var-key-' || n || '-' || p, 'git', 'manifest-noise-var-' || n || '-' || p,
@@ -175,9 +175,9 @@ SELECT 'manifest-noise-var-' || n || '-' || p,
          'entity_type', 'Variable',
          'entity_name', 'DEP_' || p,
          'entity_metadata', jsonb_build_object('config_kind', 'dependency')
-       )
+       ), fact_domain_family('content_entity')
 FROM generate_series(1, `+strconv.Itoa(seededNoiseRepos)+`) AS n, generate_series(1, `+strconv.Itoa(factsPerNoiseRepo)+`) AS p;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'manifest-noise-gap-' || n, 'manifest-noise-scope-' || n, 'manifest-noise-gen-' || n,
        'content_entity', 'manifest-noise-gap-key-' || n, 'git', 'manifest-noise-gap-' || n,
        clock_timestamp(), clock_timestamp(), FALSE,
@@ -186,7 +186,7 @@ SELECT 'manifest-noise-gap-' || n, 'manifest-noise-scope-' || n, 'manifest-noise
          'entity_type', 'Variable',
          'entity_name', 'GAP_NOISE',
          'entity_metadata', jsonb_build_object('config_kind', 'vcs_dependency', 'package_manager', 'npm')
-       )
+       ), fact_domain_family('content_entity')
 FROM generate_series(1, `+strconv.Itoa(seededNoiseRepos)+`) AS n;
 `); err != nil {
 		t.Fatalf("seed noise manifest repositories: %v", err)
@@ -202,7 +202,7 @@ UPDATE ingestion_scopes SET active_generation_id = 'manifest-target-gen' WHERE s
 		t.Fatalf("seed target manifest scope: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'manifest-target-var-' || p, 'manifest-target-scope', 'manifest-target-gen',
        'content_entity', 'manifest-target-var-key-' || p, 'git', 'manifest-target-var-' || p,
        clock_timestamp(), clock_timestamp(), FALSE,
@@ -211,13 +211,13 @@ SELECT 'manifest-target-var-' || p, 'manifest-target-scope', 'manifest-target-ge
          'entity_type', 'Variable',
          'entity_name', 'DEP_TARGET_' || p,
          'entity_metadata', jsonb_build_object('config_kind', 'dependency')
-       )
+       ), fact_domain_family('content_entity')
 FROM generate_series(1, `+strconv.Itoa(targetManifestFactCount)+`) AS p;
 `, targetRepositoryIDLiteral); err != nil {
 		t.Fatalf("seed target manifest facts: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'manifest-target-gap-' || kind, 'manifest-target-scope', 'manifest-target-gen',
        'content_entity', 'manifest-target-gap-key-' || kind, 'git', 'manifest-target-gap-' || kind,
        clock_timestamp(), clock_timestamp(), FALSE,
@@ -226,7 +226,7 @@ SELECT 'manifest-target-gap-' || kind, 'manifest-target-scope', 'manifest-target
          'entity_type', 'Variable',
          'entity_name', 'GAP_TARGET_' || kind,
          'entity_metadata', jsonb_build_object('config_kind', kind, 'package_manager', 'npm')
-       )
+       ), fact_domain_family('content_entity')
 FROM unnest(ARRAY['vcs_dependency', 'path_dependency']) AS kind;
 `, targetRepositoryIDLiteral); err != nil {
 		t.Fatalf("seed target dependency-gap facts: %v", err)

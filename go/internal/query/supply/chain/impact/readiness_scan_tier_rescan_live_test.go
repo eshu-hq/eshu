@@ -62,33 +62,33 @@ UPDATE ingestion_scopes SET active_generation_id = 'rescan-gen-new' WHERE scope_
 	// scope-level key. Parameterized INSERTs are issued separately: pgx's
 	// extended protocol rejects multi-statement query text.
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('rescan-analysis-old', 'rescan-scope', 'rescan-gen-old', 'scanner_worker.analysis', 'rescan-analysis-old-key', 'scanner_worker', 'rescan-analysis-old', clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('analyzer', 'image_unpacking', 'target_kind', 'image', 'target_locator_hash', md5('rescan-old'), 'analysis_status', 'completed', 'coverage_status', 'supported',
     'result_count', 3, 'fact_count', 3, 'image_reference', 'registry.example.com/team/rescanned:prod',
-    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'))
+    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis'))
 `, oldDigest); err != nil {
 		t.Fatalf("seed old analysis fact: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('rescan-analysis-new', 'rescan-scope', 'rescan-gen-new', 'scanner_worker.analysis', 'rescan-analysis-new-key', 'scanner_worker', 'rescan-analysis-new', clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('analyzer', 'image_unpacking', 'target_kind', 'image', 'target_locator_hash', md5('rescan-new'), 'analysis_status', 'completed', 'coverage_status', 'supported',
     'result_count', 5, 'fact_count', 5, 'image_reference', 'registry.example.com/team/rescanned:prod',
-    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'))
+    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis'))
 `, newDigest); err != nil {
 		t.Fatalf("seed new analysis fact: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'rescan-ospkg-old-' || p, 'rescan-scope', 'rescan-gen-old', 'vulnerability.os_package', 'rescan-ospkg-old-key-' || p, 'scanner_worker', 'rescan-ospkg-old-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-old-' || p, 'arch', 'amd64',
-    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 3) AS p;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'rescan-ospkg-new-' || p, 'rescan-scope', 'rescan-gen-new', 'vulnerability.os_package', 'rescan-ospkg-new-key-' || p, 'scanner_worker', 'rescan-ospkg-new-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-new-' || p, 'arch', 'amd64',
-    'installed_version_raw', '2.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '2.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 5) AS p;
 ANALYZE fact_records;
 ANALYZE ingestion_scopes;
@@ -105,11 +105,11 @@ ANALYZE scope_generations;
 	// set), so only the reducer_container_image_identity facts under the
 	// active generation are added here.
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('rescan-identity-old', 'rescan-scope', 'rescan-gen-new', 'reducer_container_image_identity', 'rescan-identity-old-key', 'reducer', 'rescan-identity-old', clock_timestamp(), clock_timestamp(), FALSE,
-  jsonb_build_object('digest', $1::text, 'image_ref', 'registry.example.com/team/rescanned:prod')),
+  jsonb_build_object('digest', $1::text, 'image_ref', 'registry.example.com/team/rescanned:prod'), fact_domain_family('reducer_container_image_identity')),
  ('rescan-identity-new', 'rescan-scope', 'rescan-gen-new', 'reducer_container_image_identity', 'rescan-identity-new-key', 'reducer', 'rescan-identity-new', clock_timestamp(), clock_timestamp(), FALSE,
-  jsonb_build_object('digest', $2::text, 'image_ref', 'registry.example.com/team/rescanned:prod'));
+  jsonb_build_object('digest', $2::text, 'image_ref', 'registry.example.com/team/rescanned:prod'), fact_domain_family('reducer_container_image_identity'));
 `, oldDigest, newDigest); err != nil {
 		t.Fatalf("seed identity rows: %v", err)
 	}

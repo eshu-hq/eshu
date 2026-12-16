@@ -111,7 +111,7 @@ func seedReadinessConstraintsURLRow(
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -119,7 +119,7 @@ VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
             'entity_type', 'Variable',
             'entity_name', $5::text,
             'entity_metadata', jsonb_build_object(
-                'config_kind', 'url_dependency', 'package_manager', 'pypi'`+flag+`)))`,
+                'config_kind', 'url_dependency', 'package_manager', 'pypi'`+flag+`)), fact_domain_family('content_entity'))`,
 		factID, scopeID, scopeID+"-gen", repositoryID, name); err != nil {
 		t.Fatalf("seed constraints url row %s: %v", factID, err)
 	}

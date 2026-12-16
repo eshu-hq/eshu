@@ -219,7 +219,7 @@ WHERE scope_id = 'readiness-over500-scan';
 
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
     'readiness-over500-analysis-' || n,
@@ -236,12 +236,12 @@ SELECT
         'analysis_status', 'completed',
         'coverage_status', 'supported',
         'analyzer', 'ospkg'
-    )
+    ), fact_domain_family('scanner_worker.analysis')
 FROM generate_series(1, 513) AS n;
 
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
     'readiness-over500-sbom-document-' || n,
@@ -254,12 +254,12 @@ SELECT
     jsonb_build_object(
         'document_id', 'readiness-over500-doc-' || n,
         'subject_digest', 'sha256:' || lpad(to_hex(n), 64, '0')
-    )
+    ), fact_domain_family('sbom.document')
 FROM generate_series(1, 513) AS n;
 
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
     'readiness-over500-sbom-component-' || n,
@@ -273,7 +273,7 @@ SELECT
         'document_id', 'readiness-over500-doc-' || n,
         'package_id', 'npm://registry.npmjs.org/pkg-' || n,
         'name', 'pkg-' || n
-    )
+    ), fact_domain_family('sbom.component')
 FROM generate_series(1, 513) AS n;
 
 ANALYZE ingestion_scopes;
@@ -312,18 +312,18 @@ WHERE scope_id = 'readiness-over500-unrelated-sbom'
 ;
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES
     ('readiness-over500-unrelated-document', 'readiness-over500-unrelated-sbom',
      'readiness-over500-unrelated-generation', 'sbom.document',
      'readiness-over500-unrelated-document', 'sbom', 'readiness-over500-unrelated-document',
      clock_timestamp(), clock_timestamp(), FALSE,
-     '{"document_id":"readiness-over500-doc-1","subject_digest":"sha256:0000000000000000000000000000000000000000000000000000000000000001"}'::jsonb),
+     '{"document_id":"readiness-over500-doc-1","subject_digest":"sha256:0000000000000000000000000000000000000000000000000000000000000001"}'::jsonb, fact_domain_family('sbom.document')),
     ('readiness-over500-unrelated-warning', 'readiness-over500-unrelated-sbom',
      'readiness-over500-unrelated-generation', 'sbom.warning',
      'readiness-over500-unrelated-warning', 'sbom', 'readiness-over500-unrelated-warning',
      clock_timestamp(), clock_timestamp(), FALSE,
-     '{"document_id":"readiness-over500-doc-1","reason":"unsupported_field"}'::jsonb);
+     '{"document_id":"readiness-over500-doc-1","reason":"unsupported_field"}'::jsonb, fact_domain_family('sbom.warning'));
 	`); err != nil {
 		t.Fatalf("seed cross-scope SBOM warning: %v", err)
 	}

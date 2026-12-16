@@ -97,12 +97,12 @@ VALUES ('orphan-registry', 'readiness-registry-default', 'readiness-registry-def
 	// orphan above would have mattered had it been read.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+    source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('orphan-manifest', 'readiness-consumption-consuming-one', 'readiness-consumption-consuming-one-gen',
         'content_entity', 'orphan-manifest', 'git', 'orphan-manifest',
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object('repo_id', 'repository:orphan', 'entity_type', 'Variable', 'entity_name', 'lodash',
-            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')))`); err != nil {
+            'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')), fact_domain_family('content_entity'))`); err != nil {
 		t.Fatalf("give the orphan manifest key a fact: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM package_manifest_consumption_key_dirty_scopes`); err != nil {
@@ -118,11 +118,11 @@ VALUES ('orphan-manifest', 'readiness-consumption-consuming-one', 'readiness-con
 	// behind it is a second owner, so the orphan above would have mattered.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+    source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('orphan-registry', 'readiness-registry-default', 'readiness-registry-default-gen',
         'package_registry.package', 'orphan-registry', 'registry', 'orphan-registry',
         clock_timestamp(), clock_timestamp(), FALSE,
-        '{"package_id":"npm://registry.example/lodash","ecosystem":"npm","raw_name":"lodash"}'::jsonb)`); err != nil {
+        '{"package_id":"npm://registry.example/lodash","ecosystem":"npm","raw_name":"lodash"}'::jsonb, fact_domain_family('package_registry.package'))`); err != nil {
 		t.Fatalf("give the orphan registry key a fact: %v", err)
 	}
 	// The fact insert marks its scope dirty; the existing key row already

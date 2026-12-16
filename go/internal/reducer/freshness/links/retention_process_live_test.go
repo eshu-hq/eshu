@@ -269,9 +269,9 @@ func TestLinkAndRetentionProcessesRace(t *testing.T) {
 			}
 			l.exec(t, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
+    source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT $2 || '/' || i, $1, $2, 'content_entity', 'ent:' || i, 'git', 'ent:' || i, 'f' || (i / 50) || '.go',
-       $3, $3, FALSE, jsonb_build_object('n', i, 'v', CASE WHEN i % $5 = 0 THEN $4 ELSE 0 END, 'body', repeat('x', 200))
+       $3, $3, FALSE, jsonb_build_object('n', i, 'v', CASE WHEN i % $5 = 0 THEN $4 ELSE 0 END, 'body', repeat('x', 200)), fact_domain_family('content_entity')
 FROM generate_series(1, 2000) AS i`, scopeID, gen, fixtureEpoch, g, changeEvery(i))
 		}
 		l.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, scopeID+"-g2")

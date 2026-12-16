@@ -76,12 +76,12 @@ SELECT CASE WHEN i <= $1 THEN 'terraform_state:state_snapshot:s3:tf-' || i || ':
 FROM generate_series(1, $2) AS i CROSS JOIN generate_series(1, 3) AS g`, f.stateScopes, f.stateScopes+f.malformedScopes)
 		mustExec(ctx, t, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-  source_fact_key, observed_at, ingested_at, payload)
+  source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'tfw-' || gen.generation_id || '-' || n, gen.scope_id, gen.generation_id, 'terraform_state_warning',
        'wk' || n, 'terraform_state', 'wfk' || n, gen.observed_at + make_interval(secs => n), gen.ingested_at,
        jsonb_build_object('warning_kind', (ARRAY['state_missing', 'sensitive_skip', 'output_value_dropped'])[1 + n % 3],
          'reason', 'reason-' || (n % 4), 'severity', 'warning', 'actionability', 'operator',
-         'source', 'terraform_state', 'source_handle', 'handle-' || n)
+         'source', 'terraform_state', 'source_handle', 'handle-' || n), fact_domain_family('terraform_state_warning')
 FROM scope_generations gen CROSS JOIN generate_series(1, $1) AS n
 WHERE gen.scope_id LIKE 'state_snapshot:%'`, f.warningsPerScope)
 	}
@@ -99,12 +99,12 @@ SELECT 'gen:tfrepo-' || i || ':' || g, 'tfrepo-' || i, 'snapshot', now() - make_
 FROM generate_series(1, $1) AS i CROSS JOIN generate_series(1, 3) AS g`, f.gitRepos)
 		mustExec(ctx, t, database, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-  source_fact_key, observed_at, ingested_at, payload)
+  source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'tfg-' || gen.generation_id || '-' || n, gen.scope_id, gen.generation_id, 'terraform_state_warning',
        'gk' || n, 'git', 'gfk' || n, gen.observed_at + make_interval(secs => n), gen.ingested_at,
        jsonb_build_object('warning_kind', 'unresolved_backend_expression', 'reason', 'dynamic_backend',
          'severity', 'warning', 'actionability', 'author', 'source', 'git', 'repo_id', 'repo-' || substring(gen.scope_id from 8),
-         'source_path', 'infra/backend' || (n % 3) || '.tf')
+         'source_path', 'infra/backend' || (n % 3) || '.tf'), fact_domain_family('terraform_state_warning')
 FROM scope_generations gen CROSS JOIN generate_series(1, $1) AS n
 WHERE gen.scope_id LIKE 'tfrepo-%'`, f.gitWarnings)
 	}
@@ -233,9 +233,9 @@ func TestTerraformModelServedEqualToLiveLive(t *testing.T) {
 			t.Fatalf("RunOnce() = %+v", pass)
 		}
 		mustExec(ctx, t, database, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'late-warning', gen.scope_id, gen.generation_id, 'terraform_state_warning', 'late', 'terraform_state', 'late', now(), now(),
-       jsonb_build_object('warning_kind', 'state_missing', 'reason', 'late', 'severity', 'warning', 'actionability', 'operator', 'source', 'terraform_state', 'source_handle', 'late')
+       jsonb_build_object('warning_kind', 'state_missing', 'reason', 'late', 'severity', 'warning', 'actionability', 'operator', 'source', 'terraform_state', 'source_handle', 'late'), fact_domain_family('terraform_state_warning')
 FROM scope_generations gen WHERE gen.status = 'active' AND gen.scope_id LIKE 'state_snapshot:%' LIMIT 1`)
 		model, live := terraformSnapshotPair(ctx, t, database)
 		if reflect.DeepEqual(model.TerraformStateRecentWarnings, live.TerraformStateRecentWarnings) {

@@ -362,8 +362,8 @@ func groupedLiveFact(t *testing.T, ctx context.Context, database *sql.DB, factID
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, NOW(), NOW(), $5::jsonb)`,
+  source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, NOW(), NOW(), $5::jsonb, fact_domain_family($4))`,
 			factID, scopeID, generationID, kind, string(body)); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}
@@ -376,7 +376,7 @@ func groupedLiveNonEOLFindingPadBulk(t *testing.T, ctx context.Context, database
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, payload)
+  source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'fact:eol_pad:' || LPAD(n::text, 4, '0'),
        $1, $2, $3, 'fact:eol_pad:' || LPAD(n::text, 4, '0'),
        '1.0.0', 'synthetic', 1, 'observed', 'synthetic',
@@ -391,7 +391,7 @@ SELECT 'fact:eol_pad:' || LPAD(n::text, 4, '0'),
          'priority_score', 40,
          'priority_bucket', 'medium',
          'cvss_score', 5.0
-       )
+       ), fact_domain_family($3)
 FROM generate_series(1, $5::int) AS n`, scopeID, generationID, FindingFactKind, repositoryID, count); err != nil {
 			t.Fatalf("seed %d non-EOL findings: %v", count, err)
 		}
@@ -450,8 +450,8 @@ func groupedLiveFactAt(
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'kubernetes_live', 1, 'observed', 'kubernetes_live', $1, $5, $5, $6, $7::jsonb)`,
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, '1.0.0', 'kubernetes_live', 1, 'observed', 'kubernetes_live', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 			factID, scopeID, generationID, kind, observedAt, tombstone, string(body)); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}
@@ -831,7 +831,7 @@ FROM generate_series(1, 25) AS c, generate_series(1, 5) AS s`); err != nil {
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
   'fact:scale:ns:sup:' || s || ':' || c || ':' || n,
@@ -846,7 +846,7 @@ SELECT
     'cluster_id', 'scale-c' || c,
     'namespace', 'ns-' || n,
     'labels', jsonb_build_object('app.kubernetes.io/environment', CASE WHEN n % 2 = 0 THEN 'production' ELSE 'staging' END)
-  )
+  ), fact_domain_family('kubernetes_live.namespace')
 FROM generate_series(1, 5) AS s, generate_series(1, 25) AS c, generate_series(1, 20) AS n`); err != nil {
 		t.Fatalf("seed superseded namespace facts: %v", err)
 	}
@@ -854,7 +854,7 @@ FROM generate_series(1, 5) AS s, generate_series(1, 25) AS c, generate_series(1,
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
   'fact:scale:corr:sup:' || s || ':' || i,
@@ -872,7 +872,7 @@ SELECT
     'join_mode', 'digest',
     'identity_edge_key', '',
     'provenance_only', false
-  )
+  ), fact_domain_family('reducer_kubernetes_correlation')
 FROM generate_series(1, 5) AS s, generate_series(1, 1000) AS i`); err != nil {
 		t.Fatalf("seed superseded correlation facts: %v", err)
 	}
@@ -883,7 +883,7 @@ FROM generate_series(1, 5) AS s, generate_series(1, 1000) AS i`); err != nil {
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
   'fact:scale:ns:' || c || ':' || n,
@@ -898,7 +898,7 @@ SELECT
     'cluster_id', 'scale-c' || c,
     'namespace', 'ns-' || n,
     'labels', jsonb_build_object('app.kubernetes.io/environment', CASE WHEN n % 2 = 0 THEN 'production' ELSE 'staging' END)
-  )
+  ), fact_domain_family('kubernetes_live.namespace')
 FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
 		t.Fatalf("seed 2500 namespace facts: %v", err)
 	}
@@ -906,7 +906,7 @@ FROM generate_series(1, 25) AS c, generate_series(1, 100) AS n`); err != nil {
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
   'fact:scale:corr:' || i,
@@ -924,7 +924,7 @@ SELECT
     'join_mode', 'digest',
     'identity_edge_key', '',
     'provenance_only', false
-  )
+  ), fact_domain_family('reducer_kubernetes_correlation')
 FROM generate_series(1, 1000) AS i`); err != nil {
 		t.Fatalf("seed 1000 correlation facts: %v", err)
 	}
@@ -932,7 +932,7 @@ FROM generate_series(1, 1000) AS i`); err != nil {
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT
   'fact:scale:noise:' || i,
@@ -942,7 +942,7 @@ SELECT
   'stable:scale:noise:' || i,
   '1.0.0', 'git', 1, 'observed', 'git',
   'src:scale:noise:' || i, NOW(), NOW(), FALSE,
-  jsonb_build_object('repo_id', 'repository:scale-' || ((i % 8000) + 1))
+  jsonb_build_object('repo_id', 'repository:scale-' || ((i % 8000) + 1)), fact_domain_family('content_entity')
 FROM generate_series(1, 10000) AS i`); err != nil {
 		t.Fatalf("seed 10000 noise facts: %v", err)
 	}
@@ -1361,8 +1361,8 @@ func groupedLiveAWSImageReferenceFact(
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence, source_system,
-  source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'aws_image_reference', $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, NOW(), NOW(), $4, $5::jsonb)`,
+  source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, 'aws_image_reference', $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, NOW(), NOW(), $4, $5::jsonb, fact_domain_family('aws_image_reference'))`,
 			factID, scopeID, generationID, tombstone, string(body)); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}

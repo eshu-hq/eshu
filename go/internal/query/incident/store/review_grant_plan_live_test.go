@@ -38,26 +38,26 @@ func seedReviewGrantScaleCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		SELECT 'gen:review-fill-' || n, 'scope:review-fill-' || n, 'scheduled', now(), now(), 'active'
 		FROM generate_series(1, 200) AS n`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT 'fact-repo-fill-' || n, 'scope:review-fill-' || n, 'gen:review-fill-' || n, 'repository', 'fill-repo-' || n,
 			'1.0.0', 'git', 'fill-repo-' || n, now(), now(), FALSE,
-			jsonb_build_object('repo_id', 'repository:fill-' || n, 'repo_slug', 'acme/fill' || n, 'name', 'fill' || n)
+			jsonb_build_object('repo_id', 'repository:fill-' || n, 'repo_slug', 'acme/fill' || n, 'name', 'fill' || n), fact_domain_family('repository')
 		FROM generate_series(1, 200) AS n`)
 	exec(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 		VALUES ('scope:review-fill-wi', 'jira', 'jira', 'fill-wi', 'jira', 'fill-wi', now(), now(), 'active', 'gen:review-fill-wi', '{}'::jsonb)`)
 	exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		VALUES ('gen:review-fill-wi', 'scope:review-fill-wi', 'scheduled', now(), now(), 'active')`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT 'fact-fill-wi-' || n, 'scope:review-fill-wi', 'gen:review-fill-wi', 'work_item.record', 'fill-wi-' || n,
 			'1.0.0', 'jira', 'fill-wi-' || n, now(), now(), FALSE,
 			jsonb_build_object('provider', 'jira_cloud', 'provider_work_item_id', 'fill-' || n, 'work_item_key', 'FILL-' || n,
-				'project_id', 'p1', 'status_id', 's1', 'summary', 'filler')
+				'project_id', 'p1', 'status_id', 's1', 'summary', 'filler'), fact_domain_family('work_item.record')
 		FROM generate_series(1, 20000) AS n`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT 'fact-fill-link-' || n, 'scope:review-fill-wi', 'gen:review-fill-wi', 'work_item.external_link', 'fill-link-' || n,
 			'1.0.0', 'jira', 'fill-link-' || n, now(), now(), FALSE,
 			jsonb_build_object('provider', 'jira_cloud', 'provider_work_item_id', 'fill-' || n, 'work_item_key', 'FILL-' || n,
-				'linked_repository_id', 'repository:fill-1', 'url', 'https://example.atlassian.net/browse/FILL-' || n)
+				'linked_repository_id', 'repository:fill-1', 'url', 'https://example.atlassian.net/browse/FILL-' || n), fact_domain_family('work_item.external_link')
 		FROM generate_series(1, 20000) AS n`)
 	exec(`INSERT INTO webhook_refresh_triggers (trigger_id, delivery_key, refresh_key, provider, event_kind, decision,
 			delivery_id, repository_external_id, repository_full_name, default_branch, ref, target_sha,
