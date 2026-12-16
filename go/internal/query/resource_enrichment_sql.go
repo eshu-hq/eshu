@@ -27,11 +27,14 @@ import (
 // keySource yields a "key" column (DISTINCT, so a repeated key cannot repeat
 // a fact row); keyedWhere repeats the outer fact_kind and tombstone filters
 // on the "keyed" alias; keyExpr is the indexed key expression on "keyed".
+// The projection lists only the seven fact_records columns the outer CTEs read
+// instead of keyed.* so least-privilege roles with column-level SELECT grants
+// do not fail with SQLSTATE 42501 when new columns are added to fact_records.
 // The outer WHERE keeps every original predicate, so the result set is
 // unchanged.
 func cloudResourceKeyedFactsFromAs(alias, keySource, keyedWhere, keyExpr string) string {
 	return "FROM " + keySource + " AS page_key" +
-		" CROSS JOIN LATERAL (SELECT keyed.* FROM fact_records AS keyed WHERE " + keyedWhere +
+		" CROSS JOIN LATERAL (SELECT keyed.fact_id, keyed.scope_id, keyed.generation_id, keyed.fact_kind, keyed.observed_at, keyed.is_tombstone, keyed.payload FROM fact_records AS keyed WHERE " + keyedWhere +
 		" AND " + keyExpr + " = page_key.key OFFSET 0) AS " + alias +
 		" JOIN ingestion_scopes AS scope ON scope.scope_id = " + alias + ".scope_id" +
 		" JOIN scope_generations AS generation ON generation.generation_id = " + alias + ".generation_id"

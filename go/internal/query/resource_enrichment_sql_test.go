@@ -72,7 +72,7 @@ func TestBuildCloudResourceEnrichmentFactsQueryDrivesKeyedFactsFirst(t *testing.
 		} {
 			body := cloudResourceEnrichmentCTEBody(t, query, tc.cte)
 			keysAt := strings.Index(body, "FROM "+tc.keySource+" CROSS JOIN LATERAL ")
-			fenceAt := strings.Index(body, "CROSS JOIN LATERAL (SELECT keyed.* FROM fact_records AS keyed WHERE ")
+			fenceAt := strings.Index(body, "CROSS JOIN LATERAL (SELECT keyed.fact_id, keyed.scope_id, keyed.generation_id, keyed.fact_kind, keyed.observed_at, keyed.is_tombstone, keyed.payload FROM fact_records AS keyed WHERE ")
 			if keysAt < 0 || fenceAt < keysAt {
 				t.Fatalf("scoped=%v %s must drive from the page keys %q:\n%s", scoped, tc.cte, tc.keySource, body)
 			}
@@ -97,6 +97,30 @@ func TestBuildCloudResourceEnrichmentFactsQueryDrivesKeyedFactsFirst(t *testing.
 			if scoped && !strings.Contains(body, "scope.source_key = ANY(") {
 				t.Errorf("%s lost the caller grant:\n%s", tc.cte, body)
 			}
+		}
+	}
+}
+
+// TestBuildCloudResourceEnrichmentFactsQueryAvoidsWildcardFactRecordsSelection
+// guards least-privilege column-level GRANT SELECT roles on fact_records:
+// SELECT alias.* fails with SQLSTATE 42501 whenever a new column (such as
+// domain_family) is added to fact_records without widening reader grants.
+func TestBuildCloudResourceEnrichmentFactsQueryAvoidsWildcardFactRecordsSelection(t *testing.T) {
+	t.Parallel()
+
+	for _, scoped := range []bool{false, true} {
+		var repos, scopes []string
+		if scoped {
+			repos, scopes = []string{"repository:allowed"}, []string{"scope:allowed"}
+		}
+		query, _ := buildCloudResourceEnrichmentFactsQuery(
+			[]string{"uid-1"}, []string{"src-1"}, []string{"arn:aws:ec2:r:1:instance/i-1"}, !scoped, repos, scopes,
+		)
+		if strings.Contains(query, "keyed.*") {
+			t.Fatalf("scoped=%v query must not use keyed.* wildcard on fact_records:\n%s", scoped, query)
+		}
+		if strings.Contains(query, ".* FROM fact_records") || strings.Contains(query, "SELECT * FROM fact_records") {
+			t.Fatalf("scoped=%v query must not use wildcard projection on fact_records:\n%s", scoped, query)
 		}
 	}
 }
