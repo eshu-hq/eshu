@@ -370,6 +370,11 @@ tests:
     class: verified_scheduled
     reason: "#11937 Part 1B: verifies concurrent drops 435-440, 63-byte anchor truncation, idempotent replay, and folded index plan"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/partitionbackfill/fact_records_partition_shadow_backfill_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR4a part 2 postgres-scheduled partition_backfill proof on live PostgreSQL 18: migration 517 stages the shadow LIST parent with exactly the 8 fixed leaves (no DEFAULT), leaf autovacuum reloptions, sole PK (domain_family, fact_id), and the SECURITY DEFINER delta function with its schema bound statically plus REVOKE ALL FROM PUBLIC, while 517b attaches the guarded trigger idempotently; a role with only INSERT/UPDATE/SELECT on fact_records writes with zero 42501 while deltas capture, and an unprivileged CREATE TRIGGER on the capture function fails closed with 42501; advisory lock (5318, 11945) serializes leaders; the 5-phase backfill converges 40 multi-family rows with behind/ahead-cursor inserts, updates, and deletes interleaved mid-copy; a parent generation deleted mid-backfill converges to Ready with both FKs convalidated via NOT VALID plus post-drain VALIDATE; the drain deletes exactly the replayed seqs under a lock-stepped out-of-order commit interleaving; verify refuses ready while tail orphans exist (past MAX live id, and empty live with non-empty shadow); all 164 surviving secondary indexes rebuild on exactly their owning leaf(s) or parent with fastupdate=off on both trigram leaves; chunked COUNT plus row-hash verification stamps fact_records_partition_shadow_ready_v1 with 0/0 EXCEPT ALL parity and zero resurrected deletes; the public eshu_partition_stage branch is proven on a disposable database with column and default parity; zero proof roles leak in pg_roles"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
     tag: ~
     class: verified_scheduled

@@ -1,0 +1,9 @@
+{
+  "go/internal/storage/postgres/partitionbackfill/fact_records_partition_shadow_backfill_live_test.go": {
+    "group": "partition_backfill",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/partitionbackfill",
+    "tests": [
+      "TestFactRecordsPartitionShadowBackfillLive"
+    ]
+  }
+}

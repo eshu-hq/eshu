@@ -41,6 +41,7 @@ PACKAGES = {
     "gcp_iam_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel",
     "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
+    "partition_backfill": "github.com/eshu-hq/eshu/go/internal/storage/postgres/partitionbackfill",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
     "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
@@ -122,6 +123,7 @@ DSNS = {
     "gcp_iam_readmodel": "ESHU_GCP_IAM_BINDINGS_READ_MODEL_PROOF_DSN",
     "vault_readmodel": "ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DSN",
     "workitem_readmodel": "ESHU_WORK_ITEMS_READ_MODEL_PROOF_DSN",
+    "partition_backfill": "ESHU_POSTGRES_DSN",
 }
 
 # #12262: the goal 5 current-state read model proof groups in the bulk leg.
@@ -174,6 +176,7 @@ DATABASES = {
     "gcp_iam_readmodel": "eshu_gcp_iam_readmodel_scheduled",
     "vault_readmodel": "eshu_vault_readmodel_scheduled",
     "workitem_readmodel": "eshu_workitem_readmodel_scheduled",
+    "partition_backfill": "eshu_partition_backfill_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -246,6 +249,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "gcp_iam_readmodel": (2, 4),
     "vault_readmodel": (2, 4),
     "workitem_readmodel": (2, 4),
+    "partition_backfill": (1, 1),
     "reducer_lock_session": (1, 1),
     "coordinator": (1, 2),
 }
@@ -397,6 +401,9 @@ PR_PATHS = {
     "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
     "go/internal/storage/postgres/observabilityassets/*.go",
     "go/internal/storage/postgres/pagerdutyentities/*.go",
+    # #11944 Stage 2B PR4a part 2: the online shadow-partition backfill the
+    # partition_backfill scheduled proof runs.
+    "go/internal/storage/postgres/partitionbackfill/*.go",
     # projector_queue_supersession_live_test.go rides projector_queue*.go
     # above; its separate line cost the spec fragment one capped line.
     "go/internal/storage/postgres/queue_observer_test.go",

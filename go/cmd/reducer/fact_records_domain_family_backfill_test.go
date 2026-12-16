@@ -87,6 +87,7 @@ func TestFactRecordsDomainFamilyBackfillAdvisoryLockIDUnique(t *testing.T) {
 		"stable_key_fill":        {supportsBackfillAdvisoryLockClass, stableKeyFillAdvisoryLockID},
 		"key_presence":           {supportsBackfillAdvisoryLockClass, keyPresenceFillAdvisoryLockID},
 		"owner_scope_fill":       {supportsBackfillAdvisoryLockClass, ownerScopeFillAdvisoryLockID},
+		"partition_shadow":       {factRecordsPartitionShadowBackfillAdvisoryLockClass, factRecordsPartitionShadowBackfillAdvisoryLockID},
 	} {
 		if factRecordsDomainFamilyBackfillAdvisoryLockClass == other[0] &&
 			factRecordsDomainFamilyBackfillAdvisoryLockID == other[1] {

@@ -606,6 +606,7 @@ jobs:
             ${{ runner.temp }}/proof-bundle/gcp_iam_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/vault_readmodel.jsonl
             ${{ runner.temp }}/proof-bundle/workitem_readmodel.jsonl
+            ${{ runner.temp }}/proof-bundle/partition_backfill.jsonl
             ${{ runner.temp }}/proof-bundle/reducer_lock_session.jsonl
             ${{ runner.temp }}/proof-bundle/coordinator.jsonl
           if-no-files-found: error

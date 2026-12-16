@@ -665,6 +665,30 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh partition_backfill database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_partition_backfill_scheduled'
+    - name: Run partition_backfill proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_partition_backfill_scheduled?sslmode=disable
+        ESHU_POSTGRES_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group partition_backfill)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/partitionbackfill -run "${selector}" | tee "${RUNNER_TEMP}/partition_backfill.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/partition_backfill.jsonl" --group partition_backfill
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run reducer_lock_session proofs
       working-directory: go
       env:
@@ -741,6 +765,7 @@ runs:
           ${{ runner.temp }}/gcp_iam_readmodel.jsonl
           ${{ runner.temp }}/vault_readmodel.jsonl
           ${{ runner.temp }}/workitem_readmodel.jsonl
+          ${{ runner.temp }}/partition_backfill.jsonl
           ${{ runner.temp }}/reducer_lock_session.jsonl
           ${{ runner.temp }}/coordinator.jsonl
         if-no-files-found: error

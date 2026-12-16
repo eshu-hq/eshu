@@ -625,9 +625,20 @@ import (
 // (metadata-only, 23502 on new NULL writes), 516 validates it in a
 // separate committed transaction (SHARE UPDATE EXCLUSIVE only)
 // (542 = 540 + 2).
+// 517 (#11944 Stage 2B PR4a part 2) stages the shadow LIST-partition parent
+// with exactly the 8 fixed leaves (no DEFAULT), the backfill
+// markers/progress/delta side tables, and the SECURITY DEFINER
+// delta-capture function with its schema bound statically at migration
+// time plus REVOKE ALL FROM PUBLIC (Wave 25B P0 #1); pure DDL, no-op once
+// fact_records is partitioned (543 = 542 + 1).
+// 517b (#11944 Stage 2B PR4a part 2) attaches the guarded CREATE TRIGGER
+// firing 517's capture function (split the way 516 split from 515: the
+// lock-shape gate refuses migration-time EXECUTE of DML text plus locking
+// CREATE TRIGGER in one file; Wave 25B P2 #12); pure DDL, no-op once
+// fact_records is partitioned (544 = 543 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "9ae49d401c162a801b7ce9b5434fb32e438dbef5ed4a69770d9022e628e6bbde"
-	goldenBootstrapDefinitionsCount  = 542
+	goldenBootstrapDefinitionsDigest = "2aa8f28f29ab2c76a40bdca8bb359273ee9bae25feaecba60e1ed0e9cfe63940"
+	goldenBootstrapDefinitionsCount  = 544
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
