@@ -161,18 +161,29 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 			deferred[def.Path] = true
 		}
 	}
-	if len(deferred) != 2 ||
+	if len(deferred) != 3 ||
 		!deferred[domainFamilyNotNullValidateMigrationPath] ||
+		!deferred[factRecordsPartitionShadowMigrationPath] ||
 		!deferred[factRecordsPartitionDeltaTriggerMigrationPath] {
-		t.Fatalf("deferred migrations = %v, want exact set {516, 517b}", deferred)
+		t.Fatalf("deferred migrations = %v, want exact set {516, 517, 517b}", deferred)
 	}
 	for _, mustApply := range []string{
 		"go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql",
 		"go/internal/storage/postgres/migrations/515_fact_records_domain_family_not_null_not_valid.sql",
-		"go/internal/storage/postgres/migrations/517_fact_records_partition_shadow.sql",
 	} {
 		if isDomainFamilyNotNullDependentMigration(mustApply) {
 			t.Fatalf("migration %q must not be deferred when domain_family NULL rows exist", mustApply)
+		}
+	}
+	for _, want := range []string{
+		domainFamilyNotNullValidateMigrationPath,
+		factRecordsPartitionShadowMigrationPath,
+		factRecordsPartitionDeltaTriggerMigrationPath,
+		"515_fact_records_domain_family_not_null_not_valid.sql",
+		migrationChecksum(MigrationSQL("fact_records_domain_family_not_null_not_valid")),
+	} {
+		if !strings.Contains(statusReadinessSchemaQuery, want) {
+			t.Fatalf("statusReadinessSchemaQuery missing deferred-readiness token %q", want)
 		}
 	}
 }

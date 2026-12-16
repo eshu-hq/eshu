@@ -388,25 +388,23 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	for _, want := range []string{
 		"event_name=bootstrap.postgres.migration.deferred",
 		"516_fact_records_domain_family_not_null_validate.sql",
+		"517_fact_records_partition_shadow.sql",
 		"517b_fact_records_partition_delta_trigger.sql",
 	} {
 		if !strings.Contains(logOut, want) {
 			t.Fatalf("bootstrap log missing %q:\n%s", want, logOut)
 		}
 	}
-	var triggerExists bool
-	if err := db.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM pg_trigger
-			WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal
-		)`).Scan(&triggerExists); err != nil || triggerExists {
-		t.Fatalf("517b trigger exists while NULL rows remain = (%v, %v), want (false, nil)", triggerExists, err)
+	// /readyz (CheckStatusReadiness) must stay green while 516/517/517b are deferred.
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness while 516/517/517b deferred: %v", err)
+	}
+	var triggerExists, deltaTableExists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal), to_regclass('fact_records_partition_delta') IS NOT NULL`).Scan(&triggerExists, &deltaTableExists); err != nil || triggerExists || deltaTableExists {
+		t.Fatalf("517/517b state while NULL rows remain = (trigger=%v, delta=%v, err=%v), want (false, false, nil)", triggerExists, deltaTableExists, err)
 	}
 	var deferredReceipts int
-	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM eshu_schema_migrations
-		WHERE path LIKE '%516_fact_records_domain_family_not_null_validate.sql'
-		   OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%516_fact_records_domain_family_not_null_validate.sql' OR path LIKE '%517_fact_records_partition_shadow.sql' OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
 		t.Fatalf("deferred migration receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
 	}
 
@@ -457,31 +455,30 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err != nil || !rep2.SweepComplete || !rep2.Ready || !rep2.MarkedReady || rep2.RowsUpdated != 0 {
 		t.Fatalf("ctid sweep 2 = (%+v, %v), want Ready=true MarkedReady=true RowsUpdated=0", rep2, err)
 	}
-	// Post-convergence fast path.
+	// Post-convergence fast path and readiness before second bootstrap.
 	rep3, err := family.RunPass(ctx, store, family.Options{})
 	if err != nil || !rep3.AlreadyReady || !rep3.Ready {
 		t.Fatalf("ctid fast path = (%+v, %v), want AlreadyReady=true Ready=true", rep3, err)
 	}
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness after backfill ready before second bootstrap: %v", err)
+	}
 
-	// Second ApplyBootstrap now applies 516 + 517b and records both receipts.
+	// Second ApplyBootstrap now applies 516 + 517 + 517b and records all three receipts.
 	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
 		t.Fatalf("post-backfill ApplyBootstrap: %v", err)
+	}
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness after post-backfill ApplyBootstrap: %v", err)
 	}
 	if contype, convalidated, attnotnull := readNotNullLiveCatalog(t, ctx, db); contype != "n" || !convalidated || !attnotnull {
 		t.Fatalf("post-backfill catalog = (%q, %v, %v), want ('n', true, true)", contype, convalidated, attnotnull)
 	}
-	if err := db.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM pg_trigger
-			WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal
-		)`).Scan(&triggerExists); err != nil || !triggerExists {
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal)`).Scan(&triggerExists); err != nil || !triggerExists {
 		t.Fatalf("post-backfill 517b trigger exists = (%v, %v), want (true, nil)", triggerExists, err)
 	}
-	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM eshu_schema_migrations
-		WHERE path LIKE '%516_fact_records_domain_family_not_null_validate.sql'
-		   OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`).Scan(&deferredReceipts); err != nil || deferredReceipts != 2 {
-		t.Fatalf("post-backfill migration receipts = (%d, %v), want (2, nil)", deferredReceipts, err)
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%516_fact_records_domain_family_not_null_validate.sql' OR path LIKE '%517_fact_records_partition_shadow.sql' OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`).Scan(&deferredReceipts); err != nil || deferredReceipts != 3 {
+		t.Fatalf("post-backfill migration receipts = (%d, %v), want (3, nil)", deferredReceipts, err)
 	}
 	insertNotNullLiveFact(t, ctx, db, "df12911-delta-1", scopeID, genID, "file", "code")
 	var deltaRows int

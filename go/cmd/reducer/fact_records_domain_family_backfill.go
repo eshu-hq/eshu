@@ -135,6 +135,7 @@ func runFactRecordsDomainFamilyBackfill(
 ) error {
 	for {
 		var report postgres.FactRecordsDomainFamilyBackfillReport
+		var emptyRangesSkipped int
 		started := time.Now()
 		ran, err := withFactRecordsDomainFamilyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 			bound := packageManifestBackfillConn{conn: conn}
@@ -148,6 +149,7 @@ func runFactRecordsDomainFamilyBackfill(
 				},
 			)
 			report = mapDomainFamilyCTIDReport(ctidReport)
+			emptyRangesSkipped = ctidReport.EmptyRangesSkipped
 			return passErr
 		})
 		if ctx.Err() != nil {
@@ -178,6 +180,7 @@ func runFactRecordsDomainFamilyBackfill(
 					"sweep_complete", report.SweepComplete,
 					"rows_updated", report.RowsUpdated,
 					"batches_run", report.BatchesRun,
+					"empty_ranges_skipped", emptyRangesSkipped,
 					"cursor_fact_id", report.CursorFactID,
 					"sweep_number", report.SweepNumber,
 					"duration_seconds", duration.Seconds())

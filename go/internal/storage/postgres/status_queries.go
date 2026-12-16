@@ -239,7 +239,13 @@ FROM active_fact_work_items`
 ` + queueSnapshotTail
 )
 
-const statusReadinessSchemaQuery = `
+// statusReadinessSchemaQuery verifies the latest Postgres migration receipt
+// (or, while offline backfill-gated migrations 516/517/517b are deferred, the
+// preceding 515 full receipt with its shipped checksum) plus the required
+// status schema in one bounded query (#12911).
+var statusReadinessSchemaQuery = func() string {
+	checksum515 := migrationChecksum(MigrationSQL("fact_records_domain_family_not_null_not_valid"))
+	return fmt.Sprintf(`
 WITH required_status_schema AS (
   SELECT scopes.scope_id, work_items.status,
          work_items.provenance_edge_identity_upgrade_required
@@ -247,13 +253,27 @@ WITH required_status_schema AS (
   CROSS JOIN fact_work_items AS work_items
   LIMIT 0
 )
-SELECT EXISTS (
-  SELECT 1 FROM eshu_schema_migrations
-  WHERE path = $1
-    AND variant = 'full'
-    AND checksum_sha256 = $2
+SELECT (
+  EXISTS (
+    SELECT 1 FROM eshu_schema_migrations
+    WHERE path = $1
+      AND variant = 'full'
+      AND checksum_sha256 = $2
+  ) OR (
+    $1 IN (
+      '%s',
+      '%s',
+      '%s'
+    ) AND EXISTS (
+      SELECT 1 FROM eshu_schema_migrations
+      WHERE path = 'go/internal/storage/postgres/migrations/515_fact_records_domain_family_not_null_not_valid.sql'
+        AND variant = 'full'
+        AND checksum_sha256 = '%s'
+    )
+  )
 ) AND NOT EXISTS (SELECT 1 FROM required_status_schema)
-`
+`, domainFamilyNotNullValidateMigrationPath, factRecordsPartitionShadowMigrationPath, factRecordsPartitionDeltaTriggerMigrationPath, checksum515)
+}()
 
 type statusReadinessMigration struct {
 	path     string

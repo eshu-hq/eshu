@@ -161,7 +161,10 @@ EOF with `sweep_rows_updated > 0` resets the cursor to `ctid:(0,0)` and
 `sweep_rows_updated=0`, increments `sweep_number`, and sleeps at
 `IdlePollInterval` before running a clean verification sweep; only a full sweep
 from `ctid:(0,0)` to EOF with `sweep_rows_updated == 0` stamps
-`fact_records_domain_family_v1`. Signals:
+`fact_records_domain_family_v1`. Once
+`eshu_dp_fact_records_domain_family_backfill_ready == 1`, re-run
+`eshu-bootstrap-data-plane` (or the next deploy/PreSync) so deferred migrations
+`516`, `517`, and `517b` apply and record their receipts. Signals:
 `eshu_dp_fact_records_domain_family_backfill_passes_total`,
 `eshu_dp_fact_records_domain_family_backfill_duration_seconds`,
 `eshu_dp_fact_records_domain_family_backfill_ready`,
