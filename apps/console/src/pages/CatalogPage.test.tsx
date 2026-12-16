@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
@@ -385,5 +388,86 @@ describe("CatalogPage", () => {
 
     fireEvent.keyDown(codeownersTab, { key: "Home" });
     expect(catalogTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("paginates large loaded snapshots to 50 rows per page and compacts >=1000 counts with fmt()", () => {
+    const manyServices: ServiceRow[] = Array.from({ length: 1075 }, (_, i) => {
+      const unlinked = i >= 1000;
+      const padded = String(i).padStart(4, "0");
+      return {
+        id: `workload:item-${padded}`,
+        name: unlinked ? `worker-${padded}` : `svc-${padded}`,
+        kind: unlinked ? "worker" : "service",
+        repo: unlinked ? "" : `repo-${padded}`,
+        repoId: unlinked ? undefined : `repository:r_${padded}/main`,
+        environments: ["prod"],
+        instanceCount: 1,
+        ownershipStatus: unlinked ? "unlinked" : "owned",
+        truth: "exact",
+        freshness: "fresh",
+      };
+    });
+    const largeModel: ConsoleModel = { ...demoModel, source: "live", services: manyServices };
+
+    render(<CatalogPage model={largeModel} />);
+
+    // Title, ownership summary, and filter pills all format >=1000 counts via fmt()
+    expect(screen.getByText("1.1k entries")).toBeInTheDocument();
+    expect(screen.getByText("1.0k owned · 75 unlinked")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All 1.1k" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Services 1.0k" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Jobs & Workers 75" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unlinked 75" })).toBeInTheDocument();
+
+    // Only 50 rows are rendered in the DOM on page 1
+    const bodyRows = screen.getByRole("table").querySelectorAll("tbody tr");
+    expect(bodyRows).toHaveLength(50);
+    expect(screen.getByText("svc-0000")).toBeInTheDocument();
+    expect(screen.queryByText("svc-0050")).not.toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 22 · showing 1–50 of 1.1k entries")).toBeInTheDocument();
+
+    // Advance to page 2
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("svc-0050")).toBeInTheDocument();
+    expect(screen.queryByText("svc-0000")).not.toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 22 · showing 51–100 of 1.1k entries")).toBeInTheDocument();
+
+    // Search filters across all 1,075 loaded entries and resets to page 1
+    fireEvent.change(screen.getByPlaceholderText(/Filter catalog/i), {
+      target: { value: "worker-1074" },
+    });
+    expect(screen.getByText("worker-1074")).toBeInTheDocument();
+    expect(screen.getByText("1 entries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+
+    // Clearing search restores page 1
+    fireEvent.change(screen.getByPlaceholderText(/Filter catalog/i), {
+      target: { value: "" },
+    });
+    expect(screen.getByText("svc-0000")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 22 · showing 1–50 of 1.1k entries")).toBeInTheDocument();
+
+    // Switching filter pill from page 2 resets to page 1 of the filtered subset
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("svc-0050")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Unlinked 75" }));
+    expect(screen.getByText("worker-1000")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2 · showing 1–50 of 75 entries")).toBeInTheDocument();
+  });
+
+  it("keeps manifest table min-width compact enough for desktop viewports inside catalogPage.css", () => {
+    const css = readFileSync(path.resolve(__dirname, "catalogPage.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      render(<CatalogPage model={demoModel} />);
+      const region = screen.getByRole("region", { name: "Catalog entries" });
+      const table = screen.getByRole("table");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+      expect(getComputedStyle(table).minWidth).toBe("1140px");
+    } finally {
+      style.remove();
+    }
   });
 });

@@ -44,65 +44,65 @@
 }
 
 .catalog-table {
-  min-width: 1005px;
+  min-width: 860px;
   table-layout: fixed;
 }
 
 .catalog-table-manifest {
-  min-width: 1395px;
+  min-width: 1140px;
 }
 
 .catalog-table th,
 .catalog-table td {
-  padding-inline: 12px;
+  padding-inline: 10px;
 }
 
 .catalog-table .catalog-col-name {
-  width: 230px;
+  width: 170px;
 }
 
 .catalog-table .catalog-col-kind {
-  width: 100px;
-}
-
-.catalog-table .catalog-col-tier {
   width: 80px;
 }
 
+.catalog-table .catalog-col-tier {
+  width: 68px;
+}
+
 .catalog-table .catalog-col-category {
-  width: 95px;
+  width: 82px;
 }
 
 .catalog-table .catalog-col-domain {
-  width: 120px;
-}
-
-.catalog-table .catalog-col-language {
-  width: 95px;
-}
-
-.catalog-table .catalog-col-repository {
-  width: 210px;
-}
-
-.catalog-table .catalog-col-environments {
-  width: 105px;
-}
-
-.catalog-table .catalog-col-instances {
   width: 90px;
 }
 
+.catalog-table .catalog-col-language {
+  width: 82px;
+}
+
+.catalog-table .catalog-col-repository {
+  width: 152px;
+}
+
+.catalog-table .catalog-col-environments {
+  width: 102px;
+}
+
+.catalog-table .catalog-col-instances {
+  width: 84px;
+}
+
 .catalog-table .catalog-col-findings {
-  width: 85px;
+  width: 76px;
 }
 
 .catalog-table .catalog-col-truth {
-  width: 85px;
+  width: 70px;
 }
 
 .catalog-table .catalog-col-freshness {
-  width: 100px;
+  width: 84px;
 }
 
 .catalog-cell-value {

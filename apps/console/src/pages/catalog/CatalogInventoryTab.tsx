@@ -14,10 +14,11 @@ import type { EshuApiClient } from "../../api/client";
 import { AsyncStateGuard } from "../../components/AsyncStateGuard";
 import { Badge, FreshDot, Panel, TruthChip } from "../../components/atoms";
 import type { ConsoleModel, FindingRow, ServiceRow, Severity } from "../../console/types";
-import { SEVERITY_COLOR } from "../../console/types";
+import { fmt, SEVERITY_COLOR } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 const INVENTORY_LIMIT_OPTIONS: readonly number[] = [25, 50, 100, 200];
+const SNAPSHOT_PAGE_SIZE = 50;
 
 function severityBarCounts(
   name: string,
@@ -164,6 +165,7 @@ export function CatalogInventoryTab({
 }: CatalogInventoryTabProps): React.JSX.Element {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<CatalogFilter>("all");
+  const [snapshotPage, setSnapshotPage] = useState(0);
   const [retryNonce, setRetryNonce] = useState(0);
   const inRouter = useInRouterContext();
 
@@ -216,6 +218,12 @@ export function CatalogInventoryTab({
           .toLowerCase()
           .includes(needle)),
   );
+  const totalSnapshotPages = Math.max(1, Math.ceil(rows.length / SNAPSHOT_PAGE_SIZE));
+  const safeSnapshotPage = Math.min(snapshotPage, totalSnapshotPages - 1);
+  const useClientPaging = !useServerPaging && rows.length > SNAPSHOT_PAGE_SIZE;
+  const snapshotStart = safeSnapshotPage * SNAPSHOT_PAGE_SIZE;
+  const snapshotEnd = Math.min(rows.length, snapshotStart + SNAPSHOT_PAGE_SIZE);
+  const visibleRows = useClientPaging ? rows.slice(snapshotStart, snapshotEnd) : rows;
   const manifestColumns = MANIFEST_COLUMNS.filter((column) =>
     sourceServices.some((s) => Boolean(s[column.key])),
   );
@@ -229,8 +237,8 @@ export function CatalogInventoryTab({
     : snapshotTruncated && canServerPage;
   const titleText =
     (useServerPaging && pageData?.workloadsTruncated) || snapshotTruncated
-      ? `${rows.length}+ entries`
-      : `${rows.length} entries`;
+      ? `${fmt(rows.length)}+ entries`
+      : `${fmt(rows.length)} entries`;
   const subText = useServerPaging
     ? model.source === "live"
       ? `live catalog · page ${pageNumber} (limit ${limit}, offset ${offset})`
@@ -273,7 +281,7 @@ export function CatalogInventoryTab({
           </tr>
         </thead>
         <tbody>
-          {rows.map((s) => {
+          {visibleRows.map((s) => {
             const sevCounts = severityBarCounts(s.name, model.findings);
             const envCount = s.environments.length;
             return (
@@ -364,7 +372,7 @@ export function CatalogInventoryTab({
         <div className="catalog-toolbar">
           {unlinked > 0 ? (
             <span className="catalog-summary">
-              {`${sourceServices.length - unlinked} owned · ${unlinked} unlinked`}
+              {`${fmt(sourceServices.length - unlinked)} owned · ${fmt(unlinked)} unlinked`}
             </span>
           ) : null}
           <div aria-label="Catalog filters" className="seg" role="group">
@@ -373,12 +381,15 @@ export function CatalogInventoryTab({
                 key={f.key}
                 aria-pressed={filter === f.key}
                 className={filter === f.key ? "active" : undefined}
-                onClick={() => setFilter(f.key)}
+                onClick={() => {
+                  setFilter(f.key);
+                  setSnapshotPage(0);
+                }}
                 type="button"
               >
                 {f.label}{" "}
                 <span className="catalog-filter-count">
-                  {sourceServices.filter((s) => matchesFilter(s, f.key)).length}
+                  {fmt(sourceServices.filter((s) => matchesFilter(s, f.key)).length)}
                 </span>
               </button>
             ))}
@@ -402,7 +413,14 @@ export function CatalogInventoryTab({
             </select>
           ) : null}
           <div className="searchbox catalog-search">
-            <input placeholder="Filter catalog…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input
+              placeholder="Filter catalog…"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setSnapshotPage(0);
+              }}
+            />
           </div>
         </div>
       }
@@ -462,15 +480,41 @@ export function CatalogInventoryTab({
       ) : (
         <AsyncStateGuard provenance={provenance} label="catalog">
           {tableContent}
-          {snapshotTruncated && canServerPage ? (
+          {useClientPaging || (snapshotTruncated && canServerPage) ? (
             <div className="catalog-wb-pager">
               <span className="t-mut">
-                {`Showing ${rows.length} loaded rows (more available via server pagination)`}
+                {useClientPaging
+                  ? `Page ${safeSnapshotPage + 1} of ${totalSnapshotPages} · showing ${snapshotStart + 1}–${snapshotEnd} of ${fmt(rows.length)} entries${snapshotTruncated && canServerPage ? " (more available via server pagination)" : ""}`
+                  : `Showing ${fmt(rows.length)} loaded rows (more available via server pagination)`}
               </span>
               <div className="catalog-wb-pager-actions">
-                <button className="btn ghost" onClick={() => commitPaging(50, 0)} type="button">
-                  Browse paginated (50 / page)
-                </button>
+                {useClientPaging ? (
+                  <>
+                    <button
+                      className="btn ghost"
+                      disabled={safeSnapshotPage <= 0}
+                      onClick={() => setSnapshotPage(Math.max(0, safeSnapshotPage - 1))}
+                      type="button"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      className="btn ghost"
+                      disabled={safeSnapshotPage + 1 >= totalSnapshotPages}
+                      onClick={() =>
+                        setSnapshotPage(Math.min(totalSnapshotPages - 1, safeSnapshotPage + 1))
+                      }
+                      type="button"
+                    >
+                      Next
+                    </button>
+                  </>
+                ) : null}
+                {snapshotTruncated && canServerPage ? (
+                  <button className="btn ghost" onClick={() => commitPaging(50, 0)} type="button">
+                    Browse paginated (50 / page)
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
