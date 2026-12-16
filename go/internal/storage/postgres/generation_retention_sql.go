@@ -75,7 +75,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.domain_family = 'code' AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -84,7 +84,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+        WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -111,7 +111,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.domain_family = 'code' AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
+      AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'entity_id' <> ''
 ),
 doomed AS (
@@ -120,7 +120,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
+        WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
@@ -156,7 +156,7 @@ WITH candidate_keys AS (
       ON fact.scope_id = generation.scope_id
      AND fact.generation_id = generation.generation_id
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.domain_family = 'code' AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
       AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
@@ -165,7 +165,7 @@ doomed AS (
     WHERE NOT EXISTS (
         SELECT 1
         FROM fact_records AS retained
-        WHERE retained.domain_family = 'code' AND retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
+        WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -223,9 +223,9 @@ WHERE generation_id = ANY($1::text[])
 // fact_records. to_regclass resolves names through the session's search_path, as retention does.
 // For fact_records key indexes, indrelid may be either fact_records itself (unpartitioned) or its
 // attached fact_records_code child partition via pg_inherits (leaf-local indexes under #11944).
-// A same-named index on a sibling partition is rejected: every retention statement filters
-// domain_family = 'code', so only the code partition's indexes keep the probes off a sequential
-// scan. The pg_inherits arm still requires the parent link, so an unattached table that happens
+// A same-named index on a sibling partition is rejected: retention only queries
+// code-family fact kinds ('file', 'content_entity'), so only the code partition's
+// indexes keep the probes off a sequential scan once fact_records is partitioned. The pg_inherits arm still requires the parent link, so an unattached table that happens
 // to be named fact_records_code does not satisfy it either.
 const generationRetentionKeyIndexesQuery = `
 WITH generation_retention_key_indexes(index_name, key_column, fact_kind) AS (

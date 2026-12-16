@@ -85,7 +85,6 @@ CREATE TABLE fact_records (
     scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL,
-    domain_family TEXT NOT NULL,
     stable_fact_key TEXT NOT NULL,
     schema_version TEXT NOT NULL DEFAULT '0.0.0',
     collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -102,11 +101,11 @@ CREATE TABLE fact_records (
 );
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT 'keyset-live-' || lpad(i::text, 8, '0'),
-       '`+scopeID+`', '`+genID+`', 'content_entity', 'code',
+       '`+scopeID+`', '`+genID+`', 'content_entity',
        'content_entity:keyset-live:' || i,
        'git', 'keyset-live-' || i,
        TIMESTAMPTZ '2026-08-12 14:17:59.452906+00',
@@ -115,11 +114,11 @@ SELECT 'keyset-live-' || lpad(i::text, 8, '0'),
 FROM generate_series(1, 20000) AS i;
 
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT 'keyset-live-other-' || lpad(i::text, 8, '0'),
-       '`+scopeID+`', 'generation-keyset-live-other', 'content_entity', 'code',
+       '`+scopeID+`', 'generation-keyset-live-other', 'content_entity',
        'content_entity:keyset-live-other:' || i,
        'git', 'keyset-live-other-' || i,
        TIMESTAMPTZ '2026-08-13 09:00:00+00',
@@ -248,7 +247,7 @@ func assertKeysetCursorPlanSeeks(
 		t.Fatalf("set plan_cache_mode=%s: %v", planMode, err)
 	}
 	if _, err := conn.ExecContext(ctx, `
-PREPARE keyset_cursor_probe (text, text, text[], text[], timestamptz, text, int) AS `+
+PREPARE keyset_cursor_probe (text, text, text[], timestamptz, text, int) AS `+
 		listFactsByKindCursorQuery); err != nil {
 		t.Fatalf("prepare cursor probe for %s plan: %v", planMode, err)
 	}
@@ -262,7 +261,6 @@ PREPARE keyset_cursor_probe (text, text, text[], text[], timestamptz, text, int)
 	execute := "EXECUTE keyset_cursor_probe(" +
 		"'" + scopeID + "', " +
 		"'" + generationID + "', " +
-		"ARRAY['code']::text[], " +
 		"ARRAY['content_entity']::text[], " +
 		"TIMESTAMPTZ '2026-08-12 14:17:59.452906+00', " +
 		"'keyset-live-00000500', " +

@@ -4,6 +4,10 @@
 package postgres
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -95,13 +99,13 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 	}
 }
 
-// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #11944 PR4a:
-// the three fixed-kind content prune statements carry domain_family = 'code'
-// on both candidate_keys and doomed fact_records scans, and the retention key
-// index readiness probe accepts fact_records itself or its attached
-// fact_records_code child partition via pg_inherits. A same-named index on a
-// sibling partition must not satisfy the probe: the statements only ever read
-// the code partition.
+// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #12923 / #11944:
+// while migrations 515/516 remain deferrable during online domain_family
+// backfill, the three fixed-kind content prune statements must NOT filter on
+// domain_family = 'code' (which would treat retained active rows with
+// domain_family IS NULL as absent and delete live content). The retention key
+// index readiness probe still accepts fact_records itself or its attached
+// fact_records_code child partition via pg_inherits.
 func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	t.Parallel()
 
@@ -115,11 +119,8 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if !strings.Contains(tc.query, "fact.domain_family = 'code'") {
-				t.Fatalf("%s missing fact.domain_family = 'code' partition-pruning predicate", tc.name)
-			}
-			if !strings.Contains(tc.query, "retained.domain_family = 'code'") {
-				t.Fatalf("%s missing retained.domain_family = 'code' partition-pruning predicate", tc.name)
+			if strings.Contains(tc.query, "domain_family") {
+				t.Fatalf("%s must not filter on domain_family while 515/516 are deferrable (#12923)", tc.name)
 			}
 		})
 	}
@@ -135,4 +136,76 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)
 		}
 	}
+}
+
+var domainFamilyFilterPredicatePattern = regexp.MustCompile(`(?i)\bdomain_family\s*(=|IN\b)`)
+
+// TestNoPrematureDomainFamilyReaderFiltersWhileDeferred is a structural guard
+// (#12923): as long as migrations 515/516 (domain_family NOT NULL) remain
+// deferrable in ApplyBootstrap, live clusters can contain active fact_records
+// rows with domain_family IS NULL. Any non-backfill reader filtering
+// domain_family = ... / domain_family = ANY(...) silently drops those rows.
+func TestNoPrematureDomainFamilyReaderFiltersWhileDeferred(t *testing.T) {
+	t.Parallel()
+
+	if !isDomainFamilyNotNullDependentMigration(domainFamilyNotNullNotValidMigrationPath) ||
+		!isDomainFamilyNotNullDependentMigration(domainFamilyNotNullValidateMigrationPath) {
+		return
+	}
+
+	var violations []string
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			base := filepath.Base(path)
+			if base == "migrations" || base == "testdata" || base == "testfixtures" || base == "partitionbackfill" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		slashed := filepath.ToSlash(path)
+		if strings.HasPrefix(slashed, "backfill/domain/family/") ||
+			slashed == "fact_records_domain_family_backfill.go" {
+			return nil
+		}
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		for i, line := range strings.Split(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "//") || strings.Contains(strings.ToUpper(trimmed), "SET DOMAIN_FAMILY") {
+				continue
+			}
+			if domainFamilyFilterPredicatePattern.MatchString(trimmed) {
+				violations = append(violations, filepath.ToSlash(path)+":"+itoaLine(i+1)+": "+trimmed)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk postgres package: %v", err)
+	}
+	if len(violations) > 0 {
+		t.Fatalf("found premature domain_family filter predicates while 515/516 are deferrable (#12923):\n%s", strings.Join(violations, "\n"))
+	}
+}
+
+func itoaLine(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	pos := len(buf)
+	for n > 0 {
+		pos--
+		buf[pos] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[pos:])
 }

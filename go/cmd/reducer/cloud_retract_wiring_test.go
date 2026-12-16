@@ -103,9 +103,9 @@ func (f *retractWiringDB) QueryContext(ctx context.Context, query string, args .
 	if strings.Contains(query, "SELECT generation_id") && strings.Contains(query, "FROM scope_generations") {
 		return &retractWiringStringRows{value: "generation-123"}, nil
 	}
-	if strings.Contains(query, "FROM fact_records") && len(args) > 3 {
+	if strings.Contains(query, "FROM fact_records") && len(args) > 2 {
 		if gen, ok := args[1].(string); ok && gen == "generation-123" {
-			if kinds, ok := args[3].([]string); ok && len(kinds) > 0 {
+			if kinds, ok := args[2].([]string); ok && len(kinds) > 0 {
 				switch kinds[0] {
 				case cloud.AWSResourceFactKind:
 					return retractWiringEnvelopeRows(cloud.AWSResourceFactKind, map[string]any{
