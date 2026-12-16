@@ -107,10 +107,10 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 //     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
 //     (ErrUnknownFactDomainFamily) and SQL (SQLSTATE 22023).
 //  3. Metadata-only CHECK constraint fact_records_domain_family_matches_kind_chk
-//     (NOT VALID) allows NULL domain_family (old-binary compatibility), accepts
-//     matching domain_family, rejects mismatched domain_family with SQLSTATE
-//     23514, and rejects unknown fact_kind with non-null domain_family with
-//     SQLSTATE 22023 on both INSERT and UPDATE.
+//     (validated by migration 512) allows NULL domain_family (old-binary
+//     compatibility), accepts matching domain_family, rejects mismatched
+//     domain_family with SQLSTATE 23514, and rejects unknown fact_kind with
+//     non-null domain_family with SQLSTATE 22023 on both INSERT and UPDATE.
 //  4. Re-applying migrations 506 and 509 in order is idempotent with zero error.
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
@@ -224,8 +224,8 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	).Scan(&contype, &convalidated); err != nil {
 		t.Fatalf("inspect pg_constraint for fact_records_domain_family_matches_kind_chk: %v", err)
 	}
-	if contype != "c" || convalidated {
-		t.Fatalf("constraint state = (contype=%q, convalidated=%v), want ('c', false)", contype, convalidated)
+	if contype != "c" || !convalidated {
+		t.Fatalf("constraint state = (contype=%q, convalidated=%v), want ('c', true)", contype, convalidated)
 	}
 
 	now := time.Date(2026, 12, 15, 17, 35, 0, 0, time.UTC)

@@ -136,6 +136,7 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 			LEFT JOIN pg_attribute attr ON attr.attrelid = tbl.oid AND attr.attnum = ANY(ix.indkey) AND attr.attname = 'domain_family'
 			WHERE ns.nspname = current_schema()
 			  AND tbl.relname = 'fact_records'
+			  AND idx.relname <> 'fact_records_domain_family_fact_id_uniq'
 			  AND (
 			    idx.relname ILIKE '%domain_family%'
 			    OR attr.attnum IS NOT NULL

@@ -92,7 +92,10 @@ func assertUniqIdxState(t *testing.T, ctx context.Context, db *sql.DB, wantValid
 			   JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum)
 		FROM pg_index i
 		JOIN pg_class c ON c.oid = i.indexrelid
-		WHERE c.relname = $1`, name,
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relname = $1
+		  AND n.nspname = current_schema()
+		  AND i.indrelid = 'fact_records'::regclass`, name,
 	).Scan(&unique, &valid, &ready, &immediate, &predNull, &nkeyatts, &definition, &keycols); err != nil {
 		t.Fatalf("inspect pg_index for %s: %v", name, err)
 	}
@@ -108,6 +111,35 @@ func assertUniqIdxState(t *testing.T, ctx context.Context, db *sql.DB, wantValid
 	}
 }
 
+// assertFactRecordsPkey pins that migration 511 leaves the pre-existing
+// primary key untouched: fact_records_pkey is still the primary key with
+// sole key column fact_id, scoped to the isolated schema and table.
+func assertFactRecordsPkey(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var indisprimary bool
+	var keycols sql.NullString
+	if err := db.QueryRowContext(ctx, `
+		SELECT i.indisprimary,
+			(SELECT string_agg(a.attname, ',' ORDER BY k.ord)
+			   FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+			   JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum)
+		FROM pg_index i
+		JOIN pg_class c ON c.oid = i.indexrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relname = 'fact_records_pkey'
+		  AND n.nspname = current_schema()
+		  AND i.indrelid = 'fact_records'::regclass`,
+	).Scan(&indisprimary, &keycols); err != nil {
+		t.Fatalf("inspect pg_index for fact_records_pkey: %v", err)
+	}
+	if !indisprimary {
+		t.Fatalf("fact_records_pkey indisprimary = %v, want true", indisprimary)
+	}
+	if keycols.String != "fact_id" {
+		t.Fatalf("fact_records_pkey key columns = %q, want %q", keycols.String, "fact_id")
+	}
+}
+
 // TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive proves #11944 Stage
 // 2B PR3a migration 511 on live PostgreSQL 18: the composite unique index
 // applies and reapplies idempotently, a simulated invalid build is cleaned
@@ -117,11 +149,13 @@ func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
 	assertUniqIdxState(t, ctx, db, true)
+	assertFactRecordsPkey(t, ctx, db)
 
 	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
 		t.Fatalf("re-apply bootstrap (idempotency): %v", err)
 	}
 	assertUniqIdxState(t, ctx, db, true)
+	assertFactRecordsPkey(t, ctx, db)
 
 	const scopeID = "aws-collector://domain-family-511-live"
 	const genID = "generation:domain-family-511-live"
@@ -148,6 +182,7 @@ func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
 		t.Fatalf("recover invalid index through actual bootstrap: %v", err)
 	}
 	assertUniqIdxState(t, ctx, db, true)
+	assertFactRecordsPkey(t, ctx, db)
 
 	// PR3b arbiter proof: the target upsert shape resolves against the new
 	// index instead of erroring on a missing arbiter.
@@ -175,22 +210,28 @@ func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
 }
 
 // TestFactRecordsDomainFamilyValidateConstraintLive proves #11944 Stage 2B
-// PR3a migration 512 on live PostgreSQL 18: the constraint is validated
-// (convalidated) with a residual NULL-domain_family row present, NULL rows
-// still insert, matching pairs insert, and mismatched pairs fail closed
-// with 23514 on both INSERT and UPDATE.
+// PR3a migration 512 on live PostgreSQL 18: the bootstrap-validated
+// constraint is dropped and re-added NOT VALID, then VALIDATE CONSTRAINT
+// succeeds with a residual NULL-domain_family row present; re-executing
+// 512 and re-applying the full bootstrap stay idempotent with the
+// constraint validated, NULL rows still insert, matching pairs insert,
+// and mismatched pairs fail closed with 23514 on both INSERT and UPDATE.
 func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
-	var convalidated bool
-	if err := db.QueryRowContext(ctx, `
-		SELECT convalidated FROM pg_constraint
-		WHERE conrelid = 'fact_records'::regclass
-		  AND conname = 'fact_records_domain_family_matches_kind_chk'`,
-	).Scan(&convalidated); err != nil {
-		t.Fatalf("inspect pg_constraint for fact_records_domain_family_matches_kind_chk: %v", err)
+	readConvalidated := func() bool {
+		t.Helper()
+		var convalidated bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT convalidated FROM pg_constraint
+			WHERE conrelid = 'fact_records'::regclass
+			  AND conname = 'fact_records_domain_family_matches_kind_chk'`,
+		).Scan(&convalidated); err != nil {
+			t.Fatalf("inspect pg_constraint for fact_records_domain_family_matches_kind_chk: %v", err)
+		}
+		return convalidated
 	}
-	if !convalidated {
+	if !readConvalidated() {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512")
 	}
 
@@ -202,6 +243,40 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	insertUniqIdxFact(t, ctx, db, "dfval-null-1", scopeID, genID, "file", nil)
 	// Matching pair inserts.
 	insertUniqIdxFact(t, ctx, db, "dfval-code-1", scopeID, genID, "file", "code")
+
+	// Reset the constraint to NOT VALID the way a pre-512 database looks,
+	// then prove 512 validates cleanly with the residual NULL row present.
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records DROP CONSTRAINT fact_records_domain_family_matches_kind_chk`); err != nil {
+		t.Fatalf("drop constraint before NOT VALID re-add: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_additive")); err != nil {
+		t.Fatalf("re-add constraint NOT VALID via migration 506: %v", err)
+	}
+	if readConvalidated() {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = true, want false after NOT VALID re-add")
+	}
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
+		t.Fatalf("VALIDATE CONSTRAINT with residual NULL row present: %v", err)
+	}
+	if !readConvalidated() {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512 with NULL row present")
+	}
+
+	// Migration 512 stays idempotent: re-execute its SQL a second time,
+	// then re-run the full bootstrap, both with zero error and the
+	// constraint still validated.
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
+		t.Fatalf("re-execute migration 512 SQL (idempotency): %v", err)
+	}
+	if !readConvalidated() {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after second 512 execution")
+	}
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("re-apply bootstrap (512 idempotency): %v", err)
+	}
+	if !readConvalidated() {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
+	}
 
 	// Mismatched pair fails closed on INSERT with 23514.
 	now := time.Date(2026, 12, 15, 17, 35, 0, 0, time.UTC)

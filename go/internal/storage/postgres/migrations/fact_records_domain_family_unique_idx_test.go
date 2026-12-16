@@ -39,9 +39,9 @@ func TestFactRecordsDomainFamilyFactIDUniqMigrationShape(t *testing.T) {
 	def := domainFamilyUniqueIdxDefinition(t, "fact_records_domain_family_fact_id_uniq")
 	code := normalizedMigrationSQL(def.SQL)
 
-	const want = `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS fact_records_domain_family_fact_id_uniq ON fact_records (domain_family, fact_id)`
-	if !strings.Contains(code, want) {
-		t.Fatalf("migration SQL missing %q in %s", want, code)
+	const want = `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS fact_records_domain_family_fact_id_uniq ON fact_records (domain_family, fact_id);`
+	if code != want {
+		t.Fatalf("migration SQL = %q, want %q", code, want)
 	}
 	for _, forbidden := range []string{"BEGIN;", "COMMIT;", "NOT NULL", "ADD CONSTRAINT", "VALIDATE CONSTRAINT"} {
 		if strings.Contains(strings.ToUpper(code), forbidden) {
@@ -67,12 +67,9 @@ func TestFactRecordsDomainFamilyMatchesKindValidateMigrationShape(t *testing.T) 
 	def := domainFamilyUniqueIdxDefinition(t, "fact_records_domain_family_matches_kind_validate")
 	code := normalizedMigrationSQL(def.SQL)
 
-	for _, needle := range []string{
-		`ALTER TABLE fact_records VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk`,
-	} {
-		if !strings.Contains(code, needle) {
-			t.Fatalf("migration SQL missing %q in %s", needle, code)
-		}
+	const want = `ALTER TABLE fact_records VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk;`
+	if code != want {
+		t.Fatalf("migration SQL = %q, want %q", code, want)
 	}
 	for _, forbidden := range []string{"ADD CONSTRAINT", "NOT NULL", "SET NOT NULL", "CONCURRENTLY"} {
 		if strings.Contains(strings.ToUpper(code), forbidden) {
