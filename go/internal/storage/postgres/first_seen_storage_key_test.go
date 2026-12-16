@@ -8,14 +8,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type firstSeenFakeTx struct {
@@ -32,23 +33,6 @@ func (f firstSeenFakeTx) QueryContext(ctx context.Context, query string, args ..
 
 func (f firstSeenFakeTx) Commit() error   { return nil }
 func (f firstSeenFakeTx) Rollback() error { return nil }
-
-type firstSeenCaptureLogHandler struct {
-	mu      sync.Mutex
-	records []slog.Record
-}
-
-func (h *firstSeenCaptureLogHandler) Enabled(context.Context, slog.Level) bool { return true }
-
-func (h *firstSeenCaptureLogHandler) Handle(_ context.Context, r slog.Record) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.records = append(h.records, r.Clone())
-	return nil
-}
-
-func (h *firstSeenCaptureLogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
-func (h *firstSeenCaptureLogHandler) WithGroup(string) slog.Handler      { return h }
 
 func TestSupplyChainImpactFirstSeenStorageKeyBounds(t *testing.T) {
 	t.Parallel()
@@ -83,11 +67,9 @@ func TestSupplyChainImpactFirstSeenStorageKeyBounds(t *testing.T) {
 }
 
 func TestClaimSupplyChainImpactFirstSeenHashesOversizedAndDeduplicates(t *testing.T) {
-	// Captures default slog output; intentionally not t.Parallel().
-	capture := &firstSeenCaptureLogHandler{}
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(capture))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	shortKey := "supply_chain_impact:CVE-2026-1:pkg:pypi/short"
 	longKey := "supply_chain_impact:CVE-2026-2:" + strings.Repeat("v", 3000)
@@ -146,27 +128,16 @@ func TestClaimSupplyChainImpactFirstSeenHashesOversizedAndDeduplicates(t *testin
 		t.Fatalf("query keys = %#v, want [%q %q]", queryKeys, shortKey, longStorageKey)
 	}
 
-	var sawHashedCount int64 = -1
-	for _, rec := range capture.records {
-		if rec.Message == "supply chain impact first-seen storage keys hashed" {
-			rec.Attrs(func(a slog.Attr) bool {
-				if a.Key == "hashed_key_count" {
-					sawHashedCount = a.Value.Int64()
-				}
-				return true
-			})
-		}
-	}
-	if sawHashedCount != 1 {
-		t.Fatalf("logged hashed_key_count = %d, want 1", sawHashedCount)
+	logOut := logBuf.String()
+	if !strings.Contains(logOut, "supply chain impact first-seen storage keys hashed") || !strings.Contains(logOut, "hashed_key_count=1") {
+		t.Fatalf("captured logs = %q, want hashed_key_count=1 message", logOut)
 	}
 }
 
 func TestClaimSupplyChainImpactFirstSeenInlineBatchEmitsNoHashedLog(t *testing.T) {
-	capture := &firstSeenCaptureLogHandler{}
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(capture))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	shortKey := "supply_chain_impact:CVE-2026-3:pkg:npm/short"
 	now := time.Date(2026, time.December, 15, 21, 5, 0, 0, time.UTC)
@@ -186,10 +157,8 @@ func TestClaimSupplyChainImpactFirstSeenInlineBatchEmitsNoHashedLog(t *testing.T
 	if len(stamps) != 1 || stamps[shortKey].PublishSource != "nvd" {
 		t.Fatalf("stamps = %#v, want shortKey=nvd", stamps)
 	}
-	for _, rec := range capture.records {
-		if rec.Message == "supply chain impact first-seen storage keys hashed" {
-			t.Fatalf("inline batch unexpectedly logged hashed key message")
-		}
+	if strings.Contains(logBuf.String(), "supply chain impact first-seen storage keys hashed") {
+		t.Fatalf("inline batch unexpectedly logged hashed key message: %q", logBuf.String())
 	}
 }
 
