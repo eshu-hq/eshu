@@ -211,10 +211,10 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'superseded', $3, '{}'::jsonb)`, fanOutGen(
 			t.Fatalf("insert plan background generation %s: %v", gen, err)
 		}
 		if _, err := c.db.ExecContext(c.ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload, fencing_token)
-SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', 'sup-plan-' || n,
+SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', fact_domain_family('vulnerability.suppression'), 'sup-plan-' || n,
   '1.0.0', 'synthetic', 'reported', 'synthetic', 'sup-plan-' || n, $3::timestamptz, $3::timestamptz, FALSE,
   jsonb_build_object('suppression_id', 'sup-plan-' || n,
     'scope', jsonb_build_object('cve_id', 'CVE-2023-38039')),
@@ -232,10 +232,10 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, fanOutGen(scop
 		t.Fatalf("activate plan scope: %v", err)
 	}
 	if _, err := c.db.ExecContext(c.ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload, fencing_token)
-SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', 'sup-plan-' || n,
+SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', fact_domain_family('vulnerability.suppression'), 'sup-plan-' || n,
   '1.0.0', 'synthetic', 'reported', 'synthetic', 'sup-plan-' || n, $3::timestamptz, $3::timestamptz, FALSE,
   jsonb_build_object(
     'suppression_id', 'sup-plan-' || n,
@@ -268,10 +268,10 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, fanOutGen(scop
 		t.Fatalf("activate plan generation: %v", err)
 	}
 	if _, err := c.db.ExecContext(c.ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload, fencing_token)
-SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', 'sup-plan-' || n,
+SELECT 'sup-plan-' || $4::text || '-' || n, $1, $2, 'vulnerability.suppression', fact_domain_family('vulnerability.suppression'), 'sup-plan-' || n,
   '1.0.0', 'synthetic', 'reported', 'synthetic', 'sup-plan-' || n, $3::timestamptz, $3::timestamptz, FALSE,
   jsonb_build_object(
     'suppression_id', 'sup-plan-' || n,

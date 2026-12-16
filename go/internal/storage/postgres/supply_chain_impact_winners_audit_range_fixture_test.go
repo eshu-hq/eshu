@@ -36,9 +36,9 @@ const (
 // fact kind, $4 identifiers, $5 scope index (varies holders per identifier),
 // $6 observed-version prefix, $7 tombstone.
 const auditRangeFactsSQL = `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || ':' || g || ':' || j, $1, $2, $3, $2 || ':' || g || ':' || j, '1.0.0', 'synthetic',
+SELECT $2 || ':' || g || ':' || j, $1, $2, $3, fact_domain_family($3), $2 || ':' || g || ':' || j, '1.0.0', 'synthetic',
   $2 || ':' || g || ':' || j, now(), now(), $7::boolean,
   jsonb_build_object(
     'finding_id', 'finding:' || g || ':' || (j % 2),
@@ -56,9 +56,9 @@ CROSS JOIN LATERAL generate_series(1, 1 + (g + $5) % 3) AS j`
 
 // auditRangeOversizeSQL inserts the oversize identifier's facts in one scope.
 const auditRangeOversizeSQL = `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || ':big:' || j, $1, $2, $3, $2 || ':big:' || j, '1.0.0', 'synthetic', $2 || ':big:' || j, now(), now(), false,
+SELECT $2 || ':big:' || j, $1, $2, $3, fact_domain_family($3), $2 || ':big:' || j, '1.0.0', 'synthetic', $2 || ':big:' || j, now(), now(), false,
   jsonb_build_object('finding_id', 'finding:big:' || (j % 3), 'cve_id', 'CVE-2026-` + "1000" + `',
     'advisory_id', 'GHSA-1000', 'package_id', 'pkg:npm/p04x', 'repository_id', 'repo-0',
     'subject_digest', '', 'impact_status', 'affected_exact', 'observed_version', '2.' || (j % 3),
@@ -92,9 +92,9 @@ VALUES ($1, $2, 'synthetic', now(), now(), 'superseded', now(), '{}'::jsonb)`, o
 	// cursor comparison runs in SQL, so the sweep must still visit each once.
 	punct := "vuln-intel://11131/punct"
 	pgen := winnersLiveSeedScope(t, h.ctx, h.db, punct)
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $1 || ':' || p.ord || ':' || j, $2, $1, $3, $1 || ':' || p.ord || ':' || j, '1.0.0', 'synthetic',
+SELECT $1 || ':' || p.ord || ':' || j, $2, $1, $3, fact_domain_family($3), $1 || ':' || p.ord || ':' || j, '1.0.0', 'synthetic',
   $1 || ':' || p.ord || ':' || j, now(), now(), false,
   jsonb_build_object('finding_id', 'finding:punct:' || p.ord || ':' || j, 'cve_id', 'CVE-2026-P' || p.ord,
     'advisory_id', 'GHSA-P' || p.ord, 'package_id', p.pkg, 'repository_id', 'repo-' || (j % 2),
@@ -114,9 +114,9 @@ WHERE scope_id = 'vuln-intel://11131/s1' AND fact_id LIKE '%:1' AND (split_part(
 	// plus one override with no package that matches nothing.
 	op := "operator:vulnerability_suppressions"
 	opGen := winnersLiveSeedScope(t, h.ctx, h.db, op)
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'op:' || g, $1, $2, $3, 'op:' || g, '1.0.0', 'synthetic', 'op:' || g, now(), now(), false,
+SELECT 'op:' || g, $1, $2, $3, fact_domain_family($3), 'op:' || g, '1.0.0', 'synthetic', 'op:' || g, now(), now(), false,
   jsonb_build_object('cve_id', CASE WHEN g % 7 = 0 THEN '' ELSE 'CVE-2026-' || g END, 'advisory_id', 'GHSA-' || g,
     'package_id', 'pkg:npm/p' || lpad((g / 8)::text, 2, '0'), 'repository_id', 'repo-' || ((g / 2) % 3),
     'subject_digest', CASE WHEN g % 2 = 0 THEN '' ELSE 'sha256:' || (g % 5) END,
@@ -124,7 +124,7 @@ SELECT 'op:' || g, $1, $2, $3, 'op:' || g, '1.0.0', 'synthetic', 'op:' || g, now
     'suppression', jsonb_build_object('expires_at', '2030-01-01T00:00:00Z'))
 FROM generate_series(6, $4::int, 6) AS g
 UNION ALL
-SELECT 'op:nopkg', $1, $2, $3, 'op:nopkg', '1.0.0', 'synthetic', 'op:nopkg', now(), now(), false,
+SELECT 'op:nopkg', $1, $2, $3, fact_domain_family($3), 'op:nopkg', '1.0.0', 'synthetic', 'op:nopkg', now(), now(), false,
   jsonb_build_object('cve_id', 'CVE-2026-9', 'suppression_state', 'suppressed')`, op, opGen, kind, identifiers)
 	h.exec(`ANALYZE fact_records`)
 	// The fixture writes finding facts with raw SQL; the impact writer would have

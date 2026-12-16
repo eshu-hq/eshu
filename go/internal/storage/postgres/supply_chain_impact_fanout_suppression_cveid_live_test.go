@@ -56,9 +56,9 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, gen, supScan, 
 		t.Fatalf("activate scan generation: %v", err)
 	}
 	if _, err := c.db.ExecContext(c.ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ('os-package:10019:curl', $1, $2, 'vulnerability.os_package', 'os-package:10019:curl',
+VALUES ('os-package:10019:curl', $1, $2, 'vulnerability.os_package', fact_domain_family('vulnerability.os_package'), 'os-package:10019:curl',
   'synthetic', 'os-package:10019:curl', $3, $3, FALSE,
   jsonb_build_object(
     'distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg',

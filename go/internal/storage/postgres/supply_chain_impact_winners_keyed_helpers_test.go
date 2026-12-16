@@ -225,9 +225,9 @@ VALUES ($1, 'vulnerability_suppression', 'eshu_policy', $1, 'vulnerability_intel
 			h.t.Fatalf("marshal operator payload: %v", err)
 		}
 		h.exec(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu_policy', $1, now(), now(), false, $5::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'eshu_policy', $1, now(), now(), false, $5::jsonb)`,
 			id+"/"+generation, keyedOperatorScope, generation, facts.ReducerSupplyChainImpactFindingFactKind, string(body))
 	}
 	// The impact writer writes an operator finding with its support in one

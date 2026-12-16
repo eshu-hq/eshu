@@ -232,19 +232,19 @@ func TestSupplyChainImpactWinnersResweepKeyedProbePlanLive(t *testing.T) {
 	}
 	h.seedScope("vuln-intel://9805/plan", "vuln-intel://9805/plan/g1")
 	h.exec(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'plan-' || g, 'vuln-intel://9805/plan', 'vuln-intel://9805/plan/g1',
-       'reducer_supply_chain_impact_finding', 'plan-' || g, '1.0.0', 'synthetic', 'plan-' || g, now(), now(), false,
+       'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), 'plan-' || g, '1.0.0', 'synthetic', 'plan-' || g, now(), now(), false,
        jsonb_build_object('package_id', 'pkg:npm/p' || (g % 4000), 'repository_id', 'repo-' || (g % 50),
                           'subject_digest', '', 'cve_id', 'CVE-2026-' || g, 'advisory_id', '', 'impact_status', 'affected_exact')
 FROM generate_series(1, 40000) AS g`)
 	// A hot triple: 3,000 candidates behind one (package, repository, digest).
 	h.exec(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'hot-' || g, 'vuln-intel://9805/plan', 'vuln-intel://9805/plan/g1',
-       'reducer_supply_chain_impact_finding', 'hot-' || g, '1.0.0', 'synthetic', 'hot-' || g, now(), now(), false,
+       'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), 'hot-' || g, '1.0.0', 'synthetic', 'hot-' || g, now(), now(), false,
        jsonb_build_object('package_id', 'pkg:npm/hot', 'repository_id', 'repo-hot',
                           'subject_digest', '', 'cve_id', 'CVE-2026-H' || g, 'advisory_id', '', 'impact_status', 'affected_exact')
 FROM generate_series(1, 3000) AS g`)

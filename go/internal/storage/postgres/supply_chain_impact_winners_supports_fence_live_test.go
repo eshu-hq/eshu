@@ -77,9 +77,9 @@ func runDirtyFenceScanner(t *testing.T, withMark bool) {
 	// The AFTER INSERT trigger still marks the scope dirty (the disarm window
 	// covers only the write stop, not the dirty fence).
 	insert := func(fact, finding, cve, pkg string) {
-		winnersLivePlantFact(h.t, h.ctx, h.db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+		winnersLivePlantFact(h.t, h.ctx, h.db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', $1, now(), now(), false,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, now(), now(), false,
   jsonb_build_object('finding_id', $5::text, 'cve_id', $6::text, 'package_id', $7::text,
     'repository_id', 'repo-9805', 'subject_digest', '', 'advisory_id', '', 'impact_status', 'affected_exact',
     'ecosystem', 'npm', 'observed_version', '1.0.0', 'priority_score', 50,

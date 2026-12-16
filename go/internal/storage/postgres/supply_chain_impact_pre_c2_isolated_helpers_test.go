@@ -39,13 +39,13 @@ func mirrorB2CSupportsToFactTwins(t *testing.T, ctx context.Context, db *sql.DB,
 	t.Helper()
 	result, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone,
   payload
 )
 SELECT s.fact_id, s.scope_id, s.generation_id,
-  'reducer_supply_chain_impact_finding', s.stable_fact_key,
+  'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), s.stable_fact_key,
   '1.0.0', 'reducer', 0, 'exact',
   'vulnerability_intelligence', s.fact_id, $1, $1, FALSE, s.payload
 FROM supply_chain_impact_finding_supports AS s

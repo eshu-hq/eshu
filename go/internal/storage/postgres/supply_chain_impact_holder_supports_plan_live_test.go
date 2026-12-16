@@ -60,9 +60,9 @@ func holderPlanCorpus(t *testing.T, ctx context.Context, db *sql.DB) {
 	// and the planner reads under test run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || ':' || md5(i::text), 'plan-scope', $1, $2, 'k' || i, '1.0.0', 'synthetic', 'k' || i, now(), now(), FALSE,
+SELECT $2 || ':' || md5(i::text), 'plan-scope', $1, $2, fact_domain_family($2), 'k' || i, '1.0.0', 'synthetic', 'k' || i, now(), now(), FALSE,
   jsonb_build_object('cve_id', CASE WHEN i % 50 = 0 THEN 'CVE-HOT' ELSE 'CVE-' || (i % 9000) END,
                      'advisory_id', CASE WHEN i % 5 = 0 THEN '' WHEN i % 7 = 0 THEN 'GHSA-HOT' ELSE 'GHSA-' || (i % 6000) END,
                      'package_id', 'pkg:' || (i % 500), 'repository_id', 'repository:r' || (i % 2000),

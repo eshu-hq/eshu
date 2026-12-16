@@ -36,8 +36,8 @@ func TestListRunningScannerImageFactsExcludesDisabledAndPagesLive(t *testing.T) 
 			t.Fatal(err)
 		}
 		if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
-          (fact_id,scope_id,generation_id,fact_kind,stable_fact_key,source_system,source_fact_key,observed_at,ingested_at,payload)
-          VALUES ($1,$2,$3,'kubernetes_live.pod_template',$1,'kubernetes_live',$1,$4,$4,$5::jsonb)`,
+          (fact_id,scope_id,generation_id,fact_kind,domain_family,stable_fact_key,source_system,source_fact_key,observed_at,ingested_at,payload)
+          VALUES ($1,$2,$3,'kubernetes_live.pod_template',fact_domain_family('kubernetes_live.pod_template'),$1,'kubernetes_live',$1,$4,$4,$5::jsonb)`,
 			"fact-"+row.id, scopeID, generationID, now, `{"collector_instance_id":"`+row.id+`","containers":[{"resolved_image_digest":"registry.example.invalid/team/service@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}`); err != nil {
 			t.Fatal(err)
 		}

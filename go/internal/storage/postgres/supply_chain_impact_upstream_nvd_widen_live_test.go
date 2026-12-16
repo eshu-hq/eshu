@@ -184,12 +184,12 @@ func seedUpstreamNVDProductLayer(t *testing.T, ctx context.Context, database *sq
 	supplyChainImpactFixtureScope(t, ctx, database, nvdWidenScope, nvdWidenScope, `{}`, nvdWidenActiveGen, nil)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
 SELECT format('nvd:prod:%s:%s', cve, n), 'vuln:nvd', 'gen:nvd:active',
-  'vulnerability.affected_product', format('stable:nvd:prod:%s:%s', cve, n),
+  'vulnerability.affected_product', fact_domain_family('vulnerability.affected_product'), format('stable:nvd:prod:%s:%s', cve, n),
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:nvd:prod:%s:%s', cve, n),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', false,
@@ -200,12 +200,12 @@ FROM (SELECT 'CVE-2024-' || lpad(g::text, 5, '0') AS cve FROM generate_series(0,
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
 SELECT format('nvd:prod:x:%s:%s', cve, n), 'vuln:nvd', 'gen:nvd:active',
-  'vulnerability.affected_product', format('stable:nvd:prod:x:%s:%s', cve, n),
+  'vulnerability.affected_product', fact_domain_family('vulnerability.affected_product'), format('stable:nvd:prod:x:%s:%s', cve, n),
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:nvd:prod:x:%s:%s', cve, n),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', false,
@@ -216,11 +216,11 @@ FROM (VALUES ('CVE-2024-00100'), ('CVE-2024-00101')) AS extreme(cve),
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
-SELECT format('nvd:%s:%s', kind, cve), 'vuln:nvd', 'gen:nvd:active', kind,
+SELECT format('nvd:%s:%s', kind, cve), 'vuln:nvd', 'gen:nvd:active', kind, fact_domain_family(kind),
   format('stable:nvd:%s:%s', kind, cve),
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:nvd:%s:%s', kind, cve),

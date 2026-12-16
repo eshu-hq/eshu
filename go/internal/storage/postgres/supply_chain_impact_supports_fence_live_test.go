@@ -40,9 +40,9 @@ func supportsOldWriterInsert(t *testing.T, ctx context.Context, db *sql.DB, fact
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, $2, $3, $4, $1, 'synthetic', $1, now(), now(), FALSE,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'synthetic', $1, now(), now(), FALSE,
     '{"cve_id":"CVE-2026-0001","package_id":"pkg:npm/old@1","repository_id":"repository:old","impact_status":"affected_exact"}'::jsonb, 1)`,
 		factID, replaceSetLiveScope, replaceSetLiveGeneration, kind); err != nil {
 		t.Fatalf("insert %s: %v", factID, err)
@@ -141,9 +141,9 @@ func supportsOldWriterHold(t *testing.T, ctx context.Context, db *sql.DB, factID
 	}
 	t.Cleanup(func() { _ = tx.Rollback() })
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'synthetic', $1, now(), now(), FALSE,
+VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), $1, 'synthetic', $1, now(), now(), FALSE,
     '{"cve_id":"CVE-2026-0001","package_id":"pkg:npm/old@1","repository_id":"repository:old","impact_status":"affected_exact"}'::jsonb, 1)`,
 		factID, replaceSetLiveScope, replaceSetLiveGeneration); err != nil {
 		t.Fatalf("insert %s in the held transaction: %v", factID, err)

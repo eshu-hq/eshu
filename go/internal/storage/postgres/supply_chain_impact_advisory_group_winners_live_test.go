@@ -237,9 +237,9 @@ INSERT INTO scope_generations (
 	postgresproof.SeedFindingFacts(t, db, func() {
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1,
+) VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), $1,
           'synthetic', $1, NOW(), NOW(), $4::jsonb)`,
 			p+"fact-members", p+"scope", p+"gen",
 			`{"purl": "pkg:npm/pkg-agw-a@1.2.3", "provenance": {"advisory_group_members": ["GHSA-10411-m1", "GHSA-10411-m2"]}}`,
@@ -254,9 +254,9 @@ INSERT INTO fact_records (
 		} {
 			if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1,
+) VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), $1,
           'synthetic', $1, NOW(), NOW(), $4::jsonb)`,
 				fact, p+"scope", p+"gen", payload,
 			); err != nil {

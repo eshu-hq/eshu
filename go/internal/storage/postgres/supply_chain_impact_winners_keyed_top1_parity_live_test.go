@@ -238,9 +238,9 @@ ON CONFLICT DO NOTHING`,
 // fails the seed loudly instead of running the tick on a missing row.
 func top1InsertRawCopy(t *testing.T, h *keyedHarness, scope, generation, seedFactID, newFactID, payloadSQL string) {
 	t.Helper()
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
 source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $1, $2, $3, '`+facts.ReducerSupplyChainImpactFindingFactKind+`', $1, '1.0.0',
+SELECT $1, $2, $3, '`+facts.ReducerSupplyChainImpactFindingFactKind+`', fact_domain_family('`+facts.ReducerSupplyChainImpactFindingFactKind+`'), $1, '1.0.0',
 'vulnerability_intelligence', $1, now(), now(), false, `+payloadSQL+`
 FROM supply_chain_impact_finding_supports AS s WHERE s.fact_id = $4`,
 		newFactID, scope, generation, seedFactID)

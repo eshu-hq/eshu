@@ -254,7 +254,9 @@ func TestAWSCarryForwardPostureReaderPlanLive(t *testing.T) {
 		`INSERT INTO fact_records
 		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
 		   || jsonb_build_object('fact_id', f.fact_id || '-posture-' || n,
-		        'fact_kind', 'cloud_resource_vulnerability_posture', 'stable_fact_key', 'posture-' || n,
+		        'fact_kind', 'cloud_resource_vulnerability_posture',
+		        'domain_family', fact_domain_family('cloud_resource_vulnerability_posture'),
+		        'stable_fact_key', 'posture-' || n,
 		        'payload', jsonb_build_object('provider', 'aws', 'source_service', 'inspector2',
 		          'account_id', '123456789012', 'region', 'us-east-1',
 		          'resource_type', 'aws_ec2_instance', 'resource_id', 'i-' || n)))).*

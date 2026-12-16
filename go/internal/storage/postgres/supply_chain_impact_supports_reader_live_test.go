@@ -250,9 +250,9 @@ VALUES ('generation:operator', 'operator:vulnerability_suppressions', 'synthetic
 	insert := func(factID, scope, generation string, tombstone bool, payload string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'reducer', 1, 'exact', 'vulnerability_intelligence', $1, $5, $5, $6, $7::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'reducer', 1, 'exact', 'vulnerability_intelligence', $1, $5, $5, $6, $7::jsonb)`,
 			factID, scope, generation, facts.ReducerSupplyChainImpactFindingFactKind, now, tombstone, payload); err != nil {
 			t.Fatalf("old-writer insert %s: %v", factID, err)
 		}

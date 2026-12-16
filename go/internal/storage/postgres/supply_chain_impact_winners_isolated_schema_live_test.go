@@ -71,9 +71,9 @@ VALUES ('iso-g1', 'iso-scope', 'synthetic', now(), now(), 'active', now(), '{}':
 	// the raw finding-fact insert would raise 55000 outside it, while the
 	// supports sync, the pointer move, and the scope delete under test run armed.
 	postgresproof.SeedFindingFacts(t, database, func() {
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('iso-f1', 'iso-scope', 'iso-g1', $1, 'iso-f1', '1.0.0', 'synthetic', 'iso-f1', now(), now(), false,
+VALUES ('iso-f1', 'iso-scope', 'iso-g1', $1, fact_domain_family($1), 'iso-f1', '1.0.0', 'synthetic', 'iso-f1', now(), now(), false,
   '{"cve_id":"CVE-2026-9805","package_id":"pkg:npm/iso","repository_id":"repo-iso","subject_digest":"","advisory_id":""}'::jsonb)`,
 			facts.ReducerSupplyChainImpactFindingFactKind)
 	})

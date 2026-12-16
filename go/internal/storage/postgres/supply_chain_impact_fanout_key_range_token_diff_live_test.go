@@ -58,13 +58,13 @@ func tokenSeed(t *testing.T, ctx context.Context, sqldb *sql.DB) {
 	insert := func(label, query string, args ...any) {
 		t.Helper()
 		if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) `+query, args...); err != nil {
 			t.Fatalf("seed %s: %v", label, err)
 		}
 	}
 	insert("bulk foreign holders", `
-SELECT $1 || ':' || md5(s.scope_id || ':' || g), s.scope_id, s.active_generation_id, $1, md5(s.scope_id || ':' || g), '1.0.0',
+SELECT $1 || ':' || md5(s.scope_id || ':' || g), s.scope_id, s.active_generation_id, $1, fact_domain_family($1), md5(s.scope_id || ':' || g), '1.0.0',
   'synthetic', 'tok', now(), now(), false,
   jsonb_build_object('cve_id', 'CVE-tok-group', 'advisory_id', 'CVE-tok-group', 'impact_status', 'affected_exact',
     'provenance', jsonb_build_object('advisory_group_members', jsonb_build_array('CVE-tok-group', $2::text)))
@@ -72,7 +72,7 @@ FROM ingestion_scopes s CROSS JOIN generate_series(1, 150) g
 WHERE s.scope_id IN ('tok:bulk-a', 'tok:bulk-b', 'tok:own')`, kind, tokenAlias)
 	row := func(scope, factID, generation, payload string, tombstone bool) {
 		t.Helper()
-		insert(scope, `VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 'tok', now(), now(), $5, $6::jsonb)`,
+		insert(scope, `VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', 'tok', now(), now(), $5, $6::jsonb)`,
 			factID, scope, scope+"/"+generation, kind, tombstone, payload)
 	}
 	m := func(own, members string) string {

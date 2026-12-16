@@ -149,11 +149,11 @@ func TestSupplyChainImpactNewIndexInsertCostLive(t *testing.T) {
 		// CASE and the JS/TS predicate.
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, payload
 )
-SELECT format('bulk:file:%s', n), 'git:scaled:0001', 'gen:scaled:0001:active', 'file',
+SELECT format('bulk:file:%s', n), 'git:scaled:0001', 'gen:scaled:0001:active', 'file', fact_domain_family('file'),
   format('stable:bulk:file:%s', n), '1.0.0', 'git', 1, 'reported', 'git', format('source:bulk:file:%s', n),
   now(), now(), jsonb_build_object('repo_id', 'repository:scaled:0001', 'relative_path', format('src/b_%s.ts', n),
     'parsed_file_data', jsonb_build_object('language', CASE WHEN n % 4 = 0 THEN 'typescript' ELSE 'go' END,

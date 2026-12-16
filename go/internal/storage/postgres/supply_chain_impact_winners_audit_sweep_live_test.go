@@ -156,9 +156,9 @@ func TestSupplyChainImpactWinnersResweepAuditSweepGuardsLive(t *testing.T) {
 	scope := "vuln-intel://11131/s0"
 	gen := scope + "/active"
 	insert := func(id, payload string) {
-		h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+		h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', $1, now(), now(), false, $5::jsonb)`, id, scope, gen, kind, payload)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, now(), now(), false, $5::jsonb)`, id, scope, gen, kind, payload)
 	}
 
 	insert("null-repo", `{"cve_id":"CVE-N","advisory_id":"GHSA-N","package_id":"pkg:npm/p00","subject_digest":""}`)

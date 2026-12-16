@@ -111,9 +111,9 @@ UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`,
 	}
 	for _, row := range seed {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, $2, $3, $4, $5, 'collector-aws-cloud', $5, $6, $6, $7, $8::jsonb, 0)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'collector-aws-cloud', $5, $6, $6, $7, $8::jsonb, 0)`,
 			row.factID, ssmHostLiveScope, row.generation, row.kind, "key-"+row.factID, now, row.tombstone, row.payload,
 		); err != nil {
 			t.Fatalf("insert %s: %v", row.factID, err)

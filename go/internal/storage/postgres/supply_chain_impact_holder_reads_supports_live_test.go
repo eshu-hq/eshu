@@ -80,9 +80,9 @@ func holderReadsSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 		// armed and the holder reads under test run armed.
 		postgresproof.SeedFindingFacts(t, db, func() {
 			if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', $1, now(), now(), $5, $6::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, now(), now(), $5, $6::jsonb)`,
 				f.id, f.scope, fanOutGen(f.scope, f.gen), facts.ReducerSupplyChainImpactFindingFactKind, f.tombstone, f.payload); err != nil {
 				t.Fatalf("seed finding %s: %v", f.id, err)
 			}

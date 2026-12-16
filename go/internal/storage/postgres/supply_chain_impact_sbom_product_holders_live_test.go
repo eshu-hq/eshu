@@ -128,9 +128,9 @@ VALUES ($1 || '/g1', $1, 'synthetic', now(), now(), 'active', now(), '{}'::jsonb
 	}
 	seedFact := func(id, scope, gen string, tombstone bool, payload string) {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'sbom.component', $1, '1.0.0', 'synthetic', $1, now(), now(), $4, $5::jsonb)`,
+VALUES ($1, $2, $3, 'sbom.component', fact_domain_family('sbom.component'), $1, '1.0.0', 'synthetic', $1, now(), now(), $4, $5::jsonb)`,
 			id, scope, gen, tombstone, payload); err != nil {
 			t.Fatalf("insert fact %s: %v", id, err)
 		}
@@ -166,10 +166,10 @@ UPDATE ingestion_scopes SET active_generation_id = scope_id || '/g1' WHERE scope
 		t.Fatalf("activate noise scopes: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT $1 || 'noise:' || g || ':' || n,
-  $1 || 'noise-' || g, $1 || 'noise-' || g || '/g1', 'sbom.component',
+  $1 || 'noise-' || g, $1 || 'noise-' || g || '/g1', 'sbom.component', fact_domain_family('sbom.component'),
   $1 || 'noise:' || g || ':' || n, '1.0.0', 'synthetic', 'noise', now(), now(), false,
   jsonb_build_object('document_id', 'doc-' || g,
     'cpe', 'cpe:2.3:a:noisevendor' || (n % 50) || ':noiseprod' || n || ':1.0.0:*:*:*:*:*:*:*',

@@ -80,9 +80,9 @@ VALUES ($1, $2, 'synthetic', now(), now(), 'active', now(), '{}'::jsonb)`, gen, 
 		c.t.Fatalf("activate: %v", err)
 	}
 	if _, err := c.db.ExecContext(c.ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT fact_id || ':g2', scope_id, $2, fact_kind, stable_fact_key, schema_version, collector_kind,
+SELECT fact_id || ':g2', scope_id, $2, fact_kind, fact_domain_family(fact_kind), stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, false, payload
 FROM fact_records WHERE scope_id = $1 AND generation_id = $3 AND fact_kind <> 'reducer_supply_chain_impact_finding'
   AND fact_id <> 'fact:10408:osv'`, rekeyCommitter, gen, old); err != nil {

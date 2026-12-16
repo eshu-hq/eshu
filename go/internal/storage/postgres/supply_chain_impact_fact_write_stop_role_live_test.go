@@ -42,11 +42,11 @@ const (
 	// 42501 on that table before this proof reached the stop. That is a grant of
 	// another reducer domain, not this contract; the INSERT privilege on
 	// fact_records is what the control write proves.
-	roleWriteStopOtherKind = "reducer_other_finding"
+	roleWriteStopOtherKind = "reducer_code_drifted_finding"
 	roleWriteStopInsert    = `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, 'role-scope', 'role-generation', $2, $1, 'synthetic', $1, now(), now(), FALSE, '{}'::jsonb, 1)`
+VALUES ($1, 'role-scope', 'role-generation', $2, fact_domain_family($2), $1, 'synthetic', $1, now(), now(), FALSE, '{}'::jsonb, 1)`
 )
 
 // TestSupplyChainImpactSupportsFactWriteStopAsRuntimeWriterLive drives the stop as the contracted

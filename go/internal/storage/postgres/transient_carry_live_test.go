@@ -351,6 +351,7 @@ func seedCarryPlanVolume(t *testing.T, p *awsCarryProof) {
 		`INSERT INTO fact_records
 		 SELECT (jsonb_populate_record(NULL::fact_records, to_jsonb(f)
 		   || jsonb_build_object('fact_id', f.fact_id || '-rel-' || n, 'fact_kind', 'aws_relationship',
+		        'domain_family', fact_domain_family('aws_relationship'),
 		        'stable_fact_key', 'rel-' || n,
 		        'payload', f.payload || jsonb_build_object('service_kind', CASE WHEN n <= 200 THEN 'guardduty' ELSE 'ec2' END,
 		          'relationship_type', 'proof_edge', 'source_resource_id', 'src-' || n, 'target_resource_id', 'dst-' || n)))).*
@@ -377,6 +378,7 @@ func seedCarryFixedServicePlanRows(t *testing.T, p *awsCarryProof) {
 		   || jsonb_build_object(
 		        'fact_id', f.fact_id || '-ta-' || n,
 		        'fact_kind', CASE WHEN n <= 100 THEN 'cloud_trusted_advisor_check' ELSE 'cloud_trusted_advisor_resource' END,
+		        'domain_family', fact_domain_family(CASE WHEN n <= 100 THEN 'cloud_trusted_advisor_check' ELSE 'cloud_trusted_advisor_resource' END),
 		        'stable_fact_key', 'ta-' || n,
 		        'payload', CASE WHEN n <= 100
 		          THEN jsonb_build_object('account_id', '123456789012', 'dedup_key', 'ta-' || n, 'status', 'warning')

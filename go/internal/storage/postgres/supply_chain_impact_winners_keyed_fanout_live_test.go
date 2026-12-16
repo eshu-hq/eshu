@@ -40,10 +40,10 @@ func seedFanout(h *keyedHarness) (live, scanned int) {
 	for _, bg := range []string{"vuln-intel://10839/bg-a", "vuln-intel://10839/bg-b"} {
 		h.seedScope(bg, bg+"/g0")
 		h.exec(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'fanout-bg-' || $1 || '-' || g, $1, $1 || '/g0',
-  'reducer_supply_chain_impact_finding', 'fanout-bg-' || $1 || '-' || g, '1.0.0', 'synthetic',
+  'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), 'fanout-bg-' || $1 || '-' || g, '1.0.0', 'synthetic',
   'fanout-bg-' || $1 || '-' || g, now(), now(), false,
   jsonb_build_object('package_id', 'pkg:npm/bg-' || (g % 500), 'repository_id', 'repo-bg',
     'subject_digest', '', 'cve_id', 'CVE-2026-BG-' || g, 'advisory_id', '',
@@ -82,10 +82,10 @@ WHERE scope_id = 'vuln-intel://10839/fanout/00'
 	// One scope/generation mismatch row: the five-tuple matches, but the
 	// generation belongs to another scope, so no liveness row covers it.
 	h.dropForeignKeysOf("fact_records")
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'fanout-mismatch/00', 'vuln-intel://10839/fanout/00', 'vuln-intel://10839/fanout/01/g2',
-  fact_kind, 'fanout-mismatch/00', schema_version, source_system, source_fact_key,
+  fact_kind, fact_domain_family(fact_kind), 'fanout-mismatch/00', schema_version, source_system, source_fact_key,
   observed_at, ingested_at, FALSE, payload
 FROM fact_records
 WHERE scope_id = 'vuln-intel://10839/fanout/01' AND payload->>'cve_id' = '` + fanoutKeyCVE + `'

@@ -44,7 +44,7 @@ INSERT INTO scope_generations (
 `
 	secretsIAMScaleInsertFactSQL = `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
     source_fact_key, observed_at, ingested_at, is_tombstone, payload
 )
@@ -173,7 +173,7 @@ VALUES (
 	exec("seed trust-chain rows", secretsIAMScaleInsertFactSQL+`
 SELECT 'tc-g' || g || '-' || lpad(i::text, 6, '0'),
        '`+secretsIAMScaleSeedScope+`', 'k8s-seed-gen-' || g,
-       kind, kind || ':tc-g' || g || '-' || i,
+       kind, fact_domain_family(kind), kind || ':tc-g' || g || '-' || i,
        '1.0.0', 'secrets_iam_posture', 'reported', 'secrets_iam_posture',
        'tc-g' || g || '-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + i * INTERVAL '1 second',
@@ -201,7 +201,7 @@ CROSS JOIN LATERAL (
 	exec("seed other active kubernetes_live trust-chain rows", secretsIAMScaleInsertFactSQL+`
 SELECT 'other-k8s-s' || s || '-' || lpad(i::text, 6, '0'),
        'k8s-other-scope-' || s, 'k8s-other-gen-' || s,
-       kind, kind || ':other-k8s-s' || s || '-' || i,
+       kind, fact_domain_family(kind), kind || ':other-k8s-s' || s || '-' || i,
        '1.0.0', 'secrets_iam_posture', 'reported', 'secrets_iam_posture',
        'other-k8s-s' || s || '-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (((s - 1) * 600 + i) % 2400) * INTERVAL '1 second',
@@ -225,7 +225,7 @@ CROSS JOIN LATERAL (
 	// across passes 1, 2, and 3.
 	exec("seed vault auth roles", secretsIAMScaleInsertFactSQL+`
 SELECT 'vault-role-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaultGen+`',
-       'vault_auth_role', 'vault_auth_role:vault-role-' || j, '1.0.0',
+       'vault_auth_role', fact_domain_family('vault_auth_role'), 'vault_auth_role:vault-role-' || j, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'vault-role-' || j,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + j * INTERVAL '1 second',
        TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
@@ -238,7 +238,7 @@ SELECT 'vault-role-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVa
 FROM generate_series(1, $1) AS j`, secretsIAMScaleVaultRoles)
 	exec("seed vault acl policies", secretsIAMScaleInsertFactSQL+`
 SELECT 'vault-policy-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaultGen+`',
-       'vault_acl_policy', 'vault_acl_policy:vault-policy-' || j, '1.0.0',
+       'vault_acl_policy', fact_domain_family('vault_acl_policy'), 'vault_acl_policy:vault-policy-' || j, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'vault-policy-' || j,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (10 + j) * INTERVAL '1 second',
        TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
@@ -251,7 +251,7 @@ SELECT 'vault-policy-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScale
 FROM generate_series(1, $1) AS j`, secretsIAMScaleVaultRoles)
 	exec("seed vault kv metadata", secretsIAMScaleInsertFactSQL+`
 SELECT 'vault-kv-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaultGen+`',
-       'vault_kv_metadata', 'vault_kv_metadata:vault-kv-' || j, '1.0.0',
+       'vault_kv_metadata', fact_domain_family('vault_kv_metadata'), 'vault_kv_metadata:vault-kv-' || j, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'vault-kv-' || j,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (20 + j) * INTERVAL '1 second',
        TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
@@ -262,7 +262,7 @@ SELECT 'vault-kv-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaul
 FROM generate_series(1, 2) AS j`)
 	exec("seed coverage warnings", secretsIAMScaleInsertFactSQL+`
 SELECT 'vault-warning-' || j, '`+secretsIAMScaleVaultScope+`', '`+secretsIAMScaleVaultGen+`',
-       'secrets_iam_coverage_warning', 'secrets_iam_coverage_warning:vault-warning-' || j, '1.0.0',
+       'secrets_iam_coverage_warning', fact_domain_family('secrets_iam_coverage_warning'), 'secrets_iam_coverage_warning:vault-warning-' || j, '1.0.0',
        'secrets_iam_posture', 'reported', 'secrets_iam_posture', 'vault-warning-' || j,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (30 + j) * INTERVAL '1 second',
        TIMESTAMPTZ '2026-06-02 12:00:00+00', FALSE,
@@ -275,13 +275,14 @@ FROM generate_series(1, 2) AS j`)
 	// near 200 bytes, matching the planner proof's decoys.
 	exec("seed decoy rows", `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT 'decoy-' || lpad(i::text, 10, '0'),
        'decoy-scope-' || (1 + (i % $2)),
        'decoy-gen-' || (1 + (i % $2)),
        (ARRAY['file','repository','content_entity','aws_resource'])[1 + (i % 4)],
+       fact_domain_family((ARRAY['file','repository','content_entity','aws_resource'])[1 + (i % 4)]),
        'decoy:' || i, 'git', 'decoy-' || i,
        TIMESTAMPTZ '2026-06-02 12:00:00+00' + (i % 86400) * INTERVAL '1 second',
        TIMESTAMPTZ '2026-06-02 12:00:00+00',

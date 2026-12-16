@@ -21,9 +21,9 @@ import (
 // statements; the in-memory side is UpsertImpactSupportRows through the real transaction wrapper.
 
 const differentialFactsSQL = `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     source_system, source_fact_key, source_confidence, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-SELECT 'diff:' || g, $1, $2, $3, 'key:' || g, '1.0.0', 'synthetic', 'diff:' || g,
+SELECT 'diff:' || g, $1, $2, $3, fact_domain_family($3), 'key:' || g, '1.0.0', 'synthetic', 'diff:' || g,
     CASE WHEN g % 3 = 0 THEN 'inferred' ELSE 'reported' END, now(), now(), FALSE,
     jsonb_strip_nulls(jsonb_build_object(
         'cve_id', CASE WHEN g % 5 = 0 THEN '' ELSE 'CVE-2026-' || lpad(g::text, 4, '0') END,

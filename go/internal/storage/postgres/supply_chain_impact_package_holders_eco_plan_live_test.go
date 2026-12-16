@@ -92,10 +92,11 @@ UPDATE ingestion_scopes SET active_generation_id = scope_id || '/g1' WHERE scope
 		t.Fatalf("activate noise scopes: %v", err)
 	}
 	if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'vulnerability.affected_package:eco-noise-' || g || '-' || n,
   'eco:noise-' || g, 'eco:noise-' || g || '/g1', 'vulnerability.affected_package',
+  fact_domain_family('vulnerability.affected_package'),
   'vulnerability.affected_package:eco-noise-' || g || '-' || n, '1.0.0',
   'vulnerability_intelligence', 'eco', now(), now(), false,
   jsonb_build_object('ecosystem', 'go', 'package_name', 'pkg',
@@ -104,10 +105,11 @@ FROM generate_series(1, $1) g CROSS JOIN generate_series(1, 200) n`, ecoPlanNois
 		t.Fatalf("seed noise active facts: %v", err)
 	}
 	if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'vulnerability.affected_package:eco-sup-' || g || '-' || n,
   'eco:noise-' || g, 'eco:noise-' || g || '/g0', 'vulnerability.affected_package',
+  fact_domain_family('vulnerability.affected_package'),
   'vulnerability.affected_package:eco-sup-' || g || '-' || n, '1.0.0',
   'vulnerability_intelligence', 'eco', now(), now(), false,
   jsonb_build_object('ecosystem', 'golang', 'package_name', 'pkg',

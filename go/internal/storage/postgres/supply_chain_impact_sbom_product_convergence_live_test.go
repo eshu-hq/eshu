@@ -199,11 +199,11 @@ UPDATE ingestion_scopes SET active_generation_id = scope_id || '/g1' WHERE scope
 		t.Fatalf("bulk activate scopes: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT $1 || 'sbom-' || lpad(i::text, 3, '0') || '/g1:comp',
   $1 || 'sbom-' || lpad(i::text, 3, '0'), $1 || 'sbom-' || lpad(i::text, 3, '0') || '/g1',
-  'sbom.component', $1 || 'sbom-' || lpad(i::text, 3, '0') || ':comp', '1.0.0', 'synthetic', 'reported',
+  'sbom.component', fact_domain_family('sbom.component'), $1 || 'sbom-' || lpad(i::text, 3, '0') || ':comp', '1.0.0', 'synthetic', 'reported',
   'synthetic', 'comp', $3::timestamptz, $3::timestamptz, false,
   jsonb_build_object('document_id', 'doc:' || $1 || 'sbom-' || lpad(i::text, 3, '0'),
     'cpe', $4::text, 'version', '3.0.11-r1', 'purl', 'pkg:apk/alpine/openssl@3.0.11-r1')
@@ -211,7 +211,7 @@ FROM generate_series(0, $2 - 1) i
 UNION ALL
 SELECT $1 || 'sbom-' || lpad(i::text, 3, '0') || '/g1:att',
   $1 || 'sbom-' || lpad(i::text, 3, '0'), $1 || 'sbom-' || lpad(i::text, 3, '0') || '/g1',
-  $5::text, $1 || 'sbom-' || lpad(i::text, 3, '0') || ':att', '1.0.0', 'synthetic', 'reported',
+  $5::text, fact_domain_family($5::text), $1 || 'sbom-' || lpad(i::text, 3, '0') || ':att', '1.0.0', 'synthetic', 'reported',
   'synthetic', 'att', $3::timestamptz, $3::timestamptz, false,
   jsonb_build_object('document_id', 'doc:' || $1 || 'sbom-' || lpad(i::text, 3, '0'),
     'subject_digest', 'sha256:app-' || lpad(i::text, 3, '0'), 'attachment_status', 'attached_verified', 'canonical_writes', 1)
@@ -226,10 +226,10 @@ FROM generate_series(0, $2 - 1) i`,
 	imgGen := imgScope + "/g1"
 	seedSBOMConvScope(t, ctx, db, imgScope, imgGen, "oci", t0)
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT $1 || ':img:' || lpad(i::text, 3, '0'),
-  $2::text, $1::text, $3::text, $1 || ':img:' || lpad(i::text, 3, '0'), '1.0.0', 'synthetic', 'reported',
+  $2::text, $1::text, $3::text, fact_domain_family($3::text), $1 || ':img:' || lpad(i::text, 3, '0'), '1.0.0', 'synthetic', 'reported',
   'synthetic', 'img', $4::timestamptz, $4::timestamptz, false,
   jsonb_build_object('digest', 'sha256:app-' || lpad(i::text, 3, '0'),
     'repository_id', 'repo://example/app-' || lpad(i::text, 3, '0'),

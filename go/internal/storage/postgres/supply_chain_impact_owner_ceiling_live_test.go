@@ -81,13 +81,14 @@ func seedOwnerCeilingConsumers(t *testing.T, ctx context.Context, db *sql.DB, co
 	seedOwnerCeilingRepositoryScopes(t, ctx, db, count)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone,
   payload, fencing_token
 )
 SELECT 'package-consumption:11102:' || lpad(n::text, 4, '0'),
        'repository:11102:' || lpad(n::text, 4, '0'), 'generation:11102:' || lpad(n::text, 4, '0'),
        'reducer_package_consumption_correlation',
+       fact_domain_family('reducer_package_consumption_correlation'),
        'package-consumption:11102:' || lpad(n::text, 4, '0'), 'synthetic',
        'package-consumption:11102:' || lpad(n::text, 4, '0'), $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object(
@@ -110,13 +111,14 @@ func seedOwnerCeilingManifestConsumers(t *testing.T, ctx context.Context, db *sq
 	seedOwnerCeilingRepositoryScopes(t, ctx, db, count)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone,
   payload, fencing_token
 )
 SELECT 'manifest-dependency:11102:' || lpad(n::text, 4, '0'),
        'repository:11102:' || lpad(n::text, 4, '0'), 'generation:11102:' || lpad(n::text, 4, '0'),
        'content_entity',
+       fact_domain_family('content_entity'),
        'manifest-dependency:11102:' || lpad(n::text, 4, '0'), 'git',
        'manifest-dependency:11102:' || lpad(n::text, 4, '0'), $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object(
