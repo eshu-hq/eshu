@@ -36,9 +36,9 @@ type drainSeedGroup struct {
 func drainInsertGroup(t *testing.T, ctx context.Context, db *sql.DB, group drainSeedGroup) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $1 || lpad(i::text, 5, '0'), $2, $3, $4, $1 || lpad(i::text, 5, '0'), '1.0.0', 'reducer',
+SELECT $1 || lpad(i::text, 5, '0'), $2, $3, $4, fact_domain_family($4), $1 || lpad(i::text, 5, '0'), '1.0.0', 'reducer',
        1, 'exact', 'vulnerability_intelligence', $1 || lpad(i::text, 5, '0'), now(), now(), $5,
        jsonb_build_object('repository_id', $6::text, 'package_id', $7::text, 'cve_id', $8::text,
                           'advisory_id', $9::text, 'impact_status', 'affected_exact', 'group', $1::text)
@@ -82,9 +82,9 @@ func drainSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	// Ids that sort differently under the C collation than under a locale one.
 	for i, id := range []string{"Case-B", "case-a", "CASE-c", "_case-d", "-case-e", "case_f", "Case-Z"} {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'reducer', 1, 'exact', 'vulnerability_intelligence', $1, now(), now(), FALSE,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'reducer', 1, 'exact', 'vulnerability_intelligence', $1, now(), now(), FALSE,
         jsonb_build_object('repository_id', '', 'package_id', 'pkg:case', 'cve_id', '', 'advisory_id', '', 'seq', $5::int))`,
 			id, b2cScopeA, b2cGenA, facts.ReducerSupplyChainImpactFindingFactKind, i); err != nil {
 			t.Fatalf("seed collation id %q: %v", id, err)

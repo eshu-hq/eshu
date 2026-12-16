@@ -122,9 +122,9 @@ func TestSupplyChainImpactWinnersResweepAuditVerifyAtBacklogShapeLive(t *testing
 	// One fact per key: key g has package p(g/10), repository r(g/1000), CVE g.
 	// Like the production writer, every payload carries subject_digest: the
 	// keyed probe matches it by equality and cannot find a fact without it.
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'f-' || g, $1, $1 || '/active', $2, 'f-' || g, '1.0.0', 'synthetic', 'f-' || g, now(), now(), false,
+SELECT 'f-' || g, $1, $1 || '/active', $2, fact_domain_family($2), 'f-' || g, '1.0.0', 'synthetic', 'f-' || g, now(), now(), false,
   jsonb_build_object('finding_id', 'finding:' || g, 'cve_id', 'CVE-2026-' || g, 'package_id', 'pkg:npm/p' || (g / 10),
     'impact_status', 'affected_exact', 'repository_id', 'repo-' || (g / 1000), 'subject_digest', '', 'ecosystem', 'npm',
     'priority_score', g % 90, 'observed_version', '1.0.0',
@@ -255,9 +255,9 @@ func TestSupplyChainImpactWinnersResweepAuditOverlappingPassesAreHarmlessLive(t 
 	h := newKeyedHarness(t, "#11117 audit overlap proof")
 	scope := "vuln-intel://11117/audit-overlap"
 	winnersLiveSeedScope(t, h.ctx, h.db, scope)
-	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	h.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'f-' || g, $1, $1 || '/active', $2, 'f-' || g, '1.0.0', 'synthetic', 'f-' || g, now(), now(), false,
+SELECT 'f-' || g, $1, $1 || '/active', $2, fact_domain_family($2), 'f-' || g, '1.0.0', 'synthetic', 'f-' || g, now(), now(), false,
   jsonb_build_object('finding_id', 'finding:' || g, 'cve_id', 'CVE-2026-' || g, 'package_id', 'pkg:npm/p' || (g / 10),
     'impact_status', 'affected_exact', 'repository_id', 'repo-' || (g / 1000), 'subject_digest', '', 'ecosystem', 'npm',
     'priority_score', g % 90, 'observed_version', '1.0.0',

@@ -296,11 +296,12 @@ func seedSecurityAlertCVEFixture(t *testing.T, ctx context.Context, database *sq
 	supplyChainImpactFixtureScope(t, ctx, database, "vuln:alerts", "vuln:alerts", `{}`, "gen:alerts:active", nil)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
 SELECT format('alert:%s', n), 'vuln:alerts', 'gen:alerts:active', 'security_alert.repository_alert',
+  fact_domain_family('security_alert.repository_alert'),
   format('stable:alert:%s', n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:alert:%s', n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', false,
   jsonb_build_object('cve_id', format('CVE-2024-%s', lpad((n - 1)::text, 5, '0')))
@@ -309,11 +310,12 @@ FROM generate_series(1, 1500) AS n`); err != nil {
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, payload
 )
-SELECT format('alert:filler:%s', n), 'vuln:alerts', 'gen:alerts:active', 'chunk.filler', format('stable:alert:filler:%s', n),
+SELECT format('alert:filler:%s', n), 'vuln:alerts', 'gen:alerts:active', 'package_registry.warning',
+  fact_domain_family('package_registry.warning'), format('stable:alert:filler:%s', n),
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', format('source:alert:filler:%s', n),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', '{"x":"y"}'::jsonb
 FROM generate_series(1, 60000) AS n`); err != nil {

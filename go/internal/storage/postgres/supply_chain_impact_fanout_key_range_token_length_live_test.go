@@ -70,9 +70,9 @@ func TestHolderKeyRangeTokenLongMemberInsertLive(t *testing.T) {
 		planted := true
 		postgresproof.SeedFindingFacts(t, sqldb, func() {
 			if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'len:insert', 'len:insert/g1', $2, $1, '1.0.0', 'synthetic', 'len', now(), now(), false, $3::jsonb)`,
+VALUES ($1, 'len:insert', 'len:insert/g1', $2, fact_domain_family($2), $1, '1.0.0', 'synthetic', 'len', now(), now(), false, $3::jsonb)`,
 				tc.factID, kind, payload); err != nil {
 				// Report every shape, so the array, object and scalar cases each
 				// show their own failure.
@@ -134,9 +134,9 @@ func TestHolderKeyRangeTokenLengthBoundaryLive(t *testing.T) {
 			// armed and the token reads under test run armed.
 			postgresproof.SeedFindingFacts(t, sqldb, func() {
 				if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'len:boundary', 'len:boundary/g1', $2, $1, '1.0.0', 'synthetic', 'len', now(), now(), false, $3::jsonb)`,
+VALUES ($1, 'len:boundary', 'len:boundary/g1', $2, fact_domain_family($2), $1, '1.0.0', 'synthetic', 'len', now(), now(), false, $3::jsonb)`,
 					factID, kind, payload); err != nil {
 					t.Fatalf("%s %s: insert: %v", tc.name, shape.name, err)
 				}
@@ -183,9 +183,9 @@ func TestHolderKeyRangeLongLookupFallsBackLive(t *testing.T) {
 	// and the holder reads under test run armed.
 	postgresproof.SeedFindingFacts(t, sqldb, func() {
 		if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'tok:long', 'tok:long/g1', $2, $1, '1.0.0', 'synthetic', 'tok', now(), now(), false, $3::jsonb)`,
+VALUES ($1, 'tok:long', 'tok:long/g1', $2, fact_domain_family($2), $1, '1.0.0', 'synthetic', 'tok', now(), now(), false, $3::jsonb)`,
 			kind+":0c12", kind, `{"cve_id": "CVE-tok-x", "advisory_id": "GHSA-tok-x", "impact_status": "affected_exact",
   "provenance": {"advisory_group_members": [`+strconv.Quote(long)+`, `+strconv.Quote(short)+`]}}`); err != nil {
 			t.Fatalf("seed the long-member holder: %v", err)

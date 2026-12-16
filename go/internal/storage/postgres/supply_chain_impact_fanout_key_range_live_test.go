@@ -72,13 +72,13 @@ func keyRangeSeed(t *testing.T, ctx context.Context, sqldb *sql.DB) {
 	insert := func(label, query string, args ...any) {
 		t.Helper()
 		if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) `+query, args...); err != nil {
 			t.Fatalf("seed %s: %v", label, err)
 		}
 	}
 	insert("bulk holders", `
-SELECT $1 || ':' || md5(s.scope_id || ':' || g), s.scope_id, s.active_generation_id, $1, md5(s.scope_id || ':' || g), '1.0.0',
+SELECT $1 || ':' || md5(s.scope_id || ':' || g), s.scope_id, s.active_generation_id, $1, fact_domain_family($1), md5(s.scope_id || ':' || g), '1.0.0',
   'synthetic', 'kr', now(), now(), false,
   jsonb_build_object('cve_id', $2::text, 'advisory_id', 'GHSA-kr-' || g,
     'impact_status', (ARRAY['affected_exact', 'possibly_affected', 'not_affected_known_fixed'])[1 + g % 3])
@@ -86,22 +86,22 @@ FROM ingestion_scopes s CROSS JOIN generate_series(1, $3) g
 WHERE s.scope_id IN ('kr:hold-a', 'kr:hold-b', 'kr:hold-c', 'kr:hold-d', 'kr:hold-e', 'kr:own', 'kr:tomb-only')`,
 		kind, keyRangeHot, keyRangeHotRows)
 	insert("tombstones", `
-SELECT fact_id || ':tomb', scope_id, generation_id, fact_kind, stable_fact_key || ':tomb', schema_version, source_system,
+SELECT fact_id || ':tomb', scope_id, generation_id, fact_kind, fact_domain_family(fact_kind), stable_fact_key || ':tomb', schema_version, source_system,
   source_fact_key, observed_at, ingested_at, true, payload FROM fact_records WHERE scope_id = 'kr:tomb-only'`)
 	if _, err := sqldb.ExecContext(ctx, `DELETE FROM fact_records WHERE scope_id = 'kr:tomb-only' AND NOT is_tombstone`); err != nil {
 		t.Fatalf("keep tombstones only: %v", err)
 	}
 	insert("superseded-only", `
-SELECT $1 || ':' || md5('sup' || g), 'kr:superseded-only', 'kr:superseded-only/g1', $1, md5('sup' || g), '1.0.0',
+SELECT $1 || ':' || md5('sup' || g), 'kr:superseded-only', 'kr:superseded-only/g1', $1, fact_domain_family($1), md5('sup' || g), '1.0.0',
   'synthetic', 'kr', now(), now(), false, jsonb_build_object('cve_id', $2::text, 'impact_status', 'affected_exact')
 FROM generate_series(1, 20) g`, kind, keyRangeHot)
 	lone := func(scope, factID, payload string) {
 		t.Helper()
-		insert(scope, `VALUES ($1, $2, $2 || '/g1', $3, $1, '1.0.0', 'synthetic', 'kr', now(), now(), false, $4::jsonb)`,
+		insert(scope, `VALUES ($1, $2, $2 || '/g1', $3, fact_domain_family($3), $1, '1.0.0', 'synthetic', 'kr', now(), now(), false, $4::jsonb)`,
 			factID, scope, kind, payload)
 	}
 	insert("noise", `
-SELECT $1 || ':' || md5('noise' || g), $2::text, s.active_generation_id, $1, md5('noise' || g), '1.0.0',
+SELECT $1 || ':' || md5('noise' || g), $2::text, s.active_generation_id, $1, fact_domain_family($1), md5('noise' || g), '1.0.0',
   'synthetic', 'kr', now(), now(), false,
   jsonb_build_object('cve_id', 'CVE-2026-noise', 'advisory_id', 'GHSA-noise',
     'impact_status', (ARRAY['affected_exact', 'possibly_affected', 'not_affected_known_fixed'])[1 + g % 3])

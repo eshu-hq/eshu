@@ -125,9 +125,9 @@ func seedManifestGenericPlanFixture(t *testing.T, ctx context.Context, sqldb *sq
 	// per generation so ANALYZE reflects realistic selectivity under PG18.
 	for _, gen := range []string{"gen-single", "gen-multi"} {
 		if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || '-noise-ce-' || n, $1, $2, 'content_entity', 'entity:noise:' || n, '1.0.0',
+SELECT $2 || '-noise-ce-' || n, $1, $2, 'content_entity', fact_domain_family('content_entity'), 'entity:noise:' || n, '1.0.0',
   'git', $2 || '-noise-ce-' || n, now(), now(), FALSE,
   jsonb_build_object(
     'entity_type', CASE WHEN n % 2 = 0 THEN 'Function' ELSE 'Variable' END,
@@ -139,9 +139,9 @@ FROM generate_series(1, $4) AS n`,
 			t.Fatalf("seed noise content_entity (%s): %v", gen, err)
 		}
 		if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || '-noise-file-' || n, $1, $2, 'file', 'file:noise:' || n, '1.0.0',
+SELECT $2 || '-noise-file-' || n, $1, $2, 'file', fact_domain_family('file'), 'file:noise:' || n, '1.0.0',
   'git', $2 || '-noise-file-' || n, now(), now(), FALSE,
   jsonb_build_object('repo_id', $3::text, 'path', 'src/file_' || n || '.go')
 FROM generate_series(1, $4) AS n`,
@@ -166,10 +166,10 @@ FROM generate_series(1, 20) AS g`); err != nil {
 		t.Fatalf("seed noise generations: %v", err)
 	}
 	if _, err := sqldb.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'noise-scope-' || g || '-ce-' || n, 'git-noise-' || g, 'git-noise-' || g || '/g1',
-  'content_entity', 'entity:ns:' || g || ':' || n, '1.0.0', 'git', 'noise-scope-' || g || '-' || n,
+  'content_entity', fact_domain_family('content_entity'), 'entity:ns:' || g || ':' || n, '1.0.0', 'git', 'noise-scope-' || g || '-' || n,
   now(), now(), FALSE,
   jsonb_build_object('entity_type', 'Function', 'entity_name', 'fn_' || n,
     'repo_id', 'repository:noise_' || g, 'entity_metadata', jsonb_build_object('config_kind', 'constant'))

@@ -70,9 +70,9 @@ func supportsFenceRestrictedConn(t *testing.T, ctx context.Context, db *sql.DB) 
 // does. It returns the insert error so a test can assert on it.
 func supportsFenceInsertFinding(ctx context.Context, conn *sql.Conn, factID, kind string) error {
 	_, err := conn.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ($1, $2, $3, $4, $1, 'synthetic', $1, now(), now(), FALSE,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'synthetic', $1, now(), now(), FALSE,
     '{"cve_id":"CVE-2026-0001","package_id":"pkg:npm/old@1","repository_id":"repository:old","impact_status":"affected_exact"}'::jsonb, 1)`,
 		factID, replaceSetLiveScope, replaceSetLiveGeneration, kind)
 	return err
@@ -124,9 +124,9 @@ func TestSupplyChainImpactSupportsFenceSkipsTheWriterAndOtherKindsLive(t *testin
 		t.Fatalf("set the writer setting: %v", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload, fencing_token)
-VALUES ('fact:fence-priv:writer', $1, $2, 'reducer_supply_chain_impact_finding', 'fact:fence-priv:writer', 'synthetic',
+VALUES ('fact:fence-priv:writer', $1, $2, 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), 'fact:fence-priv:writer', 'synthetic',
     'fact:fence-priv:writer', now(), now(), FALSE, '{}'::jsonb, 1)`, replaceSetLiveScope, replaceSetLiveGeneration); err != nil {
 		t.Fatalf("insert with the writer setting: %v", err)
 	}
@@ -203,9 +203,9 @@ func TestSupplyChainImpactSupportsFenceFunctionPostureLive(t *testing.T) {
 VALUES ('fence-iso-scope', 'vulnerability_intelligence', 'synthetic', 'fence-iso-scope', 'synthetic', 'fence-iso-scope', now(), now(), 'active', '{}'::jsonb)`,
 				`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
 VALUES ('fence-iso-g1', 'fence-iso-scope', 'synthetic', now(), now(), 'active', now(), '{}'::jsonb)`,
-				`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+				`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('fence-iso-f1', 'fence-iso-scope', 'fence-iso-g1', 'reducer_supply_chain_impact_finding', 'fence-iso-f1', '1.0.0',
+VALUES ('fence-iso-f1', 'fence-iso-scope', 'fence-iso-g1', 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), 'fence-iso-f1', '1.0.0',
   'synthetic', 'fence-iso-f1', now(), now(), false, '{}'::jsonb)`,
 			} {
 				if _, err := database.ExecContext(ctx, statement); err != nil {

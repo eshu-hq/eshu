@@ -175,9 +175,9 @@ VALUES ($1, 'pub-stream', 'scan-stream', 'scan-gen', 'tenant', 'workspace')`,
 func mirrorStreamFactsFromSupports(t *testing.T, h *keyedHarness) {
 	t.Helper()
 	h.exec(`INSERT INTO fact_records
-(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
  source_fact_key, source_confidence, observed_at, ingested_at, is_tombstone, payload)
-SELECT fact_id, scope_id, generation_id, $1, fact_id, 'vulnerability_intelligence',
+SELECT fact_id, scope_id, generation_id, $1, fact_domain_family($1), fact_id, 'vulnerability_intelligence',
  fact_id, source_confidence, now(), now(), false, payload
 FROM supply_chain_impact_finding_supports
 ON CONFLICT (fact_id) DO NOTHING`, facts.ReducerSupplyChainImpactFindingFactKind)
@@ -192,9 +192,9 @@ func seedStreamScalarRow(t *testing.T, h *keyedHarness) {
 	t.Helper()
 	const scope = "vuln-intel://stream/a"
 	h.exec(`INSERT INTO fact_records
-(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('scalar-fact-1', $1, $2, $3, 'scalar-fact-1', '1.0.0',
+VALUES ('scalar-fact-1', $1, $2, $3, fact_domain_family($3), 'scalar-fact-1', '1.0.0',
  'vulnerability_intelligence', 'scalar-fact-1', now(), now(), false, '"just-a-string"'::jsonb)`,
 		scope, scope+"/g1", facts.ReducerSupplyChainImpactFindingFactKind)
 	var n int

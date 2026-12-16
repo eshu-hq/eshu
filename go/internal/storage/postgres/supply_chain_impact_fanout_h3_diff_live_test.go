@@ -114,9 +114,9 @@ func h3diffSeedFixture(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 	fanOutSeedScope(t, ctx, db, h3diffOld, "g1", "g0")
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'h3diff:bulk:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1, 'h3diff:bulk:' || g, '1.0.0', 'synthetic',
+SELECT 'h3diff:bulk:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1, fact_domain_family($1), 'h3diff:bulk:' || g, '1.0.0', 'synthetic',
   'reported', 'synthetic', 'h3diff:bulk', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-' || lpad((g % 10000)::text, 4, '0'),
@@ -138,9 +138,9 @@ CROSS JOIN generate_series(1, $2::integer) g`, facts.ReducerSupplyChainImpactFin
 			m = members
 		}
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 'reported', 'synthetic', 'h3diff:dedicated', now(), now(), $5,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', 'reported', 'synthetic', 'h3diff:dedicated', now(), now(), $5,
   CASE WHEN $8::text[] IS NULL
        THEN jsonb_build_object('cve_id', $6::text, 'advisory_id', $7::text, 'provenance', '{}'::jsonb)
        ELSE jsonb_build_object('cve_id', $6::text, 'advisory_id', $7::text,

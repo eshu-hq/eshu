@@ -203,9 +203,9 @@ func backfillFrozenStableKey(repository string) string {
 func plantBackfillFrozenFact(t *testing.T, ctx context.Context, tx *sql.Tx, scope, generation, repository, intent string, token int64) {
 	t.Helper()
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_confidence, source_system, source_fact_key, fencing_token, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, '1.0.0', 'inferred', 'vulnerability_intelligence', $6, $7, $8, $8, FALSE,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, '1.0.0', 'inferred', 'vulnerability_intelligence', $6, $7, $8, $8, FALSE,
   jsonb_build_object(
     'intent_id', $6::text, 'cause', 'synthetic #6831 replace-set proof',
     'finding_id', $9::text, 'cve_id', $10::text, 'advisory_id', '', 'package_id', $11::text,
@@ -480,9 +480,9 @@ WHERE f.scope_id = $1 AND f.generation_id = $2 AND f.fact_kind = $3 AND NOT f.is
 			t.Fatalf("tombstone the facts of retracted supports: %v", err)
 		}
 		if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT s.fact_id, s.scope_id, s.generation_id, $3, s.stable_fact_key, '1.0.0', 'reducer',
+SELECT s.fact_id, s.scope_id, s.generation_id, $3, fact_domain_family($3), s.stable_fact_key, '1.0.0', 'reducer',
   0, s.source_confidence, 'vulnerability_intelligence', s.fact_id, $4, $4, FALSE, s.payload
 FROM supply_chain_impact_finding_supports AS s
 WHERE s.scope_id = $1 AND s.generation_id = $2

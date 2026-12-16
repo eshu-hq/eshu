@@ -74,9 +74,9 @@ func manifestLiveSeedFact(t *testing.T, ctx context.Context, db *sql.DB, scope, 
 	// test run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, '1.0.0', $6, $1, now(), now(), $7, $8::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, '1.0.0', $6, $1, now(), now(), $7, $8::jsonb)`,
 			envelope.FactID, scope, generation, envelope.FactKind, envelope.StableFactKey, source,
 			envelope.IsTombstone, string(payload)); err != nil {
 			t.Fatalf("seed fact %s: %v", envelope.FactID, err)

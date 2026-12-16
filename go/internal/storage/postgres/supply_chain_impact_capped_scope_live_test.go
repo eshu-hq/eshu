@@ -132,12 +132,13 @@ INSERT INTO scope_generations (
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone,
   payload, fencing_token
 )
 SELECT
   'os-package:7154:' || lpad(n::text, 6, '0'), $1, $2, 'vulnerability.os_package',
+  fact_domain_family('vulnerability.os_package'),
   'os-package:7154:' || lpad(n::text, 6, '0'), 'synthetic',
   'os-package:7154:' || lpad(n::text, 6, '0'), $3::timestamptz, $3::timestamptz, FALSE,
   jsonb_build_object(
@@ -160,10 +161,10 @@ func cappedSeedIntelFact(t *testing.T, ctx context.Context, db *sql.DB, factID, 
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone,
   payload, fencing_token
-) VALUES ($1, $2, $3, $4, $1, 'synthetic', $1, $5, $5, FALSE, $6::jsonb, 0)`,
+) VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'synthetic', $1, $5, $5, FALSE, $6::jsonb, 0)`,
 		factID, replaceSetLiveScope, replaceSetLiveGeneration, kind, replaceSetLiveNow, payloadJSON,
 	); err != nil {
 		t.Fatalf("seed intel fact %s: %v", factID, err)

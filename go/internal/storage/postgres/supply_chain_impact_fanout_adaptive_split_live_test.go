@@ -42,9 +42,9 @@ func adaptSplitSeedFixture(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:bg:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1,
+SELECT 'adapt:bg:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1, fact_domain_family($1),
   'adapt:bg:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:bg', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-' || lpad((g % 40000)::text, 5, '0'),
@@ -55,9 +55,9 @@ CROSS JOIN generate_series(1, 8000) g`, facts.ReducerSupplyChainImpactFindingFac
 		t.Fatalf("seed background findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:hot:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1,
+SELECT 'adapt:hot:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1, fact_domain_family($1),
   'adapt:hot:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:hot', now(), now(), false,
   jsonb_build_object(
     'cve_id', $2::text,
@@ -68,9 +68,9 @@ CROSS JOIN generate_series(1, 1000) g`, facts.ReducerSupplyChainImpactFindingFac
 		t.Fatalf("seed hot CVE findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:warm:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1,
+SELECT 'adapt:warm:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1, fact_domain_family($1),
   'adapt:warm:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:warm', now(), now(), false,
   jsonb_build_object(
     'cve_id', $2::text,
@@ -81,9 +81,9 @@ CROSS JOIN generate_series(1, 35) g`, facts.ReducerSupplyChainImpactFindingFactK
 		t.Fatalf("seed warm CVE findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:mbr:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1,
+SELECT 'adapt:mbr:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1, fact_domain_family($1),
   'adapt:mbr:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:mbr', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-distinct-m-' || lpad(g::text, 5, '0'),
@@ -95,9 +95,9 @@ CROSS JOIN generate_series(1, 100) g`, facts.ReducerSupplyChainImpactFindingFact
 		t.Fatalf("seed member findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:cold:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1,
+SELECT 'adapt:cold:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1, fact_domain_family($1),
   'adapt:cold:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:cold', now(), now(), false,
   jsonb_build_object(
     'cve_id', (ARRAY[$2::text, $3::text, $4::text])[((g - 1) % 3) + 1],
@@ -109,9 +109,9 @@ CROSS JOIN generate_series(1, 6) g`, facts.ReducerSupplyChainImpactFindingFactKi
 		t.Fatalf("seed cold findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'adapt:edge:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1,
+SELECT 'adapt:edge:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1, fact_domain_family($1),
   'adapt:edge:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'adapt:edge', now(), now(),
   s.scope_id = $3,
   jsonb_build_object('cve_id', $2::text, 'advisory_id', 'GHSA-adapt-edge', 'impact_status', 'active')
@@ -283,9 +283,9 @@ func capProbeSeedFixture(t *testing.T, ctx context.Context, db *sql.DB) {
 	fanOutSeedScope(t, ctx, db, "cap:old", "g2", "g1")
 
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'cap:bg:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1,
+SELECT 'cap:bg:' || scopes.scope_id || ':' || g, scopes.scope_id, scopes.active_generation_id, $1, fact_domain_family($1),
   'cap:bg:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:bg', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-bg-' || lpad(g::text, 5, '0'),
@@ -296,9 +296,9 @@ CROSS JOIN generate_series(1, 4000) g`, facts.ReducerSupplyChainImpactFindingFac
 		t.Fatalf("seed background findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'cap:hot:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1,
+SELECT 'cap:hot:' || s.scope_id || ':' || g, s.scope_id, s.active_generation_id, $1, fact_domain_family($1),
   'cap:hot:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:hot', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-h' || lpad(g::text, 6, '0'),
@@ -312,10 +312,10 @@ WHERE (g % 2 = 0 AND s.scope_id = 'cap:hold-a') OR (g % 2 = 1 AND s.scope_id = '
 		t.Fatalf("seed hot member findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:warm:' || g, 'cap:hold-a',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1, fact_domain_family($1),
   'cap:warm:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:warm', now(), now(), false,
   jsonb_build_object(
     'cve_id', $2::text,
@@ -325,10 +325,10 @@ FROM generate_series(1, 70) g`, facts.ReducerSupplyChainImpactFindingFactKind, c
 		t.Fatalf("seed warm CVE findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:cold:' || g, 'cap:hold-b',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-b'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-b'), $1, fact_domain_family($1),
   'cap:cold:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:cold', now(), now(), g > 100,
   jsonb_build_object(
     'cve_id', 'CVE-2026-distinct-c-' || lpad(g::text, 5, '0'),
@@ -339,10 +339,10 @@ FROM generate_series(1, 105) g`, facts.ReducerSupplyChainImpactFindingFactKind, 
 		t.Fatalf("seed cold member findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:mid:' || g, 'cap:hold-b',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-b'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-b'), $1, fact_domain_family($1),
   'cap:mid:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:mid', now(), now(), false,
   jsonb_build_object(
     'cve_id', 'CVE-2026-distinct-m-' || lpad(g::text, 5, '0'),
@@ -353,10 +353,10 @@ FROM generate_series(1, 250) g`, facts.ReducerSupplyChainImpactFindingFactKind, 
 		t.Fatalf("seed mid-band member findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:dual:' || g, 'cap:hold-a',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1, fact_domain_family($1),
   'cap:dual:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:dual', now(), now(), false,
   jsonb_build_object(
     'cve_id', $2::text,
@@ -366,10 +366,10 @@ FROM generate_series(1, 3) g`, facts.ReducerSupplyChainImpactFindingFactKind, ca
 		t.Fatalf("seed dual-arm findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:cross:' || g, 'cap:hold-a',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1, fact_domain_family($1),
   'cap:cross:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:cross', now(), now(), false,
   jsonb_build_object(
     'cve_id', CASE WHEN g <= 5 THEN $2::text ELSE 'CVE-2026-distinct-x-' || g::text END,
@@ -380,19 +380,19 @@ FROM generate_series(1, 7) g`,
 		t.Fatalf("seed cross-id findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'cap:sup:' || g, 'cap:old', 'cap:old/g1', $1,
+SELECT 'cap:sup:' || g, 'cap:old', 'cap:old/g1', $1, fact_domain_family($1),
   'cap:sup:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:sup', now(), now(), false,
   jsonb_build_object('cve_id', $2::text, 'advisory_id', 'GHSA-cap-edge', 'impact_status', 'active')
 FROM generate_series(1, 7) g`, facts.ReducerSupplyChainImpactFindingFactKind, capProbeSuperseded); err != nil {
 		t.Fatalf("seed superseded findings: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'cap:tomb:' || g, 'cap:hold-a',
-  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1,
+  (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = 'cap:hold-a'), $1, fact_domain_family($1),
   'cap:tomb:' || g, '1.0.0', 'synthetic', 'reported', 'synthetic', 'cap:tomb', now(), now(), true,
   jsonb_build_object('cve_id', $2::text, 'advisory_id', 'GHSA-cap-edge', 'impact_status', 'active')
 FROM generate_series(1, 5) g`, facts.ReducerSupplyChainImpactFindingFactKind, capProbeTombOnly); err != nil {

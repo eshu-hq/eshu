@@ -102,9 +102,9 @@ func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
 		status, activated_at, payload) VALUES ($1,$2,'synthetic',$3,$3,'active',$3,'{}'::jsonb)`, generationID, scopeID, now)
 	mustExecProofRow(t, ctx, admin, `UPDATE ingestion_scopes SET active_generation_id=$1 WHERE scope_id=$2`, generationID, scopeID)
 	seed := func(id, kind, payload string, tomb bool) {
-		mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-			VALUES ($1,$2,$3,$4,$1,'synthetic',$1,$5,$5,$6,$7::jsonb,0)`, id, scopeID, generationID, kind, now, tomb, payload)
+			VALUES ($1,$2,$3,$4,fact_domain_family($4),$1,'synthetic',$1,$5,$5,$6,$7::jsonb,0)`, id, scopeID, generationID, kind, now, tomb, payload)
 	}
 	jsFile := `{"repo_id":"` + repoID + `","language":"typescript","parsed_file_data":{"language":"typescript","lang":"typescript","imports":[{"name":"left-pad","source":"left-pad"}]}}`
 	// Byte order deliberately differs from insert order; 'Z' < 'a'.
@@ -359,9 +359,9 @@ func seedActiveScope(t *testing.T, ctx context.Context, admin *sql.DB, scopeID, 
 func seedActiveFact(t *testing.T, ctx context.Context, admin *sql.DB, scopeID, generationID, factID, kind, payload string) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Second)
-	mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+	mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-		VALUES ($1,$2,$3,$4,$1,'synthetic',$1,$5,$5,FALSE,$6::jsonb,0)`, factID, scopeID, generationID, kind, now, payload)
+		VALUES ($1,$2,$3,$4,fact_domain_family($4),$1,'synthetic',$1,$5,$5,FALSE,$6::jsonb,0)`, factID, scopeID, generationID, kind, now, payload)
 }
 
 // captureOnlyImpactWriter records the write the handler hands it. The test
@@ -494,9 +494,9 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 
 	seedActiveFactWithSystem := func(scopeID, generationID, factID, kind, collectorKind, sourceSystem string, fence int64, payload string) {
 		t.Helper()
-		mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		mustExecProofRow(t, ctx, admin, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			schema_version, collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-			VALUES ($1,$2,$3,$4,$1,'1.0.0',$5,$6,$1,$7,$7,FALSE,$8::jsonb,$9)`, factID, scopeID, generationID, kind, collectorKind, sourceSystem, now, payload, fence)
+			VALUES ($1,$2,$3,$4,fact_domain_family($4),$1,'1.0.0',$5,$6,$1,$7,$7,FALSE,$8::jsonb,$9)`, factID, scopeID, generationID, kind, collectorKind, sourceSystem, now, payload, fence)
 	}
 
 	seedActiveScope(t, ctx, admin, gitScope, gitGen, "repository", "git")

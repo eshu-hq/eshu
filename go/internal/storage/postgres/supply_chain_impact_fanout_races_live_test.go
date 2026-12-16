@@ -47,9 +47,9 @@ func (c *convergence) raceRescan(scope, from, to string) {
 		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
 VALUES ($1, $2, 'synthetic', now(), now(), 'active', now(), '{}'::jsonb)`, []any{newGen, scope}},
 		{`UPDATE ingestion_scopes SET active_generation_id=$2 WHERE scope_id=$1`, []any{scope, newGen}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT fact_id || ':' || $3::text, scope_id, $2, fact_kind, stable_fact_key, schema_version, collector_kind,
+SELECT fact_id || ':' || $3::text, scope_id, $2, fact_kind, fact_domain_family(fact_kind), stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, false, payload
 FROM fact_records WHERE scope_id=$1 AND generation_id=$4 AND fact_kind <> 'reducer_supply_chain_impact_finding'`, []any{scope, newGen, to, oldGen}},
 	} {

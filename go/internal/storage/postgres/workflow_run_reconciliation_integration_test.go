@@ -75,10 +75,11 @@ func TestWorkflowControlStoreIntegrationReconcileWorkflowRunsRequiresMatchingSco
 	// With facts committed, only a matching phase tuple can converge the run.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES (
-    'fact-integration-workflow-mismatch', $1, $2, 'git_commit',
+    'fact-integration-workflow-mismatch', $1, $2, 'file',
+    fact_domain_family('file'),
     'commit:integration-mismatch', 'github', 'commit:integration-mismatch',
     $3, $3, '{}'::jsonb
 )`, scopeValue.ScopeID, generation.GenerationID, now); err != nil {

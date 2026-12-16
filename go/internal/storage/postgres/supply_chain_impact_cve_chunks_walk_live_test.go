@@ -113,7 +113,7 @@ func seedCVEChunkWalkFixture(t *testing.T, ctx context.Context, database *sql.DB
 		map[string]string{"gen:chunks:old": "superseded"})
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
@@ -121,7 +121,11 @@ SELECT format('walk:%s', i), 'vuln:chunks', 'gen:chunks:active',
   CASE WHEN i % 12 = 0
     THEN (ARRAY['vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.affected_product',
                 'vulnerability.epss_score', 'vulnerability.known_exploited'])[1 + (i / 12) % 5]
-    ELSE 'chunk.filler' END,
+    ELSE 'package_registry.warning' END,
+  fact_domain_family(CASE WHEN i % 12 = 0
+    THEN (ARRAY['vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.affected_product',
+                'vulnerability.epss_score', 'vulnerability.known_exploited'])[1 + (i / 12) % 5]
+    ELSE 'package_registry.warning' END),
   format('stable:walk:%s', i), '1.0.0', 'synthetic', 1, 'reported', 'synthetic', format('source:walk:%s', i),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', false,
   CASE WHEN i % 12 = 0

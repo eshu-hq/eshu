@@ -48,9 +48,9 @@ func TestSupplyChainImpactWinnersNarrowProbeMatchesMissingKeyLive(t *testing.T) 
 	}
 	for _, row := range seed {
 		h.exec(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'vulnerability_intelligence', $1, $5, $5, false, $6::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'vulnerability_intelligence', $1, $5, $5, false, $6::jsonb)`,
 			row.id+"/"+generation, scope, generation, facts.ReducerSupplyChainImpactFindingFactKind, keyedNow, row.payload)
 	}
 	// Operator-like free-form row, triple keys absent, in the operator scope:

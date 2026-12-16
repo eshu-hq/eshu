@@ -270,11 +270,11 @@ func TestSupplyChainImpactWinnersFullChunkedScaleLive(t *testing.T) {
 			t.Fatalf("marshal %s: %v", seed.id, err)
 		}
 		base := 5*i + 1
-		values = append(values, fmt.Sprintf("($%d, $%d, $%d, $%d, $%d, '1.0.0', 'synthetic', $%d, now(), now(), false, $%d::jsonb)",
-			base, base+1, base+2, base+3, base, base, base+4))
+		values = append(values, fmt.Sprintf("($%d, $%d, $%d, $%d, fact_domain_family($%d), $%d, '1.0.0', 'synthetic', $%d, now(), now(), false, $%d::jsonb)",
+			base, base+1, base+2, base+3, base+3, base, base, base+4))
 		args = append(args, seed.id, seed.scope, seed.gen, facts.ReducerSupplyChainImpactFindingFactKind, string(body))
 	}
-	winnersLivePlantFact(t, ctx, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+	winnersLivePlantFact(t, ctx, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES `+strings.Join(values, ", "), args...)
 	winnersLiveSyncSupports(t, ctx, db)
 	loadElapsed := time.Since(loadStart)

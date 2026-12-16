@@ -137,11 +137,11 @@ func holderFamilySeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	// and the holder reads under test run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT $1 || ':' || md5(i::text), 'hf-scope-' || lpad((i % 12)::text, 2, '0'),
        'hf-scope-' || lpad((i % 12)::text, 2, '0') || '/' || CASE WHEN i % 9 = 0 THEN 'g1' ELSE 'g2' END,
-       $1, 'k' || i, '1.0.0', 'synthetic', 'reported', 'synthetic', 'k' || i, now(), now(), (i % 17 = 0),
+       $1, fact_domain_family($1), 'k' || i, '1.0.0', 'synthetic', 'reported', 'synthetic', 'k' || i, now(), now(), (i % 17 = 0),
        jsonb_build_object(
          'cve_id', CASE WHEN i % 4 = 0 THEN 'CVE-HOT' WHEN i % 11 = 0 THEN '' WHEN i % 13 = 0 THEN NULL ELSE 'CVE-' || (i % 50) END,
          'advisory_id', CASE WHEN i % 6 = 0 THEN 'GHSA-HOT' WHEN i % 7 = 0 THEN '' ELSE 'GHSA-' || (i % 40) END,

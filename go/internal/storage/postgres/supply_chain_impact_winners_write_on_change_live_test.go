@@ -90,9 +90,9 @@ func winnersLiveSeedFact(t *testing.T, ctx context.Context, db *sql.DB, id, scop
 	// and a raw finding-fact insert would raise 55000 outside it, while the
 	// supports sync and the winners reads under test run armed.
 	winnersLivePlantFact(t, ctx, db, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', $1, now(), now(), false, $5::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, now(), now(), false, $5::jsonb)`,
 		id, scope, scope+"/active", facts.ReducerSupplyChainImpactFindingFactKind, string(body))
 	winnersLiveSyncSupports(t, ctx, db)
 }

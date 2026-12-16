@@ -39,9 +39,10 @@ func fillSeedRowsPadded(t *testing.T, ctx context.Context, db *sql.DB, scope, ge
 	// supports sync and the fill under test run armed.
 	postgresproof.SeedFindingFacts(t, db, func() {
 		supportsExec(t, ctx, db, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version, collector_kind,
   fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT $3::text || lpad(i::text, 8, '0'), $1, $2, 'reducer_supply_chain_impact_finding',
+       fact_domain_family('reducer_supply_chain_impact_finding'),
        'key:' || $3::text || lpad(i::text, 8, '0'), '1.0.0', 'synthetic', 1, 'observed', 'synthetic',
        $3::text || lpad(i::text, 8, '0'), now(), now(),
        jsonb_build_object('finding_id', 'finding:' || i, 'cve_id', 'CVE-2026-' || i,

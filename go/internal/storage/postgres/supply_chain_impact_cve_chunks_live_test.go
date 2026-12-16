@@ -34,13 +34,13 @@ func seedCVEChunkFixture(t *testing.T, ctx context.Context, database *sql.DB) ma
 		map[string]string{"gen:chunks:old": "superseded"})
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, is_tombstone, payload
 )
 SELECT format('chunk:%s:%s:%s', row_kind, kind, n), 'vuln:chunks',
   CASE row_kind WHEN 'old' THEN 'gen:chunks:old' ELSE 'gen:chunks:active' END,
-  kind, format('stable:%s:%s:%s', row_kind, kind, n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
+  kind, fact_domain_family(kind), format('stable:%s:%s:%s', row_kind, kind, n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:%s:%s:%s', row_kind, kind, n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   row_kind = 'tomb',
   jsonb_build_object('cve_id', format('CVE-2024-%s', lpad((n - 1)::text, 5, '0')))
@@ -159,11 +159,12 @@ func seedCVEChunkPlanFixture(t *testing.T, ctx context.Context, database *sql.DB
 	seedCVEChunkFixture(t, ctx, database)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
   observed_at, ingested_at, payload
 )
-SELECT format('chunk:filler:%s', n), 'vuln:chunks', 'gen:chunks:active', 'chunk.filler', format('stable:filler:%s', n),
+SELECT format('chunk:filler:%s', n), 'vuln:chunks', 'gen:chunks:active', 'package_registry.warning',
+  fact_domain_family('package_registry.warning'), format('stable:filler:%s', n),
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', format('source:filler:%s', n),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', '{"x":"y"}'::jsonb
 FROM generate_series(1, 60000) AS n`); err != nil {

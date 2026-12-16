@@ -48,9 +48,9 @@ VALUES
 // other fixture row comes from seedOSVRecord, so its shape is the producer's.
 const storedNamesGuardRows = `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind,
      source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT f.fact_id, 'scope-adv-b', 'gen-b1', f.fact_kind, 'stable-' || f.fact_id, 'vulnerability_intelligence',
+SELECT f.fact_id, 'scope-adv-b', 'gen-b1', f.fact_kind, fact_domain_family(f.fact_kind), 'stable-' || f.fact_id, 'vulnerability_intelligence',
     'osv', f.fact_id, now(), now(), FALSE, f.payload
 FROM (VALUES
   -- Another kind that carries the same keys is not an affected package.
@@ -328,9 +328,10 @@ func seedManyStoredNames(ctx context.Context, t *testing.T, db *sql.DB, count in
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind,
      source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'f-many-' || n, 'scope-adv-b', 'gen-b1', 'vulnerability.affected_package', 'stable-many-' || n,
+SELECT 'f-many-' || n, 'scope-adv-b', 'gen-b1', 'vulnerability.affected_package',
+    fact_domain_family('vulnerability.affected_package'), 'stable-many-' || n,
     'vulnerability_intelligence', 'osv', 'f-many-' || n, now(), now(), FALSE,
     jsonb_build_object('advisory_id', 'ADV-MANY-' || lpad(n::text, 4, '0'), 'ecosystem', 'npm',
         'package_name', 'many-ADV-MANY-' || lpad(n::text, 4, '0'),

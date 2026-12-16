@@ -62,10 +62,10 @@ func supplyChainImpactFixtureFact(
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, 'stable:' || $1, '1.0.0', 'synthetic', 1, 'reported',
+) VALUES ($1, $2, $3, $4, fact_domain_family($4), 'stable:' || $1, '1.0.0', 'synthetic', 1, 'reported',
   'synthetic', 'source:' || $1, '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z', $5, $6::jsonb)`,
 		factID, scopeID, generationID, factKind, tombstone, payload); err != nil {
 		t.Fatalf("seed fact %s: %v", factID, err)
@@ -139,7 +139,7 @@ FROM generate_series(1, $1::integer) AS n CROSS JOIN (VALUES ('active'), ('old')
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
@@ -147,7 +147,7 @@ SELECT
   format('fact:file:%s:%s:%s', lpad(s::text, 4, '0'), state, lpad(f::text, 5, '0')),
   format('git:scaled:%s', lpad(s::text, 4, '0')),
   format('gen:scaled:%s:%s', lpad(s::text, 4, '0'), state),
-  'file', format('stable:file:%s:%s', s, f), '1.0.0', 'git', 1, 'reported', 'git',
+  'file', fact_domain_family('file'), format('stable:file:%s:%s', s, f), '1.0.0', 'git', 1, 'reported', 'git',
   format('source:file:%s:%s:%s', s, state, f), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   jsonb_build_object(
     'repo_id', format('repository:scaled:%s', lpad(s::text, 4, '0')),
@@ -168,11 +168,11 @@ CROSS JOIN (VALUES ('active'), ('old')) AS states(state)`, repoScopes, filesPerS
 	supplyChainImpactFixtureScope(t, ctx, database, "osv:scaled", "osv:scaled", `{}`, "gen:osv:scaled", nil)
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
-SELECT format('fact:%s:%s', kind, lpad(n::text, 5, '0')), 'osv:scaled', 'gen:osv:scaled', kind,
+SELECT format('fact:%s:%s', kind, lpad(n::text, 5, '0')), 'osv:scaled', 'gen:osv:scaled', kind, fact_domain_family(kind),
   format('stable:%s:%s', kind, n), '1.0.0', 'osv', 1, 'reported', 'osv',
   format('source:%s:%s', kind, n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   CASE kind
@@ -192,12 +192,12 @@ CROSS JOIN (VALUES ('vulnerability.affected_package'), ('vulnerability.cve'), ('
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT format('fact:%s:%s', kind, lpad(s::text, 4, '0')), format('git:scaled:%s', lpad(s::text, 4, '0')),
-  format('gen:scaled:%s:active', lpad(s::text, 4, '0')), kind, format('stable:%s:%s', kind, s),
+  format('gen:scaled:%s:active', lpad(s::text, 4, '0')), kind, fact_domain_family(kind), format('stable:%s:%s', kind, s),
   '1.0.0', 'reducer', 1, 'derived', 'reducer', format('source:%s:%s', kind, s),
   '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   jsonb_build_object('scope_id', format('git:scaled:%s', lpad(s::text, 4, '0')), 'canonical_id', format('c:%s', s))
@@ -224,14 +224,14 @@ func seedSupplyChainImpactGrowthBulk(t *testing.T, ctx context.Context, database
 		keys := supplyChainImpactBulkKeys(kind)
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT format('bulk:%s:%s', $1::text, lpad(n::text, 6, '0')),
   format('git:scaled:%s', lpad((n % $3::integer + 1)::text, 4, '0')),
   format('gen:scaled:%s:%s', lpad((n % $3::integer + 1)::text, 4, '0'), CASE WHEN n % 2 = 0 THEN 'active' ELSE 'old' END),
-  $1::text, format('stable:bulk:%s:%s', $1::text, n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
+  $1::text, fact_domain_family($1::text), format('stable:bulk:%s:%s', $1::text, n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:bulk:%s:%s', $1::text, n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   CASE WHEN $1::text = 'vulnerability.suppression'
     THEN jsonb_build_object('scope', jsonb_build_object('cve_id', format('cve-1999-%s', n)))
@@ -270,12 +270,12 @@ func seedSupplyChainImpactPlanPadding(t *testing.T, ctx context.Context, databas
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT format('padding:%s', lpad(n::text, 7, '0')), 'git:scaled:0001', 'gen:scaled:0001:active',
-  'plan.padding', format('stable:padding:%s', n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
+  'package_registry.warning', fact_domain_family('package_registry.warning'), format('stable:padding:%s', n), '1.0.0', 'synthetic', 1, 'reported', 'synthetic',
   format('source:padding:%s', n), '2026-10-23T12:00:00Z', '2026-10-23T12:00:00Z',
   -- 50 distinct md5 blocks are about 1.7 kB: incompressible and inline.
   jsonb_build_object('padding', (SELECT string_agg(md5(n::text || ':' || g::text), '') FROM generate_series(1, 50) AS g))

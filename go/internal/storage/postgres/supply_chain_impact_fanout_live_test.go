@@ -203,9 +203,9 @@ func fanOutSeedFinding(t *testing.T, ctx context.Context, db *sql.DB, scope, gen
 	id := fmt.Sprintf("finding_%s_%s_%v", generation, cve, tombstone)
 	postgresproof.SeedFindingFacts(t, db, func() {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', $1, now(), now(), $5, jsonb_build_object('cve_id', $6::text))`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, now(), now(), $5, jsonb_build_object('cve_id', $6::text))`,
 			id, scope, generation, facts.ReducerSupplyChainImpactFindingFactKind, tombstone, cve); err != nil {
 			t.Fatalf("seed finding %s: %v", id, err)
 		}
