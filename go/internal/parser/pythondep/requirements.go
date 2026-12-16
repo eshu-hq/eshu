@@ -81,7 +81,7 @@ func ParseRequirements(path string) (map[string]any, error) {
 				continue
 			}
 		}
-		trimmed = stripTrailingPipOptions(trimmed)
+		trimmed = StripTrailingPipOptions(trimmed)
 		if trimmed == "" {
 			continue
 		}
@@ -165,10 +165,10 @@ var pipPerRequirementOptions = []string{
 	"-C",
 }
 
-// stripTrailingPipOptions removes whitespace-separated per-requirement pip
+// StripTrailingPipOptions removes whitespace-separated per-requirement pip
 // options (and everything after the first such option on the logical line)
-// while respecting single- and double-quoted marker literals.
-func stripTrailingPipOptions(line string) string {
+// while respecting single- and double-quoted marker literals (#12883).
+func StripTrailingPipOptions(line string) string {
 	var quote byte
 	for i := 0; i < len(line); i++ {
 		ch := line[i]
@@ -191,6 +191,64 @@ func stripTrailingPipOptions(line string) string {
 		}
 	}
 	return line
+}
+
+// SanitizePipRequirementSpecifier strips trailing pip per-requirement options
+// from both uncollapsed requirement text (whitespace-separated flags including
+// `-C`, bare flags, and `--opt value`) and legacy space-collapsed specifier
+// values emitted by earlier parser runs (such as `==51.0.1--hash=sha256:...`,
+// `==51.0.1--hashsha256:...`, or `==0.34.0-C--build-option=...`) (#12883).
+func SanitizePipRequirementSpecifier(raw string) string {
+	cleaned := StripTrailingPipOptions(raw)
+	cut := len(cleaned)
+	for _, opt := range pipPerRequirementOptions {
+		if strings.HasPrefix(opt, "--") {
+			if idx := indexOutsideQuotes(cleaned, opt); idx >= 0 && idx < cut {
+				cut = idx
+			}
+			continue
+		}
+		for _, needle := range []string{opt + "=", opt + "--"} {
+			if idx := indexOutsideQuotes(cleaned, needle); idx >= 0 && idx < cut {
+				cut = idx
+			}
+		}
+		if strings.HasSuffix(cleaned, opt) {
+			suffixIdx := len(cleaned) - len(opt)
+			if suffixIdx < cut && indexOutsideQuotes(cleaned[suffixIdx:], opt) == 0 {
+				cut = suffixIdx
+			}
+		}
+	}
+	if cut == len(cleaned) {
+		return cleaned
+	}
+	return strings.TrimSpace(cleaned[:cut])
+}
+
+func indexOutsideQuotes(s, needle string) int {
+	var quote byte
+	for i := 0; i <= len(s)-len(needle); i++ {
+		ch := s[i]
+		if quote != 0 {
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+			continue
+		}
+		if strings.HasPrefix(s[i:], needle) {
+			return i
+		}
+	}
+	return -1
 }
 
 func hasPipOptionPrefix(rest string) bool {

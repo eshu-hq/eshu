@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -62,29 +63,14 @@ func packageManifestRequestedRange(payload map[string]any, packageManager string
 }
 
 // sanitizePipRequirementSpecifier strips trailing pip per-requirement flags
-// (such as `--hash=sha256:...` from `pip-compile --generate-hashes`) that
-// older parser runs concatenated onto PyPI requirement values (#12883).
+// (such as `--hash=sha256:...`, space-form `--hash <hex>`, bare flags, and
+// `-C`) from PyPI requirement values using the parser's single-sourced flag
+// table (#12883).
 func sanitizePipRequirementSpecifier(packageManager, raw string) string {
 	if packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(packageManager)) != packageidentity.EcosystemPyPI {
 		return raw
 	}
-	cut := len(raw)
-	for _, flag := range []string{
-		"--hash=",
-		"--global-option=",
-		"--install-option=",
-		"--config-settings=",
-		"--no-binary=",
-		"--only-binary=",
-	} {
-		if idx := strings.Index(raw, flag); idx >= 0 && idx < cut {
-			cut = idx
-		}
-	}
-	if cut == len(raw) {
-		return raw
-	}
-	return strings.TrimSpace(raw[:cut])
+	return pythondep.SanitizePipRequirementSpecifier(raw)
 }
 
 func packageManifestMetadataStrings(payload map[string]any, key string) []string {

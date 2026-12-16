@@ -98,8 +98,38 @@ func TestStripTrailingPipOptionsEdgeCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := stripTrailingPipOptions(tc.in); got != tc.want {
-				t.Fatalf("stripTrailingPipOptions(%q) = %q, want %q", tc.in, got, tc.want)
+			if got := StripTrailingPipOptions(tc.in); got != tc.want {
+				t.Fatalf("StripTrailingPipOptions(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSanitizePipRequirementSpecifierCoversSpaceBareAndShortC(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "clean specifier", in: "==51.0.1", want: "==51.0.1"},
+		{name: "collapsed hash equals", in: "==51.0.1--hash=sha256:abc", want: "==51.0.1"},
+		{name: "collapsed hash value", in: "==51.0.1--hashsha256:abc", want: "==51.0.1"},
+		{name: "space hash value", in: "==51.0.1 --hash sha256:abc", want: "==51.0.1"},
+		{name: "bare hash", in: "==51.0.1 --hash", want: "==51.0.1"},
+		{name: "space -C", in: "==0.34.0 -C --build-option=--pure", want: "==0.34.0"},
+		{name: "collapsed -C--", in: "==0.34.0-C--build-option=--pure", want: "==0.34.0"},
+		{name: "collapsed -C=", in: "==0.34.0-C=foo=bar", want: "==0.34.0"},
+		{name: "bare trailing -C", in: "==0.34.0-C", want: "==0.34.0"},
+		{name: "quoted literal preserved", in: `==2.2.3 ; platform_release == "--hash=quoted"`, want: `==2.2.3 ; platform_release == "--hash=quoted"`},
+		{name: "quoted escaped then real", in: `==2.2.3 ; os_name == "a\"--hash=x"--hash=sha256:real`, want: `==2.2.3 ; os_name == "a\"--hash=x"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := SanitizePipRequirementSpecifier(tc.in); got != tc.want {
+				t.Fatalf("SanitizePipRequirementSpecifier(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}

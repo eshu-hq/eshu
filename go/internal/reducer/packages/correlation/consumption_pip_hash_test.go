@@ -55,6 +55,23 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 			},
 		},
 		{
+			FactID:   "fact-pypi-space-and-short-c",
+			FactKind: factload.FactKindContentEntity,
+			Payload: map[string]any{
+				"entity_type":   "Variable",
+				"entity_name":   "uvicorn",
+				"repo_id":       "repository:r_2f8a1da2",
+				"relative_path": "requirements.txt",
+				"entity_metadata": map[string]any{
+					"config_kind":     "dependency",
+					"package_manager": "pypi",
+					"section":         "requirements",
+					"requested_range": "==0.34.0 -C --build-option=--pure",
+					"value":           "==0.34.0 --hash sha256:deadbeef",
+				},
+			},
+		},
+		{
 			FactID:   "fact-npm-untouched",
 			FactKind: factload.FactKindContentEntity,
 			Payload: map[string]any{
@@ -73,8 +90,8 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 	}
 
 	deps := ExtractPackageManifestDependencies(envelopes)
-	if len(deps) != 3 {
-		t.Fatalf("len(deps) = %d, want 3", len(deps))
+	if len(deps) != 4 {
+		t.Fatalf("len(deps) = %d, want 4", len(deps))
 	}
 
 	pypi := deps[0]
@@ -96,7 +113,12 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 		t.Fatalf("pyyaml ranges = (%q, %q), want (==6.0.2, ==6.0.2)", pyyaml.RequestedRange, pyyaml.DependencyRange)
 	}
 
-	npm := deps[2]
+	uvicorn := deps[2]
+	if uvicorn.RequestedRange != "==0.34.0" || uvicorn.DependencyRange != "==0.34.0" {
+		t.Fatalf("uvicorn ranges = (%q, %q), want (==0.34.0, ==0.34.0)", uvicorn.RequestedRange, uvicorn.DependencyRange)
+	}
+
+	npm := deps[3]
 	if npm.RequestedRange != "^1.2.3--hash=custom" || npm.DependencyRange != "^1.2.3--hash=custom" {
 		t.Fatalf("non-PyPI dependency should stay untouched, got requested=%q dep=%q", npm.RequestedRange, npm.DependencyRange)
 	}
