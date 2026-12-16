@@ -382,6 +382,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 512 (#11944 Stage 2B PR3a) validates
 	// fact_records_domain_family_matches_kind_chk (SHARE UPDATE EXCLUSIVE).
 	"fact_records_domain_family_matches_kind_validate",
+	// Migration 513 (#11944 Stage 2B Pre-PR4) replaces 088's two
+	// transition-table statement triggers on fact_records with one
+	// partition-compatible FOR EACH ROW WHEN trigger (metadata-only).
+	"fact_records_container_image_identity_row_guard",
 }
 
 var orderedBootstrapDefinitionNames = append(
