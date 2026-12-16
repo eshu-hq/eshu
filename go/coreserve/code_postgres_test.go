@@ -166,8 +166,8 @@ VALUES ($1, $2, 'test', $3, $3, 'active', '{}'::jsonb)`, generation, scope, now)
 	exec(`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scope, generation)
 	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go"}`, repo, fname)
 	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
-VALUES ($1, $2, $3, 'code_dataflow_function', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb, fact_domain_family('code_dataflow_function'))`,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'code_dataflow_function', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
 		fact, scope, generation, prefix+"-key", now.Add(-5*time.Minute), payload)
 	return fact, repo, fname
 }
@@ -183,8 +183,8 @@ func seedCodeFlowTaint(t *testing.T, c *liveConsumer, prefix, repo, fname string
 	now := time.Now().UTC()
 	payload := fmt.Sprintf(`{"repo_id":%q,"relative_path":"main.go","function_name":%q,"language":"go","source_kind":"request","sink_kind":"query","source_line":3,"sink_line":7}`, repo, fname)
 	if _, err := c.admin.ExecContext(c.ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
-VALUES ($1, $2, $3, 'code_taint_evidence', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb, fact_domain_family('code_taint_evidence'))`,
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'code_taint_evidence', $4, 'git', 'seed', $5, $5, FALSE, $6::jsonb)`,
 		taintFact, prefix+"-scope", prefix+"-gen", prefix+"-taint-key", now.Add(-4*time.Minute), payload); err != nil {
 		t.Fatalf("seed taint: %v", err)
 	}
