@@ -305,6 +305,7 @@ func TestBackendQueriesScopeGitCollectorKindAndMaterializeFilterCTE(t *testing.T
 	}
 
 	for name, query := range map[string]string{
+		"ActiveTerraformBackendFactsQuery":           ActiveTerraformBackendFactsQuery,
 		"listTerraformBackendFactsQuery":             listTerraformBackendFactsQuery,
 		"listTerragruntRemoteStateFactsQuery":        listTerragruntRemoteStateFactsQuery,
 		"listTerraformStateLocalCandidateFactsQuery": listTerraformStateLocalCandidateFactsQuery,

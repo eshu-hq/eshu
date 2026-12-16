@@ -15,6 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
 func openBackendFilter12902LiveSchema(t *testing.T, ctx context.Context) *sql.DB {
@@ -296,6 +297,30 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 		t.Fatalf("repo-scoped candidates = %d (%#v), want %d (backend + terragrunt + local from git scope only)", got, repoCandidates, want)
 	}
 
+	// 2b. Overlay twin ActiveTerraformBackendFactsQuery matches the same git-only scope boundary.
+	var overlayDecoyCount int
+	if err := sqlDB.QueryRowContext(
+		ctx,
+		`SELECT count(*) FROM (`+ActiveTerraformBackendFactsQuery+`) AS overlay_rows`,
+		array.StringArray([]string{"repo-nongit-decoy"}),
+	).Scan(&overlayDecoyCount); err != nil {
+		t.Fatalf("ActiveTerraformBackendFactsQuery(repo-nongit-decoy) error = %v", err)
+	}
+	if overlayDecoyCount != 0 {
+		t.Fatalf("ActiveTerraformBackendFactsQuery(repo-nongit-decoy) rows = %d, want 0", overlayDecoyCount)
+	}
+	var overlayGitCount int
+	if err := sqlDB.QueryRowContext(
+		ctx,
+		`SELECT count(*) FROM (`+ActiveTerraformBackendFactsQuery+`) AS overlay_rows`,
+		array.StringArray([]string{"repo-git-infra"}),
+	).Scan(&overlayGitCount); err != nil {
+		t.Fatalf("ActiveTerraformBackendFactsQuery(repo-git-infra) error = %v", err)
+	}
+	if overlayGitCount != 1 {
+		t.Fatalf("ActiveTerraformBackendFactsQuery(repo-git-infra) rows = %d, want 1", overlayGitCount)
+	}
+
 	// 3. Git readiness ignores non-git scopes.
 	readiness := TerraformStateGitReadinessChecker{DB: tfstateSQLDB{db: sqlDB}}
 	gitReady, err := readiness.GitGenerationCommitted(ctx, "repo-git-infra")
@@ -315,7 +340,7 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 	backendPlan := explainText(t, ctx, sqlDB, listTerraformBackendFactsByFilterQuery, filterJSON)
 	for _, want := range []string{
 		"collector_kind = 'git'",
-		"matching_backend_generations",
+		"CTE Scan on matching_backend_generations",
 	} {
 		if !strings.Contains(backendPlan, want) {
 			t.Fatalf("backend filter EXPLAIN missing %q:\n%s", want, backendPlan)
