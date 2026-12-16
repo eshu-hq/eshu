@@ -331,4 +331,38 @@ describe("VulnerabilitiesByGroup", () => {
     });
     expect(await screen.findByRole("link", { name: "prod-after" })).toBeInTheDocument();
   });
+
+  it("clears a previous query error synchronously when switching to another group", async () => {
+    let resolveNext!: (value: unknown) => void;
+    const get = vi.fn((path: string) => {
+      const params = new URL(path, "http://eshu.test").searchParams;
+      if (params.get("group_by") === "environment") {
+        return new Promise((resolve) => {
+          resolveNext = resolve;
+        });
+      }
+      return Promise.reject(new Error("service group failed"));
+    });
+
+    renderView({ get } as unknown as EshuApiClient);
+    expect(await screen.findByRole("alert")).toHaveTextContent("service group failed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Environment" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    resolveNext({
+      data: wirePage([wireBucket({ dimension: "environment", value: "prod-recovered" })], {
+        group_by: "environment",
+      }),
+      error: null,
+      truth: {
+        level: "exact",
+        profile: "production",
+        capability: "supply_chain.impact_inventory",
+        basis: "authoritative_graph",
+        freshness: { state: "fresh" },
+      },
+    });
+    expect(await screen.findByRole("link", { name: "prod-recovered" })).toBeInTheDocument();
+  });
 });

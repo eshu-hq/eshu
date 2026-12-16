@@ -27,22 +27,41 @@ const initialQuery: QueryState = {
 // and profile. It reads only while mounted, so the console does not pay for the
 // grouped read until the By service view is opened. A late response from a
 // superseded request is discarded.
+type InventoryLoadResult =
+  | {
+      readonly client: EshuApiClient;
+      readonly key: string;
+      readonly ok: true;
+      readonly page: InventoryPage;
+    }
+  | {
+      readonly client: EshuApiClient;
+      readonly key: string;
+      readonly ok: false;
+      readonly error: string;
+    };
+
 export function useImpactInventory(client?: EshuApiClient) {
   const [query, setQuery] = useState<QueryState>(initialQuery);
   const { groupBy, profile, offsets } = query;
   const offset = offsets[offsets.length - 1] ?? 0;
   const queryKey = `${groupBy}|${profile}|${offset}`;
 
-  const resource = useAsyncResource<{
-    readonly client: EshuApiClient;
-    readonly key: string;
-    readonly page: InventoryPage;
-  }>(
-    async (signal) => ({
-      client: client!,
-      key: queryKey,
-      page: await loadImpactInventory(client!, { groupBy, profile, offset }, { signal }),
-    }),
+  const resource = useAsyncResource<InventoryLoadResult>(
+    async (signal) => {
+      try {
+        const page = await loadImpactInventory(client!, { groupBy, profile, offset }, { signal });
+        return { client: client!, key: queryKey, ok: true, page };
+      } catch (err: unknown) {
+        if (signal.aborted) throw err;
+        return {
+          client: client!,
+          key: queryKey,
+          ok: false,
+          error: err instanceof Error ? err.message : "Unable to load grouped inventory.",
+        };
+      }
+    },
     [client, groupBy, profile, offset],
     {
       enabled: Boolean(client),
@@ -51,14 +70,16 @@ export function useImpactInventory(client?: EshuApiClient) {
     },
   );
 
-  // Tag loaded pages by (client, groupBy, profile, offset) so a query switch
-  // clears the previous group's buckets synchronously rather than flashing old
-  // buckets under the new group/profile label for a frame.
-  const isCurrent =
-    resource.data !== null && resource.data.client === client && resource.data.key === queryKey;
-  const page = client && isCurrent ? resource.data.page : null;
-  const loading = client ? resource.loading || (!isCurrent && resource.error === null) : false;
-  const error = client ? resource.error : null;
+  // Tag both loaded pages and query errors by (client, groupBy, profile, offset)
+  // so any query transition clears prior buckets and errors synchronously instead
+  // of flashing stale data or alerts under new group/profile labels for a frame.
+  const current =
+    resource.data !== null && resource.data.client === client && resource.data.key === queryKey
+      ? resource.data
+      : null;
+  const page = client && current?.ok ? current.page : null;
+  const error = client && current && !current.ok ? current.error : null;
+  const loading = client ? resource.loading || current === null : false;
 
   const latestRef = useRef({ loading, nextOffset: page?.nextOffset ?? null });
   latestRef.current = { loading, nextOffset: page?.nextOffset ?? null };
