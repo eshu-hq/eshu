@@ -88,12 +88,14 @@ import (
 // untouched. The batch digest moves for #11941 Wave 16A (PR3): adding the
 // static NVD baseline prefix predicate to NVDBaselineUndrainedGenerationRowsSQL
 // inside gate_waited_generations matches migration 510's partial index; single
-// and funnel are untouched.
+// and funnel are untouched. All three move for #12876 (observability-only
+// readiness exemption + ClaimBatch lane-scoped reducer_source_inflight and
+// reps_ranked live_fence_keys LEFT JOIN).
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "61ac554d6d03b7a6da2808b11a07347cedd5e6f5b2f5063e81a30c49f24604ab"
-	staleGate11234BaseSingleSHA = "5697c2fb64b85d7e23a613e728e83621d8cd8e9722179c8d434aaaf89b723dee"
-	staleGate11234BaseFunnelSHA = "17db01389e1f87124096e9810744368a37a3c58906b66269027d93253b431aed"
+	staleGate11234BaseBatchSHA  = "9ad8bb5471a8a48ed09bb4e3d34267b3537cc1baf82fb8bf25b2090972aab147"
+	staleGate11234BaseSingleSHA = "9a63ce3eb77ed534344640c13a5165a8be32255ea2c13f36fc236d505d824cba"
+	staleGate11234BaseFunnelSHA = "97a5a71f7b9857a5cf2e014848be6a0ac72df26148bda337938c04ca34967a50"
 )
 
 func staleGate11234Digest(s string) string {
@@ -186,7 +188,9 @@ func TestStaleGate11234LeavesEveryOtherByteUnchanged(t *testing.T) {
 			"749e5709653537c11378318a304f3c629c522ab40ed65438a1e5474251fff522",
 		},
 	} {
-		stripped12462 := strings.Replace(c.query, ownershipClassTerm, "", 1)
+		const obsExempt12876 = "\n            AND (\n                fact_work_items.domain <> 'observability_coverage_materialization'\n                OR (\n                    COALESCE(fact_work_items.payload->>'reason', '') <> 'observability source facts observed'\n                    AND COALESCE(NULLIF(fact_work_items.payload->>'entity_key', ''), fact_work_items.scope_id) NOT LIKE 'observability_topology:%'\n                )\n            )"
+		stripped12876 := strings.Replace(c.query, obsExempt12876, "", 1)
+		stripped12462 := strings.Replace(stripped12876, ownershipClassTerm, "", 1)
 		stripped12462 = strings.Replace(stripped12462, ownershipReqRow, "", 1)
 		stripped12462 = strings.Replace(stripped12462, ownershipDomainRow, "", 1)
 		if got := staleGate11234OutsideGateDigest(t, stripped12462, pre); got != c.pre12462Want {

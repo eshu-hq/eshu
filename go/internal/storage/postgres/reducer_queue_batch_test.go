@@ -179,7 +179,7 @@ func TestClaimBatchFencesSameConflictCandidates(t *testing.T) {
 		// guarantee) without any correlated per-row subquery.
 		"reps.same_rn = 1",
 		"row_number() OVER w_same",
-		"w_same     AS (PARTITION BY conflict_domain, ckey",
+		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
 		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
 		// The rank-once rewrite (#3624) moves FOR UPDATE SKIP LOCKED to an
 		// outer `locked` CTE that joins back to `candidate` by primary key
@@ -298,7 +298,7 @@ func TestClaimBatchOrdersSearchDocumentCatchupAfterGraphTruth(t *testing.T) {
 	// conflict key and becomes the representative. This is the rank-once
 	// equivalent of the removed `CASE WHEN same.domain = ...` correlated rank.
 	for _, want := range []string{
-		"w_same     AS (PARTITION BY conflict_domain, ckey",
+		"w_same     AS (PARTITION BY base.conflict_domain, base.ckey",
 		"ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),",
 		"row_number() OVER w_same     AS same_rn",
 	} {
