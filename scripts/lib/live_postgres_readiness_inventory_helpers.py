@@ -12,7 +12,7 @@ HELPER_PROOFS = {
         "consumer_file": "go/internal/query/supply/chain/impact/suppression_paths_performance_live_test.go",
         "consumer_test": "TestSupplyChainSuppressionPathsPerformanceLive",
         "helper_sha256": "b66f806001d05854a2d3e57ae3d4a0fe54372c7f5d28606459b168feae7aebb8",
-        "consumer_sha256": "fdcea76152484e2d1367bb1fe700bc7ddbd4ea628d06e1d624e93a1eb23534b6",
+        "consumer_sha256": "fcaad41d0521c902eaa4cc52e8d0210762b9426421bff8f99f3c518231136436",
     },
     "go/internal/query/supply/chain/runtime_context_scope_live_test.go": {
         "helper_sha256": "626d02fbffbe047041f3859a2468d3c00aa2b76f6e474fa8c920d8ced3fe047e",
@@ -20,12 +20,12 @@ HELPER_PROOFS = {
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
                 "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
-                "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
+                "consumer_sha256": "6c177b0bbb55cc78fdc872d0c66b45be1474b21be7c5e4684783ad0f329d5ba1",
             },
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_plan_live_test.go",
                 "consumer_test": "TestSupplyChainImpactRuntimeFilterPlansLive",
-                "consumer_sha256": "94f398339e9f5c33e19f33dc64dea2f9f453ca9c65108f611132d9604b550451",
+                "consumer_sha256": "5b7162df6419e9732527d4dcf655425a6d9961e12a6a606eac268bb376a92fa7",
             },
             {
                 "consumer_file": "go/internal/query/supply/chain/runtime_filter_workload_id_shape_live_test.go",
@@ -38,13 +38,13 @@ HELPER_PROOFS = {
         "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
         "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
         "helper_sha256": "df9f855be621c120fc77611606100fc7e3db077bb81462855308367c2e53fc07",
-        "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
+        "consumer_sha256": "6c177b0bbb55cc78fdc872d0c66b45be1474b21be7c5e4684783ad0f329d5ba1",
     },
     "go/internal/query/supply/chain/runtime_repository_precedence_live_test.go": {
         "consumer_file": "go/internal/query/supply/chain/runtime_filter_live_test.go",
         "consumer_test": "TestSupplyChainImpactRuntimeFiltersEnforceScopedTruthLive",
         "helper_sha256": "6b2ed7ab4ede3d4a274c57aeff9b10efc59075eb94ac66ddb7aef707e19aa395",
-        "consumer_sha256": "506478e36e3636713b9462081d6022b04d855509f80a134a296b92269e62c8b3",
+        "consumer_sha256": "6c177b0bbb55cc78fdc872d0c66b45be1474b21be7c5e4684783ad0f329d5ba1",
     },
     "go/internal/query/supply/chain/suppression_authority_adversarial_live_test.go": {
         "consumer_file": "go/internal/query/supply/chain/suppression_authority_live_test.go",
