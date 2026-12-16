@@ -4,6 +4,7 @@
 package query
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -72,7 +73,8 @@ func TestBuildCloudResourceEnrichmentFactsQueryDrivesKeyedFactsFirst(t *testing.
 		} {
 			body := cloudResourceEnrichmentCTEBody(t, query, tc.cte)
 			keysAt := strings.Index(body, "FROM "+tc.keySource+" CROSS JOIN LATERAL ")
-			fenceAt := strings.Index(body, "CROSS JOIN LATERAL (SELECT keyed.* FROM fact_records AS keyed WHERE ")
+			const wantColumns = "keyed.fact_id, keyed.scope_id, keyed.generation_id, keyed.fact_kind, keyed.is_tombstone, keyed.observed_at, keyed.payload"
+			fenceAt := strings.Index(body, "CROSS JOIN LATERAL (SELECT "+wantColumns+" FROM fact_records AS keyed WHERE ")
 			if keysAt < 0 || fenceAt < keysAt {
 				t.Fatalf("scoped=%v %s must drive from the page keys %q:\n%s", scoped, tc.cte, tc.keySource, body)
 			}
@@ -97,6 +99,97 @@ func TestBuildCloudResourceEnrichmentFactsQueryDrivesKeyedFactsFirst(t *testing.
 			if scoped && !strings.Contains(body, "scope.source_key = ANY(") {
 				t.Errorf("%s lost the caller grant:\n%s", tc.cte, body)
 			}
+		}
+	}
+}
+
+var factRecordsFromRe = regexp.MustCompile(`\bfrom\s+(?:public\.)?fact_records\b`)
+
+// inspectFactRecordsSelects counts every `FROM [public.]fact_records` clause
+// in query and reports whether any of their SELECT lists (at the matching
+// parenthesis depth) projects `*` or `<alias>.*`.
+func inspectFactRecordsSelects(query string) (clauses int, hasWildcard bool) {
+	normalized := strings.Join(strings.Fields(strings.ToLower(query)), " ")
+	for _, loc := range factRecordsFromRe.FindAllStringIndex(normalized, -1) {
+		clauses++
+		prefix := normalized[:loc[0]]
+		depth := 0
+		selectStart := -1
+		for i := len(prefix) - 1; i >= 0; i-- {
+			switch prefix[i] {
+			case ')':
+				depth++
+			case '(':
+				if depth > 0 {
+					depth--
+				}
+			}
+			if depth == 0 && strings.HasPrefix(prefix[i:], "select ") && (i == 0 || prefix[i-1] == ' ' || prefix[i-1] == '(') {
+				selectStart = i + len("select ")
+				break
+			}
+		}
+		if selectStart < 0 {
+			continue
+		}
+		selectList := prefix[selectStart:]
+		depth = 0
+		for i := 0; i < len(selectList); i++ {
+			switch selectList[i] {
+			case '(':
+				depth++
+			case ')':
+				if depth > 0 {
+					depth--
+				}
+			case '*':
+				if depth == 0 {
+					hasWildcard = true
+				}
+			}
+		}
+	}
+	return clauses, hasWildcard
+}
+
+// TestBuildCloudResourceEnrichmentFactsQueryNoFactRecordsWildcard guards
+// against reintroducing wildcard selects (`*` or `<alias>.*`) or ungranted
+// columns (such as domain_family) over fact_records, which break
+// least-privilege column-granted read roles with SQLSTATE 42501 (#12900).
+func TestBuildCloudResourceEnrichmentFactsQueryNoFactRecordsWildcard(t *testing.T) {
+	t.Parallel()
+
+	// Self-test the detector against single-line, multiline, function-mixed,
+	// DISTINCT, and schema-qualified wildcard bypasses.
+	for _, bad := range []string{
+		"SELECT keyed.* FROM fact_records AS keyed",
+		"SELECT f.*\n      FROM fact_records AS f",
+		"SELECT COALESCE(sf.payload->>'k', ''), sf.*\n  FROM fact_records AS sf",
+		"SELECT DISTINCT * FROM public.fact_records",
+	} {
+		clauses, hasWildcard := inspectFactRecordsSelects(bad)
+		if clauses != 1 || !hasWildcard {
+			t.Fatalf("wildcard detector failed to catch %q (clauses=%d hasWildcard=%v)", bad, clauses, hasWildcard)
+		}
+	}
+
+	for _, scoped := range []bool{false, true} {
+		var repos, scopes []string
+		if scoped {
+			repos, scopes = []string{"repository:allowed"}, []string{"scope:allowed"}
+		}
+		query, _ := buildCloudResourceEnrichmentFactsQuery(
+			[]string{"uid-1"}, []string{"src-1"}, []string{"arn:aws:ec2:r:1:instance/i-1"}, !scoped, repos, scopes,
+		)
+		clauses, hasWildcard := inspectFactRecordsSelects(query)
+		if clauses != 8 {
+			t.Fatalf("scoped=%v fact_records clauses = %d, want 8:\n%s", scoped, clauses, query)
+		}
+		if hasWildcard {
+			t.Fatalf("scoped=%v query must not project wildcard columns from fact_records:\n%s", scoped, query)
+		}
+		if strings.Contains(strings.ToLower(query), "domain_family") {
+			t.Fatalf("scoped=%v query must not reference ungranted fact_records.domain_family:\n%s", scoped, query)
 		}
 	}
 }

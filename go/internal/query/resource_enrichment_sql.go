@@ -29,9 +29,17 @@ import (
 // on the "keyed" alias; keyExpr is the indexed key expression on "keyed".
 // The outer WHERE keeps every original predicate, so the result set is
 // unchanged.
+//
+// Projecting explicit fact_records columns (matching the explicit-column
+// pattern used by state_matches below) rather than `keyed.*` keeps the query
+// compatible with least-privilege column-granted read roles (e.g.
+// eshu_api_cloud_read) whenever new columns such as domain_family are added to
+// fact_records (#12900).
+const cloudResourceKeyedFactColumns = "keyed.fact_id, keyed.scope_id, keyed.generation_id, keyed.fact_kind, keyed.is_tombstone, keyed.observed_at, keyed.payload"
+
 func cloudResourceKeyedFactsFromAs(alias, keySource, keyedWhere, keyExpr string) string {
 	return "FROM " + keySource + " AS page_key" +
-		" CROSS JOIN LATERAL (SELECT keyed.* FROM fact_records AS keyed WHERE " + keyedWhere +
+		" CROSS JOIN LATERAL (SELECT " + cloudResourceKeyedFactColumns + " FROM fact_records AS keyed WHERE " + keyedWhere +
 		" AND " + keyExpr + " = page_key.key OFFSET 0) AS " + alias +
 		" JOIN ingestion_scopes AS scope ON scope.scope_id = " + alias + ".scope_id" +
 		" JOIN scope_generations AS generation ON generation.generation_id = " + alias + ".generation_id"
