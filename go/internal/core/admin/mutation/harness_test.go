@@ -324,7 +324,7 @@ func (db *liveDatabase) seedRetire(t *testing.T, prefix string) retireSeed {
 		}
 		db.exec(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
     configuration, last_observed_at, deactivated_at, created_at, updated_at)
-VALUES ($1, $2, 'scheduled', $3, FALSE, FALSE, '{}'::jsonb, $4, $5, $4, $4)`, inst.id, inst.kind, inst.active, now, deactivated)
+VALUES ($1, $2, 'scheduled', $3, FALSE, $3, '{}'::jsonb, $4, $5, $4, $4)`, inst.id, inst.kind, inst.active, now, deactivated)
 	}
 	item := func(id, kind, instance, status string, attempts int, claim any) {
 		db.exec(`INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
