@@ -145,7 +145,7 @@ Signals:
 `startFactRecordsDomainFamilyBackfill` (`fact_records_domain_family_backfill.go`,
 #11944 Stage 2B PR2b, #12911) runs inside `startGeneralMaintenanceLoops` under
 session advisory lock `(5318, 11944)` on a dedicated connection. Each bounded
-pass calls `family.RunPass` (`go/internal/storage/postgres/backfill/domain/family`)
+pass calls `postgres.RunFactRecordsDomainFamilyBackfillPass` (delegating to `family.RunPass` in `go/internal/storage/postgres/backfill/domain/family`)
 with `batchesPerPass=25`, `pageSize=1000`, `blocksPerBatch=512` (4 MB sequential
 heap blocks), and a `1m` pass budget: when `fact_records_domain_family_v1` is
 already present it returns without scanning `fact_records`; otherwise each short
@@ -164,7 +164,7 @@ from `ctid:(0,0)` to EOF with `sweep_rows_updated == 0` stamps
 `fact_records_domain_family_v1`. Once
 `eshu_dp_fact_records_domain_family_backfill_ready == 1`, re-run
 `eshu-bootstrap-data-plane` (or the next deploy/PreSync) so deferred migrations
-`516`, `517`, and `517b` apply and record their receipts. Signals:
+`515`, `516`, `517`, and `517b` apply and record their receipts. Signals:
 `eshu_dp_fact_records_domain_family_backfill_passes_total`,
 `eshu_dp_fact_records_domain_family_backfill_duration_seconds`,
 `eshu_dp_fact_records_domain_family_backfill_ready`,

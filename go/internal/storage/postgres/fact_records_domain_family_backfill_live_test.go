@@ -333,8 +333,18 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		}
 		_ = conn2.Raw(func(any) error { return driver.ErrBadConn })
 		_ = conn2.Close()
-		if err := conn1.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1, $2)`, domainFamilyLockClass, domainFamilyLockID).Scan(&locked); err != nil || !locked {
-			t.Fatalf("conn1 crashed-holder takeover = (%v, %v), want (true, nil)", locked, err)
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			if err := conn1.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1, $2)`, domainFamilyLockClass, domainFamilyLockID).Scan(&locked); err != nil {
+				t.Fatalf("conn1 crashed-holder takeover err = %v", err)
+			}
+			if locked || time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !locked {
+			t.Fatalf("conn1 crashed-holder takeover = (false, nil), want (true, nil)")
 		}
 		if err := conn1.QueryRowContext(ctx, `SELECT pg_advisory_unlock($1, $2)`, domainFamilyLockClass, domainFamilyLockID).Scan(&locked); err != nil || !locked {
 			t.Fatalf("conn1 final unlock = (%v, %v), want (true, nil)", locked, err)

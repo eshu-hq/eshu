@@ -341,9 +341,10 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 }
 
 // TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive proves #12911
-// on live PG18: 516/517/517b defer (with /readyz green), Tid Range/Tid Scan
-// backfill converges from a legacy hex cursor, ctid frontier probe & WARN
-// fallback work, and the next ApplyBootstrap applies 516/517/517b.
+// on live PG18: 515/516/517/517b defer (with /readyz green on 514 and live
+// ON CONFLICT DO UPDATE succeeding on unbackfilled NULL rows), Tid Range/Tid
+// Scan backfill converges from a legacy hex cursor, ctid frontier probe & WARN
+// fallback work, and the next ApplyBootstrap applies 515/516/517/517b.
 func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T) {
 	ctx, db := openFactRecordsDomainFamilyNotNullLiveDB(t)
 	const scopeID = "git-repository-scope:domain-family-12911-live"
@@ -377,22 +378,32 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
 		t.Fatalf("first ApplyBootstrap with residual NULL domain_family rows: %v", err)
 	}
-	if contype, convalidated, attnotnull := readNotNullLiveCatalog(t, ctx, db); contype != "n" || convalidated || !attnotnull {
-		t.Fatalf("deferred-516 catalog = (%q, %v, %v), want ('n', false, true)", contype, convalidated, attnotnull)
+	var notNullConstraintExists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'fact_records'::regclass AND conname = 'fact_records_domain_family_not_null')`).Scan(&notNullConstraintExists); err != nil || notNullConstraintExists {
+		t.Fatalf("deferred-515 constraint exists = (%v, %v), want (false, nil)", notNullConstraintExists, err)
 	}
-	for _, want := range []string{"event_name=bootstrap.postgres.migration.deferred", "516_fact_records_domain_family_not_null_validate.sql", "517_fact_records_partition_shadow.sql", "517b_fact_records_partition_delta_trigger.sql"} {
+	// Regression proof: ON CONFLICT (fact_id) DO UPDATE touching an unbackfilled NULL row
+	// without assigning domain_family must succeed while 515 is deferred (PG18 ExecConstraints
+	// would raise SQLSTATE 23502 if 515 NOT VALID had applied before backfill completion).
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ('df12911-null-01', $1, $2, 'file', 'code', 'df12911-null-01', 'git', 'df12911-null-01', NOW(), NOW(), FALSE, '{}'::jsonb)
+		ON CONFLICT (fact_id) DO UPDATE SET ingested_at = EXCLUDED.ingested_at`, scopeID, genID); err != nil {
+		t.Fatalf("ON CONFLICT DO UPDATE on unbackfilled NULL row must not hit 23502 while 515 is deferred: %v", err)
+	}
+	for _, want := range []string{"event_name=bootstrap.postgres.migration.deferred", "515_fact_records_domain_family_not_null_not_valid.sql", "516_fact_records_domain_family_not_null_validate.sql", "517_fact_records_partition_shadow.sql", "517b_fact_records_partition_delta_trigger.sql"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Fatalf("bootstrap log missing %q:\n%s", want, buf.String())
 		}
 	}
 	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness while 516/517/517b deferred: %v", err)
+		t.Fatalf("CheckStatusReadiness while 515/516/517/517b deferred: %v", err)
 	}
 	var triggerExists, deltaTableExists bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal), to_regclass('fact_records_partition_delta') IS NOT NULL`).Scan(&triggerExists, &deltaTableExists); err != nil || triggerExists || deltaTableExists {
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal), to_regclass(format('%I.fact_records_partition_delta', current_schema())) IS NOT NULL`).Scan(&triggerExists, &deltaTableExists); err != nil || triggerExists || deltaTableExists {
 		t.Fatalf("517/517b state while NULL rows remain = (trigger=%v, delta=%v, err=%v), want (false, false, nil)", triggerExists, deltaTableExists, err)
 	}
-	const deferredReceiptCountSQL = `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%516_fact_records_domain_family_not_null_validate.sql' OR path LIKE '%517_fact_records_partition_shadow.sql' OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`
+	const deferredReceiptCountSQL = `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%515_fact_records_domain_family_not_null_not_valid.sql' OR path LIKE '%516_fact_records_domain_family_not_null_validate.sql' OR path LIKE '%517_fact_records_partition_shadow.sql' OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`
 	var deferredReceipts int
 	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
 		t.Fatalf("deferred migration receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
@@ -478,7 +489,7 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 		t.Fatalf("CheckStatusReadiness after backfill ready before second bootstrap: %v", err)
 	}
 
-	// Second ApplyBootstrap now applies 516 + 517 + 517b and records all three receipts.
+	// Second ApplyBootstrap now applies 515 + 516 + 517 + 517b and records all four receipts.
 	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
 		t.Fatalf("post-backfill ApplyBootstrap: %v", err)
 	}
@@ -491,8 +502,8 @@ func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T)
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal)`).Scan(&triggerExists); err != nil || !triggerExists {
 		t.Fatalf("post-backfill 517b trigger exists = (%v, %v), want (true, nil)", triggerExists, err)
 	}
-	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 3 {
-		t.Fatalf("post-backfill migration receipts = (%d, %v), want (3, nil)", deferredReceipts, err)
+	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 4 {
+		t.Fatalf("post-backfill migration receipts = (%d, %v), want (4, nil)", deferredReceipts, err)
 	}
 	insertNotNullLiveFact(t, ctx, db, "df12911-delta-1", scopeID, genID, "file", "code")
 	var deltaRows int
