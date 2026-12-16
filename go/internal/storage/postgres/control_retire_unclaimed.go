@@ -4,11 +4,12 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -172,11 +173,11 @@ func (s *WorkflowControlStore) RetireUnclaimedNonClaimingWorkItems(
 	for key := range counts {
 		keys = append(keys, key)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].kind != keys[j].kind {
-			return keys[i].kind < keys[j].kind
-		}
-		return keys[i].instanceID < keys[j].instanceID
+	slices.SortFunc(keys, func(a, b instanceKey) int {
+		return cmp.Or(
+			cmp.Compare(a.kind, b.kind),
+			cmp.Compare(a.instanceID, b.instanceID),
+		)
 	})
 	for _, key := range keys {
 		s.recordUnclaimedRetiredWithTrigger(ctx, key.kind, key.instanceID, counts[key], "automatic")

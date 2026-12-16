@@ -129,6 +129,10 @@ SELECT * FROM updated ORDER BY work_item_id ASC
 // per non-claiming instance through the leading (collector_kind,
 // collector_instance_id, status, ...) composite index so healthy claiming
 // instances' open queues are never scanned on steady-state maintenance ticks.
+// The inner LATERAL intentionally omits ORDER BY (outer selected sorts the
+// sampled rows newest-first): adding an inner ORDER BY updated_at DESC would
+// tempt the planner back onto workflow_items_open_updated_idx across active
+// instances.
 //
 // Concurrency and lock order (#8261 pattern): locked takes row locks in
 // work_item_id COLLATE "C" order under FOR NO KEY UPDATE OF work SKIP LOCKED

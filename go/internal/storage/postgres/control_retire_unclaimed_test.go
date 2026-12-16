@@ -6,6 +6,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -286,7 +289,9 @@ func TestRecordUnclaimedRetiredEmitsCountAndLabels(t *testing.T) {
 // instances checks enabled, claims_enabled, and deactivated_at under #8261
 // lock ordering and records per-instance counter increments.
 func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
-	t.Parallel()
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	reader := sdkmetric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(
@@ -364,6 +369,13 @@ func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
 	}
 	if gotByInstance["cicd-run-paused-a"] != 2 || gotByInstance["cicd-run-paused-b"] != 1 || gotByInstance["sbom-paused-a"] != 1 {
 		t.Fatalf("metric counts = %v, want paused-a=2 paused-b=1 sbom-paused-a=1", gotByInstance)
+	}
+	logOut := logBuf.String()
+	idxA := strings.Index(logOut, "collector_instance_id=cicd-run-paused-a trigger=automatic retired_count=2")
+	idxB := strings.Index(logOut, "collector_instance_id=cicd-run-paused-b trigger=automatic retired_count=1")
+	idxS := strings.Index(logOut, "collector_instance_id=sbom-paused-a trigger=automatic retired_count=1")
+	if idxA < 0 || idxB < 0 || idxS < 0 || idxA >= idxB || idxB >= idxS {
+		t.Fatalf("expected sorted automatic retirement logs (paused-a < paused-b < sbom-paused-a), got:\n%s", logOut)
 	}
 }
 
