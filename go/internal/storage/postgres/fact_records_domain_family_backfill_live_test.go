@@ -28,6 +28,46 @@ const (
 	domainFamilyProdRows        = 45712443.0
 )
 
+// applyPre515BootstrapWithoutContentSearchIndexes bootstraps the deferred
+// content-search-index layout through migration 514 (pre-515 schema) on an
+// isolated test schema, skipping public-only authority definitions exactly
+// as ApplyBootstrapWithoutContentSearchIndexes does. It fails closed unless
+// migration 515 is present-but-excluded and its constraint row is absent,
+// so NULL-domain_family backfill proofs keep proving real pre-515 behavior.
+func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	kept := make([]postgres.Definition, 0, 512)
+	saw515 := false
+	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
+		if def.Name == "fact_records_domain_family_not_null_not_valid" {
+			saw515 = true
+			break
+		}
+		if def.PublicOnly {
+			continue
+		}
+		kept = append(kept, def)
+	}
+	if !saw515 {
+		t.Fatal("migration 515 fact_records_domain_family_not_null_not_valid missing from bootstrap definitions")
+	}
+	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
+		t.Fatalf("apply bootstrap definitions through 514: %v", err)
+	}
+	var notNullExists bool
+	if err := db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM pg_constraint
+			WHERE conrelid = 'fact_records'::regclass
+			  AND conname = 'fact_records_domain_family_not_null'
+		)`).Scan(&notNullExists); err != nil {
+		t.Fatalf("probe 515 constraint absence: %v", err)
+	}
+	if notNullExists {
+		t.Fatal("fact_records_domain_family_not_null exists after pre-515 bootstrap, want absent")
+	}
+}
+
 func openFactDomainFamilyBackfillLiveDB(t *testing.T) (context.Context, *sql.DB, string) {
 	t.Helper()
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
@@ -35,7 +75,8 @@ func openFactDomainFamilyBackfillLiveDB(t *testing.T) (context.Context, *sql.DB,
 		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR2b live PG18 backfill proof")
 	}
 	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_507", func(ctx context.Context, database *sql.DB) error {
-		return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: database})
+		applyPre515BootstrapWithoutContentSearchIndexes(t, ctx, database)
+		return nil
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)

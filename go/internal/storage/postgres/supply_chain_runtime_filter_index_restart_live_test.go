@@ -66,6 +66,10 @@ func TestSupplyChainRuntimeFallbackIndexRestartSafetyLive(t *testing.T) {
 	t.Logf("five populated concurrent indexes built in %s; writer cycles=%d, max cycle=%s", buildDuration, writer.cycles, writer.maxCycle)
 
 	first := runtimeFallbackIndexStates(t, ctx, db)
+	// The seeded rows predate migration 506 (domain_family IS NULL), so
+	// converge the mandatory Stage 2B PR2b backfill prerequisite before
+	// the full bootstrap installs 515/516.
+	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, db)
 	if err := ApplyBootstrap(ctx, exec); err != nil {
 		t.Fatalf("first full bootstrap after upgrade: %v", err)
 	}

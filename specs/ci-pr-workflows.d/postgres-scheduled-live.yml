@@ -220,6 +220,7 @@ workflows:
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
+  - go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
   - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
   - go/internal/storage/postgres/facts/carry/*.go

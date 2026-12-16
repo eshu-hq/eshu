@@ -107,10 +107,12 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 //     U+0085/U+00A0/U+2003-wrapped kinds fail), and unknown kinds in both Go
 //     (ErrUnknownFactDomainFamily) and SQL (SQLSTATE 22023).
 //  3. Metadata-only CHECK constraint fact_records_domain_family_matches_kind_chk
-//     (validated by migration 512) allows NULL domain_family (old-binary
-//     compatibility), accepts matching domain_family, rejects mismatched
-//     domain_family with SQLSTATE 23514, and rejects unknown fact_kind with
-//     non-null domain_family with SQLSTATE 22023 on both INSERT and UPDATE.
+//     (validated by migration 512) accepts matching domain_family, rejects
+//     mismatched domain_family with SQLSTATE 23514, and rejects unknown
+//     fact_kind with non-null domain_family with SQLSTATE 22023 on both
+//     INSERT and UPDATE; the 515/516 NOT NULL constraint rejects NULL
+//     domain_family with SQLSTATE 23502 (old-binary NULL writes no
+//     longer insert).
 //  4. Re-applying migrations 506 and 509 in order is idempotent with zero error.
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
@@ -261,16 +263,18 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		return err
 	}
 
-	// (a) NULL domain_family succeeds (backward compatibility with old binaries).
-	if err := insertFact("fact-null-compat", "collector-aws-cloud.record", nil); err != nil {
-		t.Fatalf("INSERT with domain_family = NULL failed: %v", err)
+	// (a) NULL domain_family fails closed with SQLSTATE 23502 on the
+	// 515/516 NOT NULL constraint (old-binary NULL writes no longer
+	// insert) and persists zero rows.
+	nullInsertErr := insertFact("fact-null-compat", "collector-aws-cloud.record", nil)
+	nullInsertPG := requireSQLState(t, nullInsertErr, "23502", "INSERT with domain_family = NULL")
+	if nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family" {
+		t.Fatalf("NULL insert error = (table=%q, column=%q), want (fact_records, domain_family)",
+			nullInsertPG.TableName, nullInsertPG.ColumnName)
 	}
-	var storedFamily sql.NullString
-	if err := db.QueryRowContext(ctx, `SELECT domain_family FROM fact_records WHERE fact_id = 'fact-null-compat'`).Scan(&storedFamily); err != nil {
-		t.Fatalf("read back fact-null-compat: %v", err)
-	}
-	if storedFamily.Valid {
-		t.Fatalf("fact-null-compat domain_family = %q, want NULL", storedFamily.String)
+	var nullRowCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE fact_id = 'fact-null-compat'`).Scan(&nullRowCount); err != nil || nullRowCount != 0 {
+		t.Fatalf("fact-null-compat rows = (%d, %v), want (0, nil)", nullRowCount, err)
 	}
 
 	// (b) Matching domain_family succeeds for all 3 collector-aws-cloud.* kinds,
@@ -302,12 +306,23 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	unknownErr := insertFact("fact-unknown-nonnull", "unmapped.synthetic_kind", "cloud_infra")
 	requireSQLState(t, unknownErr, "22023", "INSERT unknown fact_kind with non-null domain_family")
 
-	// (e) UPDATE enforcing the same contract on a pre-backfill NULL row.
+	// (e) UPDATE enforcing the same contract on a matching row, plus
+	// UPDATE SET domain_family = NULL failing closed with 23502.
+	if err := insertFact("fact-update-compat", "collector-aws-cloud.record", "cloud_infra"); err != nil {
+		t.Fatalf("INSERT fact-update-compat failed: %v", err)
+	}
 	_, updateBadErr := db.ExecContext(ctx, `
-		UPDATE fact_records SET domain_family = 'code' WHERE fact_id = 'fact-null-compat'`)
+		UPDATE fact_records SET domain_family = 'code' WHERE fact_id = 'fact-update-compat'`)
 	requireSQLState(t, updateBadErr, "23514", "UPDATE mismatched domain_family")
+	_, updateNullErr := db.ExecContext(ctx, `
+		UPDATE fact_records SET domain_family = NULL WHERE fact_id = 'fact-update-compat'`)
+	updateNullPG := requireSQLState(t, updateNullErr, "23502", "UPDATE domain_family = NULL")
+	if updateNullPG.TableName != "fact_records" || updateNullPG.ColumnName != "domain_family" {
+		t.Fatalf("NULL update error = (table=%q, column=%q), want (fact_records, domain_family)",
+			updateNullPG.TableName, updateNullPG.ColumnName)
+	}
 	if _, err := db.ExecContext(ctx, `
-		UPDATE fact_records SET domain_family = 'cloud_infra' WHERE fact_id = 'fact-null-compat'`,
+		UPDATE fact_records SET domain_family = 'cloud_infra' WHERE fact_id = 'fact-update-compat'`,
 	); err != nil {
 		t.Fatalf("UPDATE matching domain_family failed: %v", err)
 	}

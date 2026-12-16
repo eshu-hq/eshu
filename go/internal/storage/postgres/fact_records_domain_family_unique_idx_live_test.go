@@ -17,8 +17,27 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// openFactDomainFamilyPre515LiveDB opens an isolated schema bootstrapped
+// through migration 514 (pre-515), so proofs that need real NULL
+// domain_family rows keep working after 515/516 reject NULL writes.
+func openFactDomainFamilyPre515LiveDB(t *testing.T) (context.Context, *sql.DB) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR3a live PG18 validate proof")
+	}
+	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_512", func(ctx context.Context, database *sql.DB) error {
+		applyPre515BootstrapWithoutContentSearchIndexes(t, ctx, database)
+		return nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	return ctx, db
+}
 
 // uniqIdxScope seeds the ingestion_scopes + scope_generations parents a
 // fact_records row needs, mirroring the #11944 Stage 2B PR1 live proof.
@@ -413,14 +432,16 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 }
 
 // TestFactRecordsDomainFamilyValidateConstraintLive proves #11944 Stage 2B
-// PR3a migration 512 on live PostgreSQL 18: the bootstrap-validated
-// constraint is dropped and re-added NOT VALID, then VALIDATE CONSTRAINT
-// succeeds with a residual NULL-domain_family row present; re-executing
-// 512 and re-applying the full bootstrap stay idempotent with the
-// constraint validated, NULL rows still insert, matching pairs insert,
-// and mismatched pairs fail closed with 23514 on both INSERT and UPDATE.
+// PR3a migration 512 on live PostgreSQL 18: on a pre-515 schema the
+// bootstrap-validated constraint is dropped and re-added NOT VALID, then
+// VALIDATE CONSTRAINT succeeds with a residual NULL-domain_family row
+// present; re-executing 512 stays idempotent with the constraint
+// validated; mismatched pairs fail closed with 23514 on both INSERT and
+// UPDATE; and after the PR2b backfill converges, the full bootstrap
+// installs 515/516 with the NOT NULL constraint validated, NULL writes
+// fail closed with 23502, and bootstrap re-apply stays idempotent.
 func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
-	ctx, db := openFactDomainFamilyLiveDB(t)
+	ctx, db := openFactDomainFamilyPre515LiveDB(t)
 
 	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512")
@@ -453,20 +474,13 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512 with NULL row present")
 	}
 
-	// Migration 512 stays idempotent: re-execute its SQL a second time,
-	// then re-run the full bootstrap, both with zero error and the
-	// constraint still validated.
+	// Migration 512 stays idempotent: re-execute its SQL a second time
+	// with zero error and the constraint still validated.
 	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
 		t.Fatalf("re-execute migration 512 SQL (idempotency): %v", err)
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after second 512 execution")
-	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("re-apply bootstrap (512 idempotency): %v", err)
-	}
-	if !readMatchesKindConvalidated(t, ctx, db) {
-		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
 	}
 
 	// Mismatched pair fails closed on INSERT with 23514.
@@ -492,4 +506,59 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 		`UPDATE fact_records SET domain_family = 'code' WHERE fact_id = 'dfval-null-1'`); err != nil {
 		t.Fatalf("matching NULL -> code update: %v", err)
 	}
+
+	// Converge the PR2b backfill prerequisite, then prove the full
+	// bootstrap installs 515/516 with the NOT NULL constraint validated.
+	if _, err := db.ExecContext(ctx, `
+		UPDATE fact_records
+		SET domain_family = fact_domain_family(fact_kind)
+		WHERE domain_family IS NULL`); err != nil {
+		t.Fatalf("PR2b prerequisite backfill UPDATE: %v", err)
+	}
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("full bootstrap converging 515/516: %v", err)
+	}
+	if !readNotNullConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after full bootstrap")
+	}
+	if !readMatchesKindConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
+	}
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("re-apply bootstrap (515/516 idempotency): %v", err)
+	}
+	if !readNotNullConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after bootstrap re-apply")
+	}
+
+	// NULL writes now fail closed with 23502 on the NOT NULL constraint.
+	_, nullInsertErr := db.ExecContext(ctx, `
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, domain_family,
+			stable_fact_key, source_system, source_fact_key,
+			observed_at, ingested_at, is_tombstone, payload
+		) VALUES ('dfval-null-2', $1, $2, 'file', NULL,
+			'dfval-null-2', 'collector-aws-cloud', 'dfval-null-2', $3, $3, FALSE, '{}'::jsonb)`,
+		scopeID, genID, now,
+	)
+	nullInsertPG := requireSQLState(t, nullInsertErr, "23502", "post-515 NULL insert")
+	if nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family" {
+		t.Fatalf("NULL insert error = (table=%q, column=%q), want (fact_records, domain_family)",
+			nullInsertPG.TableName, nullInsertPG.ColumnName)
+	}
+}
+
+// readNotNullConvalidated reports whether migration 516's NOT NULL
+// constraint is validated.
+func readNotNullConvalidated(t *testing.T, ctx context.Context, db *sql.DB) bool {
+	t.Helper()
+	var convalidated bool
+	if err := db.QueryRowContext(ctx, `
+		SELECT convalidated FROM pg_constraint
+		WHERE conrelid = 'fact_records'::regclass
+		  AND conname = 'fact_records_domain_family_not_null'`,
+	).Scan(&convalidated); err != nil {
+		t.Fatalf("inspect pg_constraint for fact_records_domain_family_not_null: %v", err)
+	}
+	return convalidated
 }

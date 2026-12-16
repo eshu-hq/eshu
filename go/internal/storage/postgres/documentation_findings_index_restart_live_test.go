@@ -71,6 +71,10 @@ func TestDocumentationFindingsIndexRestartSafetyLive(t *testing.T) {
 		t.Fatalf("list-index create changed findings: before=%d after=%d", rowsBefore, rowsAfterCreate)
 	}
 
+	// The seeded rows predate migration 506 (domain_family IS NULL), so
+	// converge the mandatory Stage 2B PR2b backfill prerequisite before
+	// the full bootstrap installs 515/516.
+	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, db)
 	if err := ApplyBootstrap(ctx, exec); err != nil {
 		t.Fatalf("first post-upgrade ApplyBootstrap() error = %v", err)
 	}

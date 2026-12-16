@@ -338,17 +338,22 @@ tests:
   - file: go/internal/storage/postgres/fact_domain_family_sql_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11944 Stage 2B PR1+PR2a postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across every fact_kind in the dynamic closed map (ASCII-only trim parity incl. U+0085/U+00A0/U+2003 fail-closed), CHECK enforcement (validated by 512; NULL compat, matching pass, 23514 mismatch, 22023 unknown), and migration 506+509 idempotent replay"
+    reason: "#11944 Stage 2B PR1+PR2a+PR3 postgres-scheduled readiness_a proof on live PostgreSQL 18: 100% Go-to-SQL parity across every fact_kind in the dynamic closed map (ASCII-only trim parity incl. U+0085/U+00A0/U+2003 fail-closed), CHECK enforcement (validated by 512; matching pass, 23514 mismatch, 22023 unknown), 515/516 NOT NULL enforcement (23502 on NULL INSERT and UPDATE SET NULL), and migration 506+509 idempotent replay"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_domain_family_writers_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11944 Stage 2B PR2a postgres-scheduled readiness_a proof on live PostgreSQL 18: all five production fact_records writers dual-write the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written"
+    reason: "#11944 Stage 2B PR2a+PR3 postgres-scheduled readiness_a proof on live PostgreSQL 18: all five production fact_records writers dual-write the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written, legacy 17-column INSERT omitting domain_family fails closed with 23502 and zero rows"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#11944 Stage 2B PR2b postgres-scheduled readiness_a proof on live PostgreSQL 18: zero domain_family index (514 dropped 511's composite unique index), fail-closed unmapped kind rollback without cursor advance, resumable DB-cursor crash recovery, MaxOpenConns=1 safety, two-sweep behind-cursor convergence, advisory lock (5318, 11944), concurrent passes, 10k-row fact_records_pkey EXPLAIN (no seq scan / no sort), WAL bytes measurement, and VALIDATE CONSTRAINT"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR3 postgres-scheduled readiness_a proof on live PostgreSQL 18: migration 515 installs fact_records_domain_family_not_null NOT VALID with zero scan while a NULL row exists (contype n, convalidated false, attnotnull true), new NULL INSERT and UPDATE SET NULL fail closed with 23502 while valid INSERT succeeds, 516 fails closed with 23502 while the NULL row remains, PR2b backfill plus 516 converges beside an uncommitted concurrent writer (SHARE UPDATE EXCLUSIVE only, 2s lock_timeout), 515/516 and repeated ApplyBootstrap re-apply as clean no-ops, and both guards skip on the PR4 partitioned shape"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
     tag: ~
