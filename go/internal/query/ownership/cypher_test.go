@@ -22,6 +22,7 @@ func TestAnchorCloudResourcesCypherIndexedAndBounded(t *testing.T) {
 		"MATCH (n:CloudResource {resource_id: target_selector})",
 		"MATCH (n:CloudResource {name: target_selector})",
 		"MATCH (n:OciRegistryRepository {uid: target_selector})",
+		"CASE WHEN coalesce(n.display_name, '') <> '' THEN n.display_name ELSE coalesce(n.name, '') END AS name",
 		"RETURN target_selector AS matched_selector",
 		"LIMIT $branch_limit",
 		"LIMIT $limit",
@@ -56,10 +57,28 @@ func TestCloudResourceProvenanceCypherIsolatesExactAndDerivedTiers(t *testing.T)
 		"MATCH (c)-[rel:" + string(edgetype.DerivedOwnedBy) + "]->(r:Repository)",
 		"coalesce(rel.source_confidence, 'derived') = 'derived'",
 		"coalesce(rel.evidence_kinds, []) AS evidence_kinds",
+		"WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'",
+		"MATCH (c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource)",
+		"WHERE coalesce(p.resource_type, '') = 'aws_ec2_launch_template'",
+		"MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource)",
+		"WHERE coalesce(p.resource_type, '') = 'aws_autoscaling_group'",
+		"MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(asg:CloudResource)",
+		"WHERE coalesce(asg.resource_type, '') = 'aws_autoscaling_group'",
+		"MATCH (asg)-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource)",
+		"'" + MatchBasisEC2LaunchTemplateOwner + "' AS match_basis",
+		"'" + MatchBasisEC2AutoScalingGroupOwner + "' AS match_basis",
 		"LIMIT $limit",
 	} {
 		if !strings.Contains(cypher, want) {
 			t.Fatalf("CloudResourceProvenanceCypher missing %q:\n%s", want, cypher)
+		}
+	}
+	if got := strings.Count(cypher, "WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'"); got != 9 {
+		t.Fatalf("ec2 parent provenance guard count = %d, want 9:\n%s", got, cypher)
+	}
+	for _, wantRank := range []string{"65 AS tier_rank", "66 AS tier_rank", "67 AS tier_rank"} {
+		if got := strings.Count(cypher, wantRank); got != 3 {
+			t.Fatalf("parent tier %q count = %d, want 3:\n%s", wantRank, got, cypher)
 		}
 	}
 	returnSection := cypher[strings.LastIndex(cypher, "RETURN"):]

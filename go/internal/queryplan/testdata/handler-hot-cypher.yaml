@@ -283,9 +283,9 @@ entries:
     domain: infra
     backend: nornicdb_neo4j
     query_kind: cypher
-    source: {file: go/internal/query/cloud_resources.go, symbol: buildCloudResourceHydrationQuery, source_sha256: aa32ba2acb12911ef51221783f3f757edf454a498bd82666a16808ac035556a4}
+    source: {file: go/internal/query/cloud_resources.go, symbol: buildCloudResourceHydrationQuery, source_sha256: 0da55a593a6ff8192837b9862099dddcb944bdd2e3755a47ea4d7148d68b8803}
     query_fragment: 'WHERE n.uid IN $uids'
-    cypher_sha256: 87d76d495fac4d86717e485d75172601ffa9c59b3bb15f226445e3c9c1a269e3
+    cypher_sha256: 880bd3f1e2efc48bddc5a702d8294deebaae7c9c17fb5c3b698f91181fa9f740
     required_anchors: [{label: CloudResource, property: uid}]
     required_schema: [cloud_resource_uid_unique]
     plan: *indexed_plan

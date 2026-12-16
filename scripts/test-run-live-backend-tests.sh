@@ -291,12 +291,14 @@ EOF
 # (#12263: +5 neo4j ledger rows for bootstrap-data-plane repository normalized_remote_url backfill,
 # document/workitem graph bridge writers, and workitem incident tracking race proofs; Neo4j-only)
 # (#12857: +1 neo4j ledger row for incident-finding TRIGGERED_BY_FINDING live Neo4j proof; Neo4j-only)
+# (#12878: +1 neo4j ledger row for internal/query/ownership/resolve_ec2_scale_live_test.go,
+# the live Neo4j 100-EC2-instance LaunchTemplate/ASG ownership inheritance scaled-perf and PROFILE proof; Neo4j-only)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "129" ]] || fail "planned runs ${#plan[@]}, want 129 (34 nornicdb + 95 neo4j)"
+[[ "${#plan[@]}" == "130" ]] || fail "planned runs ${#plan[@]}, want 130 (34 nornicdb + 96 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
 [[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "95" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 95"
+[[ "${#plan_neo4j[@]}" == "96" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 96"
 printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
 	fail "materialized workload-count regression missing from neo4j plan"
 assert_workload_count_neo4j_only() {

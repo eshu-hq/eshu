@@ -6,6 +6,8 @@ package reducer
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
@@ -167,6 +169,188 @@ func TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant(t *testing.T
 			catalog.RelationshipEC2InstanceUsesAMI,
 		)
 	}
+	if relationshipTypeEC2InstanceUsesLaunchTemplate != catalog.RelationshipEC2InstanceUsesLaunchTemplate {
+		t.Fatalf(
+			"reducer copy %q has drifted from catalog.RelationshipEC2InstanceUsesLaunchTemplate %q; the readiness gate would stop firing silently",
+			relationshipTypeEC2InstanceUsesLaunchTemplate,
+			catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+		)
+	}
+}
+
+func TestAWSRelationshipLaunchTemplateEdgeRequiresEC2InstanceNodePhase(t *testing.T) {
+	t.Parallel()
+
+	ltRel := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "111122223333",
+		"region":             "us-east-1",
+		"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+		"source_resource_id": "i-0000000000000001",
+		"target_resource_id": "lt-0123456789abcdef0",
+		"target_type":        "aws_ec2_launch_template",
+	})
+	if !batchNeedsEC2InstanceNodes(nil, []facts.Envelope{ltRel}) {
+		t.Fatal("ec2_instance_uses_launch_template must require EC2 instance node readiness")
+	}
+}
+
+// TestAWSRelationshipLaunchTemplateReadinessGateContention proves concurrent
+// workers contending on duplicate ec2_instance_uses_launch_template deliveries
+// defer cleanly before DomainEC2InstanceNodeMaterialization commits and
+// converge idempotently with zero stalls or data races once the phase commits.
+func TestAWSRelationshipLaunchTemplateReadinessGateContention(t *testing.T) {
+	t.Parallel()
+
+	const (
+		accountID = "123456789012"
+		region    = "us-east-1"
+		scopeID   = "aws:123456789012:us-east-1:ec2"
+		genID     = "gen-lt-contention"
+		workers   = 16
+	)
+	ec2ARN := "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc1234def567890"
+	ltARN := "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-0123456789abcdef0"
+	envelopes := []facts.Envelope{
+		awsResourceEnvelope(map[string]any{
+			"account_id": accountID, "region": region, "resource_type": "aws_ec2_instance",
+			"resource_id": "i-0abc1234def567890", "arn": ec2ARN, "name": "i-0abc1234def567890",
+			"attributes": map[string]any{
+				"ami_id": "ami-0123456789abcdef0", "display_name": "asg-web-01",
+				"launch_template_id": "lt-0123456789abcdef0", "autoscaling_group_name": "asg-web",
+			},
+		}),
+		awsResourceEnvelope(map[string]any{
+			"account_id": accountID, "region": region, "resource_type": "aws_ec2_launch_template",
+			"resource_id": "lt-0123456789abcdef0", "arn": ltARN, "name": "lt-web",
+		}),
+		// Duplicate collector-emitted ID-keyed launch-template relationships (empty TargetARN, PR #125 shape).
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": accountID, "region": region,
+			"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+			"source_resource_id": "i-0abc1234def567890", "source_arn": ec2ARN,
+			"target_resource_id": "lt-0123456789abcdef0", "target_type": "aws_ec2_launch_template",
+		}),
+		awsRelationshipEnvelope(map[string]any{
+			"account_id": accountID, "region": region,
+			"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+			"source_resource_id": "i-0abc1234def567890", "source_arn": ec2ARN,
+			"target_resource_id": "lt-0123456789abcdef0", "target_type": "aws_ec2_launch_template",
+		}),
+	}
+
+	var ec2Ready atomic.Bool
+	writer := &concurrentRecordingCloudResourceEdgeWriter{}
+	handler := AWSRelationshipMaterializationHandler{
+		FactLoader: concurrentStubFactLoader{envelopes: envelopes},
+		EdgeWriter: writer,
+		ReadinessLookup: func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+			if key.AcceptanceUnitID == "aws_resource_materialization:"+scopeID {
+				return true, true
+			}
+			if key.AcceptanceUnitID == "ec2_instance_node_materialization:"+scopeID {
+				return ec2Ready.Load(), ec2Ready.Load()
+			}
+			return false, false
+		},
+	}
+	intent := reducercontract.Intent{
+		IntentID: "intent-lt-contention", ScopeID: scopeID, GenerationID: genID,
+		Domain: DomainAWSRelationshipMaterialization, EntityKeys: []string{"aws_resource_materialization:" + scopeID},
+	}
+
+	// Phase 1: all contending workers must defer with non-counting EC2 readiness error and write 0 edges.
+	var wg sync.WaitGroup
+	var deferredCount atomic.Int32
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := handler.Handle(context.Background(), intent)
+			var classErr interface{ FailureClass() string }
+			if !errors.As(err, &classErr) || classErr.FailureClass() != AWSRelationshipEC2InstanceNodesNotReadyFailureClass {
+				t.Errorf("uncommitted phase error = %v, want %s", err, AWSRelationshipEC2InstanceNodesNotReadyFailureClass)
+				return
+			}
+			deferredCount.Add(1)
+		}()
+	}
+	wg.Wait()
+	if got := deferredCount.Load(); got != workers {
+		t.Fatalf("deferred workers = %d, want %d", got, workers)
+	}
+	if writer.writeCount() != 0 {
+		t.Fatalf("edges written before EC2 phase commit = %d, want 0", writer.writeCount())
+	}
+
+	// Phase 2: commit EC2 node phase while concurrent retries contend; every worker converges on 1 deduplicated edge.
+	ec2Ready.Store(true)
+	wantSrc := cloudjoin.CloudResourceUID(accountID, region, "aws_ec2_instance", "i-0abc1234def567890")
+	wantDst := cloudjoin.CloudResourceUID(accountID, region, "aws_ec2_launch_template", "lt-0123456789abcdef0")
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := handler.Handle(context.Background(), intent)
+			if err != nil {
+				t.Errorf("committed phase error = %v", err)
+				return
+			}
+			if res.CanonicalWrites != 1 {
+				t.Errorf("CanonicalWrites = %d, want 1 deduplicated edge", res.CanonicalWrites)
+			}
+		}()
+	}
+	wg.Wait()
+
+	rows := writer.lastRows()
+	if len(rows) != 1 || rows[0]["source_uid"] != wantSrc || rows[0]["target_uid"] != wantDst ||
+		rows[0]["relationship_type"] != catalog.RelationshipEC2InstanceUsesLaunchTemplate {
+		t.Fatalf("converged edge rows = %#v, want single %s (%s -> %s)", rows, catalog.RelationshipEC2InstanceUsesLaunchTemplate, wantSrc, wantDst)
+	}
+}
+
+type concurrentStubFactLoader struct {
+	envelopes []facts.Envelope
+}
+
+func (f concurrentStubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Envelope, error) {
+	out := make([]facts.Envelope, len(f.envelopes))
+	copy(out, f.envelopes)
+	return out, nil
+}
+
+type concurrentRecordingCloudResourceEdgeWriter struct {
+	mu     sync.Mutex
+	writes int
+	last   []map[string]any
+}
+
+func (w *concurrentRecordingCloudResourceEdgeWriter) WriteCloudResourceEdges(_ context.Context, rows []map[string]any, _, _, _ string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writes++
+	w.last = rows
+	return nil
+}
+
+func (w *concurrentRecordingCloudResourceEdgeWriter) RetractCloudResourceEdges(_ context.Context, _ []string, _, _ string) error {
+	return nil
+}
+
+func (w *concurrentRecordingCloudResourceEdgeWriter) RetractCloudResourceEdgesByUIDs(_ context.Context, _, _ []string, _ string) error {
+	return nil
+}
+
+func (w *concurrentRecordingCloudResourceEdgeWriter) writeCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writes
+}
+
+func (w *concurrentRecordingCloudResourceEdgeWriter) lastRows() []map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.last
 }
 
 // alarmObservesEC2RelationshipEnvelope builds the relationship fact the

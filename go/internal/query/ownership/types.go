@@ -40,14 +40,16 @@ const (
 
 // Canonical match_basis values across the strict precedence ladder.
 const (
-	MatchBasisTerraformStateMatch   = "terraform_state_match"
-	MatchBasisTerraformStateBackend = "terraform_state_backend"
-	MatchBasisOwningRepoID          = "owning_repo_id"
-	MatchBasisBuiltFrom             = "built_from"
-	MatchBasisServiceCatalog        = "service_catalog"
-	MatchBasisRepositorySelector    = "repository_selector"
-	MatchBasisDerivedOwnedBy        = "derived_owned_by"
-	MatchBasisServiceCatalogDerived = "service_catalog_derived"
+	MatchBasisTerraformStateMatch      = "terraform_state_match"
+	MatchBasisTerraformStateBackend    = "terraform_state_backend"
+	MatchBasisOwningRepoID             = "owning_repo_id"
+	MatchBasisBuiltFrom                = "built_from"
+	MatchBasisServiceCatalog           = "service_catalog"
+	MatchBasisRepositorySelector       = "repository_selector"
+	MatchBasisDerivedOwnedBy           = "derived_owned_by"
+	MatchBasisServiceCatalogDerived    = "service_catalog_derived"
+	MatchBasisEC2LaunchTemplateOwner   = "ec2_launch_template_owner"
+	MatchBasisEC2AutoScalingGroupOwner = "ec2_autoscaling_group_owner"
 )
 
 // Closed reason codes returned on unresolved or ambiguous results.
@@ -61,13 +63,16 @@ const (
 
 // Precedence tier ranks (lower rank strictly wins; exact always beats derived).
 const (
-	tierTerraformStateMatch   = 10
-	tierTerraformStateBackend = 15
-	tierOwningRepoID          = 20
-	tierBuiltFrom             = 30
-	tierServiceCatalogExact   = 40
-	tierRepositorySelector    = 50
-	tierDerived               = 60
+	tierTerraformStateMatch       = 10
+	tierTerraformStateBackend     = 15
+	tierOwningRepoID              = 20
+	tierBuiltFrom                 = 30
+	tierServiceCatalogExact       = 40
+	tierRepositorySelector        = 50
+	tierDerived                   = 60
+	tierDerivedParentStateMatch   = 65
+	tierDerivedParentStateBackend = 66
+	tierDerivedParentOwningRepoID = 67
 )
 
 // ResolveRequest is the JSON request payload for POST /api/v0/ownership/resolve.

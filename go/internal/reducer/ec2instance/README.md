@@ -13,9 +13,11 @@ augments them with identity properties. Two domains, one family:
   legitimate no-op for an empty generation) it publishes the
   `cloud_resource_uid` / `canonical_nodes_committed` phase under the distinct
   `ec2_instance_node_materialization:<scope>` entity key.
-- `DomainEC2InstanceIdentityMaterialization` (#5448): gates on that exact
-  node phase, then SETs only the disjoint `ami_id` property (retract-first
-  per `scope_id`+`evidence_source`) onto the already-created node.
+- `DomainEC2InstanceIdentityMaterialization` (#5448, #12878): gates on that exact
+  node phase, then SETs only the disjoint `ami_id`, `display_name`,
+  `launch_template_id`, and `autoscaling_group_name` properties (retract-first
+  per `scope_id`+`evidence_source`) onto the already-created node, skipping only
+  when all four are unobserved.
 
 This package moved out of the flat `internal/reducer` root under issue #6061.
 
