@@ -50,22 +50,27 @@ export function AuthGate({
     }
   }
 
+  const baseUrlKey = loginProps.baseUrl ?? "";
+
   // null = still checking; once GET /api/v0/auth/setup-state answers, holds
   // the resolved state. A failed check assumes needs_setup=false (fall back to
   // LoginPage — never surface an unexpected wizard on a transient error).
+  // Tag by baseUrl rather than client object identity so a parent re-render
+  // constructing a fresh client wrapper for the same backend never unmounts
+  // an in-progress setup wizard, while a genuine baseUrl switch resets cleanly.
   const setupRes = useAsyncResource(
     async () => {
       try {
-        return { client: loginProps.client, state: await getSetupState(loginProps.client) };
+        return { baseUrl: baseUrlKey, state: await getSetupState(loginProps.client) };
       } catch (err: unknown) {
         console.warn("[eshu] GET /api/v0/auth/setup-state failed — falling back to login", err);
         return {
-          client: loginProps.client,
+          baseUrl: baseUrlKey,
           state: { needs_setup: false, bootstrap_mode: "" } satisfies SetupStateResponse,
         };
       }
     },
-    [loginProps.client, Boolean(pendingSetupSession)],
+    [loginProps.client, baseUrlKey, Boolean(pendingSetupSession)],
     {
       enabled: !pendingSetupSession,
       initialLoading: !pendingSetupSession,
@@ -75,7 +80,7 @@ export function AuthGate({
 
   const setupState: SetupStateResponse | null = pendingSetupSession
     ? { needs_setup: true, bootstrap_mode: "" }
-    : setupRes.data?.client === loginProps.client
+    : setupRes.data?.baseUrl === baseUrlKey
       ? setupRes.data.state
       : null;
 

@@ -3,6 +3,7 @@
 // editable super-user username + 409 conflict, step 3 defer_seal=true + real
 // TOTP QR enrollment + recovery codes gate, and step 4 local seal.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -421,5 +422,53 @@ describe("SetupPage — step 3 (TOTP QR + recovery codes) and step 4 local seal"
 
     await waitFor(() => expect(onSwitchToLogin).toHaveBeenCalledTimes(1));
     expect(onSwitchToLogin.mock.calls[0][0]).toMatch(/already claimed/i);
+  });
+
+  it("completes MFA enrollment and displays one-time recovery codes under React StrictMode", async () => {
+    const client = makeClient(async (path) => {
+      if (path === "/api/v0/auth/setup/claim") return { status: "claimed" };
+      if (path === "/api/v0/auth/setup/admin") {
+        return { status: "admin_created", tenant_id: "default", workspace_id: "default" };
+      }
+      if (path === "/api/v0/auth/setup/mfa") {
+        return {
+          status: "mfa_enrolled",
+          recovery_codes: ["ABCD-1234", "EFGH-5678"],
+          auth: mockAuth,
+          csrf_token: "strict-csrf",
+        };
+      }
+      throw new Error(`unexpected path ${path}`);
+    });
+
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <SetupPage
+            client={client}
+            onSuccess={vi.fn()}
+            claimMode="setup_token"
+            baseUrl="https://eshu.example.test"
+          />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/setup token/i), {
+      target: { value: "tok-0123456789abcdef0123456789abcdef" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    await waitFor(() => expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/^new password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      target: { value: "a-strong-password-123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+
+    expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
+    expect(screen.getByText("EFGH-5678")).toBeInTheDocument();
   });
 });

@@ -18,7 +18,7 @@ import { loadCurrentSession } from "../api/authSession";
 import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
 import { claimSetup, completeSetup, completeSetupMFA, createSetupAdmin } from "../api/setupSession";
 import type { SetupProof } from "../api/setupSession";
-import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import { useFocusWhen, useIsMountedRef } from "../hooks/usePageLifecycle";
 import "./authFlow.css";
 
 export interface SetupPageProps {
@@ -73,12 +73,8 @@ export function SetupPage({
   const [mfaFailed, setMfaFailed] = useState(false);
   const [needsRelogin, setNeedsRelogin] = useState(false);
   const mfaRequested = useRef(false);
-  const mountedRef = useRef(true);
+  const mountedRef = useIsMountedRef();
   const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useUnmountCleanup(() => {
-    mountedRef.current = false;
-  });
 
   useFocusWhen(headingRef, true, step);
 

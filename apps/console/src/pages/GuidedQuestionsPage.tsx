@@ -27,7 +27,7 @@ import { Badge, FreshDot, Panel, TruthChip } from "../components/atoms";
 import type { SourceState } from "../components/SourceControls";
 import { uiFresh, uiTruth } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
-import { useFocusWhen, useUnmountCleanup } from "../hooks/usePageLifecycle";
+import { useFocusWhen, useIsMountedRef } from "../hooks/usePageLifecycle";
 import "./guidedQuestionsPage.css";
 import "./liveInventory.css";
 
@@ -292,10 +292,7 @@ function PlaybookRunner({
   // Gate the in-flight resolvePlaybook callbacks so collapsing the panel
   // ("Hide") or navigating away mid-request does not set state on an unmounted
   // component.
-  const mountedRef = useRef(true);
-  useUnmountCleanup(() => {
-    mountedRef.current = false;
-  });
+  const mountedRef = useIsMountedRef();
 
   useFocusWhen(headingRef, phase === "resolved" && resolved !== null, resolveSeq);
 

@@ -100,18 +100,21 @@ export function LoginPage({
   // Fetch the tenant's derived sign-in posture on mount (#5165, #12774):
   // omit tenant_id when absent so the backend resolves ESHU_DEFAULT_TENANT_ID
   // ("default"), and forward an explicit ?tenant_id=... override when set.
+  // Tag by baseUrl so a parent re-render creating a fresh client wrapper for
+  // the same backend keeps the resolved posture (avoiding a brief SSO-only
+  // fallback flash), while a genuine baseUrl switch resets cleanly.
   const postureRes = useAsyncResource(
     async () => ({
-      client,
+      baseUrl,
       posture: await listAuthPosture(
         client,
         explicitTenantIdFromSearch(globalThis.location?.search),
       ),
     }),
-    [client],
+    [client, baseUrl],
     { enabled: true, fallbackError: "" },
   );
-  const posture = postureRes.data?.client === client ? postureRes.data.posture : null;
+  const posture = postureRes.data?.baseUrl === baseUrl ? postureRes.data.posture : null;
   const providers = posture?.providers ?? EMPTY_PROVIDERS;
   const requireSSO = posture ? !posture.local_login_offered : false;
 
