@@ -76,7 +76,7 @@ func RunPass(ctx context.Context, database db.ExecQueryer, opts Options) (Report
 	}
 	opts = opts.withDefaults()
 
-	ready, err := isReady(ctx, database)
+	ready, err := IsReady(ctx, database)
 	if err != nil {
 		return Report{}, err
 	}
@@ -136,7 +136,12 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-func isReady(ctx context.Context, q db.Queryer) (bool, error) {
+// IsReady reports whether the fact_records_domain_family_v1 completion marker
+// has been stamped.
+func IsReady(ctx context.Context, q db.Queryer) (bool, error) {
+	if q == nil {
+		return false, fmt.Errorf("fact_records.domain_family readiness probe requires a queryer")
+	}
 	rows, err := q.QueryContext(ctx, readySQL, MarkerName)
 	if err != nil {
 		return false, fmt.Errorf("probe fact_records_domain_family_backfill_markers: %w", err)

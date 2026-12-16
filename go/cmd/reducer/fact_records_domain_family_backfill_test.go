@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -120,6 +119,12 @@ func TestFactRecordsDomainFamilyBackfillPollInterval(t *testing.T) {
 			name:   "active mid-sweep backfill",
 			ran:    true,
 			report: postgres.FactRecordsDomainFamilyBackfillReport{Ready: false, SweepComplete: false},
+			want:   2 * time.Second,
+		},
+		{
+			name:   "empty-range-only ctid pass stays fast",
+			ran:    true,
+			report: postgres.FactRecordsDomainFamilyBackfillReport{EmptyRangesSkipped: 64, Ready: false, SweepComplete: false},
 			want:   2 * time.Second,
 		},
 		{
@@ -259,33 +264,5 @@ func TestFactRecordsDomainFamilyBackfillPassTelemetry(t *testing.T) {
 	}
 	if readyVal != 1 || rowsUpdated != 262 {
 		t.Fatalf("ready=%d rowsUpdated=%d, want 1 / 262", readyVal, rowsUpdated)
-	}
-}
-
-func TestMapDomainFamilyCTIDReport(t *testing.T) {
-	t.Parallel()
-
-	got := mapDomainFamilyCTIDReport(family.Report{
-		RowsUpdated:   1000,
-		BatchesRun:    2,
-		SweepComplete: true,
-		Ready:         true,
-		AlreadyReady:  false,
-		MarkedReady:   true,
-		Cursor:        "ctid:(512,0)",
-		SweepNumber:   2,
-	})
-	want := postgres.FactRecordsDomainFamilyBackfillReport{
-		RowsUpdated:   1000,
-		BatchesRun:    2,
-		SweepComplete: true,
-		Ready:         true,
-		AlreadyReady:  false,
-		MarkedReady:   true,
-		CursorFactID:  "ctid:(512,0)",
-		SweepNumber:   2,
-	}
-	if got != want {
-		t.Fatalf("mapDomainFamilyCTIDReport = %+v, want %+v", got, want)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -29,7 +30,13 @@ func TestParseCTIDCursor(t *testing.T) {
 		{"ctid:(42,17)", "(42,17)", 42},
 		{"ctid:(1234567,65535)", "(1234567,65535)", 1234567},
 		{"ctid:(-1,0)", "(0,0)", 0},
+		{"ctid:(1,-1)", "(0,0)", 0},
+		{"ctid:(1,abc)", "(0,0)", 0},
 		{"ctid:(10,70000)", "(0,0)", 0},
+		{"ctid:(1,2", "(0,0)", 0},
+		{"ctid:(1,23", "(0,0)", 0},
+		{"ctid:1,2)", "(0,0)", 0},
+		{"ctid:12,3)", "(0,0)", 0},
 		{"ctid:bad", "(0,0)", 0},
 	} {
 		gotTID, gotBlock := parseCTIDCursor(tc.raw)
@@ -71,6 +78,9 @@ type fakeStep struct {
 	rows     [][]any
 	affected int64
 	err      error
+	scanErr  error
+	rowsErr  error
+	delay    time.Duration
 }
 
 type fakeDB struct {
@@ -97,6 +107,9 @@ func (f *fakeDB) next(kind, query string, args ...any) (fakeStep, error) {
 		f.lastRows, _ = args[2].(int64)
 		f.lastSweep, _ = args[3].(int)
 	}
+	if st.delay > 0 {
+		time.Sleep(st.delay)
+	}
 	return st, st.err
 }
 
@@ -117,7 +130,7 @@ func (f *fakeDB) QueryContext(_ context.Context, query string, args ...any) (db.
 	if err != nil {
 		return nil, err
 	}
-	return &fakeRows{data: st.rows}, nil
+	return &fakeRows{data: st.rows, scanErr: st.scanErr, rowsErr: st.rowsErr}, nil
 }
 
 type fakeResult int64
@@ -126,8 +139,10 @@ func (r fakeResult) LastInsertId() (int64, error) { return 0, nil }
 func (r fakeResult) RowsAffected() (int64, error) { return int64(r), nil }
 
 type fakeRows struct {
-	data [][]any
-	pos  int
+	data    [][]any
+	pos     int
+	scanErr error
+	rowsErr error
 }
 
 func (r *fakeRows) Next() bool {
@@ -139,6 +154,9 @@ func (r *fakeRows) Next() bool {
 }
 
 func (r *fakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.data[r.pos-1]
 	for i := range dest {
 		switch d := dest[i].(type) {
@@ -157,7 +175,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *fakeRows) Err() error   { return nil }
+func (r *fakeRows) Err() error   { return r.rowsErr }
 func (r *fakeRows) Close() error { return nil }
 
 func TestRunPassAlreadyReadyFastPath(t *testing.T) {
@@ -247,19 +265,137 @@ func TestRunPassFailsClosedOnUnknownFactKindWithoutMovingCursor(t *testing.T) {
 	}
 }
 
-func TestRunPassPartitionedTableCompletesWithoutScan(t *testing.T) {
+func TestRunPassPartitionedOrEmptyTableCompletesWithoutScan(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeDB{steps: []fakeStep{
+	for _, tc := range []struct {
+		name        string
+		relkind     string
+		totalBlocks int64
+	}{
+		{"partitioned_nonzero_blocks", "p", 10},
+		{"heap_zero_blocks", "r", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeDB{steps: []fakeStep{
+				{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+				{matchSQL: "pg_relation_size", rows: [][]any{{tc.relkind, tc.totalBlocks}}},
+				{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+				{matchSQL: "FOR UPDATE", rows: [][]any{{"", int64(0), 1}}},
+				{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+				{matchSQL: "INSERT INTO fact_records_domain_family_backfill_markers"},
+			}}
+			rep, err := RunPass(context.Background(), fake, Options{})
+			if err != nil || !rep.Ready || !rep.MarkedReady {
+				t.Fatalf("RunPass(%s) = (%+v, %v), want Ready=true MarkedReady=true", tc.name, rep, err)
+			}
+		})
+	}
+}
+
+func TestOptionsWithDefaults(t *testing.T) {
+	t.Parallel()
+
+	d := (Options{}).withDefaults()
+	if d.BatchesPerPass != DefaultBatchesPerPass || d.PageSize != DefaultPageSize ||
+		d.BlocksPerBatch != DefaultBlocksPerBatch || d.MaxEmptyRangesPerPass != DefaultMaxEmptyRangesPerPass ||
+		d.PassBudget != DefaultPassBudget {
+		t.Fatalf("zero defaults = %+v", d)
+	}
+	custom := (Options{BatchesPerPass: 3, PageSize: 7, BlocksPerBatch: 9, MaxEmptyRangesPerPass: 4, PassBudget: 2}).withDefaults()
+	if custom.BatchesPerPass != 3 || custom.PageSize != 7 || custom.BlocksPerBatch != 9 ||
+		custom.MaxEmptyRangesPerPass != 4 || custom.PassBudget != 2 {
+		t.Fatalf("custom options overwritten = %+v", custom)
+	}
+}
+
+func TestRunPassRespectsBatchEmptyAndBudgetBounds(t *testing.T) {
+	t.Parallel()
+
+	// BatchesPerPass=1 stops after 1 batch even though more blocks remain.
+	fakeBatch := &fakeDB{steps: []fakeStep{
 		{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
-		{matchSQL: "pg_relation_size", rows: [][]any{{"p", int64(0)}}},
+		{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(100)}}},
 		{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
-		{matchSQL: "FOR UPDATE", rows: [][]any{{"", int64(0), 1}}},
+		{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 1}}},
+		{matchSQL: "ORDER BY ctid ASC", rows: [][]any{{"(0,1)", "f1", "file"}}},
+		{matchSQL: "UPDATE fact_records AS f", affected: 1},
 		{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
-		{matchSQL: "INSERT INTO fact_records_domain_family_backfill_markers"},
 	}}
-	rep, err := RunPass(context.Background(), fake, Options{})
-	if err != nil || !rep.Ready || !rep.MarkedReady {
-		t.Fatalf("partitioned RunPass = (%+v, %v), want Ready=true MarkedReady=true", rep, err)
+	rep, err := RunPass(context.Background(), fakeBatch, Options{BatchesPerPass: 1, PageSize: 2, BlocksPerBatch: 10, MaxEmptyRangesPerPass: 5})
+	if err != nil || rep.BatchesRun != 1 || rep.SweepComplete {
+		t.Fatalf("batch cap = (%+v, %v), want BatchesRun=1 SweepComplete=false", rep, err)
+	}
+
+	// MaxEmptyRangesPerPass=1 stops after 1 empty range even though BatchesPerPass=5.
+	fakeEmpty := &fakeDB{steps: []fakeStep{
+		{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+		{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(100)}}},
+		{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+		{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 1}}},
+		{matchSQL: "ORDER BY ctid ASC", rows: nil},
+		{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+	}}
+	rep, err = RunPass(context.Background(), fakeEmpty, Options{BatchesPerPass: 5, PageSize: 2, BlocksPerBatch: 10, MaxEmptyRangesPerPass: 1})
+	if err != nil || rep.EmptyRangesSkipped != 1 || rep.BatchesRun != 0 {
+		t.Fatalf("empty cap = (%+v, %v), want EmptyRangesSkipped=1 BatchesRun=0", rep, err)
+	}
+
+	// PassBudget stops loop after deadline elapses even when batch/empty caps allow more steps.
+	fakeBudget := &fakeDB{steps: []fakeStep{
+		{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+		{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(100)}}},
+		{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+		{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 1}}},
+		{matchSQL: "ORDER BY ctid ASC", rows: nil},
+		{matchSQL: "UPDATE fact_records_domain_family_backfill_progress", delay: 5 * time.Millisecond},
+	}}
+	rep, err = RunPass(context.Background(), fakeBudget, Options{BatchesPerPass: 5, BlocksPerBatch: 10, MaxEmptyRangesPerPass: 5, PassBudget: 2 * time.Millisecond})
+	if err != nil || rep.EmptyRangesSkipped != 1 || rep.BatchesRun != 0 {
+		t.Fatalf("budget cap = (%+v, %v), want EmptyRangesSkipped=1 BatchesRun=0", rep, err)
+	}
+}
+
+func TestIsReadyAndRelationShapeErrorsWrapCause(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("boom")
+
+	// IsReady: nil queryer, query err, empty-with-rowsErr, empty-without-err, scan err, post-scan rowsErr
+	if ready, err := IsReady(context.Background(), nil); ready || err == nil {
+		t.Fatalf("IsReady(nil) = (%v, %v), want (false, err)", ready, err)
+	}
+	if ready, err := IsReady(context.Background(), &fakeDB{steps: []fakeStep{{err: sentinel}}}); ready || !errors.Is(err, sentinel) {
+		t.Fatalf("IsReady query err = (%v, %v)", ready, err)
+	}
+	if ready, err := IsReady(context.Background(), &fakeDB{steps: []fakeStep{{rowsErr: sentinel}}}); ready || !errors.Is(err, sentinel) {
+		t.Fatalf("IsReady empty rowsErr = (%v, %v)", ready, err)
+	}
+	if ready, err := IsReady(context.Background(), &fakeDB{steps: []fakeStep{{}}}); ready || err != nil {
+		t.Fatalf("IsReady empty no-err = (%v, %v), want (false, nil)", ready, err)
+	}
+	if ready, err := IsReady(context.Background(), &fakeDB{steps: []fakeStep{{rows: [][]any{{true}}, scanErr: sentinel}}}); ready || !errors.Is(err, sentinel) {
+		t.Fatalf("IsReady scanErr = (%v, %v)", ready, err)
+	}
+	if ready, err := IsReady(context.Background(), &fakeDB{steps: []fakeStep{{rows: [][]any{{true}}, rowsErr: sentinel}}}); ready || !errors.Is(err, sentinel) {
+		t.Fatalf("IsReady post-scan rowsErr = (%v, %v)", ready, err)
+	}
+
+	// readRelationShape: query err, empty-with-rowsErr, missing-row, scanErr, post-scan rowsErr
+	if _, _, err := readRelationShape(context.Background(), &fakeDB{steps: []fakeStep{{err: sentinel}}}); !errors.Is(err, sentinel) {
+		t.Fatalf("readRelationShape query err = %v", err)
+	}
+	if _, _, err := readRelationShape(context.Background(), &fakeDB{steps: []fakeStep{{rowsErr: sentinel}}}); !errors.Is(err, sentinel) {
+		t.Fatalf("readRelationShape empty rowsErr = %v", err)
+	}
+	if _, _, err := readRelationShape(context.Background(), &fakeDB{steps: []fakeStep{{}}}); err == nil || !strings.Contains(err.Error(), "missing fact_records") {
+		t.Fatalf("readRelationShape missing row = %v", err)
+	}
+	if _, _, err := readRelationShape(context.Background(), &fakeDB{steps: []fakeStep{{rows: [][]any{{"r", int64(1)}}, scanErr: sentinel}}}); !errors.Is(err, sentinel) {
+		t.Fatalf("readRelationShape scanErr = %v", err)
+	}
+	if _, _, err := readRelationShape(context.Background(), &fakeDB{steps: []fakeStep{{rows: [][]any{{"r", int64(1)}}, rowsErr: sentinel}}}); !errors.Is(err, sentinel) {
+		t.Fatalf("readRelationShape post-scan rowsErr = %v", err)
 	}
 }

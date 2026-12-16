@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -135,21 +134,19 @@ func runFactRecordsDomainFamilyBackfill(
 ) error {
 	for {
 		var report postgres.FactRecordsDomainFamilyBackfillReport
-		var emptyRangesSkipped int
 		started := time.Now()
 		ran, err := withFactRecordsDomainFamilyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 			bound := packageManifestBackfillConn{conn: conn}
-			ctidReport, passErr := family.RunPass(
+			var passErr error
+			report, passErr = postgres.RunFactRecordsDomainFamilyBackfillPass(
 				passCtx,
 				bound,
-				family.Options{
+				postgres.FactRecordsDomainFamilyBackfillOptions{
 					BatchesPerPass: cfg.BatchesPerPass,
 					PageSize:       cfg.PageSize,
 					PassBudget:     factRecordsDomainFamilyBackfillPassBudget,
 				},
 			)
-			report = mapDomainFamilyCTIDReport(ctidReport)
-			emptyRangesSkipped = ctidReport.EmptyRangesSkipped
 			return passErr
 		})
 		if ctx.Err() != nil {
@@ -180,7 +177,7 @@ func runFactRecordsDomainFamilyBackfill(
 					"sweep_complete", report.SweepComplete,
 					"rows_updated", report.RowsUpdated,
 					"batches_run", report.BatchesRun,
-					"empty_ranges_skipped", emptyRangesSkipped,
+					"empty_ranges_skipped", report.EmptyRangesSkipped,
 					"cursor_fact_id", report.CursorFactID,
 					"sweep_number", report.SweepNumber,
 					"duration_seconds", duration.Seconds())
@@ -193,19 +190,6 @@ func runFactRecordsDomainFamilyBackfill(
 			return ctx.Err()
 		case <-timer.C:
 		}
-	}
-}
-
-func mapDomainFamilyCTIDReport(r family.Report) postgres.FactRecordsDomainFamilyBackfillReport {
-	return postgres.FactRecordsDomainFamilyBackfillReport{
-		RowsUpdated:   r.RowsUpdated,
-		BatchesRun:    r.BatchesRun,
-		SweepComplete: r.SweepComplete,
-		Ready:         r.Ready,
-		AlreadyReady:  r.AlreadyReady,
-		MarkedReady:   r.MarkedReady,
-		CursorFactID:  r.Cursor,
-		SweepNumber:   r.SweepNumber,
 	}
 }
 

@@ -254,8 +254,8 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		singleCtx, singleCancel := context.WithTimeout(ctx, 5*time.Second)
 		defer singleCancel()
 		repOne, err := postgres.RunFactRecordsDomainFamilyBackfillPass(singleCtx, postgres.SQLDB{DB: oneConnDB}, postgres.FactRecordsDomainFamilyBackfillOptions{BatchesPerPass: 1, PageSize: 2})
-		if err != nil || repOne.RowsUpdated != 2 || repOne.CursorFactID != "r-02" || repOne.SweepComplete || repOne.Ready {
-			t.Fatalf("MaxOpenConns=1 pass = (%+v, %v), want RowsUpdated=2 Cursor=r-02", repOne, err)
+		if err != nil || repOne.RowsUpdated != 2 || !strings.HasPrefix(repOne.CursorFactID, "ctid:") || repOne.SweepComplete || repOne.Ready {
+			t.Fatalf("MaxOpenConns=1 pass = (%+v, %v), want RowsUpdated=2 ctid cursor", repOne, err)
 		}
 		_ = oneConnDB.Close()
 
@@ -266,11 +266,11 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		}
 		defer func() { _ = pool2.Close() }()
 		repRestart, err := postgres.RunFactRecordsDomainFamilyBackfillPass(ctx, postgres.SQLDB{DB: pool2}, postgres.FactRecordsDomainFamilyBackfillOptions{BatchesPerPass: 1, PageSize: 2})
-		if err != nil || repRestart.RowsUpdated != 2 || repRestart.CursorFactID != "r-04" {
-			t.Fatalf("restart pool2 = (%+v, %v), want RowsUpdated=2 Cursor=r-04", repRestart, err)
+		if err != nil || repRestart.RowsUpdated != 2 || !strings.HasPrefix(repRestart.CursorFactID, "ctid:") || repRestart.CursorFactID == repOne.CursorFactID {
+			t.Fatalf("restart pool2 = (%+v, %v), want RowsUpdated=2 advanced ctid cursor", repRestart, err)
 		}
-		if cursor, sweepRows, sweepNum := readDomainFamilyProgress(t, ctx, pool2); cursor != "r-04" || sweepRows != 4 || sweepNum != 1 {
-			t.Fatalf("persisted progress = (%q, %d, %d), want ('r-04', 4, 1)", cursor, sweepRows, sweepNum)
+		if cursor, sweepRows, sweepNum := readDomainFamilyProgress(t, ctx, pool2); cursor != repRestart.CursorFactID || sweepRows != 4 || sweepNum != 1 {
+			t.Fatalf("persisted progress = (%q, %d, %d), want (%q, 4, 1)", cursor, sweepRows, sweepNum, repRestart.CursorFactID)
 		}
 		_ = pool2.Close()
 
@@ -284,8 +284,8 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		if err != nil || !repEndSweep1.SweepComplete || repEndSweep1.Ready || repEndSweep1.MarkedReady || repEndSweep1.SweepNumber != 2 {
 			t.Fatalf("end sweep 1 = (%+v, %v), want SweepComplete=true Ready=false SweepNumber=2", repEndSweep1, err)
 		}
-		if cursor2, rows2, sweep2 := readDomainFamilyProgress(t, ctx, pool3); cursor2 != "" || rows2 != 0 || sweep2 != 2 {
-			t.Fatalf("post-sweep1 progress = (%q, %d, %d), want ('', 0, 2)", cursor2, rows2, sweep2)
+		if cursor2, rows2, sweep2 := readDomainFamilyProgress(t, ctx, pool3); cursor2 != "ctid:(0,0)" || rows2 != 0 || sweep2 != 2 {
+			t.Fatalf("post-sweep1 progress = (%q, %d, %d), want ('ctid:(0,0)', 0, 2)", cursor2, rows2, sweep2)
 		}
 
 		// Late row strictly behind old cursor forces Sweep 2 retry -> Sweep 3 readiness.
@@ -403,13 +403,13 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 		if _, err := conn.ExecContext(ctx, `
-			PREPARE domain_family_batch_plan (text, int) AS
-			SELECT fact_id, fact_kind FROM fact_records
-			WHERE fact_id > $1 AND domain_family IS NULL ORDER BY fact_id ASC LIMIT $2`,
+			PREPARE domain_family_batch_plan (tid, tid, int) AS
+			SELECT ctid::text AS row_ctid, fact_id, fact_kind FROM fact_records
+			WHERE ctid > $1 AND ctid < $2 AND domain_family IS NULL ORDER BY ctid ASC LIMIT $3`,
 		); err != nil {
 			t.Fatalf("prepare explain plan: %v", err)
 		}
-		rows, err := conn.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) EXECUTE domain_family_batch_plan('scale-005000', 1000)`)
+		rows, err := conn.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) EXECUTE domain_family_batch_plan('(0,0)', '(16,1)', 1000)`)
 		if err != nil {
 			t.Fatalf("run EXPLAIN (ANALYZE, BUFFERS): %v", err)
 		}
@@ -428,17 +428,12 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 		}
 		_ = rows.Close()
 		planText := strings.Join(planLines, "\n")
-		t.Logf("EXPLAIN (ANALYZE, BUFFERS) on %d-row fact_records keyset batch:\n%s", domainFamilyScaleRows, planText)
-		if !strings.Contains(planText, "fact_records_pkey") {
-			t.Fatalf("EXPLAIN did not use fact_records_pkey:\n%s", planText)
+		t.Logf("EXPLAIN (ANALYZE, BUFFERS) on %d-row fact_records ctid batch:\n%s", domainFamilyScaleRows, planText)
+		if !strings.Contains(planText, "Tid Range Scan on fact_records") {
+			t.Fatalf("EXPLAIN did not use Tid Range Scan on fact_records:\n%s", planText)
 		}
 		if strings.Contains(planText, "Seq Scan on fact_records") {
 			t.Fatalf("EXPLAIN used forbidden Seq Scan on fact_records:\n%s", planText)
-		}
-		for _, line := range planLines {
-			if strings.Contains(line, "Sort Key:") || strings.HasPrefix(strings.TrimSpace(line), "->  Sort") || strings.HasPrefix(strings.TrimSpace(line), "Sort  (") {
-				t.Fatalf("EXPLAIN used forbidden Sort node (%q):\n%s", line, planText)
-			}
 		}
 
 		var walBefore string
