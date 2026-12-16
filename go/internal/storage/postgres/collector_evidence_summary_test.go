@@ -88,14 +88,23 @@ func TestLastCollectorEvidenceMaterializedAtRequiresDB(t *testing.T) {
 }
 
 // TestLastCollectorEvidenceMaterializedAtSQLReadsSummaryNotFacts guards the
-// #3471 last-materialized watermark: it must be a cheap MAX over the summary
-// table and never scan fact_records.
+// #3471 last-materialized watermark and its singleton materialization table:
+// it must read collector_evidence_summary_materialization first via COALESCE
+// with a fallback to MAX(materialized_at) over collector_evidence_summary, and
+// never scan fact_records.
 func TestLastCollectorEvidenceMaterializedAtSQLReadsSummaryNotFacts(t *testing.T) {
 	t.Parallel()
 
 	q := lastCollectorEvidenceMaterializedAtSQL
-	if !strings.Contains(q, "MAX(materialized_at)") || !strings.Contains(q, "collector_evidence_summary") {
-		t.Fatalf("watermark SQL unexpected: %s", q)
+	for _, want := range []string{
+		"SELECT COALESCE(",
+		"FROM collector_evidence_summary_materialization WHERE singleton = 1",
+		"MAX(materialized_at)",
+		"collector_evidence_summary",
+	} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("watermark SQL missing %q:\n%s", want, q)
+		}
 	}
 	if strings.Contains(q, "fact_records") {
 		t.Fatalf("watermark read must not scan fact_records: %s", q)
@@ -121,9 +130,21 @@ func TestRebuildCollectorEvidenceSQLIsAtomicUpsertDeleteStale(t *testing.T) {
 		"MAX(fact.observed_at) AS last_observed_at",
 		"MAX(fact.ingested_at) AS last_ingested_at",
 		"GROUP BY evidence_source, source_system",
+		"changed AS (",
+		"LEFT JOIN collector_evidence_summary AS existing",
+		"WHERE existing.scope_id IS NULL",
 		"INSERT INTO collector_evidence_summary",
+		"FROM changed",
 		"ON CONFLICT (scope_id, generation_id, evidence_source, source_system) DO UPDATE SET",
 		"materialized_at = EXCLUDED.materialized_at",
+		"WHERE collector_evidence_summary.collector_kind IS DISTINCT FROM EXCLUDED.collector_kind",
+		"OR collector_evidence_summary.collector_instance_id IS DISTINCT FROM EXCLUDED.collector_instance_id",
+		"OR collector_evidence_summary.observation_count IS DISTINCT FROM EXCLUDED.observation_count",
+		"OR collector_evidence_summary.last_observed_at IS DISTINCT FROM EXCLUDED.last_observed_at",
+		"OR collector_evidence_summary.last_ingested_at IS DISTINCT FROM EXCLUDED.last_ingested_at",
+		"watermark_upserted AS (",
+		"INSERT INTO collector_evidence_summary_materialization (singleton, materialized_at)",
+		"ON CONFLICT (singleton) DO UPDATE SET",
 		"DELETE FROM collector_evidence_summary",
 		"WHERE NOT EXISTS (",
 	} {

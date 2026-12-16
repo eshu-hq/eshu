@@ -247,7 +247,7 @@ func TestStatusStoreReadRawSnapshot(t *testing.T) {
 		"workflow_collector_backpressure",
 		"last_failure_class",
 		"WITH active_scopes AS (",
-		"JOIN collector_evidence_summary AS summary",
+		"FROM collector_evidence_summary AS summary",
 		"LEFT JOIN LATERAL (",
 		"FROM collector_generation_dead_letters",
 		"FROM supply_chain_impact_scope_pass_state",

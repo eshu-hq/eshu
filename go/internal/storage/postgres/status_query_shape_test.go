@@ -101,7 +101,11 @@ func TestCollectorFactEvidenceQuerySummaryReadShape(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []string{
-		"JOIN collector_evidence_summary AS summary",
+		"active_scope_keys AS MATERIALIZED (",
+		"FROM collector_evidence_summary AS summary",
+		"WHERE COALESCE(",
+		"(summary.scope_id, summary.generation_id) IN (",
+		"SELECT scope_id, generation_id FROM active_scope_keys",
 		"summary.collector_instance_id",
 		"GROUP BY summary.collector_kind, summary.collector_instance_id, summary.evidence_source",
 	} {

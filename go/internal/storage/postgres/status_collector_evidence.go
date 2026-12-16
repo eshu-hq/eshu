@@ -37,10 +37,20 @@ import (
 // instance attribution lags at most one cadence like the aggregates, so collector
 // readiness evidence is preserved exactly (see collector_evidence_summary_read_live_test.go).
 const collectorFactEvidenceQuery = `
-WITH ` + activeCollectorScopesCTE + `
+WITH ` + activeCollectorScopesCTE + `,
+active_scope_keys AS MATERIALIZED (
+    SELECT scope_id, generation_id
+    FROM active_scopes
+)
 -- #10601 leg1 summary read (reopened): the collector-instance identity comes
 -- from the resweep-maintained summary.collector_instance_id column, so the
--- snapshot takes no per-scope work-item probe.
+-- snapshot takes no per-scope work-item probe. The COALESCE(..., FALSE) fence
+-- keeps the uncorrelated IN from pulling up into a semi-join so PostgreSQL
+-- evaluates a hashed SubPlan over one scan of collector_evidence_summary
+-- instead of a per-scope Nested Loop when active_scopes is underestimated to
+-- rows=1 (hashed as long as the estimated active_scope_keys hash table fits in
+-- work_mem * hash_mem_multiplier — ~95k scopes at default 4 MiB work_mem even
+-- under an exact cardinality estimate).
 SELECT
     summary.collector_kind,
     summary.collector_instance_id,
@@ -53,10 +63,13 @@ SELECT
     SUM(summary.observation_count) AS observation_count,
     MAX(summary.last_observed_at) AS last_observed_at,
     MAX(summary.last_ingested_at) AS updated_at
-FROM active_scopes AS scope
-JOIN collector_evidence_summary AS summary
-  ON summary.scope_id = scope.scope_id
- AND summary.generation_id = scope.generation_id
+FROM collector_evidence_summary AS summary
+WHERE COALESCE(
+    (summary.scope_id, summary.generation_id) IN (
+        SELECT scope_id, generation_id FROM active_scope_keys
+    ),
+    FALSE
+)
 GROUP BY summary.collector_kind, summary.collector_instance_id, summary.evidence_source
 ORDER BY summary.collector_kind ASC, summary.collector_instance_id ASC, summary.evidence_source ASC
 LIMIT 200

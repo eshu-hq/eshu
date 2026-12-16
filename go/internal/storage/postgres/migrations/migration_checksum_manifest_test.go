@@ -885,6 +885,15 @@ var migrationShippedChecksums = map[string]string{
 	// lock-shape gate refuses migration-time EXECUTE of DML text plus
 	// locking CREATE TRIGGER in one file; Wave 25B P2 #12).
 	"517b_fact_records_partition_delta_trigger.sql": "d539f0da2681b2f5067a7552824628cbe9545ee7514bea44be912b6bc24d77ea",
+	// Singleton resweep watermark for collector_evidence_summary so periodic
+	// resweeps use write-on-change instead of rewriting every unchanged row
+	// (518 reserved for #11944 Stage 2B PR4 cutover).
+	"519_collector_evidence_summary_materialization.sql": "4012b380f4c0f59bc8c8784686045b20ffa95a9ff81d6bc8b0b9e11e69182c2e",
+	// Leave 30% heap headroom on collector_evidence_summary for HOT updates.
+	"520_collector_evidence_summary_fillfactor.sql": "0e26835b057a46af4feaefc4c17bdbab4a783f30ff01f05d3a6c7e7aff0b2ef4",
+	// Drop the redundant prefix index collector_evidence_summary_scope_gen_idx
+	// (strict leading prefix of collector_evidence_summary_pkey), CONCURRENTLY.
+	"521_drop_collector_evidence_summary_scope_gen_idx.sql": "72a27e35a82e3bf92a706637337b8aa2f379b10117f680e54b369871e6fc91a6",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

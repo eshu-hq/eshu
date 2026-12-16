@@ -92,7 +92,13 @@ var (
 // stays in the tree. Migration 514 drops it concurrently to eliminate the
 // PostgreSQL ExecInsertIndexTuples UNIQUE_CHECK_YES dual-unique-index 23505
 // concurrency hazard; every tracked install converges once and stays converged.
+// collector_evidence_summary_scope_gen_idx: migration 036 creates the name and
+// is shipped and immutable (#7002 pins its checksum), so the create stays in the
+// tree. Migration 521 drops it concurrently because collector_evidence_summary_pkey
+// already leads with (scope_id, generation_id, evidence_source, source_system);
+// every tracked install converges once and stays converged.
 var replayRebuiltIndexNames = []string{
+	"collector_evidence_summary_scope_gen_idx",
 	"fact_records_active_container_image_refs_idx",
 	"fact_records_active_package_dependency_entity_idx",
 	"fact_records_container_image_identity_repository_idx",
