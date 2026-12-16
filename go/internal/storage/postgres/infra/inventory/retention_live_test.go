@@ -34,9 +34,9 @@ ON CONFLICT (generation_id) DO NOTHING`, generation, scope); err != nil {
 	}
 	for _, id := range entityIDs {
 		if _, err := sqlDB.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1, now(), now(),
+VALUES ($1, $2, $3, 'content_entity', fact_domain_family('content_entity'), $1, 'git', $1, now(), now(),
     jsonb_build_object('repo_id', $4::text, 'entity_id', $5::text))`,
 			generation+"/"+id, scope, generation, repo, repo+"/"+id); err != nil {
 			t.Fatalf("seed fact %s: %v", id, err)

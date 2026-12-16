@@ -149,9 +149,9 @@ func (l *ledgerDB) seedRekeyScope(t *testing.T, w *linksfreshnessstore.LinkWrite
 	l.seedGeneration(t, scopeID, scopeID+"-g1", false, "active", fixtureEpoch.Add(time.Hour), time.Time{})
 	l.seedBulkGeneration(t, scopeID, scopeID+"-g0", keys, 0)
 	l.exec(t, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || '/' || i, $1, $2, 'content_entity', 'ent:' || i, 'git', 'ent:' || i, 'f' || (i / 50) || '.go',
+SELECT $2 || '/' || i, $1, $2, 'content_entity', fact_domain_family('content_entity'), 'ent:' || i, 'git', 'ent:' || i, 'f' || (i / 50) || '.go',
        $3, $3, FALSE, jsonb_build_object('n', i, 'v', 0, 'indexed_at', $2, 'body', repeat('x', 200))
 FROM generate_series($4::int + 1, $5::int + $4::int) AS i`, scopeID, scopeID+"-g1", fixtureEpoch, drop, keys)
 	l.journal(t, scopeID, scopeID+"-g0", "")

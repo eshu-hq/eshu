@@ -133,8 +133,8 @@ VALUES ($1, $2, FALSE, FALSE, $3) ON CONFLICT (scope_id, generation_id) DO NOTHI
 func (p *TargetedDiffPair) Fact(factID, scopeID, generationID, kind, payload string) {
 	p.T.Helper()
 	p.Exec(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)`,
 		factID, scopeID, generationID, kind, TargetedDiffBase, payload)
 	if kind == "content" || kind == "file" || kind == "gcp_cloud_relationship" {
 		p.Exec(`INSERT INTO argocd_manifest_scope_index (scope_id, generation_id, has_argocd_manifest, has_generator_config, updated_at)

@@ -141,8 +141,8 @@ func seed11918ArgoCDPartitions(t *testing.T, ctx context.Context, database *sql.
 	for i, s := range seeds {
 		seedLiveScopeGen(t, ctx, database, s.scopeID, s.scopeKind, s.genID, "active", sql.NullString{String: s.genID, Valid: true}, at)
 		if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)`,
 			fmt.Sprintf("f11918-%d", i), s.scopeID, s.genID, s.factKind, at, s.payload); err != nil {
 			t.Fatalf("seed fact %s: %v", s.genID, err)
 		}
@@ -150,8 +150,8 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 	for _, stmt := range []string{
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		 VALUES ('gen-argo-sup-v1', 'git-repository-scope:repo-argo-superseded', 'snapshot', $1::timestamptz - interval '1 hour', $1::timestamptz - interval '1 hour', 'superseded')`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 VALUES ('f11918-sup-argo', 'git-repository-scope:repo-argo-superseded', 'gen-argo-sup-v1', 'content', 'f-sup', 'git', 'f-sup', $1, $1, '{"content":"argoproj.io/v1alpha1"}'::jsonb)`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 VALUES ('f11918-sup-argo', 'git-repository-scope:repo-argo-superseded', 'gen-argo-sup-v1', 'content', fact_domain_family('content'), 'f-sup', 'git', 'f-sup', $1, $1, '{"content":"argoproj.io/v1alpha1"}'::jsonb)`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 		 VALUES ('gen-pinned-v2-pending', 'git-repository-scope:repo-pinned-older', 'snapshot', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', 'pending')`,
 	} {
@@ -372,7 +372,7 @@ VALUES ($1, $2, 'snapshot', $3::timestamptz + interval '1 minute', $3::timestamp
 								return
 							}
 							mutated = true
-							if _, err := database.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, '{"content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, "f-mut-"+tc.genID, tc.scopeID, tc.genID, at); err != nil {
+							if _, err := database.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4, $4, '{"content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, "f-mut-"+tc.genID, tc.scopeID, tc.genID, at); err != nil {
 								t.Errorf("mutate pending gen: %v", err)
 							}
 							if err := backfill.UpsertArgoCDManifestScopeIndex(ctx, sqlDB, backfill.ArgoCDManifestScopeIndexEntry{ScopeID: tc.scopeID, GenerationID: tc.genID, HasArgoCDManifest: true}, "", at); err != nil {

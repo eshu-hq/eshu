@@ -18,8 +18,8 @@ import (
 func seedAWSResourceFact(ctx context.Context, t *testing.T, db *sql.DB, factID, scopeID, genID, payload string, tombstone bool, at time.Time) {
 	t.Helper()
 	mustExecK8sSQL(ctx, t, db, "insert aws_resource "+factID, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'aws_resource', $1, 'aws', $1, $4, $4, $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $1, 'aws', $1, $4, $4, $5, $6::jsonb)`,
 		factID, scopeID, genID, at, tombstone, payload)
 }
 
@@ -163,8 +163,8 @@ VALUES ('aws-g1', 'aws:active', 'sync', $1, $1, 'superseded', '{}'::jsonb),
 	// A realistic population: at five rows any btree on fact_kind is cheaper
 	// than the GIN probe, which says nothing about the production plan.
 	mustExecK8sSQL(ctx, t, db, "bulk aws_resource facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT 'f-bulk-' || i, 'aws:active', 'aws-g2', 'aws_resource', 'bulk-' || i, 'aws', 'bulk-' || i, $1, $1,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'f-bulk-' || i, 'aws:active', 'aws-g2', 'aws_resource', fact_domain_family('aws_resource'), 'bulk-' || i, 'aws', 'bulk-' || i, $1, $1,
        jsonb_build_object('resource_type', 'aws_ec2_instance', 'resource_id', 'i-bulk-' || i,
                           'arn', 'arn:aws:ec2:us-east-1:111111111111:instance/i-bulk-' || i)
 FROM generate_series(1, 20000) AS i`, now)

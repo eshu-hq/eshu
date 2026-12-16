@@ -237,8 +237,8 @@ func supersedeReader(database *sql.DB) error {
 		{`UPDATE scope_generations SET status = 'superseded', superseded_at = $1 WHERE scope_id = 'git:rdr' AND status = 'active'`, []any{at}},
 		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ('rdr-2', 'git:rdr', 'poll', $1, $1, 'active', $1)`, []any{at}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('repo-rdr-2-repo-rdr', 'git:rdr', 'rdr-2', 'repository', 'repo-rdr-2-repo-rdr', 'git', 'repo-rdr-2-repo-rdr', $1, $1, '{"repo_id":"repo-rdr","name":"app-stack"}'::jsonb)`, []any{targetedDiffBase}},
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('repo-rdr-2-repo-rdr', 'git:rdr', 'rdr-2', 'repository', fact_domain_family('repository'), 'repo-rdr-2-repo-rdr', 'git', 'repo-rdr-2-repo-rdr', $1, $1, '{"repo_id":"repo-rdr","name":"app-stack"}'::jsonb)`, []any{targetedDiffBase}},
 		{`UPDATE ingestion_scopes SET active_generation_id = 'rdr-2' WHERE scope_id = 'git:rdr'`, nil},
 	} {
 		if _, err := database.Exec(statement.query, statement.args...); err != nil {

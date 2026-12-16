@@ -68,9 +68,9 @@ FROM (VALUES (%s)) AS v(repo) CROSS JOIN generate_series(1, 9000) AS g`, repoLis
 		t.Fatalf("seed orphan mirror rows: %v", err)
 	}
 	if _, err := sqlDB.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT $1 || '/' || g, $2, $1, 'content_entity', $1 || '/' || g,
+SELECT $1 || '/' || g, $2, $1, 'content_entity', fact_domain_family('content_entity'), $1 || '/' || g,
     'git', $1 || '/' || g, now(), now(),
     jsonb_build_object('repo_id', $3::text, 'entity_id', $3::text || '/keep-' || (g % 1000 + 1))
 FROM generate_series(1, 8000) AS g`, generation, scope, repos[0]); err != nil {

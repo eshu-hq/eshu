@@ -185,9 +185,9 @@ func TestListGoModuleRepositoriesDetectsFromContentNotFactsLive(t *testing.T) {
 	contentOnly := seedRepository(t, database, 1, "go.mod")
 	factOnly := seedRepository(t, database, 2, "")
 	if _, err := database.ExecContext(t.Context(), `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, payload)
-VALUES ('fact-module', $1, 'gen-2', 'content_entity', 'k', 'git', 'k', now(), now(),
+VALUES ('fact-module', $1, 'gen-2', 'content_entity', fact_domain_family('content_entity'), 'k', 'git', 'k', now(), now(),
     '{"entity_type":"Variable","entity_metadata":{"config_kind":"module_declaration","package_manager":"gomod"}}'::jsonb)`,
 		"git-repository-scope:"+factOnly); err != nil {
 		t.Fatalf("seed module_declaration fact: %v", err)
@@ -305,9 +305,9 @@ VALUES ($1, $2, 'snapshot', now(), now(), $3)`, generationID, scopeID, status); 
 		}
 		for index, kind := range kinds {
 			if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'scanner_worker', $1, now(), now(), '{}'::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'scanner_worker', $1, now(), now(), '{}'::jsonb)`,
 				fmt.Sprintf("%s-%d", generationID, index), scopeID, generationID, kind); err != nil {
 				t.Fatalf("seed reachability fact: %v", err)
 			}

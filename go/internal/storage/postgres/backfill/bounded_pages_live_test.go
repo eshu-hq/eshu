@@ -62,8 +62,9 @@ VALUES ($1, $2, 'snapshot', $3, $3, 'active')`,
 		}
 	}
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'seed-fact-' || LPAD(g::text, 6, '0'), 'git:scope-bounds-a', 'gen-bounds-a', 'content',
+       fact_domain_family('content'),
        'stable-' || g, 'git', 'src-' || g, $1, $1,
        jsonb_build_object('repo_id', 'repo-other',
                           'content_path', 'svc.tf',
@@ -72,8 +73,9 @@ FROM generate_series(1, 12000) g`, at); err != nil {
 		t.Fatalf("seed matching facts: %v", err)
 	}
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'noise-fact-' || LPAD(g::text, 6, '0'), 'git:scope-bounds-b', 'gen-bounds-b', 'content',
+       fact_domain_family('content'),
        'noise-stable-' || g, 'git', 'noise-src-' || g, $1, $1,
        jsonb_build_object('repo_id', 'repo-quiet',
                           'content_path', 'notes.txt',

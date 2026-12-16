@@ -188,9 +188,9 @@ VALUES ($1, $2, 'synthetic', $3, $3, $4, $5, '{}'::jsonb)`,
 	mustExec("activate scope", `UPDATE ingestion_scopes SET active_generation_id = 'g2' WHERE scope_id = $1`, captureScope)
 	for _, fact := range captureFixture() {
 		mustExec("insert "+fact.id, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)`,
 			fact.id, fact.scope, fact.generation, fact.kind, fact.tombstone, fact.payload(t))
 	}
 }

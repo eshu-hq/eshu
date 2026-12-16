@@ -76,9 +76,9 @@ SELECT %[1]s || '-g' || g, %[1]s, 'snapshot', now() - interval '30 days', now() 
             WHEN g < %[3]d THEN now() - interval '20 days' + g * interval '1 minute'
             ELSE now() - interval '10 minutes' + g * interval '1 second' END
 FROM generate_series(0, %[2]d) AS s, generate_series(0, 25) AS g`, scope, f.scopes-1, f.prunable),
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     source_uri, observed_at, ingested_at, is_tombstone, payload)
-SELECT gen.generation_id || '/' || i, gen.scope_id, gen.generation_id, 'content_entity', 'ent:' || i, 'git', 'ent:' || i,
+SELECT gen.generation_id || '/' || i, gen.scope_id, gen.generation_id, 'content_entity', fact_domain_family('content_entity'), 'ent:' || i, 'git', 'ent:' || i,
        'f' || (i / 40) || '.go', now(), now(), FALSE,
        jsonb_build_object('repo_id', gen.scope_id, 'entity_id', 'e' || i, 'body', repeat('x', 300))
 FROM scope_generations AS gen, generate_series(1, 400) AS i`,

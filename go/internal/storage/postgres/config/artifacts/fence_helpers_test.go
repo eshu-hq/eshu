@@ -283,9 +283,9 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ('gen-old-%[1]s', '%[1]s', 'snapshot', now() - interval '9 days', now() - interval '9 days',
         'superseded', now() - interval '8 days')`, s.scopeID),
 			fmt.Sprintf(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT 'f-%[1]s-' || n, '%[1]s', 'gen-old-%[1]s', 'file', 'k-%[1]s-' || n, 'git', 'k-%[1]s-' || n, now(), now(),
+SELECT 'f-%[1]s-' || n, '%[1]s', 'gen-old-%[1]s', 'file', fact_domain_family('file'), 'k-%[1]s-' || n, 'git', 'k-%[1]s-' || n, now(), now(),
        jsonb_build_object('repo_id', '%[2]s', 'relative_path', '%[3]s/f_' || n || '.go')
 FROM generate_series(1, %[4]d) AS n`, s.scopeID, s.repoID, s.prefix, s.files))
 		insertContentRows(ctx, t, db, s.prefix, s.files, s.repoID)

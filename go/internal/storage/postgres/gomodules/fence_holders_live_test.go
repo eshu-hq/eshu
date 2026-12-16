@@ -65,9 +65,9 @@ VALUES ($1, $2, 'synthetic', now(), now(), 'active', now())`, generationID, hold
 	}
 	postgresproof.SeedFindingFacts(t, database, func() {
 		if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', $1, 'reducer', $1, now(), now(),
+VALUES ($1, $2, $3, 'reducer_supply_chain_impact_finding', fact_domain_family('reducer_supply_chain_impact_finding'), $1, 'reducer', $1, now(), now(),
     jsonb_build_object('repository_id', $4::text, 'cve_id', 'CVE-2026-10055', 'package_id', 'pkg:golang/example.com/m',
         'subject_digest', '', 'runtime_reachability', 'not_called'))`,
 			holderScopeID+"/finding", holderScopeID, generationID, repositoryID); err != nil {

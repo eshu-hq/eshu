@@ -180,7 +180,7 @@ func runMigration401PopulatedOrphanAndContentionProof(t *testing.T, ledgerTables
 		l.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)`, scopeID, now)
 		l.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3)`, gen2, scopeID, now)
 		l.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, gen2, scopeID)
-		l.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, gen2, scopeID, now)
+		l.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', fact_domain_family('file'), 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, gen2, scopeID, now)
 	}
 
 	// Phase 1: Seed live scope, unlocked cursor-present orphan, cursor-absent orphan,
@@ -384,7 +384,7 @@ func TestChangedSinceSameScopeLinkJournalDeleteContentionLive(t *testing.T) {
 		l.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)`, scopeID, now)
 		l.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3)`, genID, scopeID, now)
 		l.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, genID, scopeID)
-		l.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, genID, scopeID, now)
+		l.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1 || '-f', $2, $1, 'file', fact_domain_family('file'), 'f1', 'git', 'f1', $3, $3, jsonb_build_object('repo_id', $2::text, 'relative_path', 'a.go'))`, genID, scopeID, now)
 	}
 
 	journal := linksfreshnessstore.NewJournalStore(l.store)

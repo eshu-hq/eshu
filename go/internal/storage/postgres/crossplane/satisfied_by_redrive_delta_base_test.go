@@ -61,16 +61,16 @@ func seedCrossplaneRedriveDelta(
 		UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1
 	`, scopeID, deltaGenerationID)
 	crossplaneRedriveMustExec(ctx, t, conn, `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		VALUES ($2 || ':repository', $1, $2, 'repository', 'repository:' || $1, 'git', 'repository:' || $1, $3, $3, FALSE,
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ($2 || ':repository', $1, $2, 'repository', fact_domain_family('repository'), 'repository:' || $1, 'git', 'repository:' || $1, $3, $3, FALSE,
 		        jsonb_build_object('repo_id', $1::text, 'delta_generation', TRUE,
 		            'delta_relative_paths', jsonb_build_array('deploy/other.yaml'),
 		            'delta_deleted_relative_paths', '[]'::jsonb))
 	`, scopeID, deltaGenerationID, now)
 	for _, row := range rows {
 		crossplaneRedriveMustExec(ctx, t, conn, `
-			INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, 'content_entity', $4, 'git', $4, $5, $5, $6,
+			INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			VALUES ($1, $2, $3, 'content_entity', fact_domain_family('content_entity'), $4, 'git', $4, $5, $5, $6,
 			        jsonb_build_object('entity_type', 'K8sResource', 'entity_id', $4 || '-uid',
 			            'entity_metadata', jsonb_build_object('api_version', $7::text || '/v1', 'kind', $8::text)))
 		`, row.factID, scopeID, deltaGenerationID, row.stableKey, now, row.tombstone, row.group, row.kind)

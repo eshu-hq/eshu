@@ -223,9 +223,10 @@ INSERT INTO scope_generations
     (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ('unrelated-current', 'k8s:unrelated', 'sync', $1, $1, 'active', $1)`, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 VALUES ('unrelated-pod', 'k8s:unrelated', 'unrelated-current', 'kubernetes_live.pod_template',
+    fact_domain_family('kubernetes_live.pod_template'),
     'kubernetes_live.pod_template:unrelated-pod', 'kubernetes', 'unrelated-pod',
     $1, $1, FALSE,
     '{"object_id": "pod-unrelated-1", "image_refs": ["other/app:v9"],
@@ -313,9 +314,10 @@ INSERT INTO scope_generations
     (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ('drift-current', 'aws:consumer', 'snapshot', $1, $1, 'active', $1)`, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 VALUES ('drift-resource', 'aws:consumer', 'drift-current', 'aws_resource',
+    fact_domain_family('aws_resource'),
     'aws_resource:drift-resource', 'aws', 'drift-resource',
     $1, $1, FALSE,
     '{"arn": "arn:aws:lambda:us-east-1:123456789012:function:payments-api",

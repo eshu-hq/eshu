@@ -763,7 +763,7 @@ VALUES ('git-repository-scope:repository:pending-eval', 1, 'stage2b1_backfill', 
 		fGen := fmt.Sprintf("gen-fb-%02d", i)
 		fRepo := fmt.Sprintf("repository:foreign-bud-%02d", i)
 		seedScopeGen(t, ctxBud, budDB, fScope, "repository", "git", fGen, "sha-f", false, "", true)
-		seedFact(t, ctxBud, budDB, fScope, fGen, fmt.Sprintf("cons-fb-%02d", i), "package.consumption", "git", map[string]any{
+		seedFact(t, ctxBud, budDB, fScope, fGen, fmt.Sprintf("cons-fb-%02d", i), "reducer_package_consumption_correlation", "git", map[string]any{
 			"repository_id": fRepo, "ecosystem": "npm", "package_name": "lodash", "package_id": "npm://registry.npmjs.org/lodash",
 		}, false)
 	}

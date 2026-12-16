@@ -254,12 +254,12 @@ func TestStage2B1CutoverWorkAndExplainLive(t *testing.T) {
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
 		 VALUES ('gen-sbom-plan', 'sbom://plan-hot', 'poll', NOW(), NOW(), 'active', NOW(), '{}'::jsonb)
 		 ON CONFLICT (generation_id) DO NOTHING`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-		 SELECT 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'sbom.component', 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom_attestation', 'sbom-comp-noise-' || lpad(g::text, 5, '0'), NOW(), NOW(), FALSE,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
+		 SELECT 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'sbom.component', fact_domain_family('sbom.component'), 'sbom-comp-noise-' || lpad(g::text, 5, '0'), 'sbom_attestation', 'sbom-comp-noise-' || lpad(g::text, 5, '0'), NOW(), NOW(), FALSE,
 		        jsonb_build_object('document_id', 'doc-noise-' || lpad((g%500)::text, 4, '0'), 'package_id', 'npm://registry.npmjs.org/n-' || g::text, 'purl', 'pkg:npm/n-' || g::text, 'cpe', 'cpe:2.3:a:noise:n' || (g%100)::text || ':1.0:*:*:*:*:*:*:*'), 0
 		 FROM generate_series(0, 4999) AS g ON CONFLICT DO NOTHING`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
-		 SELECT 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'reducer_sbom_attestation_attachment', 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'reducer', 'sbom-att-noise-' || lpad(g::text, 4, '0'), NOW(), NOW(), FALSE,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, fencing_token)
+		 SELECT 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'sbom://plan-hot', 'gen-sbom-plan', 'reducer_sbom_attestation_attachment', fact_domain_family('reducer_sbom_attestation_attachment'), 'sbom-att-noise-' || lpad(g::text, 4, '0'), 'reducer', 'sbom-att-noise-' || lpad(g::text, 4, '0'), NOW(), NOW(), FALSE,
 		        jsonb_build_object('document_id', 'doc-noise-' || lpad(g::text, 4, '0'), 'subject_digest', CASE WHEN g = 0 THEN '` + hotDigest + `' ELSE 'sha256:' || lpad(to_hex(g), 64, '0') END, 'attachment_status', 'attached_verified'), 0
 		 FROM generate_series(0, 499) AS g ON CONFLICT DO NOTHING`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)

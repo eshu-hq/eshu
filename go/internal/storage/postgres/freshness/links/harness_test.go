@@ -203,9 +203,9 @@ func (l *ledgerDB) insertFacts(t *testing.T, scopeID, generationID string, facts
 			uri = f.uri
 		}
 		l.exec(t, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $7, $7, $8, $9::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'git', $5, $6, $7, $7, $8, $9::jsonb)`,
 			fmt.Sprintf("%s/%s/%d", scopeID, generationID, i), scopeID, generationID, f.kind, f.key,
 			uri, fixtureEpoch, f.tombstone, payload)
 	}

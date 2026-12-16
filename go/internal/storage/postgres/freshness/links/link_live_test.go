@@ -78,8 +78,8 @@ func baseFacts() []fact {
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":1,"indexed_at":"t0"}`, uri: "a.go"},
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":2,"indexed_at":"t0"}`, uri: "a.go"},
 		{kind: "repository", key: "repo", payload: `{"name":"r"}`},
-		{kind: "kind_a", key: "kindchange", payload: `{"x":1}`},
-		{kind: "reducer_thing", key: "reducer_only", payload: `{"x":1}`},
+		{kind: "content", key: "kindchange", payload: `{"x":1}`},
+		{kind: "reducer_platform_materialization", key: "reducer_only", payload: `{"x":1}`},
 	}
 }
 
@@ -98,8 +98,8 @@ func nextFacts() []fact {
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":1,"indexed_at":"t1"}`, uri: "a.go"},
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":3,"indexed_at":"t1"}`, uri: "a.go"},
 		{kind: "repository", key: "repo", payload: `{"name":"r"}`},
-		{kind: "kind_b", key: "kindchange", payload: `{"x":1}`},
-		{kind: "reducer_thing", key: "reducer_only", payload: `{"x":2}`},
+		{kind: "parsed_file_data", key: "kindchange", payload: `{"x":1}`},
+		{kind: "reducer_platform_materialization", key: "reducer_only", payload: `{"x":2}`},
 	}
 }
 
