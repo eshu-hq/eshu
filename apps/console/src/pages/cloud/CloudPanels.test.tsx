@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { EMPTY_CLOUD_FILTERS, cloudFilterKey } from "./cloudFilters";
+import { CloudFilterToolbar } from "./CloudFilterToolbar";
 import { CloudFleetSummary, distinctLabel } from "./CloudFleetSummary";
 import { CloudResourceInspector } from "./CloudResourceInspector";
 import CloudResourcesPanel from "./CloudResourcesPanel";
@@ -172,6 +173,95 @@ describe("CloudFleetSummary", () => {
     } as unknown as CloudResourceSummary;
     expect(distinctLabel(base)).toBe("1");
     expect(distinctLabel({ ...base, truncated: true })).toBe("1+");
+  });
+
+  it("formats large fleet totals, facet counts, and family rollups with compact fmt notation", async () => {
+    const get = vi.fn(async (path: string) => {
+      const groupBy = new URL(path, "http://x").searchParams.get("group_by") ?? "";
+      if (groupBy === "account_id") {
+        return {
+          data: {
+            group_by: "account_id",
+            total: 53715,
+            groups: [{ key: "111122223333", count: 19114 }],
+            count: 1,
+            limit: 100,
+            truncated: false,
+          },
+          error: null,
+          truth,
+        };
+      }
+      if (groupBy === "region") {
+        return {
+          data: {
+            group_by: "region",
+            total: 53715,
+            groups: [{ key: "us-east-1", count: 45480 }],
+            count: 1,
+            limit: 100,
+            truncated: false,
+          },
+          error: null,
+          truth,
+        };
+      }
+      return {
+        data: {
+          group_by: "resource_type",
+          total: 53715,
+          groups: [
+            { key: "aws_ssm_parameter", count: 30864 },
+            { key: "aws_iam_role", count: 7482 },
+          ],
+          count: 2,
+          limit: 100,
+          truncated: true,
+        },
+        error: null,
+        truth,
+      };
+    });
+
+    render(
+      <CloudFleetSummary
+        client={{ get } as unknown as EshuApiClient}
+        filters={EMPTY_CLOUD_FILTERS}
+        filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+        pageRows={null}
+        onToggleFilter={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("53.7k")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Accounts facets" })).toHaveTextContent(
+      "11112222333319.1k",
+    );
+    expect(screen.getByRole("group", { name: "Regions facets" })).toHaveTextContent(
+      "us-east-145.5k",
+    );
+    expect(screen.getByRole("group", { name: "Resource families" })).toHaveTextContent(
+      "Other30.9k+",
+    );
+    expect(screen.getByRole("group", { name: "Resource families" })).toHaveTextContent(
+      "Identity & access7.5k+",
+    );
+  });
+});
+
+describe("CloudFilterToolbar CSS layout", () => {
+  it("gives the management origin select enough min-width to avoid clipping All origins", () => {
+    const css = readFileSync(resolve(__dirname, "cloud.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      render(<CloudFilterToolbar applied={EMPTY_CLOUD_FILTERS} onApply={vi.fn()} />);
+      const select = screen.getByRole("combobox", { name: "management origin filter" });
+      expect(getComputedStyle(select).minWidth).toBe("120px");
+    } finally {
+      style.remove();
+    }
   });
 });
 

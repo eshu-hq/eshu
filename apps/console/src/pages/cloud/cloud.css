@@ -21,6 +21,11 @@
   flex: 1 1 130px;
 }
 
+.cloud-toolbar-fields select {
+  min-width: 120px;
+  flex: 0 0 auto;
+}
+
 .cloud-hint {
   margin: 6px 0 0;
   color: var(--ember);
