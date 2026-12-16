@@ -386,6 +386,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// transition-table statement triggers on fact_records with one
 	// partition-compatible FOR EACH ROW WHEN trigger (metadata-only).
 	"fact_records_container_image_identity_row_guard",
+	// Migration 514 (#11944 Stage 2B P0 hotfix) drops 511's composite
+	// unique index over fact_records (domain_family, fact_id),
+	// CONCURRENTLY, restoring fact_records_pkey as the sole unique arbiter.
+	"drop_fact_records_domain_family_fact_id_uniq",
 }
 
 var orderedBootstrapDefinitionNames = append(

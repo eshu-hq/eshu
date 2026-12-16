@@ -1,0 +1,35 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (c) 2025-2026 eshu-hq
+
+-- #11944 Stage 2B P0 hotfix: drop the composite unique index
+-- fact_records_domain_family_fact_id_uniq that migration 511 built over
+-- fact_records (domain_family, fact_id).
+--
+-- PostgreSQL ON CONFLICT cannot run concurrently against two coexisting
+-- unique indexes on one table. In execIndexing.c ExecInsertIndexTuples, an
+-- INSERT ... ON CONFLICT (fact_id) DO UPDATE probes the arbiter index
+-- (fact_records_pkey) with UNIQUE_CHECK_PARTIAL -- a loser waits on the
+-- winner's speculative insertion -- but probes every non-arbiter unique
+-- index with UNIQUE_CHECK_YES, which errors immediately instead of
+-- waiting. Whenever two or more transactions race to first-insert the same
+-- fact_id with non-NULL domain_family, the loser aborts deterministically
+-- with `duplicate key value violates unique constraint
+-- "fact_records_domain_family_fact_id_uniq" (SQLSTATE 23505)`. The
+-- symmetric failure occurs under ON CONFLICT (domain_family, fact_id)
+-- against fact_records_pkey, so the two unique indexes are fundamentally
+-- incompatible with concurrent ON CONFLICT (proven on PostgreSQL 18.7 by
+-- TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive,
+-- failing 5/5 before this drop and passing 5/5 after).
+--
+-- PRIMARY KEY (domain_family, fact_id) will be created as the SOLE primary
+-- key on the PR4 partitioned shadow table instead, restoring one unique
+-- arbiter for the PR3b writer cutover.
+--
+-- Lock profile: sole-statement DROP INDEX CONCURRENTLY IF EXISTS runs in
+-- autocommit mode and never blocks concurrent DML (#7004:
+-- IsSoleConcurrentIndexStatement classifies this file as a sole concurrent
+-- index statement, so ApplyBootstrap disables lock_timeout and runs it
+-- outside an explicit transaction). Schema-unqualified on purpose so it
+-- resolves in both public and isolated test schemas; IF EXISTS keeps
+-- databases where 511 never applied converging on re-apply.
+DROP INDEX CONCURRENTLY IF EXISTS fact_records_domain_family_fact_id_uniq;

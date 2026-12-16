@@ -617,9 +617,12 @@ import (
 // 513 (#11944 Stage 2B Pre-PR4) replaces 088's two transition-table
 // statement triggers on fact_records with one partition-compatible FOR
 // EACH ROW WHEN trigger, dropping the statement function (539 = 538 + 1).
+// 514 (#11944 Stage 2B P0 hotfix) drops 511's composite unique index over
+// fact_records (domain_family, fact_id) CONCURRENTLY as a sole statement,
+// restoring fact_records_pkey as the sole unique arbiter (540 = 539 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "9a85a51ed1c5b2a1ceb7fce2b471fb86fb60bb7ad3bf8b9a88f35e1265858311"
-	goldenBootstrapDefinitionsCount  = 539
+	goldenBootstrapDefinitionsDigest = "9ed444d78f9996b15d70d18642c9023d3039f87fee8e5e35e079397850cec3a3"
+	goldenBootstrapDefinitionsCount  = 540
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
