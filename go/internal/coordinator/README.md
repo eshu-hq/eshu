@@ -68,9 +68,14 @@ flowchart TB
 
 ## Lifecycle
 
-`Service.Run` performs an initial synchronous pass for all enabled operations,
-then enters a `select` loop. The `reconcileTicker` fires `runReconcile` on every
-tick. In active mode, `runReconcileTicker` fires `runWorkflowReconciliation`
+`Service.Run` performs an initial synchronous pass before entering its `select`
+loop: it reconciles durable collector instances (`reconcileCollectorInstances`),
+runs active-mode startup maintenance (`runReapExpiredClaims`,
+`runRetireUnclaimedNonClaimingWorkItems`, `runWorkflowReconciliation`) before
+any derived-scope planning so slow planners cannot delay control-plane startup
+recovery (#12902), and then runs the initial schedule pass
+(`scheduleReconciledCollectors`). The `reconcileTicker` fires `runReconcile` on
+every tick. In active mode, `runReconcileTicker` fires `runWorkflowReconciliation`
 independently so slow scheduled-work planning cadences do not leave completed
 runs stuck in stale `collection_pending` state. The `reapTicker` also runs
 active maintenance: expired-claim reaping, AWS freshness handoff from durable
