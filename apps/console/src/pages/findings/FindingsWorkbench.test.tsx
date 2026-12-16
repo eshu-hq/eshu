@@ -113,22 +113,26 @@ describe("FindingsPage 4-tab workbench (demo client)", () => {
   it("formats large cloud finding summary KPI counts with compact fmt notation", () => {
     render(
       <FindingsCloudSummaryPanel
-        activeFilterValue=""
+        canPrev={false}
         error={null}
         groupBy="account_id"
         loading={false}
         offset={0}
         onChangeGroupBy={vi.fn()}
-        onNext={vi.fn()}
-        onPrev={vi.fn()}
+        onNextOffset={vi.fn()}
+        onPrevOffset={vi.fn()}
         onRetry={vi.fn()}
         onSelectBucket={vi.fn()}
         page={{
           data: {
+            count: 0,
             groupBy: "account_id",
             groups: [],
+            limit: 50,
             nextOffset: null,
+            offset: 0,
             totalFindings: 14280,
+            totalGroups: 0,
             totals: {
               crossToolDeduped: 1200,
               exploitAvailable: 2660,

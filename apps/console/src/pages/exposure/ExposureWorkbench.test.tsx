@@ -128,21 +128,23 @@ describe("ExposurePathPage multi-tab workbench", () => {
   it("formats large compute exposure KPI counts with compact fmt notation", () => {
     render(
       <ExposureComputeSummaryPanel
-        activeFilterValue=""
+        canPrev={false}
         error={null}
         groupBy="account_id"
         loading={false}
         offset={0}
         onChangeGroupBy={vi.fn()}
-        onNext={vi.fn()}
-        onPrev={vi.fn()}
+        onNextOffset={vi.fn()}
+        onPrevOffset={vi.fn()}
         onRetry={vi.fn()}
         onSelectBucket={vi.fn()}
         page={{
           data: {
             groupBy: "account_id",
             groups: [],
+            limit: 50,
             nextOffset: null,
+            offset: 0,
             totals: {
               criticalCount: 1500,
               criticalWithExploitAndFixCount: 1100,
@@ -150,6 +152,12 @@ describe("ExposurePathPage multi-tab workbench", () => {
               fixAppDep: 1200,
               fixKernelReboot: 1400,
               fixOsUpdate: 1600,
+              highCount: 0,
+              informationalCount: 0,
+              lowCount: 0,
+              mediumCount: 0,
+              noFixYet: 0,
+              publicExploitCount: 0,
               totalFindingsCount: 12400,
               totalResources: 3200,
               withFixAvailable: 4200,
