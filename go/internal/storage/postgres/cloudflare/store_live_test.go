@@ -109,9 +109,9 @@ func seedCFFactLive(
 	}
 	mustExecCFSQL(ctx, t, db, "insert fact "+factID, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $5, $6, $5, $7, $7, $8, $9::jsonb)`,
+) VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, $6, $5, $7, $7, $8, $9::jsonb)`,
 		factID, scopeID, genID, factKind, stableKey, sourceSystem, now, tombstone, string(raw))
 }
 
@@ -751,11 +751,11 @@ WHERE active_generation_id LIKE 'gen-scaled-%'`, now); err != nil {
 
 	// Seed 2,000 active committed endpoints: 600 AWS ALBs + 400 AWS CloudFront + 1,000 GCP ForwardingRules.
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'f-sc-alb-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'sc-alb-' || i, 'aws', 'sc-alb-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'sc-alb-' || i, 'aws', 'sc-alb-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object(
            'resource_type', 'aws_elbv2_load_balancer',
            'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:loadbalancer/app/scaled-alb-' || i,
@@ -767,14 +767,14 @@ UNION ALL
 SELECT 'f-sc-cf-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'sc-cf-' || i, 'aws', 'sc-cf-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'sc-cf-' || i, 'aws', 'sc-cf-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_cloudfront_distribution', 'arn', 'arn:aws:cloudfront::12303scaled:distribution/ESC' || i)
 FROM generate_series(1, 400) AS i
 UNION ALL
 SELECT 'f-sc-gcp-' || i,
        'gcp:12303scaled-proj-' || lpad(((i - 1) % 10 + 1)::text, 2, '0'),
        'gen-scaled-gcp-' || ((i - 1) % 10 + 1),
-       'gcp_cloud_resource', 'sc-gcp-' || i, 'gcp', 'sc-gcp-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'gcp_cloud_resource', fact_domain_family('gcp_cloud_resource'), 'sc-gcp-' || i, 'gcp', 'sc-gcp-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object(
            'asset_type', CASE WHEN i % 2 = 0 THEN 'compute.googleapis.com/ForwardingRule' ELSE 'compute.googleapis.com/GlobalForwardingRule' END,
            'name', '//compute.googleapis.com/projects/p/global/forwardingRules/fr-' || i
@@ -785,11 +785,11 @@ FROM generate_series(1, 1000) AS i`, now); err != nil {
 
 	// Seed 1,600 Step 2a matching listeners/SG ingress rules + 600 Step 2b matching ALB rules.
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'f-sc-list-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'sc-list-' || i, 'aws', 'sc-list-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'sc-list-' || i, 'aws', 'sc-list-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object(
            'resource_type', 'aws_elbv2_listener',
            'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:listener/app/scaled-alb-' || i || '/443',
@@ -801,21 +801,21 @@ UNION ALL
 SELECT 'f-sc-sgr-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_security_group_rule', 'sc-sgr-' || i, 'aws', 'sc-sgr-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_security_group_rule', fact_domain_family('aws_security_group_rule'), 'sc-sgr-' || i, 'aws', 'sc-sgr-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('group_id', 'sg-scaled-' || i, 'direction', 'ingress', 'source_kind', 'cidr_ipv4', 'source_value', '103.21.244.0/22')
 FROM generate_series(1, 600) AS i
 UNION ALL
 SELECT 'f-sc-ec2sg-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'sc-ec2sg-' || i, 'aws', 'sc-ec2sg-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'sc-ec2sg-' || i, 'aws', 'sc-ec2sg-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_ec2_security_group_rule', 'attributes', jsonb_build_object('group_id', 'sg-scaled-' || i, 'is_egress', 'false', 'cidr_ipv4', '173.245.48.0/20'))
 FROM generate_series(1, 400) AS i
 UNION ALL
 SELECT 'f-sc-rule-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'sc-rule-' || i, 'aws', 'sc-rule-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'sc-rule-' || i, 'aws', 'sc-rule-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_elbv2_rule', 'attributes', jsonb_build_object('listener_arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:listener/app/scaled-alb-' || i || '/443', 'priority', '1'))
 FROM generate_series(1, 600) AS i`, now); err != nil {
 		t.Fatalf("seed scaled listener/SG/rule facts: %v", err)
@@ -824,60 +824,60 @@ FROM generate_series(1, 600) AS i`, now); err != nil {
 	// Seed 3,500+ decoys across non-origin types, egress rules, unmatched listener rules,
 	// superseded generations, tombstones, uncommitted scopes, and inactive scopes.
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'f-dec-ec2-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'dec-ec2-' || i, 'aws', 'dec-ec2-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-ec2-' || i, 'aws', 'dec-ec2-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_ec2_instance', 'resource_id', 'i-dec-' || i)
 FROM generate_series(1, 1000) AS i
 UNION ALL
 SELECT 'f-dec-gcpsub-' || i,
        'gcp:12303scaled-proj-' || lpad(((i - 1) % 10 + 1)::text, 2, '0'),
        'gen-scaled-gcp-' || ((i - 1) % 10 + 1),
-       'gcp_cloud_resource', 'dec-gcpsub-' || i, 'gcp', 'dec-gcpsub-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'gcp_cloud_resource', fact_domain_family('gcp_cloud_resource'), 'dec-gcpsub-' || i, 'gcp', 'dec-gcpsub-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('asset_type', 'compute.googleapis.com/Subnetwork', 'name', 'sub-' || i)
 FROM generate_series(1, 500) AS i
 UNION ALL
 SELECT 'f-dec-sup-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-sup-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'dec-sup-' || i, 'aws', 'dec-sup-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-sup-' || i, 'aws', 'dec-sup-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_elbv2_load_balancer', 'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:loadbalancer/app/sup-' || i)
 FROM generate_series(1, 500) AS i
 UNION ALL
 SELECT 'f-dec-tomb-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'dec-tomb-' || i, 'aws', 'dec-tomb-' || i, $1::timestamptz, $1::timestamptz, TRUE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-tomb-' || i, 'aws', 'dec-tomb-' || i, $1::timestamptz, $1::timestamptz, TRUE,
        jsonb_build_object('resource_type', 'aws_elbv2_load_balancer', 'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:loadbalancer/app/tomb-' || i)
 FROM generate_series(1, 300) AS i
 UNION ALL
 SELECT 'f-dec-pend-' || i,
        'aws:12303decoypending:us-east-1:net',
        'gen-decoy-pending',
-       'aws_resource', 'dec-pend-' || i, 'aws', 'dec-pend-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-pend-' || i, 'aws', 'dec-pend-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_elbv2_load_balancer', 'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303decoypending:loadbalancer/app/p-' || i)
 FROM generate_series(1, 200) AS i
 UNION ALL
 SELECT 'f-dec-egress-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'dec-egr-' || i, 'aws', 'dec-egr-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-egr-' || i, 'aws', 'dec-egr-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_ec2_security_group_rule', 'attributes', jsonb_build_object('group_id', 'sg-scaled-' || i, 'is_egress', 'true', 'cidr_ipv4', '0.0.0.0/0'))
 FROM generate_series(1, 400) AS i
 UNION ALL
 SELECT 'f-dec-rule-' || i,
        'aws:12303scaled' || lpad(((i - 1) % 20 + 1)::text, 2, '0') || ':us-east-1:net',
        'gen-scaled-aws-' || ((i - 1) % 20 + 1),
-       'aws_resource', 'dec-rule-' || i, 'aws', 'dec-rule-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-rule-' || i, 'aws', 'dec-rule-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_elbv2_rule', 'attributes', jsonb_build_object('listener_arn', 'arn:aws:elasticloadbalancing:us-east-1:12303scaled:listener/app/unmatched-' || i || '/443', 'priority', '1'))
 FROM generate_series(1, 200) AS i
 UNION ALL
 SELECT 'f-dec-inact-' || i,
        'aws:12303decoyinact:us-east-1:net',
        'gen-decoy-inact',
-       'aws_resource', 'dec-inact-' || i, 'aws', 'dec-inact-' || i, $1::timestamptz, $1::timestamptz, FALSE,
+       'aws_resource', fact_domain_family('aws_resource'), 'dec-inact-' || i, 'aws', 'dec-inact-' || i, $1::timestamptz, $1::timestamptz, FALSE,
        jsonb_build_object('resource_type', 'aws_elbv2_load_balancer', 'arn', 'arn:aws:elasticloadbalancing:us-east-1:12303decoyinact:loadbalancer/app/inact-' || i)
 FROM generate_series(1, 400) AS i`, now); err != nil {
 		t.Fatalf("seed scaled decoy facts: %v", err)

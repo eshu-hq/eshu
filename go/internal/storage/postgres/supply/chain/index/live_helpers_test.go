@@ -103,11 +103,11 @@ func seedFact(tb testing.TB, ctx context.Context, db *sql.DB, scopeID, genID, fa
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
     collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
     observed_at, ingested_at, is_tombstone, payload
 )
-VALUES ($1, $2, $3, $4, $1, $5, $6, 1, 1.0, $6, $1, NOW(), NOW(), $7, $8::jsonb)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, $5, $6, 1, 1.0, $6, $1, NOW(), NOW(), $7, $8::jsonb)
 ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload, is_tombstone = EXCLUDED.is_tombstone`,
 		factID, scopeID, genID, factKind, schemaVersion, sourceSystem, tombstone, string(raw)); err != nil {
 		tb.Fatalf("seed fact %s (%s): %v", factID, factKind, err)

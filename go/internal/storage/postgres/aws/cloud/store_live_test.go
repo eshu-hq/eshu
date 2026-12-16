@@ -80,8 +80,8 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_com
 VALUES ($1, $2, 'sync', $3, $4, $4, $4, 'active', '{}'::jsonb)`, genID, scopeID, "sha-"+repoID, now)
 	repoPayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "local_path": "/" + repoID})
 	mustExecLiveSQL(ctx, t, db, "seed repo fact "+repoID, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-repo", scopeID, genID, scopeID, now, string(repoPayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', fact_domain_family('repository'), $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-repo", scopeID, genID, scopeID, now, string(repoPayload))
 	backendPayload, _ := json.Marshal(map[string]any{
 		"repo_id":       repoID,
 		"relative_path": "backend.tf",
@@ -98,8 +98,8 @@ VALUES ($1, $2, $3, 'repository', $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+re
 		},
 	})
 	mustExecLiveSQL(ctx, t, db, "seed backend fact "+repoID, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-backend", scopeID, genID, "file:"+repoID+":backend.tf", now, string(backendPayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-backend", scopeID, genID, "file:"+repoID+":backend.tf", now, string(backendPayload))
 }
 
 func parseAndInsertRealTfstateGeneration(
@@ -189,8 +189,8 @@ VALUES ($1, $2, 'snapshot', $3, $3, $3, $4, '{}'::jsonb)`, stGen.GenerationID, s
 			t.Fatalf("marshal payload: %v", mErr)
 		}
 		mustExecLiveSQL(ctx, t, db, "insert real tfstate resource fact", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, 'terraform_state', $6, $7, $7, $8, $9::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'terraform_state', $6, $7, $7, $8, $9::jsonb)`,
 			fmt.Sprintf("%s-serial-%d", env.FactID, serial), stScope.ScopeID, stGen.GenerationID,
 			env.FactKind, env.StableFactKey, env.SourceRef.SourceRecordID, now, tombstone, string(rawPayload))
 	}
@@ -290,8 +290,8 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT 'gen-decoy-' || i, 'repo:decoy-' || i, 'sync', $1, $1, $1, 'active', '{}'::jsonb
 FROM generate_series(1, 500) AS g(i)`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed decoy repo facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'fact-decoy-' || i, 'repo:decoy-' || i, 'gen-decoy-' || i, 'file', 'f-' || i, 'git', 'f-' || i, $1, $1, FALSE, '{"repo_id":"repo:decoy","relative_path":"main.tf"}'::jsonb
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-decoy-' || i, 'repo:decoy-' || i, 'gen-decoy-' || i, 'file', fact_domain_family('file'), 'f-' || i, 'git', 'f-' || i, $1, $1, FALSE, '{"repo_id":"repo:decoy","relative_path":"main.tf"}'::jsonb
 FROM generate_series(1, 500) AS g(i)`, now)
 
 	// 2,048 multi-account, multi-region AWS scopes: 64 accounts x 4 regions x 8 service scopes.
@@ -351,12 +351,13 @@ ON CONFLICT DO NOTHING`, now)
 	// plus 3 active aws_resource facts per sibling account/region scope (6,120 rows; 6,440 total)
 	// including overlapping target keys in other accounts/regions so active_scopes filtering is non-vacuous.
 	mustExecLiveSQL(ctx, t, tx, "seed aws target active facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-aws-' || s || '-' || r,
     'aws:123456789012:us-east-1:svc' || s,
     'gen-aws-act-123456789012-us-east-1-' || s,
     'aws_resource',
+    fact_domain_family('aws_resource'),
     'aws:target:' || s || ':' || r,
     'aws',
     'aws:target:' || s || ':' || r,
@@ -371,12 +372,13 @@ SELECT
     )
 FROM generate_series(1, 8) AS s, generate_series(1, 40) AS r`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws sibling active facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-aws-sib-' || sc.scope_id || '-' || r,
     sc.scope_id,
     sc.active_generation_id,
     'aws_resource',
+    fact_domain_family('aws_resource'),
     'aws:sib:' || sc.scope_id || ':' || r,
     'aws',
     'aws:sib:' || sc.scope_id || ':' || r,
@@ -394,12 +396,13 @@ CROSS JOIN generate_series(1, 3) AS r
 WHERE sc.source_system = 'aws'
   AND NOT starts_with(sc.scope_id, 'aws:123456789012:us-east-1:')`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed aws superseded facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-aws-sup-' || s || '-' || r,
     'aws:123456789012:us-east-1:svc' || s,
     'gen-aws-sup-123456789012-us-east-1-' || s,
     'aws_resource',
+    fact_domain_family('aws_resource'),
     'aws-sup:' || s || ':' || r,
     'aws',
     'aws-sup:' || s || ':' || r,
@@ -421,12 +424,13 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT 'gen-tf-sup-' || s, 'state_snapshot:s3:scaled-' || s, 'snapshot', $1, $1, $1, 'superseded', '{}'::jsonb
 FROM generate_series(1, 128) AS s`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed tf active facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-tf-act-' || s || '-' || r,
     'state_snapshot:s3:scaled-' || s,
     'gen-tf-act-' || s,
     'terraform_state_resource',
+    fact_domain_family('terraform_state_resource'),
     'tf:' || s || ':' || r,
     'terraform_state',
     'tf:' || s || ':' || r,
@@ -456,12 +460,13 @@ SELECT
     END
 FROM generate_series(1, 128) AS s, generate_series(1, 25) AS r`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed tf superseded ecs facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-tf-sup-' || s,
     'state_snapshot:s3:scaled-' || s,
     'gen-tf-sup-' || s,
     'terraform_state_resource',
+    fact_domain_family('terraform_state_resource'),
     'tf-sup:' || s,
     'terraform_state',
     'tf-sup:' || s,
@@ -495,12 +500,13 @@ SELECT
     '{}'::jsonb
 FROM generate_series(1, 64) AS s, generate_series(1, 5) AS g`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed shared-name tf ecs facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT
     'fact-tf-shared-' || s || '-' || g,
     'state_snapshot:s3:shared-' || s,
     'gen-tf-shared-' || s || '-' || g,
     'terraform_state_resource',
+    fact_domain_family('terraform_state_resource'),
     'tf-shared:' || s || ':' || g,
     'terraform_state',
     'tf-shared:' || s || ':' || g,
@@ -918,20 +924,20 @@ ON CONFLICT DO NOTHING`, now)
 	// 800 active aws_cloudfront_distribution + 400 active cloudfront_distribution_uses_waf_web_acl
 	// + 400 active aws_wafv2_web_acl + 400 active wafv2_web_acl_protects_resource = 2,000.
 	mustExecLiveSQL(ctx, t, tx, "seed target aws-global CloudFront and WAFv2 facts (2,000)", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'fact-global-cf-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'cf:' || i, 'aws', 'cf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-global-cf-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', fact_domain_family('aws_resource'), 'cf:' || i, 'aws', 'cf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'arn:aws:cloudfront::123456789012:distribution/E' || i, 'arn', 'arn:aws:cloudfront::123456789012:distribution/E' || i)
 FROM generate_series(1, 800) AS i
 UNION ALL
-SELECT 'fact-global-cfrel-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', 'cfrel:' || i, 'aws', 'cfrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-cfrel-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', fact_domain_family('aws_relationship'), 'cfrel:' || i, 'aws', 'cfrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'cloudfront_distribution_uses_waf_web_acl', 'source_resource_id', 'E' || i, 'target_resource_id', 'waf-' || i)
 FROM generate_series(1, 400) AS i
 UNION ALL
-SELECT 'fact-global-waf-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_resource', 'gwaf:' || i, 'aws', 'gwaf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-waf-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_resource', fact_domain_family('aws_resource'), 'gwaf:' || i, 'aws', 'gwaf:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_wafv2_web_acl', 'resource_id', 'arn:aws:wafv2:us-east-1:123456789012:global/webacl/g-' || i, 'arn', 'arn:aws:wafv2:us-east-1:123456789012:global/webacl/g-' || i)
 FROM generate_series(1, 400) AS i
 UNION ALL
-SELECT 'fact-global-wafrel-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_relationship', 'gwafrel:' || i, 'aws', 'gwafrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-wafrel-' || i, 'aws:123456789012:aws-global:wafv2', 'gen-aws-global-act-wafv2', 'aws_relationship', fact_domain_family('aws_relationship'), 'gwafrel:' || i, 'aws', 'gwafrel:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'wafv2_web_acl_protects_resource', 'source_resource_id', 'gwaf-' || i, 'target_resource_id', 'E' || i)
 FROM generate_series(1, 400) AS i`, now)
 
@@ -939,32 +945,32 @@ FROM generate_series(1, 400) AS i`, now)
 	// 10 tombstoned CloudFront rows, 20 superseded CloudFront rows, 10 uncommitted-scope rows,
 	// and 80 other-account CloudFront rows (4,120 total aws-global facts).
 	mustExecLiveSQL(ctx, t, tx, "seed aws-global decoy facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'fact-global-iam-decoy-' || i, 'aws:123456789012:aws-global:iam', 'gen-aws-global-act-iam', 'aws_resource', 'iam-decoy:' || i, 'aws', 'iam-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-global-iam-decoy-' || i, 'aws:123456789012:aws-global:iam', 'gen-aws-global-act-iam', 'aws_resource', fact_domain_family('aws_resource'), 'iam-decoy:' || i, 'aws', 'iam-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_iam_role', 'resource_id', 'role-' || i, 'arn', 'arn:aws:iam::123456789012:role/r-' || i)
 FROM generate_series(1, 1000) AS i
 UNION ALL
-SELECT 'fact-global-r53-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'r53-decoy:' || i, 'aws', 'r53-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-r53-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', fact_domain_family('aws_resource'), 'r53-decoy:' || i, 'aws', 'r53-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_route53_record', 'resource_id', 'rec-' || i)
 FROM generate_series(1, 500) AS i
 UNION ALL
-SELECT 'fact-global-rel-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', 'rel-decoy:' || i, 'aws', 'rel-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-rel-decoy-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_relationship', fact_domain_family('aws_relationship'), 'rel-decoy:' || i, 'aws', 'rel-decoy:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'relationship_type', 'USES_ROLE', 'source_resource_id', 's-' || i, 'target_resource_id', 't-' || i)
 FROM generate_series(1, 500) AS i
 UNION ALL
-SELECT 'fact-global-tomb-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', 'cftomb:' || i, 'aws', 'cftomb:' || i, $1::timestamptz, $1::timestamptz, TRUE,
+SELECT 'fact-global-tomb-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-act-cloudfront', 'aws_resource', fact_domain_family('aws_resource'), 'cftomb:' || i, 'aws', 'cftomb:' || i, $1::timestamptz, $1::timestamptz, TRUE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'ETOMB' || i)
 FROM generate_series(1, 10) AS i
 UNION ALL
-SELECT 'fact-global-sup-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-sup-cloudfront', 'aws_resource', 'cfsup:' || i, 'aws', 'cfsup:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-sup-' || i, 'aws:123456789012:aws-global:cloudfront', 'gen-aws-global-sup-cloudfront', 'aws_resource', fact_domain_family('aws_resource'), 'cfsup:' || i, 'aws', 'cfsup:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'ESUP' || i)
 FROM generate_series(1, 20) AS i
 UNION ALL
-SELECT 'fact-global-pending-' || i, 'aws:123456789012:aws-global:pending', 'gen-aws-global-act-pending', 'aws_resource', 'cfpend:' || i, 'aws', 'cfpend:' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-pending-' || i, 'aws:123456789012:aws-global:pending', 'gen-aws-global-act-pending', 'aws_resource', fact_domain_family('aws_resource'), 'cfpend:' || i, 'aws', 'cfpend:' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '123456789012', 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'EPEND' || i)
 FROM generate_series(1, 10) AS i
 UNION ALL
-SELECT 'fact-global-otheracct-' || a || '-' || i, 'aws:' || ('12345679' || lpad(a::text, 4, '0')) || ':aws-global:cloudfront', 'gen-aws-global-decoy-' || a, 'aws_resource', 'cfother:' || a || ':' || i, 'aws', 'cfother:' || a || ':' || i, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-global-otheracct-' || a || '-' || i, 'aws:' || ('12345679' || lpad(a::text, 4, '0')) || ':aws-global:cloudfront', 'gen-aws-global-decoy-' || a, 'aws_resource', fact_domain_family('aws_resource'), 'cfother:' || a || ':' || i, 'aws', 'cfother:' || a || ':' || i, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', '12345679' || lpad(a::text, 4, '0'), 'region', 'aws-global', 'resource_type', 'aws_cloudfront_distribution', 'resource_id', 'EOTHER' || a || '-' || i)
 FROM generate_series(1, 16) AS a, generate_series(1, 5) AS i`, now)
 
@@ -993,24 +999,24 @@ UNION ALL
 SELECT 'gen-cf-inact-' || s, 'cloudflare:cf-inact-' || s, 'sync', $1::timestamptz, $1::timestamptz, $1::timestamptz, 'superseded', '{}'::jsonb
 FROM generate_series(1, 2) AS s`, now)
 	mustExecLiveSQL(ctx, t, tx, "seed cloudflare active and decoy facts (2,000 WAF + 4,640 decoy)", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'fact-cf-waf-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', 'cfwaf:' || s || ':' || r, 'cloudflare', 'cfwaf:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'fact-cf-waf-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', fact_domain_family('cloudflare_waf_ruleset'), 'cfwaf:' || s || ':' || r, 'cloudflare', 'cfwaf:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-' || s || '-' || r, 'name', 'Managed WAF ' || r, 'kind', 'zone', 'phase', 'http_request_firewall_managed', 'zone_name', 'z-' || s || '-' || r || '.example.com', 'enabled', TRUE, 'managed_ruleset_refs', jsonb_build_array('cf_managed'))
 FROM generate_series(1, 100) AS s, generate_series(1, 20) AS r
 UNION ALL
-SELECT 'fact-cf-dns-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_dns_record', 'cfdns:' || s || ':' || r, 'cloudflare', 'cfdns:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-cf-dns-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_dns_record', fact_domain_family('cloudflare_dns_record'), 'cfdns:' || s || ':' || r, 'cloudflare', 'cfdns:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', 'cf-acct-' || s, 'zone_id', 'z-' || s, 'record_id', 'rec-' || r, 'name', 'app-' || r || '.example.com', 'type', 'A')
 FROM generate_series(1, 100) AS s, generate_series(1, 40) AS r
 UNION ALL
-SELECT 'fact-cf-tomb-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', 'cftomb:' || s || ':' || r, 'cloudflare', 'cftomb:' || s || ':' || r, $1::timestamptz, $1::timestamptz, TRUE,
+SELECT 'fact-cf-tomb-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-act-' || s, 'cloudflare_waf_ruleset', fact_domain_family('cloudflare_waf_ruleset'), 'cftomb:' || s || ':' || r, 'cloudflare', 'cftomb:' || s || ':' || r, $1::timestamptz, $1::timestamptz, TRUE,
     jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-tomb-' || r, 'zone_name', 'tomb.example.com')
 FROM generate_series(1, 100) AS s, generate_series(1, 2) AS r
 UNION ALL
-SELECT 'fact-cf-sup-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-sup-' || s, 'cloudflare_waf_ruleset', 'cfsup:' || s || ':' || r, 'cloudflare', 'cfsup:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-cf-sup-' || s || '-' || r, 'cloudflare:cf-acct-' || lpad(s::text, 3, '0'), 'gen-cf-sup-' || s, 'cloudflare_waf_ruleset', fact_domain_family('cloudflare_waf_ruleset'), 'cfsup:' || s || ':' || r, 'cloudflare', 'cfsup:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', 'cf-acct-' || s, 'ruleset_id', 'rs-sup-' || r, 'zone_name', 'sup.example.com')
 FROM generate_series(1, 100) AS s, generate_series(1, 4) AS r
 UNION ALL
-SELECT 'fact-cf-inact-' || s || '-' || r, 'cloudflare:cf-inact-' || s, 'gen-cf-inact-' || s, 'cloudflare_waf_ruleset', 'cfinact:' || s || ':' || r, 'cloudflare', 'cfinact:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
+SELECT 'fact-cf-inact-' || s || '-' || r, 'cloudflare:cf-inact-' || s, 'gen-cf-inact-' || s, 'cloudflare_waf_ruleset', fact_domain_family('cloudflare_waf_ruleset'), 'cfinact:' || s || ':' || r, 'cloudflare', 'cfinact:' || s || ':' || r, $1::timestamptz, $1::timestamptz, FALSE,
     jsonb_build_object('account_id', 'cf-inact-' || s, 'ruleset_id', 'rs-inact-' || r, 'zone_name', 'inact.example.com')
 FROM generate_series(1, 2) AS s, generate_series(1, 20) AS r`, now)
 
@@ -1365,7 +1371,7 @@ func TestAWSCloudStoreLiveConcurrentContentionAndReads(t *testing.T) {
 				errs <- err
 				return
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ($1, 'state_snapshot:s3:scaled-1', $2, 'terraform_state_resource', 'tf-rot:1', 'terraform_state', 'tf-rot:1', $3, $3, FALSE, '{"address":"aws_ecs_service.svc_1","mode":"managed","type":"aws_ecs_service","name":"svc_1","attributes":{"id":"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-1","name":"orders-1","cluster":"arn:aws:ecs:us-east-1:123456789012:cluster/prod"}}'::jsonb)`, fmt.Sprintf("fact-tf-rot-%d", i), newGen, now); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ($1, 'state_snapshot:s3:scaled-1', $2, 'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'tf-rot:1', 'terraform_state', 'tf-rot:1', $3, $3, FALSE, '{"address":"aws_ecs_service.svc_1","mode":"managed","type":"aws_ecs_service","name":"svc_1","attributes":{"id":"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-1","name":"orders-1","cluster":"arn:aws:ecs:us-east-1:123456789012:cluster/prod"}}'::jsonb)`, fmt.Sprintf("fact-tf-rot-%d", i), newGen, now); err != nil {
 				_ = tx.Rollback()
 				errs <- err
 				return

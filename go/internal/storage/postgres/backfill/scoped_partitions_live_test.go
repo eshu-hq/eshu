@@ -83,8 +83,9 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT 'gen-vuln-' || g, 'vulnerability_intelligence:cve-' || g, 'snapshot', $1, $1, 'active'
 FROM generate_series(1, 2000) g`, at)
 	exec("vuln facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'vuln-' || g || '-' || k, 'vulnerability_intelligence:cve-' || g, 'gen-vuln-' || g, 'vulnerability.cve',
+       fact_domain_family('vulnerability.cve'),
        'sk-v-' || g || '-' || k, 'vulnerability_intelligence', 'sfk-v-' || g || '-' || k, $1, $1,
        jsonb_build_object('cve_id', 'CVE-2026-' || g, 'summary', repeat('v', 400))
 FROM generate_series(1, 2000) g, generate_series(1, 5) k`, at)
@@ -104,17 +105,19 @@ UNION ALL
 SELECT 'gen-repo-' || g || '-v2', 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'snapshot', $1::timestamptz, $1::timestamptz, 'active'
 FROM generate_series(1, 100) g`, at)
 	exec("repo facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'repo-fact-' || g, 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'gen-repo-' || g || '-v2', 'repository',
+       fact_domain_family('repository'),
        'repo-' || g, 'git', 'repo-' || g, $1, $1,
        jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'name', 'service-' || g)
 FROM generate_series(1, 100) g`, at)
 	exec("repo content/file facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'repo-cf-' || g || '-v' || v || '-' || LPAD(k::text, 2, '0'),
        'git-repository-scope:repo-' || LPAD(g::text, 4, '0'),
        'gen-repo-' || g || '-v' || v,
        CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END,
+       fact_domain_family(CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END),
        'cf-' || g || '-' || k, 'git', 'cf-' || g || '-' || k,
        $1::timestamptz + ((g * 100 + k) || ' milliseconds')::interval, $1::timestamptz,
        jsonb_build_object(
@@ -124,11 +127,11 @@ SELECT 'repo-cf-' || g || '-v' || v || '-' || LPAD(k::text, 2, '0'),
        )
 FROM generate_series(1, 100) g, generate_series(1, 2) v, generate_series(1, 20) k`, at)
 	exec("repo content_entity facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'repo-ent-' || g || '-' || k,
        'git-repository-scope:repo-' || LPAD(g::text, 4, '0'),
        'gen-repo-' || g || '-v2',
-       'content_entity', 'ent-' || g || '-' || k, 'git', 'ent-' || g || '-' || k, $1, $1,
+       'content_entity', fact_domain_family('content_entity'), 'ent-' || g || '-' || k, 'git', 'ent-' || g || '-' || k, $1, $1,
        jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'entity_name', 'Fn' || k)
 FROM generate_series(1, 100) g, generate_series(1, 30) k`, at)
 
@@ -144,16 +147,19 @@ SELECT 'aws:account:10000000000' || g, 'account', 'aws', '10000000000' || g, 'aw
 SELECT 'gen-gcp-' || g, 'gcp:project:proj-' || g || ':relationship:global', 'snapshot', $1::timestamptz, $1::timestamptz, 'active' FROM generate_series(1, 5) g
 UNION ALL
 SELECT 'gen-aws-' || g, 'aws:account:10000000000' || g, 'snapshot', $1::timestamptz, $1::timestamptz, 'active' FROM generate_series(1, 5) g`, at)
-	exec("cloud account facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+	exec("cloud account facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'gcp-rel-' || g, 'gcp:project:proj-' || g || ':relationship:global', 'gen-gcp-' || g, 'gcp_cloud_relationship',
+       fact_domain_family('gcp_cloud_relationship'),
        'gcp-' || g, 'gcp', 'gcp-' || g, $1::timestamptz + (g || ' seconds')::interval, $1::timestamptz,
        jsonb_build_object('source_full_resource_name', 'svc-' || g, 'target_full_resource_name', 'payments-anchor-service') FROM generate_series(1, 5) g
 UNION ALL
 SELECT 'gcp-res-' || g || '-' || k, 'gcp:project:proj-' || g || ':relationship:global', 'gen-gcp-' || g, 'gcp_cloud_resource',
+       fact_domain_family('gcp_cloud_resource'),
        'gcp-res-' || g || '-' || k, 'gcp', 'gcp-res-' || g || '-' || k, $1::timestamptz, $1::timestamptz,
        jsonb_build_object('project', 'proj-' || g, 'resource', 'res-' || k) FROM generate_series(1, 5) g, generate_series(1, 150) k
 UNION ALL
-SELECT 'aws-res-' || g || '-' || k, 'aws:account:10000000000' || g, 'gen-aws-' || g, 'aws_cloud_resource',
+SELECT 'aws-res-' || g || '-' || k, 'aws:account:10000000000' || g, 'gen-aws-' || g, 'aws_resource',
+       fact_domain_family('aws_resource'),
        'aws-res-' || g || '-' || k, 'aws', 'aws-res-' || g || '-' || k, $1::timestamptz, $1::timestamptz,
        jsonb_build_object('account_id', '10000000000' || g, 'arn', 'arn:aws:s3:::bucket-' || g || '-' || k) FROM generate_series(1, 5) g, generate_series(1, 150) k`, at)
 
@@ -182,11 +188,11 @@ VALUES ('gen-cicd:run-1', 'cicd:run-1', 'snapshot', $1, $1, 'active'),
        ('gen-custom-config', 'git:custom-config', 'snapshot', $1, $1, 'active'),
        ('gen-empty-kind', 'synthetic:empty-kind', 'snapshot', $1, $1, 'active')`, at)
 	exec("extra facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('repo-ref-fact-release', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'repository', 'rr-rel', 'git', 'rr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","name":"service-1"}'::jsonb),
-       ('cfg-ref-release-yaml', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'content', 'cr-rel', 'git', 'cr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","content_path":"apps/release/config.yaml","content_body":"ref-only-config"}'::jsonb),
-       ('repo-custom-fact', 'git:custom-config', 'gen-custom-config', 'repository', 'rc', 'git', 'rc', $1::timestamptz, $1::timestamptz, '{"repo_id":"","graph_id":"repo-custom-config","name":"custom-config"}'::jsonb),
-       ('cfg-custom-yaml', 'git:custom-config', 'gen-custom-config', 'content', 'cc', 'git', 'cc', $1::timestamptz + interval '10 seconds', $1::timestamptz, '{"repo_id":"repo-custom-config","content_path":"services/prod/config.yaml","content_body":"addon: payments"}'::jsonb)`, at)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('repo-ref-fact-release', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'repository', fact_domain_family('repository'), 'rr-rel', 'git', 'rr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","name":"service-1"}'::jsonb),
+       ('cfg-ref-release-yaml', 'git-repository-scope:repo-0001@release', 'gen-repo-0001-release', 'content', fact_domain_family('content'), 'cr-rel', 'git', 'cr-rel', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', '{"repo_id":"repo-0001","content_path":"apps/release/config.yaml","content_body":"ref-only-config"}'::jsonb),
+       ('repo-custom-fact', 'git:custom-config', 'gen-custom-config', 'repository', fact_domain_family('repository'), 'rc', 'git', 'rc', $1::timestamptz, $1::timestamptz, '{"repo_id":"","graph_id":"repo-custom-config","name":"custom-config"}'::jsonb),
+       ('cfg-custom-yaml', 'git:custom-config', 'gen-custom-config', 'content', fact_domain_family('content'), 'cc', 'git', 'cc', $1::timestamptz + interval '10 seconds', $1::timestamptz, '{"repo_id":"repo-custom-config","content_path":"services/prod/config.yaml","content_body":"addon: payments"}'::jsonb)`, at)
 
 	exec("analyze", `ANALYZE ingestion_scopes; ANALYZE scope_generations; ANALYZE fact_records;`)
 }

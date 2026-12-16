@@ -83,9 +83,9 @@ UPDATE ingestion_scopes SET active_generation_id = $1 || '/g1' WHERE scope_id = 
 
 	seedFact := func(id, scopeID, genID, factKind string, tombstone bool, payload string) {
 		mustExec("insert "+id, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'aws-ssm', $1, now(), now(), $5, $6::jsonb)`,
 			id, scopeID, genID, factKind, tombstone, payload)
 	}
 
@@ -109,9 +109,10 @@ SELECT $1 || '/h' || n, $1, 'synthetic', now() - n * interval '1 hour', now() - 
   'superseded', now() - n * interval '1 hour', '{}'::jsonb
 FROM generate_series(1, $2::int) n`, targetScope, ssmHostRetainedGenerations)
 	mustExec("seed retained facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'retained:' || host || ':' || n, $1, $1 || '/h' || n, 'aws_ssm_host_application',
+  fact_domain_family('aws_ssm_host_application'),
   'retained:' || host || ':' || n, '1.0.0', 'aws-ssm', 'retained:' || host || ':' || n, now(), now(), false,
   jsonb_build_object('partition', 'aws', 'account_id', '111111111111', 'region', 'us-east-1',
     'instance_id', host, 'capture_time', '2026-12-06T00:00:00Z', 'name', 'retained-app', 'version', '1.0.0')
@@ -134,7 +135,7 @@ FROM generate_series(1, $1) g`, ssmHostNoiseScopesCount)
 	mustExec("activate noise scopes", `
 UPDATE ingestion_scopes SET active_generation_id = scope_id || '/g1' WHERE scope_id LIKE 'aws-ssm://noise-%'`)
 	mustExec("seed noise facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 SELECT 'noise:' || g || ':' || n,
   'aws-ssm://noise-' || g, 'aws-ssm://noise-' || g || '/g1',
@@ -143,6 +144,11 @@ SELECT 'noise:' || g || ':' || n,
     WHEN n % 4 = 1 THEN 'aws_ssm_host_platform'
     ELSE 'sbom.component'
   END,
+  fact_domain_family(CASE
+    WHEN n % 4 = 0 THEN 'aws_ssm_host_application'
+    WHEN n % 4 = 1 THEN 'aws_ssm_host_platform'
+    ELSE 'sbom.component'
+  END),
   'noise:' || g || ':' || n, '1.0.0', 'synthetic', 'noise:' || n, now(), now(), false,
   CASE
     WHEN n % 4 = 0 THEN jsonb_build_object(

@@ -97,8 +97,8 @@ func indexCorpusFact(ctx context.Context, exec db.Executor, scopeID, generationI
 func (c *corpus) fact(factID, scopeID, generationID, kind, payload string) {
 	c.t.Helper()
 	c.exec(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)`,
 		factID, scopeID, generationID, kind, corpusBase, payload)
 	if err := indexCorpusFact(c.ctx, postgres.SQLDB{DB: c.db}, scopeID, generationID, kind, payload); err != nil {
 		c.t.Fatalf("seed fact %s index: %v", factID, err)

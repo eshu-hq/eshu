@@ -122,9 +122,9 @@ func driftJSONBNullInsertFact(t *testing.T, db *sql.DB, factID, scopeID, generat
 	t.Helper()
 	if _, err := db.ExecContext(context.Background(), `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)
+VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $1, 'git', $1, $4, $4, $5::jsonb)
 ON CONFLICT (fact_id) DO NOTHING
 `, factID, scopeID, generationID, observedAt, payloadJSON); err != nil {
 		t.Fatalf("insert fact_records (%s) error = %v, want nil", factID, err)

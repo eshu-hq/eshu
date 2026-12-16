@@ -300,12 +300,12 @@ func TestCloudDNSStoreLiveActiveGenRetryCascadeAndScoping(t *testing.T) {
 	seedScopeGenLive(ctx, t, db, sibScope, "aws", "111122223333:us-west-2:s3", "gen-s3-old", "superseded", "gen-s3-cur", now.Add(-time.Hour))
 	seedScopeGenLive(ctx, t, db, sibScope, "aws", "111122223333:us-west-2:s3", "gen-s3-cur", "active", "gen-s3-cur", now)
 	mustExecDNSSQL(ctx, t, db, "insert s3 superseded", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, 'gen-s3-old', 'aws_resource', 's3-old', 'aws', 's3-old', $3, $3, '{"account_id":"111122223333","resource_type":"aws_s3_bucket","resource_id":"old-bkt"}'::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, 'gen-s3-old', 'aws_resource', fact_domain_family('aws_resource'), 's3-old', 'aws', 's3-old', $3, $3, '{"account_id":"111122223333","resource_type":"aws_s3_bucket","resource_id":"old-bkt"}'::jsonb)`,
 		"fact-s3-old", sibScope, now.Add(-time.Hour))
 	mustExecDNSSQL(ctx, t, db, "insert s3 active", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, 'gen-s3-cur', 'aws_resource', 's3-cur', 'aws', 's3-cur', $3, $3, '{"account_id":"111122223333","resource_type":"aws_s3_bucket","resource_id":"cur-bkt"}'::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, 'gen-s3-cur', 'aws_resource', fact_domain_family('aws_resource'), 's3-cur', 'aws', 's3-cur', $3, $3, '{"account_id":"111122223333","resource_type":"aws_s3_bucket","resource_id":"cur-bkt"}'::jsonb)`,
 		"fact-s3-cur", sibScope, now)
 
 	uncommittedSiblings, err := store.ListAccountSiblingScopes(ctx, "aws", "111122223333", awsScope)
@@ -369,8 +369,8 @@ VALUES ($1, $2, 'gen-s3-cur', 'aws_resource', 's3-cur', 'aws', 's3-cur', $3, $3,
 	seedScopeGenLive(ctx, t, db, azCaseScope, "azure", "Sub-Mixed-Live", "gen-az-case", "active", "gen-az-case", now)
 	seedPhaseCommittedLive(ctx, t, db, azCaseScope, "azure_resource_materialization:", "gen-az-case", now)
 	mustExecDNSSQL(ctx, t, db, "insert mixed azure zone", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('fact-az-case', $1, 'gen-az-case', 'azure_cloud_resource', 'az-case', 'azure', 'az-case', $2, $2, '{"subscription_id":"1111-Mixed-Live-Sub","resource_type":"Microsoft.Network/dnsZones","arm_resource_id":"/subscriptions/1111-Mixed-Live-Sub/resourceGroups/RG/providers/Microsoft.Network/dnsZones/mixed.az"}'::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('fact-az-case', $1, 'gen-az-case', 'azure_cloud_resource', fact_domain_family('azure_cloud_resource'), 'az-case', 'azure', 'az-case', $2, $2, '{"subscription_id":"1111-Mixed-Live-Sub","resource_type":"Microsoft.Network/dnsZones","arm_resource_id":"/subscriptions/1111-Mixed-Live-Sub/resourceGroups/RG/providers/Microsoft.Network/dnsZones/mixed.az"}'::jsonb)`,
 		azCaseScope, now)
 	azLoaded, err := store.LoadActiveAccountResources(ctx, "azure", "1111-mixed-live-sub")
 	if err != nil || len(azLoaded) != 1 || azLoaded[0].FactID != "fact-az-case" {
@@ -452,8 +452,8 @@ func TestCloudDNSStoreLiveScaledExplainAndLatency(t *testing.T) {
 		}
 		for fIdx := 0; fIdx < 20; fIdx++ {
 			mustExecDNSSQL(ctx, t, db, "seed scaled fact_records", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'aws_resource', $4, 'aws', $4, $5, $5, jsonb_build_object('account_id', $6::text, 'resource_type', 'aws_elbv2_load_balancer', 'resource_id', $7::text))`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $4, 'aws', $4, $5, $5, jsonb_build_object('account_id', $6::text, 'resource_type', 'aws_elbv2_load_balancer', 'resource_id', $7::text))`,
 				fmt.Sprintf("f-%s-%02d", acct, fIdx), scopeID, "gen-cur-"+acct, fmt.Sprintf("sk-%s-%02d", acct, fIdx), now, acct, fmt.Sprintf("alb-%02d", fIdx))
 		}
 	}

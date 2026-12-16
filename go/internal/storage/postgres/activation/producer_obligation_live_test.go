@@ -151,9 +151,10 @@ INSERT INTO scope_generations
     (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ('consumer-current', 'k8s:consumer', 'sync', $1, $1, 'active', $1)`, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 VALUES ('consumer-pod', 'k8s:consumer', 'consumer-current', 'kubernetes_live.pod_template',
+    fact_domain_family('kubernetes_live.pod_template'),
     'kubernetes_live.pod_template:consumer-pod', 'kubernetes', 'consumer-pod',
     $1, $1, FALSE,
     '{"object_id": "pod-consumer-1", "image_refs": ["example/app:v1"],

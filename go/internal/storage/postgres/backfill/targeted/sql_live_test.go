@@ -54,8 +54,8 @@ VALUES ($1, $2, 'poll', $3, $3, $4)`, generationID, scopeID, targetedDiffBase.Ad
 	}
 	repoFact := func(factID, scopeID, generationID, payload string, offset time.Duration) {
 		exec(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', fact_domain_family('repository'), $1, 'git', $1, $4, $4, $5::jsonb)`,
 			factID, scopeID, generationID, targetedDiffBase.Add(offset), payload)
 	}
 

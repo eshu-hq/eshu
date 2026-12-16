@@ -216,8 +216,8 @@ func activateSuccessor(database *sql.DB, generationID string) error {
 		{`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ($1, 'git:tgt', 'poll', $2, $2, 'active', $2)`, []any{generationID, at}},
 		{
-			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'git:tgt', $2, 'repository', $1, 'git', $1, $3, $3, '{"repo_id":"repo-tgt","name":"payments-service"}'::jsonb)`,
+			`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, 'git:tgt', $2, 'repository', fact_domain_family('repository'), $1, 'git', $1, $3, $3, '{"repo_id":"repo-tgt","name":"payments-service"}'::jsonb)`,
 			[]any{"repo-" + generationID + "-repo-tgt", generationID, targetedDiffBase},
 		},
 		{`UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = 'git:tgt'`, []any{generationID}},

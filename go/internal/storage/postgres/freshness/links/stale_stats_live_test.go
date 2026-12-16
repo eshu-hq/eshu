@@ -70,9 +70,9 @@ func TestIncrementalLinkSurvivesStaleScopeStatistics(t *testing.T) {
 	l.seedBulkGeneration(t, scope, scope+"-g0", keys, 0)
 	// g1 drops the first `removed` keys, so the link deletes that many state rows.
 	l.exec(t, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-SELECT $2 || '/' || i, $1, $2, 'content_entity', 'ent:' || i, 'git', 'ent:' || i, 'f' || (i / 50) || '.go',
+SELECT $2 || '/' || i, $1, $2, 'content_entity', fact_domain_family('content_entity'), 'ent:' || i, 'git', 'ent:' || i, 'f' || (i / 50) || '.go',
        $4, $4, FALSE, jsonb_build_object('n', i, 'v', CASE WHEN i % 97 = 0 THEN 1 ELSE 0 END, 'body', repeat('x', 200))
 FROM generate_series($3::int + 1, $5::int) AS i`, scope, scope+"-g1", removed, fixtureEpoch, keys)
 	l.journal(t, scope, scope+"-g0", "")

@@ -96,9 +96,9 @@ func tf8875InsertFact(t *testing.T, db *sql.DB, factID, scopeSuffix, payloadJSON
 	}
 	if _, err := db.ExecContext(context.Background(), `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)
 ON CONFLICT (fact_id) DO NOTHING
 `, factID, scopeID, generationID, kind, observedAt, payloadJSON); err != nil {
 		t.Fatalf("insert fact_records (%s) error = %v, want nil", factID, err)
@@ -224,10 +224,10 @@ func tf8875SeedBackendsFixture(t *testing.T, db *sql.DB) {
 	// 3,000 array-less files plus 400 variables-only files in scope A.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
 SELECT 'fact:tf8875-a:decoy:' || g,
-       'repo_snapshot:tf8875-a', 'gen:tf8875-a', 'file',
+       'repo_snapshot:tf8875-a', 'gen:tf8875-a', 'file', fact_domain_family('file'),
        'fact:tf8875-a:decoy:' || g, 'git',
        'fact:tf8875-a:decoy:' || g,
        TIMESTAMPTZ '2026-10-30 12:00:00+00', TIMESTAMPTZ '2026-10-30 12:00:00+00',
@@ -239,10 +239,10 @@ ON CONFLICT (fact_id) DO NOTHING
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
 SELECT 'fact:tf8875-a:vardecoy:' || g,
-       'repo_snapshot:tf8875-a', 'gen:tf8875-a', 'file',
+       'repo_snapshot:tf8875-a', 'gen:tf8875-a', 'file', fact_domain_family('file'),
        'fact:tf8875-a:vardecoy:' || g, 'git',
        'fact:tf8875-a:vardecoy:' || g,
        TIMESTAMPTZ '2026-10-30 12:00:00+00', TIMESTAMPTZ '2026-10-30 12:00:00+00',

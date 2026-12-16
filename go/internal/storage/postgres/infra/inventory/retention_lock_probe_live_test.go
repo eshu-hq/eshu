@@ -51,9 +51,9 @@ SELECT $1 || '-old-' || g, $1, 'snapshot', now() - interval '31 days', now() - i
 FROM generate_series(1, $2::int) g`, []any{scope, retentionProbeGenerations}},
 		{
 			`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT $1 || '/f' || g || '/' || e, $1, $1 || '-old-' || g, 'content_entity', $1 || '/f' || g || '/' || e,
+SELECT $1 || '/f' || g || '/' || e, $1, $1 || '-old-' || g, 'content_entity', fact_domain_family('content_entity'), $1 || '/f' || g || '/' || e,
        'git', $1 || '/f' || g || '/' || e, now(), now(),
        jsonb_build_object('repo_id', $4::text, 'entity_id', $4::text || '/e' || g || '-' || e)
 FROM generate_series(1, $2::int) g, generate_series(1, $3::int) e`,

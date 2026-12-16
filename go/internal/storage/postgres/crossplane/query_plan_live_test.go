@@ -247,8 +247,8 @@ func seedCrossplaneRedriveXRD(ctx context.Context, t *testing.T, conn crossplane
 	// test), since fact_records.fact_id is a global primary key.
 	factID := "fact-xrd-" + generationID
 	crossplaneRedriveMustExec(ctx, t, conn, `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		VALUES ($1,$2,$3,'content_entity',$1,'git',$1,$4,$4,FALSE,jsonb_build_object('entity_type','CrossplaneXRD','entity_id',$1 || '-uid','entity_metadata', jsonb_build_object('group', $5::text, 'claim_kind', $6::text)))
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ($1,$2,$3,'content_entity',fact_domain_family('content_entity'),$1,'git',$1,$4,$4,FALSE,jsonb_build_object('entity_type','CrossplaneXRD','entity_id',$1 || '-uid','entity_metadata', jsonb_build_object('group', $5::text, 'claim_kind', $6::text)))
 		ON CONFLICT (fact_id) DO NOTHING
 	`, factID, scopeID, generationID, now, group, claimKind)
 }
@@ -266,9 +266,9 @@ func seedCrossplaneRedriveClaimScope(ctx context.Context, t *testing.T, conn cro
 		ON CONFLICT (generation_id) DO NOTHING
 	`, generationID, scopeID, now)
 	crossplaneRedriveMustExec(ctx, t, conn, `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT
-		    $1 || '-' || d::text, $2, $3, 'content_entity', $1 || '-' || d::text, 'git', $1 || '-' || d::text, $4, $4, FALSE,
+		    $1 || '-' || d::text, $2, $3, 'content_entity', fact_domain_family('content_entity'), $1 || '-' || d::text, 'git', $1 || '-' || d::text, $4, $4, FALSE,
 		    jsonb_build_object('entity_type','K8sResource','entity_id', $1 || '-uid-' || d::text, 'entity_metadata', jsonb_build_object('api_version', $5::text || '/v1', 'kind', $6::text))
 		FROM generate_series(0, $7::int-1) AS d
 		ON CONFLICT (fact_id) DO NOTHING

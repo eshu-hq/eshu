@@ -56,9 +56,9 @@ func seedRouteLivenessRailsFile(t *testing.T, ctx context.Context, exec func(str
 	)
 	now := time.Now().UTC()
 	exec(`INSERT INTO fact_records
-	  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+	  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
 	   observed_at, ingested_at, payload)
-	  VALUES ($1,$2,$3,'file',$1,'git',$1,$4,$4,$5::jsonb)`,
+	  VALUES ($1,$2,$3,'file',fact_domain_family('file'),$1,'git',$1,$4,$4,$5::jsonb)`,
 		"fact-routes-"+repoID, scopeID, generationID, now, payload)
 	_ = ctx
 }
