@@ -216,7 +216,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "disposable_gate": (1, 1),
     "disposable_query": (15, 15),
     "disposable_storage": (5, 8),
-    "ack_family": (22, 46),
+    "ack_family": (24, 51),
     "claim": (13, 36),
     "liveness": (7, 18),
     "fanout": (3, 3),

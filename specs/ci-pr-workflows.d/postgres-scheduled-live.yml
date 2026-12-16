@@ -137,6 +137,7 @@ workflows:
   - go/internal/storage/postgres/activation/*.go
   - go/internal/storage/postgres/active_work_qa_shape_proof_test.go
   - go/internal/storage/postgres/adapters_locked_write_batch.go
+  - go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go
   - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
   - go/internal/storage/postgres/argocd_scope_index_live_test.go
   - go/internal/storage/postgres/aws/cloud/*.go
@@ -177,6 +178,7 @@ workflows:
   - go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go
   - go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go
   - go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go
+  - go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_writers_live_test.go

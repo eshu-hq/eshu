@@ -1,4 +1,12 @@
 {
+  "go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go": {
+    "group": "ack_family",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestListActiveSecurityAlertReconciliationFactsKeyedEquivalentToLegacy",
+      "TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupIndexLive"
+    ]
+  },
   "go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go": {
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -81,6 +89,15 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive"
+    ]
+  },
+  "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go": {
+    "group": "ack_family",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCICDSupportPaginationKeepsLegacySnapshotAcrossV3CutoverPostgresLive",
+      "TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive",
+      "TestSBOMSupportLoadKeepsEmptyGenerationSnapshotPostgresLive"
     ]
   },
   "go/internal/storage/postgres/cross_scope_completion_ack_atomic_postgres_live_test.go": {
