@@ -7,9 +7,46 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 )
+
+type fakeRetireNonClaimingState struct {
+	mu    sync.Mutex
+	calls int
+	count int
+	err   error
+	hook  func()
+}
+
+var fakeRetireNonClaimingStates sync.Map // map[*fakeStore]*fakeRetireNonClaimingState
+
+func (f *fakeStore) retireNonClaimingState() *fakeRetireNonClaimingState {
+	if state, ok := fakeRetireNonClaimingStates.Load(f); ok {
+		return state.(*fakeRetireNonClaimingState)
+	}
+	fresh := &fakeRetireNonClaimingState{}
+	actual, _ := fakeRetireNonClaimingStates.LoadOrStore(f, fresh)
+	return actual.(*fakeRetireNonClaimingState)
+}
+
+func (f *fakeStore) RetireUnclaimedNonClaimingWorkItems(_ context.Context, _ time.Time) (int, error) {
+	state := f.retireNonClaimingState()
+	state.mu.Lock()
+	state.calls++
+	hook := state.hook
+	err := state.err
+	count := state.count
+	state.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
 
 // TestActiveMaintenanceRetiresNonClaimingBeforeReconcile proves #12884:
 // active maintenance retires never-claimed pending items for non-claiming
@@ -19,8 +56,11 @@ func TestActiveMaintenanceRetiresNonClaimingBeforeReconcile(t *testing.T) {
 	t.Parallel()
 
 	order := make([]string, 0, 3)
-	store := &fakeStore{retireNonClaimingCount: 2}
-	store.retireNonClaimingHook = func() { order = append(order, "retire_nonclaiming") }
+	store := &fakeStore{}
+	t.Cleanup(func() { fakeRetireNonClaimingStates.Delete(store) })
+	state := store.retireNonClaimingState()
+	state.count = 2
+	state.hook = func() { order = append(order, "retire_nonclaiming") }
 	store.expireHook = func() { order = append(order, "expire_stale") }
 	store.runReconcileHook = func(int) { order = append(order, "reconcile_runs") }
 
@@ -36,8 +76,8 @@ func TestActiveMaintenanceRetiresNonClaimingBeforeReconcile(t *testing.T) {
 	if err := service.runActiveMaintenance(context.Background()); err != nil {
 		t.Fatalf("runActiveMaintenance() error = %v, want nil", err)
 	}
-	if store.retireNonClaimingCalls != 1 {
-		t.Fatalf("retireNonClaimingCalls = %d, want 1", store.retireNonClaimingCalls)
+	if state.calls != 1 {
+		t.Fatalf("retireNonClaimingCalls = %d, want 1", state.calls)
 	}
 	if len(order) != 3 || order[0] != "retire_nonclaiming" || order[1] != "expire_stale" || order[2] != "reconcile_runs" {
 		t.Fatalf("call order = %v, want [retire_nonclaiming expire_stale reconcile_runs]", order)
@@ -48,7 +88,9 @@ func TestActiveMaintenancePropagatesRetireNonClaimingError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("retire failed")
-	store := &fakeStore{retireNonClaimingErr: boom}
+	store := &fakeStore{}
+	t.Cleanup(func() { fakeRetireNonClaimingStates.Delete(store) })
+	store.retireNonClaimingState().err = boom
 	service := Service{
 		Config: Config{DeploymentMode: deploymentModeActive, ClaimsEnabled: true}.withDefaults(),
 		Store:  store,
@@ -64,6 +106,7 @@ func TestServiceRunSkipsNonClaimingRetirementInDarkMode(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	store := &fakeStore{}
+	t.Cleanup(func() { fakeRetireNonClaimingStates.Delete(store) })
 	service := Service{
 		Config: Config{
 			DeploymentMode:    deploymentModeDark,
@@ -78,7 +121,7 @@ func TestServiceRunSkipsNonClaimingRetirementInDarkMode(t *testing.T) {
 	if err := service.Run(ctx); err != nil {
 		t.Fatalf("Run(dark) error = %v, want nil", err)
 	}
-	if store.retireNonClaimingCalls != 0 {
-		t.Fatalf("dark mode called RetireUnclaimedNonClaimingWorkItems %d times, want 0", store.retireNonClaimingCalls)
+	if got := store.retireNonClaimingState().calls; got != 0 {
+		t.Fatalf("dark mode called RetireUnclaimedNonClaimingWorkItems %d times, want 0", got)
 	}
 }

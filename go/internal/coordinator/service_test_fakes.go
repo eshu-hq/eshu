@@ -21,26 +21,22 @@ type fakeStore struct {
 	// enqueuedItems to model a finished run. It mirrors the real store's second
 	// NOT EXISTS clause: a target already planned under the same run ID is never
 	// re-admitted, whatever the run's status.
-	plannedItems           []workflow.WorkItem
-	reapedClaims           []workflow.Claim
-	reconcileErr           error
-	listErr                error
-	createRunErr           error
-	enqueueErr             error
-	reapErr                error
-	runReconcileErr        error
-	reapCalls              int
-	runReconcileCalls      int
-	runReconcileObserved   []time.Time
-	runReconcileHook       func(int)
-	expireCalls            int
-	expireErr              error
-	expireHook             func()
-	expiredItems           []workflow.ExpiredStaleRunItem
-	retireNonClaimingCalls int
-	retireNonClaimingCount int
-	retireNonClaimingErr   error
-	retireNonClaimingHook  func()
+	plannedItems         []workflow.WorkItem
+	reapedClaims         []workflow.Claim
+	reconcileErr         error
+	listErr              error
+	createRunErr         error
+	enqueueErr           error
+	reapErr              error
+	runReconcileErr      error
+	reapCalls            int
+	runReconcileCalls    int
+	runReconcileObserved []time.Time
+	runReconcileHook     func(int)
+	expireCalls          int
+	expireErr            error
+	expireHook           func()
+	expiredItems         []workflow.ExpiredStaleRunItem
 }
 
 type fakeOwnedPackageTargetReader struct {
@@ -189,17 +185,6 @@ func (f *fakeStore) ExpireStaleOpenRuns(_ context.Context, _ time.Time, _ time.D
 		return nil, f.expireErr
 	}
 	return append([]workflow.ExpiredStaleRunItem(nil), f.expiredItems...), nil
-}
-
-func (f *fakeStore) RetireUnclaimedNonClaimingWorkItems(_ context.Context, _ time.Time) (int, error) {
-	f.retireNonClaimingCalls++
-	if f.retireNonClaimingHook != nil {
-		f.retireNonClaimingHook()
-	}
-	if f.retireNonClaimingErr != nil {
-		return 0, f.retireNonClaimingErr
-	}
-	return f.retireNonClaimingCount, nil
 }
 
 func (f *fakeStore) ReconcileWorkflowRuns(_ context.Context, observedAt time.Time) (int, error) {
