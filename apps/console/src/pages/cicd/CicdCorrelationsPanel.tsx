@@ -31,6 +31,7 @@ import {
 } from "../../api/cicdRunCorrelations";
 import type { EshuApiClient } from "../../api/client";
 import { Panel, StatTile } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { useKeysetPager } from "../cloud/useKeysetPager";
 
@@ -465,7 +466,7 @@ function statRows(
       color: "var(--teal)",
       label: "Correlations",
       sub: "cheap aggregate",
-      value: count?.totalCorrelations ?? "-",
+      value: count ? fmt(count.totalCorrelations) : "—",
     },
     {
       color: "var(--blue)",
@@ -473,19 +474,19 @@ function statRows(
       sub: list
         ? `page ${pageNumber} · ${list.truncated ? "truncated" : "bounded list"}`
         : "bounded list",
-      value: list?.count ?? "-",
+      value: list?.count ?? "—",
     },
     {
       color: "var(--ember)",
       label: "Exact",
       sub: "outcome rollup",
-      value: count?.byOutcome.exact ?? "-",
+      value: count?.byOutcome.exact !== undefined ? fmt(count.byOutcome.exact) : "—",
     },
     {
       color: "var(--violet)",
       label: "Providers",
       sub: "reporting buckets",
-      value: count ? Object.keys(count.byProvider).length : "-",
+      value: count ? Object.keys(count.byProvider).length : "—",
     },
   ];
 }

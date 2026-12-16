@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
@@ -385,5 +388,27 @@ describe("CatalogPage", () => {
 
     fireEvent.keyDown(codeownersTab, { key: "Home" });
     expect(catalogTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps manifest table min-width compact enough for desktop viewports inside catalogPage.css", () => {
+    const css = readFileSync(path.resolve(__dirname, "catalogPage.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      render(<CatalogPage model={demoModel} />);
+      const region = screen.getByRole("region", { name: "Catalog entries" });
+      const table = screen.getByRole("table");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+      expect(getComputedStyle(table).minWidth).toBe("1160px");
+      const truthCol = table.querySelector("col.catalog-col-truth");
+      const freshnessCol = table.querySelector("col.catalog-col-freshness");
+      expect(truthCol).not.toBeNull();
+      expect(freshnessCol).not.toBeNull();
+      expect(getComputedStyle(truthCol!).width).toBe("90px");
+      expect(getComputedStyle(freshnessCol!).width).toBe("94px");
+    } finally {
+      style.remove();
+    }
   });
 });
