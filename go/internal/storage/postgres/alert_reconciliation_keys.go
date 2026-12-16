@@ -271,7 +271,7 @@ ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
 // security_alert_reconciliation_keys_lookup_idx (key_kind, key_value,
 // scope_id, generation_id, fact_id), deduplicates active (fact_id, scope_id,
 // generation_id) candidates in active_candidates AS MATERIALIZED with cursor
-// pushdown and fact_id ASC ordering, and probes fact_records by primary key.
+// pushdown, and probes fact_records by primary key (outer ORDER BY fact.fact_id ASC).
 // Driving from the sidecar instead of OR-ed correlated EXISTS subqueries lets
 // PostgreSQL execute Index Only Scans on security_alert_reconciliation_keys_lookup_idx
 // rather than scanning every active scope in fact_records_scope_generation_idx
@@ -306,7 +306,6 @@ active_candidates AS MATERIALIZED (
      AND generation.generation_id = ck.generation_id
     WHERE generation.status = 'active'
       AND ($5 = '' OR ck.fact_id > $5)
-    ORDER BY ck.fact_id ASC
 )
 SELECT
     fact.fact_id,

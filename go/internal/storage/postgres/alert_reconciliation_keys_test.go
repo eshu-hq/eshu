@@ -313,6 +313,9 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedQueryDrivesFromKeys(t *t
 	if strings.Contains(upper, "JOIN SECURITY_ALERT_RECONCILIATION_KEYS") {
 		t.Fatal("keyed query must not bare-join the key table; deduplicate candidates first so cursor paging stays exact")
 	}
+	if strings.Contains(upper, "ORDER BY CK.FACT_ID") {
+		t.Fatal("keyed query must not sort inside active_candidates without LIMIT; the outer query orders by fact.fact_id ASC")
+	}
 	for _, clause := range []string{
 		"WITH candidate_keys AS (",
 		"WHERE keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])",
@@ -322,7 +325,6 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedQueryDrivesFromKeys(t *t
 		"active_candidates AS MATERIALIZED (",
 		"SELECT DISTINCT ck.fact_id, ck.scope_id, ck.generation_id",
 		"($5 = '' OR ck.fact_id > $5)",
-		"ORDER BY ck.fact_id ASC",
 		"ORDER BY fact.fact_id ASC",
 		"LIMIT $6",
 	} {

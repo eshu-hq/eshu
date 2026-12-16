@@ -365,7 +365,7 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 		`SET LOCAL synchronous_commit = on`,
 		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
 		 SELECT id, kind, ck, id, ck, id, NOW(), NOW(), 'active', '{}'::jsonb FROM (
-		   SELECT 'sbom-12901-noise-' || g AS id, 'repository' AS kind, CASE WHEN g <= 300 THEN 'vulnerability_intelligence' ELSE 'git' END AS ck FROM generate_series(1, 400) AS g
+		   SELECT 'sbom-12901-noise-' || g AS id, 'repository' AS kind, CASE WHEN g <= 9000 THEN 'vulnerability_intelligence' ELSE 'git' END AS ck FROM generate_series(1, 10000) AS g
 		   UNION ALL SELECT 'sbom-12901-oci-' || g, 'oci_registry', 'oci_registry' FROM generate_series(1, 10) AS g
 		   UNION ALL VALUES ('sbom-12901-sbom', 'sbom_attestation', 'sbom_attestation'), ('sbom-12901-scan', 'scanner_worker', 'scanner_worker'), ('sbom-12901-synth', 'repository', 'synthetic'), ('image://derived/sbom-12901', 'repository', 'synthetic')
 		 ) AS s`,
@@ -374,9 +374,9 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 		`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || scope_id WHERE scope_id LIKE 'sbom-12901-%' OR scope_id = 'image://derived/sbom-12901'`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload) VALUES ('gen:sbom-12901-superseded', 'sbom-12901-sbom', 'test', NOW(), NOW(), 'superseded', '{}'::jsonb)`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 SELECT 'sbom-12901-noise-fact-' || g, 'sbom-12901-noise-' || (1 + (g % 400)), 'gen:sbom-12901-noise-' || (1 + (g % 400)),
-		        CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability.cve' ELSE 'file' END, fact_domain_family(CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability.cve' ELSE 'file' END),
-		        'noise-' || g, CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability_intelligence' ELSE 'git' END, 'test', 'noise-' || g, NOW(), NOW(), jsonb_build_object('padding', repeat('x', 120)) FROM generate_series(1, 4000) AS g`,
+		 SELECT 'sbom-12901-noise-fact-' || g, 'sbom-12901-noise-' || (1 + (g % 10000)), 'gen:sbom-12901-noise-' || (1 + (g % 10000)),
+		        CASE WHEN (1 + (g % 10000)) <= 9000 THEN 'vulnerability.cve' ELSE 'file' END, fact_domain_family(CASE WHEN (1 + (g % 10000)) <= 9000 THEN 'vulnerability.cve' ELSE 'file' END),
+		        'noise-' || g, CASE WHEN (1 + (g % 10000)) <= 9000 THEN 'vulnerability_intelligence' ELSE 'git' END, 'test', 'noise-' || g, NOW(), NOW(), jsonb_build_object('padding', repeat('x', 120)) FROM generate_series(1, 40000) AS g`,
 		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload)
 		 SELECT 'sbom-12901-oci-manifest-' || g, 'sbom-12901-oci-' || (1 + (g % 10)), 'gen:sbom-12901-oci-' || (1 + (g % 10)), 'oci_registry.image_manifest', fact_domain_family('oci_registry.image_manifest'), 'manifest-' || g,
 		        'oci_registry', 'oci_registry', 'manifest-' || g, NOW(), NOW(), jsonb_build_object('digest', 'sha256:other-' || g) FROM generate_series(1, 2000) AS g`,
@@ -440,7 +440,7 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 		t.Fatalf("SBOM parity mismatch: count=%d ref-new=%d new-ref=%d protected=%d (want 10,0,0,9)", gotCount, refMinusNew, newMinusRef, protectedCount)
 	}
 
-	assertSBOMPlan := func(mode string) {
+	assertSBOMPlan := func(mode string) string {
 		t.Helper()
 		tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
@@ -482,7 +482,19 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 			t.Fatalf("SBOM query (%s) did not use fact_records_scope_generation_idx:\n%s", mode, planJSON)
 		}
 		t.Logf("listActiveSBOMAttestationAttachmentFactsQuery (%s): %s", mode, planJSON)
+		return planJSON
 	}
-	assertSBOMPlan("auto")
-	assertSBOMPlan("force_generic_plan")
+	autoPlanJSON := assertSBOMPlan("auto")
+	_ = assertSBOMPlan("force_generic_plan")
+	var legacyPlanJSON string
+	if err := database.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+refQuery, keys, "", 500).Scan(&legacyPlanJSON); err != nil {
+		t.Fatalf("EXPLAIN legacy SBOM query: %v", err)
+	}
+	legacyBlocks, legacyFactBlocks, legacyMS := explainAnalyzeBuffersMetrics(t, legacyPlanJSON)
+	newBlocks, newFactBlocks, newMS := explainAnalyzeBuffersMetrics(t, autoPlanJSON)
+	t.Logf("sbom_attestation_attachment (10k scopes, 40k noise facts) BEFORE (legacy): total=%d fact=%d exec=%.2fms | AFTER (eligible_scopes+LATERAL): total=%d fact=%d exec=%.2fms",
+		legacyBlocks, legacyFactBlocks, legacyMS, newBlocks, newFactBlocks, newMS)
+	if newFactBlocks*5 >= legacyFactBlocks {
+		t.Fatalf("SBOM eligible_scopes+LATERAL fact_records buffers (%d) did not cut legacy buffers (%d) by >5x", newFactBlocks, legacyFactBlocks)
+	}
 }

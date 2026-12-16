@@ -281,10 +281,10 @@ PR_PATHS = {
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
-    # The four migrations the freshness scale fixture loads (001, 002, 003,
-    # 136) are already covered by this glob; listing them again cost the
-    # spec fragment four lines against the 500-line cap (#12593 review).
+    # Covers migrations 001/002/003/136 loaded by the freshness scale fixture (#12593).
     "go/internal/storage/postgres/migrations/**",
+    "go/internal/storage/postgres/alert_reconciliation_keys.go",
+    "go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go",
     # #11185: the projector queue, Ack journal, and activation code, their harnesses and tests.
     "go/internal/storage/postgres/activation/*.go",
     "go/internal/storage/postgres/freshness/aws/*.go",

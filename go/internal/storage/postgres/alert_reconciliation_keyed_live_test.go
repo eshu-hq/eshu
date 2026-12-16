@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -366,7 +367,7 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 		t.Fatalf("package-only keyed IDs = %v, want %v", got, want)
 	}
 
-	assertKeyedPlan := func(mode string) {
+	assertKeyedPlan := func(mode string) string {
 		t.Helper()
 		tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
@@ -379,7 +380,6 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 			}
 		}
 		var planJSON string
-		var explainTextRows *sql.Rows
 		if mode == "force_generic_plan" {
 			if _, err := tx.ExecContext(ctx,
 				"PREPARE eshu_alert_keyed_plan (text[], text[], text[], text[], text, integer) AS "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
@@ -394,27 +394,14 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 			if !strings.Contains(planJSON, "$1") {
 				t.Fatalf("keyed query (%s) did not produce a generic plan (missing $1 parameter):\n%s", mode, planJSON)
 			}
-			explainTextRows, err = tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+execStmt)
-		} else {
-			if err := tx.QueryRowContext(ctx,
-				"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
-				array.StringArray(repos), array.StringArray(pkgs),
-				array.StringArray(cves), array.StringArray(ghsas),
-				"", 500,
-			).Scan(&planJSON); err != nil {
-				t.Fatalf("EXPLAIN (%s): %v", mode, err)
-			}
-			explainTextRows, err = tx.QueryContext(ctx,
-				"EXPLAIN (ANALYZE, BUFFERS) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
-				array.StringArray(repos), array.StringArray(pkgs),
-				array.StringArray(cves), array.StringArray(ghsas),
-				"", 500,
-			)
+		} else if err := tx.QueryRowContext(ctx,
+			"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+			array.StringArray(repos), array.StringArray(pkgs),
+			array.StringArray(cves), array.StringArray(ghsas),
+			"", 500,
+		).Scan(&planJSON); err != nil {
+			t.Fatalf("EXPLAIN (%s): %v", mode, err)
 		}
-		if err != nil {
-			t.Fatalf("EXPLAIN text (%s): %v", mode, err)
-		}
-		defer func() { _ = explainTextRows.Close() }()
 		if strings.Contains(planJSON, `"Parent Relationship": "SubPlan"`) {
 			t.Fatalf("keyed query (%s) contains correlated SubPlan:\n%s", mode, planJSON)
 		}
@@ -443,16 +430,52 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 		if !sawFactPkey {
 			t.Fatalf("keyed query (%s) did not probe fact_records_pkey:\n%s", mode, planJSON)
 		}
-		var lines []string
-		for explainTextRows.Next() {
-			var line string
-			if err := explainTextRows.Scan(&line); err != nil {
-				t.Fatalf("scan explain text: %v", err)
-			}
-			lines = append(lines, line)
-		}
-		t.Logf("listActiveSecurityAlertReconciliationFactsKeyedQuery (%s):\n%s", mode, strings.Join(lines, "\n"))
+		t.Logf("listActiveSecurityAlertReconciliationFactsKeyedQuery (%s): %s", mode, planJSON)
+		return planJSON
 	}
-	assertKeyedPlan("auto")
-	assertKeyedPlan("force_generic_plan")
+	autoPlanJSON := assertKeyedPlan("auto")
+	_ = assertKeyedPlan("force_generic_plan")
+	// Before/after measurement on the same seeded PG18 corpus: legacy OR-EXISTS vs UNION-keyed.
+	const legacyOrExistsQuery = `SELECT fact.fact_id FROM fact_records AS fact JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id JOIN scope_generations AS generation ON generation.scope_id = fact.scope_id AND generation.generation_id = fact.generation_id WHERE fact.fact_kind IN ('security_alert.repository_alert','security_alert.code_scanning_alert','security_alert.secret_scanning_alert','security_alert.cloud_security_finding') AND fact.is_tombstone = FALSE AND generation.status = 'active' AND (EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[]))) AND ($5 = '' OR fact.fact_id > $5) ORDER BY fact.fact_id ASC LIMIT $6`
+	var legacyPlanJSON string
+	if err := conn.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+legacyOrExistsQuery,
+		array.StringArray(repos), array.StringArray(pkgs), array.StringArray(cves), array.StringArray(ghsas), "", 500,
+	).Scan(&legacyPlanJSON); err != nil {
+		t.Fatalf("EXPLAIN legacy OR-EXISTS: %v", err)
+	}
+	legacyBlocks, _, legacyMS := explainAnalyzeBuffersMetrics(t, legacyPlanJSON)
+	keyedBlocks, _, keyedMS := explainAnalyzeBuffersMetrics(t, autoPlanJSON)
+	t.Logf("alert_reconciliation_keyed BEFORE (OR-EXISTS): blocks=%d exec=%.2fms | AFTER (keyed UNION): blocks=%d exec=%.2fms",
+		legacyBlocks, legacyMS, keyedBlocks, keyedMS)
+	if keyedBlocks*5 >= legacyBlocks {
+		t.Fatalf("keyed UNION buffers (%d) did not cut legacy OR-EXISTS buffers (%d) by >5x", keyedBlocks, legacyBlocks)
+	}
+}
+
+func explainAnalyzeBuffersMetrics(t *testing.T, raw string) (totalBlocks, factBlocks int64, execMS float64) {
+	t.Helper()
+	type bufNode struct {
+		RelationName string    `json:"Relation Name"`
+		SharedHit    int64     `json:"Shared Hit Blocks"`
+		SharedRead   int64     `json:"Shared Read Blocks"`
+		Plans        []bufNode `json:"Plans"`
+	}
+	var top []struct {
+		ExecutionTime float64 `json:"Execution Time"`
+		Plan          bufNode `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &top); err != nil || len(top) == 0 {
+		t.Fatalf("decode EXPLAIN buffers JSON: err=%v len=%d\n%s", err, len(top), raw)
+	}
+	var walk func(n bufNode)
+	walk = func(n bufNode) {
+		if n.RelationName == "fact_records" {
+			factBlocks += n.SharedHit + n.SharedRead
+		}
+		for _, child := range n.Plans {
+			walk(child)
+		}
+	}
+	walk(top[0].Plan)
+	return top[0].Plan.SharedHit + top[0].Plan.SharedRead, factBlocks, top[0].ExecutionTime
 }
