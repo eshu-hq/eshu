@@ -1,16 +1,10 @@
 {
-  "go/internal/reducer/cicdrun/completion_change_test.go": {
-    "group": "completion",
-    "package": "github.com/eshu-hq/eshu/go/internal/reducer/cicdrun",
-    "tests": [
-      "TestWriteWithVerdictEmptyPassPriorGenerationLive"
-    ]
-  },
   "go/internal/storage/postgres/scope/completion/quiescence_live_test.go": {
     "group": "completion",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion",
     "tests": [
-      "TestProducerScopeQuiescenceLive"
+      "TestProducerScopeQuiescenceLive",
+      "TestWriteWithVerdictEmptyPassPriorGenerationLive"
     ]
   }
 }
