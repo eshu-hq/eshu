@@ -165,7 +165,10 @@ export function CatalogInventoryTab({
 }: CatalogInventoryTabProps): React.JSX.Element {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<CatalogFilter>("all");
-  const [snapshotPage, setSnapshotPage] = useState(0);
+  const [snapshotPageState, setSnapshotPageState] = useState<{
+    readonly page: number;
+    readonly source: readonly ServiceRow[];
+  }>({ page: 0, source: model.services });
   const [retryNonce, setRetryNonce] = useState(0);
   const inRouter = useInRouterContext();
 
@@ -218,8 +221,12 @@ export function CatalogInventoryTab({
           .toLowerCase()
           .includes(needle)),
   );
+  const currentSnapshotPage =
+    snapshotPageState.source === sourceServices ? snapshotPageState.page : 0;
+  const setSnapshotPage = (nextPage: number): void =>
+    setSnapshotPageState({ page: nextPage, source: sourceServices });
   const totalSnapshotPages = Math.max(1, Math.ceil(rows.length / SNAPSHOT_PAGE_SIZE));
-  const safeSnapshotPage = Math.min(snapshotPage, totalSnapshotPages - 1);
+  const safeSnapshotPage = Math.min(currentSnapshotPage, totalSnapshotPages - 1);
   const useClientPaging = !useServerPaging && rows.length > SNAPSHOT_PAGE_SIZE;
   const snapshotStart = safeSnapshotPage * SNAPSHOT_PAGE_SIZE;
   const snapshotEnd = Math.min(rows.length, snapshotStart + SNAPSHOT_PAGE_SIZE);
@@ -485,7 +492,7 @@ export function CatalogInventoryTab({
               <span className="t-mut">
                 {useClientPaging
                   ? `Page ${safeSnapshotPage + 1} of ${totalSnapshotPages} · showing ${snapshotStart + 1}–${snapshotEnd} of ${fmt(rows.length)} entries${snapshotTruncated && canServerPage ? " (more available via server pagination)" : ""}`
-                  : `Showing ${fmt(rows.length)} loaded rows (more available via server pagination)`}
+                  : `Showing ${rows.length} loaded rows (more available via server pagination)`}
               </span>
               <div className="catalog-wb-pager-actions">
                 {useClientPaging ? (

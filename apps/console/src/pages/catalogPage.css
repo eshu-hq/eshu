@@ -49,60 +49,60 @@
 }
 
 .catalog-table-manifest {
-  min-width: 1140px;
+  min-width: 1160px;
 }
 
 .catalog-table th,
 .catalog-table td {
-  padding-inline: 10px;
+  padding-inline: 8px;
 }
 
 .catalog-table .catalog-col-name {
-  width: 170px;
+  width: 154px;
 }
 
 .catalog-table .catalog-col-kind {
-  width: 80px;
-}
-
-.catalog-table .catalog-col-tier {
-  width: 68px;
-}
-
-.catalog-table .catalog-col-category {
-  width: 82px;
-}
-
-.catalog-table .catalog-col-domain {
-  width: 90px;
-}
-
-.catalog-table .catalog-col-language {
-  width: 82px;
-}
-
-.catalog-table .catalog-col-repository {
-  width: 152px;
-}
-
-.catalog-table .catalog-col-environments {
-  width: 102px;
-}
-
-.catalog-table .catalog-col-instances {
-  width: 84px;
-}
-
-.catalog-table .catalog-col-findings {
   width: 76px;
 }
 
+.catalog-table .catalog-col-tier {
+  width: 66px;
+}
+
+.catalog-table .catalog-col-category {
+  width: 88px;
+}
+
+.catalog-table .catalog-col-domain {
+  width: 86px;
+}
+
+.catalog-table .catalog-col-language {
+  width: 88px;
+}
+
+.catalog-table .catalog-col-repository {
+  width: 140px;
+}
+
+.catalog-table .catalog-col-environments {
+  width: 112px;
+}
+
+.catalog-table .catalog-col-instances {
+  width: 86px;
+}
+
+.catalog-table .catalog-col-findings {
+  width: 80px;
+}
+
 .catalog-table .catalog-col-truth {
-  width: 70px;
+  width: 90px;
 }
 
 .catalog-table .catalog-col-freshness {
-  width: 84px;
+  width: 94px;
 }
 
 .catalog-cell-value {
