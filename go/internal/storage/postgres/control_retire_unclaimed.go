@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -26,8 +27,9 @@ import (
 var ErrWorkflowRetireUnknownInstance = errors.New("retire unclaimed workflow work items: unknown collector instance")
 
 // ErrWorkflowRetireInstanceActive fails a never-claimed retirement while
-// the instance row is still enabled and not deactivated. A live collector
-// may still claim those pending rows, so the disposition is not valid yet.
+// the instance row is still enabled, claim-enabled, and not deactivated. A
+// live collector may still claim those pending rows, so the disposition is not
+// valid yet.
 var ErrWorkflowRetireInstanceActive = errors.New("retire unclaimed workflow work items: collector instance still configured")
 
 // RetiredUnclaimedItem names one work item the sanctioned never-claimed
@@ -113,6 +115,73 @@ func (s *WorkflowControlStore) RetireUnclaimedWorkItems(
 
 	s.recordUnclaimedRetired(ctx, collectorKind, instanceID, len(retired))
 	return retired, nil
+}
+
+// RetireUnclaimedNonClaimingWorkItems retires up to 100 never-claimed pending
+// workflow work items whose registered collector_instances row is non-claiming
+// (enabled = FALSE, claims_enabled = FALSE, or deactivated_at IS NOT NULL)
+// (eshu-hq/eshu#12884). An empty result with a nil error is a safe no-op;
+// repeated coordinator maintenance passes drain any residue without stalling
+// coordinator health on paused zero-replica collector instances.
+func (s *WorkflowControlStore) RetireUnclaimedNonClaimingWorkItems(
+	ctx context.Context,
+	now time.Time,
+) (int, error) {
+	if s.database == nil {
+		return 0, fmt.Errorf("workflow control store database is required")
+	}
+	const message = "retired automatically: never-claimed pending item for non-claiming collector instance"
+	rows, err := s.database.QueryContext(
+		ctx,
+		retireUnclaimedNonClaimingInstancesQuery,
+		now.UTC(),
+		workflow.FailureClassOperatorRetiredUnclaimed,
+		message,
+		workflow.FailureOperationOperatorRetire,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type instanceKey struct {
+		kind       string
+		instanceID string
+	}
+	counts := make(map[instanceKey]int)
+	total := 0
+	for rows.Next() {
+		var workItemID string
+		var scopeID string
+		var collectorKind string
+		var instanceID string
+		if err := rows.Scan(&workItemID, &scopeID, &collectorKind, &instanceID); err != nil {
+			return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+		}
+		counts[instanceKey{kind: collectorKind, instanceID: instanceID}]++
+		total++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+	}
+	if total == 0 {
+		return 0, nil
+	}
+
+	keys := make([]instanceKey, 0, len(counts))
+	for key := range counts {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].kind != keys[j].kind {
+			return keys[i].kind < keys[j].kind
+		}
+		return keys[i].instanceID < keys[j].instanceID
+	})
+	for _, key := range keys {
+		s.recordUnclaimedRetired(ctx, key.kind, key.instanceID, counts[key])
+	}
+	return total, nil
 }
 
 // retireUnclaimedEligible runs the retire statement on queryer and returns

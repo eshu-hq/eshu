@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -125,10 +126,11 @@ func TestRetireUnclaimedWorkItemsLocksSelectedRowsInWorkItemOrder(t *testing.T) 
 		`SKIP LOCKED`,
 		`failed_terminal`,
 		// The in-statement deconfiguration recheck (eshu-hq/eshu#10532
-		// F2): a reactivation that commits between the gate probe and
+		// F2, #12884): a reactivation that commits between the gate probe and
 		// this statement must retire nothing.
 		`NOT EXISTS`,
 		`collector_instances`,
+		`inst.claims_enabled`,
 		`deactivated_at IS NULL`,
 	} {
 		if !strings.Contains(retireSQL, want) {
@@ -275,5 +277,97 @@ func TestRecordUnclaimedRetiredEmitsCountAndLabels(t *testing.T) {
 	}
 	if _, ok := attrs["scope_id"]; ok {
 		t.Fatalf("retired labels carry scope_id: scope ids must never be metric labels")
+	}
+}
+
+// TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics proves #12884:
+// automatic retirement of never-claimed pending items for non-claiming
+// instances checks enabled, claims_enabled, and deactivated_at under #8261
+// lock ordering and records per-instance counter increments.
+func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+
+	database := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{"w-1", "scope-a", "ci_cd_run", "cicd-run-paused-a"},
+				{"w-2", "scope-b", "ci_cd_run", "cicd-run-paused-b"},
+				{"w-3", "scope-c", "ci_cd_run", "cicd-run-paused-a"},
+			}},
+			{rows: nil},
+		},
+	}
+	store := NewWorkflowControlStore(database)
+	store.Instruments = instruments
+
+	retired, err := store.RetireUnclaimedNonClaimingWorkItems(context.Background(), time.Date(2026, time.December, 15, 22, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("RetireUnclaimedNonClaimingWorkItems() error = %v, want nil", err)
+	}
+	if retired != 3 {
+		t.Fatalf("retired = %d, want 3", retired)
+	}
+	for _, want := range []string{
+		`NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL`,
+		`work.status = 'pending'`,
+		`work.attempt_count = 0`,
+		`work.current_claim_id IS NULL`,
+		`ORDER BY work.work_item_id COLLATE "C"`,
+		`FOR NO KEY UPDATE OF work SKIP LOCKED`,
+		`failed_terminal`,
+	} {
+		if !strings.Contains(database.queries[0].query, want) {
+			t.Errorf("non-claiming retire SQL missing %q", want)
+		}
+	}
+	if !strings.Contains(retireUnclaimedInstanceGateQuery, "AND claims_enabled") {
+		t.Fatalf("retireUnclaimedInstanceGateQuery missing claims_enabled check")
+	}
+
+	second, err := store.RetireUnclaimedNonClaimingWorkItems(context.Background(), time.Date(2026, time.December, 15, 22, 1, 0, 0, time.UTC))
+	if err != nil || second != 0 {
+		t.Fatalf("second RetireUnclaimedNonClaimingWorkItems() = (%d, %v), want (0, nil)", second, err)
+	}
+
+	var collected metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &collected); err != nil {
+		t.Fatalf("Collect() error = %v, want nil", err)
+	}
+	gotByInstance := map[string]int64{}
+	for _, sm := range collected.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_workflow_unclaimed_retired_total" {
+				continue
+			}
+			sum := m.Data.(metricdata.Sum[int64])
+			for _, dp := range sum.DataPoints {
+				var inst string
+				for _, attr := range dp.Attributes.ToSlice() {
+					if string(attr.Key) == "collector_instance_id" {
+						inst = attr.Value.AsString()
+					}
+				}
+				gotByInstance[inst] = dp.Value
+			}
+		}
+	}
+	if gotByInstance["cicd-run-paused-a"] != 2 || gotByInstance["cicd-run-paused-b"] != 1 {
+		t.Fatalf("metric counts = %v, want paused-a=2 paused-b=1", gotByInstance)
+	}
+}
+
+func TestRetireUnclaimedNonClaimingWorkItemsRequiresDB(t *testing.T) {
+	t.Parallel()
+
+	store := &WorkflowControlStore{}
+	if _, err := store.RetireUnclaimedNonClaimingWorkItems(context.Background(), time.Now()); err == nil {
+		t.Fatal("nil database error = nil, want non-nil")
 	}
 }

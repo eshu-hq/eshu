@@ -95,6 +95,13 @@ func (s Service) runActiveMaintenance(ctx context.Context) error {
 	if err := s.runSemanticProviderClaims(ctx); err != nil {
 		return fmt.Errorf("drain semantic provider claims: %w", err)
 	}
+	// Retire never-claimed pending work items for non-claiming instances
+	// before expiring stale runs and reconciling runs, so paused instances
+	// close their runs immediately instead of stalling coordinator health
+	// (eshu-hq/eshu#12884).
+	if err := s.runRetireUnclaimedNonClaimingWorkItems(ctx); err != nil {
+		return fmt.Errorf("retire unclaimed work items for non-claiming instances: %w", err)
+	}
 	// Expire stale open runs before reconciling them so a wedged run's
 	// freshly terminal rows let the same pass's reconcile close the run
 	// and release its targets' open-target guard (eshu-hq/eshu#10791).
@@ -239,6 +246,20 @@ func (s Service) runReapExpiredClaims(ctx context.Context) error {
 		Duration:   time.Since(startedAt),
 		ReapedRows: len(claims),
 	})
+	return nil
+}
+
+func (s Service) runRetireUnclaimedNonClaimingWorkItems(ctx context.Context) error {
+	retired, err := s.Store.RetireUnclaimedNonClaimingWorkItems(ctx, s.now().UTC())
+	if err != nil {
+		return err
+	}
+	if retired > 0 && s.Logger != nil {
+		s.Logger.Info(
+			"retired unclaimed pending work items for non-claiming collector instances",
+			"retired_items", retired,
+		)
+	}
 	return nil
 }
 

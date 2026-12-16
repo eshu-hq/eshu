@@ -5,12 +5,14 @@ package postgres
 
 // retireUnclaimedInstanceGateQuery reports, for one (collector_kind,
 // collector_instance_id) pair, whether any collector_instances row names it
-// (known) and whether that row is still an enabled, non-deactivated
-// configuration (active). The sanctioned never-claimed retirement
-// (eshu-hq/eshu#10532) proceeds only when the instance is known and not
-// active: an unknown pair is a typo to fail closed on, and an active pair
-// may still have a live collector claiming its pending rows. Both answers
-// come from one statement so the gate is a single round trip.
+// (known) and whether that row is still an enabled, claim-enabled,
+// non-deactivated configuration (active). The sanctioned never-claimed
+// retirement (eshu-hq/eshu#10532, #12884) proceeds only when the instance is
+// known and not active: an unknown pair is a typo to fail closed on, and an
+// active pair may still have a live collector claiming its pending rows. A
+// paused instance with claims_enabled = FALSE cannot claim work, so it is not
+// active and is eligible for retirement. Both answers come from one statement
+// so the gate is a single round trip.
 const retireUnclaimedInstanceGateQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -24,24 +26,26 @@ EXISTS (
     WHERE instance_id = $1
       AND collector_kind = $2
       AND enabled
+      AND claims_enabled
       AND deactivated_at IS NULL
 ) AS active
 `
 
 // retireUnclaimedActiveRecheckSQL rechecks the deconfiguration inside the
 // retire statement. The gate probe runs first and fails fast on unknown or
-// still-configured instances, but a reactivation landing between the gate
-// and the retire must not retire rows under a live collector. The NOT
-// EXISTS shares the statement snapshot with the row locks, so the retire
-// either runs while the instance is still deconfigured (proceeds) or after
-// the reactivation committed (retires nothing; the operator retries into a
-// 409). $1 is the collector kind, $2 the instance id.
+// still-claiming instances, but a reactivation landing between the gate and
+// the retire must not retire rows under a live collector. The NOT EXISTS
+// shares the statement snapshot with the row locks, so the retire either runs
+// while the instance is still non-claiming (proceeds) or after reactivation
+// committed (retires nothing; the operator retries into a 409). $1 is the
+// collector kind, $2 the instance id.
 const retireUnclaimedActiveRecheckSQL = `AND NOT EXISTS (
       SELECT 1
       FROM collector_instances AS inst
       WHERE inst.instance_id = $2
         AND inst.collector_kind = $1
         AND inst.enabled
+        AND inst.claims_enabled
         AND inst.deactivated_at IS NULL
     )`
 
@@ -113,4 +117,78 @@ WITH selected AS (
         work.scope_id
 )
 SELECT * FROM updated ORDER BY work_item_id ASC
+`
+
+// retireUnclaimedNonClaimingInstancesQuery automatically retires up to 100
+// never-claimed pending workflow_work_items whose registered
+// collector_instances row is non-claiming (NOT enabled, NOT claims_enabled, or
+// deactivated_at IS NOT NULL) (eshu-hq/eshu#12884). It follows the exact
+// #8261 lock order (selected newest-first -> locked in work_item_id COLLATE "C"
+// order under FOR NO KEY UPDATE OF work SKIP LOCKED -> updated with full
+// EvalPlanQual rechecks), so concurrent claims or reactivations serialize
+// cleanly with zero deadlocks and unknown instances fail closed (the EXISTS
+// predicate matches only registered non-claiming instances).
+const retireUnclaimedNonClaimingInstancesQuery = `
+WITH selected AS (
+    SELECT work.work_item_id, work.status AS selected_status
+    FROM workflow_work_items AS work
+    JOIN collector_instances AS inst
+      ON inst.instance_id = work.collector_instance_id
+     AND inst.collector_kind = work.collector_kind
+    WHERE work.status = 'pending'
+      AND work.attempt_count = 0
+      AND work.current_claim_id IS NULL
+      AND (NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL)
+    ORDER BY work.updated_at DESC, work.work_item_id ASC
+    LIMIT 100
+), locked AS (
+    SELECT work.work_item_id, work.scope_id, work.collector_kind, work.collector_instance_id, selected.selected_status
+    FROM workflow_work_items AS work
+    JOIN selected ON selected.work_item_id = work.work_item_id
+    WHERE work.status = selected.selected_status
+      AND work.status = 'pending'
+      AND work.attempt_count = 0
+      AND work.current_claim_id IS NULL
+      AND EXISTS (
+          SELECT 1
+          FROM collector_instances AS inst
+          WHERE inst.instance_id = work.collector_instance_id
+            AND inst.collector_kind = work.collector_kind
+            AND (NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL)
+      )
+    ORDER BY work.work_item_id COLLATE "C"
+    FOR NO KEY UPDATE OF work SKIP LOCKED
+), updated AS (
+    UPDATE workflow_work_items AS work
+    SET status = 'failed_terminal',
+        current_claim_id = NULL,
+        current_owner_id = NULL,
+        lease_expires_at = NULL,
+        updated_at = $1,
+        last_failure_class = $2,
+        last_failure_message = $3,
+        last_failure_operation = $4,
+        last_failure_terminal = TRUE
+    FROM locked
+    WHERE work.work_item_id = locked.work_item_id
+      AND work.status = locked.selected_status
+      AND work.status = 'pending'
+      AND work.attempt_count = 0
+      AND work.current_claim_id IS NULL
+      AND EXISTS (
+          SELECT 1
+          FROM collector_instances AS inst
+          WHERE inst.instance_id = work.collector_instance_id
+            AND inst.collector_kind = work.collector_kind
+            AND (NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL)
+      )
+    RETURNING
+        work.work_item_id,
+        work.scope_id,
+        work.collector_kind,
+        work.collector_instance_id
+)
+SELECT work_item_id, scope_id, collector_kind, collector_instance_id
+FROM updated
+ORDER BY work_item_id ASC
 `
