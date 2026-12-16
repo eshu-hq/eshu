@@ -219,6 +219,7 @@ workflows:
   - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
+  - go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go

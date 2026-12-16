@@ -76,7 +76,8 @@ target_key_facts AS MATERIALIZED (
             fact.generation_id,
             fact.payload
         FROM fact_records AS fact
-        WHERE fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.known_exploited')
+        WHERE fact.domain_family = 'supply_chain'
+          AND fact.fact_kind IN ('vulnerability.cve', 'vulnerability.affected_package', 'vulnerability.known_exploited')
           AND fact.is_tombstone = FALSE
           AND ` + AdvisoryKeyExprSQL + ` = tk.advisory_key
         OFFSET 0
@@ -127,6 +128,7 @@ target_ghsa_raw AS MATERIALIZED (
             ` + GHSACopyRetractedExprSQL + ` AS retracted
         FROM fact_records AS fact
         WHERE fact.fact_kind = 'vulnerability.cve'
+          AND fact.domain_family = 'supply_chain'
           AND fact.is_tombstone = FALSE
           AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
           AND ` + GHSACopyNormExprSQL + ` = tn.advisory_norm
@@ -157,6 +159,7 @@ ghsa_newest_copy AS (
         EXISTS (
             SELECT 1 FROM fact_records AS pkg
             WHERE pkg.fact_kind = 'vulnerability.affected_package'
+              AND pkg.domain_family = 'supply_chain'
               AND pkg.is_tombstone = FALSE
               AND LOWER(TRIM(pkg.payload->>'source')) = 'ghsa'
               AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pkg.payload->>'advisory_id'), ''), NULLIF(TRIM(pkg.payload->>'ghsa_id'), ''), NULLIF(TRIM(pkg.payload->>'cve_id'), '')))) = ranked.advisory_norm
@@ -219,11 +222,92 @@ SELECT
 FROM joined
 ORDER BY advisory_key ASC`
 
+// fullSweepGHSANewestCopyCTE and fullSweepGHSACopyKeepPredicate mirror
+// GHSANewestCopyCTE and GHSACopyKeepPredicate (cte.go) with core-only
+// domain_family = 'supply_chain' partition-pruning predicates (#11944).
+// Keeping cte.go untouched avoids breaking eshu-api's least-privilege reader
+// column grants until eshu-api grants SELECT(domain_family); unit tests pin
+// byte-identical equivalence once the three pruning lines are stripped.
+const fullSweepGHSANewestCopyCTE = `ghsa_newest_copy AS (
+    SELECT DISTINCT ON (ranked.advisory_norm) ranked.advisory_norm, ranked.scope_id, ranked.generation_id,
+        EXISTS (
+            SELECT 1 FROM fact_records AS pkg
+            JOIN ingestion_scopes AS pscope
+              ON pkg.scope_id = pscope.scope_id
+             AND pscope.active_generation_id = pkg.generation_id
+            JOIN scope_generations AS pgeneration
+              ON pgeneration.scope_id = pkg.scope_id
+             AND pgeneration.generation_id = pkg.generation_id
+            WHERE pkg.fact_kind = 'vulnerability.affected_package'
+              AND pkg.domain_family = 'supply_chain'
+              AND pkg.is_tombstone = FALSE
+              AND pgeneration.status = 'active'
+              AND LOWER(TRIM(pkg.payload->>'source')) = 'ghsa'
+              AND UPPER(TRIM(COALESCE(NULLIF(TRIM(pkg.payload->>'advisory_id'), ''), NULLIF(TRIM(pkg.payload->>'ghsa_id'), ''), NULLIF(TRIM(pkg.payload->>'cve_id'), '')))) = ranked.advisory_norm
+              AND pkg.scope_id = ranked.scope_id
+              AND pkg.generation_id = ranked.generation_id
+        ) AS winner_has_package
+    FROM (
+        SELECT ` + GHSACopyNormExprSQL + ` AS advisory_norm,
+            fact.scope_id, fact.generation_id, fact.fact_id AS fact_id,
+            ` + GHSACopyModifiedExprSQL + ` AS modified_ts,
+            ` + GHSACopyRetractedExprSQL + ` AS retracted
+        FROM fact_records AS fact
+        JOIN ingestion_scopes AS scope
+          ON fact.scope_id = scope.scope_id
+         AND scope.active_generation_id = fact.generation_id
+        JOIN scope_generations AS generation
+          ON generation.scope_id = fact.scope_id
+         AND generation.generation_id = fact.generation_id
+        WHERE fact.fact_kind = 'vulnerability.cve'
+          AND fact.domain_family = 'supply_chain'
+          AND fact.is_tombstone = FALSE
+          AND generation.status = 'active'
+          AND LOWER(TRIM(fact.payload->>'source')) = 'ghsa'
+    ) AS ranked
+    WHERE ranked.advisory_norm IS NOT NULL
+    ORDER BY ranked.advisory_norm, ranked.modified_ts DESC NULLS LAST, ranked.retracted ASC, ranked.fact_id DESC
+),
+`
+
+const fullSweepGHSACopyKeepPredicate = `(
+        fact.fact_kind NOT IN ('vulnerability.cve', 'vulnerability.affected_package')
+        OR LOWER(TRIM(fact.payload->>'source')) IS DISTINCT FROM 'ghsa'
+        OR ` + GHSACopyNormExprSQL + ` IS NULL
+        OR (fact.scope_id, fact.generation_id) IN (
+            SELECT w.scope_id, w.generation_id FROM ghsa_newest_copy AS w
+            WHERE w.advisory_norm = ` + GHSACopyNormExprSQL + `
+        )
+        OR (fact.fact_kind = 'vulnerability.affected_package'
+            AND NOT EXISTS (
+                SELECT 1 FROM ghsa_newest_copy AS w
+                WHERE w.advisory_norm = ` + GHSACopyNormExprSQL + `
+            ))
+        OR (fact.fact_kind = 'vulnerability.affected_package'
+            AND EXISTS (
+                SELECT 1 FROM ghsa_newest_copy AS w
+                WHERE w.advisory_norm = ` + GHSACopyNormExprSQL + `
+                  AND NOT w.winner_has_package
+            ))
+        OR (fact.fact_kind = 'vulnerability.affected_package'
+            AND NOT EXISTS (
+                SELECT 1 FROM fact_records AS own_cve
+                WHERE own_cve.fact_kind = 'vulnerability.cve'
+                  AND own_cve.domain_family = 'supply_chain'
+                  AND own_cve.is_tombstone = FALSE
+                  AND own_cve.scope_id = fact.scope_id
+                  AND own_cve.generation_id = fact.generation_id
+                  AND (own_cve.payload->>'source') = (fact.payload->>'source')
+                  AND (own_cve.payload->>'advisory_id') = (fact.payload->>'advisory_id')
+            ))
+    )`
+
 // FullSweepStreamQuery computes every active rollup row with advisory_key > $1
-// in ascending advisory_key order in a single pass, sharing the exact same
-// GHSA newest-copy CTE, vuln_facts projection, and joined aggregates as
-// ListCatalogQuery.
-const FullSweepStreamQuery = `WITH ` + GHSANewestCopyCTE + `vuln_facts AS (
+// in ascending advisory_key order in a single pass, matching the same GHSA
+// newest-copy CTE semantics as ListCatalogQuery (via the private fullSweep
+// mirror with domain_family = 'supply_chain' pruning) and sharing the same
+// vuln_facts projection and joined aggregates.
+const FullSweepStreamQuery = `WITH ` + fullSweepGHSANewestCopyCTE + `vuln_facts AS (
     SELECT
 ` + VulnFactProjectionColumnsSQL + `,
         fact.scope_id AS scope_id
@@ -235,9 +319,10 @@ const FullSweepStreamQuery = `WITH ` + GHSANewestCopyCTE + `vuln_facts AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.cve'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
-      AND ` + GHSACopyKeepPredicate + `
+      AND ` + fullSweepGHSACopyKeepPredicate + `
     UNION ALL
     SELECT
 ` + VulnFactProjectionColumnsSQL + `,
@@ -250,9 +335,10 @@ const FullSweepStreamQuery = `WITH ` + GHSANewestCopyCTE + `vuln_facts AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.affected_package'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
-      AND ` + GHSACopyKeepPredicate + `
+      AND ` + fullSweepGHSACopyKeepPredicate + `
     UNION ALL
     SELECT
 ` + VulnFactProjectionColumnsSQL + `,
@@ -265,6 +351,7 @@ const FullSweepStreamQuery = `WITH ` + GHSANewestCopyCTE + `vuln_facts AS (
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
     WHERE fact.fact_kind = 'vulnerability.known_exploited'
+      AND fact.domain_family = 'supply_chain'
       AND fact.is_tombstone = FALSE
       AND generation.status = 'active'
 ),

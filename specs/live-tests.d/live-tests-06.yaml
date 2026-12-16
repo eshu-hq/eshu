@@ -345,6 +345,11 @@ tests:
     class: verified_scheduled
     reason: "#11944 Stage 2B PR2a+PR3 postgres-scheduled readiness_a proof on live PostgreSQL 18: all five production fact_records writers dual-write the exact domain_family, same-family DO UPDATE preserves it, cross-family update fails closed with 23514, unmapped kinds fail in Go with zero rows written, legacy 17-column INSERT omitting domain_family fails closed with 23502 and zero rows"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11944 Stage 2B PR4a part 1 postgres-scheduled readiness_a proof on live PostgreSQL 18: generationRetentionKeyIndexesQuery accepts leaf-local fact_records_code indexes via pg_inherits while failing closed on missing, indisvalid=false, or unrelated-table indexes; EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) proves plan-time 1-of-8 (and exact k-of-8 multi-family) partition pruning across facts_filtered, generation_retention, supply_chain_impact_winners_keyed, and advisory/rollup recompute/full-sweep queries on an 8-partition LIST(domain_family) fact_records schema"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_backfill_live_test.go
     tag: ~
     class: verified_scheduled

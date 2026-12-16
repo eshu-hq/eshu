@@ -94,3 +94,45 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 		}
 	}
 }
+
+// TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #11944 PR4a:
+// the three fixed-kind content prune statements carry domain_family = 'code'
+// on both candidate_keys and doomed fact_records scans, and the retention key
+// index readiness probe accepts fact_records itself or its attached
+// fact_records_code child partition via pg_inherits. A same-named index on a
+// sibling partition must not satisfy the probe: the statements only ever read
+// the code partition.
+func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"prune_content_file_references", pruneContentFileReferencesForGenerationsQuery},
+		{"prune_content_entities", pruneContentEntitiesForGenerationsQuery},
+		{"prune_content_files", pruneContentFilesForGenerationsQuery},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(tc.query, "fact.domain_family = 'code'") {
+				t.Fatalf("%s missing fact.domain_family = 'code' partition-pruning predicate", tc.name)
+			}
+			if !strings.Contains(tc.query, "retained.domain_family = 'code'") {
+				t.Fatalf("%s missing retained.domain_family = 'code' partition-pruning predicate", tc.name)
+			}
+		})
+	}
+
+	for _, want := range []string{
+		"index_state.indrelid = to_regclass('fact_records')",
+		"FROM pg_inherits AS inh",
+		"inh.inhparent = to_regclass('fact_records')",
+		"inh.inhrelid = index_state.indrelid",
+		"inh.inhrelid = to_regclass('fact_records_code')",
+	} {
+		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
+			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)
+		}
+	}
+}

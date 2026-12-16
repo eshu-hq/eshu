@@ -428,6 +428,7 @@ func (s FactStore) foldPythonReachabilityFilePage(
 	args := []any{
 		scopeID,
 		generationID,
+		string(facts.DomainFamilyCode),
 		factload.FactKindFile,
 		payloadKey,
 		payloadValues,
@@ -441,6 +442,7 @@ func (s FactStore) foldPythonReachabilityFilePage(
 		args = []any{
 			scopeID,
 			generationID,
+			string(facts.DomainFamilyCode),
 			factload.FactKindFile,
 			payloadKey,
 			payloadValues,
