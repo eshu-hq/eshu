@@ -46,7 +46,7 @@ export function ReplatformingPlansTab({
         <StatTile
           color="var(--teal)"
           label="Findings"
-          sub="exact total for scope"
+          sub="total for scope"
           value={plan ? fmt(plan.totalFindingsCount) : "—"}
         />
         <StatTile

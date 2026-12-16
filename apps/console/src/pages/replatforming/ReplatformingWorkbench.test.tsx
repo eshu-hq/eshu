@@ -318,9 +318,78 @@ describe("Replatforming workbench tabs", () => {
     const tiles = Array.from(container.querySelectorAll(".stat-tile")).map(
       (el) => el.textContent ?? "",
     );
+    expect(tiles.some((t) => t.includes("Findings") && t.includes("total for scope"))).toBe(true);
+    expect(screen.queryByText("exact total for scope")).not.toBeInTheDocument();
     expect(tiles.some((t) => t.includes("Import ready") && t.includes("1.5k"))).toBe(true);
     expect(tiles.some((t) => t.includes("Needs review") && t.includes("1.1k"))).toBe(true);
     expect(tiles.some((t) => t.includes("Refused") && t.includes("1.2k"))).toBe(true);
+  });
+
+  it("formats large replatforming plan and ownership KPI counts with compact fmt notation", async () => {
+    const bigPlan = replatformingPlanWire({
+      items_count: 1500,
+      ready_import_count: 1200,
+      refused_import_count: 1100,
+      total_findings_count: 3400,
+    });
+    const bigOwnership = replatformingOwnershipWire({
+      ambiguous_count: 1100,
+      packets_count: 1400,
+      rejected_count: 1300,
+      unattributed_count: 1200,
+    });
+    const client = {
+      get: vi.fn(async () => ({
+        data: replatformingSelectorWire(),
+        error: null,
+        truth: replatformingTruth("replatforming.selector_inventory"),
+      })),
+      post: vi.fn(async (path: string) => ({
+        data: path.endsWith("/ownership-packets") ? bigOwnership : bigPlan,
+        error: null,
+        truth: replatformingTruth("replatforming.test"),
+      })),
+    } as unknown as EshuApiClient;
+
+    const { container: planContainer, unmount } = render(
+      <MemoryRouter
+        initialEntries={["/replatforming?tab=plans&scope_kind=account&account_id=123456789012"]}
+      >
+        <ReplatformingPage client={client} model={modelFromSnapshot(emptySnapshot())} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("3.4k")).toBeInTheDocument();
+    const planTiles = Array.from(planContainer.querySelectorAll(".stat-tile")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(planTiles.some((t) => t.includes("Findings") && t.includes("total for scope"))).toBe(
+      true,
+    );
+    expect(screen.queryByText("exact total for scope")).not.toBeInTheDocument();
+    expect(planTiles.some((t) => t.includes("Packet items") && t.includes("1.5k"))).toBe(true);
+    expect(planTiles.some((t) => t.includes("Ready imports") && t.includes("1.2k"))).toBe(true);
+    expect(planTiles.some((t) => t.includes("Refused imports") && t.includes("1.1k"))).toBe(true);
+    unmount();
+
+    const { container: ownerContainer } = render(
+      <MemoryRouter
+        initialEntries={["/replatforming?tab=ownership&scope_kind=account&account_id=123456789012"]}
+      >
+        <ReplatformingPage client={client} model={modelFromSnapshot(emptySnapshot())} />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("1.4k")).length).toBeGreaterThan(0);
+    const ownerTiles = Array.from(ownerContainer.querySelectorAll(".stat-tile")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(ownerTiles.some((t) => t.includes("Ownership packets") && t.includes("1.4k"))).toBe(
+      true,
+    );
+    expect(ownerTiles.some((t) => t.includes("Ambiguous") && t.includes("1.1k"))).toBe(true);
+    expect(ownerTiles.some((t) => t.includes("Unattributed") && t.includes("1.2k"))).toBe(true);
+    expect(ownerTiles.some((t) => t.includes("Refused") && t.includes("1.3k"))).toBe(true);
   });
 });
 

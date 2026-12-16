@@ -18,7 +18,7 @@ import type { EshuApiClient } from "../../api/client";
 import { buildServiceTopology, type TopologyNode } from "../../api/serviceTopology";
 import { loadTopologyCanvasData } from "../../api/topologyWorkbench";
 import { Badge, Panel, StatTile } from "../../components/atoms";
-import { fmt, type ServiceRow } from "../../console/types";
+import type { ServiceRow } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import { RouterSafeLink } from "../repositories/RouterSafeLink";
 
@@ -110,14 +110,14 @@ export function TopologyCanvasTab({
             <StatTile
               color="var(--blue)"
               label="Nodes"
-              sub={`${fmt(topology.edges.length)} typed edges`}
-              value={fmt(topology.nodes.length)}
+              sub={`${topology.edges.length} typed edges`}
+              value={topology.nodes.length}
             />
             <StatTile
               color="var(--violet)"
               label="Dependencies"
               sub="upstream relationship evidence"
-              value={fmt(topology.meta.dependencyCount)}
+              value={topology.meta.dependencyCount}
             />
             <StatTile
               color="var(--ember)"

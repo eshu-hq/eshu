@@ -141,7 +141,11 @@ export function ExposureSecurityGroupsTab({
   const groups = data?.securityGroups ?? [];
   const selected = groups.find((sg) => sg.uid === selectedUid) ?? null;
   const isLowerBound = data?.totalCountAccuracy === "lower_bound";
-  const matchedLabel = data ? (isLowerBound ? `${data.totalMatched}+` : data.totalMatched) : "—";
+  const matchedLabel = data
+    ? isLowerBound
+      ? `${fmt(data.totalMatched)}+`
+      : fmt(data.totalMatched)
+    : "—";
   const riskyCount = groups.filter((sg) => sg.riskFlags.length > 0).length;
   const internetIngressGroups = groups.filter((sg) => sg.internetIngressCount > 0).length;
   const unusedGroups = groups.filter((sg) => sg.riskFlags.includes("unused")).length;
@@ -164,7 +168,7 @@ export function ExposureSecurityGroupsTab({
           label="Matched groups"
           sub={
             isLowerBound
-              ? `at least ${data?.totalMatched ?? 0} (fetch cap reached)`
+              ? `at least ${fmt(data?.totalMatched ?? 0)} (fetch cap reached)`
               : `showing ${groups.length} on page`
           }
           value={matchedLabel}
@@ -173,19 +177,19 @@ export function ExposureSecurityGroupsTab({
           color="var(--crit)"
           label="Flagged on page"
           sub="with active risk flags"
-          value={data ? fmt(riskyCount) : "—"}
+          value={data ? riskyCount : "—"}
         />
         <StatTile
           color="var(--med)"
           label="Internet ingress"
           sub="groups w/ 0.0.0.0/0 or ::/0"
-          value={data ? fmt(internetIngressGroups) : "—"}
+          value={data ? internetIngressGroups : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="Unused on page"
           sub="zero ENI attachments"
-          value={data ? fmt(unusedGroups) : "—"}
+          value={data ? unusedGroups : "—"}
         />
       </div>
 
