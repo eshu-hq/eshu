@@ -6,7 +6,10 @@ correlate PyPI vulnerability advisories against repository dependency truth.
 
 ## Responsibility
 
-- Parse pip `requirements.txt` (plus `requirements-*.txt` / `requirements_*.txt`).
+- Parse pip `requirements.txt` (plus `requirements-*.txt` / `requirements_*.txt`),
+  stripping trailing per-requirement pip installer options (such as
+  `--hash=sha256:...` from `pip-compile --generate-hashes`) before marker and
+  specifier parsing so pinned versions remain clean and bounded.
 - Parse pip `constraints.txt` (plus `constraints-*.txt` / `constraints_*.txt`) as
   version policy, not declarations; see
   [Constraints files](#constraints-files).
