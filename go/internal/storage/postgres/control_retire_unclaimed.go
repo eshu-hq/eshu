@@ -179,7 +179,7 @@ func (s *WorkflowControlStore) RetireUnclaimedNonClaimingWorkItems(
 		return keys[i].instanceID < keys[j].instanceID
 	})
 	for _, key := range keys {
-		s.recordUnclaimedRetired(ctx, key.kind, key.instanceID, counts[key])
+		s.recordUnclaimedRetiredWithTrigger(ctx, key.kind, key.instanceID, counts[key], "automatic")
 	}
 	return total, nil
 }
@@ -268,9 +268,22 @@ func (s *WorkflowControlStore) recordUnclaimedRetired(
 	instanceID string,
 	count int,
 ) {
+	s.recordUnclaimedRetiredWithTrigger(ctx, collectorKind, instanceID, count, "operator")
+}
+
+func (s *WorkflowControlStore) recordUnclaimedRetiredWithTrigger(
+	ctx context.Context,
+	collectorKind string,
+	instanceID string,
+	count int,
+	trigger string,
+) {
 	// A zero-count call retired nothing, so it logs without touching the
 	// counter: a Sum data point with value 0 would claim work moved that
-	// never moved.
+	// never moved. Metric labels stay frozen at (collector_kind,
+	// collector_instance_id); the structured log carries trigger
+	// ("operator" vs "automatic") so operators can separate manual retirements
+	// from coordinator maintenance passes (#12884).
 	if count > 0 && s.Instruments != nil && s.Instruments.WorkflowUnclaimedRetired != nil {
 		s.Instruments.WorkflowUnclaimedRetired.Add(ctx, int64(count), metric.WithAttributes(
 			telemetry.AttrCollectorKind(collectorKind),
@@ -280,6 +293,7 @@ func (s *WorkflowControlStore) recordUnclaimedRetired(
 	slog.InfoContext(ctx, "workflow unclaimed work items retired",
 		slog.String(telemetry.LogKeyCollectorKind, collectorKind),
 		slog.String("collector_instance_id", instanceID),
+		slog.String("trigger", trigger),
 		slog.Int("retired_count", count),
 	)
 }

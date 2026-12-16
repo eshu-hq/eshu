@@ -42,7 +42,7 @@ tests:
   - file: go/internal/storage/postgres/control_retire_unclaimed_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10532 sanctioned never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals, claim-versus-retire race with exactly-once and no deadlock, held-row SKIP LOCKED, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
+    reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/control_scanner_admission_atomicity_live_test.go
     tag: ~

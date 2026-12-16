@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 
@@ -297,9 +298,10 @@ func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
 	database := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{
 			{rows: [][]any{
-				{"w-1", "scope-a", "ci_cd_run", "cicd-run-paused-a"},
-				{"w-2", "scope-b", "ci_cd_run", "cicd-run-paused-b"},
+				{"w-1", "scope-a", "ci_cd_run", "cicd-run-paused-b"},
+				{"w-2", "scope-b", "sbom_attestation", "sbom-paused-a"},
 				{"w-3", "scope-c", "ci_cd_run", "cicd-run-paused-a"},
+				{"w-4", "scope-d", "ci_cd_run", "cicd-run-paused-a"},
 			}},
 			{rows: nil},
 		},
@@ -311,10 +313,12 @@ func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RetireUnclaimedNonClaimingWorkItems() error = %v, want nil", err)
 	}
-	if retired != 3 {
-		t.Fatalf("retired = %d, want 3", retired)
+	if retired != 4 {
+		t.Fatalf("retired = %d, want 4", retired)
 	}
 	for _, want := range []string{
+		`WITH non_claiming AS`,
+		`CROSS JOIN LATERAL`,
 		`NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL`,
 		`work.status = 'pending'`,
 		`work.attempt_count = 0`,
@@ -358,16 +362,69 @@ func TestRetireUnclaimedNonClaimingWorkItemsPinsSQLAndMetrics(t *testing.T) {
 			}
 		}
 	}
-	if gotByInstance["cicd-run-paused-a"] != 2 || gotByInstance["cicd-run-paused-b"] != 1 {
-		t.Fatalf("metric counts = %v, want paused-a=2 paused-b=1", gotByInstance)
+	if gotByInstance["cicd-run-paused-a"] != 2 || gotByInstance["cicd-run-paused-b"] != 1 || gotByInstance["sbom-paused-a"] != 1 {
+		t.Fatalf("metric counts = %v, want paused-a=2 paused-b=1 sbom-paused-a=1", gotByInstance)
 	}
 }
 
-func TestRetireUnclaimedNonClaimingWorkItemsRequiresDB(t *testing.T) {
+type retireNonClaimingErrQueryer struct {
+	*fakeExecQueryer
+	queryErr error
+	rows     db.Rows
+}
+
+func (r retireNonClaimingErrQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if r.queryErr != nil {
+		return nil, r.queryErr
+	}
+	if r.rows != nil {
+		return r.rows, nil
+	}
+	return r.fakeExecQueryer.QueryContext(ctx, query, args...)
+}
+
+type retireNonClaimingErrRows struct {
+	nextCalled bool
+	scanErr    error
+	rowsErr    error
+}
+
+func (r *retireNonClaimingErrRows) Next() bool {
+	if r.scanErr != nil && !r.nextCalled {
+		r.nextCalled = true
+		return true
+	}
+	return false
+}
+
+func (r *retireNonClaimingErrRows) Scan(...any) error { return r.scanErr }
+func (r *retireNonClaimingErrRows) Err() error        { return r.rowsErr }
+func (r *retireNonClaimingErrRows) Close() error      { return nil }
+
+func TestRetireUnclaimedNonClaimingWorkItemsErrorsWrapped(t *testing.T) {
 	t.Parallel()
 
-	store := &WorkflowControlStore{}
-	if _, err := store.RetireUnclaimedNonClaimingWorkItems(context.Background(), time.Now()); err == nil {
+	now := time.Date(2026, time.December, 15, 22, 0, 0, 0, time.UTC)
+	nilStore := &WorkflowControlStore{}
+	if _, err := nilStore.RetireUnclaimedNonClaimingWorkItems(context.Background(), now); err == nil {
 		t.Fatal("nil database error = nil, want non-nil")
+	}
+
+	queryBoom := errors.New("query boom")
+	qStore := NewWorkflowControlStore(retireNonClaimingErrQueryer{fakeExecQueryer: &fakeExecQueryer{}, queryErr: queryBoom})
+	if _, err := qStore.RetireUnclaimedNonClaimingWorkItems(context.Background(), now); !errors.Is(err, queryBoom) {
+		t.Fatalf("query error = %v, want wrapped %v", err, queryBoom)
+	}
+
+	scanBoom := errors.New("scan boom")
+	sStore := NewWorkflowControlStore(retireNonClaimingErrQueryer{fakeExecQueryer: &fakeExecQueryer{}, rows: &retireNonClaimingErrRows{scanErr: scanBoom}})
+	if _, err := sStore.RetireUnclaimedNonClaimingWorkItems(context.Background(), now); !errors.Is(err, scanBoom) {
+		t.Fatalf("scan error = %v, want wrapped %v", err, scanBoom)
+	}
+
+	rowsBoom := errors.New("rows boom")
+	rStore := NewWorkflowControlStore(retireNonClaimingErrQueryer{fakeExecQueryer: &fakeExecQueryer{}, rows: &retireNonClaimingErrRows{rowsErr: rowsBoom}})
+	if _, err := rStore.RetireUnclaimedNonClaimingWorkItems(context.Background(), now); !errors.Is(err, rowsBoom) {
+		t.Fatalf("rows.Err error = %v, want wrapped %v", err, rowsBoom)
 	}
 }

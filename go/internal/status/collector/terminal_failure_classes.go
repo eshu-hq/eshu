@@ -48,9 +48,10 @@ var extensionFailureClassPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95
 //     verdict (FailureClassExpiredLeaseBudgetExhausted, workflow/defaults.go,
 //     written by storage/postgres ReapExpiredClaims, #10113).
 //   - operator_retired_unclaimed: the sanctioned never-claimed retirement
-//     class for pending rows with no claim on a deconfigured instance
-//     (FailureClassOperatorRetiredUnclaimed, workflow/defaults.go, written
-//     by storage/postgres RetireUnclaimedWorkItems, #10532).
+//     class for pending rows with no claim on a deconfigured or non-claiming
+//     instance (FailureClassOperatorRetiredUnclaimed, workflow/defaults.go,
+//     written by storage/postgres RetireUnclaimedWorkItems #10532 and
+//     RetireUnclaimedNonClaimingWorkItems #12884).
 //   - run_age_bound_exceeded: the run-age bound expiry class for pending or
 //     claimed rows of a non-terminal run older than the bound
 //     (FailureClassRunAgeBoundExceeded, workflow/defaults.go, written by

@@ -122,24 +122,44 @@ SELECT * FROM updated ORDER BY work_item_id ASC
 // retireUnclaimedNonClaimingInstancesQuery automatically retires up to 100
 // never-claimed pending workflow_work_items whose registered
 // collector_instances row is non-claiming (NOT enabled, NOT claims_enabled, or
-// deactivated_at IS NOT NULL) (eshu-hq/eshu#12884). It follows the exact
-// #8261 lock order (selected newest-first -> locked in work_item_id COLLATE "C"
-// order under FOR NO KEY UPDATE OF work SKIP LOCKED -> updated with full
-// EvalPlanQual rechecks), so concurrent claims or reactivations serialize
-// cleanly with zero deadlocks and unknown instances fail closed (the EXISTS
-// predicate matches only registered non-claiming instances).
+// deactivated_at IS NOT NULL) (eshu-hq/eshu#12884).
+//
+// Plan shape: the non_claiming CTE selects the small set of non-claiming
+// collector_instances first, then CROSS JOIN LATERAL probes workflow_work_items
+// per non-claiming instance through the leading (collector_kind,
+// collector_instance_id, status, ...) composite index so healthy claiming
+// instances' open queues are never scanned on steady-state maintenance ticks.
+//
+// Concurrency and lock order (#8261 pattern): locked takes row locks in
+// work_item_id COLLATE "C" order under FOR NO KEY UPDATE OF work SKIP LOCKED
+// and rechecks every work-item predicate under Read Committed EvalPlanQual, so
+// concurrent ClaimWork calls serialize on the work row with exactly one winner
+// and zero deadlocks. As with #10532's retireUnclaimedActiveRecheckSQL, the
+// EXISTS check against collector_instances shares the statement snapshot rather
+// than locking collector_instances; any never-claimed row retired concurrently
+// with a reactivation is safely re-planned on the next coordinator tick.
+// Unregistered instances never match EXISTS and fail closed untouched.
 const retireUnclaimedNonClaimingInstancesQuery = `
-WITH selected AS (
-    SELECT work.work_item_id, work.status AS selected_status
-    FROM workflow_work_items AS work
-    JOIN collector_instances AS inst
-      ON inst.instance_id = work.collector_instance_id
-     AND inst.collector_kind = work.collector_kind
-    WHERE work.status = 'pending'
-      AND work.attempt_count = 0
-      AND work.current_claim_id IS NULL
-      AND (NOT inst.enabled OR NOT inst.claims_enabled OR inst.deactivated_at IS NOT NULL)
-    ORDER BY work.updated_at DESC, work.work_item_id ASC
+WITH non_claiming AS MATERIALIZED (
+    SELECT inst.collector_kind, inst.instance_id
+    FROM collector_instances AS inst
+    WHERE NOT inst.enabled
+       OR NOT inst.claims_enabled
+       OR inst.deactivated_at IS NOT NULL
+), selected AS MATERIALIZED (
+    SELECT pick.work_item_id, pick.status AS selected_status
+    FROM non_claiming AS nc
+    CROSS JOIN LATERAL (
+        SELECT work.work_item_id, work.status, work.updated_at
+        FROM workflow_work_items AS work
+        WHERE work.collector_kind = nc.collector_kind
+          AND work.collector_instance_id = nc.instance_id
+          AND work.status = 'pending'
+          AND work.attempt_count = 0
+          AND work.current_claim_id IS NULL
+        LIMIT 100
+    ) AS pick
+    ORDER BY pick.updated_at DESC, pick.work_item_id ASC
     LIMIT 100
 ), locked AS (
     SELECT work.work_item_id, work.scope_id, work.collector_kind, work.collector_instance_id, selected.selected_status

@@ -250,6 +250,7 @@ func (s Service) runReapExpiredClaims(ctx context.Context) error {
 }
 
 func (s Service) runRetireUnclaimedNonClaimingWorkItems(ctx context.Context) error {
+	startedAt := time.Now()
 	retired, err := s.Store.RetireUnclaimedNonClaimingWorkItems(ctx, s.now().UTC())
 	if err != nil {
 		return err
@@ -258,6 +259,7 @@ func (s Service) runRetireUnclaimedNonClaimingWorkItems(ctx context.Context) err
 		s.Logger.Info(
 			"retired unclaimed pending work items for non-claiming collector instances",
 			"retired_items", retired,
+			"duration_ms", time.Since(startedAt).Milliseconds(),
 		)
 	}
 	return nil
