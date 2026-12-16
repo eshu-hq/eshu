@@ -205,6 +205,19 @@ func TestDefaultRegistryIncludesSearchIndexReindexSettings(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryIncludesCrossRepoBackwardEvidenceMaxWait(t *testing.T) {
+	t.Parallel()
+	r := Default()
+
+	entry, ok := r.Lookup("ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT")
+	if !ok {
+		t.Fatal("ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT missing from default registry")
+	}
+	if entry.Type != VarDuration || entry.Subsystem != "reducer" || entry.Default != "2h" {
+		t.Fatalf("entry = (%q, %q, %q), want (%q, reducer, 2h)", entry.Type, entry.Subsystem, entry.Default, VarDuration)
+	}
+}
+
 func TestRenderMarkdownEndsWithSingleTrailingNewline(t *testing.T) {
 	t.Parallel()
 

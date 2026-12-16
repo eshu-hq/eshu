@@ -6,6 +6,7 @@ package reducer
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
@@ -61,10 +62,12 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 	t.Parallel()
 
 	repos := &stubScopeReposReader{repos: []string{"repo-a"}}
+	wantWait := 90 * time.Minute
 	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
 		EvidenceFactLoader:         stubCrossRepoEvidenceLoader{},
 		RepoDependencyIntentWriter: stubCrossRepoIntentWriter{},
 		ScopeRepos:                 repos,
+		BackwardEvidenceMaxWait:    wantWait,
 	})
 
 	var resolver platformfam.CrossRepoRelationshipResolver
@@ -95,6 +98,9 @@ func TestDeploymentMappingRegistrationCarriesScopeRepos(t *testing.T) {
 	// identity and then by observing the call.
 	if concrete.ScopeRepos != crossrepo.ScopeRepositoryReader(repos) {
 		t.Fatal("ScopeRepos is not the reader passed to DefaultHandlers: resolution would classify against a different scope set")
+	}
+	if concrete.BackwardEvidenceMaxWait != wantWait {
+		t.Fatalf("BackwardEvidenceMaxWait = %v, want %v", concrete.BackwardEvidenceMaxWait, wantWait)
 	}
 	if _, err := concrete.ScopeRepos.ListScopeRepositoryIDs(
 		context.Background(), "scope:wiring", "gen:wiring",
