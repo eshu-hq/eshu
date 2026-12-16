@@ -134,3 +134,8 @@ tests:
     class: ci
     reason: "#12463 seeded Neo4j scaled-perf and PROFILE proof over 520 repositories and a 100-item mixed batch (exact Terraform state/owning_repo_id/BUILT_FROM/direct repo + #12462 DERIVED_OWNED_BY CloudResource & OciRegistryRepository + no-CODEOWNERS + ambiguous + scoped ungranted redaction): proves zero unindexed label scans on Leg 1, <= 5 graph queries per 100-item batch, before/after sequential vs batched latencies with p95 <= 1,000ms, and zero cross-tenant existence oracle under scoped grants (run-unique prefixes, cleanup on pass and fail)"
     backends: neo4j
+  - file: go/internal/query/ownership/resolve_ec2_scale_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "#12878 seeded Neo4j scaled-perf and PROFILE proof over 100 EC2 instances covering display_name projection and LaunchTemplate/ASG derived ownership inheritance (direct LT, direct ASG, ASG->LT, exact-beats-parent, fail-closed ambiguity, unowned, scoped ungranted isolation): proves zero NodeIndexScan/NodeByLabelScan/AllNodesScan on Leg 2 provenance and p95 <= 1,000ms for a 100-instance batch (run-unique prefixes, cleanup on pass and fail)"
+    backends: neo4j
