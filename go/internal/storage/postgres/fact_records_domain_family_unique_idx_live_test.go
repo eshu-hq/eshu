@@ -183,20 +183,9 @@ func openUniqIdxWorkerDB(t *testing.T, dsn string) *sql.DB {
 	return db
 }
 
-// raceUpsertFactSQL mirrors the production fact writer shape
-// (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family and
-// ON CONFLICT (fact_id) DO UPDATE.
-const raceUpsertFactSQL = `
-	INSERT INTO fact_records (
-		fact_id, scope_id, generation_id, fact_kind, domain_family,
-		stable_fact_key, source_system, source_fact_key,
-		observed_at, ingested_at, is_tombstone, payload
-	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
-		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
-	ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`
-
-// hazardYSQL mirrors raceUpsertFactSQL under the future PR3b arbiter
-// ON CONFLICT (domain_family, fact_id).
+// hazardYSQL mirrors the production fact writer shape
+// (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family, under
+// the future PR3b arbiter ON CONFLICT (domain_family, fact_id).
 const hazardYSQL = `
 	INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, domain_family,
@@ -246,6 +235,11 @@ func raceDualUniqHazard(t *testing.T, ctx context.Context, workerDBs []*sql.DB, 
 		}
 		ready.Wait()
 		close(start)
+		// Drain every worker before deciding: an early return or t.Fatalf
+		// would strand goroutines past the round (racing the next round's
+		// DROP INDEX CONCURRENTLY / t.Cleanup) and drop their errors.
+		hit := false
+		var firstErr error
 		for range workerDBs {
 			err := <-errs
 			if err == nil {
@@ -253,16 +247,27 @@ func raceDualUniqHazard(t *testing.T, ctx context.Context, workerDBs []*sql.DB, 
 			}
 			var pgErr *pgconn.PgError
 			if !errors.As(err, &pgErr) {
-				t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", err, wantConstraint)
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
 			}
 			switch {
 			case pgErr.Code == "40P01":
 				deadlocks++
 			case pgErr.Code == "23505" && pgErr.ConstraintName == wantConstraint:
-				return r, deadlocks
+				hit = true
 			default:
-				t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", err, wantConstraint)
+				if firstErr == nil {
+					firstErr = err
+				}
 			}
+		}
+		if firstErr != nil {
+			t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", firstErr, wantConstraint)
+		}
+		if hit {
+			return r, deadlocks
 		}
 	}
 	t.Fatalf("no 23505 on %s in %d rounds (%d deadlocks tolerated)", wantConstraint, rounds, deadlocks)
@@ -307,30 +312,32 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	const genID = "generation:domain-family-514-live"
 	uniqIdxScope(t, ctx, db, scopeID, genID)
 
-	// Regression proof: 4 workers race the production upsert shape over
-	// the same 8 brand-new fact_ids. With a single unique arbiter the
-	// losers wait on the winner's speculative insertion and converge;
-	// with 511's second unique index present they abort with 23505.
+	// Regression proof: 4 workers race single-envelope FactStore.UpsertFacts
+	// calls over the same 8 brand-new fact_ids, so the exact production
+	// SQL builder is verified end to end post-514. With a single unique
+	// arbiter the losers wait on the winner's speculative insertion and
+	// converge; with 511's second unique index present they abort with
+	// 23505.
 	const workers = 4
 	const raceFacts = 8
 	schemaDSN := uniqIdxSchemaDSN(t, ctx, db)
 	workerDBs := make([]*sql.DB, workers)
+	cleanStores := make([]*postgres.FactStore, workers)
 	for i := range workerDBs {
 		workerDBs[i] = openUniqIdxWorkerDB(t, schemaDSN)
+		cleanStores[i] = postgres.NewFactStore(postgres.SQLDB{DB: workerDBs[i]})
 	}
 	var ready sync.WaitGroup
 	ready.Add(workers)
 	start := make(chan struct{})
 	errs := make(chan error, workers)
 	for i := 0; i < workers; i++ {
-		wdb := workerDBs[i]
 		go func(idx int) {
 			ready.Done()
 			<-start
 			for f := 0; f < raceFacts; f++ {
-				if _, err := wdb.ExecContext(ctx, raceUpsertFactSQL,
-					fmt.Sprintf("dfdrop-race-%d", f), scopeID, genID,
-					fmt.Sprintf(`{"worker":%d}`, idx)); err != nil {
+				env := hazardEnvelope(fmt.Sprintf("dfdrop-race-%d", f), scopeID, genID, idx, 0)
+				if err := cleanStores[idx].UpsertFacts(ctx, []facts.Envelope{env}); err != nil {
 					errs <- fmt.Errorf("worker %d fact %d: %w", idx, f, err)
 					return
 				}
@@ -340,10 +347,16 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	}
 	ready.Wait()
 	close(start)
+	// Drain every worker before deciding: a t.Fatalf inside the loop
+	// would strand the remaining goroutines past the race.
+	var firstRaceErr error
 	for i := 0; i < workers; i++ {
-		if err := <-errs; err != nil {
-			t.Fatalf("concurrent ON CONFLICT (fact_id) race error = %v, want zero errors after migration 514", err)
+		if err := <-errs; err != nil && firstRaceErr == nil {
+			firstRaceErr = err
 		}
+	}
+	if firstRaceErr != nil {
+		t.Fatalf("concurrent ON CONFLICT (fact_id) race error = %v, want zero errors (zero 23505, zero 40P01) after migration 514", firstRaceErr)
 	}
 	var raceCount, raceDistinct int
 	if err := db.QueryRowContext(ctx,
@@ -379,7 +392,8 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	hitY, dlY := raceDualUniqHazard(t, ctx, hazardDBs, 10, func(wdb *sql.DB, idx, r int) error {
 		for f := 0; f < 32; f++ {
 			if _, err := wdb.ExecContext(ctx, hazardYSQL,
-				fmt.Sprintf("dfdrop-hazy-%d-%d", r, f), scopeID, genID, idx); err != nil {
+				fmt.Sprintf("dfdrop-hazy-%d-%d", r, f), scopeID, genID,
+				fmt.Sprintf(`{"worker":%d}`, idx)); err != nil {
 				return err
 			}
 		}
@@ -393,6 +407,9 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	}
 	assertSoleFactRecordsUniqueIndex(t, ctx, db)
 	assertFactRecordsPkey(t, ctx, db)
+	if !readMatchesKindConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after hazard-proof index drop")
+	}
 }
 
 // TestFactRecordsDomainFamilyValidateConstraintLive proves #11944 Stage 2B
@@ -405,19 +422,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
-	readConvalidated := func() bool {
-		t.Helper()
-		var convalidated bool
-		if err := db.QueryRowContext(ctx, `
-			SELECT convalidated FROM pg_constraint
-			WHERE conrelid = 'fact_records'::regclass
-			  AND conname = 'fact_records_domain_family_matches_kind_chk'`,
-		).Scan(&convalidated); err != nil {
-			t.Fatalf("inspect pg_constraint for fact_records_domain_family_matches_kind_chk: %v", err)
-		}
-		return convalidated
-	}
-	if !readConvalidated() {
+	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512")
 	}
 
@@ -438,13 +443,13 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_additive")); err != nil {
 		t.Fatalf("re-add constraint NOT VALID via migration 506: %v", err)
 	}
-	if readConvalidated() {
+	if readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = true, want false after NOT VALID re-add")
 	}
 	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
 		t.Fatalf("VALIDATE CONSTRAINT with residual NULL row present: %v", err)
 	}
-	if !readConvalidated() {
+	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512 with NULL row present")
 	}
 
@@ -454,13 +459,13 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
 		t.Fatalf("re-execute migration 512 SQL (idempotency): %v", err)
 	}
-	if !readConvalidated() {
+	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after second 512 execution")
 	}
 	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
 		t.Fatalf("re-apply bootstrap (512 idempotency): %v", err)
 	}
-	if !readConvalidated() {
+	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
 	}
 
