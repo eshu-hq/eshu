@@ -379,14 +379,42 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 			}
 		}
 		var planJSON string
-		if err := tx.QueryRowContext(ctx,
-			"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
-			array.StringArray(repos), array.StringArray(pkgs),
-			array.StringArray(cves), array.StringArray(ghsas),
-			"", 500,
-		).Scan(&planJSON); err != nil {
-			t.Fatalf("EXPLAIN (%s): %v", mode, err)
+		var explainTextRows *sql.Rows
+		if mode == "force_generic_plan" {
+			if _, err := tx.ExecContext(ctx,
+				"PREPARE eshu_alert_keyed_plan (text[], text[], text[], text[], text, integer) AS "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+			); err != nil {
+				t.Fatalf("PREPARE (%s): %v", mode, err)
+			}
+			defer func() { _, _ = tx.ExecContext(ctx, "DEALLOCATE eshu_alert_keyed_plan") }()
+			execStmt := "EXECUTE eshu_alert_keyed_plan (ARRAY['acme/repo-1']::text[], ARRAY['pkg:npm/hot']::text[], ARRAY['CVE-2026-1','CVE-2026-42']::text[], ARRAY['GHSA-hot-1']::text[], '', 500)"
+			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+execStmt).Scan(&planJSON); err != nil {
+				t.Fatalf("EXPLAIN EXECUTE (%s): %v", mode, err)
+			}
+			if !strings.Contains(planJSON, "$1") {
+				t.Fatalf("keyed query (%s) did not produce a generic plan (missing $1 parameter):\n%s", mode, planJSON)
+			}
+			explainTextRows, err = tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+execStmt)
+		} else {
+			if err := tx.QueryRowContext(ctx,
+				"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+				array.StringArray(repos), array.StringArray(pkgs),
+				array.StringArray(cves), array.StringArray(ghsas),
+				"", 500,
+			).Scan(&planJSON); err != nil {
+				t.Fatalf("EXPLAIN (%s): %v", mode, err)
+			}
+			explainTextRows, err = tx.QueryContext(ctx,
+				"EXPLAIN (ANALYZE, BUFFERS) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+				array.StringArray(repos), array.StringArray(pkgs),
+				array.StringArray(cves), array.StringArray(ghsas),
+				"", 500,
+			)
 		}
+		if err != nil {
+			t.Fatalf("EXPLAIN text (%s): %v", mode, err)
+		}
+		defer func() { _ = explainTextRows.Close() }()
 		if strings.Contains(planJSON, `"Parent Relationship": "SubPlan"`) {
 			t.Fatalf("keyed query (%s) contains correlated SubPlan:\n%s", mode, planJSON)
 		}
@@ -415,20 +443,10 @@ func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupInde
 		if !sawFactPkey {
 			t.Fatalf("keyed query (%s) did not probe fact_records_pkey:\n%s", mode, planJSON)
 		}
-		rows, err := tx.QueryContext(ctx,
-			"EXPLAIN (ANALYZE, BUFFERS) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
-			array.StringArray(repos), array.StringArray(pkgs),
-			array.StringArray(cves), array.StringArray(ghsas),
-			"", 500,
-		)
-		if err != nil {
-			t.Fatalf("EXPLAIN text (%s): %v", mode, err)
-		}
-		defer func() { _ = rows.Close() }()
 		var lines []string
-		for rows.Next() {
+		for explainTextRows.Next() {
 			var line string
-			if err := rows.Scan(&line); err != nil {
+			if err := explainTextRows.Scan(&line); err != nil {
 				t.Fatalf("scan explain text: %v", err)
 			}
 			lines = append(lines, line)

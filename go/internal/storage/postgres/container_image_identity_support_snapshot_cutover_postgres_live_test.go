@@ -451,7 +451,19 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 			t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
 		}
 		var planJSON string
-		if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSBOMAttestationAttachmentFactsQuery, keys, "", 500).Scan(&planJSON); err != nil {
+		if mode == "force_generic_plan" {
+			if _, err := tx.ExecContext(ctx, "PREPARE eshu_sbom_plan (text[], text, integer) AS "+listActiveSBOMAttestationAttachmentFactsQuery); err != nil {
+				t.Fatalf("PREPARE sbom (%s): %v", mode, err)
+			}
+			defer func() { _, _ = tx.ExecContext(ctx, "DEALLOCATE eshu_sbom_plan") }()
+			execStmt := fmt.Sprintf("EXECUTE eshu_sbom_plan (ARRAY['%s','%s','%s']::text[], '', 500)", digest, docID, stmtID)
+			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+execStmt).Scan(&planJSON); err != nil {
+				t.Fatalf("EXPLAIN EXECUTE sbom (%s): %v", mode, err)
+			}
+			if !strings.Contains(planJSON, "$1") {
+				t.Fatalf("SBOM query (%s) did not produce a generic plan (missing $1):\n%s", mode, planJSON)
+			}
+		} else if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSBOMAttestationAttachmentFactsQuery, keys, "", 500).Scan(&planJSON); err != nil {
 			t.Fatalf("EXPLAIN sbom (%s): %v", mode, err)
 		}
 		if !strings.Contains(planJSON, "collector_kind") {
@@ -469,18 +481,7 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 		if !sawScopeGenIdx {
 			t.Fatalf("SBOM query (%s) did not use fact_records_scope_generation_idx:\n%s", mode, planJSON)
 		}
-		rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+listActiveSBOMAttestationAttachmentFactsQuery, keys, "", 500)
-		if err != nil {
-			t.Fatalf("EXPLAIN sbom text (%s): %v", mode, err)
-		}
-		defer func() { _ = rows.Close() }()
-		var lines []string
-		for rows.Next() {
-			var line string
-			_ = rows.Scan(&line)
-			lines = append(lines, line)
-		}
-		t.Logf("listActiveSBOMAttestationAttachmentFactsQuery (%s):\n%s", mode, strings.Join(lines, "\n"))
+		t.Logf("listActiveSBOMAttestationAttachmentFactsQuery (%s): %s", mode, planJSON)
 	}
 	assertSBOMPlan("auto")
 	assertSBOMPlan("force_generic_plan")

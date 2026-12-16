@@ -61,7 +61,7 @@ type securityAlertReconciliationKeyRow struct {
 // arms compare exact values (payload->>'repository_id' = ANY($1),
 // ?| on raw array elements), and cleanStringFilterValues trims only the
 // filter side, so the sidecar must keep the fact's bytes untouched for the
-// keyed EXISTS to select exactly the legacy set. Scalar arms coerce JSON
+// keyed reader to select exactly the legacy set. Scalar arms coerce JSON
 // scalars the way ->> renders them (numbers and bools become their text
 // form, the relationshipReferencePayloadText contract, with floats
 // formatted exponent-free as ->> renders them); only null, missing, and
