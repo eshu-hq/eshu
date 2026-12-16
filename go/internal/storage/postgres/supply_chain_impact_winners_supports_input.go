@@ -40,10 +40,9 @@ var (
 	}
 	winnersScopeIdentsSwaps = []winnersSupportsInputSwap{
 		{"JOIN fact_records AS fact\n  ON fact.scope_id = pending.scope_id", "JOIN " + winnersSupportsTable + " AS fact\n  ON fact.scope_id = pending.scope_id"},
-		// The lateral rides the ON clause in both row sources (the supports
-		// table is aliased AS fact, so fact.payload resolves there too); only
-		// the domain_family, kind, and tombstone filters drop out (#11120 keeps
-		// the lateral verbatim on both sides, #11944 adds domain_family on facts).
+		// The lateral rides the ON clause in both row sources (AS fact); only
+		// the domain_family (#11944), kind, and tombstone filters drop out,
+		// keeping the #11120 lateral verbatim on both sides.
 		{" AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral + "\nWHERE fact.domain_family = 'reducer_derived'\n  AND fact.fact_kind = 'reducer_supply_chain_impact_finding'\n  AND fact.is_tombstone = FALSE", " AND fact.generation_id = pending.generation_id" + winnersDetoastFactLateral},
 	}
 	winnersKeyedActiveSwaps = []winnersSupportsInputSwap{
