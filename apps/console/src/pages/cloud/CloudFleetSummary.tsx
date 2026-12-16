@@ -16,6 +16,7 @@ import type {
   CloudResourceSummaryGroupBy,
 } from "../../api/cloudResourceSummary";
 import { StatTile } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 const FACET_LIMIT = 100;
@@ -96,7 +97,7 @@ export function CloudFleetSummary({
     ? [
         {
           label: "Cloud resources",
-          value: String(data.byType.total),
+          value: fmt(data.byType.total),
           sub: "fleet total in scope",
           color: "var(--blue)",
         },
@@ -195,7 +196,7 @@ export function CloudFleetSummary({
                       onClick={() => onToggleFilter(facet.field, group.key)}
                     >
                       <span className="mono">{group.key}</span>
-                      <strong>{group.count}</strong>
+                      <strong>{fmt(group.count)}</strong>
                     </button>
                   );
                 })}
@@ -210,7 +211,7 @@ export function CloudFleetSummary({
                   <i style={{ background: family.color }} aria-hidden />
                   {family.label}
                   <strong>
-                    {family.count}
+                    {fmt(family.count)}
                     {data.byType.truncated ? "+" : ""}
                   </strong>
                 </span>

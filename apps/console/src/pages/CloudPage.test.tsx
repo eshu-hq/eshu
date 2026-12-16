@@ -141,7 +141,7 @@ describe("CloudPage", () => {
     // The fleet total comes from /summary, not from the 2 rows on this page.
     const totalTile = (await screen.findByText("fleet total in scope")).closest(".stat-tile");
     expect(totalTile).toHaveTextContent("Cloud resources");
-    expect(totalTile).toHaveTextContent("1700");
+    expect(totalTile).toHaveTextContent("1.7k");
     expect(screen.getAllByTitle("Truth: exact").length).toBeGreaterThan(0);
   });
 
