@@ -6,11 +6,18 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // uniqIdxScope seeds the ingestion_scopes + scope_generations parents a
@@ -53,67 +60,33 @@ func insertUniqIdxFact(t *testing.T, ctx context.Context, db *sql.DB, factID, sc
 	}
 }
 
-// assertUniqIdxFlags pins the boolean half of the pg_index catalog contract
-// for migration 511: unique always, valid/ready matching expectation,
-// immediate once valid, whole-row (no predicate).
-func assertUniqIdxFlags(t *testing.T, name string, unique, valid, ready, immediate, predNull bool, nkeyatts int, wantValid bool) {
+// assertUniqIdxPresent pins the hazard-setup half of the pg_index contract
+// for re-applied migration 511: unique, valid, ready, immediate. Key shape
+// needs no live pin: 511's bytes are immutable and the migrations-package
+// shape test pins the (domain_family, fact_id) definition exactly.
+func assertUniqIdxPresent(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	if !unique || valid != wantValid || ready != wantValid || (wantValid && !immediate) || !predNull {
-		t.Fatalf("index %s flags = (unique=%v valid=%v ready=%v immediate=%v predNull=%v), want (true %v %v immediate-when-valid true)",
-			name, unique, valid, ready, immediate, predNull, wantValid, wantValid)
-	}
-	if wantValid && nkeyatts != 2 {
-		t.Fatalf("index %s nkeyatts = %d, want 2", name, nkeyatts)
-	}
-}
-
-// assertUniqIdxState pins the pg_index/pg_class catalog contract for
-// migration 511: unique, valid, ready, immediate, whole-row (no predicate),
-// two key columns in (domain_family, fact_id) order.
-func assertUniqIdxState(t *testing.T, ctx context.Context, db *sql.DB, wantValid bool) {
-	t.Helper()
-	const name = "fact_records_domain_family_fact_id_uniq"
-	var (
-		unique, valid, ready, immediate bool
-		predNull                        bool
-		nkeyatts                        int
-		definition                      sql.NullString
-	)
-	// The poisoned stand-in that simulates an interrupted build is an
-	// expression index (its indkey holds zeros, so no plain columns
-	// resolve and the aggregate scans NULL); pin key shape only on the
-	// valid production index.
-	var keycols sql.NullString
+	var unique, valid, ready, immediate bool
 	if err := db.QueryRowContext(ctx, `
-		SELECT i.indisunique, i.indisvalid, i.indisready, i.indimmediate,
-			(i.indpred IS NULL), i.indnkeyatts, pg_get_indexdef(c.oid),
-			(SELECT string_agg(a.attname, ',' ORDER BY k.ord)
-			   FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-			   JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum)
+		SELECT i.indisunique, i.indisvalid, i.indisready, i.indimmediate
 		FROM pg_index i
 		JOIN pg_class c ON c.oid = i.indexrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relname = $1
+		WHERE c.relname = 'fact_records_domain_family_fact_id_uniq'
 		  AND n.nspname = current_schema()
-		  AND i.indrelid = 'fact_records'::regclass`, name,
-	).Scan(&unique, &valid, &ready, &immediate, &predNull, &nkeyatts, &definition, &keycols); err != nil {
-		t.Fatalf("inspect pg_index for %s: %v", name, err)
+		  AND i.indrelid = 'fact_records'::regclass`,
+	).Scan(&unique, &valid, &ready, &immediate); err != nil {
+		t.Fatalf("inspect pg_index for re-applied 511: %v", err)
 	}
-	assertUniqIdxFlags(t, name, unique, valid, ready, immediate, predNull, nkeyatts, wantValid)
-	if !wantValid {
-		return
-	}
-	if keycols.String != "domain_family,fact_id" {
-		t.Fatalf("index %s key columns = %q, want %q", name, keycols.String, "domain_family,fact_id")
-	}
-	if !strings.Contains(definition.String, "UNIQUE INDEX") || !strings.Contains(definition.String, "(domain_family, fact_id)") {
-		t.Fatalf("index %s definition = %q, want UNIQUE over (domain_family, fact_id)", name, definition.String)
+	if !unique || !valid || !ready || !immediate {
+		t.Fatalf("re-applied 511 flags = (unique=%v valid=%v ready=%v immediate=%v), want all true",
+			unique, valid, ready, immediate)
 	}
 }
 
-// assertFactRecordsPkey pins that migration 511 leaves the pre-existing
-// primary key untouched: fact_records_pkey is still the primary key with
-// sole key column fact_id, scoped to the isolated schema and table.
+// assertFactRecordsPkey pins that the pre-existing primary key is untouched:
+// fact_records_pkey is still the primary key with sole key column fact_id,
+// scoped to the isolated schema and table.
 func assertFactRecordsPkey(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	var indisprimary bool
@@ -140,100 +113,286 @@ func assertFactRecordsPkey(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 }
 
-// TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive proves #11944 Stage
-// 2B PR3a migration 511 on live PostgreSQL 18: the composite unique index
-// applies and reapplies idempotently, a simulated invalid build is cleaned
-// up and rebuilt validly by ApplyBootstrap, the index arbiter-proves the
-// PR3b ON CONFLICT (domain_family, fact_id) shape on a non-NULL row, and a
-// paired negative proof shows that same upsert shape against a residual
-// (NULL, fact_id) row falls through to fact_records_pkey with 23505 -- so
-// the PR3b writer cutover must wait for backfill convergence plus 513/514
-// NOT NULL.
-func TestFactRecordsDomainFamilyUniqIdxApplyAndRecoverLive(t *testing.T) {
+// assertSoleFactRecordsUniqueIndex pins that fact_records_pkey is the ONLY
+// unique index on fact_records, which implies 511's composite unique index
+// is absent: two coexisting unique indexes abort concurrent ON CONFLICT
+// writers (UNIQUE_CHECK_YES on the non-arbiter).
+func assertSoleFactRecordsUniqueIndex(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var count int
+	var names sql.NullString
+	if err := db.QueryRowContext(ctx, `
+		SELECT count(*), string_agg(c.relname, ',' ORDER BY c.relname)
+		FROM pg_index i
+		JOIN pg_class c ON c.oid = i.indexrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE i.indrelid = 'fact_records'::regclass
+		  AND n.nspname = current_schema()
+		  AND i.indisunique`,
+	).Scan(&count, &names); err != nil {
+		t.Fatalf("list unique indexes on fact_records: %v", err)
+	}
+	if count != 1 || names.String != "fact_records_pkey" {
+		t.Fatalf("unique indexes on fact_records = (%d, %q), want (1, fact_records_pkey)", count, names.String)
+	}
+}
+
+// readMatchesKindConvalidated reports whether migration 512's validated CHECK
+// constraint is still validated.
+func readMatchesKindConvalidated(t *testing.T, ctx context.Context, db *sql.DB) bool {
+	t.Helper()
+	var convalidated bool
+	if err := db.QueryRowContext(ctx, `
+		SELECT convalidated FROM pg_constraint
+		WHERE conrelid = 'fact_records'::regclass
+		  AND conname = 'fact_records_domain_family_matches_kind_chk'`,
+	).Scan(&convalidated); err != nil {
+		t.Fatalf("inspect pg_constraint for fact_records_domain_family_matches_kind_chk: %v", err)
+	}
+	return convalidated
+}
+
+// uniqIdxSchemaDSN rebuilds the isolated-schema DSN the test database runs
+// on, so each race worker can open its own single-connection pool against
+// the same schema.
+func uniqIdxSchemaDSN(t *testing.T, ctx context.Context, db *sql.DB) string {
+	t.Helper()
+	var schema string
+	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatalf("read isolated schema: %v", err)
+	}
+	parsed, err := url.Parse(strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN")))
+	if err != nil {
+		t.Fatalf("parse ESHU_POSTGRES_DSN: %v", err)
+	}
+	q := parsed.Query()
+	q.Set("search_path", schema+",public")
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
+}
+
+func openUniqIdxWorkerDB(t *testing.T, dsn string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open worker db: %v", err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// raceUpsertFactSQL mirrors the production fact writer shape
+// (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family and
+// ON CONFLICT (fact_id) DO UPDATE.
+const raceUpsertFactSQL = `
+	INSERT INTO fact_records (
+		fact_id, scope_id, generation_id, fact_kind, domain_family,
+		stable_fact_key, source_system, source_fact_key,
+		observed_at, ingested_at, is_tombstone, payload
+	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
+		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
+	ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`
+
+// hazardYSQL mirrors raceUpsertFactSQL under the future PR3b arbiter
+// ON CONFLICT (domain_family, fact_id).
+const hazardYSQL = `
+	INSERT INTO fact_records (
+		fact_id, scope_id, generation_id, fact_kind, domain_family,
+		stable_fact_key, source_system, source_fact_key,
+		observed_at, ingested_at, is_tombstone, payload
+	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
+		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
+	ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`
+
+// hazardEnvelope builds a dual-writing file fact (domain_family 'code'):
+// same fact_ids across workers, distinct payloads per worker and round.
+func hazardEnvelope(factID, scopeID, genID string, worker, round int) facts.Envelope {
+	return facts.Envelope{
+		FactID:        factID,
+		ScopeID:       scopeID,
+		GenerationID:  genID,
+		FactKind:      "file",
+		StableFactKey: "file:" + factID,
+		ObservedAt:    time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC),
+		Payload:       map[string]any{"worker": worker, "round": round},
+		SourceRef: facts.Ref{
+			SourceSystem:   "collector-aws-cloud",
+			FactKey:        factID,
+			SourceURI:      "file:///hazard",
+			SourceRecordID: fmt.Sprintf("hazard-%d-%d", worker, round),
+		},
+	}
+}
+
+// raceDualUniqHazard runs barrier-aligned rounds of shared-key upsert
+// batches until runBatch first reports 23505 on wantConstraint. Multi-row
+// batches can deadlock (40P01), which is tolerated and counted; any other
+// error fails loudly. Fresh fact_ids per round keep rounds independent.
+func raceDualUniqHazard(t *testing.T, ctx context.Context, workerDBs []*sql.DB, rounds int, runBatch func(wdb *sql.DB, idx, r int) error, wantConstraint string) (hitRound, deadlocks int) {
+	t.Helper()
+	for r := 0; r < rounds; r++ {
+		var ready sync.WaitGroup
+		ready.Add(len(workerDBs))
+		start := make(chan struct{})
+		errs := make(chan error, len(workerDBs))
+		for i, wdb := range workerDBs {
+			go func(idx int, database *sql.DB) {
+				ready.Done()
+				<-start
+				errs <- runBatch(database, idx, r)
+			}(i, wdb)
+		}
+		ready.Wait()
+		close(start)
+		for range workerDBs {
+			err := <-errs
+			if err == nil {
+				continue
+			}
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) {
+				t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", err, wantConstraint)
+			}
+			switch {
+			case pgErr.Code == "40P01":
+				deadlocks++
+			case pgErr.Code == "23505" && pgErr.ConstraintName == wantConstraint:
+				return r, deadlocks
+			default:
+				t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", err, wantConstraint)
+			}
+		}
+	}
+	t.Fatalf("no 23505 on %s in %d rounds (%d deadlocks tolerated)", wantConstraint, rounds, deadlocks)
+	return -1, deadlocks
+}
+
+// TestFactRecordsDomainFamilyDualUniqDropLive proves #11944 Stage 2B P0
+// hotfix migration 514 on live PostgreSQL 18: after full ApplyBootstrap,
+// fact_records_pkey is the sole unique index (511's composite unique index
+// absent) and 512's CHECK stays validated; re-executing 514 and re-applying
+// the full bootstrap stay idempotent; 4 workers racing INSERT ...
+// ON CONFLICT (fact_id) DO UPDATE over the same new fact_ids succeed with
+// zero 23505; and with 511's index re-applied in this isolated schema,
+// bounded races reproduce 23505 under both arbiters: ON CONFLICT (fact_id)
+// via real UpsertFacts batches names fact_records_domain_family_fact_id_uniq,
+// and ON CONFLICT (domain_family, fact_id) names fact_records_pkey.
+func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
-	assertUniqIdxState(t, ctx, db, true)
+	assertSoleFactRecordsUniqueIndex(t, ctx, db)
 	assertFactRecordsPkey(t, ctx, db)
-
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("re-apply bootstrap (idempotency): %v", err)
+	if !readMatchesKindConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true (migration 512 preserved)")
 	}
-	assertUniqIdxState(t, ctx, db, true)
-	assertFactRecordsPkey(t, ctx, db)
 
-	const scopeID = "aws-collector://domain-family-511-live"
-	const genID = "generation:domain-family-511-live"
+	// Migration 514 stays idempotent: re-execute its SQL directly, then
+	// re-run the full bootstrap, both with zero error and the same
+	// post-drop catalog state.
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
+		t.Fatalf("re-execute migration 514 SQL (idempotency): %v", err)
+	}
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("re-apply bootstrap (514 idempotency): %v", err)
+	}
+	assertSoleFactRecordsUniqueIndex(t, ctx, db)
+	assertFactRecordsPkey(t, ctx, db)
+	if !readMatchesKindConvalidated(t, ctx, db) {
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
+	}
+
+	const scopeID = "aws-collector://domain-family-514-live"
+	const genID = "generation:domain-family-514-live"
 	uniqIdxScope(t, ctx, db, scopeID, genID)
-	insertUniqIdxFact(t, ctx, db, "dfuniq-null-1", scopeID, genID, "file", nil)
-	insertUniqIdxFact(t, ctx, db, "dfuniq-code-1", scopeID, genID, "file", "code")
-	insertUniqIdxFact(t, ctx, db, "dfuniq-poison", scopeID, genID, "file", "code")
 
-	if _, err := db.ExecContext(ctx, `DROP INDEX fact_records_domain_family_fact_id_uniq`); err != nil {
-		t.Fatalf("drop index before interrupted-build proof: %v", err)
+	// Regression proof: 4 workers race the production upsert shape over
+	// the same 8 brand-new fact_ids. With a single unique arbiter the
+	// losers wait on the winner's speculative insertion and converge;
+	// with 511's second unique index present they abort with 23505.
+	const workers = 4
+	const raceFacts = 8
+	schemaDSN := uniqIdxSchemaDSN(t, ctx, db)
+	workerDBs := make([]*sql.DB, workers)
+	for i := range workerDBs {
+		workerDBs[i] = openUniqIdxWorkerDB(t, schemaDSN)
 	}
-	// Deterministic failed concurrent build: integer division by zero on
-	// the poison row (other rows divide evenly), leaving an INVALID index
-	// entry the way an interrupted production build would.
-	if _, err := db.ExecContext(ctx, `
-		CREATE UNIQUE INDEX CONCURRENTLY fact_records_domain_family_fact_id_uniq
-		ON fact_records (((CASE WHEN fact_id = 'dfuniq-poison' THEN 1 ELSE 0 END) /
-			(CASE WHEN fact_id = 'dfuniq-poison' THEN 0 ELSE 1 END)))`); err == nil {
-		t.Fatal("poisoned concurrent build unexpectedly succeeded, want a deterministic failure leaving an INVALID index")
+	var ready sync.WaitGroup
+	ready.Add(workers)
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wdb := workerDBs[i]
+		go func(idx int) {
+			ready.Done()
+			<-start
+			for f := 0; f < raceFacts; f++ {
+				if _, err := wdb.ExecContext(ctx, raceUpsertFactSQL,
+					fmt.Sprintf("dfdrop-race-%d", f), scopeID, genID,
+					fmt.Sprintf(`{"worker":%d}`, idx)); err != nil {
+					errs <- fmt.Errorf("worker %d fact %d: %w", idx, f, err)
+					return
+				}
+			}
+			errs <- nil
+		}(i)
 	}
-	assertUniqIdxState(t, ctx, db, false)
-
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: db}); err != nil {
-		t.Fatalf("recover invalid index through actual bootstrap: %v", err)
+	ready.Wait()
+	close(start)
+	for i := 0; i < workers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent ON CONFLICT (fact_id) race error = %v, want zero errors after migration 514", err)
+		}
 	}
-	assertUniqIdxState(t, ctx, db, true)
-	assertFactRecordsPkey(t, ctx, db)
-
-	// PR3b arbiter proof: the target upsert shape resolves against the new
-	// index instead of erroring on a missing arbiter.
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, domain_family,
-			stable_fact_key, source_system, source_fact_key,
-			observed_at, ingested_at, is_tombstone, payload
-		) VALUES ('dfuniq-code-1', $1, $2, 'file', 'code',
-			'dfuniq-code-1', 'collector-aws-cloud', 'dfuniq-code-1',
-			clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb)
-		ON CONFLICT (domain_family, fact_id) DO NOTHING`,
-		scopeID, genID,
-	); err != nil {
-		t.Fatalf("ON CONFLICT (domain_family, fact_id) DO NOTHING: %v", err)
-	}
-	var count int
+	var raceCount, raceDistinct int
 	if err := db.QueryRowContext(ctx,
-		`SELECT count(*) FROM fact_records WHERE fact_id = 'dfuniq-code-1'`).Scan(&count); err != nil {
-		t.Fatalf("count conflicting row: %v", err)
+		`SELECT count(*), count(DISTINCT fact_id) FROM fact_records WHERE fact_id LIKE 'dfdrop-race-%'`,
+	).Scan(&raceCount, &raceDistinct); err != nil {
+		t.Fatalf("count raced rows: %v", err)
 	}
-	if count != 1 {
-		t.Fatalf("conflicting row count = %d, want 1 (DO NOTHING must not duplicate)", count)
+	if raceCount != raceFacts || raceDistinct != raceFacts {
+		t.Fatalf("raced rows = (%d total, %d distinct), want (%d, %d)", raceCount, raceDistinct, raceFacts, raceFacts)
 	}
 
-	// Paired negative contract proof: the same PR3b upsert shape against
-	// the residual (NULL, 'dfuniq-null-1') row cannot arbitrate on
-	// (domain_family, fact_id) -- ('code', 'dfuniq-null-1') misses
-	// (NULL, 'dfuniq-null-1') even under NULLS NOT DISTINCT -- and falls
-	// through to the heap insert, colliding on fact_records_pkey (23505).
-	// This is why the PR3b writer cutover is sequenced after backfill
-	// convergence (0 NULL rows) plus 513/514 NOT NULL.
-	_, nullUpsertErr := db.ExecContext(ctx, `
-		INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, domain_family,
-			stable_fact_key, source_system, source_fact_key,
-			observed_at, ingested_at, is_tombstone, payload
-		) VALUES ('dfuniq-null-1', $1, $2, 'file', 'code',
-			'dfuniq-null-1', 'collector-aws-cloud', 'dfuniq-null-1',
-			clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb)
-		ON CONFLICT (domain_family, fact_id) DO NOTHING`,
-		scopeID, genID,
-	)
-	nullPgErr := requireSQLState(t, nullUpsertErr, "23505", "ON CONFLICT (domain_family, fact_id) vs residual NULL row")
-	if nullPgErr.ConstraintName != "fact_records_pkey" {
-		t.Fatalf("residual-NULL upsert ConstraintName = %q, want fact_records_pkey", nullPgErr.ConstraintName)
+	// Hazard proof: re-apply 511's immutable bytes, then race both arbiter
+	// shapes at 16x32 pressure until each reproduces its 23505. Round
+	// bounds carry 10x margin over the measured first-hit round (<=2).
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_fact_id_uniq")); err != nil {
+		t.Fatalf("re-apply migration 511 SQL (hazard setup): %v", err)
 	}
+	assertUniqIdxPresent(t, ctx, db)
+	hazardDBs := make([]*sql.DB, 16)
+	hazardStores := make([]*postgres.FactStore, len(hazardDBs))
+	for i := range hazardDBs {
+		hazardDBs[i] = openUniqIdxWorkerDB(t, schemaDSN)
+		hazardStores[i] = postgres.NewFactStore(postgres.SQLDB{DB: hazardDBs[i]})
+	}
+	hitX, dlX := raceDualUniqHazard(t, ctx, hazardDBs, 30, func(_ *sql.DB, idx, r int) error {
+		envs := make([]facts.Envelope, 32)
+		for f := range envs {
+			envs[f] = hazardEnvelope(fmt.Sprintf("dfdrop-hazx-%d-%d", r, f), scopeID, genID, idx, r)
+		}
+		return hazardStores[idx].UpsertFacts(ctx, envs)
+	}, "fact_records_domain_family_fact_id_uniq")
+	t.Logf("production-arbiter 23505 at round %d (%d deadlocks tolerated)", hitX, dlX)
+	hitY, dlY := raceDualUniqHazard(t, ctx, hazardDBs, 10, func(wdb *sql.DB, idx, r int) error {
+		for f := 0; f < 32; f++ {
+			if _, err := wdb.ExecContext(ctx, hazardYSQL,
+				fmt.Sprintf("dfdrop-hazy-%d-%d", r, f), scopeID, genID, idx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, "fact_records_pkey")
+	t.Logf("composite-arbiter 23505 at round %d (%d deadlocks tolerated)", hitY, dlY)
+
+	// Restore the post-514 state and pin it once more.
+	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
+		t.Fatalf("drop 511 index after hazard proof: %v", err)
+	}
+	assertSoleFactRecordsUniqueIndex(t, ctx, db)
+	assertFactRecordsPkey(t, ctx, db)
 }
 
 // TestFactRecordsDomainFamilyValidateConstraintLive proves #11944 Stage 2B

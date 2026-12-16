@@ -83,3 +83,32 @@ func TestFactRecordsDomainFamilyMatchesKindValidateMigrationShape(t *testing.T) 
 		t.Fatal("IsSoleConcurrentIndexStatement(512) = true, want false: VALIDATE CONSTRAINT keeps the caller's lock_timeout")
 	}
 }
+
+// TestDropFactRecordsDomainFamilyFactIDUniqMigrationShape pins migration
+// 514 (#11944 Stage 2B P0 hotfix): a sole-statement DROP INDEX CONCURRENTLY
+// IF EXISTS removing 511's composite unique index, schema-unqualified so it
+// resolves in both public and isolated test schemas, with no
+// transaction-control or second statement, so #7004 lock_timeout handling
+// applies.
+func TestDropFactRecordsDomainFamilyFactIDUniqMigrationShape(t *testing.T) {
+	t.Parallel()
+
+	def := domainFamilyUniqueIdxDefinition(t, "drop_fact_records_domain_family_fact_id_uniq")
+	code := normalizedMigrationSQL(def.SQL)
+
+	const want = `DROP INDEX CONCURRENTLY IF EXISTS fact_records_domain_family_fact_id_uniq;`
+	if code != want {
+		t.Fatalf("migration SQL = %q, want %q", code, want)
+	}
+	for _, forbidden := range []string{"BEGIN;", "COMMIT;", "PUBLIC.", "CREATE INDEX", "VALIDATE CONSTRAINT"} {
+		if strings.Contains(strings.ToUpper(code), forbidden) {
+			t.Fatalf("514 migration must not contain %q in %s", forbidden, code)
+		}
+	}
+	if strings.Count(code, ";") != 1 {
+		t.Fatalf("514 migration must hold exactly one statement, got %d semicolons", strings.Count(code, ";"))
+	}
+	if !coordination.IsSoleConcurrentIndexStatement(def.SQL) {
+		t.Fatal("IsSoleConcurrentIndexStatement(514) = false, want true so ApplyBootstrap disables lock_timeout and runs it outside an explicit transaction")
+	}
+}

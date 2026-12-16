@@ -864,6 +864,10 @@ var migrationShippedChecksums = map[string]string{
 	// #11944 Stage 2B Pre-PR4: replace 088's transition-table statement
 	// triggers on fact_records with one FOR EACH ROW WHEN trigger.
 	"513_fact_records_container_image_identity_row_guard.sql": "f00ed99c9f29bc5423c2b3e0860d3f44532d4190020e9f35008e189b47592675",
+	// #11944 Stage 2B P0 hotfix: drop 511's composite unique index over
+	// fact_records (domain_family, fact_id); dual unique indexes abort
+	// concurrent ON CONFLICT (fact_id) with 23505 via UNIQUE_CHECK_YES.
+	"514_drop_fact_records_domain_family_fact_id_uniq.sql": "1b10770b9f454464f8cff0efa36cc1893990720e9d78a70739e108192cc41cae",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
