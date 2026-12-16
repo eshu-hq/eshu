@@ -855,6 +855,8 @@ var migrationShippedChecksums = map[string]string{
 	"508_fact_records_domain_family_backfill_markers.sql": "89c9bc341c9b6a427fd410eec5a171d23292d147e57703b75e33cfccb29948c6",
 	// #12858: extend immutable fact_domain_family(TEXT) with aws_cloudtrail_activity_summary -> cloud_infra.
 	"509_fact_domain_family_cloudtrail_activity_summary.sql": "8c62a400f2d03de65c554df0eb97b06fabcc0c18c70d92ed96eb898c9f44be77",
+	// #11941 Wave 16A (PR3): partial concurrent index over live reducer work items in NVD baseline scopes.
+	"510_fact_work_items_nvd_baseline_live_idx.sql": "f7df9d5522072359ba05111b9fb5e861f49d89603b6c1f97d1daf0c9a517b7e0",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
