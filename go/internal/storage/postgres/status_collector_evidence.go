@@ -45,10 +45,12 @@ active_scope_keys AS MATERIALIZED (
 -- #10601 leg1 summary read (reopened): the collector-instance identity comes
 -- from the resweep-maintained summary.collector_instance_id column, so the
 -- snapshot takes no per-scope work-item probe. The COALESCE(..., FALSE) fence
--- keeps the uncorrelated IN as a hashed SubPlan over active_scope_keys so the
--- planner scans collector_evidence_summary once instead of choosing a per-scope
--- Nested Loop when the correlated (scope_id, generation_id) join underestimates
--- active_scopes to rows=1.
+-- keeps the uncorrelated IN from pulling up into a semi-join so PostgreSQL
+-- evaluates a hashed SubPlan over one scan of collector_evidence_summary
+-- instead of a per-scope Nested Loop when active_scopes is underestimated to
+-- rows=1 (hashed as long as the estimated active_scope_keys hash table fits in
+-- work_mem * hash_mem_multiplier — ~95k scopes at default 4 MiB work_mem even
+-- under an exact cardinality estimate).
 SELECT
     summary.collector_kind,
     summary.collector_instance_id,

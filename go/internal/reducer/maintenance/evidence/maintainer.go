@@ -74,10 +74,12 @@ type LeaseManager interface {
 	ReleasePartitionLease(ctx context.Context, domain string, partitionID, partitionCount int, leaseOwner string) error
 }
 
-// FreshnessLookup reports the newest resweep watermark
-// (max materialized_at) in collector_evidence_summary, or ok=false when the
-// summary has never been materialized. Implemented by
-// postgres.CollectorEvidenceSummaryStore.LastCollectorEvidenceMaterializedAt.
+// FreshnessLookup reports the newest resweep watermark from
+// collector_evidence_summary_materialization (falling back to
+// MAX(materialized_at) over collector_evidence_summary before the first
+// post-519 resweep), or ok=false when neither exists yet. After a post-519
+// resweep completes, ok is true even when the active fleet is empty.
+// Implemented by postgres.CollectorEvidenceSummaryStore.LastCollectorEvidenceMaterializedAt.
 //
 // It is the durable last-materialized guard: because the lease is released after
 // each resweep, every reducer replica could otherwise reclaim it and run the full
@@ -246,7 +248,7 @@ func (m Maintainer) RunOnce(ctx context.Context) (rebuilt bool, err error) {
 		return false, fmt.Errorf("resweep collector evidence summary: %w", rbErr)
 	}
 	// Resweep duration is the operator's 3 AM signal for how long the full
-	// reconcile takes against live fact volume; paired with the per-row
+	// reconcile takes against live fact volume; paired with the singleton
 	// materialized_at watermark it shows both cost and freshness.
 	if m.Logger != nil {
 		m.Logger.Debug(

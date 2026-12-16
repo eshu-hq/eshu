@@ -64,19 +64,20 @@ WHERE scope.active_generation_id IS NOT NULL
 // writes to the summary table instead of returning to the API.
 //
 // One statement = one snapshot, so a concurrent reader never sees a torn rebuild.
-// The upsert is a write-on-change data-modifying CTE (Postgres runs it to
-// completion regardless of whether the final statement reads it): unchanged
-// summary rows are skipped via IS DISTINCT FROM so quiet resweeps generate zero
-// dead tuples and zero index churn on collector_evidence_summary. A sibling
-// watermark_upserted CTE advances the 1-row
-// collector_evidence_summary_materialization watermark atomically from the bound
-// parameter ($1), never wall clock, so resume/replay is deterministic and
-// LastCollectorEvidenceMaterializedAt stays O(1). The final DELETE removes
-// summary rows whose (scope_id, generation_id, evidence_source, source_system)
-// is no longer in the recomputed active set. That delete-stale step is what
-// makes the resweep self-healing for every change class — superseded generations,
-// clean-to-fact transitions, and FK-cascade pruned generations all converge
-// without per-key dirty tracking.
+// The changed CTE pre-filters computed against existing collector_evidence_summary
+// rows via LEFT JOIN + IS DISTINCT FROM so unchanged rows never reach INSERT ...
+// ON CONFLICT at all: quiet resweeps generate zero row locks (no xmax dirtying or
+// heap-lock WAL), zero dead tuples, and zero index churn on
+// collector_evidence_summary. The upsert retains the same IS DISTINCT FROM guard
+// as defense-in-depth under concurrent races. A sibling watermark_upserted CTE
+// advances the 1-row collector_evidence_summary_materialization watermark
+// monotonically (GREATEST) from the bound parameter ($1), never wall clock, so
+// resume/replay is deterministic and LastCollectorEvidenceMaterializedAt stays
+// O(1). The final DELETE removes summary rows whose (scope_id, generation_id,
+// evidence_source, source_system) is no longer in the recomputed active set.
+// That delete-stale step is what makes the resweep self-healing for every change
+// class — superseded generations, clean-to-fact transitions, and FK-cascade
+// pruned generations all converge without per-key dirty tracking.
 //
 // Active scopes whose active generation holds zero live non-tombstone facts and
 // is not marked stream_dropped (for example an empty OCI registry or a
@@ -178,6 +179,30 @@ computed AS (
         AND fc.generation_id = scope.generation_id
     )
 ),
+changed AS (
+    SELECT
+        c.scope_id,
+        c.generation_id,
+        c.collector_kind,
+        c.evidence_source,
+        c.source_system,
+        c.collector_instance_id,
+        c.observation_count,
+        c.last_observed_at,
+        c.last_ingested_at
+    FROM computed AS c
+    LEFT JOIN collector_evidence_summary AS existing
+      ON existing.scope_id = c.scope_id
+     AND existing.generation_id = c.generation_id
+     AND existing.evidence_source = c.evidence_source
+     AND existing.source_system = c.source_system
+    WHERE existing.scope_id IS NULL
+       OR existing.collector_kind IS DISTINCT FROM c.collector_kind
+       OR existing.collector_instance_id IS DISTINCT FROM c.collector_instance_id
+       OR existing.observation_count IS DISTINCT FROM c.observation_count
+       OR existing.last_observed_at IS DISTINCT FROM c.last_observed_at
+       OR existing.last_ingested_at IS DISTINCT FROM c.last_ingested_at
+),
 upserted AS (
     INSERT INTO collector_evidence_summary (
         scope_id, generation_id, collector_kind, evidence_source, source_system,
@@ -188,7 +213,7 @@ upserted AS (
         scope_id, generation_id, collector_kind, evidence_source, source_system,
         collector_instance_id,
         observation_count, last_observed_at, last_ingested_at, $1
-    FROM computed
+    FROM changed
     ON CONFLICT (scope_id, generation_id, evidence_source, source_system) DO UPDATE SET
         collector_kind = EXCLUDED.collector_kind,
         collector_instance_id = EXCLUDED.collector_instance_id,
@@ -257,9 +282,12 @@ const lastCollectorEvidenceMaterializedAtSQL = `SELECT COALESCE(
     (SELECT MAX(materialized_at) FROM collector_evidence_summary)
 )`
 
-// LastCollectorEvidenceMaterializedAt returns the newest resweep watermark in
-// collector_evidence_summary. ok is false when the summary has no rows yet (the
-// table has never been materialized), in which case the maintainer must resweep.
+// LastCollectorEvidenceMaterializedAt returns the newest resweep watermark from
+// collector_evidence_summary_materialization (falling back to
+// MAX(materialized_at) over collector_evidence_summary only before the first
+// post-519 resweep). ok is false only when neither the singleton watermark nor
+// any summary row exists (the table has never been materialized); after a
+// post-519 resweep completes, ok is true even on an empty fleet.
 func (s CollectorEvidenceSummaryStore) LastCollectorEvidenceMaterializedAt(ctx context.Context) (time.Time, bool, error) {
 	if s.DB == nil {
 		return time.Time{}, false, fmt.Errorf("collector evidence summary database is required")

@@ -207,84 +207,101 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 	}
 
 	t.Run("write_on_change_preserves_xmin_and_advances_watermark", func(t *testing.T) {
-		snapshotXmins := func() map[string]string {
+		snapshotRowVersions := func() map[string]string {
 			t.Helper()
 			rows, err := conn.QueryContext(ctx, `
-SELECT scope_id || '|' || generation_id || '|' || evidence_source || '|' || source_system, xmin::text
+SELECT scope_id || '|' || generation_id || '|' || evidence_source || '|' || source_system,
+       xmin::text || '/' || xmax::text
 FROM collector_evidence_summary
 ORDER BY 1`)
 			if err != nil {
-				t.Fatalf("query collector_evidence_summary xmins: %v", err)
+				t.Fatalf("query collector_evidence_summary row versions: %v", err)
 			}
 			defer func() { _ = rows.Close() }()
 			out := map[string]string{}
 			for rows.Next() {
-				var key, xmin string
-				if err := rows.Scan(&key, &xmin); err != nil {
-					t.Fatalf("scan xmin: %v", err)
+				var key, ver string
+				if err := rows.Scan(&key, &ver); err != nil {
+					t.Fatalf("scan row version: %v", err)
 				}
-				out[key] = xmin
+				out[key] = ver
 			}
 			if err := rows.Err(); err != nil {
-				t.Fatalf("iterate xmins: %v", err)
+				t.Fatalf("iterate row versions: %v", err)
 			}
 			return out
 		}
+		assertUnchangedExcept := func(label string, before, after map[string]string, allowed ...string) {
+			t.Helper()
+			if len(after) != len(before) {
+				t.Fatalf("%s row count = %d, want %d", label, len(after), len(before))
+			}
+			for key, prev := range before {
+				cur := after[key]
+				if slices.Contains(allowed, key) {
+					if cur == prev {
+						t.Fatalf("%s: expected row %q to update, version stayed %s", label, key, prev)
+					}
+					continue
+				}
+				if cur != prev {
+					t.Fatalf("%s: touched unrelated row %q: xmin/xmax %s -> %s", label, key, prev, cur)
+				}
+			}
+		}
 
-		xminT1 := snapshotXmins()
-		if len(xminT1) == 0 {
+		v1 := snapshotRowVersions()
+		if len(v1) == 0 {
 			t.Fatal("expected summary rows after initial resweep")
 		}
 
-		// Quiet resweep at t2 with identical underlying facts must rewrite zero
-		// summary rows while still advancing LastCollectorEvidenceMaterializedAt.
+		// Quiet resweep at t2 must touch zero rows (neither xmin nor xmax row locks)
+		// while still advancing LastCollectorEvidenceMaterializedAt.
 		t2 := statusSemanticsAsOf.Add(2 * time.Minute)
 		if _, err := conn.ExecContext(ctx, rebuildCollectorEvidenceSummarySQL, t2); err != nil {
 			t.Fatalf("quiet resweep at t2: %v", err)
 		}
-		xminT2 := snapshotXmins()
-		if len(xminT2) != len(xminT1) {
-			t.Fatalf("quiet resweep row count = %d, want %d", len(xminT2), len(xminT1))
-		}
-		for key, before := range xminT1 {
-			if after := xminT2[key]; after != before {
-				t.Fatalf("quiet resweep rewrote unchanged summary row %q: xmin %s -> %s", key, before, after)
-			}
-		}
+		assertUnchangedExcept("quiet resweep", v1, snapshotRowVersions())
 		store := NewCollectorEvidenceSummaryStore(&connExecQueryer{conn: conn})
 		gotWatermark, ok, err := store.LastCollectorEvidenceMaterializedAt(ctx)
-		if err != nil || !ok {
-			t.Fatalf("LastCollectorEvidenceMaterializedAt after quiet resweep = (%v, %v, %v), want (%v, true, nil)", gotWatermark, ok, err, t2)
-		}
-		if !gotWatermark.Equal(t2.UTC()) {
-			t.Fatalf("watermark after quiet resweep = %v, want %v", gotWatermark, t2.UTC())
+		if err != nil || !ok || !gotWatermark.Equal(t2.UTC()) {
+			t.Fatalf("watermark after quiet resweep = (%v, %v, %v), want (%v, true, nil)", gotWatermark, ok, err, t2.UTC())
 		}
 
-		// Mutate one scope's facts and resweep at t3: only that row's xmin moves.
+		// Mutate observation_count (c-aws), collector_instance_id (c-git-empty), and
+		// timestamps only with equal count (c-git-tie): only those three rows move.
 		t3 := statusSemanticsAsOf.Add(4 * time.Minute)
-		if _, err := conn.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
   stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
 VALUES ('f-sum-aws-s2', 'c-aws', 'a1', 'aws_resource', fact_domain_family('aws_resource'),
-  'sk-aws-s2', 'aws', 'fk-aws-s2', $1, $1, false)`, statusSemanticsAsOf.Add(-15*time.Minute)); err != nil {
-			t.Fatalf("insert second aws fact: %v", err)
+  'sk-aws-s2', 'aws', 'fk-aws-s2', $1, $1, false)`, []any{statusSemanticsAsOf.Add(-15 * time.Minute)}},
+			{`INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind,
+  collector_instance_id, source_system, scope_id, acceptance_unit_id, source_run_id,
+  generation_id, status, created_at, updated_at)
+VALUES ('w-sum-empty-1', 'run-10601-sum', 'git', 'inst-empty-new', 'git', 'c-git-empty',
+  'au', 'run-10601-sum', 'ge1', 'completed', $1, $1)`, []any{statusSemanticsAsOf.Add(-10 * time.Minute)}},
+			{`UPDATE fact_records SET is_tombstone = true WHERE fact_id = 'f-sum-tie-1'`, nil},
+			{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
+  stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
+VALUES ('f-sum-tie-2', 'c-git-tie', 'gt1', 'file', fact_domain_family('file'),
+  'sk-tie-2', 'git', 'fk-tie-2', $1, $2, false)`, []any{statusSemanticsAsOf.Add(-5 * time.Minute), statusSemanticsAsOf.Add(-4 * time.Minute)}},
+		} {
+			if _, err := conn.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+				t.Fatalf("mutate fixture: %v", err)
+			}
 		}
 		if _, err := conn.ExecContext(ctx, rebuildCollectorEvidenceSummarySQL, t3); err != nil {
 			t.Fatalf("changed resweep at t3: %v", err)
 		}
-		xminT3 := snapshotXmins()
-		const changedKey = "c-aws|a1|source_facts|aws"
-		if xminT3[changedKey] == xminT1[changedKey] {
-			t.Fatalf("changed summary row %q kept old xmin %s after fact addition", changedKey, xminT1[changedKey])
-		}
-		for key, before := range xminT1 {
-			if key == changedKey {
-				continue
-			}
-			if after := xminT3[key]; after != before {
-				t.Fatalf("targeted change rewrote unrelated summary row %q: xmin %s -> %s", key, before, after)
-			}
-		}
+		assertUnchangedExcept("targeted resweep", v1, snapshotRowVersions(),
+			"c-aws|a1|source_facts|aws",
+			"c-git-empty|ge1|source_facts|git",
+			"c-git-tie|gt1|source_facts|git",
+		)
 		gotWatermark, ok, err = store.LastCollectorEvidenceMaterializedAt(ctx)
 		if err != nil || !ok || !gotWatermark.Equal(t3.UTC()) {
 			t.Fatalf("watermark after changed resweep = (%v, %v, %v), want (%v, true, nil)", gotWatermark, ok, err, t3.UTC())
