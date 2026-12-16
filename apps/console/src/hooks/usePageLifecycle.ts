@@ -17,6 +17,22 @@ export function useUnmountCleanup(cleanup: () => void): void {
 }
 
 /**
+ * Tracks whether the component is currently mounted.
+ * Resets `current` to `true` on effect mount so React StrictMode's
+ * mount -> cleanup -> remount verification cycle leaves it `true`.
+ */
+export function useIsMountedRef(): RefObject<boolean> {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  return mountedRef;
+}
+
+/**
  * Moves focus to `ref.current` whenever `active` is true and either `active`
  * transitions from false to true or `triggerKey` changes while active.
  */

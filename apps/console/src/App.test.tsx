@@ -561,4 +561,45 @@ describe("App shell", () => {
     expect(screen.getByText(/Indexed source snapshot/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Graph Explorer" })).not.toBeInTheDocument();
   });
+
+  it("memoizes the AuthGate client across AppShell rerenders so setup-state is not refetched and wizard input survives", async () => {
+    window.localStorage.setItem(
+      "eshu.console.environment",
+      JSON.stringify({ mode: "private", apiBaseUrl: "", recentApiBaseUrls: [] }),
+    );
+    let setupStateCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(new Request(input).url).pathname;
+        if (path === "/eshu-api/api/v0/auth/setup-state") {
+          setupStateCalls += 1;
+          return Response.json({
+            needs_setup: true,
+            bootstrap_mode: "generated",
+            claim_mode: "generated_credential",
+          });
+        }
+        return Response.json({ data: {} });
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const usernameBefore = (await screen.findByLabelText(/username/i)) as HTMLInputElement;
+    fireEvent.change(usernameBefore, { target: { value: "owner-1" } });
+    expect(setupStateCalls).toBe(1);
+
+    // Trigger an AppShell state update (re-render) while AuthGate is mounted.
+    fireEvent.click(screen.getByRole("button", { name: "Show verified evidence only" }));
+
+    const usernameAfter = screen.getByLabelText(/username/i) as HTMLInputElement;
+    expect(usernameAfter).toBe(usernameBefore);
+    expect(usernameAfter.value).toBe("owner-1");
+    expect(setupStateCalls).toBe(1);
+  });
 });

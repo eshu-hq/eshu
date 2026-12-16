@@ -31,7 +31,7 @@ import {
   TriangleAlert,
   User,
 } from "lucide-react";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { AuthBrandMark } from "./AuthBrandMark";
 import { LoginPasswordRotateForm, MIN_NEW_PASSWORD_LENGTH } from "./LoginPasswordRotateForm";
@@ -49,7 +49,10 @@ import {
 import type { AuthLoginProvider, InsecureCookieOrigin } from "../api/authSession";
 import type { BrowserSessionResponse } from "../api/client";
 import type { EshuApiClient } from "../api/client";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import "./authFlow.css";
+
+const EMPTY_PROVIDERS: readonly AuthLoginProvider[] = [];
 
 export interface LoginPageProps {
   readonly client: EshuApiClient;
@@ -92,9 +95,29 @@ export function LoginPage({
   const [phase, setPhase] = useState<LoginPhase>("credentials");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [providers, setProviders] = useState<readonly AuthLoginProvider[]>([]);
   const [showPassword, setShowPassword] = useState(false);
-  const [requireSSO, setRequireSSO] = useState(false);
+
+  // Fetch the tenant's derived sign-in posture on mount (#5165, #12774):
+  // omit tenant_id when absent so the backend resolves ESHU_DEFAULT_TENANT_ID
+  // ("default"), and forward an explicit ?tenant_id=... override when set.
+  // Tag by baseUrl so a parent re-render creating a fresh client wrapper for
+  // the same backend keeps the resolved posture (avoiding a brief SSO-only
+  // fallback flash), while a genuine baseUrl switch resets cleanly.
+  const postureRes = useAsyncResource(
+    async () => ({
+      baseUrl,
+      posture: await listAuthPosture(
+        client,
+        explicitTenantIdFromSearch(globalThis.location?.search),
+      ),
+    }),
+    [client, baseUrl],
+    { enabled: true, fallbackError: "" },
+  );
+  const posture = postureRes.data?.baseUrl === baseUrl ? postureRes.data.posture : null;
+  const providers = posture?.providers ?? EMPTY_PROVIDERS;
+  const requireSSO = posture ? !posture.local_login_offered : false;
+
   // #4964: the backend's default cookie policy keeps Secure=true (and thus
   // never persists the session) for any plain-HTTP origin outside loopback.
   // Detect that case up front so the diagnostic banner is visible before the
@@ -107,22 +130,6 @@ export function LoginPage({
   // admin-only rule under require_sso whether or not this param is present.
   const localFormHint = new URLSearchParams(globalThis.location?.search ?? "").get("local") === "1";
   const showLocalForm = !requireSSO || localFormHint;
-
-  // Fetch the tenant's derived sign-in posture on mount (#5165, #12774):
-  // omit tenant_id when absent so the backend resolves ESHU_DEFAULT_TENANT_ID
-  // ("default"), and forward an explicit ?tenant_id=... override when set.
-  useEffect(() => {
-    let cancelled = false;
-    const tenantId = explicitTenantIdFromSearch(globalThis.location?.search);
-    void listAuthPosture(client, tenantId).then((posture) => {
-      if (cancelled) return;
-      setProviders(posture.providers);
-      setRequireSSO(!posture.local_login_offered);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();

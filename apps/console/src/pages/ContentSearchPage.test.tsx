@@ -342,4 +342,32 @@ describe("ContentSearchPage", () => {
     });
     expect(screen.queryByText("a.go")).not.toBeInTheDocument();
   });
+
+  it("omits the snippet block when a matched file returns empty content", async () => {
+    const post = vi.fn().mockResolvedValue(
+      answer(
+        {
+          results: [
+            {
+              repo_id: "repo-a",
+              relative_path: ".dockerignore",
+              content: "",
+              line_count: 58,
+              language: "raw_text",
+            },
+          ],
+          count: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
+        },
+        "derived",
+      ),
+    );
+    renderPage(post);
+    fireEvent.change(screen.getByLabelText("Content pattern"), { target: { value: "Dockerfile" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fresh search" }));
+    expect(await screen.findByText(".dockerignore")).toBeInTheDocument();
+    expect(document.querySelector(".content-search-snippet")).toBeNull();
+  });
 });

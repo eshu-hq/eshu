@@ -1,9 +1,14 @@
 import { render, renderHook, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { StrictMode, useRef } from "react";
 import { MemoryRouter, useLocation, useSearchParams } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
-import { useCanonicalSearchParam, useFocusWhen, useUnmountCleanup } from "./usePageLifecycle";
+import {
+  useCanonicalSearchParam,
+  useFocusWhen,
+  useIsMountedRef,
+  useUnmountCleanup,
+} from "./usePageLifecycle";
 
 describe("useUnmountCleanup", () => {
   it("invokes the latest cleanup callback only on unmount", () => {
@@ -23,6 +28,17 @@ describe("useUnmountCleanup", () => {
     unmount();
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useIsMountedRef", () => {
+  it("stays true under React StrictMode and flips false only on real unmount", () => {
+    const { result, unmount } = renderHook(() => useIsMountedRef(), {
+      wrapper: StrictMode,
+    });
+    expect(result.current.current).toBe(true);
+    unmount();
+    expect(result.current.current).toBe(false);
   });
 });
 

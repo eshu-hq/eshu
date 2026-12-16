@@ -421,5 +421,43 @@ describe("LoginPage", () => {
       expect(new URL(url, "http://localhost").searchParams.get("tenant_id")).toBe("tenant_a");
       expect(new URL(url, "http://localhost").searchParams.get("provider_config_id")).toBe("gh_1");
     });
+
+    it("keeps SSO-only posture active when a parent re-renders with a new client for the same baseUrl", async () => {
+      window.history.pushState({}, "", "/login");
+      const firstClient = makeClientWithProvidersAndPolicy(
+        [{ provider_config_id: "pc_1", display_label: "Okta", provider_kind: "oidc" }],
+        true,
+      );
+      let resolveSecond!: (value: unknown) => void;
+      const secondClient = {
+        getJson: vi.fn(() => new Promise((resolve) => (resolveSecond = resolve))),
+      } as unknown as EshuApiClient;
+
+      const { rerender } = render(
+        <MemoryRouter>
+          <LoginPage client={firstClient} baseUrl="/eshu-api/" onSuccess={vi.fn()} />
+        </MemoryRouter>,
+      );
+
+      expect(
+        await screen.findByRole("button", { name: /continue with okta/i }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText(/^login$/i)).not.toBeInTheDocument();
+
+      rerender(
+        <MemoryRouter>
+          <LoginPage client={secondClient} baseUrl="/eshu-api/" onSuccess={vi.fn()} />
+        </MemoryRouter>,
+      );
+
+      // While the refreshed posture is still pending for the same baseUrl,
+      // requireSSO must not drop back to false and expose the local form.
+      expect(screen.queryByLabelText(/^login$/i)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /continue with okta/i })).toBeInTheDocument();
+      resolveSecond({
+        providers: [{ provider_config_id: "pc_1", display_label: "Okta", provider_kind: "oidc" }],
+        local_login_offered: false,
+      });
+    });
   });
 });

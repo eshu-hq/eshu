@@ -1,53 +1,53 @@
-import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 
 import { ServiceSpotlightPanel } from "./ServiceSpotlightPanel";
 import { EshuApiClient } from "../api/client";
-import type { WorkspaceStory } from "../api/mockData";
 import { loadWorkspaceStory } from "../api/repository";
 import { PageLoading } from "../components/PageLoading";
 import { loadConsoleEnvironment } from "../config/environment";
 import { EvidenceGrid } from "../grid/EvidenceGrid";
+import { useAsyncResource } from "../hooks/useAsyncResource";
 import { DeploymentGraphView } from "../visualization/DeploymentGraphView";
 
 export function WorkspacePage(): React.JSX.Element {
   const { entityId, entityKind } = useParams();
-  const [story, setStory] = useState<WorkspaceStory | null>(null);
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const validKind =
+    entityKind === "repositories" || entityKind === "services" || entityKind === "workloads"
+      ? entityKind
+      : null;
 
-  useEffect(() => {
-    if (entityKind !== "repositories" && entityKind !== "services" && entityKind !== "workloads") {
-      setLoadState("unavailable");
-      return;
-    }
-    const environment = loadConsoleEnvironment();
-    const client =
-      environment.mode === "private"
-        ? new EshuApiClient({
-            apiKey: environment.apiKey,
-            baseUrl: environment.apiBaseUrl,
-          })
-        : undefined;
-    void loadWorkspaceStory({
-      client,
-      entityId: entityId ?? "",
-      entityKind,
-      mode: environment.mode,
-    })
-      .then((loadedStory) => {
-        setStory(loadedStory);
-        setLoadState(loadedStory === null ? "unavailable" : "ready");
-      })
-      .catch(() => {
-        setStory(null);
-        setLoadState("unavailable");
+  const storyRes = useAsyncResource(
+    async () => {
+      if (validKind === null) return null;
+      const environment = loadConsoleEnvironment();
+      const client =
+        environment.mode === "private"
+          ? new EshuApiClient({
+              apiKey: environment.apiKey,
+              baseUrl: environment.apiBaseUrl,
+            })
+          : undefined;
+      return loadWorkspaceStory({
+        client,
+        entityId: entityId ?? "",
+        entityKind: validKind,
+        mode: environment.mode,
       });
-  }, [entityId, entityKind]);
+    },
+    [entityId, validKind],
+    {
+      enabled: validKind !== null,
+      initialLoading: validKind !== null,
+      resetDataOnReload: true,
+      fallbackError: "Workspace unavailable",
+    },
+  );
 
-  if (loadState === "loading") {
+  if (validKind !== null && storyRes.loading) {
     return <PageLoading title="Loading workspace" message="Loading live data." />;
   }
 
+  const story = validKind !== null && !storyRes.error ? storyRes.data : null;
   if (story === null) {
     return (
       <section className="page-shell">

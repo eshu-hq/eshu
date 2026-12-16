@@ -3,6 +3,7 @@ import {
   Suspense,
   lazy,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -90,6 +91,7 @@ function AppShell(): React.JSX.Element {
   const [searchQuery, setSearchQuery] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const showLogin = !hasDemoEnv && source.status === "needs-connection";
+  const authGateClient = useMemo(() => new EshuApiClient({ baseUrl: source.base }), [source.base]);
   const visibleModel = verifiedOnly ? verifiedConsoleModel(model) : model;
   const allowedNav = buildAllowedNavSet(session?.auth);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -392,7 +394,7 @@ function AppShell(): React.JSX.Element {
         ) : null}
         {showLogin ? (
           <AuthGate
-            client={new EshuApiClient({ baseUrl: source.base })}
+            client={authGateClient}
             onSuccess={handleLoginSuccess}
             baseUrl={source.base}
             pendingSetupSession={pendingSetupSession}

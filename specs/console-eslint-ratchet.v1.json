@@ -2,48 +2,18 @@
   "version": "v1",
   "description": "Shrink-only ESLint ratchet baseline for console pages/admin raw side-effect primitives and eslint-disable comments (#12038). Counts may only decrease.",
   "eslintDisable": {
-    "maxTotal": 6,
+    "maxTotal": 1,
     "files": {
-      "apps/console/src/App.tsx": 1,
-      "apps/console/src/pages/SetupPage.tsx": 1,
-      "apps/console/src/pages/useReachableFindingPage.ts": 4
+      "apps/console/src/App.tsx": 1
     }
   },
   "pagesRawEffectTimer": {
     "maxTotals": {
-      "useEffect": 9,
-      "setTimeout": 2,
+      "useEffect": 0,
+      "setTimeout": 0,
       "requestAnimationFrame": 0,
       "requestIdleCallback": 0
     },
-    "files": {
-      "apps/console/src/pages/AccessDeniedPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/AuthGate.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/LoginPage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/ServiceCodeInvestigationPanel.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/SetupMFAStep.tsx": {
-        "setTimeout": 2
-      },
-      "apps/console/src/pages/SetupPage.tsx": {
-        "useEffect": 2
-      },
-      "apps/console/src/pages/WorkspacePage.tsx": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/useImpactInventory.ts": {
-        "useEffect": 1
-      },
-      "apps/console/src/pages/useReachableFindingPage.ts": {
-        "useEffect": 1
-      }
-    }
+    "files": {}
   }
 }

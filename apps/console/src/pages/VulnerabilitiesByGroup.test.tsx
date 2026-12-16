@@ -287,4 +287,48 @@ describe("VulnerabilitiesByGroup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous groups page" }));
     await screen.findByRole("link", { name: "page-one" });
   });
+
+  it("clears previous group buckets synchronously while the next group query is in flight", async () => {
+    let resolveNext!: (value: unknown) => void;
+    const get = vi.fn((path: string) => {
+      const params = new URL(path, "http://eshu.test").searchParams;
+      if (params.get("group_by") === "environment") {
+        return new Promise((resolve) => {
+          resolveNext = resolve;
+        });
+      }
+      return Promise.resolve({
+        data: wirePage([wireBucket({ value: "svc-before" })]),
+        error: null,
+        truth: {
+          level: "exact",
+          profile: "production",
+          capability: "supply_chain.impact_inventory",
+          basis: "authoritative_graph",
+          freshness: { state: "fresh" },
+        },
+      });
+    });
+
+    renderView({ get } as unknown as EshuApiClient);
+    expect(await screen.findByRole("link", { name: "svc-before" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Environment" }));
+    expect(screen.queryByRole("link", { name: "svc-before" })).not.toBeInTheDocument();
+
+    resolveNext({
+      data: wirePage([wireBucket({ dimension: "environment", value: "prod-after" })], {
+        group_by: "environment",
+      }),
+      error: null,
+      truth: {
+        level: "exact",
+        profile: "production",
+        capability: "supply_chain.impact_inventory",
+        basis: "authoritative_graph",
+        freshness: { state: "fresh" },
+      },
+    });
+    expect(await screen.findByRole("link", { name: "prod-after" })).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 // AuthGate.test.tsx — TDD tests for the login-vs-setup-wizard routing gate
 // (#4965, #12778).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -195,5 +196,45 @@ describe("AuthGate", () => {
     fireEvent.click(screen.getByRole("button", { name: /finish setup/i }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onSuccess.mock.calls[0][0].csrf_token).toBe("fresh-csrf");
+  });
+
+  it("preserves the mounted setup wizard and form input when a parent re-renders with a new client for the same baseUrl", async () => {
+    const mk = () =>
+      makeClient(async () => ({
+        needs_setup: true,
+        bootstrap_mode: "generated",
+        claim_mode: "generated_credential",
+      }));
+
+    function ParentHarness(): React.JSX.Element {
+      const [tick, setTick] = useState(0);
+      return (
+        <>
+          <button type="button" onClick={() => setTick((n) => n + 1)}>
+            Rerender parent {tick}
+          </button>
+          <AuthGate client={mk()} baseUrl="/eshu-api/" onSuccess={vi.fn()} />
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter>
+        <ParentHarness />
+      </MemoryRouter>,
+    );
+
+    const inputBefore = (await screen.findByLabelText(/username/i)) as HTMLInputElement;
+    fireEvent.change(inputBefore, { target: { value: "operator-1" } });
+    expect(inputBefore.value).toBe("operator-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /rerender parent 0/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /rerender parent 1/i })).toBeInTheDocument(),
+    );
+
+    const inputAfter = screen.getByLabelText(/username/i) as HTMLInputElement;
+    expect(inputAfter).toBe(inputBefore);
+    expect(inputAfter.value).toBe("operator-1");
   });
 });

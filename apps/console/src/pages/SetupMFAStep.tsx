@@ -8,6 +8,8 @@ import { useState } from "react";
 
 import { TOTPEnrollmentControl } from "./TOTPEnrollmentControl";
 import type { BrowserSessionResponse, EshuApiClient } from "../api/client";
+import { useTransientFlag } from "../hooks/useTransientFlag";
+import { downloadTextFile } from "../lib/downloadJson";
 
 export interface SetupMFAStepProps {
   readonly client: EshuApiClient;
@@ -32,15 +34,14 @@ export function SetupMFAStep({
   onSavedChange,
   headingRef,
 }: SetupMFAStepProps): React.JSX.Element {
-  const [copied, setCopied] = useState(false);
+  const [copied, triggerCopied] = useTransientFlag(1600);
   const [totpEnrolled, setTotpEnrolled] = useState(false);
 
   async function copyAll(): Promise<void> {
     if (!codes) return;
     try {
       await navigator.clipboard.writeText(codes.join("\n"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      triggerCopied();
     } catch {
       // Clipboard access can be denied; Download remains available.
     }
@@ -48,15 +49,7 @@ export function SetupMFAStep({
 
   function download(): void {
     if (!codes) return;
-    const blob = new Blob([codes.join("\n") + "\n"], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "eshu-recovery-codes.txt";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    downloadTextFile("eshu-recovery-codes.txt", codes.join("\n") + "\n");
   }
 
   if (codes === null) {
