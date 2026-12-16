@@ -15,6 +15,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	cypherec2 "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 )
 
 type stubEnrichedCloudResourceStore struct {
@@ -901,4 +908,112 @@ func TestSummarizeCloudResourcesOffsetAndPagination(t *testing.T) {
 			t.Fatalf("paged args = %#v, want [11 20]", argsPaged)
 		}
 	})
+}
+
+type replayEC2Executor struct {
+	stmts []sourcecypher.Statement
+}
+
+func (e *replayEC2Executor) Execute(_ context.Context, stmt sourcecypher.Statement) error {
+	e.stmts = append(e.stmts, stmt)
+	return nil
+}
+
+type replayEC2ExistenceReader struct{}
+
+func (replayEC2ExistenceReader) Run(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
+	candidates, _ := params["candidate_uids"].([]any)
+	out := make([]map[string]any, 0, len(candidates))
+	for _, c := range candidates {
+		if uid, ok := c.(string); ok && uid != "" {
+			out = append(out, map[string]any{"existing_uid": uid})
+		}
+	}
+	return out, nil
+}
+
+// TestEC2IdentityProducerToConsumerReplayConvergence pins the producer-to-consumer
+// chain from the external collector's aws_ec2_instance aws_resource envelope shape
+// (eshu-hq/eshu-collector-aws-cloud@f0ed66293bd92e5aba10d056ab592a9150272a46, PR #125)
+// across duplicate and re-ingested observations through reducer row extraction,
+// EC2InstanceIdentityNodeWriter Cypher batching, and query attribute hydration.
+func TestEC2IdentityProducerToConsumerReplayConvergence(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	t2 := t1.Add(5 * time.Minute)
+	makeCollectorEnvelope := func(factID string, observedAt time.Time, displayName, ltID, asgName string) facts.Envelope {
+		return facts.Envelope{
+			FactID:     factID,
+			FactKind:   cloud.AWSResourceFactKind,
+			ObservedAt: observedAt,
+			Payload: map[string]any{
+				"account_id":          "123456789012",
+				"region":              "us-east-1",
+				"service_kind":        "ec2",
+				"resource_type":       "aws_ec2_instance",
+				"resource_id":         "i-0abc1234def567890",
+				"arn":                 "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc1234def567890",
+				"name":                "i-0abc1234def567890",
+				"state":               "running",
+				"correlation_anchors": []string{"i-0abc1234def567890", "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc1234def567890"},
+				"attributes": map[string]any{
+					"ami_id":                 "ami-0123456789abcdef0",
+					"platform_details":       "Linux/UNIX",
+					"architecture":           "x86_64",
+					"display_name":           displayName,
+					"launch_template_id":     ltID,
+					"autoscaling_group_name": asgName,
+				},
+			},
+		}
+	}
+
+	// Duplicate delivery + newer re-ingest in out-of-order slice order must converge to the latest observation.
+	batch := []facts.Envelope{
+		makeCollectorEnvelope("fact-2", t2, "asg-web-prod", "lt-0123456789abcdef0", "asg-web"),
+		makeCollectorEnvelope("fact-1", t1, "asg-web-stale", "lt-00000000000000001", "asg-stale"),
+		makeCollectorEnvelope("fact-2-dup", t2, "asg-web-prod", "lt-0123456789abcdef0", "asg-web"),
+	}
+
+	runReplay := func() map[string]any {
+		rows, quarantined, err := ec2instance.ExtractEC2InstanceIdentityNodeRows(batch)
+		if err != nil || len(quarantined) != 0 || len(rows) != 1 {
+			t.Fatalf("ExtractEC2InstanceIdentityNodeRows = rows:%d quarantined:%d err:%v", len(rows), len(quarantined), err)
+		}
+		exec := &replayEC2Executor{}
+		writer := cypherec2.NewEC2InstanceIdentityNodeWriter(exec, replayEC2ExistenceReader{}, 50)
+		if err := writer.WriteEC2InstanceIdentityNodes(context.Background(), rows, "aws:123456789012:us-east-1:ec2", "gen-2", "reducer/ec2-instance-identity"); err != nil {
+			t.Fatalf("WriteEC2InstanceIdentityNodes() error = %v", err)
+		}
+		if len(exec.stmts) != 1 {
+			t.Fatalf("writer statements = %d, want 1", len(exec.stmts))
+		}
+		writtenRows := exec.stmts[0].Parameters["rows"].([]map[string]any)
+		if len(writtenRows) != 1 {
+			t.Fatalf("written rows = %d, want 1", len(writtenRows))
+		}
+		// Consumer query hydration from graph row + allowlisted raw attributes.
+		rawAttrs := batch[0].Payload["attributes"].(map[string]any)
+		fromGraph := mergeGraphCloudResourceAttributes("aws_ec2_instance", writtenRows[0], nil)
+		fromFact := extractAllowlistedCloudResourceAttributes("aws_ec2_instance", rawAttrs)
+		for _, k := range []string{"ami_id", "display_name", "launch_template_id", "autoscaling_group_name"} {
+			if fromGraph[k] != fromFact[k] {
+				t.Fatalf("graph vs fact mismatch on %q: graph=%v fact=%v", k, fromGraph[k], fromFact[k])
+			}
+		}
+		return fromGraph
+	}
+
+	first := runReplay()
+	second := runReplay()
+	want := map[string]any{
+		"ami_id":                 "ami-0123456789abcdef0",
+		"display_name":           "asg-web-prod",
+		"launch_template_id":     "lt-0123456789abcdef0",
+		"autoscaling_group_name": "asg-web",
+	}
+	if !reflect.DeepEqual(first, want) || !reflect.DeepEqual(first, second) {
+		t.Fatalf("producer-consumer replay mismatch: first=%#v second=%#v want=%#v", first, second, want)
+	}
 }

@@ -324,27 +324,35 @@ func CloudResourceProvenanceCypher(
 // ec2ParentProvenanceUnionArms emits derived-tier UNION arms for ephemeral EC2
 // instances inheriting exact Terraform/IaC ownership from their Launch Template
 // or Auto Scaling Group (#12878). Every arm short-circuits non-EC2 resources
-// before expanding edges, runs strictly below direct exact and direct derived
-// ownership (tierDerivedParent* > tierDerived), and marks confidence='derived'.
+// before expanding edges, chains hop-by-hop WITH/WHERE clauses so Neo4j always
+// plans Argument -> Expand(All) with zero NodeIndexScan/NodeHashJoin, runs
+// strictly below direct exact and direct derived ownership
+// (tierDerivedParent* > tierDerived), and marks confidence='derived'.
 func ec2ParentProvenanceUnionArms() string {
 	type parentPath struct {
-		pattern       string
+		hopPrefix     string
 		matchBasis    string
 		evidenceKinds []string
 	}
 	paths := []parentPath{
 		{
-			pattern:       "(c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
+			hopPrefix: `    MATCH (c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource)
+    WHERE coalesce(p.resource_type, '') = 'aws_ec2_launch_template'`,
 			matchBasis:    MatchBasisEC2LaunchTemplateOwner,
 			evidenceKinds: []string{"ec2_instance_uses_launch_template"},
 		},
 		{
-			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource {resource_type: 'aws_autoscaling_group'})",
+			hopPrefix: `    MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource)
+    WHERE coalesce(p.resource_type, '') = 'aws_autoscaling_group'`,
 			matchBasis:    MatchBasisEC2AutoScalingGroupOwner,
 			evidenceKinds: []string{"autoscaling_group_contains_instance"},
 		},
 		{
-			pattern:       "(c)<-[:AWS_autoscaling_group_contains_instance]-(:CloudResource {resource_type: 'aws_autoscaling_group'})-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
+			hopPrefix: `    MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(asg:CloudResource)
+    WHERE coalesce(asg.resource_type, '') = 'aws_autoscaling_group'
+    WITH c, asg
+    MATCH (asg)-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource)
+    WHERE coalesce(p.resource_type, '') = 'aws_ec2_launch_template'`,
 			matchBasis:    MatchBasisEC2LaunchTemplateOwner,
 			evidenceKinds: []string{"autoscaling_group_contains_instance", "autoscaling_group_uses_launch_template"},
 		},
@@ -359,8 +367,10 @@ func ec2ParentProvenanceUnionArms() string {
 		fmt.Fprintf(&b, `
     UNION
     WITH c
-    WITH c WHERE c.resource_type = 'aws_ec2_instance'
-    MATCH %s<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(t:TerraformResource)
+    WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'
+%s
+    WITH c, p
+    MATCH (p)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:MATCHES_STATE]-(t:TerraformResource)
     OPTIONAL MATCH (t)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
     WITH c, coalesce(fr.id, t.repo_id, '') AS candidate_repo_id, fr
     WHERE candidate_repo_id <> ''
@@ -377,8 +387,10 @@ func ec2ParentProvenanceUnionArms() string {
            %s AS evidence_kinds
     UNION
     WITH c
-    WITH c WHERE c.resource_type = 'aws_ec2_instance'
-    MATCH %s<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(b:TerraformBackend)
+    WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'
+%s
+    WITH c, p
+    MATCH (p)<-[:APPLIED_AS]-(:TerraformStateResource)<-[:TRACKS_STATE]-(b:TerraformBackend)
     OPTIONAL MATCH (b)<-[:CONTAINS]-(:File)<-[:REPO_CONTAINS|CONTAINS]-(fr:Repository)
     WITH c, coalesce(fr.id, b.repo_id, '') AS candidate_repo_id, fr
     WHERE candidate_repo_id <> ''
@@ -395,9 +407,9 @@ func ec2ParentProvenanceUnionArms() string {
            %s AS evidence_kinds
     UNION
     WITH c
-    WITH c WHERE c.resource_type = 'aws_ec2_instance'
-    MATCH %s
-    WHERE coalesce(p.owning_repo_id, '') <> ''
+    WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'
+%s
+    WITH c, p WHERE coalesce(p.owning_repo_id, '') <> ''
     OPTIONAL MATCH (r:Repository {id: p.owning_repo_id})
     RETURN c.uid AS resource_uid,
            'CloudResource' AS resource_label,
@@ -409,9 +421,9 @@ func ec2ParentProvenanceUnionArms() string {
            coalesce(r.name, '') AS repository_name,
            coalesce(r.remote_url, '') AS remote_url,
            %s AS evidence_kinds`,
-			path.pattern, tierDerivedParentStateMatch, path.matchBasis, ConfidenceDerived, stateMatchKinds,
-			path.pattern, tierDerivedParentStateBackend, path.matchBasis, ConfidenceDerived, stateBackendKinds,
-			path.pattern, tierDerivedParentOwningRepoID, path.matchBasis, ConfidenceDerived, owningRepoKinds,
+			path.hopPrefix, tierDerivedParentStateMatch, path.matchBasis, ConfidenceDerived, stateMatchKinds,
+			path.hopPrefix, tierDerivedParentStateBackend, path.matchBasis, ConfidenceDerived, stateBackendKinds,
+			path.hopPrefix, tierDerivedParentOwningRepoID, path.matchBasis, ConfidenceDerived, owningRepoKinds,
 		)
 	}
 	return b.String()

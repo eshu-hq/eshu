@@ -57,10 +57,14 @@ func TestCloudResourceProvenanceCypherIsolatesExactAndDerivedTiers(t *testing.T)
 		"MATCH (c)-[rel:" + string(edgetype.DerivedOwnedBy) + "]->(r:Repository)",
 		"coalesce(rel.source_confidence, 'derived') = 'derived'",
 		"coalesce(rel.evidence_kinds, []) AS evidence_kinds",
-		"WITH c WHERE c.resource_type = 'aws_ec2_instance'",
-		"(c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
-		"(c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource {resource_type: 'aws_autoscaling_group'})",
-		"(c)<-[:AWS_autoscaling_group_contains_instance]-(:CloudResource {resource_type: 'aws_autoscaling_group'})-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource {resource_type: 'aws_ec2_launch_template'})",
+		"WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'",
+		"MATCH (c)-[:AWS_ec2_instance_uses_launch_template]->(p:CloudResource)",
+		"WHERE coalesce(p.resource_type, '') = 'aws_ec2_launch_template'",
+		"MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(p:CloudResource)",
+		"WHERE coalesce(p.resource_type, '') = 'aws_autoscaling_group'",
+		"MATCH (c)<-[:AWS_autoscaling_group_contains_instance]-(asg:CloudResource)",
+		"WHERE coalesce(asg.resource_type, '') = 'aws_autoscaling_group'",
+		"MATCH (asg)-[:AWS_autoscaling_group_uses_launch_template]->(p:CloudResource)",
 		"'" + MatchBasisEC2LaunchTemplateOwner + "' AS match_basis",
 		"'" + MatchBasisEC2AutoScalingGroupOwner + "' AS match_basis",
 		"LIMIT $limit",
@@ -69,7 +73,7 @@ func TestCloudResourceProvenanceCypherIsolatesExactAndDerivedTiers(t *testing.T)
 			t.Fatalf("CloudResourceProvenanceCypher missing %q:\n%s", want, cypher)
 		}
 	}
-	if got := strings.Count(cypher, "WITH c WHERE c.resource_type = 'aws_ec2_instance'"); got != 9 {
+	if got := strings.Count(cypher, "WITH c WHERE coalesce(c.resource_type, '') = 'aws_ec2_instance'"); got != 9 {
 		t.Fatalf("ec2 parent provenance guard count = %d, want 9:\n%s", got, cypher)
 	}
 	for _, wantRank := range []string{"65 AS tier_rank", "66 AS tier_rank", "67 AS tier_rank"} {
