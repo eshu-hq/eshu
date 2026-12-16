@@ -6,6 +6,7 @@ package obscoverage
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -16,9 +17,32 @@ import (
 // EC2 instance-node hold outcomes, logged as ec2_node_hold on completion so an
 // operator can tell a satisfied hold from one the scope never needed (#9055).
 const (
-	ec2NodeHoldSatisfied   = "satisfied"
-	ec2NodeHoldNotRequired = "not_required"
+	ec2NodeHoldSatisfied             = "satisfied"
+	ec2NodeHoldNotRequired           = "not_required"
+	observabilitySourceFactsReason   = "observability source facts observed"
+	awsResourceMaterializationPrefix = "aws_resource_materialization:"
 )
+
+// requiresCloudResourceCanonicalNodes reports whether the intent depends on
+// AWS CloudResource nodes committing before running. Observability-only scopes
+// (carrying reason "observability source facts observed" or an entity key
+// outside "aws_resource_materialization:") emit only observability topology
+// nodes and MATCH existing foreign endpoints, so no AWS CloudResource phase
+// will ever publish for them (#12876).
+func requiresCloudResourceCanonicalNodes(intent reducercontract.Intent) bool {
+	if intent.Cause == observabilitySourceFactsReason {
+		return false
+	}
+	if len(intent.EntityKeys) == 0 {
+		return true
+	}
+	for _, key := range intent.EntityKeys {
+		if strings.HasPrefix(key, awsResourceMaterializationPrefix) {
+			return true
+		}
+	}
+	return false
+}
 
 // canonicalNodesReady reports whether the #805 PR1 canonical-nodes-committed
 // phase is published for this intent's scope generation, and which way the EC2
@@ -33,6 +57,9 @@ func (h ObservabilityCoverageMaterializationHandler) canonicalNodesReady(
 ) (bool, string, error) {
 	if h.ReadinessLookup == nil {
 		return true, ec2NodeHoldSatisfied, nil
+	}
+	if !requiresCloudResourceCanonicalNodes(intent) {
+		return true, ec2NodeHoldNotRequired, nil
 	}
 	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
 	if !ok {

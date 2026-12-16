@@ -102,10 +102,11 @@ func reducerClaimSemanticScalarsCTE() string {
 
 // reducerClaimActiveReducerWorkCTE scans claim-eligible active reducer rows
 // once per claim (#11941 Wave 11B-PR1) and projects only the narrow columns
-// consumed by readiness_missing, semantic_ranked, and base (synthesizing an
-// entity_key-only jsonb payload for readiness so large raw payloads are not
-// materialized in the tuplestore). Stale-generation exclusion stays in `base`
-// so `semantic_ranked` retains exact pre-consolidation ranking semantics.
+// consumed by readiness_missing, semantic_ranked, and base (synthesizing a
+// narrow entity_key+reason jsonb payload for readiness so large raw payloads
+// are not materialized in the tuplestore while preserving the #12876
+// observability-only readiness exemption). Stale-generation exclusion stays in
+// `base` so `semantic_ranked` retains exact pre-consolidation ranking semantics.
 func reducerClaimActiveReducerWorkCTE() string {
 	return `active_reducer_work AS MATERIALIZED (
     SELECT
@@ -118,7 +119,7 @@ func reducerClaimActiveReducerWorkCTE() string {
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        jsonb_build_object('entity_key', payload->>'entity_key') AS payload
+        jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('pending', 'retrying', 'claimed', 'running')

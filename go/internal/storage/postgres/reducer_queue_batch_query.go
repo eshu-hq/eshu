@@ -79,6 +79,7 @@ reducer_source_inflight AS MATERIALIZED (
         count(*) AS reducer_source_inflight_count
     FROM live_fence_keys
     WHERE claim_until > $1
+      AND ($2::text[] IS NULL OR cardinality($2::text[]) = 0 OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -157,7 +158,14 @@ reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
         row_number() OVER w_same     AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn
+        row_number() OVER w_fairsame AS fair_same_rn,
+        NOT EXISTS (
+            SELECT 1
+            FROM live_fence_keys
+            WHERE live_fence_keys.conflict_domain = base.conflict_domain
+              AND live_fence_keys.ckey = base.ckey
+              AND live_fence_keys.work_item_id <> base.work_item_id
+        ) AS not_live_fenced
     FROM base
     WHERE readiness_ok
     WINDOW
@@ -169,14 +177,14 @@ reps_ranked AS MATERIALIZED (
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),
@@ -237,7 +245,11 @@ candidate AS (
         -- at every updated_at tie-break, starving behind any backlog
         -- deeper than the batch.
         CASE WHEN reps.status IN ('claimed', 'running') THEN 0 ELSE 1 END AS reclaim_rank,
-        CASE WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority,
+        -- #12876: deployment_mapping produces resolved relationships that
+        -- downstream consumers (workload_materialization,
+        -- deployable_unit_correlation) fence on; prioritize it (-1) ahead of
+        -- ordinary domains (0) while keeping eshu_search_document last (1).
+        CASE WHEN reps.domain = 'deployment_mapping' THEN -1 WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority,
         COALESCE(source_counts.reducer_source_inflight_count, 0) AS reducer_source_inflight_count,
         CASE WHEN reps.work_item_id = source_heads.work_item_id THEN 0 ELSE 1 END AS reducer_source_fair_rank,
         reps.reducer_domain_fair_rank AS reducer_domain_fair_rank,

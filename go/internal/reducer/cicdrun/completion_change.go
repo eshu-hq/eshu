@@ -149,14 +149,44 @@ func completionChanged(newDigests map[string]string, stored map[string]storedCom
 
 // completionChangedWithKeys computes the changed verdict plus the normalized
 // symmetric diff of (artifact_digest, image_ref, repository_id) across every
-// changed or newly inserted row (#11920). A pass with no rows fails open to
-// unbounded because it has no key set to target.
+// changed, newly inserted, or deleted row (#11920, #12876). A true no-op empty
+// pass (no new rows and no live stored rows) returns changed=false so it never
+// emits an unbounded completion wake; a deletion pass (non-empty live stored
+// rows with no new rows) extracts the deleted keys and only fails open to
+// unbounded if no targetable keys exist or key extraction overflows
+// MaxCrossScopeTargetingKeys.
 func completionChangedWithKeys(
 	newRows map[string]newCompletionRow,
 	stored map[string]storedCompletionRow,
 ) (bool, *reducercontract.CrossScopeChangedKeys) {
 	if len(newRows) == 0 {
-		return true, reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+		if len(stored) == 0 {
+			return false, nil
+		}
+		var digests, imageRefs, repos []string
+		hasLivePrev := false
+		for _, previous := range stored {
+			if previous.tombstone {
+				continue
+			}
+			hasLivePrev = true
+			if previous.artifactDigest != "" {
+				digests = append(digests, previous.artifactDigest)
+			}
+			if previous.imageRef != "" {
+				imageRefs = append(imageRefs, previous.imageRef)
+			}
+			if previous.repositoryID != "" {
+				repos = append(repos, previous.repositoryID)
+			}
+		}
+		if !hasLivePrev {
+			return false, nil
+		}
+		if len(digests) == 0 && len(imageRefs) == 0 && len(repos) == 0 {
+			return true, reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+		}
+		return true, reducercontract.BuildCrossScopeChangedKeys(digests, imageRefs, repos, false)
 	}
 	var digests, imageRefs, repos []string
 	changed := false

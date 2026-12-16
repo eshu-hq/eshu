@@ -281,3 +281,130 @@ func TestCrossRepoBackwardEvidenceReadinessBoundaries(t *testing.T) {
 		t.Fatalf("configured ReadinessLookup must not log missing-lookup warning:\n%s", buf.String())
 	}
 }
+
+func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
+	buf := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn})
+	})
+
+	baseTime := time.Date(2026, time.December, 15, 10, 0, 0, 0, time.UTC)
+	cycle1 := baseTime.Add(-2 * time.Hour)
+	now := baseTime
+
+	handler := CrossRepoRelationshipHandler{
+		EvidenceLoader:  &fakeEvidenceFactLoader{},
+		IntentWriter:    &recordingRepoDependencyIntentWriter{},
+		Persister:       &recordingActivationPersister{},
+		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false },
+		Now:             func() time.Time { return now },
+	}
+
+	claimAt := baseTime
+	intent := reducercontract.Intent{
+		IntentID:       "dm-item-1",
+		ScopeID:        "git:stuck-repo",
+		GenerationID:   "gen-stuck-1",
+		Domain:         reducercontract.DomainDeploymentMapping,
+		ClaimedAt:      &claimAt,
+		CycleStartedAt: cycle1,
+	}
+
+	// 1. First deferral records durable marker and returns non-counting not-ready.
+	_, err1 := handler.ResolveClaimed(context.Background(), intent)
+	var notReady1 BackwardEvidenceNotReadyError
+	if !errors.As(err1, &notReady1) {
+		t.Fatalf("attempt 1 err = %v (%T), want BackwardEvidenceNotReadyError", err1, err1)
+	}
+	if got, want := notReady1.FailureClass(), CrossRepoBackwardEvidenceNotReadyFailureClass; got != want {
+		t.Fatalf("attempt 1 class = %q, want %q", got, want)
+	}
+	if !notReady1.Retryable() {
+		t.Fatal("attempt 1 must be retryable")
+	}
+	details1 := notReady1.FailureDetails()
+	if !strings.Contains(details1, "first-deferred-at=") {
+		t.Fatalf("attempt 1 FailureDetails missing deferral marker: %q", details1)
+	}
+
+	// 2. Within DefaultBackwardEvidenceMaxWait (60m): still non-counting not-ready.
+	now = baseTime.Add(DefaultBackwardEvidenceMaxWait - time.Minute)
+	intent.Failure = &reducercontract.FailureRecord{
+		FailureClass: notReady1.FailureClass(),
+		Message:      notReady1.Error(),
+		Details:      details1,
+	}
+	_, err2 := handler.ResolveClaimed(context.Background(), intent)
+	var notReady2 BackwardEvidenceNotReadyError
+	if !errors.As(err2, &notReady2) {
+		t.Fatalf("attempt 2 (+59m) err = %v (%T), want BackwardEvidenceNotReadyError", err2, err2)
+	}
+	if got, want := notReady2.FailureDetails(), details1; got != want {
+		t.Fatalf("attempt 2 marker drifted: got %q want %q", got, want)
+	}
+	if strings.Contains(buf.String(), "backward_evidence_wait_expired") {
+		t.Fatalf("must not log backward_evidence_wait_expired while within bound:\n%s", buf.String())
+	}
+
+	// 3. Past DefaultBackwardEvidenceMaxWait: escalates to counting BackwardEvidenceStaleError + WARN log.
+	now = baseTime.Add(DefaultBackwardEvidenceMaxWait + time.Minute)
+	intent.Failure = &reducercontract.FailureRecord{
+		FailureClass: notReady2.FailureClass(),
+		Message:      notReady2.Error(),
+		Details:      notReady2.FailureDetails(),
+	}
+	_, err3 := handler.ResolveClaimed(context.Background(), intent)
+	var stale3 BackwardEvidenceStaleError
+	if !errors.As(err3, &stale3) {
+		t.Fatalf("attempt 3 (+61m) err = %v (%T), want BackwardEvidenceStaleError", err3, err3)
+	}
+	var shouldNotMatch BackwardEvidenceNotReadyError
+	if errors.As(err3, &shouldNotMatch) {
+		t.Fatal("BackwardEvidenceStaleError must not unwrap to BackwardEvidenceNotReadyError")
+	}
+	if !stale3.Retryable() {
+		t.Fatal("BackwardEvidenceStaleError must be retryable so it burns retry budget")
+	}
+	if got, want := stale3.FailureClass(), CrossRepoBackwardEvidenceStaleFailureClass; got != want {
+		t.Fatalf("attempt 3 class = %q, want %q", got, want)
+	}
+	if !strings.Contains(buf.String(), "backward_evidence_wait_expired") {
+		t.Fatalf("expected WARN log with reason=backward_evidence_wait_expired:\n%s", buf.String())
+	}
+
+	// 4. Subsequent counted retry in same cycle stays stale (marker preserved).
+	now = baseTime.Add(DefaultBackwardEvidenceMaxWait + 2*time.Minute)
+	intent.Failure = &reducercontract.FailureRecord{
+		FailureClass: stale3.FailureClass(),
+		Message:      stale3.Error(),
+		Details:      stale3.FailureDetails(),
+	}
+	_, err4 := handler.ResolveClaimed(context.Background(), intent)
+	var stale4 BackwardEvidenceStaleError
+	if !errors.As(err4, &stale4) {
+		t.Fatalf("attempt 4 (+62m) err = %v (%T), want BackwardEvidenceStaleError", err4, err4)
+	}
+
+	// 5. Reopened cycle gets a fresh deferral window.
+	now = baseTime.Add(2 * time.Hour)
+	intent.CycleStartedAt = now
+	_, err5 := handler.ResolveClaimed(context.Background(), intent)
+	var notReady5 BackwardEvidenceNotReadyError
+	if !errors.As(err5, &notReady5) {
+		t.Fatalf("reopened cycle err = %v (%T), want BackwardEvidenceNotReadyError", err5, err5)
+	}
+
+	// 6. Configurable BackwardEvidenceMaxWait overrides the default.
+	customHandler := handler
+	customHandler.BackwardEvidenceMaxWait = 5 * time.Minute
+	now = baseTime.Add(2*time.Hour + 6*time.Minute)
+	intent.Failure = &reducercontract.FailureRecord{
+		FailureClass: notReady5.FailureClass(),
+		Message:      notReady5.Error(),
+		Details:      notReady5.FailureDetails(),
+	}
+	_, err6 := customHandler.ResolveClaimed(context.Background(), intent)
+	var stale6 BackwardEvidenceStaleError
+	if !errors.As(err6, &stale6) {
+		t.Fatalf("custom max wait (+6m > 5m) err = %v (%T), want BackwardEvidenceStaleError", err6, err6)
+	}
+}

@@ -89,10 +89,51 @@ func TestShouldEmitCompletion(t *testing.T) {
 func TestCompletionChangedWithKeysSymmetricDiffAndFailOpen(t *testing.T) {
 	t.Parallel()
 
-	// Empty rows fails open to unbounded.
+	// True no-op empty pass (empty newRows and empty stored) must not emit an
+	// unbounded completion wake (#12876).
 	changed, keys := completionChangedWithKeys(nil, nil)
+	if changed || keys != nil {
+		t.Fatalf("empty new + empty stored = changed=%v keys=%+v, want changed=false keys=nil", changed, keys)
+	}
+
+	// Empty newRows with only tombstoned stored rows is also a no-op.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"dead": {tombstone: true, artifactDigest: "sha256:dead", imageRef: "img:dead", repositoryID: "org/dead"},
+	})
+	if changed || keys != nil {
+		t.Fatalf("empty new + tombstoned stored = changed=%v keys=%+v, want changed=false keys=nil", changed, keys)
+	}
+
+	// Deletion pass (non-empty live stored, empty newRows) emits exact deleted keys.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"del": {digest: "d1", artifactDigest: "SHA256:Del", imageRef: "Img:Del", repositoryID: "repository:Org/Del"},
+	})
+	if !changed || keys == nil || keys.Unbounded {
+		t.Fatalf("deleted rows = changed=%v keys=%+v, want bounded changed=true", changed, keys)
+	}
+	if !reflect.DeepEqual(keys.Digests, []string{"sha256:del"}) ||
+		!reflect.DeepEqual(keys.ImageRefs, []string{"img:del"}) ||
+		!reflect.DeepEqual(keys.RepositoryIDs, []string{"org/del"}) {
+		t.Fatalf("deleted keys mismatch: %+v", keys)
+	}
+
+	// Deletion pass whose live stored row carries no targetable keys fails open to unbounded.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"empty-keys": {digest: "d1"},
+	})
 	if !changed || keys == nil || !keys.Unbounded {
-		t.Fatalf("empty rows = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
+		t.Fatalf("deleted row with empty keys = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
+	}
+
+	// Deletion pass overflowing MaxCrossScopeTargetingKeys fails open to unbounded.
+	overStored := make(map[string]storedCompletionRow, reducercontract.MaxCrossScopeTargetingKeys+1)
+	for i := 0; i <= reducercontract.MaxCrossScopeTargetingKeys; i++ {
+		id := string(rune('a'+(i%26))) + "-" + string(rune('0'+(i/26)%10)) + "-" + string(rune('0'+(i/260)%10))
+		overStored[id] = storedCompletionRow{digest: "d", artifactDigest: "sha256:" + id}
+	}
+	changed, keys = completionChangedWithKeys(nil, overStored)
+	if !changed || keys == nil || !keys.Unbounded {
+		t.Fatalf("over-cap deleted rows = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
 	}
 
 	// Modified row emits union of old and new keys; unchanged row emits nothing.

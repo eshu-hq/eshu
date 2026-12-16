@@ -127,10 +127,10 @@ func TestClaimBatchSearchDocumentStarvationMechanismPinnedToShippedQuery(t *test
 
 	query := claimReducerWorkBatchQuery
 
-	// #10916: the candidate priority CASE reads reps.domain (base's
-	// snapshot) instead of re-joining fact_work_items; the mapping is
-	// byte-identical otherwise.
-	const priorityCASE = "CASE WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority"
+	// #10916, #12876: the candidate priority CASE reads reps.domain (base's
+	// snapshot) instead of re-joining fact_work_items; deployment_mapping sorts
+	// first (-1), ordinary domains stay 0, and eshu_search_document stays last (1).
+	const priorityCASE = "CASE WHEN reps.domain = 'deployment_mapping' THEN -1 WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority"
 	if !strings.Contains(query, priorityCASE) {
 		t.Fatalf("batch claim query lost the domain-priority CASE %q", priorityCASE)
 	}

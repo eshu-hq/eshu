@@ -253,7 +253,9 @@ WHERE work_item_id = 'sci_match_digest'`); err != nil {
 		t.Fatalf("scoped union digests = %s, want both old and new", rawScoped)
 	}
 
-	// In-flight running SCI consumer with disjoint keys must ALWAYS be flagged.
+	// #12876: In-flight running SCI consumers obey the same targeting predicate
+	// as succeeded rows: disjoint keys are NOT flagged (preventing replay
+	// amplification), while matching keys and first-run unbounded rows ARE flagged.
 	seedActiveScopeGen11920(t, ctx, db, "repo:inflight", "gen-inflight", now)
 	seedClaimedWorkItem11920(t, ctx, db, "sci_inflight", "repo:inflight", "gen-inflight", reducer.DomainSupplyChainImpact, owner, 0, now)
 	if _, err := db.ExecContext(ctx, `
@@ -261,6 +263,15 @@ UPDATE fact_work_items
 SET status='running', cross_scope_interest_unbounded=FALSE, cross_scope_producer_relevant=TRUE,
     interested_digests=ARRAY['sha256:unrelated']
 WHERE work_item_id='sci_inflight'`); err != nil {
+		t.Fatal(err)
+	}
+	seedActiveScopeGen11920(t, ctx, db, "repo:inflight-match", "gen-inflight-match", now)
+	seedClaimedWorkItem11920(t, ctx, db, "sci_inflight_match", "repo:inflight-match", "gen-inflight-match", reducer.DomainSupplyChainImpact, owner, 0, now)
+	if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status='running', cross_scope_interest_unbounded=FALSE, cross_scope_producer_relevant=TRUE,
+    interested_digests=ARRAY['sha256:target']
+WHERE work_item_id='sci_inflight_match'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -319,7 +330,8 @@ FROM fact_work_items WHERE work_item_id=$1`, id).Scan(&status, &replay, &reason,
 	checkRow("sci_match_ref", "pending", false, "completion_wake")
 	checkRow("sci_match_repo", "pending", false, "completion_wake")
 	checkRow("sci_unbounded", "pending", false, "completion_wake")
-	checkRow("sci_inflight", "running", true, "completion_wake")
+	checkRow("sci_inflight", "running", false, "")
+	checkRow("sci_inflight_match", "running", true, "completion_wake")
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {

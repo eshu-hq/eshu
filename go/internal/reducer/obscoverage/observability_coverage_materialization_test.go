@@ -334,3 +334,63 @@ func TestObservabilityCoverageMaterializationSkipsRetractOnFirstGeneration(t *te
 		t.Fatalf("writeCalls = %d, want 1 (the exact coverage edge still materializes)", writer.writeCalls)
 	}
 }
+
+func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObservabilityOnlyScopes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		entityKeys []string
+		cause      string
+		wantReady  bool
+	}{
+		{
+			name:       "new_observability_only_intent_bypasses_cloud_resource_gate",
+			entityKeys: []string{"observability_topology:scope-1"},
+			cause:      "observability source facts observed",
+			wantReady:  true,
+		},
+		{
+			name:       "legacy_observability_only_intent_bypasses_cloud_resource_gate",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "observability source facts observed",
+			wantReady:  true,
+		},
+		{
+			name:       "aws_observability_intent_still_gates_on_cloud_resource_nodes",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "aws observability resource facts observed",
+			wantReady:  false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			writer := &recordingObservabilityCoverageEdgeWriter{}
+			handler := ObservabilityCoverageMaterializationHandler{
+				FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{}},
+				EdgeWriter:           writer,
+				ReadinessLookup:      readyLookup(false, false),
+				PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
+			}
+			intent := observabilityCoverageMaterializationIntent()
+			intent.EntityKeys = tc.entityKeys
+			intent.Cause = tc.cause
+			res, err := handler.Handle(context.Background(), intent)
+			if tc.wantReady {
+				if err != nil {
+					t.Fatalf("Handle() error = %v, want nil (observability-only must bypass cloud resource gate)", err)
+				}
+				if res.Status != reducercontract.ResultStatusSucceeded {
+					t.Fatalf("status = %q, want succeeded", res.Status)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("Handle() error = nil, want readiness deferral for AWS observability scope")
+			}
+			if !reducercontract.IsRetryable(err) {
+				t.Fatalf("error must be retryable, got %v", err)
+			}
+		})
+	}
+}

@@ -46,12 +46,16 @@ const CrossRepoBackwardEvidenceNotReadyFailureClass = "cross_repo_backward_evide
 
 // BackwardEvidenceNotReadyError defers resolution until backward evidence
 // commits. Retryable so the queue re-runs the scope instead of succeeding
-// deferred.
+// deferred. Carries the cycle's first deferral timestamp in FailureDetails so
+// subsequent claims enforce BackwardEvidenceMaxWait (#12876).
 type BackwardEvidenceNotReadyError struct {
-	ScopeID      string
-	GenerationID string
+	ScopeID         string
+	GenerationID    string
+	firstDeferredAt time.Time
+	cycleStartedAt  time.Time
 }
 
+// Error describes the missing backward-evidence phase for the scope generation.
 func (e BackwardEvidenceNotReadyError) Error() string {
 	return fmt.Sprintf(
 		"backward evidence not committed for scope %s generation %s; deferring cross-repo resolution rather than succeeding deferred",
@@ -60,10 +64,21 @@ func (e BackwardEvidenceNotReadyError) Error() string {
 	)
 }
 
+// Retryable reports that the bounded deferral must re-enter the durable queue.
 func (BackwardEvidenceNotReadyError) Retryable() bool { return true }
 
+// FailureClass returns the enrolled non-counting readiness class.
 func (BackwardEvidenceNotReadyError) FailureClass() string {
 	return CrossRepoBackwardEvidenceNotReadyFailureClass
+}
+
+// FailureDetails renders the durable deferral marker so the next claim keeps
+// measuring the backward-evidence wait from the cycle's first deferral (#12876).
+func (e BackwardEvidenceNotReadyError) FailureDetails() string {
+	if e.firstDeferredAt.IsZero() {
+		return e.Error()
+	}
+	return formatBackwardEvidenceDeferralDetails(e.Error(), e.firstDeferredAt, e.cycleStartedAt)
 }
 
 // EvidenceFactLoader loads persisted evidence facts for a generation.
@@ -119,8 +134,13 @@ type CrossRepoRelationshipHandler struct {
 	ScopeRepos                   ScopeRepositoryReader
 	Tracer                       trace.Tracer
 	Instruments                  *telemetry.Instruments
-	// Now supplies the wall clock for bounded completion-wake contention
-	// deferral (#11875). Nil uses time.Now; tests pin it.
+	// BackwardEvidenceMaxWait bounds how long one repair cycle defers on
+	// missing backward_evidence_committed before escalating to the counting
+	// CrossRepoBackwardEvidenceStaleFailureClass (#12876). Non-positive values
+	// default to DefaultBackwardEvidenceMaxWait (60 minutes).
+	BackwardEvidenceMaxWait time.Duration
+	// Now supplies the wall clock for bounded deferral caps (#11875, #12876).
+	// Nil uses time.Now; tests pin it.
 	Now func() time.Time
 }
 
@@ -155,7 +175,7 @@ func (h *CrossRepoRelationshipHandler) resolve(
 		log.Domain("cross_repo_resolution"),
 	)
 
-	if err := h.checkBackwardEvidenceReadiness(ctx, scopeID, generationID, start); err != nil {
+	if err := h.checkBackwardEvidenceReadiness(ctx, scopeID, generationID, start, claim); err != nil {
 		return 0, "", err
 	}
 

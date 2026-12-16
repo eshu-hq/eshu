@@ -101,7 +101,9 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 		if err != nil {
 			t.Fatalf("ClaimBatch(2) error = %v", err)
 		}
-		assertClaimedIDs(t, intents, "sh-same-wm", "sh-same-dm-k2")
+		// #12876: deployment_mapping prioritizes (-1) ahead of downstream
+		// workload_materialization (0).
+		assertClaimedIDs(t, intents, "sh-same-dm-k2", "sh-same-wm")
 	})
 
 	t.Run("live_fence_keys_fenced_oldest_row", func(t *testing.T) {
@@ -175,7 +177,9 @@ func TestClaimBatchSourceHeadsSkipsShadowedAndFencedRepresentativesLive(t *testi
 		if err != nil {
 			t.Fatalf("ClaimBatch(2) error = %v", err)
 		}
-		assertClaimedIDs(t, intents, "sh-live-cire-0", "sh-live-dm-k2")
+		// #12876: deployment_mapping prioritizes (-1) ahead of
+		// code_import_repo_edge (0).
+		assertClaimedIDs(t, intents, "sh-live-dm-k2", "sh-live-cire-0")
 	})
 
 	t.Run("projector_drain_blocked_oldest_row", func(t *testing.T) {
