@@ -173,6 +173,20 @@ func splitContainerImageIdentityV3RepeatDefinitions(t *testing.T, upgrade []Defi
 	return repeat, fence
 }
 
+// splitContainerImageIdentityV3UpgradeAt515 partitions the upgrade set at
+// migration 515 so the choreographed first apply converges the PR2b
+// backfill prerequisite between the pre-515 head and the 515/516 tail.
+func splitContainerImageIdentityV3UpgradeAt515(t *testing.T, upgrade []Definition) ([]Definition, []Definition) {
+	t.Helper()
+	for i, definition := range upgrade {
+		if definition.Name == "fact_records_domain_family_not_null_not_valid" {
+			return upgrade[:i], upgrade[i:]
+		}
+	}
+	t.Fatal("digest-v3 upgrade holds no migration 515, want the 515/516 tail")
+	return nil, nil
+}
+
 // reapplyContainerImageIdentityV3FenceSeed proves the 096 fence re-applies
 // cleanly once writers release: DDL re-runs and the marker-gated reopen
 // matches zero rows.
@@ -245,9 +259,15 @@ WHERE scope_id = 'repository:5740-v3-before-lock';
 		_ = blocker.Rollback()
 		t.Fatalf("seed pre-lock concurrent scope: %v", err)
 	}
+	// The seeded rows predate migration 506 (domain_family IS NULL), so
+	// the choreographed first apply runs through migration 514; the
+	// mandatory Stage 2B PR2b backfill prerequisite converges below
+	// before 515/516 apply. The lock choreography is unchanged: every
+	// lock the waits observe comes from the pre-515 head.
+	upgradeHead, upgradeTail := splitContainerImageIdentityV3UpgradeAt515(t, upgrade)
 	errCh := make(chan error, 1)
 	start := time.Now()
-	go func() { errCh <- ApplyDefinitionsWithLockTimeout(ctx, exec, upgrade, 5*time.Second) }()
+	go func() { errCh <- ApplyDefinitionsWithLockTimeout(ctx, exec, upgradeHead, 5*time.Second) }()
 	waitForContainerImageIdentityV3MigrationLock(t, ctx, db, 1)
 	insertErrCh := make(chan error, 1)
 	go func() {
@@ -270,6 +290,19 @@ INSERT INTO ingestion_scopes (
 	}
 	if err := <-insertErrCh; err != nil {
 		t.Fatalf("insert concurrent migration scope: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE fact_records
+		SET domain_family = fact_domain_family(fact_kind)
+		WHERE domain_family IS NULL`); err != nil {
+		t.Fatalf("PR2b prerequisite backfill UPDATE: %v", err)
+	}
+	var remainingNulls int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE domain_family IS NULL`).Scan(&remainingNulls); err != nil || remainingNulls != 0 {
+		t.Fatalf("remaining NULL domain_family rows = (%d, %v), want (0, nil)", remainingNulls, err)
+	}
+	if err := ApplyDefinitionsWithLockTimeout(ctx, exec, upgradeTail, 5*time.Second); err != nil {
+		t.Fatalf("apply digest-v3 migration tail 515/516: %v", err)
 	}
 	duration := time.Since(start)
 	if _, err := db.ExecContext(ctx, `

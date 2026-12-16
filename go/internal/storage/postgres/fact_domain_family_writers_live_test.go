@@ -156,9 +156,10 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 	assertFactAbsent(t, ctx, db, "w-unmapped-peer", "unmapped batch peer")
 	assertFactAbsent(t, ctx, db, "w-unmapped", "unmapped kind")
 
-	// Rolling safety: a legacy 17-column INSERT omitting domain_family still
-	// succeeds on migration 506 and persists domain_family IS NULL.
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (
+	// Cutover: a legacy 17-column INSERT omitting domain_family now fails
+	// closed with SQLSTATE 23502 on the 515/516 NOT NULL constraint and
+	// persists zero rows.
+	_, legacyErr := db.ExecContext(ctx, `INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 		schema_version, collector_kind, fencing_token, source_confidence,
 		source_system, source_fact_key, source_uri, source_record_id,
@@ -168,10 +169,13 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 		'1.0.0', 'legacy', 0, 'high',
 		'legacy-binary', 'df:w-legacy-17col', NULL, NULL,
 		$1, $1, FALSE, '{}'::jsonb
-	)`, now); err != nil {
-		t.Fatalf("legacy 17-col omitted domain_family insert: %v", err)
+	)`, now)
+	legacyPG := requireSQLState(t, legacyErr, "23502", "legacy 17-col omitted domain_family insert")
+	if legacyPG.TableName != "fact_records" || legacyPG.ColumnName != "domain_family" {
+		t.Fatalf("legacy 17-col error = (table=%q, column=%q), want (fact_records, domain_family)",
+			legacyPG.TableName, legacyPG.ColumnName)
 	}
-	assertStoredDomainFamilyNull(t, ctx, db, "w-legacy-17col", "legacy 17-col insert")
+	assertFactAbsent(t, ctx, db, "w-legacy-17col", "legacy 17-col insert")
 }
 
 // seedDomainFamilyWriterParents inserts the scope/generation FK parents every
@@ -229,19 +233,6 @@ func assertFactAbsent(t *testing.T, ctx context.Context, db *sql.DB, factID, wri
 	}
 	if count != 0 {
 		t.Fatalf("%s: fact %q count = %d, want 0", writer, factID, count)
-	}
-}
-
-// assertStoredDomainFamilyNull verifies that a legacy row exists with
-// domain_family IS NULL.
-func assertStoredDomainFamilyNull(t *testing.T, ctx context.Context, db *sql.DB, factID, writer string) {
-	t.Helper()
-	var got sql.NullString
-	if err := db.QueryRowContext(ctx, `SELECT domain_family FROM fact_records WHERE fact_id = $1`, factID).Scan(&got); err != nil {
-		t.Fatalf("%s: read legacy fact %q: %v", writer, factID, err)
-	}
-	if got.Valid {
-		t.Fatalf("%s: legacy fact %q domain_family = %q, want NULL", writer, factID, got.String)
 	}
 }
 

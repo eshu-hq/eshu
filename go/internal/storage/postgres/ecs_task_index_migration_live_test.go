@@ -112,6 +112,10 @@ func TestECSRuntimeIndexUpgradeLive(t *testing.T) {
 	for _, name := range ecsRuntimeIndexNames {
 		assertECSIndexState(t, ctx, database, name, true)
 	}
+	// The seeded rows predate migration 506 (domain_family IS NULL), so
+	// converge the mandatory Stage 2B PR2b backfill prerequisite before
+	// the full bootstrap installs 515/516.
+	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, database)
 	if err := ApplyBootstrap(ctx, exec); err != nil {
 		t.Fatalf("restart bootstrap: %v", err)
 	}

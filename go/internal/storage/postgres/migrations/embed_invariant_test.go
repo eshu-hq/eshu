@@ -620,9 +620,14 @@ import (
 // 514 (#11944 Stage 2B P0 hotfix) drops 511's composite unique index over
 // fact_records (domain_family, fact_id) CONCURRENTLY as a sole statement,
 // restoring fact_records_pkey as the sole unique arbiter (540 = 539 + 1).
+// 515-516 (#11944 Stage 2B PR3) enforce fact_records.domain_family NOT NULL
+// in two zero-lock files: 515 adds the named NOT NULL constraint NOT VALID
+// (metadata-only, 23502 on new NULL writes), 516 validates it in a
+// separate committed transaction (SHARE UPDATE EXCLUSIVE only)
+// (542 = 540 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "9ed444d78f9996b15d70d18642c9023d3039f87fee8e5e35e079397850cec3a3"
-	goldenBootstrapDefinitionsCount  = 540
+	goldenBootstrapDefinitionsDigest = "9ae49d401c162a801b7ce9b5434fb32e438dbef5ed4a69770d9022e628e6bbde"
+	goldenBootstrapDefinitionsCount  = 542
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

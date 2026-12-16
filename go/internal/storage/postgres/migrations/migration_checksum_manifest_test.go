@@ -868,6 +868,12 @@ var migrationShippedChecksums = map[string]string{
 	// fact_records (domain_family, fact_id); dual unique indexes abort
 	// concurrent ON CONFLICT (fact_id) with 23505 via UNIQUE_CHECK_YES.
 	"514_drop_fact_records_domain_family_fact_id_uniq.sql": "1b10770b9f454464f8cff0efa36cc1893990720e9d78a70739e108192cc41cae",
+	// #11944 Stage 2B PR3: ADD CONSTRAINT fact_records_domain_family_not_null
+	// NOT NULL domain_family NOT VALID (metadata-only, zero scan).
+	"515_fact_records_domain_family_not_null_not_valid.sql": "9b358f7285cb8a0fd8ac6bdabc5c6b11ed368afafedf52431cd98905aef17132",
+	// #11944 Stage 2B PR3: VALIDATE CONSTRAINT
+	// fact_records_domain_family_not_null (SHARE UPDATE EXCLUSIVE only).
+	"516_fact_records_domain_family_not_null_validate.sql": "2e9d7accde509fb25c1e2acf69b291916005cb5db931d9ad9a0c9e6e1eafaf82",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

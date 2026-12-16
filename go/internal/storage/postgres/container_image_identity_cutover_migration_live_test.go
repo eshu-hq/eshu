@@ -118,6 +118,10 @@ INSERT INTO fact_records (
 		schemaDB,
 	)
 
+	// The seeded rows predate migration 506 (domain_family IS NULL), so
+	// converge the mandatory Stage 2B PR2b backfill prerequisite before
+	// the full bootstrap installs 515/516.
+	applyBootstrapThrough514AndBackfillDomainFamily(t, ctx, exec, schemaDB)
 	if err := ApplyBootstrap(ctx, exec); err != nil {
 		t.Fatalf("retry migration 088 through ApplyBootstrap(): %v", err)
 	}

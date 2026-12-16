@@ -390,6 +390,14 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// unique index over fact_records (domain_family, fact_id),
 	// CONCURRENTLY, restoring fact_records_pkey as the sole unique arbiter.
 	"drop_fact_records_domain_family_fact_id_uniq",
+	// Migration 515 (#11944 Stage 2B PR3) adds the named NOT NULL
+	// constraint fact_records_domain_family_not_null NOT VALID
+	// (metadata-only; new NULL writes fail closed with 23502).
+	"fact_records_domain_family_not_null_not_valid",
+	// Migration 516 (#11944 Stage 2B PR3) validates
+	// fact_records_domain_family_not_null in a separate committed
+	// transaction (SHARE UPDATE EXCLUSIVE only).
+	"fact_records_domain_family_not_null_validate",
 }
 
 var orderedBootstrapDefinitionNames = append(
