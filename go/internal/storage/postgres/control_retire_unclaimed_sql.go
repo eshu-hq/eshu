@@ -10,9 +10,9 @@ package postgres
 // retirement (eshu-hq/eshu#10532, #12884) proceeds only when the instance is
 // known and not active: an unknown pair is a typo to fail closed on, and an
 // active pair may still have a live collector claiming its pending rows. A
-// paused instance with claims_enabled = FALSE cannot claim work, so it is not
-// active and is eligible for retirement. Both answers come from one statement
-// so the gate is a single round trip.
+// paused instance with claims_enabled = FALSE has claims disabled at the
+// scheduler/claim gate, so it is not active and is eligible for retirement.
+// Both answers come from one statement so the gate is a single round trip.
 const retireUnclaimedInstanceGateQuery = `
 SELECT EXISTS (
     SELECT 1

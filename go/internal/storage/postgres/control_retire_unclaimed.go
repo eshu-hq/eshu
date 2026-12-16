@@ -54,10 +54,10 @@ const retireUnclaimedOperatorNoteLimit = 500
 // (eshu-hq/eshu#10532).
 //
 // The instance gate runs first: an unknown pair fails closed with
-// ErrWorkflowRetireUnknownInstance and a still-enabled, non-deactivated
-// pair fails closed with ErrWorkflowRetireInstanceActive. Only a known,
-// deconfigured instance proceeds. The gate and the retire are autocommit
-// statements, mirroring the admin skip, and the retire statement rechecks
+// ErrWorkflowRetireUnknownInstance and a still-enabled, claim-enabled,
+// non-deactivated pair fails closed with ErrWorkflowRetireInstanceActive.
+// Only a known, non-claiming or deconfigured instance proceeds. Gate and
+// retire are autocommit statements, mirroring admin skip; the retire rechecks
 // the deconfiguration in the same snapshot as its row locks: a
 // reactivation that commits between the gate and the retire retires
 // nothing (the operator retries into a 409) instead of retiring rows
@@ -229,7 +229,7 @@ func (s *WorkflowControlStore) retireUnclaimedEligible(
 
 // probeRetireUnclaimedInstance reports whether any collector_instances row
 // names the pair (known) and whether that row is still an enabled,
-// non-deactivated configuration (active).
+// claim-enabled, non-deactivated configuration (active).
 func (s *WorkflowControlStore) probeRetireUnclaimedInstance(
 	ctx context.Context,
 	collectorKind string,
