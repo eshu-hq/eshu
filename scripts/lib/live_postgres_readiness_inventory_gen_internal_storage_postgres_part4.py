@@ -192,6 +192,7 @@ TABLE = {
             "TestBackwardEvidenceMissedWakeAuditReopensLive",
             "TestBackwardEvidenceWokenRowConvergesLive",
             "TestBackwardEvidenceOverlapWithoutRewakeStrandsUntilAuditLive",
+            "TestBackwardEvidenceDeferralMarkerRoundTripLive",
         ),
         "go/internal/storage/postgres/reducer_waiting_cross_scope_orders_live_test.go": (
             "TestCrossScopeProducerBothOrdersLive",

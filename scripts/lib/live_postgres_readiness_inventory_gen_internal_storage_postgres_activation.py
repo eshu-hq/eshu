@@ -35,6 +35,7 @@ TABLE = {
             "TestActivationObligationConsumerNoPhaseSubstitutionLive",
             "TestActivationObligationConsumerSupersessionLive",
             "TestActivationObligationWakeIsNotStarvedByOtherClassRowsLive",
+            "TestActivationObligationWakeReopensDeadLetterStaleBackwardEvidenceLive",
         ),
         "go/internal/storage/postgres/activation/producer_obligation_contract_live_test.go": (
             "TestProducerActivationSettleIsExactlyOnceLive",
