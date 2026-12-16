@@ -4,9 +4,11 @@
 package postgres_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -333,5 +337,177 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 	}
 	if err := proofTx.Rollback(); err != nil {
 		t.Fatalf("rollback PR4 forward-compat proof tx: %v", err)
+	}
+}
+
+// TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive proves #12911
+// on live PG18: 515/516/517/517b defer (with /readyz green on 514 and live
+// ON CONFLICT DO UPDATE succeeding on unbackfilled NULL rows), Tid Range/Tid
+// Scan backfill converges from a legacy hex cursor, ctid frontier probe & WARN
+// fallback work, and the next ApplyBootstrap applies 515/516/517/517b.
+func TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive(t *testing.T) {
+	ctx, db := openFactRecordsDomainFamilyNotNullLiveDB(t)
+	const scopeID = "git-repository-scope:domain-family-12911-live"
+	const genID = "generation:domain-family-12911-live"
+	seedNotNullLiveScopeGen(t, ctx, db, scopeID, genID)
+
+	for i := 1; i <= 6; i++ {
+		insertNotNullLiveFact(t, ctx, db, fmt.Sprintf("df12911-null-%02d", i), scopeID, genID, "file", nil)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT 'df12911-set-' || lpad(g::text, 4, '0'), $1, $2, 'collector-aws-cloud.record', 'cloud_infra', 's-' || g, 'aws', 's-' || g, NOW(), NOW(), FALSE, jsonb_build_object('pad', repeat('x', 300))
+		FROM generate_series(1, 600) AS g`, scopeID, genID); err != nil {
+		t.Fatalf("seed multi-block non-null facts: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `ANALYZE fact_records`); err != nil {
+		t.Fatalf("analyze fact_records: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records_domain_family_backfill_progress (marker_name, cursor_fact_id, sweep_rows_updated, sweep_number)
+		VALUES ($1, '5ebc3cdd23d40ac2c3ad815ef18178967ba6073b915ae22c2a1e97c9a0c7bace', 100, 1)
+		ON CONFLICT (marker_name) DO UPDATE SET cursor_fact_id = EXCLUDED.cursor_fact_id, sweep_rows_updated = EXCLUDED.sweep_rows_updated, sweep_number = 1`,
+		family.MarkerName); err != nil {
+		t.Fatalf("seed legacy hex cursor: %v", err)
+	}
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	store := postgres.SQLDB{DB: db}
+	opts := postgres.BootstrapOptions{DeferContentSearchIndexes: true, Logger: logger}
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
+		t.Fatalf("first ApplyBootstrap with residual NULL domain_family rows: %v", err)
+	}
+	var notNullConstraintExists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'fact_records'::regclass AND conname = 'fact_records_domain_family_not_null')`).Scan(&notNullConstraintExists); err != nil || notNullConstraintExists {
+		t.Fatalf("deferred-515 constraint exists = (%v, %v), want (false, nil)", notNullConstraintExists, err)
+	}
+	// Regression proof: ON CONFLICT (fact_id) DO UPDATE touching an unbackfilled NULL row
+	// without assigning domain_family must succeed while 515 is deferred (PG18 ExecConstraints
+	// would raise SQLSTATE 23502 if 515 NOT VALID had applied before backfill completion).
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		VALUES ('df12911-null-01', $1, $2, 'file', 'code', 'df12911-null-01', 'git', 'df12911-null-01', NOW(), NOW(), FALSE, '{}'::jsonb)
+		ON CONFLICT (fact_id) DO UPDATE SET ingested_at = EXCLUDED.ingested_at`, scopeID, genID); err != nil {
+		t.Fatalf("ON CONFLICT DO UPDATE on unbackfilled NULL row must not hit 23502 while 515 is deferred: %v", err)
+	}
+	for _, want := range []string{"event_name=bootstrap.postgres.migration.deferred", "515_fact_records_domain_family_not_null_not_valid.sql", "516_fact_records_domain_family_not_null_validate.sql", "517_fact_records_partition_shadow.sql", "517b_fact_records_partition_delta_trigger.sql"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Fatalf("bootstrap log missing %q:\n%s", want, buf.String())
+		}
+	}
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness while 515/516/517/517b deferred: %v", err)
+	}
+	var triggerExists, deltaTableExists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal), to_regclass(format('%I.fact_records_partition_delta', current_schema())) IS NOT NULL`).Scan(&triggerExists, &deltaTableExists); err != nil || triggerExists || deltaTableExists {
+		t.Fatalf("517/517b state while NULL rows remain = (trigger=%v, delta=%v, err=%v), want (false, false, nil)", triggerExists, deltaTableExists, err)
+	}
+	const deferredReceiptCountSQL = `SELECT COUNT(*) FROM eshu_schema_migrations WHERE path LIKE '%515_fact_records_domain_family_not_null_not_valid.sql' OR path LIKE '%516_fact_records_domain_family_not_null_validate.sql' OR path LIKE '%517_fact_records_partition_shadow.sql' OR path LIKE '%517b_fact_records_partition_delta_trigger.sql'`
+	var deferredReceipts int
+	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
+		t.Fatalf("deferred migration receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
+	}
+
+	// Prove Tid Range Scan on SELECT and Tid Scan on UPDATE via EXPLAIN.
+	var selPlan, updPlan string
+	explainTx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin explain tx: %v", err)
+	}
+	if err := explainTx.QueryRowContext(ctx, `
+		EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+		SELECT ctid::text AS row_ctid, fact_id, fact_kind
+		FROM fact_records
+		WHERE ctid > '(0,0)'::tid AND ctid < '(4,1)'::tid AND domain_family IS NULL
+		ORDER BY ctid ASC LIMIT 100`).Scan(&selPlan); err != nil {
+		_ = explainTx.Rollback()
+		t.Fatalf("EXPLAIN ctid select: %v", err)
+	}
+	var sampleCTID, sampleID, sampleKind string
+	if err := explainTx.QueryRowContext(ctx, `SELECT ctid::text, fact_id, fact_kind FROM fact_records WHERE domain_family IS NULL LIMIT 1`).Scan(&sampleCTID, &sampleID, &sampleKind); err != nil {
+		_ = explainTx.Rollback()
+		t.Fatalf("read sample ctid: %v", err)
+	}
+	if err := explainTx.QueryRowContext(ctx, `
+		EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+		UPDATE fact_records AS f SET domain_family = v.domain_family
+		FROM unnest($1::tid[], $2::text[], $3::text[], $4::text[]) AS v(row_ctid, fact_id, fact_kind, domain_family)
+		WHERE f.ctid = v.row_ctid AND f.fact_id = v.fact_id AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`,
+		array.StringArray{sampleCTID}, array.StringArray{sampleID}, array.StringArray{sampleKind}, array.StringArray{"code"}).Scan(&updPlan); err != nil {
+		_ = explainTx.Rollback()
+		t.Fatalf("EXPLAIN ctid update: %v", err)
+	}
+	_ = explainTx.Rollback()
+	if !strings.Contains(selPlan, `"Node Type": "Tid Range Scan"`) {
+		t.Fatalf("ctid SELECT did not use Tid Range Scan:\n%s", selPlan)
+	}
+	if !strings.Contains(updPlan, `"Node Type": "Tid Scan"`) {
+		t.Fatalf("ctid UPDATE did not use Tid Scan:\n%s", updPlan)
+	}
+
+	// Partial batch 1 persists a real ctid: cursor with 4 NULL rows past it; re-running
+	// bootstrap exercises the ctid frontier probe and malformed-ctid WARN fallback.
+	repMid, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 1, PageSize: 2, BlocksPerBatch: 16})
+	if err != nil || repMid.RowsUpdated != 2 || repMid.SweepComplete || !strings.HasPrefix(repMid.Cursor, "ctid:") {
+		t.Fatalf("ctid partial batch = (%+v, %v), want RowsUpdated=2 SweepComplete=false ctid cursor", repMid, err)
+	}
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
+		t.Fatalf("mid-backfill ApplyBootstrap (ctid frontier): %v", err)
+	}
+	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 0 {
+		t.Fatalf("ctid-frontier deferred receipts = (%d, %v), want (0, nil)", deferredReceipts, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = 'ctid:(bad)' WHERE marker_name = $1`, family.MarkerName); err != nil {
+		t.Fatalf("seed malformed ctid cursor: %v", err)
+	}
+	if err := postgres.ApplyBootstrapWithOptions(ctx, store, opts); err != nil {
+		t.Fatalf("mid-backfill ApplyBootstrap (malformed ctid): %v", err)
+	}
+	if !strings.Contains(buf.String(), "event_name=bootstrap.postgres.migration.deferral_frontier_probe_failed") {
+		t.Fatalf("expected frontier probe warning in log:\n%s", buf.String())
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE fact_records_domain_family_backfill_progress SET cursor_fact_id = $2 WHERE marker_name = $1`, family.MarkerName, repMid.Cursor); err != nil {
+		t.Fatalf("restore ctid cursor: %v", err)
+	}
+	// Remainder of sweep 1 backfills the last 4 NULL rows; sweep 2 marks ready.
+	rep1, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 10, PageSize: 2, BlocksPerBatch: 16})
+	if err != nil || !rep1.SweepComplete || rep1.Ready || rep1.RowsUpdated != 4 || rep1.SweepNumber != 2 {
+		t.Fatalf("ctid sweep 1 = (%+v, %v), want SweepComplete=true Ready=false RowsUpdated=4 SweepNumber=2", rep1, err)
+	}
+	// Sweep 2 sees 0 NULL rows -> stamps fact_records_domain_family_v1.
+	rep2, err := family.RunPass(ctx, store, family.Options{BatchesPerPass: 10, PageSize: 2, BlocksPerBatch: 16})
+	if err != nil || !rep2.SweepComplete || !rep2.Ready || !rep2.MarkedReady || rep2.RowsUpdated != 0 {
+		t.Fatalf("ctid sweep 2 = (%+v, %v), want Ready=true MarkedReady=true RowsUpdated=0", rep2, err)
+	}
+	// Post-convergence fast path and readiness before second bootstrap.
+	rep3, err := family.RunPass(ctx, store, family.Options{})
+	if err != nil || !rep3.AlreadyReady || !rep3.Ready {
+		t.Fatalf("ctid fast path = (%+v, %v), want AlreadyReady=true Ready=true", rep3, err)
+	}
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness after backfill ready before second bootstrap: %v", err)
+	}
+
+	// Second ApplyBootstrap now applies 515 + 516 + 517 + 517b and records all four receipts.
+	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, store); err != nil {
+		t.Fatalf("post-backfill ApplyBootstrap: %v", err)
+	}
+	if err := postgres.NewStatusStore(store).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("CheckStatusReadiness after post-backfill ApplyBootstrap: %v", err)
+	}
+	if contype, convalidated, attnotnull := readNotNullLiveCatalog(t, ctx, db); contype != "n" || !convalidated || !attnotnull {
+		t.Fatalf("post-backfill catalog = (%q, %v, %v), want ('n', true, true)", contype, convalidated, attnotnull)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'fact_records'::regclass AND tgname = 'fact_records_partition_delta_capture_trg' AND NOT tgisinternal)`).Scan(&triggerExists); err != nil || !triggerExists {
+		t.Fatalf("post-backfill 517b trigger exists = (%v, %v), want (true, nil)", triggerExists, err)
+	}
+	if err := db.QueryRowContext(ctx, deferredReceiptCountSQL).Scan(&deferredReceipts); err != nil || deferredReceipts != 4 {
+		t.Fatalf("post-backfill migration receipts = (%d, %v), want (4, nil)", deferredReceipts, err)
+	}
+	insertNotNullLiveFact(t, ctx, db, "df12911-delta-1", scopeID, genID, "file", "code")
+	var deltaRows int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records_partition_delta WHERE fact_id = 'df12911-delta-1' AND domain_family = 'code' AND op = 'I'`).Scan(&deltaRows); err != nil || deltaRows != 1 {
+		t.Fatalf("517b delta capture count = (%d, %v), want (1, nil)", deltaRows, err)
 	}
 }

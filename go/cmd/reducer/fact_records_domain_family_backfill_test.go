@@ -122,6 +122,12 @@ func TestFactRecordsDomainFamilyBackfillPollInterval(t *testing.T) {
 			want:   2 * time.Second,
 		},
 		{
+			name:   "empty-range-only ctid pass stays fast",
+			ran:    true,
+			report: postgres.FactRecordsDomainFamilyBackfillReport{EmptyRangesSkipped: 64, Ready: false, SweepComplete: false},
+			want:   2 * time.Second,
+		},
+		{
 			name:   "sweep complete pending clean verify sleeps idle",
 			ran:    true,
 			report: postgres.FactRecordsDomainFamilyBackfillReport{Ready: false, SweepComplete: true},

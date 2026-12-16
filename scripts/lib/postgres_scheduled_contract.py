@@ -51,10 +51,8 @@ PACKAGES = {
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
 STORAGE_GROUPS = ("claim", "liveness", "fanout", "search", "disposable_storage")
 
-# #12599: readiness split into two ~340s halves (readiness_a/readiness_b, 12m
-# timeout each) in scheduled-readiness; #12593 added readiness_c (status
-# QA-shape plan + relationship-family local binary proof) on dedicated database
-# ifa_relationship_family_proof (retained-data mode stays manual, never enrolled).
+# #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
+# (ifa_relationship_family_proof); retained-data mode stays manual.
 READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c")
 
 
@@ -346,6 +344,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/aws_cloud_runtime_drift_findings.go",
     "go/internal/storage/postgres/aws_cloud_runtime_drift_selectors.go",
     "go/internal/storage/postgres/backfill/argocd_scope_index*.go",
+    "go/internal/storage/postgres/backfill/domain/family/*.go",
     "go/internal/storage/postgres/backfill/targeted/*.go",
     "go/internal/storage/postgres/catalog_rollup_fact_kind_capture_live_helpers_test.go",
     "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",

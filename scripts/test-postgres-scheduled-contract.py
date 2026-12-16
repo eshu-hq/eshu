@@ -466,7 +466,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         for proof in ("go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go", "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go"):
             self.assertIn(proof, ack_rows)
             self.assertIn(f"  - {proof}\n", spec)
-        for src in ("go/internal/storage/postgres/alert_reconciliation_keys.go", "go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go"):
+        for src in ("go/internal/storage/postgres/alert_reconciliation_keys.go", "go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go", "go/internal/storage/postgres/backfill/domain/family/*.go"):
             self.assertIn(src, CONTRACT.PR_PATHS)
             self.assertIn(f"  - {src}\n", spec)
         family_source = (ROOT / "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go").read_text(encoding="utf-8")

@@ -69,7 +69,8 @@
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestFactRecordsDomainFamilyNotNullLive"
+      "TestFactRecordsDomainFamilyNotNullLive",
+      "TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive"
     ]
   },
   "go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go": {

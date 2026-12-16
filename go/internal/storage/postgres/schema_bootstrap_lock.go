@@ -345,9 +345,31 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 	// their backoffs consume it; successful migration execution time does not.
 	retryAllowance := coordination.NewLockRetryAllowance(bounds.lockRetryBudget)
 	appliedCount := 0
+	deferredCount := 0
+	var domainFamilyChecked, domainFamilyHasNull bool
 	for index, plan := range plans {
 		if !plan.apply {
 			continue
+		}
+		if isDomainFamilyNotNullDependentMigration(plan.definition.Path) {
+			if !domainFamilyChecked {
+				hasNull, err := executor.factRecordsHasNullDomainFamilyForDeferral(ctx)
+				if err != nil {
+					return err
+				}
+				domainFamilyChecked = true
+				domainFamilyHasNull = hasNull
+			}
+			if domainFamilyHasNull {
+				logger.WarnContext(ctx, "postgres schema migration deferred until fact_records.domain_family backfill completes",
+					telemetry.EventAttr("bootstrap.postgres.migration.deferred"),
+					"path", plan.definition.Path,
+					"variant", plan.variant,
+					"reason", "fact_records_domain_family_null_rows_present",
+				)
+				deferredCount++
+				continue
+			}
 		}
 		if err := executor.applyTrackedMigration(ctx, plan, ledger, bounds, retryAllowance, logger, index, len(plans)); err != nil {
 			return err
@@ -358,7 +380,8 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 		telemetry.EventAttr("bootstrap.postgres.migrations.complete"),
 		"total", len(definitions),
 		"applied", appliedCount,
-		"skipped", len(definitions)-appliedCount,
+		"skipped", len(definitions)-appliedCount-deferredCount,
+		"deferred", deferredCount,
 		"duration_ms", time.Since(started).Milliseconds(),
 	)
 	return nil

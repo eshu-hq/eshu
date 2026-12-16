@@ -177,6 +177,7 @@ func runFactRecordsDomainFamilyBackfill(
 					"sweep_complete", report.SweepComplete,
 					"rows_updated", report.RowsUpdated,
 					"batches_run", report.BatchesRun,
+					"empty_ranges_skipped", report.EmptyRangesSkipped,
 					"cursor_fact_id", report.CursorFactID,
 					"sweep_number", report.SweepNumber,
 					"duration_seconds", duration.Seconds())
