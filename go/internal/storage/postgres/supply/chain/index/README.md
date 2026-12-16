@@ -54,6 +54,25 @@ vulnerability catalog and active asset key indexes.
   scanner/OS scopes and recording progress in
   `supply_chain_impact_catalog_asset_index_state`, emitting
   `eshu_dp_supply_chain_impact_asset_index_backfill_complete`.
+- **`Store.RetractLegacyVulnIntelSupportsBatch`**: drains quiescent
+  `vuln-intel://` support rows in bounded WAL-paced batches (default 50
+  `(scope_id, generation_id)` pairs and 1,000 rows per call) once
+  `IsCutoverReady` is true, and refuses with
+  `ErrLegacyVulnIntelRetractNotReady` before that. The pair-selection query
+  filters `scope_id >= 'vuln-intel://' AND scope_id < 'vuln-intem'` plus a
+  `LIKE 'vuln-intel://%'` re-check so the `(scope_id, generation_id)` btree
+  serves an index range scan with no sequential scan. The alphabetical upper
+  bound holds under both `C` and glibc `en_US.UTF-8` collations (punctuation
+  is primary-ignorable under `en_US.UTF-8`, so the old `'vuln-intel::'`
+  bound sorted `vuln-intel://...` rows out of range and returned zero rows).
+  Each pair drains in per-chunk transactions — first the pair's
+  conflict-domain advisory lock, then a delete bounded to the remaining row
+  budget — through the writer's retraction CTE shape (delete plus
+  `fact_retract` staging into `supply_chain_impact_winners_dirty_staging`,
+  without the dead `cve_id`/`payload` RETURNING columns), so the keyed
+  winners tick re-elects the active `image:`/`git-repository-scope:` copy or
+  retires an orphaned `EMPTY_OWNER` winner without orphaning rows. Idempotent:
+  a re-run with zero rows left reports `Complete: true`.
 
 ## Lifecycles & Invariants
 

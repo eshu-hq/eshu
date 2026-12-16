@@ -753,7 +753,7 @@ func TestExtractVulnInvalidationCVEIDsHandlesEPSSKEVTombstones(t *testing.T) {
 	}
 }
 
-func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testing.T) {
+func TestPostWriteFanOutUnderCutoverKeepsSBOMHolderFanOut(t *testing.T) {
 	t.Parallel()
 
 	port := &fakeCatalogAssetIndexPort{assetEvalReady: true, cutoverReady: true}
@@ -794,20 +794,25 @@ func TestPostWriteFanOutUnderCutoverPreservesCleanupAndCrossAssetReopen(t *testi
 	if err != nil {
 		t.Fatalf("postWriteFanOutAndInvalidate() error = %v", err)
 	}
+	// Stage 2B-3 SBOM arm: an sbom-attestation scope retracting components
+	// must still reopen its attached oci_registry holder under cutover (the
+	// attachment Ack only wakes deferred passes of the same scope, never an
+	// already-succeeded OCI scope). Legacy vuln-intel:// holders stay
+	// skipped: they converge through retraction, not reopen.
+	if len(fanOut.findCalls) == 0 {
+		t.Fatal("FindHolderScopes was not called for an sbom-attestation pass under cutover, want legacy SBOM holder fan-out")
+	}
+	if !slices.Equal(fanOut.reopened, []string{"oci_registry:ghcr.io/acme/web"}) {
+		t.Fatalf("reopened holders = %v, want the attached oci_registry holder (vuln-intel holder skipped)", fanOut.reopened)
+	}
 	if !res.replayCleared || len(fanOut.clearCalls) != 1 {
-		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover asset pass", res.replayCleared, len(fanOut.clearCalls))
+		t.Fatalf("replayCleared=%v clearCalls=%d, want ClearReplayFlagIfStampSeen to run and clear on cutover SBOM pass", res.replayCleared, len(fanOut.clearCalls))
 	}
 	if _, stillOwed := fanOut.payload[PayloadKeyFanOutOwed]; stillOwed {
 		t.Fatal("PayloadKeyFanOutOwed was not cleared under cutover")
 	}
 	if _, stillStamped := fanOut.payload[PayloadKeyFanOutOrigin]; stillStamped {
 		t.Fatal("PayloadKeyFanOutOrigin was not consumed under cutover")
-	}
-	if slices.Contains(fanOut.reopened, "vuln-intel://nvd/cve") {
-		t.Fatalf("vuln-intel:// holder should be skipped under cutover: %v", fanOut.reopened)
-	}
-	if !slices.Contains(fanOut.reopened, "oci_registry:ghcr.io/acme/web") {
-		t.Fatalf("attached oci_registry holder must still reopen on sbom-attestation retraction: %v", fanOut.reopened)
 	}
 
 	// Cutover active suppression invalidation error must propagate instead of swallowing.

@@ -605,9 +605,12 @@ import (
 // and fact_records_domain_family_backfill_progress (534 = 533 + 1).
 // 509 (#12858) extends fact_domain_family(TEXT) with
 // aws_cloudtrail_activity_summary -> cloud_infra (535 = 534 + 1).
+// 510 (#11941 Wave 16A PR3) adds fact_work_items_nvd_baseline_live_idx
+// partial concurrent index for NVD baseline undrained-generation lookups
+// (536 = 535 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "fbefd9246a8543fee3d1f9ba130b8afb6d8e74cdd39399906072b021e98a26fe"
-	goldenBootstrapDefinitionsCount  = 535
+	goldenBootstrapDefinitionsDigest = "a25dd5a166c1782d7147be728391f9e45848c8081c16b74e015f8610e5edcbe9"
+	goldenBootstrapDefinitionsCount  = 536
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

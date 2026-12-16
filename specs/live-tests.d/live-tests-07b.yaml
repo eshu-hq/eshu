@@ -370,3 +370,18 @@ tests:
     class: verified_scheduled
     reason: "#12262, #12263, #12264: postgres-scheduled workitem_readmodel group; proves write statements use work_items_current_pkey, all eleven secondary indexes (including 503 external_links GIN) serve their filter shapes, and all seven Wave 3 reader query shapes (detail by key, scoped detail, project/status, epic_key, labels GIN, scoped linked_repository_ids overlap GIN, and FTS websearch_to_tsquery) use their target indexes with sequential scans enabled over 20000 rows across 40 scopes on live PostgreSQL"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11941 Wave 16A (PR3): postgres-scheduled claim group; proves migration 510 fact_work_items_nvd_baseline_live_idx bidirectional parity (incomplete/completed year, last_generation_id, empty generation_id, terminal statuses, literal %/_ in baseline_run_id) and EXPLAIN (ANALYZE, BUFFERS) Index Only Scan with <= 50 shared buffers over 6000 non-baseline active fact_work_items on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/reducer_claim_stale_gate_11234_diff_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11234, #12872, #11941: postgres-scheduled claim group; proves bidirectional EXCEPT parity of stale_reducer_candidates, batch claim, single claim, and funnel between frozen pre-#11234 gate and shipped NOT EXISTS anti-join gate across 0 and 200 stale rows and all edge cases on live PostgreSQL"
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/reducer_claim_stale_gate_11234_plan_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#11234, #12872, #11941: postgres-scheduled claim group; proves shipped stale_gate_rows NOT EXISTS anti-join stays within bounded index-scan loops and zero thousands-of-rescans nested loops on QA-shape schema (fast and full bootstrap, hash/merge joins on and off) while frozen pre-#11234 gate still breaches the pin on live PostgreSQL"
+    runner: postgres-scheduled

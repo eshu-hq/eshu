@@ -13,6 +13,13 @@
       "TestFailBoundsWideDetailsAndSupersedeFoldCopiesTheStoredString"
     ]
   },
+  "go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestNVDBaselineUndrainedGenerationIndexPlanAndParityLive"
+    ]
+  },
   "go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go": {
     "group": "claim",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -190,6 +197,20 @@
       "TestProjectorStaleHolderRejectedAfterRefinalizeRerunLive",
       "TestProjectorStaleHolderRejectedAfterReprojectLive",
       "TestProjectorStaleHolderRejectedOnSiblingRowLive"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_claim_stale_gate_11234_diff_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestStaleGate11234DifferentialLive"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_claim_stale_gate_11234_plan_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestStaleGate11234NoPerScopeLoopLive"
     ]
   },
   "go/internal/storage/postgres/shared_projection_lease_batch_exec_mode_live_test.go": {
