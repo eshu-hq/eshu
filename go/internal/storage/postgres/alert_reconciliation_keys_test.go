@@ -207,7 +207,10 @@ func TestSecurityAlertReconciliationKindFilterMatchesQuery(t *testing.T) {
 
 	for _, kind := range securityAlertReconciliationFactKinds {
 		if !strings.Contains(listActiveSecurityAlertReconciliationFactsQuery, "'"+kind+"'") {
-			t.Errorf("query lacks kind %q named by the writer filter", kind)
+			t.Errorf("legacy query lacks kind %q named by the writer filter", kind)
+		}
+		if !strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "'"+kind+"'") {
+			t.Errorf("keyed query lacks kind %q named by the writer filter", kind)
 		}
 	}
 	for _, kind := range []string{
@@ -293,23 +296,49 @@ func TestRefreshSecurityAlertReconciliationKeysReplacesRows(t *testing.T) {
 	}
 }
 
-// TestListActiveSecurityAlertReconciliationFactsKeyedQueryIsSemiJoin proves
-// the keyed reader uses EXISTS, never a bare JOIN: a join would duplicate
-// rows across multi-valued keys and corrupt the ORDER BY fact_id cursor
-// paging (#10875).
-func TestListActiveSecurityAlertReconciliationFactsKeyedQueryIsSemiJoin(t *testing.T) {
+// TestListActiveSecurityAlertReconciliationFactsKeyedQueryDrivesFromKeys
+// proves the keyed reader drives from security_alert_reconciliation_keys via
+// four UNION arms over security_alert_reconciliation_keys_lookup_idx and
+// deduplicates active candidates in a MATERIALIZED CTE before probing
+// fact_records by primary key (#10875, #12901). It must never fall back to
+// OR-ed correlated EXISTS SubPlans or a bare key-table JOIN that would
+// duplicate rows and corrupt ORDER BY fact_id cursor paging.
+func TestListActiveSecurityAlertReconciliationFactsKeyedQueryDrivesFromKeys(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, "EXISTS (") {
-		t.Fatal("keyed query lacks an EXISTS semi-join")
+	upper := strings.ToUpper(listActiveSecurityAlertReconciliationFactsKeyedQuery)
+	if strings.Contains(upper, "OR EXISTS (") || strings.Contains(upper, "EXISTS (") {
+		t.Fatal("keyed query must drive from security_alert_reconciliation_keys, not correlated EXISTS SubPlans")
 	}
-	if strings.Contains(strings.ToUpper(listActiveSecurityAlertReconciliationFactsKeyedQuery), "JOIN SECURITY_ALERT_RECONCILIATION_KEYS") {
-		t.Fatal("keyed query joins the key table; use EXISTS so cursor paging stays exact")
+	if strings.Contains(upper, "JOIN SECURITY_ALERT_RECONCILIATION_KEYS") {
+		t.Fatal("keyed query must not bare-join the key table; deduplicate candidates first so cursor paging stays exact")
 	}
-	for _, clause := range []string{"ORDER BY fact.fact_id ASC", "LIMIT $6", "($5 = '' OR fact.fact_id > $5)"} {
+	if strings.Contains(upper, "ORDER BY CK.FACT_ID") {
+		t.Fatal("keyed query must not sort inside active_candidates without LIMIT; the outer query orders by fact.fact_id ASC")
+	}
+	for _, clause := range []string{
+		"WITH candidate_keys AS (",
+		"WHERE keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])",
+		"WHERE keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])",
+		"WHERE keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])",
+		"WHERE keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[])",
+		"active_candidates AS MATERIALIZED (",
+		"SELECT DISTINCT ck.fact_id, ck.scope_id, ck.generation_id",
+		"($5 = '' OR ck.fact_id > $5)",
+		"ORDER BY fact.fact_id ASC",
+		"LIMIT $6",
+	} {
 		if !strings.Contains(listActiveSecurityAlertReconciliationFactsKeyedQuery, clause) {
-			t.Errorf("keyed query lacks paging clause %q", clause)
+			t.Errorf("keyed query lacks required clause %q", clause)
 		}
+	}
+	protected := FactStore{impactStaticSnapshot: true}
+	rewritten, err := protected.protectedImpactStaticFactSQL(listActiveSecurityAlertReconciliationFactsKeyedQuery)
+	if err != nil {
+		t.Fatalf("protectedImpactStaticFactSQL(keyed query) error = %v", err)
+	}
+	if !strings.Contains(rewritten, "WHERE fact.scope_id NOT LIKE 'image://derived/%'") {
+		t.Fatalf("protectedImpactStaticFactSQL(keyed query) omitted derived-scope fence:\n%s", rewritten)
 	}
 }
 

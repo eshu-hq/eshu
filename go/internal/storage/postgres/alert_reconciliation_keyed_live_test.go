@@ -6,9 +6,11 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,8 +23,15 @@ import (
 // security-alert keyed-reader differential proof, or "" to skip it.
 func dsnForSecurityAlertKeyedProof(t *testing.T) string {
 	t.Helper()
-	if dsn := os.Getenv("ESHU_SECURITY_ALERT_KEYED_PROOF_DSN"); dsn != "" {
-		return dsn
+	for _, key := range []string{
+		"ESHU_SECURITY_ALERT_KEYED_PROOF_DSN",
+		"ESHU_TEST_POSTGRES_DSN",
+		"ESHU_POSTGRES_TEST_DSN",
+		"ESHU_POSTGRES_DSN",
+	} {
+		if dsn := strings.TrimSpace(os.Getenv(key)); dsn != "" {
+			return dsn
+		}
 	}
 	return ""
 }
@@ -183,4 +192,290 @@ VALUES ($1, 'scope-1', 'gen-1', $2, NOW(), $3, $4::jsonb)`,
 	if fmt.Sprint(keyed) != fmt.Sprint(legacy) {
 		t.Fatalf("keyed set = %v diverges from legacy set = %v", keyed, legacy)
 	}
+}
+
+// TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupIndexLive
+// proves on live PostgreSQL 18 that listActiveSecurityAlertReconciliationFactsKeyedQuery
+// drives from security_alert_reconciliation_keys_lookup_idx (no correlated
+// SubPlan EXISTS scans and no full active-scope scan of
+// fact_records_scope_generation_idx) in both custom and force_generic_plan
+// modes, while preserving exact multi-page parity with the legacy query (#12901).
+func TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupIndexLive(t *testing.T) {
+	dsn := dsnForSecurityAlertKeyedProof(t)
+	if dsn == "" {
+		t.Skip("set ESHU_SECURITY_ALERT_KEYED_PROOF_DSN or ESHU_TEST_POSTGRES_DSN to run the keyed-reader EXPLAIN proof")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	schema := fmt.Sprintf("security_alert_keyed_plan_%d", time.Now().UnixNano())
+	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatalf("create plan schema: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE") })
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("acquire pinned connection: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := conn.ExecContext(ctx, "SET search_path TO "+schema+", public"); err != nil {
+		t.Fatalf("set search_path: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE ingestion_scopes (scope_id TEXT PRIMARY KEY, collector_kind TEXT NOT NULL DEFAULT 'git', active_generation_id TEXT)`,
+		`CREATE TABLE scope_generations (scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', PRIMARY KEY (scope_id, generation_id))`,
+		`CREATE TABLE fact_records (
+    fact_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    fact_kind TEXT NOT NULL, stable_fact_key TEXT NOT NULL DEFAULT '',
+    schema_version TEXT NOT NULL DEFAULT '1.0.0', collector_kind TEXT NOT NULL DEFAULT 'git',
+    fencing_token BIGINT NOT NULL DEFAULT 0, source_confidence TEXT NOT NULL DEFAULT 'observed',
+    source_system TEXT NOT NULL DEFAULT 'git', source_fact_key TEXT NOT NULL DEFAULT '',
+    source_uri TEXT NULL, source_record_id TEXT NULL, observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
+)`,
+		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
+		`CREATE INDEX fact_records_scope_generation_keyset_idx ON fact_records (scope_id, generation_id, observed_at, fact_id)`,
+		`CREATE TABLE security_alert_reconciliation_keys (
+    fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    key_kind TEXT NOT NULL, key_value TEXT NOT NULL,
+    PRIMARY KEY (fact_id, key_kind, key_value)
+)`,
+		`CREATE INDEX security_alert_reconciliation_keys_partition_idx ON security_alert_reconciliation_keys (scope_id, generation_id, fact_id)`,
+		`CREATE INDEX security_alert_reconciliation_keys_lookup_idx ON security_alert_reconciliation_keys (key_kind, key_value, scope_id, generation_id, fact_id)`,
+	} {
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("create plan fixture ddl: %v\n%s", err, stmt)
+		}
+	}
+
+	seedTx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin seed tx: %v", err)
+	}
+	defer func() { _ = seedTx.Rollback() }()
+	if _, err := seedTx.ExecContext(ctx, `SET LOCAL synchronous_commit = on`); err != nil {
+		t.Fatalf("set synchronous_commit: %v", err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO ingestion_scopes (scope_id, active_generation_id)
+		 SELECT 'scope-' || g, 'gen-' || g FROM generate_series(1, 500) AS g`,
+		`INSERT INTO scope_generations (scope_id, generation_id, status)
+		 SELECT scope_id, active_generation_id, 'active' FROM ingestion_scopes`,
+		`INSERT INTO scope_generations (scope_id, generation_id, status)
+		 VALUES ('scope-1', 'gen-superseded', 'superseded')`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload)
+		 SELECT 'noise-' || lpad(g::text, 6, '0'), 'scope-' || (1 + (g % 500)), 'gen-' || (1 + (g % 500)),
+		        'file', jsonb_build_object('padding', repeat('x', 120))
+		 FROM generate_series(1, 10000) AS g`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload)
+		 SELECT 'alert-' || lpad(g::text, 5, '0'), 'scope-' || (1 + (g % 250)), 'gen-' || (1 + (g % 250)),
+		        'security_alert.repository_alert',
+		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 50), 'cve_id', 'CVE-2026-' || g)
+		 FROM generate_series(1, 500) AS g`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, payload) VALUES
+		 ('alert-multi', 'scope-1', 'gen-1', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1","package_id":"pkg:npm/hot","cve_ids":["CVE-2026-1","CVE-2026-2"],"ghsa_ids":["GHSA-hot-1"]}'),
+		 ('alert-tomb', 'scope-1', 'gen-1', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1"}'),
+		 ('alert-old-gen', 'scope-1', 'gen-superseded', 'security_alert.repository_alert', '{"repository_id":"acme/repo-1"}')`,
+		`UPDATE fact_records SET is_tombstone = TRUE WHERE fact_id = 'alert-tomb'`,
+		`INSERT INTO security_alert_reconciliation_keys (fact_id, scope_id, generation_id, key_kind, key_value)
+		 SELECT fact_id, scope_id, generation_id, 'repository', payload->>'repository_id'
+		 FROM fact_records WHERE fact_kind = 'security_alert.repository_alert' AND payload ? 'repository_id'
+		 UNION ALL
+		 SELECT fact_id, scope_id, generation_id, 'cve', payload->>'cve_id'
+		 FROM fact_records WHERE fact_kind = 'security_alert.repository_alert' AND payload ? 'cve_id'`,
+		`INSERT INTO security_alert_reconciliation_keys (fact_id, scope_id, generation_id, key_kind, key_value) VALUES
+		 ('alert-multi', 'scope-1', 'gen-1', 'package', 'pkg:npm/hot'),
+		 ('alert-multi', 'scope-1', 'gen-1', 'cve', 'CVE-2026-1'),
+		 ('alert-multi', 'scope-1', 'gen-1', 'cve', 'CVE-2026-2'),
+		 ('alert-multi', 'scope-1', 'gen-1', 'advisory', 'GHSA-hot-1')
+		 ON CONFLICT DO NOTHING`,
+	} {
+		if _, err := seedTx.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed plan fixture: %v\n%s", err, stmt)
+		}
+	}
+	if err := seedTx.Commit(); err != nil {
+		t.Fatalf("commit seed tx: %v", err)
+	}
+	for _, table := range []string{"ingestion_scopes", "scope_generations", "fact_records", "security_alert_reconciliation_keys"} {
+		if _, err := conn.ExecContext(ctx, "VACUUM ANALYZE "+table); err != nil {
+			t.Fatalf("vacuum analyze %s: %v", table, err)
+		}
+	}
+
+	// Verify multi-page cursor parity and dedup (page size 3) against legacy.
+	drainIDs := func(query string, repos, pkgs, cves, ghsas []string, pageSize int) []string {
+		t.Helper()
+		var all []string
+		cursor := ""
+		for {
+			rows, err := conn.QueryContext(ctx, query,
+				array.StringArray(repos), array.StringArray(pkgs),
+				array.StringArray(cves), array.StringArray(ghsas),
+				cursor, pageSize)
+			if err != nil {
+				t.Fatalf("query page (cursor=%q): %v", cursor, err)
+			}
+			var page []string
+			for rows.Next() {
+				var id string
+				cols := make([]any, 16)
+				cols[0] = &id
+				for i := 1; i < 16; i++ {
+					var v any
+					cols[i] = &v
+				}
+				if err := rows.Scan(cols...); err != nil {
+					_ = rows.Close()
+					t.Fatalf("scan: %v", err)
+				}
+				page = append(page, id)
+			}
+			if err := rows.Err(); err != nil {
+				_ = rows.Close()
+				t.Fatalf("rows err: %v", err)
+			}
+			_ = rows.Close()
+			all = append(all, page...)
+			if len(page) < pageSize {
+				break
+			}
+			cursor = page[len(page)-1]
+		}
+		return all
+	}
+	repos := []string{"acme/repo-1"}
+	pkgs := []string{"pkg:npm/hot"}
+	cves := []string{"CVE-2026-1", "CVE-2026-42"}
+	ghsas := []string{"GHSA-hot-1"}
+	legacyIDs := drainIDs(listActiveSecurityAlertReconciliationFactsQuery, repos, pkgs, cves, ghsas, 3)
+	keyedIDs := drainIDs(listActiveSecurityAlertReconciliationFactsKeyedQuery, repos, pkgs, cves, ghsas, 3)
+	if len(legacyIDs) != 12 {
+		t.Fatalf("legacy matched %d rows (%v), want 12 (10 repo-1 alerts + CVE-2026-42 + alert-multi)", len(legacyIDs), legacyIDs)
+	}
+	if fmt.Sprint(keyedIDs) != fmt.Sprint(legacyIDs) {
+		t.Fatalf("paged keyed IDs = %v, want exact legacy order %v", keyedIDs, legacyIDs)
+	}
+	// Empty subset arrays (package-only) must match legacy too.
+	if got, want := drainIDs(listActiveSecurityAlertReconciliationFactsKeyedQuery, nil, pkgs, nil, nil, 10),
+		drainIDs(listActiveSecurityAlertReconciliationFactsQuery, nil, pkgs, nil, nil, 10); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("package-only keyed IDs = %v, want %v", got, want)
+	}
+
+	assertKeyedPlan := func(mode string) string {
+		t.Helper()
+		tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			t.Fatalf("begin explain tx (%s): %v", mode, err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if mode != "" {
+			if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+mode); err != nil {
+				t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
+			}
+		}
+		var planJSON string
+		if mode == "force_generic_plan" {
+			if _, err := tx.ExecContext(ctx,
+				"PREPARE eshu_alert_keyed_plan (text[], text[], text[], text[], text, integer) AS "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+			); err != nil {
+				t.Fatalf("PREPARE (%s): %v", mode, err)
+			}
+			defer func() { _, _ = tx.ExecContext(ctx, "DEALLOCATE eshu_alert_keyed_plan") }()
+			execStmt := "EXECUTE eshu_alert_keyed_plan (ARRAY['acme/repo-1']::text[], ARRAY['pkg:npm/hot']::text[], ARRAY['CVE-2026-1','CVE-2026-42']::text[], ARRAY['GHSA-hot-1']::text[], '', 500)"
+			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+execStmt).Scan(&planJSON); err != nil {
+				t.Fatalf("EXPLAIN EXECUTE (%s): %v", mode, err)
+			}
+			if !strings.Contains(planJSON, "$1") {
+				t.Fatalf("keyed query (%s) did not produce a generic plan (missing $1 parameter):\n%s", mode, planJSON)
+			}
+		} else if err := tx.QueryRowContext(ctx,
+			"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSecurityAlertReconciliationFactsKeyedQuery,
+			array.StringArray(repos), array.StringArray(pkgs),
+			array.StringArray(cves), array.StringArray(ghsas),
+			"", 500,
+		).Scan(&planJSON); err != nil {
+			t.Fatalf("EXPLAIN (%s): %v", mode, err)
+		}
+		if strings.Contains(planJSON, `"Parent Relationship": "SubPlan"`) {
+			t.Fatalf("keyed query (%s) contains correlated SubPlan:\n%s", mode, planJSON)
+		}
+		nodes := flattenExplainPlanNodes(t, planJSON)
+		var sawLookupIdx, sawFactPkey bool
+		for _, node := range nodes {
+			if node.IndexName == "security_alert_reconciliation_keys_lookup_idx" {
+				sawLookupIdx = true
+			}
+			if node.IndexName == "fact_records_pkey" {
+				sawFactPkey = true
+			}
+			if node.IndexName == "fact_records_scope_generation_idx" ||
+				node.IndexName == "fact_records_scope_generation_keyset_idx" ||
+				node.IndexName == "security_alert_reconciliation_keys_partition_idx" {
+				t.Fatalf("keyed query (%s) scanned forbidden index %s:\n%s", mode, node.IndexName, planJSON)
+			}
+			if node.NodeType == "Seq Scan" &&
+				(node.RelationName == "fact_records" || node.RelationName == "security_alert_reconciliation_keys") {
+				t.Fatalf("keyed query (%s) used Seq Scan on %s:\n%s", mode, node.RelationName, planJSON)
+			}
+		}
+		if !sawLookupIdx {
+			t.Fatalf("keyed query (%s) did not drive from security_alert_reconciliation_keys_lookup_idx:\n%s", mode, planJSON)
+		}
+		if !sawFactPkey {
+			t.Fatalf("keyed query (%s) did not probe fact_records_pkey:\n%s", mode, planJSON)
+		}
+		t.Logf("listActiveSecurityAlertReconciliationFactsKeyedQuery (%s): %s", mode, planJSON)
+		return planJSON
+	}
+	autoPlanJSON := assertKeyedPlan("auto")
+	_ = assertKeyedPlan("force_generic_plan")
+	// Before/after measurement on the same seeded PG18 corpus: verbatim pre-#12901 OR-EXISTS query vs UNION-keyed.
+	const legacyOrExistsQuery = `SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind, fact.stable_fact_key, fact.schema_version, fact.collector_kind, fact.fencing_token, fact.source_confidence, fact.source_system, fact.source_fact_key, COALESCE(fact.source_uri, ''), COALESCE(fact.source_record_id, ''), fact.observed_at, fact.is_tombstone, fact.payload FROM fact_records AS fact JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id JOIN scope_generations AS generation ON generation.scope_id = fact.scope_id AND generation.generation_id = fact.generation_id WHERE fact.fact_kind IN ('security_alert.repository_alert', 'reducer_package_consumption_correlation') AND fact.is_tombstone = FALSE AND generation.status = 'active' AND (EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])) OR EXISTS (SELECT 1 FROM security_alert_reconciliation_keys AS keys WHERE keys.fact_id = fact.fact_id AND keys.scope_id = fact.scope_id AND keys.generation_id = fact.generation_id AND keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[]))) AND ($5 = '' OR fact.fact_id > $5) ORDER BY fact.fact_id ASC LIMIT $6`
+	var legacyPlanJSON string
+	if err := conn.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+legacyOrExistsQuery,
+		array.StringArray(repos), array.StringArray(pkgs), array.StringArray(cves), array.StringArray(ghsas), "", 500,
+	).Scan(&legacyPlanJSON); err != nil {
+		t.Fatalf("EXPLAIN legacy OR-EXISTS: %v", err)
+	}
+	legacyBlocks, _, legacyMS := explainAnalyzeBuffersMetrics(t, legacyPlanJSON)
+	keyedBlocks, _, keyedMS := explainAnalyzeBuffersMetrics(t, autoPlanJSON)
+	t.Logf("alert_reconciliation_keyed BEFORE (OR-EXISTS): blocks=%d exec=%.2fms | AFTER (keyed UNION): blocks=%d exec=%.2fms",
+		legacyBlocks, legacyMS, keyedBlocks, keyedMS)
+	if keyedBlocks*5 >= legacyBlocks {
+		t.Fatalf("keyed UNION buffers (%d) did not cut legacy OR-EXISTS buffers (%d) by >5x", keyedBlocks, legacyBlocks)
+	}
+}
+
+func explainAnalyzeBuffersMetrics(t *testing.T, raw string) (totalBlocks, factBlocks int64, execMS float64) {
+	t.Helper()
+	type bufNode struct {
+		RelationName string    `json:"Relation Name"`
+		SharedHit    int64     `json:"Shared Hit Blocks"`
+		SharedRead   int64     `json:"Shared Read Blocks"`
+		Plans        []bufNode `json:"Plans"`
+	}
+	var top []struct {
+		ExecutionTime float64 `json:"Execution Time"`
+		Plan          bufNode `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(raw), &top); err != nil || len(top) == 0 {
+		t.Fatalf("decode EXPLAIN buffers JSON: err=%v len=%d\n%s", err, len(top), raw)
+	}
+	var walk func(n bufNode)
+	walk = func(n bufNode) {
+		if n.RelationName == "fact_records" {
+			factBlocks += n.SharedHit + n.SharedRead
+		}
+		for _, child := range n.Plans {
+			walk(child)
+		}
+	}
+	walk(top[0].Plan)
+	return top[0].Plan.SharedHit + top[0].Plan.SharedRead, factBlocks, top[0].ExecutionTime
 }

@@ -461,6 +461,14 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 self.assertIn(f"  - {proof}\n", spec)
         self.assertEqual(CONTRACT.DATABASES["readiness_c"], "ifa_relationship_family_proof")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["readiness_c"], (2, 2))
+        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (24, 51))
+        ack_rows = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/ack_family.json").read_text(encoding="utf-8"))
+        for proof in ("go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go", "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go"):
+            self.assertIn(proof, ack_rows)
+            self.assertIn(f"  - {proof}\n", spec)
+        for src in ("go/internal/storage/postgres/alert_reconciliation_keys.go", "go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go"):
+            self.assertIn(src, CONTRACT.PR_PATHS)
+            self.assertIn(f"  - {src}\n", spec)
         family_source = (ROOT / "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go").read_text(encoding="utf-8")
         self.assertIn('relationshipFamilyProofDatabase    = "ifa_relationship_family_proof"', family_source)
         self.assertIn("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN: postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable", readiness_action)

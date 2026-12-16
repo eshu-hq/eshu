@@ -536,8 +536,9 @@ tests:
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go
     tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL ACK-family SBOM/cutover snapshot parity and EXPLAIN proof (#12901)"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/container_image_identity_support_snapshot_postgres_live_test.go
     tag: ~
     class: scheduled

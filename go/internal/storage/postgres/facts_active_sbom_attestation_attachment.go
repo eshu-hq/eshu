@@ -13,8 +13,61 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
+// sbomAttestationAttachmentFactKinds lists the nine active fact kinds read by
+// listActiveSBOMAttestationAttachmentFactsQuery. Contract tests pin every
+// registered producer of these kinds in specs/fact-kind-registry-contracts.d
+// to sbomAttestationAttachmentCollectorKinds (#12901).
+var sbomAttestationAttachmentFactKinds = []string{
+	"oci_registry.image_referrer",
+	"sbom.document",
+	"sbom.component",
+	"sbom.dependency_relationship",
+	"sbom.external_reference",
+	"attestation.statement",
+	"attestation.signature_verification",
+	"attestation.slsa_provenance",
+	"sbom.warning",
+}
+
+// sbomAttestationAttachmentCollectorKinds lists the scope collector_kind values
+// eligible to hold sbomAttestationAttachmentFactKinds rows.
+var sbomAttestationAttachmentCollectorKinds = []string{
+	"sbom_attestation",
+	"oci_registry",
+	"scanner_worker",
+	"synthetic",
+}
+
+// listActiveSBOMAttestationAttachmentFactsQuery loads active SBOM, attestation,
+// and OCI referrer facts matching any digest/document/statement key in $1
+// (#12901). eligible_scopes restricts the scan to active generations of the
+// collector kinds registered to emit these nine fact kinds. Inside legacy_facts,
+// CROSS JOIN unnest(...) + JOIN LATERAL (... OFFSET 0) prevents subquery
+// pull-up from dropping the fact_kind probe, and bounding fact_kind with
+// >= / <= plus ORDER BY fact.fact_kind ASC, fact.observed_at DESC preserves
+// fact_kind in the subquery pathkeys so PostgreSQL deterministically selects
+// fact_records_scope_generation_idx (scope_id, generation_id, fact_kind,
+// observed_at DESC) rather than tie-breaking onto
+// fact_records_scope_generation_keyset_idx when single-scope estimates clamp
+// to one row.
 const listActiveSBOMAttestationAttachmentFactsQuery = `
-WITH legacy_facts AS MATERIALIZED (
+WITH eligible_scopes AS MATERIALIZED (
+    SELECT
+        scope.scope_id,
+        scope.active_generation_id AS generation_id
+    FROM ingestion_scopes AS scope
+    JOIN scope_generations AS generation
+      ON generation.scope_id = scope.scope_id
+     AND generation.generation_id = scope.active_generation_id
+    WHERE generation.status = 'active'
+      AND scope.collector_kind IN (
+          'sbom_attestation',
+          'oci_registry',
+          'scanner_worker',
+          'synthetic'
+      )
+),
+legacy_facts AS MATERIALIZED (
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -32,14 +85,8 @@ SELECT
     fact.observed_at,
     fact.is_tombstone,
     fact.payload
-FROM fact_records AS fact
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
-JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
-WHERE fact.fact_kind IN (
+FROM eligible_scopes AS scope
+CROSS JOIN unnest(ARRAY[
     'oci_registry.image_referrer',
     'sbom.document',
     'sbom.component',
@@ -49,19 +96,44 @@ WHERE fact.fact_kind IN (
     'attestation.signature_verification',
     'attestation.slsa_provenance',
     'sbom.warning'
-)
-  AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND (
-      fact.payload->>'subject_digest' = ANY($1::text[])
-      OR fact.payload->>'digest' = ANY($1::text[])
-      OR fact.payload->>'referrer_digest' = ANY($1::text[])
-      OR fact.payload->>'document_digest' = ANY($1::text[])
-      OR fact.payload->>'document_id' = ANY($1::text[])
-      OR fact.payload->>'statement_digest' = ANY($1::text[])
-      OR fact.payload->>'payload_digest' = ANY($1::text[])
-      OR fact.payload->>'statement_id' = ANY($1::text[])
-  )
+]::text[]) AS kind(fact_kind)
+JOIN LATERAL (
+    SELECT
+        fact.fact_id,
+        fact.scope_id,
+        fact.generation_id,
+        fact.fact_kind,
+        fact.stable_fact_key,
+        fact.schema_version,
+        fact.collector_kind,
+        fact.fencing_token,
+        fact.source_confidence,
+        fact.source_system,
+        fact.source_fact_key,
+        fact.source_uri,
+        fact.source_record_id,
+        fact.observed_at,
+        fact.is_tombstone,
+        fact.payload
+    FROM fact_records AS fact
+    WHERE fact.scope_id = scope.scope_id
+      AND fact.generation_id = scope.generation_id
+      AND fact.fact_kind >= kind.fact_kind
+      AND fact.fact_kind <= kind.fact_kind
+      AND fact.is_tombstone = FALSE
+      AND (
+          fact.payload->>'subject_digest' = ANY($1::text[])
+          OR fact.payload->>'digest' = ANY($1::text[])
+          OR fact.payload->>'referrer_digest' = ANY($1::text[])
+          OR fact.payload->>'document_digest' = ANY($1::text[])
+          OR fact.payload->>'document_id' = ANY($1::text[])
+          OR fact.payload->>'statement_digest' = ANY($1::text[])
+          OR fact.payload->>'payload_digest' = ANY($1::text[])
+          OR fact.payload->>'statement_id' = ANY($1::text[])
+      )
+    ORDER BY fact.fact_kind ASC, fact.observed_at DESC
+    OFFSET 0
+) AS fact ON TRUE
 )
 SELECT
     fact.fact_id,
