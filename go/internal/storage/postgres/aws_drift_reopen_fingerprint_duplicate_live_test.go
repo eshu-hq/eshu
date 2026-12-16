@@ -28,7 +28,7 @@ func seedDuplicateARNFacts(t *testing.T, ctx context.Context, db *sql.DB, scopeI
 		{"fdup-a-1", "arn:dup", `{"arn":"arn:dup","v":"first"}`},
 	}
 	for _, r := range rows {
-		if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource','k','aws','k','uri',$4,$4,FALSE,$5::jsonb)`,
+		if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource',fact_domain_family('aws_resource'),'k','aws','k','uri',$4,$4,FALSE,$5::jsonb)`,
 			r.factID, scopeID, generationID, now, r.payload); err != nil {
 			t.Fatalf("seed duplicate ARN fact %s: %v", r.factID, err)
 		}
@@ -89,7 +89,7 @@ func TestAWSDriftFingerprintCollapsesDuplicateARNsLive(t *testing.T) {
 		{"fsingle-2", "arn:single", `{"arn":"arn:single","v":"only"}`},
 	}
 	for _, r := range rows {
-		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource','k','aws','k','uri',$4,$4,FALSE,$5::jsonb)`,
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource',fact_domain_family('aws_resource'),'k','aws','k','uri',$4,$4,FALSE,$5::jsonb)`,
 			r.factID, scopeID2, generationID2, now, r.payload); err != nil {
 			t.Fatalf("seed gen2 fact %s: %v", r.factID, err)
 		}

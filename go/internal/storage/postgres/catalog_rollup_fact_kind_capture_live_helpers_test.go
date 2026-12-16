@@ -183,12 +183,13 @@ func seedAdvisoryCaptureScaleCorpus(t *testing.T, ctx context.Context, db *sql.D
 			'gen:scale-r-' || g || '-1', 'repo://scale/r-' || g, 'snapshot', $1, $1, 'active', $1
 		FROM generate_series(1, 200) AS g`,
 		`INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT
 			'repo-f-' || s || '-' || f,
 			'repo://scale/r-' || s,
 			'gen:scale-r-' || s || '-1',
 			CASE WHEN f % 2 = 0 THEN 'file' ELSE 'content' END,
+			fact_domain_family(CASE WHEN f % 2 = 0 THEN 'file' ELSE 'content' END),
 			'repo-f-' || s || '-' || f,
 			'git',
 			'repo-f-' || s || '-' || f,
@@ -209,12 +210,13 @@ func seedAdvisoryCaptureScaleCorpus(t *testing.T, ctx context.Context, db *sql.D
 			'gen:scale-v-' || g || '-1', 'vuln-intel://scale/v-' || g, 'snapshot', $1, $1, 'active', $1
 		FROM generate_series(1, 10) AS g`,
 		`INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT
 			'vuln-cve-' || s || '-' || f,
 			'vuln-intel://scale/v-' || s,
 			'gen:scale-v-' || s || '-1',
 			'vulnerability.cve',
+			fact_domain_family('vulnerability.cve'),
 			'vuln-cve-' || s || '-' || f,
 			'vulnerability_intelligence',
 			'vuln-cve-' || s || '-' || f,
@@ -223,12 +225,13 @@ func seedAdvisoryCaptureScaleCorpus(t *testing.T, ctx context.Context, db *sql.D
 		FROM generate_series(1, 10) AS s
 		CROSS JOIN generate_series(1, 500) AS f`,
 		`INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT
 			'vuln-pkg-' || s || '-' || f,
 			'vuln-intel://scale/v-' || s,
 			'gen:scale-v-' || s || '-1',
 			'vulnerability.affected_package',
+			fact_domain_family('vulnerability.affected_package'),
 			'vuln-pkg-' || s || '-' || f,
 			'vulnerability_intelligence',
 			'vuln-pkg-' || s || '-' || f,
@@ -237,12 +240,13 @@ func seedAdvisoryCaptureScaleCorpus(t *testing.T, ctx context.Context, db *sql.D
 		FROM generate_series(1, 10) AS s
 		CROSS JOIN generate_series(1, 500) AS f`,
 		`INSERT INTO fact_records
-			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			(fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT
 			'vuln-kev-' || s || '-' || f,
 			'vuln-intel://scale/v-' || s,
 			'gen:scale-v-' || s || '-1',
 			'vulnerability.known_exploited',
+			fact_domain_family('vulnerability.known_exploited'),
 			'vuln-kev-' || s || '-' || f,
 			'vulnerability_intelligence',
 			'vuln-kev-' || s || '-' || f,

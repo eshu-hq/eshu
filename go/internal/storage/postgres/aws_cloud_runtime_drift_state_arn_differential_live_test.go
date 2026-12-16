@@ -105,9 +105,9 @@ func TestAWSCloudRuntimeDriftStateARNJoinMatchesReferenceLive(t *testing.T) {
 	for _, fact := range facts {
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
    source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'fixture', $1, $5, $5, $6::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'fixture', $1, $5, $5, $6::jsonb)`,
 			fact.factID, fact.scopeID, fact.generation, fact.kind, now, fact.payload); err != nil {
 			t.Fatalf("seed fact %s: %v", fact.factID, err)
 		}

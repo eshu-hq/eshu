@@ -290,11 +290,11 @@ FROM generate_series(1, $2::integer) AS n
 `, args: []any{digest, supportCount}},
 		{query: `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT format('legacy:snapshot:%06s', n), $1, $2,
-       'reducer_container_image_identity', format('stable:legacy:%06s', n),
+       'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), format('stable:legacy:%06s', n),
        'git', 'intent:legacy-snapshot', clock_timestamp(), clock_timestamp(),
        jsonb_build_object(
            'digest', $3::text,

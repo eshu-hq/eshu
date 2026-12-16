@@ -99,7 +99,7 @@ func TestAWSDriftReopenCandidatesAuditStaleLive(t *testing.T) {
 	workItemID := "work-" + suffix
 	seedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, scopeID, "aws", generationID, now)
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
-	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource','k','aws','k','uri',$4,$4,FALSE,'{"arn":"arn:1"}'::jsonb)`,
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload) VALUES ($1,$2,$3,'aws_resource',fact_domain_family('aws_resource'),'k','aws','k','uri',$4,$4,FALSE,'{"arn":"arn:1"}'::jsonb)`,
 		"f-"+suffix, scopeID, generationID, now); err != nil {
 		t.Fatalf("seed aws fact: %v", err)
 	}

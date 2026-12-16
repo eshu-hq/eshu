@@ -72,10 +72,10 @@ func seedActiveCodeCallSymbolFact(t *testing.T, ctx context.Context, database db
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES (
-    $1, $2, $3, 'file', 'file:' || $2 || ':' || $4,
+    $1, $2, $3, 'file', fact_domain_family('file'), 'file:' || $2 || ':' || $4,
     'git', $4, $6, $6,
     jsonb_build_object(
         'repo_id', $2,
@@ -411,10 +411,10 @@ func seedActiveCodeCallSymbolPackageFact(t *testing.T, ctx context.Context, data
 	t.Helper()
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES (
-    $1, $2, $3, 'file', 'file:' || $2 || ':' || $4,
+    $1, $2, $3, 'file', fact_domain_family('file'), 'file:' || $2 || ':' || $4,
     'git', $4, $7, $7,
     jsonb_build_object(
         'repo_id', $2,

@@ -281,7 +281,7 @@ WHERE scope_id = ANY(ARRAY[$1::text, $2::text])
 	}
 	insertFacts := `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 )
 SELECT
@@ -289,6 +289,7 @@ SELECT
     $1::text,
     'generation:' || $1::text,
     'reducer_container_image_identity',
+    fact_domain_family('reducer_container_image_identity'),
     format('container_image_identity:prefix:%s:%s', $1::text, n),
     'git',
     'intent:legacy-prefix-pagination-proof',

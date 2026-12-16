@@ -37,8 +37,8 @@ func seedFluxOrderingScopeGenRepo(
 	payload := `{"repo_id":"` + repoID + `","name":"` + name + `","remote_url":"` + remoteURL + `"}`
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', 'code', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"repo-fact-"+genID, scopeID, genID, observedAt, payload); err != nil {
 		t.Fatalf("seed repository fact for %q: %v", repoID, err)
 	}
@@ -66,8 +66,8 @@ func seedFluxGitRepositoryFileFact(
 		`"flux_kustomizations":[],"argocd_applications":[],"argocd_applicationsets":null}}`
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'file', 'code', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		factID, scopeID, genID, observedAt, payload); err != nil {
 		t.Fatalf("seed flux git-repository file fact %q: %v", factID, err)
 	}

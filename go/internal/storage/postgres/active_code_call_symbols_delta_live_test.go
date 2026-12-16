@@ -30,9 +30,9 @@ func seedCallSymbolFile(t *testing.T, f *deltaManifestFixture, scopeID, generati
 	t.Helper()
 	f.exec("seed call symbol fact "+factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'file', $4,
+VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $4,
         'git', $4, clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
             'repo_id', $2::text,

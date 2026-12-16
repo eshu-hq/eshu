@@ -167,9 +167,9 @@ UPDATE ingestion_scopes SET active_generation_id = 'db-full-2' WHERE scope_id = 
 			key := kind + ":" + row.file
 			if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
    observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, 'git', $5, now(), now(), $6, jsonb_build_object('path', $7::text, 'version', $8::text))`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'git', $5, now(), now(), $6, jsonb_build_object('path', $7::text, 'version', $8::text))`,
 				row.generation+"/"+key, row.scope, row.generation, kind, key, row.tombstone, row.file, row.version,
 			); err != nil {
 				t.Fatalf("seed fact %s/%s: %v", row.generation, key, err)

@@ -197,8 +197,8 @@ INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_c
 		{"gen-new", "repo-a", "src/kept_retained.go"},
 	} {
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'scope-ret', $2, 'file', $1, 'git', $1, now(), now(), jsonb_build_object('repo_id', $3::text, 'relative_path', $4::text))`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, 'scope-ret', $2, 'file', fact_domain_family('file'), $1, 'git', $1, now(), now(), jsonb_build_object('repo_id', $3::text, 'relative_path', $4::text))`,
 			fmt.Sprintf("fact-%d", i), fact.gen, fact.repo, fact.path); err != nil {
 			t.Fatalf("seed fact: %v", err)
 		}

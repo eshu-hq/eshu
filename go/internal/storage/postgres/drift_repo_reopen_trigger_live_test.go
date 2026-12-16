@@ -59,14 +59,14 @@ VALUES ($1, $2, 'sync', $3, $4, $4, $4, 'active', '{}'::jsonb)`, genID, scopeID,
 	exec("point repo active gen", `UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, genID)
 	exec("seed repository fact", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $4, 'git', $4, $5, $5, $6::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', fact_domain_family('repository'), $4, 'git', $4, $5, $5, $6::jsonb)`,
 		"fact-"+genID+"-repo", scopeID, genID, "repository:"+repoID, now, fmt.Sprintf(`{"repo_id":%q,"local_path":%q}`, repoID, localPath))
 	for _, f := range files {
 		exec("seed file "+f.factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6, $7::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $4, 'git', $4, $5, $5, $6, $7::jsonb)`,
 			f.factID, scopeID, genID, f.stableKey, now, f.tombstone, f.payload)
 	}
 }
@@ -236,9 +236,9 @@ VALUES ('repo-delta-1', $1, 'sync', true, 'sha-delta-1', 'sha-full-1', 'sha-full
 		t.Fatalf("seed delta generation: %v", err)
 	}
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-delta-repo', $1, 'repo-delta-1', 'repository', 'repository:live-multi', 'git', 'repository:live-multi', $2, $2, '{"repo_id":"live-multi","local_path":"/repo-live","delta_generation":true,"delta_relative_paths":["outputs.tf"],"delta_deleted_relative_paths":[]}'::jsonb),
-       ('f-delta-out', $1, 'repo-delta-1', 'file', 'file:live-multi:outputs.tf', 'git', 'file:live-multi:outputs.tf', $2, $2, '{"repo_id":"live-multi","relative_path":"outputs.tf","parsed_file_data":{"terraform_resources":[],"terraform_modules":[]}}'::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-delta-repo', $1, 'repo-delta-1', 'repository', fact_domain_family('repository'), 'repository:live-multi', 'git', 'repository:live-multi', $2, $2, '{"repo_id":"live-multi","local_path":"/repo-live","delta_generation":true,"delta_relative_paths":["outputs.tf"],"delta_deleted_relative_paths":[]}'::jsonb),
+       ('f-delta-out', $1, 'repo-delta-1', 'file', fact_domain_family('file'), 'file:live-multi:outputs.tf', 'git', 'file:live-multi:outputs.tf', $2, $2, '{"repo_id":"live-multi","relative_path":"outputs.tf","parsed_file_data":{"terraform_resources":[],"terraform_modules":[]}}'::jsonb)`,
 		repoScope, now); err != nil {
 		t.Fatalf("seed delta facts: %v", err)
 	}

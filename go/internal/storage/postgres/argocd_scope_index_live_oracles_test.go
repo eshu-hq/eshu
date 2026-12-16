@@ -102,8 +102,8 @@ func seed11942FillerRepos(t *testing.T, ctx context.Context, database *sql.DB, b
 			heavyParts = append(heavyParts, backfill.ScopeGenerationPartition{ScopeID: scopeID, GenerationID: genID})
 			heavyRepoIDs = append(heavyRepoIDs, repoID)
 			if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT $1 || '-' || gs, $2, $3, 'content', $1 || '-' || gs, 'git', $1 || '-' || gs, $4, $4,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT $1 || '-' || gs, $2, $3, 'content', fact_domain_family('content'), $1 || '-' || gs, 'git', $1 || '-' || gs, $4, $4,
        jsonb_build_object('repo_id', $5::text, 'content_path', 'src/mod_' || gs || '.go', 'content_body', $6::text)
 FROM generate_series(1, 100) AS gs`,
 				"f-fill-"+genID, scopeID, genID, baseTime, repoID, body); err != nil {
@@ -112,8 +112,8 @@ FROM generate_series(1, 100) AS gs`,
 			continue
 		}
 		if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, $4, $4, $5::jsonb)`,
 			"f-fill-"+genID, scopeID, genID, baseTime,
 			fmt.Sprintf(`{"repo_id":%q,"content_path":"src/main.go","content_body":"package main"}`, repoID)); err != nil {
 			t.Fatalf("seed filler fact %d: %v", i, err)

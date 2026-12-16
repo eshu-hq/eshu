@@ -48,7 +48,7 @@ CREATE INDEX fact_records_documentation_sources_observed_idx
   ON fact_records (observed_at DESC, fact_id DESC)
   WHERE fact_kind = 'documentation_source' AND is_tombstone = FALSE;
 INSERT INTO fact_records (
-  fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+  fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
   source_system, source_fact_key, observed_at, ingested_at, payload
 )
@@ -59,6 +59,7 @@ SELECT
     'documentation_link', 'documentation_entity_mention',
     'documentation_claim_candidate', 'semantic.documentation_observation'
   ])[1 + (n % 7)],
+  'documentation',
   'doc:' || n, '1.0.0', 'proof', 0, 'high', 'proof', 'doc:' || n,
   timestamptz '2026-02-01 00:00:00+00' + n * interval '1 millisecond',
   timestamptz '2026-02-01 00:00:00+00' + n * interval '1 millisecond',

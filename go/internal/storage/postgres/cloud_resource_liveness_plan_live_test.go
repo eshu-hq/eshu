@@ -229,8 +229,8 @@ func seedCloudRetractPlanCorpus(ctx context.Context, t *testing.T, database *sql
 		 SELECT $1||'-g-'||s||'-'||n, $1||'-s-'||s, 'manual', now(), now(), CASE WHEN n = 2 THEN 'active' ELSE 'superseded' END, now()
 		 FROM generate_series(1, $2::int) s, generate_series(1, 2) n`, []any{prefix, scopes}},
 		{`UPDATE ingestion_scopes SET active_generation_id = $1||'-g-'||substr(scope_id, length($1) + 4)||'-2' WHERE scope_id LIKE $1||'-s-%'`, []any{prefix}},
-		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		 SELECT $1||'-f-'||s||'-'||n||'-'||k, $1||'-s-'||s, $1||'-g-'||s||'-'||n, 'reducer_cloud_resource_identity', $1||'-k-'||s||'-'||k, 'aws', $1||'-k-'||s||'-'||k, now(), now(), FALSE,
+		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		 SELECT $1||'-f-'||s||'-'||n||'-'||k, $1||'-s-'||s, $1||'-g-'||s||'-'||n, 'reducer_cloud_resource_identity', fact_domain_family('reducer_cloud_resource_identity'), $1||'-k-'||s||'-'||k, 'aws', $1||'-k-'||s||'-'||k, now(), now(), FALSE,
 		        jsonb_build_object('cloud_resource_uid', $1||'-uid-'||s||'-'||k)
 		 FROM generate_series(1, $2::int) s, generate_series(1, 2) n, generate_series(1, $3::int) k`, []any{prefix, scopes, uidsPerScope}},
 	}

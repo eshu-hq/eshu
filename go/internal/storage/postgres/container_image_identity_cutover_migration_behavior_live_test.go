@@ -24,11 +24,11 @@ func proveContainerImageIdentityCutoverMigrationBehavior(
 	)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     payload
 ) VALUES (
-    $1, $2, $3, 'reducer_container_image_identity', 'legacy:tag',
+    $1, $2, $3, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), 'legacy:tag',
     'reducer', 'git', 'legacy:tag',
     '2026-07-29T22:01:00Z', '2026-07-29T22:01:00Z',
     '{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}'
@@ -70,11 +70,11 @@ ON CONFLICT (scope_id, generation_id) DO NOTHING
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     payload
 ) VALUES (
-    $1, $2, $3, 'reducer_container_image_identity', 'image-ref:prod',
+    $1, $2, $3, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), 'image-ref:prod',
     'reducer', 'git', 'image-ref:prod',
     '2026-07-29T22:02:00Z', '2026-07-29T22:02:00Z',
     '{"identity_format":"image_ref_v2","image_ref":"registry.example.com/team/api:prod"}'
@@ -91,11 +91,11 @@ INSERT INTO fact_records (
 
 	_, err = db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     payload
 ) VALUES (
-    $1, $2, $3, 'reducer_container_image_identity', 'legacy:tag',
+    $1, $2, $3, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), 'legacy:tag',
     'reducer', 'git', 'legacy:tag',
     '2026-07-29T22:03:00Z', '2026-07-29T22:03:00Z',
     '{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}'

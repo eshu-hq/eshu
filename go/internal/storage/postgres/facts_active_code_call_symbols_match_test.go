@@ -174,9 +174,9 @@ func TestReducerContentionGateActiveCodeCallSymbolMatchEqualsLegacy(t *testing.T
 	for index, f := range fixtures {
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, 'scope:prod', 'generation-prod', 'file', 'file:' || $1, 'git', $1, $2, $2, $3::jsonb)`,
+) VALUES ($1, 'scope:prod', 'generation-prod', 'file', fact_domain_family('file'), 'file:' || $1, 'git', $1, $2, $2, $3::jsonb)`,
 			f.id, now.Add(time.Duration(index)*time.Millisecond), f.payload); err != nil {
 			t.Fatalf("insert fixture %q: %v", f.id, err)
 		}

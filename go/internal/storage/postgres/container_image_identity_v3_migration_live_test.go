@@ -344,12 +344,12 @@ UPDATE ingestion_scopes
 SET observed_at = observed_at
 WHERE scope_id = 'repository:5740-v3-upgrade';
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES (
     'content:5740-v3-upgrade:uncommitted',
     'repository:5740-v3-upgrade', 'generation:5740-v3-upgrade',
-    'content_entity', 'content:5740-v3-upgrade:uncommitted',
+    'content_entity', fact_domain_family('content_entity'), 'content:5740-v3-upgrade:uncommitted',
     'reducer', 'git', 'intent:5740-v3-upgrade:2', clock_timestamp(), clock_timestamp(),
     '{"entity_name":"SyntheticUncommitted"}'::jsonb
 );`); err != nil {

@@ -244,18 +244,18 @@ INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, c
 VALUES ('m-scope', 'repository', 'git', 'm-scope', 'git', 'm-scope', now(), now(), 'active', '{}'::jsonb, 'm-scope-full');
 INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, is_delta, source_commit_sha, observed_at, ingested_at, status, activated_at)
 VALUES ('m-scope', 'm-scope-full', 'sync', false, 'sha-full', now(), now(), 'active', now());
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
-  ('nuget-mixed', 'm-scope', 'm-scope-full', 'content_entity', 'k-nuget', 'git', 'k-nuget', now(), now(), FALSE,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
+  ('nuget-mixed', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-nuget', 'git', 'k-nuget', now(), now(), FALSE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"Newtonsoft.Json","entity_metadata":{"config_kind":"dependency","package_manager":"nuget"}}'::jsonb),
-  ('pypi-mixed', 'm-scope', 'm-scope-full', 'content_entity', 'k-pypi', 'git', 'k-pypi', now(), now(), FALSE,
+  ('pypi-mixed', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-pypi', 'git', 'k-pypi', now(), now(), FALSE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"PyYAML","entity_metadata":{"config_kind":"dependency","package_manager":"pypi"}}'::jsonb),
-  ('npm-target', 'm-scope', 'm-scope-full', 'content_entity', 'k-npm', 'git', 'k-npm', now(), now(), FALSE,
+  ('npm-target', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-npm', 'git', 'k-npm', now(), now(), FALSE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"left-pad","entity_metadata":{"config_kind":"dependency","package_manager":"npm"}}'::jsonb),
-  ('npm-tombstone', 'm-scope', 'm-scope-full', 'content_entity', 'k-npm-dead', 'git', 'k-npm-dead', now(), now(), TRUE,
+  ('npm-tombstone', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-npm-dead', 'git', 'k-npm-dead', now(), now(), TRUE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"left-pad","entity_metadata":{"config_kind":"dependency","package_manager":"npm"}}'::jsonb),
-  ('gradle-target', 'm-scope', 'm-scope-full', 'content_entity', 'k-gradle', 'git', 'k-gradle', now(), now(), FALSE,
+  ('gradle-target', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-gradle', 'git', 'k-gradle', now(), now(), FALSE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"org.apache.commons:commons-lang3","entity_metadata":{"config_kind":"dependency","package_manager":"gradle"}}'::jsonb),
-  ('sbt-cross-target', 'm-scope', 'm-scope-full', 'content_entity', 'k-sbt', 'git', 'k-sbt', now(), now(), FALSE,
+  ('sbt-cross-target', 'm-scope', 'm-scope-full', 'content_entity', fact_domain_family('content_entity'), 'k-sbt', 'git', 'k-sbt', now(), now(), FALSE,
    '{"repo_id":"m-scope","entity_type":"Variable","entity_name":"com.example:lib","entity_metadata":{"config_kind":"dependency","package_manager":"sbt","sbt_binary_artifact":"com.example:lib_2.13"}}'::jsonb);
 `); err != nil {
 			t.Fatalf("seed targeted manifest rows: %v", err)

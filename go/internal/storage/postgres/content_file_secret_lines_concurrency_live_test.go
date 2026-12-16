@@ -67,8 +67,8 @@ func TestContentFileSecretLinesConcurrentWritersStayConsistentLive(t *testing.T)
 		 VALUES ('scope-c', 'repository', 'git', 'scope-c', 'git', 'scope-c', now(), now(), 'active')`,
 		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
 		 VALUES ('gen-c-old', 'scope-c', 'snapshot', now() - interval '3 days', now() - interval '3 days', 'superseded', now() - interval '2 days')`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 SELECT 'fact-c-' || i, 'scope-c', 'gen-c-old', 'file', 'fact-c-' || i, 'git', 'fact-c-' || i, now(), now(),
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'fact-c-' || i, 'scope-c', 'gen-c-old', 'file', fact_domain_family('file'), 'fact-c-' || i, 'git', 'fact-c-' || i, now(), now(),
 		        jsonb_build_object('repo_id', 'repo-c', 'relative_path', 'k_' || lpad(i::text, 4, '0') || '.go')
 		 FROM generate_series(280, 300) AS i`,
 	} {

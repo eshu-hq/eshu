@@ -44,8 +44,8 @@ func linkAccuracyGenerations() [][]linkAccuracyFact {
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":2,"indexed_at":"t0"}`, uri: "a.go"},
 		{kind: "content_entity", key: "ent:scalar", payload: `5`, uri: "a.go"},
 		{kind: "repository", key: "repo", payload: `{"n":"r"}`},
-		{kind: "kind_a", key: "kindchange", payload: `{"x":1}`},
-		{kind: "reducer_thing", key: "reducer_only", payload: `{"x":1}`},
+		{kind: "codeowners.ownership", key: "kindchange", payload: `{"x":1}`},
+		{kind: "reducer_workload_identity", key: "reducer_only", payload: `{"x":1}`},
 	}
 	g1 := []linkAccuracyFact{
 		{kind: "file", key: "file:a.go", payload: `{"sha":"2"}`, uri: "a.go"},
@@ -59,8 +59,8 @@ func linkAccuracyGenerations() [][]linkAccuracyFact {
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":3,"indexed_at":"t1"}`, uri: "a.go"},
 		{kind: "content_entity", key: "ent:scalar", payload: `5`, uri: "a.go"},
 		{kind: "repository", key: "repo", payload: `{"n":"r"}`},
-		{kind: "kind_b", key: "kindchange", payload: `{"x":1}`},
-		{kind: "reducer_thing", key: "reducer_only", payload: `{"x":2}`},
+		{kind: "submodule.pin", key: "kindchange", payload: `{"x":1}`},
+		{kind: "reducer_workload_identity", key: "reducer_only", payload: `{"x":2}`},
 	}
 	g2 := []linkAccuracyFact{
 		{kind: "file", key: "file:a.go", payload: `{"sha":"2"}`, uri: "a.go"},
@@ -74,7 +74,7 @@ func linkAccuracyGenerations() [][]linkAccuracyFact {
 		{kind: "content_entity", key: "ent:dup", payload: `{"v":3,"indexed_at":"t2"}`, uri: "a.go"},
 		{kind: "content_entity", key: "ent:scalar", payload: `6`, uri: "a.go"},
 		{kind: "repository", key: "repo", payload: `{"n":"r"}`},
-		{kind: "kind_b", key: "kindchange", payload: `{"x":1}`},
+		{kind: "submodule.pin", key: "kindchange", payload: `{"x":1}`},
 	}
 	return [][]linkAccuracyFact{g0, g1, g2}
 }
@@ -145,9 +145,9 @@ func seedLinkAccuracyScope(t *testing.T, ctx context.Context, database *sql.DB, 
 			if payload == "" {
 				payload = "{}"
 			}
-			mustExec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			mustExec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
                 source_system, source_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
-                VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $7, $7, $8, $9::jsonb)`,
+                VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'git', $5, $6, $7, $7, $8, $9::jsonb)`,
 				fmt.Sprintf("%s/%d", generationID, fi), scopeID, generationID, f.kind, f.key, uri, epoch, f.tombstone, payload)
 		}
 	}

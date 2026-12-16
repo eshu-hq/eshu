@@ -39,18 +39,18 @@ func TestGenerationRetentionChunkPredrainConcurrentInsertLive(t *testing.T) {
 	testfixtures.SeedScope(t, ctx, database, scopeID)
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, generationID, now.Add(-10*24*time.Hour))
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, observed_at, ingested_at, payload)
-SELECT 'iw-' || lpad(n::text, 5, '0'), $1, $2, 'metric', 'iwk' || n, 'git', 'iwk' || n, now(), now(), '{}'::jsonb
+SELECT 'iw-' || lpad(n::text, 5, '0'), $1, $2, 'file', fact_domain_family('file'), 'iwk' || n, 'git', 'iwk' || n, now(), now(), '{}'::jsonb
 FROM generate_series(1, 1500) AS n`, scopeID, generationID); err != nil {
 		t.Fatalf("seed insert-wait facts: %v", err)
 	}
 
 	tag := fmt.Sprintf("/* eshu-10020-predrain-insert-wait %d */", time.Now().UnixNano())
 	insertSQL := tag + `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'metric', $4, 'git', $4, now(), now(), '{}'::jsonb)`
+VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $4, 'git', $4, now(), now(), '{}'::jsonb)`
 
 	const inserts = 5
 	var wg sync.WaitGroup

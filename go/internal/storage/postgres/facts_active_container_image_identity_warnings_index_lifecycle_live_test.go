@@ -195,7 +195,7 @@ UPDATE ingestion_scopes
 SET active_generation_id = 'generation-5854-warning-index'
 WHERE scope_id = 'oci-registry://registry.example.com/team/api';
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     is_tombstone, payload
 )
@@ -204,6 +204,7 @@ SELECT
     'oci-registry://registry.example.com/team/api',
     'generation-5854-warning-index',
     CASE WHEN series % 10 = 0 THEN 'oci_registry.warning' ELSE 'content_entity' END,
+    fact_domain_family(CASE WHEN series % 10 = 0 THEN 'oci_registry.warning' ELSE 'content_entity' END),
     'warning-index-proof:' || series,
     'oci_registry',
     CASE WHEN series % 10 = 0 THEN 'oci_registry' ELSE 'git' END,
@@ -332,7 +333,7 @@ func assertActiveOCIWarningIndexWriterAvailable(
 	started := time.Now()
 	if _, err := db.ExecContext(writeCtx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     is_tombstone, payload
 ) VALUES (
@@ -340,6 +341,7 @@ INSERT INTO fact_records (
     'oci-registry://registry.example.com/team/api',
     'generation-5854-warning-index',
     'oci_registry.warning',
+    fact_domain_family('oci_registry.warning'),
     'warning-index-proof:concurrent-writer',
     'oci_registry',
     'oci_registry',

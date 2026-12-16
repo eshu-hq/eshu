@@ -192,11 +192,11 @@ func seedRowGuardCutoverProof(t *testing.T, ctx context.Context, db *sql.DB) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     is_tombstone, payload
 ) VALUES (
-    $1, $2, $3, $4, $1,
+    $1, $2, $3, $4, fact_domain_family($4), $1,
     'reducer', 'git', $1,
     '2026-12-16T12:00:00Z', '2026-12-16T12:00:00Z',
     $5, $6::jsonb
@@ -285,11 +285,11 @@ func proveRowGuardParityMatrix(t *testing.T, ctx context.Context, db *sql.DB) {
 	)
 	insert := `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     is_tombstone, payload
 ) VALUES (
-    $1, $2, $3, $4, $1,
+    $1, $2, $3, $4, fact_domain_family($4), $1,
     'reducer', 'git', $1,
     '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z',
     $5, $6::jsonb
@@ -378,7 +378,7 @@ func proveRowGuardPreCutoverMultiGen(t *testing.T, ctx context.Context, db *sql.
 	seedContainerImageIdentityAckGeneration(t, ctx, db, scopeB, genB)
 	legacy := `{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}`
 	expectRowGuardWrite(t, ctx, db, "pre-cutover multi-generation legacy insert", "", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ('row-guard-mg:a', $1, $2, 'reducer_container_image_identity', 'row-guard-mg:a', 'reducer', 'git', 'row-guard-mg:a', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb), ('row-guard-mg:b', $3, $4, 'reducer_container_image_identity', 'row-guard-mg:b', 'reducer', 'git', 'row-guard-mg:b', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ('row-guard-mg:a', $1, $2, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), 'row-guard-mg:a', 'reducer', 'git', 'row-guard-mg:a', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb), ('row-guard-mg:b', $3, $4, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), 'row-guard-mg:b', 'reducer', 'git', 'row-guard-mg:b', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb)`,
 		scopeA, genA, scopeB, genB, legacy)
 	var got int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE fact_id IN ('row-guard-mg:a','row-guard-mg:b')`).Scan(&got); err != nil {

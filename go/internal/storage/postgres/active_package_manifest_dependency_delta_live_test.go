@@ -142,9 +142,9 @@ func (f *deltaManifestFixture) pin(scopeID, generationID string, pin deltaManife
 	}
 	f.exec("seed pin "+pin.factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, 'content_entity', $4,
+VALUES ($1, $2, $3, 'content_entity', fact_domain_family('content_entity'), $4,
         'git', $4, clock_timestamp(), clock_timestamp(), $5,
         jsonb_build_object(
             'repo_id', $2::text,
@@ -166,9 +166,9 @@ func (f *deltaManifestFixture) deltaRepository(scopeID, generationID string, cha
 	f.t.Helper()
 	f.exec("seed delta repository fact "+generationID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($2 || ':repository', $1, $2, 'repository', 'repository:' || $1,
+VALUES ($2 || ':repository', $1, $2, 'repository', fact_domain_family('repository'), 'repository:' || $1,
         'git', 'repository:' || $1, clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
             'repo_id', $1::text,

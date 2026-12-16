@@ -36,10 +36,10 @@ func seedAWSResourceFactMinimal(
 	if _, err := db.ExecContext(
 		ctx, `
 		INSERT INTO fact_records (
-		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 		    collector_kind, source_confidence, source_system, source_fact_key,
 		    observed_at, ingested_at, is_tombstone, payload
-		) VALUES ($1, $2, $3, 'aws_resource', $1, 'aws', 'inferred', 'aws', $1, $4, $4, false, $5::jsonb)
+		) VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $1, 'aws', 'inferred', 'aws', $1, $4, $4, false, $5::jsonb)
 		ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
 		factID, scopeID, generationID, now, string(payload),
 	); err != nil {
@@ -66,10 +66,10 @@ func seedTerraformStateResourceFactMinimal(
 	if _, err := db.ExecContext(
 		ctx, `
 		INSERT INTO fact_records (
-		    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 		    collector_kind, source_confidence, source_system, source_fact_key,
 		    observed_at, ingested_at, is_tombstone, payload
-		) VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform', 'inferred', 'terraform', $1, $4, $4, false, $5::jsonb)
+		) VALUES ($1, $2, $3, 'terraform_state_resource', fact_domain_family('terraform_state_resource'), $1, 'terraform', 'inferred', 'terraform', $1, $4, $4, false, $5::jsonb)
 		ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`,
 		factID, scopeID, generationID, now, string(payload),
 	); err != nil {
