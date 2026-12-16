@@ -185,6 +185,7 @@ active_repositories AS (
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
+     AND repository_scope.collector_kind = 'git'
     JOIN scope_generations AS repository_generation
       ON repository_generation.scope_id = repository.scope_id
      AND repository_generation.generation_id = repository.generation_id
@@ -217,6 +218,7 @@ JOIN fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
+ AND scope.collector_kind = 'git'
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id

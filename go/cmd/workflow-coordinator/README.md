@@ -35,7 +35,7 @@ flowchart TB
   D --> E["coordinator.Service{Config, Store, GovernanceAudit, Metrics, Logger}"]
   E --> F["NewHostedWithStatusServer\nmount /healthz /readyz /metrics /admin/status"]
   F --> G["service.Run(ctx)"]
-  G --> H["runReconcile\n(always, every ReconcileInterval)\nplans supported scheduled work in active mode"]
+  G --> H["startup: reconcileCollectorInstances\nthen active reap/retire/run-reconcile\nthen scheduleReconciledCollectors\n(periodic tick runs combined runReconcile)"]
   G --> I{"DeploymentMode == active?"}
   I -- yes --> J["runReapExpiredClaims\n(every ReapInterval)"]
   I -- yes --> K["runWorkflowReconciliation\n(on reconcile tick)"]

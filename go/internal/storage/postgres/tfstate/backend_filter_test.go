@@ -272,3 +272,64 @@ func TestTerraformStateBackendFactReaderBatchesMultipleBackendFilters(t *testing
 		t.Fatalf("query count = %d, want one Terraform and one Terragrunt query", got)
 	}
 }
+
+// TestBackendQueriesScopeGitCollectorKindAndMaterializeFilterCTE proves #12902:
+// every Git-backed tfstate discovery query restricts ingestion_scopes to
+// collector_kind = 'git', listTerraformBackendFactsByFilterQuery fences
+// matching_backend_generations AS MATERIALIZED, listTerragruntRemoteStateFacts*
+// require non-empty arrays via a CASE-guarded jsonb_array_length without an
+// artifact_type = 'terragrunt' filter (file facts never set it), and
+// listTerraformStatePriorSnapshotMetadataQuery stays unscoped to git.
+func TestBackendQueriesScopeGitCollectorKindAndMaterializeFilterCTE(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"matching_backend_generations AS MATERIALIZED (",
+		"scope.collector_kind = 'git'",
+	} {
+		if !strings.Contains(listTerraformBackendFactsByFilterQuery, want) {
+			t.Fatalf("listTerraformBackendFactsByFilterQuery missing %q", want)
+		}
+	}
+
+	for _, want := range []string{
+		"scope.collector_kind = 'git'",
+		"jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')",
+	} {
+		if !strings.Contains(listTerragruntRemoteStateFactsByFilterQuery, want) {
+			t.Fatalf("listTerragruntRemoteStateFactsByFilterQuery missing %q", want)
+		}
+	}
+	if strings.Contains(listTerragruntRemoteStateFactsByFilterQuery, "artifact_type") {
+		t.Fatalf("listTerragruntRemoteStateFactsByFilterQuery must not filter on artifact_type (git file facts omit it)")
+	}
+
+	for name, query := range map[string]string{
+		"ActiveTerraformBackendFactsQuery":           ActiveTerraformBackendFactsQuery,
+		"listTerraformBackendFactsQuery":             listTerraformBackendFactsQuery,
+		"listTerragruntRemoteStateFactsQuery":        listTerragruntRemoteStateFactsQuery,
+		"listTerraformStateLocalCandidateFactsQuery": listTerraformStateLocalCandidateFactsQuery,
+	} {
+		for _, want := range []string{
+			"repository_scope.collector_kind = 'git'",
+			"scope.collector_kind = 'git'",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s missing %q", name, want)
+			}
+		}
+	}
+
+	for _, want := range []string{
+		"scope.scope_id = fact.scope_id",
+		"scope.collector_kind = 'git'",
+	} {
+		if !strings.Contains(terraformStateGitReadinessQuery, want) {
+			t.Fatalf("terraformStateGitReadinessQuery missing %q", want)
+		}
+	}
+
+	if strings.Contains(listTerraformStatePriorSnapshotMetadataQuery, "collector_kind = 'git'") {
+		t.Fatalf("listTerraformStatePriorSnapshotMetadataQuery must not restrict terraform_state_snapshot rows to collector_kind = 'git'")
+	}
+}

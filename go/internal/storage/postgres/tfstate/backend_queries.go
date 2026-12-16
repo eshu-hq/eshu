@@ -20,6 +20,7 @@ active_repositories AS (
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
+     AND repository_scope.collector_kind = 'git'
     JOIN scope_generations AS repository_generation
       ON repository_generation.scope_id = repository.scope_id
      AND repository_generation.generation_id = repository.generation_id
@@ -45,6 +46,7 @@ JOIN fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
+ AND scope.collector_kind = 'git'
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
@@ -80,7 +82,7 @@ WITH backend_filters AS (
         COALESCE(filter_item->>'region', '') AS region
     FROM jsonb_array_elements($1::jsonb) AS filter_item
 ),
-matching_backend_generations AS (
+matching_backend_generations AS MATERIALIZED (
     SELECT DISTINCT
         fact.scope_id,
         fact.generation_id,
@@ -89,6 +91,7 @@ matching_backend_generations AS (
     JOIN ingestion_scopes AS scope
       ON scope.scope_id = fact.scope_id
      AND scope.active_generation_id = fact.generation_id
+     AND scope.collector_kind = 'git'
     JOIN scope_generations AS generation
       ON generation.scope_id = fact.scope_id
      AND generation.generation_id = fact.generation_id
@@ -185,6 +188,7 @@ active_repositories AS (
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
+     AND repository_scope.collector_kind = 'git'
     JOIN scope_generations AS repository_generation
       ON repository_generation.scope_id = repository.scope_id
      AND repository_generation.generation_id = repository.generation_id
@@ -207,6 +211,7 @@ JOIN fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
+ AND scope.collector_kind = 'git'
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
@@ -218,7 +223,11 @@ LEFT JOIN fact_records AS repository
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND generation.status = 'active'
-  AND jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_remote_states') = 'array'
+  AND CASE
+        WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_remote_states') = 'array'
+        THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')
+        ELSE 0
+      END > 0
 ORDER BY repo_id ASC, fact.observed_at ASC, fact.fact_id ASC
 `
 
@@ -239,6 +248,7 @@ FROM fact_records AS fact
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = fact.scope_id
  AND scope.active_generation_id = fact.generation_id
+ AND scope.collector_kind = 'git'
 JOIN scope_generations AS generation
   ON generation.scope_id = fact.scope_id
  AND generation.generation_id = fact.generation_id
@@ -250,10 +260,20 @@ LEFT JOIN fact_records AS repository
 WHERE fact.fact_kind = 'file'
   AND fact.source_system = 'git'
   AND generation.status = 'active'
-  AND jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_remote_states') = 'array'
+  AND CASE
+        WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_remote_states') = 'array'
+        THEN jsonb_array_length(fact.payload->'parsed_file_data'->'terragrunt_remote_states')
+        ELSE 0
+      END > 0
   AND EXISTS (
       SELECT 1
-      FROM jsonb_array_elements(fact.payload->'parsed_file_data'->'terragrunt_remote_states') AS remote_state
+      FROM jsonb_array_elements(
+          CASE
+            WHEN jsonb_typeof(fact.payload->'parsed_file_data'->'terragrunt_remote_states') = 'array'
+            THEN fact.payload->'parsed_file_data'->'terragrunt_remote_states'
+            ELSE '[]'::jsonb
+          END
+      ) AS remote_state
       JOIN backend_filters AS filter ON true
       WHERE (filter.backend_kind = '' OR remote_state->>'backend_kind' = filter.backend_kind OR remote_state->>'name' = filter.backend_kind)
         AND (filter.bucket = '' OR remote_state->>'bucket' = filter.bucket)
@@ -280,6 +300,7 @@ active_repositories AS (
     JOIN ingestion_scopes AS repository_scope
       ON repository_scope.scope_id = repository.scope_id
      AND repository_scope.active_generation_id = repository.generation_id
+     AND repository_scope.collector_kind = 'git'
     JOIN scope_generations AS repository_generation
       ON repository_generation.scope_id = repository.scope_id
      AND repository_generation.generation_id = repository.generation_id
@@ -302,6 +323,7 @@ JOIN fact_records AS candidate
 JOIN ingestion_scopes AS scope
   ON scope.scope_id = candidate.scope_id
  AND scope.active_generation_id = candidate.generation_id
+ AND scope.collector_kind = 'git'
 JOIN scope_generations AS generation
   ON generation.scope_id = candidate.scope_id
  AND generation.generation_id = candidate.generation_id
@@ -321,7 +343,9 @@ SELECT EXISTS (
     SELECT 1
     FROM fact_records AS fact
     JOIN ingestion_scopes AS scope
-      ON scope.active_generation_id = fact.generation_id
+      ON scope.scope_id = fact.scope_id
+     AND scope.active_generation_id = fact.generation_id
+     AND scope.collector_kind = 'git'
     JOIN scope_generations AS generation
       ON generation.generation_id = fact.generation_id
      AND generation.scope_id = fact.scope_id

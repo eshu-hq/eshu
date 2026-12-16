@@ -264,7 +264,14 @@ func (s Service) Run(ctx context.Context) error {
 		return err
 	}
 
-	if err := s.runReconcile(ctx); err != nil {
+	// Reconcile declarative collector instances first so durable enabled /
+	// claims_enabled flags reflect current desired state before startup
+	// maintenance runs. In active mode, reap expired claims, retire unclaimed
+	// work for non-claiming instances, and reconcile workflow runs BEFORE
+	// running derived-scope planning so slow planners cannot delay control-plane
+	// startup recovery (#12902).
+	reconciled, err := s.reconcileCollectorInstances(ctx)
+	if err != nil {
 		return fmt.Errorf("initial collector reconciliation: %w", err)
 	}
 	if s.Config.DeploymentMode == deploymentModeActive {
@@ -277,6 +284,9 @@ func (s Service) Run(ctx context.Context) error {
 		if err := s.runWorkflowReconciliation(ctx); err != nil {
 			return fmt.Errorf("initial workflow run reconciliation: %w", err)
 		}
+	}
+	if err := s.scheduleReconciledCollectors(ctx, reconciled); err != nil {
+		return fmt.Errorf("initial collector reconciliation: %w", err)
 	}
 	// Retention starts after the initial run reconciliation, so runs that
 	// just finished are already closed when its first pass checks run status.
@@ -338,7 +348,24 @@ func (s Service) now() time.Time {
 	return time.Now()
 }
 
+type reconciledCollectorState struct {
+	elapsed             time.Duration
+	observedAt          time.Time
+	desiredCount        int
+	durableCount        int
+	drift               int
+	schedulingInstances []workflow.CollectorInstance
+}
+
 func (s Service) runReconcile(ctx context.Context) error {
+	reconciled, err := s.reconcileCollectorInstances(ctx)
+	if err != nil {
+		return err
+	}
+	return s.scheduleReconciledCollectors(ctx, reconciled)
+}
+
+func (s Service) reconcileCollectorInstances(ctx context.Context) (reconciledCollectorState, error) {
 	startedAt := time.Now()
 	observedAt := s.now().UTC()
 	desiredCount := len(s.Config.CollectorInstances)
@@ -348,7 +375,7 @@ func (s Service) runReconcile(ctx context.Context) error {
 			Outcome:  reconcileOutcomeReconcileError,
 			Duration: time.Since(startedAt), DesiredCount: desiredCount,
 		})
-		return err
+		return reconciledCollectorState{}, err
 	}
 	if err := s.Store.ReconcileCollectorInstances(ctx, observedAt, s.Config.CollectorInstances); err != nil {
 		s.recordReconcile(ctx, ReconcileObservation{
@@ -356,7 +383,7 @@ func (s Service) runReconcile(ctx context.Context) error {
 			Duration:     time.Since(startedAt),
 			DesiredCount: desiredCount,
 		})
-		return err
+		return reconciledCollectorState{}, err
 	}
 	s.repairCollectorInstanceProjections(ctx)
 
@@ -367,7 +394,7 @@ func (s Service) runReconcile(ctx context.Context) error {
 			Duration:     time.Since(startedAt),
 			DesiredCount: desiredCount,
 		})
-		return fmt.Errorf("list durable collector instances: %w", err)
+		return reconciledCollectorState{}, fmt.Errorf("list durable collector instances: %w", err)
 	}
 
 	durableCount := len(instances)
@@ -379,12 +406,26 @@ func (s Service) runReconcile(ctx context.Context) error {
 			DesiredCount: desiredCount,
 			DurableCount: durableCount,
 		})
-		return err
+		return reconciledCollectorState{}, err
 	}
 	drift := desiredCount - durableCount
 	if drift < 0 {
 		drift = -drift
 	}
+	return reconciledCollectorState{
+		elapsed:             time.Since(startedAt),
+		observedAt:          observedAt,
+		desiredCount:        desiredCount,
+		durableCount:        durableCount,
+		drift:               drift,
+		schedulingInstances: schedulingInstances,
+	}, nil
+}
+
+func (s Service) scheduleReconciledCollectors(ctx context.Context, state reconciledCollectorState) error {
+	scheduleStartedAt := time.Now()
+	totalDuration := func() time.Duration { return state.elapsed + time.Since(scheduleStartedAt) }
+
 	// Give verified Actions deliveries the first claim at this tick. The
 	// scheduled scan remains a bounded backfill when no webhook work is open.
 	webhookHandoffErr := s.runCICDRunWebhookHandoff(ctx)
@@ -392,12 +433,12 @@ func (s Service) runReconcile(ctx context.Context) error {
 		s.Logger.Warn("ci/cd webhook handoff failed; scheduled backfill continues", "error", webhookHandoffErr)
 	}
 	for _, scheduler := range reconcileSchedulers() {
-		if err := scheduler.schedule(s, ctx, observedAt, schedulingInstances); err != nil {
+		if err := scheduler.schedule(s, ctx, state.observedAt, state.schedulingInstances); err != nil {
 			s.recordReconcile(ctx, ReconcileObservation{
 				Outcome:      reconcileOutcomeReconcileError,
-				Duration:     time.Since(startedAt),
-				DesiredCount: desiredCount,
-				DurableCount: durableCount,
+				Duration:     totalDuration(),
+				DesiredCount: state.desiredCount,
+				DurableCount: state.durableCount,
 			})
 			return err
 		}
@@ -405,24 +446,24 @@ func (s Service) runReconcile(ctx context.Context) error {
 	if webhookHandoffErr != nil {
 		s.recordReconcile(ctx, ReconcileObservation{
 			Outcome:      reconcileOutcomeReconcileError,
-			Duration:     time.Since(startedAt),
-			DesiredCount: desiredCount,
-			DurableCount: durableCount,
+			Duration:     totalDuration(),
+			DesiredCount: state.desiredCount,
+			DurableCount: state.durableCount,
 		})
 		return fmt.Errorf("handoff ci/cd webhook deliveries: %w", webhookHandoffErr)
 	}
 	s.recordReconcile(ctx, ReconcileObservation{
 		Outcome:      reconcileOutcomeSuccess,
-		Duration:     time.Since(startedAt),
-		DesiredCount: desiredCount,
-		DurableCount: durableCount,
+		Duration:     totalDuration(),
+		DesiredCount: state.desiredCount,
+		DurableCount: state.durableCount,
 	})
-	if drift > 0 && s.Logger != nil {
+	if state.drift > 0 && s.Logger != nil {
 		s.Logger.Warn(
 			"workflow coordinator collector instance drift detected",
-			"desired_collector_instances", desiredCount,
-			"durable_collector_instances", durableCount,
-			"collector_instance_drift", drift,
+			"desired_collector_instances", state.desiredCount,
+			"durable_collector_instances", state.durableCount,
+			"collector_instance_drift", state.drift,
 		)
 	}
 	return nil
