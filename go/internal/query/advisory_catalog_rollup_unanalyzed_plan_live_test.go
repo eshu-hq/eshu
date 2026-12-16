@@ -218,19 +218,19 @@ func seedRollupPlanRegressionFixtures(t *testing.T, ctx context.Context, db *sql
 			VALUES ('vuln-intel://proof/superseded-11857', 'vulnerability_intelligence', 'vulnerability_intelligence', 'vuln-intel://proof/superseded-11857', 'vulnerability_intelligence', 'vuln-intel://proof/superseded-11857', $1, $1, 'active', 'generation:superseded-11857-old')`},
 		{"superseded generation", `INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, observed_at, ingested_at, status)
 			VALUES ('vuln-intel://proof/superseded-11857', 'generation:superseded-11857-old', 'schedule', $1, $1, 'superseded')`},
-		{"superseded facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
+		{"superseded facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES
 			('superseded-11857-cve', 'vuln-intel://proof/superseded-11857', 'generation:superseded-11857-old', 'vulnerability.cve', 'superseded-11857-cve', 'vulnerability_intelligence', 'superseded-11857-cve', $1, $1, FALSE,
-			 jsonb_build_object('cve_id', 'CVE-2026-99901', 'advisory_id', 'GHSA-dead-0000-0001', 'ghsa_id', 'GHSA-dead-0000-0001', 'source', 'ghsa', 'modified_at', '2026-10-01T00:00:00Z', 'severity_label', 'CRITICAL', 'cvss_score', 9.9)),
+			 jsonb_build_object('cve_id', 'CVE-2026-99901', 'advisory_id', 'GHSA-dead-0000-0001', 'ghsa_id', 'GHSA-dead-0000-0001', 'source', 'ghsa', 'modified_at', '2026-10-01T00:00:00Z', 'severity_label', 'CRITICAL', 'cvss_score', 9.9), fact_domain_family('vulnerability.cve')),
 			('superseded-11857-pkg', 'vuln-intel://proof/superseded-11857', 'generation:superseded-11857-old', 'vulnerability.affected_package', 'superseded-11857-pkg', 'vulnerability_intelligence', 'superseded-11857-pkg', $1, $1, FALSE,
-			 jsonb_build_object('cve_id', 'CVE-2026-99901', 'advisory_id', 'GHSA-dead-0000-0001', 'ghsa_id', 'GHSA-dead-0000-0001', 'source', 'ghsa', 'ecosystem', 'npm', 'package_id', 'pkg:npm/dead-pkg'))`},
+			 jsonb_build_object('cve_id', 'CVE-2026-99901', 'advisory_id', 'GHSA-dead-0000-0001', 'ghsa_id', 'GHSA-dead-0000-0001', 'source', 'ghsa', 'ecosystem', 'npm', 'package_id', 'pkg:npm/dead-pkg'), fact_domain_family('vulnerability.affected_package'))`},
 		// Seed 30 active non-vulnerability scopes with 15,000 non-vulnerability facts
 		// so scanning all active scopes mirrors a real multi-scope deployment.
 		{"non-vuln scopes", `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
 			SELECT 'repo://plan-11857-' || s, 'repository', 'git', 'repo://plan-11857-' || s, 'git', 'repo://plan-11857-' || s, $1, $1, 'active', 'gen:plan-11857-' || s FROM generate_series(1, 30) AS s`},
 		{"non-vuln generations", `INSERT INTO scope_generations (scope_id, generation_id, trigger_kind, observed_at, ingested_at, status)
 			SELECT 'repo://plan-11857-' || s, 'gen:plan-11857-' || s, 'schedule', $1, $1, 'active' FROM generate_series(1, 30) AS s`},
-		{"15000 non-vuln facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			SELECT 'plan-11857-file-' || g, 'repo://plan-11857-' || ((g % 30) + 1), 'gen:plan-11857-' || ((g % 30) + 1), 'code.file', 'plan-11857-file-' || g, 'git', 'plan-11857-file-' || g, $1, $1, FALSE, jsonb_build_object('path', 'src/file_' || g || '.go') FROM generate_series(1, 15000) AS g`},
+		{"15000 non-vuln facts", `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+			SELECT 'plan-11857-file-' || g, 'repo://plan-11857-' || ((g % 30) + 1), 'gen:plan-11857-' || ((g % 30) + 1), 'file', 'plan-11857-file-' || g, 'git', 'plan-11857-file-' || g, $1, $1, FALSE, jsonb_build_object('path', 'src/file_' || g || '.go'), fact_domain_family('file') FROM generate_series(1, 15000) AS g`},
 	} {
 		if _, err := db.ExecContext(ctx, stmt.sql, now); err != nil {
 			t.Fatalf("seed %s: %v", stmt.label, err)

@@ -204,8 +204,8 @@ func seedReadinessCassetteScope(t *testing.T, ctx context.Context, db *sql.DB, n
 		for _, fact := range scope.Facts {
 			if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
                 (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-                 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-                VALUES ($1, $2, $3, $4, $1, 'vulnerability_intelligence', $1, $5, $5, FALSE, $6::jsonb)`,
+                 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+                VALUES ($1, $2, $3, $4, $1, 'vulnerability_intelligence', $1, $5, $5, FALSE, $6::jsonb, fact_domain_family($4))`,
 				fact.StableFactKey, scope.ScopeID, scope.GenerationID, fact.FactKind, now, string(fact.Payload)); err != nil {
 				t.Fatalf("seed cassette fact %s: %v", fact.StableFactKey, err)
 			}

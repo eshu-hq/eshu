@@ -141,8 +141,8 @@ VALUES ('generation:so:active', 'scope:so:1', 'proof', clock_timestamp(), clock_
 		execProofStatements(t, ctx, db, []proofStatement{{
 			`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'scope:so:1', $2, $3, $1, 'confluence', 'confluence', $1, clock_timestamp(), clock_timestamp(), $4, $5::jsonb)`,
+                          source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, 'scope:so:1', $2, $3, $1, 'confluence', 'confluence', $1, clock_timestamp(), clock_timestamp(), $4, $5::jsonb, fact_domain_family($3))`,
 			[]any{f.id, f.generation, f.kind, f.tombstone, f.payload},
 		}})
 	}
@@ -156,11 +156,11 @@ func seedSourceOnlyBulk(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	execProofStatements(t, ctx, db, []proofStatement{{`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'bulk:' || n, 'scope:so:1', 'generation:so:active',
        CASE WHEN n % 4 = 0 THEN 'documentation_document' ELSE 'content_entity' END,
        'bulk:' || n, 'confluence', 'confluence', 'bulk:' || n, clock_timestamp(), clock_timestamp(),
-       CASE WHEN n % 4 = 0 THEN '{"candidate_refs":[{"kind":"repository","id":"r"}]}'::jsonb ELSE '{"text":"x"}'::jsonb END
+       CASE WHEN n % 4 = 0 THEN '{"candidate_refs":[{"kind":"repository","id":"r"}]}'::jsonb ELSE '{"text":"x"}'::jsonb END, fact_domain_family(CASE WHEN n % 4 = 0 THEN 'documentation_document' ELSE 'content_entity' END)
 FROM generate_series(1, 200000) AS n`, nil}, {`ANALYZE fact_records`, nil}})
 }
 

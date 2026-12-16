@@ -190,7 +190,7 @@ SET active_generation_id = 'generation:proof:' || substring(scope_id FROM 13) ||
 	}, {
 		`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'proof:' || s || ':' || g || ':' || n, 'scope:proof:' || s, 'generation:proof:' || s || ':' || g,
        CASE WHEN n % 3 = 0 THEN 'documentation_claim_candidate' ELSE 'documentation_entity_mention' END,
        'proof:' || s || ':' || g || ':' || n, 'proof', 'proof', 'proof:' || s || ':' || g || ':' || n,
@@ -199,18 +199,18 @@ SELECT 'proof:' || s || ':' || g || ':' || n, 'scope:proof:' || s, 'generation:p
        jsonb_build_object(
          'candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', 'repo:r' || ((s * 31 + g * 17 + n) % 5000))),
          'document_id', 'doc:' || s || ':' || n,
-         'text', (SELECT string_agg(md5((s + g + n)::text || k::text), '') FROM generate_series(1, $4::int) AS k))
+         'text', (SELECT string_agg(md5((s + g + n)::text || k::text), '') FROM generate_series(1, $4::int) AS k)), fact_domain_family(CASE WHEN n % 3 = 0 THEN 'documentation_claim_candidate' ELSE 'documentation_entity_mention' END)
 FROM generate_series(1, $1::int) AS s, generate_series(1, $2::int) AS g, generate_series(1, $3::int) AS n`,
 		[]any{shape.Scopes, shape.Generations, shape.PerGen, shape.TextBlocks},
 	}})
 	execProofStatements(t, ctx, db, []proofStatement{{`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'proof:semantic:' || n, 'scope:proof:' || (1 + n % $1::int), 'generation:proof:' || (1 + n % $1::int) || ':' || $4::int,
        'semantic.documentation_observation', 'proof:semantic:' || n, 'proof', 'proof', 'proof:semantic:' || n,
        timestamptz '2026-02-01 00:00:00+00' + n * interval '1 second', clock_timestamp(),
        jsonb_build_object('candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository',
-         'id', CASE WHEN n <= $3::int THEN 'repo:probe-target' ELSE 'repo:r' || (n % 5000) END)))
+         'id', CASE WHEN n <= $3::int THEN 'repo:probe-target' ELSE 'repo:r' || (n % 5000) END))), fact_domain_family('semantic.documentation_observation')
 FROM generate_series(1, $2::int) AS n`, []any{shape.Scopes, shape.Semantic, shape.SemanticHit, shape.Generations}}, {`
 UPDATE fact_records SET payload = jsonb_build_object(
     'candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', 'repo:probe-target')),

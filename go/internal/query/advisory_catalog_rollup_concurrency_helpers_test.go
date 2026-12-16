@@ -282,9 +282,9 @@ func proveSweepFlightLockAndMidSweepConvergence(
 	} {
 		if _, err := actTx.ExecContext(ctx, `INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 			VALUES ($1, 'vuln-intel://proof/midsweep-live', 'generation:midsweep-1', 'vulnerability.cve', $1, 'vulnerability_intelligence', $1, $2, $2, FALSE,
-			        jsonb_build_object('cve_id', $3::text, 'source', 'nvd', 'severity_label', 'CRITICAL', 'cvss_score', 9.9))`,
+			        jsonb_build_object('cve_id', $3::text, 'source', 'nvd', 'severity_label', 'CRITICAL', 'cvss_score', 9.9), fact_domain_family('vulnerability.cve'))`,
 			item.id, now, item.cve); err != nil {
 			_ = actTx.Rollback()
 			t.Fatalf("insert midsweep fact %s: %v", item.id, err)
@@ -360,9 +360,9 @@ func proveConcurrentDirtyTriggersAndDrain(
 				}
 				if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records
 					(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-					 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+					 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 					VALUES ($1, $2, $3, 'vulnerability.cve', $1, 'vulnerability_intelligence', $1, $4, $4, FALSE,
-					        jsonb_build_object('cve_id', $5::text, 'source', 'nvd', 'severity_label', 'HIGH', 'cvss_score', 8.1))`,
+					        jsonb_build_object('cve_id', $5::text, 'source', 'nvd', 'severity_label', 'HIGH', 'cvss_score', 8.1), fact_domain_family('vulnerability.cve'))`,
 					fmt.Sprintf("conc-fact-%d-%d", workerID, j), scopeID, genID, now,
 					fmt.Sprintf("CVE-2026-98%02d%d", workerID, j)); err != nil {
 					_ = tx.Rollback()

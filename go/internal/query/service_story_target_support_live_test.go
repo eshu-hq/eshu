@@ -206,8 +206,8 @@ VALUES ($1, $2, 'snapshot', $3, $3, $4, '{}'::jsonb)`, gen.id, gen.scope, base, 
 		{"src-record-with-key", "s-b", "g-b", "work_item.record", linked, 0, false},
 	} {
 		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, 'jira', $1, $5, $5, $6, $7::jsonb)`,
+  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'jira', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 			fact.id, fact.scope, fact.gen, fact.kind, base.Add(fact.observed), fact.tombstone, fact.payload)
 	}
 }

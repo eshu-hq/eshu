@@ -161,8 +161,8 @@ VALUES ($1, $2, 'snapshot', $3, $3, $4, '{}'::jsonb)`, gen.id, gen.scope, asOf.A
 		{"warn-git-1", gitScope, gitActive, `{"warning_kind":"unresolved_backend_expression","reason":"var bucket","severity":"warning","source":"git","repo_id":"repo-live","source_path":"infra/backend.tf"}`, -2 * time.Hour},
 	} {
 		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-  source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_warning', $1, 'terraform_state', $1, $4, $4, $5::jsonb)`,
+  source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_warning', $1, 'terraform_state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_warning'))`,
 			warning.id, warning.scope, warning.generation, asOf.Add(warning.observed), warning.payload)
 	}
 }

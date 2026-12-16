@@ -144,53 +144,53 @@ SELECT 'gen:pd:' || s || ':' || g, 'scope:pd:' || s, 'proof', clock_timestamp(),
        CASE WHEN g = 3 THEN 'active' ELSE 'superseded' END, clock_timestamp()
 FROM generate_series(1, 40) AS s, generate_series(1, 3) AS g`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'pda:' || s || ':' || g || ':' || n, 'scope:pd:' || s, 'gen:pd:' || s || ':' || g,
        'incident_routing.applied_pagerduty_resource',
        'pda:' || s || ':' || g || ':' || n, 'pagerduty', 'pagerduty', 'pda:' || s || ':' || g || ':' || n,
        clock_timestamp() - (n % 1000) * interval '1 minute', clock_timestamp(),
        jsonb_build_object('resource_class', CASE WHEN n % 3 = 0 THEN 'service' WHEN n % 3 = 1 THEN 'team' ELSE 'escalation_policy' END,
-                          'provider_object_id', 'PSVC' || ((s * 100000 + n) % 60000))
+                          'provider_object_id', 'PSVC' || ((s * 100000 + n) % 60000)), fact_domain_family('incident_routing.applied_pagerduty_resource')
 FROM generate_series(1, 20) AS s, generate_series(1, 3) AS g, generate_series(1, 2000) AS n`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'pdo:' || s || ':' || g || ':' || n, 'scope:pd:' || s, 'gen:pd:' || s || ':' || g,
        'incident_routing.observed_pagerduty_service',
        'pdo:' || s || ':' || g || ':' || n, 'pagerduty', 'pagerduty', 'pdo:' || s || ':' || g || ':' || n,
        clock_timestamp() - (n % 1000) * interval '1 minute', clock_timestamp(),
        CASE WHEN n % 2 = 0 THEN jsonb_build_object('service_id', 'PSVC' || ((s * 100000 + n) % 60000), 'provider_object_id', 'PSVC' || ((s * 100000 + n) % 60000))
-            ELSE jsonb_build_object('service_id', 'PSVC' || ((s * 100000 + n) % 60000)) END
+            ELSE jsonb_build_object('service_id', 'PSVC' || ((s * 100000 + n) % 60000)) END, fact_domain_family('incident_routing.observed_pagerduty_service')
 FROM generate_series(21, 40) AS s, generate_series(1, 3) AS g, generate_series(1, 2000) AS n`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'ps:' || n, 'scope:pd:1', 'gen:pd:1:3', 'incident_routing.applied_pagerduty_resource',
        'ps:' || n, 'pagerduty', 'pagerduty', 'ps:' || n, clock_timestamp(), clock_timestamp(),
-       jsonb_build_object('resource_class', 'service', 'provider_object_id', 'PTARGET' || (n % 3))
+       jsonb_build_object('resource_class', 'service', 'provider_object_id', 'PTARGET' || (n % 3)), fact_domain_family('incident_routing.applied_pagerduty_resource')
 FROM generate_series(1, 6) AS n`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'po:' || n, 'scope:pd:21', 'gen:pd:21:3', 'incident_routing.observed_pagerduty_service',
        'po:' || n, 'pagerduty', 'pagerduty', 'po:' || n, clock_timestamp(), clock_timestamp(),
-       jsonb_build_object('service_id', 'PTARGET' || (n % 3))
+       jsonb_build_object('service_id', 'PTARGET' || (n % 3)), fact_domain_family('incident_routing.observed_pagerduty_service')
 FROM generate_series(1, 6) AS n`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'corr:' || n, 'scope:pd:' || (1 + n % 20), 'gen:pd:' || (1 + n % 20) || ':3', 'reducer_incident_repository_correlation',
        'corr:' || n, 'reducer', 'reducer', 'corr:' || n, clock_timestamp(), clock_timestamp(),
        jsonb_build_object('provider', 'pagerduty', 'provider_service_id', 'PSVC' || n,
                           'repository_id', 'repo-' || (n % 5000),
                           'outcome', CASE WHEN n % 7 = 0 THEN 'ambiguous' WHEN n % 2 = 0 THEN 'exact' ELSE 'derived' END,
-                          'provenance_only', (n % 7 = 0)::text)
+                          'provenance_only', (n % 7 = 0)::text), fact_domain_family('reducer_incident_repository_correlation')
 FROM generate_series(1, 20000) AS n`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES
  ('corr:x1', 'scope:pd:1', 'gen:pd:1:3', 'reducer_incident_repository_correlation', 'corr:x1', 'reducer', 'reducer', 'corr:x1', clock_timestamp(), clock_timestamp(),
-  '{"provider":"pagerduty","provider_service_id":"PTARGET0","repository_id":"repo-x","outcome":"exact","provenance_only":"false"}'::jsonb),
+  '{"provider":"pagerduty","provider_service_id":"PTARGET0","repository_id":"repo-x","outcome":"exact","provenance_only":"false"}'::jsonb, fact_domain_family('reducer_incident_repository_correlation')),
  ('corr:x2', 'scope:pd:1', 'gen:pd:1:3', 'reducer_incident_repository_correlation', 'corr:x2', 'reducer', 'reducer', 'corr:x2', clock_timestamp(), clock_timestamp(),
-  '{"provider":"pagerduty","provider_service_id":"PTARGET1","repository_id":"repo-x","outcome":"derived","provenance_only":"false"}'::jsonb),
+  '{"provider":"pagerduty","provider_service_id":"PTARGET1","repository_id":"repo-x","outcome":"derived","provenance_only":"false"}'::jsonb, fact_domain_family('reducer_incident_repository_correlation')),
  ('corr:x3', 'scope:pd:1', 'gen:pd:1:3', 'reducer_incident_repository_correlation', 'corr:x3', 'reducer', 'reducer', 'corr:x3', clock_timestamp(), clock_timestamp(),
-  '{"provider":"pagerduty","provider_service_id":"PTARGET2","repository_id":"repo-x","outcome":"ambiguous","provenance_only":"true"}'::jsonb)`,
+  '{"provider":"pagerduty","provider_service_id":"PTARGET2","repository_id":"repo-x","outcome":"ambiguous","provenance_only":"true"}'::jsonb, fact_domain_family('reducer_incident_repository_correlation'))`,
 		// The default retention policy keeps 24 generations of a scope, and the
 		// reducer decides every correlation again for each of them. Retain 21 more
 		// superseded generations of every PagerDuty scope, each carrying all 20,000
@@ -201,14 +201,14 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT 'gen:pd:' || s || ':r' || k, 'scope:pd:' || s, 'proof', clock_timestamp(), clock_timestamp(), 'superseded', clock_timestamp()
 FROM generate_series(1, 40) AS s, generate_series(1, 21) AS k`, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'corr:' || n || ':r' || k, 'scope:pd:' || (1 + n % 20), 'gen:pd:' || (1 + n % 20) || ':r' || k,
        'reducer_incident_repository_correlation',
        'corr:' || n || ':r' || k, 'reducer', 'reducer', 'corr:' || n || ':r' || k, clock_timestamp(), clock_timestamp(),
        jsonb_build_object('provider', 'pagerduty', 'provider_service_id', 'PSVC' || n,
                           'repository_id', 'repo-' || (n % 5000),
                           'outcome', CASE WHEN n % 7 = 0 THEN 'ambiguous' WHEN n % 2 = 0 THEN 'exact' ELSE 'derived' END,
-                          'provenance_only', (n % 7 = 0)::text)
+                          'provenance_only', (n % 7 = 0)::text), fact_domain_family('reducer_incident_repository_correlation')
 FROM generate_series(1, 20000) AS n, generate_series(1, 21) AS k`,
 		`ANALYZE fact_records`,
 	}

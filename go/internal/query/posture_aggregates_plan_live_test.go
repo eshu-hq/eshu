@@ -157,18 +157,18 @@ func TestPostureSecurityAlertReconciliationRollupPlanAndParityLive(t *testing.T)
 	mustExecPosture(t, ctx, db, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone
+    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone, domain_family
 )
 SELECT 'fact:other:' || g, 'scope:alert-decoy:' || g, 'gen:alert-decoy:' || g,
-       'repository.metadata', 'fact:other:' || g, 'git', 'git', 'fact:other:' || g,
-       '{}'::jsonb, $1, $1, FALSE
+       'repository', 'fact:other:' || g, 'git', 'git', 'fact:other:' || g,
+       '{}'::jsonb, $1, $1, FALSE, fact_domain_family('repository')
 FROM generate_series(1, 2500) AS g`, t0)
 
 	seedPostureDecoyScopes(t, ctx, db, "scope:alert:", "gen:alert:", 2, t0)
 	mustExecPosture(t, ctx, db, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone
+    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone, domain_family
 )
 SELECT
     'fact:alert:' || g || ':old', 'scope:alert:' || ((g % 2) + 1), 'gen:alert:' || ((g % 2) + 1),
@@ -182,12 +182,12 @@ SELECT
         'package_id', 'npm://registry.npmjs.org/example',
         'cve_ids', jsonb_build_array('CVE-2026-0001'), 'ghsa_ids', jsonb_build_array('GHSA-0001'),
         'reconciliation_status', 'unmatched', 'provider_state', 'open', 'source_freshness', 'active'
-    ), $1, $1, FALSE
+    ), $1, $1, FALSE, fact_domain_family('reducer_security_alert_reconciliation')
 FROM generate_series(1, 100) AS g`, t0)
 	mustExecPosture(t, ctx, db, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone
+    source_system, collector_kind, source_fact_key, payload, observed_at, ingested_at, is_tombstone, domain_family
 )
 SELECT
     'fact:alert:' || g || ':new', 'scope:alert:' || ((g % 2) + 1), 'gen:alert:' || ((g % 2) + 1),
@@ -203,7 +203,7 @@ SELECT
         'reconciliation_status', CASE WHEN g % 2 = 0 THEN 'matched' ELSE 'stale' END,
         'provider_state', CASE WHEN g % 2 = 0 THEN 'open' ELSE 'fixed' END,
         'source_freshness', CASE WHEN g % 2 = 0 THEN 'active' ELSE 'partial' END
-    ), $1, $1, FALSE
+    ), $1, $1, FALSE, fact_domain_family('reducer_security_alert_reconciliation')
 FROM generate_series(1, 100) AS g`, t1)
 	mustExecPosture(t, ctx, db, `VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`)
 

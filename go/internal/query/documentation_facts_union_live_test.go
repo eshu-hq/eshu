@@ -332,7 +332,7 @@ func seedDocumentationFactsUnionExtras(t *testing.T, ctx context.Context, db *sq
 		{`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:union-decoy-source:' || s || ':' || g,
   'scope:docfacts-collected-' || lpad(s::text, 4, '0'),
@@ -343,13 +343,13 @@ SELECT 'fact:union-decoy-source:' || s || ':' || g,
   jsonb_build_object(
     'source_id', 'doc-source:decoy:' || s,
     'linked_entities', jsonb_build_array(jsonb_build_object(
-      'entity_type', 'repository', 'entity_id', 'repository:decoy-' || s)))
+      'entity_type', 'repository', 'entity_id', 'repository:decoy-' || s))), fact_domain_family('documentation_source')
 FROM generate_series(1, $1::int) AS s
 CROSS JOIN generate_series(1, $2::int) AS g`, []any{docFactsCollectedScopes, docFactsCollectedGens}},
 		{`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:union-decoy-sem:' || s || ':' || n,
   'scope:docfacts-collected-' || lpad(s::text, 4, '0'),
@@ -363,7 +363,7 @@ SELECT 'fact:union-decoy-sem:' || s || ':' || n,
     'candidate_refs', jsonb_build_array(jsonb_build_object(
       'kind', 'repository', 'id', 'repository:decoy-' || ((s * 13 + n) % 2000))),
     'body', (SELECT string_agg(md5('sem:' || s || ':' || n || ':' || b), '')
-             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b))
+             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b)), fact_domain_family(CASE WHEN n % 2 = 0 THEN 'semantic.documentation_observation' ELSE 'documentation_claim_candidate' END)
 FROM generate_series(1, $1::int) AS s
 CROSS JOIN generate_series(1, 6) AS n`, []any{docFactsCollectedScopes}},
 		// Probe target rows covering the remaining kinds: source, section, link, claim, semantic,
@@ -371,49 +371,49 @@ CROSS JOIN generate_series(1, 6) AS n`, []any{docFactsCollectedScopes}},
 		{`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES
   ('fact:union-target:source', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_source', 'stable:ut:src', 'proof', 'proof', 'key:ut:src',
    TIMESTAMPTZ '2026-09-02 00:00:00+00', clock_timestamp(), FALSE,
    jsonb_build_object('source_id', 'doc-source:union-target', 'display_name', 'Runbook Source',
-     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')))),
+     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_source')),
   ('fact:union-target:section', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_section', 'stable:ut:sec', 'proof', 'proof', 'key:ut:sec',
    TIMESTAMPTZ '2026-09-02 00:00:00+00', clock_timestamp(), FALSE,
    jsonb_build_object('source_id', 'doc-source:union-target', 'heading_text', 'Payments Runbook',
-     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')))),
+     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_section')),
   ('fact:union-target:link', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_link', 'stable:ut:lnk', 'proof', 'proof', 'key:ut:lnk',
    TIMESTAMPTZ '2026-09-02 00:00:00+00', clock_timestamp(), FALSE,
    jsonb_build_object('source_id', 'doc-source:union-target', 'target_uri', 'https://example.invalid/runbook',
-     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')))),
+     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_link')),
   ('fact:union-target:claim', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_claim_candidate', 'stable:ut:clm', 'proof', 'proof', 'key:ut:clm',
    TIMESTAMPTZ '2026-09-02 00:00:00+00', clock_timestamp(), FALSE,
    jsonb_build_object('source_id', 'doc-source:union-target', 'content', 'Runbook claim',
-     'evidence_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `')))),
+     'evidence_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_claim_candidate')),
   ('fact:union-target:semantic', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'semantic.documentation_observation', 'stable:ut:sem', 'proof', 'proof', 'key:ut:sem',
    TIMESTAMPTZ '2026-09-02 00:00:00+00', clock_timestamp(), FALSE,
    jsonb_build_object('source_id', 'doc-source:union-target', 'content', 'Runbook semantic note',
-     'candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `')))),
+     'candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `'))), fact_domain_family('semantic.documentation_observation')),
   ('fact:union-target:tombstone', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_document', 'stable:ut:tomb', 'proof', 'proof', 'key:ut:tomb',
    TIMESTAMPTZ '2026-09-03 00:00:00+00', clock_timestamp(), TRUE,
-   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')))),
+   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_document')),
   ('fact:union-target:superseded', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:1',
    'documentation_document', 'stable:ut:old', 'proof', 'proof', 'key:ut:old',
    TIMESTAMPTZ '2026-09-03 00:00:00+00', clock_timestamp(), FALSE,
-   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')))),
+   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_document')),
   ('fact:union-target:finding', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'documentation_finding', 'stable:ut:find', 'proof', 'proof', 'key:ut:find',
    TIMESTAMPTZ '2026-09-03 00:00:00+00', clock_timestamp(), FALSE,
-   jsonb_build_object('candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `')))),
+   jsonb_build_object('candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'repository', 'id', '` + docFactsCollectedTarget + `'))), fact_domain_family('documentation_finding')),
   ('fact:union-target:svc-sem', '` + docFactsCollectedScope + `', 'generation:docfacts-collected-0001:2',
    'semantic.documentation_observation', 'stable:ut:svc', 'proof', 'proof', 'key:ut:svc',
    TIMESTAMPTZ '2026-09-02 00:00:05+00', clock_timestamp(), FALSE,
-   jsonb_build_object('candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'service', 'id', 'service:union-payments'))))`, nil},
+   jsonb_build_object('candidate_refs', jsonb_build_array(jsonb_build_object('kind', 'service', 'id', 'service:union-payments'))), fact_domain_family('semantic.documentation_observation'))`, nil},
 		// Bare repo ID scopes: unambiguous (r_deadbeef), scope-only fallback (r_bareonly), ambiguous (r_ambig001).
 		{`
 INSERT INTO ingestion_scopes (
@@ -446,20 +446,20 @@ WHERE scope_id = 'git-repository-scope:repository:r_bareonly'`, nil},
 		{`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES
   ('fact:deadbeef:source', 'git-repository-scope:repository:r_deadbeef', 'generation:r_deadbeef:active',
    'documentation_source', 'stable:db:src', 'git', 'git', 'key:db:src',
    TIMESTAMPTZ '2026-09-02 01:00:00+00', clock_timestamp(),
-   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_deadbeef')))),
+   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_deadbeef'))), fact_domain_family('documentation_source')),
   ('fact:deadbeef:doc', 'git-repository-scope:repository:r_deadbeef', 'generation:r_deadbeef:active',
    'documentation_document', 'stable:db:doc', 'git', 'git', 'key:db:doc',
    TIMESTAMPTZ '2026-09-02 01:00:01+00', clock_timestamp(),
-   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_deadbeef')))),
+   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_deadbeef'))), fact_domain_family('documentation_document')),
   ('fact:bareonly:doc', 'git-repository-scope:repository:r_bareonly', 'generation:r_bareonly:active',
    'documentation_document', 'stable:bo:doc', 'git', 'git', 'key:bo:doc',
    TIMESTAMPTZ '2026-09-02 01:00:02+00', clock_timestamp(),
-   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_bareonly'))))`, nil},
+   jsonb_build_object('linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_bareonly'))), fact_domain_family('documentation_document'))`, nil},
 		{"VACUUM (ANALYZE) fact_records", nil},
 		{"VACUUM (ANALYZE) ingestion_scopes", nil},
 		{"VACUUM (ANALYZE) scope_generations", nil},

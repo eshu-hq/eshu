@@ -43,9 +43,9 @@ func seedGHSACatalogCopy(t *testing.T, ctx context.Context, db *sql.DB, now time
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.cve', $1, 'vulnerability_intelligence',
-                $1, $4, $4, FALSE, $5)`,
+                $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.cve'))`,
 		factPrefix+"-cve", scope, generation, now, cvePayload); err != nil {
 		t.Fatalf("seed GHSA catalog cve fact: %v", err)
 	}
@@ -58,9 +58,9 @@ func seedGHSACatalogCopy(t *testing.T, ctx context.Context, db *sql.DB, now time
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.affected_package', $1, 'vulnerability_intelligence',
-                $1, $4, $4, FALSE, $5)`,
+                $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.affected_package'))`,
 		factPrefix+"-pkg", scope, generation, now, packagePayload); err != nil {
 		t.Fatalf("seed GHSA catalog package fact: %v", err)
 	}
@@ -91,9 +91,9 @@ func seedGHSACatalogCopyCVEOnly(t *testing.T, ctx context.Context, db *sql.DB, n
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.cve', $1, 'vulnerability_intelligence',
-                $1, $4, $4, FALSE, $5)`,
+                $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.cve'))`,
 		factPrefix+"-cve", scope, generation, now, cvePayload); err != nil {
 		t.Fatalf("seed GHSA catalog cve fact: %v", err)
 	}
@@ -193,9 +193,9 @@ func seedGHSACatalogPackageOnly(t *testing.T, ctx context.Context, db *sql.DB, n
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.cve', $1,
-                'vulnerability_intelligence', $1, $4, $4, TRUE, $5)`,
+                'vulnerability_intelligence', $1, $4, $4, TRUE, $5, fact_domain_family('vulnerability.cve'))`,
 		factPrefix+"-cve-tombstone", scope, generation, now, tombstonedCVE); err != nil {
 		t.Fatalf("seed GHSA package-only tombstone fact: %v", err)
 	}
@@ -208,9 +208,9 @@ func seedGHSACatalogPackageOnly(t *testing.T, ctx context.Context, db *sql.DB, n
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.affected_package', $1,
-                'vulnerability_intelligence', $1, $4, $4, FALSE, $5)`,
+                'vulnerability_intelligence', $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.affected_package'))`,
 		factPrefix+"-package", scope, generation, now, packagePayload); err != nil {
 		t.Fatalf("seed GHSA package-only fact: %v", err)
 	}

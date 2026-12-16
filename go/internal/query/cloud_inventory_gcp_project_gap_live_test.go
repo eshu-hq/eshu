@@ -95,6 +95,7 @@ func seedCloudInventoryGCPOrgLevelAssetLiveCorpus(t *testing.T, ctx context.Cont
           scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id),
           generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id),
           fact_kind TEXT NOT NULL,
+          domain_family TEXT NOT NULL,
           stable_fact_key TEXT NOT NULL,
           schema_version TEXT NOT NULL DEFAULT '0.0.0',
           collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -158,9 +159,9 @@ VALUES ($1, $2, 'active', now(), now(), 'snapshot')
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
     collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-    observed_at, ingested_at, is_tombstone, payload
+    observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES ($1, $2, $3, 'reducer_cloud_resource_identity', $1, 1, 'gcp', 0, 'inferred',
-    'reducer', $1, now(), now(), false, $4::jsonb)
+    'reducer', $1, now(), now(), false, $4::jsonb, 'reducer_derived')
 `, "f-org-1", scopeID, generationID, string(payload)); err != nil {
 		t.Fatalf("seed fact_records: %v", err)
 	}

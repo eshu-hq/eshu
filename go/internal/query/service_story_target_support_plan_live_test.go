@@ -100,7 +100,7 @@ SELECT 'gen:ss:' || s || ':' || g, 'scope:ss:' || s, 'proof', clock_timestamp(),
        CASE WHEN g = 3 THEN 'active' ELSE 'superseded' END, clock_timestamp()
 FROM generate_series(1, 200) AS s, generate_series(1, 3) AS g`, nil}, {`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'ss:' || s || ':' || g || ':' || n, 'scope:ss:' || s, 'gen:ss:' || s || ':' || g,
        CASE WHEN n % 100 = 0 THEN 'work_item.record'
             WHEN n % 100 = 1 THEN 'incident_routing.coverage_warning'
@@ -110,7 +110,10 @@ SELECT 'ss:' || s || ':' || g || ':' || n, 'scope:ss:' || s, 'gen:ss:' || s || '
        clock_timestamp() - (n % 1000) * interval '1 minute', clock_timestamp(),
        CASE WHEN n % 100 = 2 AND n % 200 = 2 THEN '{"linked_repository_id":"repo-x"}'::jsonb
             WHEN n % 100 = 2 THEN '{"linked_repository_id":"repo-other"}'::jsonb
-            ELSE '{"text":"z"}'::jsonb END
+            ELSE '{"text":"z"}'::jsonb END, fact_domain_family(CASE WHEN n % 100 = 0 THEN 'work_item.record'
+            WHEN n % 100 = 1 THEN 'incident_routing.coverage_warning'
+            WHEN n % 100 = 2 THEN 'work_item.external_link'
+            ELSE 'content_entity' END)
 FROM generate_series(1, 200) AS s, generate_series(1, 3) AS g, generate_series(1, 1000) AS n`, nil}, {`
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
 VALUES ('scope:jira:1', 'work_item_project', 'jira', 'jira:1', 'jira', 'jira', clock_timestamp(), clock_timestamp(), 'active', 'gen:jira:1:3')`, nil}, {`
@@ -119,12 +122,12 @@ SELECT 'gen:jira:1:' || g, 'scope:jira:1', 'proof', clock_timestamp(), clock_tim
        CASE WHEN g = 3 THEN 'active' ELSE 'superseded' END, clock_timestamp()
 FROM generate_series(1, 3) AS g`, nil}, {`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'jl:' || g || ':' || n, 'scope:jira:1', 'gen:jira:1:' || g, 'work_item.external_link',
        'jl:' || g || ':' || n, 'jira', 'jira', 'jl:' || g || ':' || n,
        clock_timestamp() - (n % 1000) * interval '1 minute', clock_timestamp(),
        CASE WHEN n <= 500 THEN '{"linked_repository_id":"repo-x"}'::jsonb
             WHEN n % 10 = 0 THEN jsonb_build_object('linked_repository_id', 'repo-' || (n % 300))
-            ELSE '{"provider":"jira_cloud","application_name":"Confluence"}'::jsonb END
+            ELSE '{"provider":"jira_cloud","application_name":"Confluence"}'::jsonb END, fact_domain_family('work_item.external_link')
 FROM generate_series(1, 3) AS g, generate_series(1, 50000) AS n`, nil}, {`ANALYZE fact_records`, nil}})
 }

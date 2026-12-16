@@ -75,7 +75,7 @@ INSERT INTO scope_generations (
 );
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
   'finding:aggregate-plan:' || n,
@@ -96,7 +96,7 @@ SELECT
     'states', jsonb_build_object(
       'permission_decision', CASE WHEN n % 20 = 0 THEN 'allowed' ELSE 'denied' END
     )
-  )
+  ), fact_domain_family('documentation_finding')
 FROM generate_series(1, 200000) AS n;
 ANALYZE fact_records;
 `); err != nil {

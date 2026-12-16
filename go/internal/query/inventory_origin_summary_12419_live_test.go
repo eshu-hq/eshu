@@ -101,8 +101,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(b)); err != nil {
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'observed', $5, $1, now(), now(), false, $6::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'observed', $5, $1, now(), now(), false, $6::jsonb, fact_domain_family($4))`,
 			id, scopeID, genID, kind, coll, string(b)); err != nil {
 			t.Fatalf("insert fact %s: %v", id, err)
 		}
@@ -445,7 +445,7 @@ UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, gID,
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'filler12419-tsr-' || $3::text || '-' || g, $1, $2, 'terraform_state_resource',
        'filler12419-tsr-' || $3::text || '-' || g, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state',
@@ -454,7 +454,7 @@ SELECT 'filler12419-tsr-' || $3::text || '-' || g, $1, $2, 'terraform_state_reso
          WHEN g % 3 = 0 THEN jsonb_build_object('address', 'google_compute_instance.f[' || g || ']', 'mode', 'managed', 'attributes', jsonb_build_object('self_link', 'https://www.googleapis.com/compute/v1/projects/proj-filler/zones/us-central1-a/instances/f-' || $3::text || '-' || g))
          WHEN g % 3 = 1 THEN jsonb_build_object('address', 'azurerm_linux_virtual_machine.f[' || g || ']', 'mode', 'managed', 'attributes', jsonb_build_object('id', '/subscriptions/sub-filler/resourceGroups/RG-Filler/providers/Microsoft.Compute/virtualMachines/vm-' || $3::text || '-' || g))
          ELSE jsonb_build_object('address', 'aws_instance.f[' || g || ']', 'mode', 'managed', 'attributes', jsonb_build_object('arn', 'arn:aws:ec2:us-west-2:888888888888:instance/i-tsr-' || $3::text || '-' || lpad(g::text, 4, '0')))
-       END
+       END, fact_domain_family('terraform_state_resource')
 FROM generate_series(1, 200) AS g`, scID, gID, suffix); err != nil {
 			t.Fatalf("seed filler tfstate rows scope %d: %v", sIdx, err)
 		}
@@ -469,14 +469,14 @@ WITH filler AS (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'filler12419-src-' || i, $1, 'gen-aws', 'aws_resource', 'filler12419-src-' || i, '1.0.0', 'aws', 1, 'observed', 'aws', 'filler12419-src-' || i, now(), now(), false,
-       jsonb_build_object('resource_type', 'aws_ec2_instance', 'arn', arn)
+       jsonb_build_object('resource_type', 'aws_ec2_instance', 'arn', arn), fact_domain_family('aws_resource')
 FROM filler
 UNION ALL
 SELECT 'filler12419-id-' || i, $1, 'gen-aws', 'reducer_cloud_resource_identity', 'filler12419-id-' || i, '1.0.0', 'aws', 1, 'inferred', 'aws', 'filler12419-id-' || i, now(), now(), false,
-       jsonb_build_object('cloud_resource_uid', 'cloud_resource:' || uid, 'raw_identity', arn, 'management_origin', 'observed')
+       jsonb_build_object('cloud_resource_uid', 'cloud_resource:' || uid, 'raw_identity', arn, 'management_origin', 'observed'), fact_domain_family('reducer_cloud_resource_identity')
 FROM filler`, awsScope); err != nil {
 		t.Fatalf("seed filler facts: %v", err)
 	}
@@ -620,8 +620,8 @@ VALUES ($1, $2, 'active', now(), now(), 'snapshot')`, genID, scopeID); err != ni
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'aws_resource', $1, '1.0.0', $4, 1, 'observed', $4, $1, now(), now(), false, $5::jsonb)`)
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'aws_resource', $1, '1.0.0', $4, 1, 'observed', $4, $1, now(), now(), false, $5::jsonb, fact_domain_family('aws_resource'))`)
 	if err != nil {
 		t.Fatalf("prepare fact insert: %v", err)
 	}

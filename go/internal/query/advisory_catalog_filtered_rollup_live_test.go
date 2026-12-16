@@ -50,8 +50,8 @@ func seedCatalogFact(t *testing.T, ctx context.Context, db *sql.DB, now time.Tim
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-        VALUES ($1, $2, $3, $4, $1, 'vulnerability_intelligence', $1, $5, $5, $6, $7)`,
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+        VALUES ($1, $2, $3, $4, $1, 'vulnerability_intelligence', $1, $5, $5, $6, $7, fact_domain_family($4))`,
 		factID, scope, generation, kind, now, tombstone, payload); err != nil {
 		t.Fatalf("seed catalog fact %s: %v", factID, err)
 	}

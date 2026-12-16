@@ -220,7 +220,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT
 			'scale-cve-' || g,
 			'vuln-intel://proof/scale-main',
@@ -237,7 +237,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 				'severity_label', CASE WHEN g % 10 = 0 THEN 'CRITICAL' WHEN g % 3 = 0 THEN 'HIGH' ELSE 'MEDIUM' END,
 				'cvss_score', round(((g % 100)::numeric / 10.0), 1),
 				'published_at', '2026-01-01T00:00:00Z'
-			)
+			), fact_domain_family('vulnerability.cve')
 		FROM generate_series(1, 5000) AS g
 	`, now); err != nil {
 		t.Fatalf("seed 5000 scale cves: %v", err)
@@ -245,7 +245,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT
 			'scale-pkg-' || g,
 			'vuln-intel://proof/scale-main',
@@ -261,7 +261,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 				'ecosystem', CASE WHEN g <= 5 THEN 'erlang' WHEN g % 2 = 0 THEN 'npm' ELSE 'pypi' END,
 				'package_id', 'pkg:npm/lib-' || lpad(g::text, 5, '0'),
 				'purl', 'pkg:npm/lib-' || lpad(g::text, 5, '0') || '@1.0.0'
-			)
+			), fact_domain_family('vulnerability.affected_package')
 		FROM generate_series(1, 5000) AS g
 	`, now); err != nil {
 		t.Fatalf("seed 5000 scale pkgs: %v", err)
@@ -269,7 +269,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT
 			'scale-kev-' || g,
 			'vuln-intel://proof/scale-main',
@@ -279,7 +279,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 			'vulnerability_intelligence',
 			'scale-kev-' || g,
 			$1, $1, FALSE,
-			jsonb_build_object('cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'), 'source', 'cisa')
+			jsonb_build_object('cve_id', 'CVE-2026-' || lpad(g::text, 5, '0'), 'source', 'cisa'), fact_domain_family('vulnerability.known_exploited')
 		FROM generate_series(1, 50) AS g
 	`, now); err != nil {
 		t.Fatalf("seed 50 scale kevs: %v", err)
@@ -289,7 +289,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT
 			'scale-ghsa-cve-' || g,
 			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
@@ -306,7 +306,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 				'modified_at', '2026-10-01T00:00:00Z',
 				'severity_label', 'HIGH',
 				'cvss_score', 7.4
-			)
+			), fact_domain_family('vulnerability.cve')
 		FROM generate_series(1, 200) AS g
 	`, now); err != nil {
 		t.Fatalf("seed 200 scale ghsa cves: %v", err)
@@ -314,7 +314,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT
 			'scale-ghsa-pkg-' || g,
 			'vuln-intel://ghsa/reviewed/_window/scale-ghsa',
@@ -330,7 +330,7 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 				'source', 'ghsa',
 				'ecosystem', 'npm',
 				'package_id', 'pkg:npm/ghsa-lib-' || lpad(g::text, 4, '0')
-			)
+			), fact_domain_family('vulnerability.affected_package')
 		FROM generate_series(1, 200) AS g
 	`, now); err != nil {
 		t.Fatalf("seed 200 scale ghsa pkgs: %v", err)
@@ -344,28 +344,28 @@ func seedRollupScaleCatalogFacts(t *testing.T, ctx context.Context, db *sql.DB, 
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO fact_records
 			(fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-			 source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			 source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		VALUES
 			('scale-ghsa-sup-cve-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
 			 'vulnerability.cve', 'scale-ghsa-sup-cve-old', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-old',
 			 $1, $1, FALSE,
 			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'modified_at', '2026-09-01T00:00:00Z', 'severity_label', 'MEDIUM', 'cvss_score', 5.5)),
+			                    'modified_at', '2026-09-01T00:00:00Z', 'severity_label', 'MEDIUM', 'cvss_score', 5.5), fact_domain_family('vulnerability.cve')),
 			('scale-ghsa-sup-pkg-old', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-old', 'generation:scale-ghsa-old-1',
 			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-old', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-old',
 			 $1, $1, FALSE,
 			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-old')),
+			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-old'), fact_domain_family('vulnerability.affected_package')),
 			('scale-ghsa-sup-cve-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
 			 'vulnerability.cve', 'scale-ghsa-sup-cve-new', 'vulnerability_intelligence', 'scale-ghsa-sup-cve-new',
 			 $1, $1, FALSE,
 			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'modified_at', '2026-10-15T00:00:00Z', 'severity_label', 'HIGH', 'cvss_score', 8.2)),
+			                    'modified_at', '2026-10-15T00:00:00Z', 'severity_label', 'HIGH', 'cvss_score', 8.2), fact_domain_family('vulnerability.cve')),
 			('scale-ghsa-sup-pkg-new', 'vuln-intel://ghsa/reviewed/_window/scale-ghsa-new', 'generation:scale-ghsa-new-1',
 			 'vulnerability.affected_package', 'scale-ghsa-sup-pkg-new', 'vulnerability_intelligence', 'scale-ghsa-sup-pkg-new',
 			 $1, $1, FALSE,
 			 jsonb_build_object('advisory_id', 'GHSA-cccc-0000-0001', 'ghsa_id', 'GHSA-cccc-0000-0001', 'source', 'ghsa',
-			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-new'))
+			                    'ecosystem', 'npm', 'package_id', 'pkg:npm/ghsa-sup-new'), fact_domain_family('vulnerability.affected_package'))
 	`, now); err != nil {
 		t.Fatalf("seed superseded GHSA copy: %v", err)
 	}

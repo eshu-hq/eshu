@@ -548,8 +548,8 @@ func seedWinnersDefaultFact(t *testing.T, ctx context.Context, db *sql.DB, factI
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
-  source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, $5, $5, $6::jsonb)`,
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
+) VALUES ($1, $2, $3, $4, $1, '1.0.0', 'synthetic', 1, 'observed', 'synthetic', $1, $5, $5, $6::jsonb, fact_domain_family($4))`,
 		factID, scopeID, generationID, kind, now, string(body),
 	); err != nil {
 		t.Fatalf("insert fact %s: %v", factID, err)
@@ -562,10 +562,10 @@ func assertWinnersDefaultWriteStopArmed(t *testing.T, ctx context.Context, db *s
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
-  source_system, source_fact_key, observed_at, ingested_at, payload
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES ('fact:12095:rejected', $1, $2, 'reducer_supply_chain_impact_finding',
           'fact:12095:rejected', '1.0.0', 'synthetic', 1, 'observed',
-          'synthetic', 'fact:12095:rejected', $3, $3, '{}'::jsonb)`,
+          'synthetic', 'fact:12095:rejected', $3, $3, '{}'::jsonb, fact_domain_family('reducer_supply_chain_impact_finding'))`,
 		winnersDefaultScopeImpact, winnersDefaultGenImpact, now,
 	)
 	var pgErr *pgconn.PgError

@@ -252,7 +252,7 @@ func seedDocumentationRelatedGenerationRows(t *testing.T, ctx context.Context, d
 		_, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
   'fact:' || $2::text || ':' || kind, $1, $2, kind,
@@ -263,7 +263,7 @@ SELECT
     'fact_id', 'fact:' || $2::text || ':' || kind,
     'source_id', 'source:related-generation',
     'source', jsonb_build_object('source_id', 'source:related-generation')
-  )
+  ), fact_domain_family(kind)
 FROM unnest($3::text[]) AS kinds(kind)`, pair.scope, pair.generation, []string{
 			docs.FindingFactKind,
 			docs.EntityMentionFactKind,

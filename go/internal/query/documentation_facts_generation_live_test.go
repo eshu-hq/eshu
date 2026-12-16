@@ -405,7 +405,7 @@ INSERT INTO scope_generations (
 	if _, err := db.ExecContext(ctx, fmt.Sprintf(`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
   'fact:' || $1::text || ':' || CASE WHEN n = 0 THEN 'source' ELSE lpad(n::text, 4, '0') END,
@@ -416,7 +416,8 @@ SELECT
   'proof', 'proof', 'key:' || $1::text || ':' || n,
   TIMESTAMPTZ '2026-09-01 00:00:00+00' + ((n / 5) * interval '1 second'),
   clock_timestamp(),
-  jsonb_build_object('source_id', $3::text, 'document_id', 'doc:' || n)
+  jsonb_build_object('source_id', $3::text, 'document_id', 'doc:' || n), fact_domain_family(CASE WHEN n = 0 THEN 'documentation_source'
+       WHEN n %% 2 = 0 THEN 'documentation_section' ELSE 'documentation_document' END)
 FROM generate_series(0, %d) AS n`, docFactsRowsPerG-1),
 		s.generationID, s.scopeID, docFactsSourceIDFor(s.scopeID)); err != nil {
 		t.Fatalf("seed facts %s: %v", s.generationID, err)
