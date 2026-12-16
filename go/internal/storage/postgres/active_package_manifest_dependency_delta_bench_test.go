@@ -57,8 +57,8 @@ WHERE scope_id LIKE 's-%';
 UPDATE ingestion_scopes SET active_generation_id = 'd-big' WHERE scope_id = 'big';
 
 -- 25 pins per full generation (old and current), 5 manifests per repo.
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT gen||':'||j, sc, gen, 'content_entity', 'content_entity:'||sc||':'||j, 'git', 'content_entity:'||sc||':'||j,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT gen||':'||j, sc, gen, 'content_entity', fact_domain_family('content_entity'), 'content_entity:'||sc||':'||j, 'git', 'content_entity:'||sc||':'||j,
        ts + (j||' ms')::interval, ts, false,
        jsonb_build_object('repo_id', sc, 'relative_path', 'm'||(j%5)||'/package.json', 'entity_type','Variable',
          'entity_name', 'pkg-'||lpad(((i*7+j)%2000)::text,4,'0'),
@@ -67,36 +67,36 @@ FROM (SELECT i, 's-'||lpad(i::text,4,'0') AS sc, g.gen, g.ts FROM generate_serie
       LATERAL (VALUES ('g-old-'||i, now()-interval '2 day' + (i||' s')::interval), ('g-'||i, now()-interval '1 day' + (i||' s')::interval)) AS g(gen, ts)) s,
      generate_series(0,24) j;
 -- small deltas: re-emit the 5 pins of m0/package.json.
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'd-'||i||':'||j, sc, 'd-'||i, 'content_entity', 'content_entity:'||sc||':'||j, 'git', 'content_entity:'||sc||':'||j,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'd-'||i||':'||j, sc, 'd-'||i, 'content_entity', fact_domain_family('content_entity'), 'content_entity:'||sc||':'||j, 'git', 'content_entity:'||sc||':'||j,
        now() + (j||' ms')::interval, now(), false,
        jsonb_build_object('repo_id', sc, 'relative_path', 'm0/package.json', 'entity_type','Variable',
          'entity_name', 'pkg-'||lpad(((i*7+j)%2000)::text,4,'0'),
          'entity_metadata', jsonb_build_object('config_kind','dependency','package_manager','npm','version','2'))
 FROM (SELECT i, 's-'||lpad(i::text,4,'0') AS sc FROM generate_series(1800,1999) i) s, generate_series(0,24,5) j;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'd-'||i||':repository', sc, 'd-'||i, 'repository', 'repository:'||sc, 'git', 'repository:'||sc, now(), now(), false,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'd-'||i||':repository', sc, 'd-'||i, 'repository', fact_domain_family('repository'), 'repository:'||sc, 'git', 'repository:'||sc, now(), now(), false,
        jsonb_build_object('repo_id', sc, 'path', '/repos/'||sc, 'delta_generation', true,
          'delta_relative_paths', jsonb_build_array('m0/package.json'), 'delta_deleted_relative_paths', '[]'::jsonb)
 FROM (SELECT i, 's-'||lpad(i::text,4,'0') AS sc FROM generate_series(1800,1999) i) s;
 
 -- big: 50,000-pin base over 500 manifests; 5,000-row delta over 50 of them.
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'f-big:'||j, 'big', 'f-big', 'content_entity', 'content_entity:big:'||j, 'git', 'content_entity:big:'||j,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'f-big:'||j, 'big', 'f-big', 'content_entity', fact_domain_family('content_entity'), 'content_entity:big:'||j, 'git', 'content_entity:big:'||j,
        now()-interval '1 day' + (j||' ms')::interval, now()-interval '1 day', false,
        jsonb_build_object('repo_id','big','relative_path','m'||(j/100)||'/package.json','entity_type','Variable',
          'entity_name','pkg-'||lpad((j%2000)::text,4,'0'),
          'entity_metadata', jsonb_build_object('config_kind','dependency','package_manager','npm','version','1'))
 FROM generate_series(0,49999) j;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'd-big:'||j, 'big', 'd-big', 'content_entity', 'content_entity:big:'||j, 'git', 'content_entity:big:'||j,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'd-big:'||j, 'big', 'd-big', 'content_entity', fact_domain_family('content_entity'), 'content_entity:big:'||j, 'git', 'content_entity:big:'||j,
        now() + (j||' ms')::interval, now(), false,
        jsonb_build_object('repo_id','big','relative_path','m'||(j/100)||'/package.json','entity_type','Variable',
          'entity_name','pkg-'||lpad((j%2000)::text,4,'0'),
          'entity_metadata', jsonb_build_object('config_kind','dependency','package_manager','npm','version','2'))
 FROM generate_series(0,4999) j;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-SELECT 'd-big:repository', 'big', 'd-big', 'repository', 'repository:big', 'git', 'repository:big', now(), now(), false,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+SELECT 'd-big:repository', 'big', 'd-big', 'repository', fact_domain_family('repository'), 'repository:big', 'git', 'repository:big', now(), now(), false,
        jsonb_build_object('repo_id','big','path','/repos/big','delta_generation',true,
          'delta_relative_paths', (SELECT jsonb_agg('m'||k||'/package.json') FROM generate_series(0,49) k),
          'delta_deleted_relative_paths','[]'::jsonb);

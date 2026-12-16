@@ -37,10 +37,11 @@ func TestContainerImageIdentityHeldSupportStorePostgresLive(t *testing.T) {
 	epoch := containerImageIdentityHeldSupportEpoch(t, db, scopeID, generationID)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
 ) VALUES (
     'legacy:v3-held-loader-live', $1, $2, 'reducer_container_image_identity',
+    fact_domain_family('reducer_container_image_identity'),
     'container_image_identity:legacy', 'git', 'intent:legacy', $4, $4,
     jsonb_build_object(
         'digest', 'sha256:aaaaaaaa',

@@ -184,9 +184,9 @@ func seedParsedFileFact(t *testing.T, ctx context.Context, database db.Executor,
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES ($1, $2, $3, 'file', 'file:' || $2 || ':' || $4, 'git', $4, $5, $5, $6::jsonb)`,
+) VALUES ($1, $2, $3, 'file', fact_domain_family('file'), 'file:' || $2 || ':' || $4, 'git', $4, $5, $5, $6::jsonb)`,
 		factID, scopeID, generationID, relativePath, observedAt, string(payload)); err != nil {
 		t.Fatalf("insert fact %q: %v", factID, err)
 	}

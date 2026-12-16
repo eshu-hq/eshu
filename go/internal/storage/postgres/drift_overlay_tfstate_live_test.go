@@ -486,8 +486,8 @@ INSERT INTO scope_generations
 VALUES ('gen-full-2', 'repository:repo-drift', 'sync', 'commit-full-2', now(), now(), 'superseded', '{}'::jsonb)`)
 	exec("seed gen-full-2 main", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('fact-full2-main', 'repository:repo-drift', 'gen-full-2', 'file', 'file:repo-drift:main.tf',
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ('fact-full2-main', 'repository:repo-drift', 'gen-full-2', 'file', fact_domain_family('file'), 'file:repo-drift:main.tf',
         'git', 'file:repo-drift:main.tf', now(), now(), false,
         '{"repo_id":"repo-drift","relative_path":"main.tf","parsed_file_data":{"terraform_resources":[{"resource_type":"aws_instance","resource_name":"c","path":"main.tf"}]}}'::jsonb)`)
 	activateDriftOverlayGeneration(t, ctx, f.database, configScope, "gen-full", "gen-full-2")

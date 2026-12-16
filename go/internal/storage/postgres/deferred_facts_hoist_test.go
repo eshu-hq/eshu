@@ -282,11 +282,15 @@ func seedDeferredHoistFixture(t *testing.T, ctx context.Context, db *sql.DB) []d
 	}
 
 	for _, row := range rows {
+		domainFamily, err := facts.DomainFamilyForFactKind(row.kind)
+		if err != nil {
+			t.Fatalf("resolve domain family for %q: %v", row.kind, err)
+		}
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $5, 'git', $5, $6, $6, $7::jsonb)`,
-			row.factID, row.scopeID, row.genID, row.kind, row.factID, base, row.payload); err != nil {
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, $4, $8, $5, 'git', $5, $6, $6, $7::jsonb)`,
+			row.factID, row.scopeID, row.genID, row.kind, row.factID, base, row.payload, domainFamily); err != nil {
 			t.Fatalf("seed fact %q: %v", row.factID, err)
 		}
 	}

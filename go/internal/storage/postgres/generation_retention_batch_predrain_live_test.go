@@ -316,13 +316,14 @@ SELECT
     'superseded',
     now() - interval '8 days' - (n * interval '1 minute')
 FROM generate_series(1, 3) AS n`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT
     'fact-batch-' || g.n::text || '-' || f.n::text,
     'scope-batch',
     'gen-batch-old-' || g.n::text,
     'file',
+    fact_domain_family('file'),
     'k-batch-' || g.n::text || '-' || f.n::text,
     'git',
     'k-batch-' || g.n::text || '-' || f.n::text,
@@ -364,13 +365,14 @@ SELECT
     now() - interval '9 days',
     'superseded',
     now() - interval '8 days'`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT
     'fact-resume-' || f.n::text,
     'scope-resume',
     'gen-resume-old',
     'file',
+    fact_domain_family('file'),
     'k-resume-' || f.n::text,
     'git',
     'k-resume-' || f.n::text,
@@ -400,13 +402,14 @@ VALUES ('gen-flip-active', 'scope-flip', 'snapshot', now(), now(), 'active')`,
 VALUES
     ('gen-flip-old', 'scope-flip', 'snapshot', now() - interval '9 days', now() - interval '9 days',
         'superseded', now() - interval '8 days', now() - interval '8 days')`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT
     'fact-flip-' || f.n::text,
     'scope-flip',
     'gen-flip-old',
     'file',
+    fact_domain_family('file'),
     'k-flip-' || f.n::text,
     'git',
     'k-flip-' || f.n::text,

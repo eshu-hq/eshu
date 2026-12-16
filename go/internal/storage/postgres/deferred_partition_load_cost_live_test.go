@@ -277,7 +277,7 @@ func seedDeferredCostPartition(t *testing.T, ctx context.Context, database *sql.
 			t.Fatalf("marshal seed payload: %v", err)
 		}
 		observed := base.Add(time.Duration(i) * time.Second).UTC().Format(time.RFC3339)
-		if _, err := database.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, NOW(), $6)`,
+		if _, err := database.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload) VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, NOW(), $6)`,
 			id, costSeedScope, costSeedGen, kind, observed, string(raw)); err != nil {
 			t.Fatalf("seed fact: %v", err)
 		}

@@ -50,9 +50,9 @@ VALUES ($1, $2, 'commit', $3, $3, 'active', $3)
 			t.Helper()
 			if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
      source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb)
 `, factID, scopeID, genID, kind, observed, payload); err != nil {
 				t.Fatalf("insert fact %s: %v", factID, err)
 			}

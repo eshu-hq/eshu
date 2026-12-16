@@ -344,8 +344,8 @@ func TestFanInActiveGenerationMatchesCorpusLoader(t *testing.T) {
 			// loader can resolve the repo whichever generation ends up active.
 			if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, $3, 'repository', 'code', $1, 'git', $1, $4, $4, $5::jsonb)`,
 				"repo-fact-"+generationID, fixture.scopeID, generationID, ingestedAt,
 				`{"repo_id":"`+fixture.repoID+`","name":"`+fixture.repoID+`"}`); err != nil {
 				t.Fatalf("seed repository fact under %q: %v", generationID, err)

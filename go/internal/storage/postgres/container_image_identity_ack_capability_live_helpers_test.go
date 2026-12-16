@@ -184,11 +184,11 @@ func insertContainerImageIdentityV2Fact(
 	t.Helper()
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     payload
 ) VALUES (
-    $3, $1, $2, 'reducer_container_image_identity', $3,
+    $3, $1, $2, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), $3,
     'reducer', 'git', $3, clock_timestamp(), clock_timestamp(),
     jsonb_build_object(
         'identity_format', 'image_ref_v2',
@@ -203,12 +203,13 @@ INSERT INTO fact_records (
 func containerImageIdentityAckLegacyFactInsertSQL(suffix string) string {
 	return fmt.Sprintf(`
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     collector_kind, source_system, source_fact_key, observed_at, ingested_at,
     payload
 ) VALUES (
     'reducer_container_image_identity:5854-legacy:%s',
     $1, $2, 'reducer_container_image_identity',
+    fact_domain_family('reducer_container_image_identity'),
     'reducer_container_image_identity:5854-legacy:%s',
     'reducer', 'git',
     'reducer_container_image_identity:5854-legacy:%s',

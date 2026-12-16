@@ -167,9 +167,9 @@ func TestFactKeyForeignKeyDropMigrationsAreDeadlockFreeLive(t *testing.T) {
 			}
 			defer func() { _ = writer.Rollback() }()
 			if _, err := writer.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'content', $1, 'git', $1, now(), now(), '{}'::jsonb)`, factID, scope, generation); err != nil {
+VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, now(), now(), '{}'::jsonb)`, factID, scope, generation); err != nil {
 				t.Fatalf("writer inserts fact: %v", err)
 			}
 			conn, pid := migrationConn(t, ctx, database)

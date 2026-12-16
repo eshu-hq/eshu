@@ -90,9 +90,9 @@ VALUES ($1, $2, $3, $4, $5, 'content_file', jsonb_build_object('Path', $6::text,
 VALUES ($1, $2, $3, 'tk', lower($4::text), 1)`, scopeID, generation, documentID, cleanupSeed)
 	}
 	if withFact {
-		f.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+		f.exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'reducer_eshu_search_document', $1, 'git', $1, now(), now(),
+VALUES ($1, $2, $3, 'reducer_eshu_search_document', fact_domain_family('reducer_eshu_search_document'), $1, 'git', $1, now(), now(),
     jsonb_build_object('repo_id', $4::text, 'document', jsonb_build_object('Path', $5::text, 'ContextText', 'token: ' || $6::text)))`,
 			factID, scopeID, generation, repo, path, cleanupSeed)
 	}

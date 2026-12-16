@@ -243,27 +243,27 @@ VALUES ('op1', 'c-oci-payload', 'snapshot', $1, $2, 'active', '{}'::jsonb)`, at(
 VALUES ('gs-stale', 'c-git-stale', 'snapshot', $1, $1, 'superseded', '{}'::jsonb)`, at(-4*time.Hour))
 	fact := func(id, scope, gen, kind, stableKey, system, factKey string, tombstone bool, observed, ingested time.Duration) {
 		t.Helper()
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind,
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
   stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, $6, $7, $8, $9, $10)`,
 			id, scope, gen, kind, stableKey, system, factKey, at(observed), at(ingested), tombstone)
 	}
 	// c-git/g1: two live source facts, one tombstoned source fact (excluded),
 	// one reducer fact with a blank source system.
-	fact("f-sum-g1-s1", "c-git", "g1", "source_observed", "sk-g1-s1", "git", "fk-g1-s1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-g1-s2", "c-git", "g1", "source_observed", "sk-g1-s2", "git", "fk-g1-s2", false, -2*time.Hour, -80*time.Minute)
-	fact("f-sum-g1-tomb", "c-git", "g1", "source_observed", "sk-g1-tomb", "git", "fk-g1-tomb", true, -time.Hour, -70*time.Minute)
-	fact("f-sum-g1-r1", "c-git", "g1", "reducer_derived", "rk-g1-r1", "", "fk-g1-r1", false, -2*time.Hour, -60*time.Minute)
-	fact("f-sum-tie-1", "c-git-tie", "gt1", "source_observed", "sk-tie-1", "git", "fk-tie-1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-blank-1", "c-git-blank", "gb1", "source_observed", "sk-blank-1", "git", "fk-blank-1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-blank-2", "c-git-blank", "gb1", "source_observed", "sk-blank-2", "git", "fk-blank-2", false, -2*time.Hour, -80*time.Minute)
-	fact("f-sum-empty-1", "c-git-empty", "ge1", "source_observed", "sk-empty-1", "git", "fk-empty-1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-stale-active-1", "c-git-stale", "gs-active", "source_observed", "sk-stale-a1", "git", "fk-stale-a1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-stale-old-1", "c-git-stale", "gs-stale", "source_observed", "sk-stale-o1", "stale-sys", "fk-stale-o1", false, -5*time.Hour, -5*time.Hour)
-	fact("f-sum-aws-s1", "c-aws", "a1", "source_observed", "sk-aws-s1", "aws", "fk-aws-s1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-aws-r1", "c-aws", "a1", "reducer_derived", "rk-aws-r1", "aws", "fk-aws-r1", false, -2*time.Hour, -60*time.Minute)
-	fact("f-sum-cf-s1", "c-cf", "cf1", "source_observed", "sk-cf-s1", "git", "fk-cf-s1", false, -2*time.Hour, -90*time.Minute)
-	fact("f-sum-k8s-s1", "c-k8s", "k8s1", "source_observed", "sk-k8s-s1", "git", "fk-k8s-s1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-g1-s1", "c-git", "g1", "file", "sk-g1-s1", "git", "fk-g1-s1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-g1-s2", "c-git", "g1", "file", "sk-g1-s2", "git", "fk-g1-s2", false, -2*time.Hour, -80*time.Minute)
+	fact("f-sum-g1-tomb", "c-git", "g1", "file", "sk-g1-tomb", "git", "fk-g1-tomb", true, -time.Hour, -70*time.Minute)
+	fact("f-sum-g1-r1", "c-git", "g1", "reducer_workload_identity", "rk-g1-r1", "", "fk-g1-r1", false, -2*time.Hour, -60*time.Minute)
+	fact("f-sum-tie-1", "c-git-tie", "gt1", "file", "sk-tie-1", "git", "fk-tie-1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-blank-1", "c-git-blank", "gb1", "file", "sk-blank-1", "git", "fk-blank-1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-blank-2", "c-git-blank", "gb1", "file", "sk-blank-2", "git", "fk-blank-2", false, -2*time.Hour, -80*time.Minute)
+	fact("f-sum-empty-1", "c-git-empty", "ge1", "file", "sk-empty-1", "git", "fk-empty-1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-stale-active-1", "c-git-stale", "gs-active", "file", "sk-stale-a1", "git", "fk-stale-a1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-stale-old-1", "c-git-stale", "gs-stale", "file", "sk-stale-o1", "stale-sys", "fk-stale-o1", false, -5*time.Hour, -5*time.Hour)
+	fact("f-sum-aws-s1", "c-aws", "a1", "aws_resource", "sk-aws-s1", "aws", "fk-aws-s1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-aws-r1", "c-aws", "a1", "reducer_workload_identity", "rk-aws-r1", "aws", "fk-aws-r1", false, -2*time.Hour, -60*time.Minute)
+	fact("f-sum-cf-s1", "c-cf", "cf1", "file", "sk-cf-s1", "git", "fk-cf-s1", false, -2*time.Hour, -90*time.Minute)
+	fact("f-sum-k8s-s1", "c-k8s", "k8s1", "file", "sk-k8s-s1", "git", "fk-k8s-s1", false, -2*time.Hour, -90*time.Minute)
 	workItem := func(id, kind, scope, gen, inst string, updated time.Duration) {
 		t.Helper()
 		exec(`INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind,

@@ -99,9 +99,9 @@ func TestSecurityAlertKeyBackfillProducerConsumerAndExceptAllLive(t *testing.T) 
 	} {
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $1, 'git', $1, NOW(), NOW(), $5, $6::jsonb)`,
+) VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, NOW(), NOW(), $5, $6::jsonb)`,
 			row.id, row.scope, row.gen, row.kind, row.tombstone, row.payload); err != nil {
 			t.Fatalf("seed fact %s: %v", row.id, err)
 		}
@@ -347,16 +347,16 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 		t.Fatalf("pin synchronous plan fixture seed: %v", err)
 	}
 	for _, stmt := range []string{
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 SELECT 'content-' || g, 'scope-plan', 'gen-plan', 'content', 'content-' || g, 'git', 'content-' || g, NOW(), NOW(),
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'content-' || g, 'scope-plan', 'gen-plan', 'content', fact_domain_family('content'), 'content-' || g, 'git', 'content-' || g, NOW(), NOW(),
 		        jsonb_build_object('content', repeat('x', 200))
 		 FROM generate_series(1, 5000) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 SELECT 'alert-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'security_alert.repository_alert', 'alert-' || g, 'github', 'alert-' || g, NOW(), NOW(),
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'alert-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'security_alert.repository_alert', fact_domain_family('security_alert.repository_alert'), 'alert-' || g, 'github', 'alert-' || g, NOW(), NOW(),
 		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 10), 'cve_id', 'CVE-2024-' || g)
 		 FROM generate_series(1, 200) AS g`,
-		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-		 SELECT 'cons-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'reducer_package_consumption_correlation', 'cons-' || g, 'package_registry', 'cons-' || g, NOW(), NOW(),
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'cons-' || lpad(g::text, 5, '0'), 'scope-plan', 'gen-plan', 'reducer_package_consumption_correlation', fact_domain_family('reducer_package_consumption_correlation'), 'cons-' || g, 'package_registry', 'cons-' || g, NOW(), NOW(),
 		        jsonb_build_object('repository_id', 'acme/repo-' || (g % 10), 'package_id', 'pkg:npm/p-' || g)
 		 FROM generate_series(1, 50) AS g`,
 	} {
@@ -427,17 +427,22 @@ func TestSecurityAlertKeyBackfillPlanUsesPartialIndexesLive(t *testing.T) {
 		t.Fatalf("EXPLAIN loadSecurityAlertFactsByIDsSQL: %v", err)
 	}
 	loadNodes := flattenExplainPlanNodes(t, loadPlanJSON)
+	// PostgreSQL 18 B-tree skip scan can satisfy fact_id = ANY($1) via
+	// migration 511's composite unique index (domain_family, fact_id) once
+	// domain_family is populated (#11944 Stage 2B), so accept either unique
+	// fact_id index while still rejecting Seq Scan.
 	sawPkey := false
 	for _, node := range loadNodes {
 		if node.RelationName == "fact_records" && node.NodeType == "Seq Scan" {
 			t.Fatalf("loadSecurityAlertFactsByIDsSQL chose Seq Scan on fact_records:\n%s", loadPlanJSON)
 		}
-		if node.IndexName == "fact_records_pkey" {
+		if node.IndexName == "fact_records_pkey" ||
+			node.IndexName == "fact_records_domain_family_fact_id_uniq" {
 			sawPkey = true
 		}
 	}
 	if !sawPkey {
-		t.Fatalf("loadSecurityAlertFactsByIDsSQL did not use fact_records_pkey:\n%s", loadPlanJSON)
+		t.Fatalf("loadSecurityAlertFactsByIDsSQL did not use fact_records_pkey or fact_records_domain_family_fact_id_uniq:\n%s", loadPlanJSON)
 	}
 }
 

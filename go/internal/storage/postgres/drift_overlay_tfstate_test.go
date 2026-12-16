@@ -181,8 +181,8 @@ VALUES ('st-gen-1', $1, 'sync', $2, $2, 'active', '{}'::jsonb)`, stateScope, now
 		t.Helper()
 		exec("seed fact "+factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5, $6::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, 'repository:repo-drift', $2, 'file', fact_domain_family('file'), $3, 'git', $3, $4, $4, $5, $6::jsonb)`,
 			factID, generationID, file.stableKey, now, file.tombstone, file.payload)
 	}
 	backendEntry := `{"backend_kind":"s3","bucket":"drift-bucket","bucket_is_literal":true,` +
@@ -213,14 +213,14 @@ VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5, $6::
 
 	exec("seed state snapshot", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('fact-state-snapshot', $1, 'st-gen-1', 'terraform_state_snapshot', 'snapshot:st-gen-1',
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('fact-state-snapshot', $1, 'st-gen-1', 'terraform_state_snapshot', fact_domain_family('terraform_state_snapshot'), 'snapshot:st-gen-1',
         'terraform-state', 'snapshot:st-gen-1', $2, $2, '{"lineage":"drift-lineage-1","serial":0}'::jsonb)`, stateScope, now)
 	for _, name := range []string{"a", "b"} {
 		exec("seed state resource "+name, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, 'st-gen-1', 'terraform_state_resource', $3, 'terraform-state', $3, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, $2, 'st-gen-1', 'terraform_state_resource', fact_domain_family('terraform_state_resource'), $3, 'terraform-state', $3, $4, $4, $5::jsonb)`,
 			"fact-state-"+name, stateScope, "state:aws_instance."+name, now,
 			`{"address":"aws_instance.`+name+`","type":"aws_instance","attributes":{}}`)
 	}
@@ -255,14 +255,14 @@ VALUES ($1, 'repository:repo-drift', 'sync', true, $2,
 		generationID, commit, now)
 	exec("seed "+generationID+" repository fact", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'repository:repo-drift', $2, 'repository', 'repository:repo-drift', 'git', 'repository:repo-drift', $3, $3, $4::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, 'repository:repo-drift', $2, 'repository', fact_domain_family('repository'), 'repository:repo-drift', 'git', 'repository:repo-drift', $3, $3, $4::jsonb)`,
 		"fact-"+generationID+"-repo", generationID, now, repositoryPayload)
 	for _, file := range files {
 		exec("seed fact "+file.factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5, $6::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ($1, 'repository:repo-drift', $2, 'file', fact_domain_family('file'), $3, 'git', $3, $4, $4, $5, $6::jsonb)`,
 			file.factID, generationID, file.stableKey, now, file.tombstone, file.payload)
 	}
 }

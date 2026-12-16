@@ -121,22 +121,22 @@ func TestArgoCDManifestScopeIndexLiveProof(t *testing.T) {
 	// Add tombstoned matching generation, empty generation, config-only generation, non-prefixed config scope, and unindexed fallback generation.
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-tombstone", "repository", "gen-tombstone", "active", sql.NullString{String: "gen-tombstone", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('f-tomb-1', 'git-repository-scope:repo-tombstone', 'gen-tombstone', 'content', 'f-tomb-1', 'git', 'f-tomb-1', $1, $1, true, '{"repo_id":"repo-tombstone","content_path":"deleted/app.yaml","content":"argoproj.io/v1alpha1"}'::jsonb)`, baseTime); err != nil {
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES ('f-tomb-1', 'git-repository-scope:repo-tombstone', 'gen-tombstone', 'content', fact_domain_family('content'), 'f-tomb-1', 'git', 'f-tomb-1', $1, $1, true, '{"repo_id":"repo-tombstone","content_path":"deleted/app.yaml","content":"argoproj.io/v1alpha1"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed tombstone fact: %v", err)
 	}
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-empty", "repository", "gen-empty", "active", sql.NullString{String: "gen-empty", Valid: true}, baseTime)
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-cfg-only", "repository", "gen-cfg-only", "active", sql.NullString{String: "gen-cfg-only", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-cfg-1', 'git-repository-scope:repo-cfg-only', 'gen-cfg-only', 'content', 'f-cfg-1', 'git', 'f-cfg-1', $1, $1, '{"repo_id":"repo-cfg-only","content_path":"envs/prod/config.yml","content_body":"service: billing"}'::jsonb),
-       ('f-cfg-2', 'git-repository-scope:repo-cfg-only', 'gen-cfg-only', 'file', 'f-cfg-2', 'git', 'f-cfg-2', $1, $1, '{"repo_id":"repo-cfg-only","relative_path":"envs/stage/config.json"}'::jsonb)`, baseTime); err != nil {
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-cfg-1', 'git-repository-scope:repo-cfg-only', 'gen-cfg-only', 'content', fact_domain_family('content'), 'f-cfg-1', 'git', 'f-cfg-1', $1, $1, '{"repo_id":"repo-cfg-only","content_path":"envs/prod/config.yml","content_body":"service: billing"}'::jsonb),
+       ('f-cfg-2', 'git-repository-scope:repo-cfg-only', 'gen-cfg-only', 'file', fact_domain_family('file'), 'f-cfg-2', 'git', 'f-cfg-2', $1, $1, '{"repo_id":"repo-cfg-only","relative_path":"envs/stage/config.json"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed cfg-only facts: %v", err)
 	}
 	argoCDSeedLiveScopeGen(t, ctx, database, "synthetic-repo-nonprefixed", "repository", "gen-nonprefixed", "active", sql.NullString{String: "gen-nonprefixed", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-np-1', 'synthetic-repo-nonprefixed', 'gen-nonprefixed', 'content', 'f-np-1', 'git', 'f-np-1', $1, $1, '{"repo_id":"repo-nonprefixed","content_path":"cfg/app.yaml"}'::jsonb)`, baseTime); err != nil {
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-np-1', 'synthetic-repo-nonprefixed', 'gen-nonprefixed', 'content', fact_domain_family('content'), 'f-np-1', 'git', 'f-np-1', $1, $1, '{"repo_id":"repo-nonprefixed","content_path":"cfg/app.yaml"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed non-prefixed fact: %v", err)
 	}
 
@@ -170,14 +170,14 @@ VALUES ('f-np-1', 'synthetic-repo-nonprefixed', 'gen-nonprefixed', 'content', 'f
 	// until BackfillArgoCDManifestScopeIndex converges them.
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-unindexed-fallback", "repository", "gen-unindexed", "active", sql.NullString{String: "gen-unindexed", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-unindexed', 'content', 'f-unidx-1', 'git', 'f-unidx-1', $1, $1, '{"repo_id":"repo-unindexed-fallback","content_path":"gitops/appset.yaml","content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, baseTime); err != nil {
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-unidx-1', 'git-repository-scope:repo-unindexed-fallback', 'gen-unindexed', 'content', fact_domain_family('content'), 'f-unidx-1', 'git', 'f-unidx-1', $1, $1, '{"repo_id":"repo-unindexed-fallback","content_path":"gitops/appset.yaml","content":"apiVersion: argoproj.io/v1alpha1"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed unindexed fallback fact: %v", err)
 	}
 	argoCDSeedLiveScopeGen(t, ctx, database, "git-repository-scope:repo-unindexed-plain", "repository", "gen-unindexed-plain", "active", sql.NullString{String: "gen-unindexed-plain", Valid: true}, baseTime)
 	if _, err := database.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unindexed-plain', 'file', 'f-unidx-plain', 'git', 'f-unidx-plain', $1, $1, '{"repo_id":"repo-unindexed-plain","relative_path":"src/main.go"}'::jsonb)`, baseTime); err != nil {
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-unidx-plain', 'git-repository-scope:repo-unindexed-plain', 'gen-unindexed-plain', 'file', fact_domain_family('file'), 'f-unidx-plain', 'git', 'f-unidx-plain', $1, $1, '{"repo_id":"repo-unindexed-plain","relative_path":"src/main.go"}'::jsonb)`, baseTime); err != nil {
 		t.Fatalf("seed unindexed plain fact: %v", err)
 	}
 

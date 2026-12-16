@@ -114,9 +114,9 @@ VALUES ('reverse-gone', $1, $2, 'repo-keys', '|gone|')`, scope, active); err != 
 		t.Fatalf("begin fact writer: %v", err)
 	}
 	if _, err := writer.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
     source_fact_key, observed_at, ingested_at, payload)
-VALUES ('reverse-writer', $1, $2, 'content', 'reverse-writer', 'git', 'reverse-writer', now(), now(), '{}'::jsonb)`, scope, active); err != nil {
+VALUES ('reverse-writer', $1, $2, 'content', fact_domain_family('content'), 'reverse-writer', 'git', 'reverse-writer', now(), now(), '{}'::jsonb)`, scope, active); err != nil {
 		_ = writer.Rollback()
 		t.Fatalf("fact writer insert: %v", err)
 	}

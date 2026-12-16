@@ -83,9 +83,9 @@ ON CONFLICT (generation_id) DO UPDATE SET status = EXCLUDED.status, activated_at
 		t.Helper()
 		if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
    observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, 'aws', $5, $6, $6, $7, $8::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'aws', $5, $6, $6, $7, $8::jsonb)`,
 			prefix+"-fact-"+key, scopeID, genID, kind, key, now, tombstone, payload,
 		); err != nil {
 			t.Fatalf("seed fact %s/%s: %v", genID, key, err)
@@ -289,9 +289,9 @@ VALUES ($1, $2, 'manual', $3, $3, $4, $3)`, gen, scopeB, now, status); err != ni
 	// B1 admitted the uid; B2's admission has not run yet, so B2 has no rows.
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key,
    observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $5, 'aws', $5, $6, $6, FALSE, $7::jsonb)`,
+VALUES ($1, $2, $3, $4, fact_domain_family($4), $5, 'aws', $5, $6, $6, FALSE, $7::jsonb)`,
 		prefix+"-fact-held", scopeB, genB1, cloudRetractAdmissionFactKind, "k-held", now,
 		fmt.Sprintf(`{"cloud_resource_uid": %q}`, uidHeld)); err != nil {
 		t.Fatalf("seed admission: %v", err)

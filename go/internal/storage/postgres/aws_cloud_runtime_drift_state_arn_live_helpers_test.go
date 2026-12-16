@@ -103,9 +103,9 @@ FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g`, stateScopes, aws
   (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
 VALUES ('%s', '%s', 'snapshot', now(), now(), 'active', '{}'::jsonb)`, awsGeneration, awsScope),
 		fmt.Sprintf(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
    source_fact_key, observed_at, ingested_at, payload)
-SELECT 'aws:' || k, '%s', '%s', 'aws_resource', 'a' || k, 'aws', 'sa' || k, now(), now(),
+SELECT 'aws:' || k, '%s', '%s', 'aws_resource', fact_domain_family('aws_resource'), 'a' || k, 'aws', 'sa' || k, now(), now(),
        jsonb_build_object('arn', CASE WHEN k %% 2 = 1
            THEN 'arn:aws:s3:::b-' || (1 + (k * 7) %% %d) || '-' || (4 * (1 + k %% 6))
            ELSE 'arn:aws:s3:::unmatched-' || k END,
@@ -113,10 +113,10 @@ SELECT 'aws:' || k, '%s', '%s', 'aws_resource', 'a' || k, 'aws', 'sa' || k, now(
 FROM generate_series(1, %d) AS k`, awsScope, awsGeneration, stateScopes, awsResources),
 	}
 	stateRows := fmt.Sprintf(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
    source_fact_key, observed_at, ingested_at, payload)
 SELECT 'tf:' || i || ':' || g || ':' || j, 'state_snapshot:s3:h' || i, 'state:' || i || ':g' || g,
-       'terraform_state_resource', 'k' || i || ':' || j, 'terraform_state', 'sk' || i || ':' || j, now(), now(),
+       'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'k' || i || ':' || j, 'terraform_state', 'sk' || i || ':' || j, now(), now(),
        jsonb_build_object(
          'address', 'aws_s3_bucket.r' || j, 'type', 'aws_s3_bucket', 'mode', 'managed',
          'attributes', CASE

@@ -84,7 +84,7 @@ func TestECSRuntimeIndexUpgradeLive(t *testing.T) {
 		assertECSIndexState(t, ctx, database, name, false)
 	}
 
-	held := holdECSIndexWriter(t, ctx, database, "ecs-index-held-concurrent")
+	held := holdECSIndexWriter(t, ctx, database, "ecs-index-held-concurrent", false)
 	defer func() { _ = held.Rollback() }()
 	applied := make(chan error, 1)
 	started := time.Now()
@@ -92,7 +92,7 @@ func TestECSRuntimeIndexUpgradeLive(t *testing.T) {
 		applied <- applyBootstrapDefinitionsWith(ctx, exec, ecsUpgrade, slog.Default(), schemaBootstrapCoordination{})
 	}()
 	waitECSIndexBuild(t, ctx, database, true)
-	if err := writeECSIndexFact(ctx, database, "ecs-index-second-concurrent", 300*time.Millisecond); err != nil {
+	if err := writeECSIndexFact(ctx, database, "ecs-index-second-concurrent", 300*time.Millisecond, false); err != nil {
 		t.Fatalf("second fact writer during observed concurrent index build: %v", err)
 	}
 	select {
@@ -139,7 +139,16 @@ type ecsIndexFactExecutor interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
-func insertECSIndexFact(ctx context.Context, exec ecsIndexFactExecutor, id string) error {
+func insertECSIndexFact(ctx context.Context, exec ecsIndexFactExecutor, id string, withDomainFamily bool) error {
+	if withDomainFamily {
+		_, err := exec.ExecContext(ctx, `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family,
+  stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ($1, 'scope:ecs-index-proof', 'generation:ecs-index-proof', 'aws_resource',
+  fact_domain_family('aws_resource'), $1, 'proof', $1, clock_timestamp(), clock_timestamp(),
+  '{"resource_type":"aws_ecs_task","state":"RUNNING","attributes":{"cluster_arn":"arn:aws:ecs:us-east-1:123456789012:cluster/proof","group":"service:proof"}}'::jsonb)`, id)
+		return err
+	}
 	_, err := exec.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind,
   stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
@@ -149,20 +158,20 @@ VALUES ($1, 'scope:ecs-index-proof', 'generation:ecs-index-proof', 'aws_resource
 	return err
 }
 
-func holdECSIndexWriter(t *testing.T, ctx context.Context, database *sql.DB, id string) *sql.Tx {
+func holdECSIndexWriter(t *testing.T, ctx context.Context, database *sql.DB, id string, withDomainFamily bool) *sql.Tx {
 	t.Helper()
 	transaction, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin held fact writer: %v", err)
 	}
-	if err := insertECSIndexFact(ctx, transaction, id); err != nil {
+	if err := insertECSIndexFact(ctx, transaction, id, withDomainFamily); err != nil {
 		_ = transaction.Rollback()
 		t.Fatalf("insert held fact writer: %v", err)
 	}
 	return transaction
 }
 
-func writeECSIndexFact(ctx context.Context, database *sql.DB, id string, lockTimeout time.Duration) error {
+func writeECSIndexFact(ctx context.Context, database *sql.DB, id string, lockTimeout time.Duration, withDomainFamily bool) error {
 	transaction, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin second fact writer: %w", err)
@@ -171,7 +180,7 @@ func writeECSIndexFact(ctx context.Context, database *sql.DB, id string, lockTim
 	if _, err := transaction.ExecContext(ctx, "SELECT set_config('lock_timeout', $1, true)", lockTimeout.String()); err != nil {
 		return fmt.Errorf("set second writer lock timeout: %w", err)
 	}
-	if err := insertECSIndexFact(ctx, transaction, id); err != nil {
+	if err := insertECSIndexFact(ctx, transaction, id, withDomainFamily); err != nil {
 		return fmt.Errorf("insert second fact: %w", err)
 	}
 	return transaction.Commit()
@@ -202,7 +211,7 @@ WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()
 
 func proveECSOrdinaryIndexBlocksWriter(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	held := holdECSIndexWriter(t, ctx, database, "ecs-index-held-ordinary")
+	held := holdECSIndexWriter(t, ctx, database, "ecs-index-held-ordinary", true)
 	defer func() { _ = held.Rollback() }()
 	control := Definition{
 		Name: "ecs_runtime_ordinary_control",
@@ -219,7 +228,7 @@ func proveECSOrdinaryIndexBlocksWriter(t *testing.T, ctx context.Context, databa
 		applied <- applyBootstrapDefinitionsWith(ctx, SQLDB{DB: database}, []Definition{control}, slog.Default(), schemaBootstrapCoordination{})
 	}()
 	waitECSIndexBuild(t, ctx, database, false)
-	err := writeECSIndexFact(ctx, database, "ecs-index-second-ordinary", 200*time.Millisecond)
+	err := writeECSIndexFact(ctx, database, "ecs-index-second-ordinary", 200*time.Millisecond, true)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
 		t.Fatalf("ordinary index queued writer: err=%v, want 55P03 lock timeout", err)
