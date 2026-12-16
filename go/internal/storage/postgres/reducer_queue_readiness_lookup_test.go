@@ -54,7 +54,8 @@ func queryHasRankOnceRepresentativeReadinessGate(query, workAlias, requirementAl
 	return queryHasPayloadReadinessLookup(query, workAlias, requirementAlias, phaseAlias) &&
 		strings.Contains(query, "AS readiness_ok") &&
 		strings.Contains(query, "reps_ranked AS MATERIALIZED (") &&
-		strings.Contains(query, "FROM base\n    WHERE readiness_ok") &&
+		strings.Contains(query, "FROM base\n") &&
+		strings.Contains(query, "\n    WHERE readiness_ok\n") &&
 		strings.Contains(query, "reps.same_rn = 1")
 }
 

@@ -173,7 +173,7 @@ stale_reducer_candidates AS MATERIALIZED (
                 stale.domain <> 'observability_coverage_materialization'
                 OR (
                     COALESCE(stale.payload->>'reason', '') <> 'observability source facts observed'
-                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) LIKE 'aws_resource_materialization:%'
+                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) NOT LIKE 'observability_topology:%'
                 )
             )
             AND NOT EXISTS (
@@ -198,7 +198,7 @@ stale_reducer_candidates AS MATERIALIZED (
                 stale.domain <> 'observability_coverage_materialization'
                 OR (
                     COALESCE(stale.payload->>'reason', '') <> 'observability source facts observed'
-                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) LIKE 'aws_resource_materialization:%'
+                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) NOT LIKE 'observability_topology:%'
                 )
             )
             AND NOT EXISTS (
@@ -371,7 +371,7 @@ readiness_missing AS MATERIALIZED (
                 w.domain <> 'observability_coverage_materialization'
                 OR (
                     COALESCE(w.payload->>'reason', '') <> 'observability source facts observed'
-                    AND COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id) LIKE 'aws_resource_materialization:%'
+                    AND COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id) NOT LIKE 'observability_topology:%'
                 )
             )
             AND NOT EXISTS (

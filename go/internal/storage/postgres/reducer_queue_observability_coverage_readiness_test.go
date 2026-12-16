@@ -138,7 +138,7 @@ func TestReducerClaimReadinessGateExemptsObservabilityOnlyScopes(t *testing.T) {
 			for _, want := range []string{
 				tc.workAlias + ".domain <> 'observability_coverage_materialization'",
 				"COALESCE(" + tc.workAlias + ".payload->>'reason', '') <> 'observability source facts observed'",
-				"COALESCE(NULLIF(" + tc.workAlias + ".payload->>'entity_key', ''), " + tc.workAlias + ".scope_id) LIKE 'aws_resource_materialization:%'",
+				"COALESCE(NULLIF(" + tc.workAlias + ".payload->>'entity_key', ''), " + tc.workAlias + ".scope_id) NOT LIKE 'observability_topology:%'",
 			} {
 				if !strings.Contains(tc.query, want) {
 					t.Fatalf("%s claim query missing observability-only readiness exemption %q:\n%s", name, want, tc.query)

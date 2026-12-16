@@ -408,11 +408,12 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 // across 4 equivalence classes.
 //
 // For observability_coverage_materialization, the cloud_resource_uid gate only
-// applies to AWS/hybrid intents (reason <> 'observability source facts observed'
-// AND entity_key LIKE 'aws_resource_materialization:%') so observability-only
+// applies to AWS/hybrid or unknown intents (reason <> 'observability source facts observed'
+// AND entity_key NOT LIKE 'observability_topology:%') so observability-only
 // scopes — both new observability_topology:<scope> rows and legacy pending
-// rows with aws_resource_materialization:<scope> — are immediately claimable
-// without deadlocking on a CloudResource phase that never publishes (#12876).
+// rows with reason = 'observability source facts observed' — are immediately
+// claimable without deadlocking on a CloudResource phase that never publishes,
+// while empty or unknown entity_keys fail closed to gated (#12876).
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1
@@ -422,7 +423,7 @@ func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requir
                 ` + workAlias + `.domain <> 'observability_coverage_materialization'
                 OR (
                     COALESCE(` + workAlias + `.payload->>'reason', '') <> 'observability source facts observed'
-                    AND COALESCE(NULLIF(` + workAlias + `.payload->>'entity_key', ''), ` + workAlias + `.scope_id) LIKE 'aws_resource_materialization:%'
+                    AND COALESCE(NULLIF(` + workAlias + `.payload->>'entity_key', ''), ` + workAlias + `.scope_id) NOT LIKE 'observability_topology:%'
                 )
             )
             AND NOT EXISTS (

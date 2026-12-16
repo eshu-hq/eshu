@@ -202,6 +202,12 @@ SET status = CASE
         THEN clock_timestamp()
         ELSE work.reopened_at
     END,
+    last_requeue_reason = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN 'producer_activation_settle'
+        ELSE work.last_requeue_reason
+    END,
     visible_at = clock_timestamp(),
     next_attempt_at = clock_timestamp(),
     updated_at = clock_timestamp()
