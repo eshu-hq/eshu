@@ -1,8 +1,9 @@
 // pages/findings/FindingsWorkbench.test.tsx
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { FindingsCloudSummaryPanel } from "./FindingsCloudSummaryPanel";
 import { createDemoApiClient } from "../../api/demoClient";
 import { demoModel } from "../../console/demoModel";
 import { FindingsPage } from "../FindingsPage";
@@ -107,5 +108,52 @@ describe("FindingsPage 4-tab workbench (demo client)", () => {
     await screen.findByText("js/sql-injection");
     expect(screen.getByText("go/ssrf")).toBeInTheDocument();
     expect(screen.getByLabelText("Code scanning severity")).toHaveValue("");
+  });
+
+  it("formats large cloud finding summary KPI counts with compact fmt notation", () => {
+    render(
+      <FindingsCloudSummaryPanel
+        canPrev={false}
+        error={null}
+        groupBy="account_id"
+        loading={false}
+        offset={0}
+        onChangeGroupBy={vi.fn()}
+        onNextOffset={vi.fn()}
+        onPrevOffset={vi.fn()}
+        onRetry={vi.fn()}
+        onSelectBucket={vi.fn()}
+        page={{
+          data: {
+            count: 0,
+            groupBy: "account_id",
+            groups: [],
+            limit: 50,
+            nextOffset: null,
+            offset: 0,
+            totalFindings: 14280,
+            totalGroups: 0,
+            totals: {
+              crossToolDeduped: 1200,
+              exploitAvailable: 2660,
+              fixAvailable: 5400,
+            },
+            truncated: false,
+          },
+          truth: {
+            basis: "authoritative_graph",
+            capability: "cloud_findings.summary",
+            freshness: { state: "fresh" },
+            level: "exact",
+            profile: "production",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("14.3k")).toBeInTheDocument();
+    expect(screen.getByText("2.7k")).toBeInTheDocument();
+    expect(screen.getByText("5.4k")).toBeInTheDocument();
+    expect(screen.getByText("1.2k")).toBeInTheDocument();
   });
 });

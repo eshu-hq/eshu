@@ -162,18 +162,25 @@ export function CloudResourceInspector({
       {attributes.length > 0 ? (
         <>
           <h4 className="cloud-inspector-section">Attributes</h4>
-          <table className="tbl cloud-attributes">
-            <tbody>
-              {attributes.map(([key, value]) => (
-                <tr key={key}>
-                  <th scope="row" className="mono">
-                    {key}
-                  </th>
-                  <td className="mono">{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div
+            aria-label="Resource attributes table"
+            className="cloud-attributes-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table className="tbl cloud-attributes">
+              <tbody>
+                {attributes.map(([key, value]) => (
+                  <tr key={key}>
+                    <th scope="row" className="mono">
+                      {key}
+                    </th>
+                    <td className="mono">{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       ) : null}
 

@@ -16,7 +16,7 @@ import type {
   ExposureSectionPage,
 } from "../../api/exposureWorkbench";
 import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
-import { uiTruth } from "../../console/types";
+import { fmt, uiTruth } from "../../console/types";
 
 interface ExposureComputeSummaryPanelProps {
   readonly canPrev: boolean;
@@ -58,34 +58,34 @@ export function ExposureComputeSummaryPanel({
         <StatTile
           color="var(--ember)"
           label="Compute resources"
-          sub={data ? `${data.totals.totalFindingsCount} total findings` : "matched fleet"}
-          value={data ? data.totals.totalResources : "—"}
+          sub={data ? `${fmt(data.totals.totalFindingsCount)} total findings` : "matched fleet"}
+          value={data ? fmt(data.totals.totalResources) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Critical findings"
           sub={
             data
-              ? `${data.totals.criticalWithExploitAndFixCount} exploit+fix · ${data.totals.withPublicExploit} w/ exploit`
+              ? `${fmt(data.totals.criticalWithExploitAndFixCount)} exploit+fix · ${fmt(data.totals.withPublicExploit)} w/ exploit`
               : "severity & exploit"
           }
-          value={data ? data.totals.criticalCount : "—"}
+          value={data ? fmt(data.totals.criticalCount) : "—"}
         />
         <StatTile
           color="var(--med)"
           label="EOL resources"
           sub="end-of-life runtimes"
-          value={data ? data.totals.eolResources : "—"}
+          value={data ? fmt(data.totals.eolResources) : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="With fix available"
           sub={
             data
-              ? `OS ${data.totals.fixOsUpdate} · Kernel ${data.totals.fixKernelReboot} · App ${data.totals.fixAppDep}`
+              ? `OS ${fmt(data.totals.fixOsUpdate)} · Kernel ${fmt(data.totals.fixKernelReboot)} · App ${fmt(data.totals.fixAppDep)}`
               : "actionable remediation"
           }
-          value={data ? data.totals.withFixAvailable : "—"}
+          value={data ? fmt(data.totals.withFixAvailable) : "—"}
         />
       </div>
 

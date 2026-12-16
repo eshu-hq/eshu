@@ -24,7 +24,7 @@ import {
 import type { EshuApiClient } from "../../api/client";
 import { loadCloudflareEdgePage, type CloudflareEdgeSection } from "../../api/exposureWorkbench";
 import { StatTile, TruthChip } from "../../components/atoms";
-import { uiTruth } from "../../console/types";
+import { fmt, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface ExposureCloudflareEdgeTabProps {
@@ -216,20 +216,20 @@ export function ExposureCloudflareEdgeTab({
         <StatTile
           color="var(--ember)"
           label="DNS records"
-          sub={summary ? `${summary.proxiedRecords} proxied` : "edge DNS"}
-          value={summary ? summary.totalDnsRecords : "—"}
+          sub={summary ? `${fmt(summary.proxiedRecords)} proxied` : "edge DNS"}
+          value={summary ? fmt(summary.totalDnsRecords) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Origin bypass risks"
-          sub={summary ? `${summary.downstreamToxicHosts} toxic hosts` : "exposed origins"}
-          value={summary ? summary.originBypassRisks : "—"}
+          sub={summary ? `${fmt(summary.downstreamToxicHosts)} toxic hosts` : "exposed origins"}
+          value={summary ? fmt(summary.originBypassRisks) : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="Protected origins"
           sub="Cloudflare-only ingress"
-          value={summary ? summary.protectedRecords : "—"}
+          value={summary ? fmt(summary.protectedRecords) : "—"}
         />
         <StatTile
           color="var(--blue)"

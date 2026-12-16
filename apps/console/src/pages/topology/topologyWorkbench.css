@@ -228,6 +228,11 @@
   color: var(--bone);
 }
 
+.topology-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .topology-wb-pager {
   align-items: center;
   border-top: 1px solid var(--line);

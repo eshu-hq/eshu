@@ -272,67 +272,74 @@ export function SbomSubjectsTab({
               <p>Loading SBOM subjects…</p>
             </div>
           ) : (
-            <table className="tbl sbom-table">
-              <thead>
-                <tr>
-                  <th>{colHeading}</th>
-                  <th>Attachments</th>
-                </tr>
-              </thead>
-              <tbody>
-                {buckets.map((bucket) => {
-                  const rowDim = bucket.dimension || groupBy;
-                  const unknown = isUnknownBucket(bucket.value);
-                  const isSel =
-                    !unknown && rowDim === "subject_digest" && activeSubject === bucket.value;
-                  const displayVal =
-                    rowDim === "subject_digest" ? shortDigest(bucket.value) : bucket.value;
-                  return (
-                    <tr
-                      className={isSel ? "is-sel" : undefined}
-                      key={`${rowDim}:${bucket.value}`}
-                      onClick={unknown ? undefined : () => onBucketClick(rowDim, bucket.value)}
-                    >
-                      <td
-                        className="t-name mono sbom-digest-cell"
-                        title={
-                          unknown
-                            ? "Unresolved subject buckets cannot be drilled down directly; filter in Attachments Explorer instead."
-                            : bucket.value
-                        }
+            <div
+              aria-label="SBOM subjects table"
+              className="table-scroll"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="tbl sbom-table">
+                <thead>
+                  <tr>
+                    <th>{colHeading}</th>
+                    <th>Attachments</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buckets.map((bucket) => {
+                    const rowDim = bucket.dimension || groupBy;
+                    const unknown = isUnknownBucket(bucket.value);
+                    const isSel =
+                      !unknown && rowDim === "subject_digest" && activeSubject === bucket.value;
+                    const displayVal =
+                      rowDim === "subject_digest" ? shortDigest(bucket.value) : bucket.value;
+                    return (
+                      <tr
+                        className={isSel ? "is-sel" : undefined}
+                        key={`${rowDim}:${bucket.value}`}
+                        onClick={unknown ? undefined : () => onBucketClick(rowDim, bucket.value)}
                       >
-                        {unknown ? (
-                          <span className="t-mut">{displayVal}</span>
-                        ) : (
-                          <button
-                            className="sbom-bucket-btn mono"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onBucketClick(rowDim, bucket.value);
-                            }}
-                            type="button"
-                          >
-                            {displayVal}
-                          </button>
-                        )}
-                      </td>
-                      <td>
-                        <Badge tone="teal">{bucket.count}</Badge>
+                        <td
+                          className="t-name mono sbom-digest-cell"
+                          title={
+                            unknown
+                              ? "Unresolved subject buckets cannot be drilled down directly; filter in Attachments Explorer instead."
+                              : bucket.value
+                          }
+                        >
+                          {unknown ? (
+                            <span className="t-mut">{displayVal}</span>
+                          ) : (
+                            <button
+                              className="sbom-bucket-btn mono"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onBucketClick(rowDim, bucket.value);
+                              }}
+                              type="button"
+                            >
+                              {displayVal}
+                            </button>
+                          )}
+                        </td>
+                        <td>
+                          <Badge tone="teal">{bucket.count}</Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {buckets.length === 0 ? (
+                    <tr>
+                      <td className="empty" colSpan={2}>
+                        {inventoryUnavailable
+                          ? "SBOM evidence unavailable — requires the sbom-attestation collector and reducer read model."
+                          : "No SBOM/attestation subjects from this source."}
                       </td>
                     </tr>
-                  );
-                })}
-                {buckets.length === 0 ? (
-                  <tr>
-                    <td className="empty" colSpan={2}>
-                      {inventoryUnavailable
-                        ? "SBOM evidence unavailable — requires the sbom-attestation collector and reducer read model."
-                        : "No SBOM/attestation subjects from this source."}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
           )}
 
           {truncated || offset > 0 ? (

@@ -26,7 +26,7 @@ import type { EshuApiClient } from "../../api/client";
 import type { IacResourceKind } from "../../api/iacResources";
 import { FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
 import type { ConsoleModel } from "../../console/types";
-import { uiFresh, uiTruth } from "../../console/types";
+import { fmt, uiFresh, uiTruth } from "../../console/types";
 
 const PAGE_SIZE = 25;
 
@@ -130,8 +130,8 @@ export function IacResourcesTab({
             : "rows";
   const kind = applied.filters.kind;
   const currentKindTotal = summary?.byKind[kind] ?? livePage?.count ?? all.length;
-  const typeCount = summary?.truncated.types ? `${types.length}+` : types.length;
-  const moduleCount = summary?.truncated.modules ? `${modules.length}+` : modules.length;
+  const typeCount = summary?.truncated.types ? `${fmt(types.length)}+` : fmt(types.length);
+  const moduleCount = summary?.truncated.modules ? `${fmt(modules.length)}+` : fmt(modules.length);
   const sourceSub = live
     ? summary
       ? `${summary.total.toLocaleString("en-US")} current IaC objects`

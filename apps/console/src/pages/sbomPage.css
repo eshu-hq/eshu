@@ -82,6 +82,11 @@
   gap: 10px;
 }
 
+.sbom-page .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .sbom-table th {
   vertical-align: top;
   white-space: nowrap;

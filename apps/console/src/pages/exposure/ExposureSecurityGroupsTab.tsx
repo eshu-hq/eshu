@@ -14,7 +14,7 @@ import {
 import type { EshuApiClient } from "../../api/client";
 import { loadSecurityGroupsPage } from "../../api/exposureWorkbench";
 import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
-import { uiTruth } from "../../console/types";
+import { fmt, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface ExposureSecurityGroupsTabProps {
@@ -141,7 +141,11 @@ export function ExposureSecurityGroupsTab({
   const groups = data?.securityGroups ?? [];
   const selected = groups.find((sg) => sg.uid === selectedUid) ?? null;
   const isLowerBound = data?.totalCountAccuracy === "lower_bound";
-  const matchedLabel = data ? (isLowerBound ? `${data.totalMatched}+` : data.totalMatched) : "—";
+  const matchedLabel = data
+    ? isLowerBound
+      ? `${fmt(data.totalMatched)}+`
+      : fmt(data.totalMatched)
+    : "—";
   const riskyCount = groups.filter((sg) => sg.riskFlags.length > 0).length;
   const internetIngressGroups = groups.filter((sg) => sg.internetIngressCount > 0).length;
   const unusedGroups = groups.filter((sg) => sg.riskFlags.includes("unused")).length;
@@ -164,7 +168,7 @@ export function ExposureSecurityGroupsTab({
           label="Matched groups"
           sub={
             isLowerBound
-              ? `at least ${data?.totalMatched ?? 0} (fetch cap reached)`
+              ? `at least ${fmt(data?.totalMatched ?? 0)} (fetch cap reached)`
               : `showing ${groups.length} on page`
           }
           value={matchedLabel}

@@ -360,7 +360,7 @@ describe("ExposurePathPage regression invariants (P1/P2/P3)", () => {
         <ExposurePathPage client={client} />
       </MemoryRouter>,
     );
-    expect(await screen.findByText("1000+")).toBeInTheDocument();
+    expect(await screen.findByText("1.0k+")).toBeInTheDocument();
     expect(screen.getByText(/fetch cap reached/i)).toBeInTheDocument();
     expect(screen.getByText(/at least 1000 matched \(lower bound\)/i)).toBeInTheDocument();
     sgView.unmount();
