@@ -62,6 +62,18 @@ var ddlParityDynamicDDL = map[string]string{
 	// pins the swap byte-for-byte.
 	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkNarrowCreateHead|CREATE TEMP TABLE":      "head-swap derivation anchor for the chunked-full probe INSERTs",
 	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkActiveFactsCreateHead|CREATE TEMP TABLE": "head-swap derivation anchor for the chunked-full active-facts INSERT",
+	// #11944 Stage 2B PR4a part 2: Phase 2 rebuilds each surviving live
+	// fact_records secondary index onto the 517 shadow parent/leaves from
+	// pg_get_indexdef at runtime (names and targets resolve per index),
+	// then adds the two outbound FKs NOT VALID on the schema-resolved
+	// shadow parent; the dedicated validate_fks phase runs VALIDATE
+	// CONSTRAINT only after the delta drain reports zero pending deltas.
+	// All three statements are dynamic by design; the live test
+	// TestFactRecordsPartitionShadowBackfillLive pins the built set
+	// against the live catalog.
+	"internal/storage/postgres/partitionbackfill/fact_records_partition_backfill_indexes.go|renderPartitionIndexBuild|CREATE INDEX IF NOT EXISTS":          "Phase 2 dynamic leaf-local/parent-attached secondary-index rebuild from pg_get_indexdef",
+	"internal/storage/postgres/partitionbackfill/fact_records_partition_backfill_indexes.go|partitionBackfillRunner.finishPartitionIndexPhase|ALTER TABLE": "Phase 2 outbound FK add NOT VALID on the schema-resolved shadow parent",
+	"internal/storage/postgres/partitionbackfill/fact_records_partition_backfill_validate.go|partitionBackfillRunner.runValidateFKsUnit|ALTER TABLE":       "validate_fks VALIDATE CONSTRAINT on the schema-resolved shadow parent after the delta drain",
 }
 
 // TestDDLMigrationParity checks Go DDL in non-test files under

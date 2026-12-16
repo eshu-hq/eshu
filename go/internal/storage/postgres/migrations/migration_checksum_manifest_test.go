@@ -874,6 +874,17 @@ var migrationShippedChecksums = map[string]string{
 	// #11944 Stage 2B PR3: VALIDATE CONSTRAINT
 	// fact_records_domain_family_not_null (SHARE UPDATE EXCLUSIVE only).
 	"516_fact_records_domain_family_not_null_validate.sql": "2e9d7accde509fb25c1e2acf69b291916005cb5db931d9ad9a0c9e6e1eafaf82",
+	// #11944 Stage 2B PR4a part 2: shadow LIST-partition staging parent +
+	// 8 fixed leaves, backfill markers/progress/delta side tables, and the
+	// SECURITY DEFINER delta-capture function with its schema bound
+	// statically at migration time plus REVOKE ALL FROM PUBLIC (pure DDL,
+	// no-op post-cutover; Wave 25B P0 #1).
+	"517_fact_records_partition_shadow.sql": "90c9bc7c286a8abe3845ce753129d5470a5896991e75d47a2f52dc31e82711c6",
+	// #11944 Stage 2B PR4a part 2: the guarded CREATE TRIGGER that fires
+	// 517's capture function (split the way 516 split from 515: the
+	// lock-shape gate refuses migration-time EXECUTE of DML text plus
+	// locking CREATE TRIGGER in one file; Wave 25B P2 #12).
+	"517b_fact_records_partition_delta_trigger.sql": "d539f0da2681b2f5067a7552824628cbe9545ee7514bea44be912b6bc24d77ea",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

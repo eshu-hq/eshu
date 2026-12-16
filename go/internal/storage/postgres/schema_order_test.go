@@ -398,6 +398,16 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// fact_records_domain_family_not_null in a separate committed
 	// transaction (SHARE UPDATE EXCLUSIVE only).
 	"fact_records_domain_family_not_null_validate",
+	// Migration 517 (#11944 Stage 2B PR4a part 2) stages the shadow
+	// LIST-partition parent with exactly the 8 fixed leaves (no DEFAULT),
+	// the backfill markers/progress/delta side tables, and the SECURITY
+	// DEFINER delta-capture function; pure DDL, no-op post-cutover.
+	"fact_records_partition_shadow",
+	// Migration 517b (#11944 Stage 2B PR4a part 2) attaches the guarded
+	// CREATE TRIGGER firing 517's capture function (split the way 516
+	// split from 515 for the lock-shape gate); pure DDL, no-op
+	// post-cutover.
+	"fact_records_partition_delta_trigger",
 }
 
 var orderedBootstrapDefinitionNames = append(

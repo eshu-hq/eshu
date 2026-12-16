@@ -33,6 +33,7 @@ var coreScanFiles = []string{
 	"cmd/reducer/supply_chain_impact_asset_dirty_trigger_consumer.go",
 	"cmd/reducer/relationship_reference_key_backfill.go",
 	"cmd/reducer/fact_records_domain_family_backfill.go",
+	"cmd/reducer/fact_records_partition_shadow_backfill.go",
 	"cmd/reducer/producer_activation_wiring.go",
 	"cmd/reducer/relationship_backstop_wiring.go",
 	"cmd/collector-cicd-run/config.go",

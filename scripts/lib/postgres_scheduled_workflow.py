@@ -99,7 +99,7 @@ JOB_STEPS = {
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
         "Create fresh cloud_posture database", "Run cloud_posture proofs",
         "Create fresh supply_readmodel database", "Run supply_readmodel proofs", *READ_MODEL_PROOF_STEPS,
-        "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
+        "Create fresh partition_backfill database", "Run partition_backfill proofs", "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
     ),
     "scheduled-storage": (
         *_JOB_PREAMBLE,
@@ -416,6 +416,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "observability_assets": (("ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "pagerduty_entities": (("ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DISPOSABLE", "'1'"),),
     "cloud_posture": (("ESHU_CLOUD_POSTURE_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "partition_backfill": (("ESHU_POSTGRES_DISPOSABLE", "'1'"),),
     "supply_readmodel": (("ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE", "'1'"),), **READ_MODEL_PROOF_ENVS,
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
     "claim": (
@@ -432,9 +433,7 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     # #12593: the halves' env shape plus the family local proof's own DSN.
     "readiness_c": (*readiness_envs("ifa_relationship_family_proof"),
                     ("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable")),
-    "ack_family": (
-        ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),
-    ),
+    "ack_family": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),),
     "freshness_links_a": (("ESHU_7127_W11_COST", '"1"'),),
     "freshness_links_scale": (
         ("ESHU_7127_W11_COST", '"1"'),
