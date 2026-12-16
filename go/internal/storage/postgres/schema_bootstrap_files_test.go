@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -175,16 +176,80 @@ func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
 			t.Fatalf("migration %q must not be deferred when domain_family NULL rows exist", mustApply)
 		}
 	}
-	for _, want := range []string{
+	// Semantic RED/GREEN guard on statusReadinessSchemaQuery: parse the exact
+	// SQL connective (OR), the $1 IN (...) deferred path set, and the fallback
+	// receipt predicate (path, variant, checksum), then evaluate positive and
+	// negative states without relying on substring checks alone.
+	type receipt struct{ path, variant, checksum string }
+	parseReadinessSQL := func(sqlText string) (func(p1, p2 string, rows []receipt) bool, error) {
+		re := regexp.MustCompile(`(?s)EXISTS\s*\(\s*SELECT 1 FROM eshu_schema_migrations\s+WHERE path = \$1\s+AND variant = 'full'\s+AND checksum_sha256 = \$2\s*\)\s+(OR|AND)\s+\(\s*\$1 IN \(\s*([^)]+)\s*\)\s+AND EXISTS \(\s*SELECT 1 FROM eshu_schema_migrations\s+WHERE path = '([^']+)'\s+AND variant = '([^']+)'\s+AND checksum_sha256 = '([^']+)'\s*\)\s*\)`)
+		m := re.FindStringSubmatch(sqlText)
+		if len(m) != 6 {
+			return nil, os.ErrInvalid
+		}
+		connective, inRaw, fbPath, fbVariant, fbChecksum := m[1], m[2], m[3], m[4], m[5]
+		inSet := map[string]bool{}
+		for _, tok := range regexp.MustCompile(`'([^']+)'`).FindAllStringSubmatch(inRaw, -1) {
+			inSet[tok[1]] = true
+		}
+		return func(p1, p2 string, rows []receipt) bool {
+			has := func(path, variant, checksum string) bool {
+				for _, r := range rows {
+					if r.path == path && r.variant == variant && r.checksum == checksum {
+						return true
+					}
+				}
+				return false
+			}
+			primary := has(p1, "full", p2)
+			fallback := inSet[p1] && has(fbPath, fbVariant, fbChecksum)
+			if connective == "AND" {
+				return primary && fallback
+			}
+			return primary || fallback
+		}, nil
+	}
+
+	eval, err := parseReadinessSQL(statusReadinessSchemaQuery)
+	if err != nil {
+		t.Fatalf("statusReadinessSchemaQuery failed strict SQL grammar check: %v\n%s", err, statusReadinessSchemaQuery)
+	}
+	const path514 = "go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql"
+	checksum514 := migrationChecksum(MigrationSQL("drop_fact_records_domain_family_fact_id_uniq"))
+	valid514 := []receipt{{path: path514, variant: "full", checksum: checksum514}}
+
+	for _, p := range []string{
 		domainFamilyNotNullNotValidMigrationPath,
 		domainFamilyNotNullValidateMigrationPath,
 		factRecordsPartitionShadowMigrationPath,
 		factRecordsPartitionDeltaTriggerMigrationPath,
-		"514_drop_fact_records_domain_family_fact_id_uniq.sql",
-		migrationChecksum(MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")),
 	} {
-		if !strings.Contains(statusReadinessSchemaQuery, want) {
-			t.Fatalf("statusReadinessSchemaQuery missing deferred-readiness token %q", want)
+		if !eval(p, "latest-sha", valid514) {
+			t.Fatalf("readiness SQL rejected deferred migration %q with valid 514 full receipt", p)
 		}
+	}
+	if !eval("go/internal/storage/postgres/migrations/518_future.sql", "sha518", []receipt{{path: "go/internal/storage/postgres/migrations/518_future.sql", variant: "full", checksum: "sha518"}}) {
+		t.Fatal("readiness SQL rejected exact latest receipt")
+	}
+	for _, neg := range []struct {
+		name string
+		p1   string
+		rows []receipt
+	}{
+		{"missing_514", factRecordsPartitionDeltaTriggerMigrationPath, nil},
+		{"partial_514", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "deferred", checksum: checksum514}}},
+		{"corrupt_514_checksum", factRecordsPartitionDeltaTriggerMigrationPath, []receipt{{path: path514, variant: "full", checksum: "deadbeef"}}},
+		{"post_518_disables_fallback", "go/internal/storage/postgres/migrations/518_future.sql", valid514},
+	} {
+		if eval(neg.p1, "latest-sha", neg.rows) {
+			t.Fatalf("readiness SQL case %s = true, want false", neg.name)
+		}
+	}
+	// RED self-checks: mutating OR->AND or corrupting the 514 checksum literal must fail the guard.
+	if mutatedEval, err := parseReadinessSQL(strings.Replace(statusReadinessSchemaQuery, ") OR (", ") AND (", 1)); err != nil || mutatedEval(factRecordsPartitionDeltaTriggerMigrationPath, "latest-sha", valid514) {
+		t.Fatal("OR->AND mutant was not caught by readiness SQL guard")
+	}
+	if mutatedEval, err := parseReadinessSQL(strings.Replace(statusReadinessSchemaQuery, checksum514, "000000", 1)); err != nil || mutatedEval(factRecordsPartitionDeltaTriggerMigrationPath, "latest-sha", valid514) {
+		t.Fatal("checksum514 drift mutant was not caught by readiness SQL guard")
 	}
 }

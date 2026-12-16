@@ -399,3 +399,84 @@ func TestIsReadyAndRelationShapeErrorsWrapCause(t *testing.T) {
 		t.Fatalf("readRelationShape post-scan rowsErr = %v", err)
 	}
 }
+
+func TestRunPassSkippedUpdateDoesNotStampReady(t *testing.T) {
+	t.Parallel()
+
+	// Both shapes simulate concurrent fact_kind rewrite / delete where the SELECT
+	// observed NULL candidate row(s) (len(batch) > 0) but UPDATE reported RowsAffected=0.
+	// nextSweepRows MUST count len(batch), not updated, so sweep 1 resets without
+	// stamping ready and a clean zero-observation sweep 2 is required before MarkedReady.
+	t.Run("partial_final_batch", func(t *testing.T) {
+		t.Parallel()
+		fake1 := &fakeDB{steps: []fakeStep{
+			{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+			{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 1}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "ORDER BY ctid ASC", rows: [][]any{{"(0,1)", "f1", "file"}}},
+			{matchSQL: "UPDATE fact_records AS f", affected: 0},
+			{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+		}}
+		rep1, err := RunPass(context.Background(), fake1, Options{BatchesPerPass: 5, PageSize: 2, BlocksPerBatch: 10})
+		if err != nil || !rep1.SweepComplete || rep1.Ready || rep1.MarkedReady || rep1.RowsUpdated != 0 || rep1.SweepNumber != 2 || fake1.lastCursor != "ctid:(0,0)" || fake1.lastSweep != 2 {
+			t.Fatalf("partial_final_batch sweep 1 = (%+v, %v, cursor=%q sweep=%d), want reset to sweep 2 without MarkedReady", rep1, err, fake1.lastCursor, fake1.lastSweep)
+		}
+
+		fake2 := &fakeDB{steps: []fakeStep{
+			{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+			{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 2}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "ORDER BY ctid ASC", rows: nil},
+			{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_markers"},
+		}}
+		rep2, err := RunPass(context.Background(), fake2, Options{BatchesPerPass: 5, PageSize: 2, BlocksPerBatch: 10})
+		if err != nil || !rep2.SweepComplete || !rep2.Ready || !rep2.MarkedReady {
+			t.Fatalf("partial_final_batch sweep 2 = (%+v, %v), want MarkedReady=true", rep2, err)
+		}
+	})
+
+	t.Run("full_page_then_empty_eof", func(t *testing.T) {
+		t.Parallel()
+		fake1 := &fakeDB{steps: []fakeStep{
+			{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			// Step 1: full page (PageSize=2), both rows skipped by UPDATE (affected=0) -> sweep_rows_updated persisted as 2
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+			{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 1}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "ORDER BY ctid ASC", rows: [][]any{{"(0,1)", "f1", "file"}, {"(0,2)", "f2", "file"}}},
+			{matchSQL: "UPDATE fact_records AS f", affected: 0},
+			{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+			// Step 2: empty EOF sees sweep_rows_updated=2 -> resets to sweep 2 without stamping ready
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+			{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,2)", int64(2), 1}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "ORDER BY ctid ASC", rows: nil},
+			{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+		}}
+		rep1, err := RunPass(context.Background(), fake1, Options{BatchesPerPass: 5, PageSize: 2, BlocksPerBatch: 10})
+		if err != nil || !rep1.SweepComplete || rep1.Ready || rep1.MarkedReady || rep1.RowsUpdated != 0 || rep1.SweepNumber != 2 || fake1.lastCursor != "ctid:(0,0)" || fake1.lastSweep != 2 {
+			t.Fatalf("full_page_then_empty_eof sweep 1 = (%+v, %v, cursor=%q sweep=%d), want reset to sweep 2 without MarkedReady", rep1, err, fake1.lastCursor, fake1.lastSweep)
+		}
+
+		fake2 := &fakeDB{steps: []fakeStep{
+			{matchSQL: "fact_records_domain_family_backfill_markers", rows: [][]any{{false}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_progress"},
+			{matchSQL: "FOR UPDATE", rows: [][]any{{"ctid:(0,0)", int64(0), 2}}},
+			{matchSQL: "pg_relation_size", rows: [][]any{{"r", int64(5)}}},
+			{matchSQL: "ORDER BY ctid ASC", rows: nil},
+			{matchSQL: "UPDATE fact_records_domain_family_backfill_progress"},
+			{matchSQL: "INSERT INTO fact_records_domain_family_backfill_markers"},
+		}}
+		rep2, err := RunPass(context.Background(), fake2, Options{BatchesPerPass: 5, PageSize: 2, BlocksPerBatch: 10})
+		if err != nil || !rep2.SweepComplete || !rep2.Ready || !rep2.MarkedReady {
+			t.Fatalf("full_page_then_empty_eof sweep 2 = (%+v, %v), want MarkedReady=true", rep2, err)
+		}
+	})
+}
