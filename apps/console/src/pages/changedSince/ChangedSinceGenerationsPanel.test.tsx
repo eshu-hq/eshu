@@ -91,7 +91,11 @@ describe("ChangedSinceGenerationsPanel", () => {
 
       const genId = screen.getByText(LONG_GEN_ID);
       expect(genId).toHaveAttribute("title", LONG_GEN_ID);
-      expect(getComputedStyle(genId).textOverflow).toBe("ellipsis");
+      const genIdStyle = getComputedStyle(genId);
+      expect(genIdStyle.maxWidth).toBe("18ch");
+      expect(genIdStyle.overflow).toBe("hidden");
+      expect(genIdStyle.whiteSpace).toBe("nowrap");
+      expect(genIdStyle.textOverflow).toBe("ellipsis");
 
       const btn = within(region).getByRole("button", { name: "Use baseline" });
       expect(getComputedStyle(btn).whiteSpace).toBe("nowrap");
