@@ -493,7 +493,7 @@ tests:
   - file: go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11944 Stage 2B migration 513 postgres-scheduled readiness_a proof on live PostgreSQL 18 (~4.6s): zero transition-table triggers on fact_records, 11-case 088->513 row-trigger cutover parity matrix, partitioned-parent trigger enforcement, and 513 + bootstrap idempotency"
+    reason: "#11944 Stage 2B migration 513 postgres-scheduled readiness_a proof on live PostgreSQL 18 (~4.6s): zero transition-table triggers on fact_records, 12-case 088->513 row-trigger cutover parity matrix, pre-cutover multi-generation pin, partitioned-parent trigger enforcement, and 513 + bootstrap idempotency"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/container_image_identity_cutover_migration_rerun_live_test.go
     tag: ~

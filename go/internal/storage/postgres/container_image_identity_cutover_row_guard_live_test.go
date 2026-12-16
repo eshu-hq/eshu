@@ -21,11 +21,9 @@ const containerImageIdentityRowGuardScopeID = "repository:5854-row-guard"
 const containerImageIdentityRowGuardGenerationID = "generation:5854-row-guard"
 
 // TestContainerImageIdentityCutoverRowGuardLive proves migration 513
-// (#11944 Stage 2B Pre-PR4) on live PostgreSQL: after a full bootstrap no
-// transition-table trigger remains on fact_records, the single FOR EACH
-// ROW guard keeps exact 088 cutover parity, the guard attaches to a
-// PARTITION BY LIST parent and enforces 55000 through it, and replaying 513
-// plus a full bootstrap converges with zero error.
+// (#11944 Stage 2B Pre-PR4) on live PostgreSQL: no transition-table trigger
+// remains, one FOR EACH ROW guard keeps 088 parity, attaches to a LIST
+// parent, pins the retired pre-cutover check, and replay converges.
 func TestContainerImageIdentityCutoverRowGuardLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
 	if dsn == "" {
@@ -71,6 +69,7 @@ func TestContainerImageIdentityCutoverRowGuardLive(t *testing.T) {
 	assertRowGuardObjectsConverged(t, ctx, schemaDB)
 	seedRowGuardCutoverProof(t, ctx, schemaDB)
 	proveRowGuardParityMatrix(t, ctx, schemaDB)
+	proveRowGuardPreCutoverMultiGen(t, ctx, schemaDB)
 	proveRowGuardPartitionedParent(t, ctx, schemaDB)
 	proveRowGuardReplay(t, ctx, exec, schemaDB)
 }
@@ -205,8 +204,7 @@ INSERT INTO fact_records (
 			t.Fatalf("seed pre-cutover row-guard fact %s: %v", factID, err)
 		}
 	}
-	// Pre-cutover legacy and v2 rows: both must insert cleanly, and the
-	// legacy row stays addressable for the post-cutover UPDATE cases.
+	// Pre-cutover legacy and v2 rows insert cleanly; legacy stays for UPDATE cases.
 	insertRowGuardFact(
 		"row-guard-legacy:tag",
 		"reducer_container_image_identity",
@@ -219,9 +217,7 @@ INSERT INTO fact_records (
 		`{"identity_format":"image_ref_v2","image_ref":"registry.example.com/team/api:prod"}`,
 		false,
 	)
-	// Dedicated pre-cutover legacy row for the post-cutover DELETE case:
-	// it is never converted to v2, so the delete genuinely removes a
-	// legacy-payload row.
+	// Dedicated pre-cutover legacy row for the DELETE case; never converted to v2.
 	insertRowGuardFact(
 		"row-guard-legacy:delete",
 		"reducer_container_image_identity",
@@ -265,8 +261,7 @@ ON CONFLICT (scope_id, generation_id) DO NOTHING
 	}
 }
 
-// expectRowGuardWrite runs one fact_records write and requires either a
-// clean success or the named SQLSTATE.
+// expectRowGuardWrite requires one write to succeed or raise the named SQLSTATE.
 func expectRowGuardWrite(t *testing.T, ctx context.Context, db *sql.DB, desc, sqlState, query string, args ...any) {
 	t.Helper()
 	_, err := db.ExecContext(ctx, query, args...)
@@ -303,9 +298,7 @@ INSERT INTO fact_records (
 	legacyV1Payload := `{"identity_format":"tag_v1","image_ref":"registry.example.com/team/api:prod"}`
 	v2Payload := `{"identity_format":"image_ref_v2","image_ref":"registry.example.com/team/api:prod"}`
 
-	// Post-cutover legacy writes fail closed with 55000, exactly as 088 did:
-	// missing identity_format, an explicit non-v2 format, a legacy
-	// tombstone, and an UPDATE that keeps a pre-cutover legacy row legacy.
+	// Post-cutover legacy writes fail closed with 55000, exactly as 088 did.
 	expectRowGuardWrite(t, ctx, db,
 		"post-cutover legacy insert", "55000", insert,
 		"row-guard-legacy:post", scopeID, generationID,
@@ -324,10 +317,7 @@ UPDATE fact_records SET observed_at = '2026-12-16T12:02:00Z'
 WHERE fact_id = 'row-guard-legacy:tag'`,
 	)
 
-	// Non-legacy writes sail through the WHEN clause without entering
-	// PL/pgSQL: v2 rows, a legacy-to-v2 conversion (088 read only NEW, so
-	// this passed there too), other fact kinds, tombstones of non-legacy
-	// rows, and DELETEs (never guarded, before or after).
+	// Non-legacy writes skip the WHEN clause without entering PL/pgSQL.
 	expectRowGuardWrite(t, ctx, db,
 		"post-cutover v2 insert", "", insert,
 		"row-guard-v2:post", scopeID, generationID,
@@ -343,6 +333,11 @@ UPDATE fact_records SET payload = $1::jsonb
 WHERE fact_id = 'row-guard-legacy:tag'`,
 		v2Payload)
 	expectRowGuardWrite(t, ctx, db,
+		"post-cutover v2-to-legacy downgrade", "55000", `
+UPDATE fact_records SET payload = $1::jsonb
+WHERE fact_id = 'row-guard-v2:post'`,
+		legacyPayload)
+	expectRowGuardWrite(t, ctx, db,
 		"post-cutover file insert", "", insert,
 		"row-guard-file:1", scopeID, generationID,
 		"file", false, `{"path":"main.go"}`)
@@ -354,28 +349,44 @@ WHERE fact_id = 'row-guard-legacy:tag'`,
 		"post-cutover v2 tombstone insert", "", insert,
 		"row-guard-v2:tomb", scopeID, generationID,
 		"reducer_container_image_identity", true, v2Payload)
-	// Deletes the dedicated un-converted legacy row seeded above: the
-	// guard never fires on DELETE (matching 088), and the removed row
-	// still carries a legacy payload. The payload check pins the case:
-	// it fails if the seed row is ever converted to v2 first.
+	// Guard never fires on DELETE; pin the seed row still carries legacy payload.
 	var deleteTargetFormat sql.NullString
-	if err := db.QueryRowContext(ctx, `
-SELECT payload->>'identity_format'
-FROM fact_records
-WHERE fact_id = 'row-guard-legacy:delete'`,
-	).Scan(&deleteTargetFormat); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT payload->>'identity_format' FROM fact_records WHERE fact_id = 'row-guard-legacy:delete'`).Scan(&deleteTargetFormat); err != nil {
 		t.Fatalf("read post-cutover legacy delete target payload: %v", err)
 	}
 	if deleteTargetFormat.Valid && deleteTargetFormat.String != "" {
-		t.Fatalf(
-			"post-cutover legacy delete target carries identity_format %q, want a legacy payload",
-			deleteTargetFormat.String,
-		)
+		t.Fatalf("legacy delete target carries identity_format %q, want legacy", deleteTargetFormat.String)
 	}
 	expectRowGuardWrite(t, ctx, db,
 		"post-cutover legacy delete", "", `
 DELETE FROM fact_records WHERE fact_id = 'row-guard-legacy:delete'`,
 	)
+}
+
+// proveRowGuardPreCutoverMultiGen pins the retired 088 statement check from
+// 513's header: one statement writing legacy rows in two un-cutover
+// generations succeeds because the row trigger cannot see across rows.
+func proveRowGuardPreCutoverMultiGen(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	scopeA := containerImageIdentityRowGuardScopeID + ":mg-a"
+	scopeB := containerImageIdentityRowGuardScopeID + ":mg-b"
+	genA := containerImageIdentityRowGuardGenerationID + ":mg-a"
+	genB := containerImageIdentityRowGuardGenerationID + ":mg-b"
+	seedContainerImageIdentityAckScope(t, ctx, db, scopeA)
+	seedContainerImageIdentityAckScope(t, ctx, db, scopeB)
+	seedContainerImageIdentityAckGeneration(t, ctx, db, scopeA, genA)
+	seedContainerImageIdentityAckGeneration(t, ctx, db, scopeB, genB)
+	legacy := `{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}`
+	expectRowGuardWrite(t, ctx, db, "pre-cutover multi-generation legacy insert", "", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ('row-guard-mg:a', $1, $2, 'reducer_container_image_identity', 'row-guard-mg:a', 'reducer', 'git', 'row-guard-mg:a', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb), ('row-guard-mg:b', $3, $4, 'reducer_container_image_identity', 'row-guard-mg:b', 'reducer', 'git', 'row-guard-mg:b', '2026-12-16T12:01:00Z', '2026-12-16T12:01:00Z', FALSE, $5::jsonb)`,
+		scopeA, genA, scopeB, genB, legacy)
+	var got int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE fact_id IN ('row-guard-mg:a','row-guard-mg:b')`).Scan(&got); err != nil {
+		t.Fatalf("count pre-cutover multi-generation rows: %v", err)
+	}
+	if got != 2 {
+		t.Fatalf("pre-cutover multi-generation holds %d rows, want 2", got)
+	}
 }
 
 func proveRowGuardPartitionedParent(t *testing.T, ctx context.Context, db *sql.DB) {
@@ -384,60 +395,34 @@ func proveRowGuardPartitionedParent(t *testing.T, ctx context.Context, db *sql.D
 		scopeID      = containerImageIdentityRowGuardScopeID
 		generationID = containerImageIdentityRowGuardGenerationID
 	)
-	if _, err := db.ExecContext(ctx, `
-CREATE TABLE row_guard_partitioned_parent (
-    fact_id TEXT NOT NULL,
-    scope_id TEXT NOT NULL,
-    generation_id TEXT NOT NULL,
-    fact_kind TEXT NOT NULL,
-    is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    domain_family TEXT NOT NULL,
-    PRIMARY KEY (domain_family, fact_id)
-) PARTITION BY LIST (domain_family)
-`); err != nil {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE row_guard_partitioned_parent (fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb, domain_family TEXT NOT NULL, PRIMARY KEY (domain_family, fact_id)) PARTITION BY LIST (domain_family)`); err != nil {
 		t.Fatalf("create partitioned row-guard parent: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `
-CREATE TABLE row_guard_partitioned_code
-PARTITION OF row_guard_partitioned_parent
-FOR VALUES IN ('code')
-`); err != nil {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE row_guard_partitioned_code PARTITION OF row_guard_partitioned_parent FOR VALUES IN ('code')`); err != nil {
 		t.Fatalf("create partitioned row-guard leaf: %v", err)
 	}
-	// The exact 513 row trigger attaches to the partitioned parent: the
-	// CREATE itself is the compatibility proof (a transition-table trigger
-	// cannot be expressed here at all), and the writes below prove it
-	// enforces 55000 through the parent while letting v2 rows pass.
-	if _, err := db.ExecContext(ctx, `
-CREATE TRIGGER row_guard_partitioned_probe
-AFTER INSERT OR UPDATE ON row_guard_partitioned_parent
-FOR EACH ROW
-WHEN (
-    NEW.fact_kind = 'reducer_container_image_identity'
-    AND COALESCE(NEW.payload->>'identity_format', '') <> 'image_ref_v2'
-)
-EXECUTE FUNCTION guard_legacy_container_image_identity_row()
-`); err != nil {
+	// Derive the probe from the real 513 trigger so WHEN cannot drift.
+	var triggerDef string
+	if err := db.QueryRowContext(ctx, `SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = 'fact_records_legacy_container_image_identity_cutover_guard_row' AND tgrelid = 'fact_records'::regclass`).Scan(&triggerDef); err != nil {
+		t.Fatalf("read 513 trigger definition: %v", err)
+	}
+	start, end := strings.Index(triggerDef, " ON "), strings.Index(triggerDef, " FOR EACH ROW")
+	if start < 0 || end < 0 || start >= end {
+		t.Fatalf("unexpected 513 trigger definition: %q", triggerDef)
+	}
+	triggerDef = triggerDef[:start+4] + "row_guard_partitioned_parent" + triggerDef[end:]
+	triggerDef = strings.Replace(triggerDef, "fact_records_legacy_container_image_identity_cutover_guard_row", "row_guard_partitioned_probe", 1)
+	if _, err := db.ExecContext(ctx, triggerDef); err != nil {
 		t.Fatalf("attach row guard to partitioned parent: %v", err)
 	}
 	var transitionTables int
-	if err := db.QueryRowContext(ctx, `
-SELECT count(*)
-FROM pg_trigger
-WHERE tgrelid = 'row_guard_partitioned_parent'::regclass
-  AND NOT tgisinternal
-  AND (tgnewtable IS NOT NULL OR tgoldtable IS NOT NULL)
-`).Scan(&transitionTables); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM pg_trigger WHERE tgrelid = 'row_guard_partitioned_parent'::regclass AND NOT tgisinternal AND (tgnewtable IS NOT NULL OR tgoldtable IS NOT NULL)`).Scan(&transitionTables); err != nil {
 		t.Fatalf("count partitioned parent transition tables: %v", err)
 	}
 	if transitionTables != 0 {
 		t.Fatalf("partitioned parent keeps %d transition-table triggers, want none", transitionTables)
 	}
-	insert := `
-INSERT INTO row_guard_partitioned_parent (
-    fact_id, scope_id, generation_id, fact_kind, domain_family, payload
-) VALUES ($1, $2, $3, 'reducer_container_image_identity', 'code', $4::jsonb)`
+	insert := `INSERT INTO row_guard_partitioned_parent (fact_id, scope_id, generation_id, fact_kind, domain_family, payload) VALUES ($1, $2, $3, 'reducer_container_image_identity', 'code', $4::jsonb)`
 	expectRowGuardWrite(t, ctx, db,
 		"partitioned parent legacy insert", "55000", insert,
 		"row-guard-part:legacy", scopeID, generationID,
@@ -453,11 +438,7 @@ SET payload = '{"identity_format":"tag_v1"}'::jsonb
 WHERE fact_id = 'row-guard-part:v2' AND domain_family = 'code'`,
 	)
 	var routed int
-	if err := db.QueryRowContext(ctx, `
-SELECT count(*)
-FROM row_guard_partitioned_code
-WHERE fact_id = 'row-guard-part:v2'
-`).Scan(&routed); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM row_guard_partitioned_code WHERE fact_id = 'row-guard-part:v2'`).Scan(&routed); err != nil {
 		t.Fatalf("count rows routed to the code leaf: %v", err)
 	}
 	if routed != 1 {
@@ -477,14 +458,8 @@ func proveRowGuardReplay(t *testing.T, ctx context.Context, exec SQLDB, db *sql.
 	if guard.Name == "" {
 		t.Fatal("migration 513 is missing from BootstrapDefinitions()")
 	}
-	// Tracked bootstrap skips recorded migrations, so clear 513's receipt
-	// to force re-execution -- the same recovery mechanism the 088
-	// rerun proof uses -- then prove the replay converges.
-	if _, err := db.ExecContext(
-		ctx,
-		`DELETE FROM eshu_schema_migrations WHERE path = $1`,
-		guard.Path,
-	); err != nil {
+	// Clear 513's receipt to force re-execution, then prove replay converges.
+	if _, err := db.ExecContext(ctx, `DELETE FROM eshu_schema_migrations WHERE path = $1`, guard.Path); err != nil {
 		t.Fatalf("clear 513 tracking for replay: %v", err)
 	}
 	if err := ApplyBootstrap(ctx, exec); err != nil {
