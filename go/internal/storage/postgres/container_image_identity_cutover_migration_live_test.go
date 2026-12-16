@@ -17,10 +17,11 @@ import (
 
 type containerImageIdentityCutoverCatalogState struct {
 	tableOID             int64
-	factFunctionOID      int64
+	rowFunctionOID       int64
 	markerFunctionOID    int64
-	factUpdateTriggerOID int64
-	factInsertTriggerOID int64
+	rowTriggerOID        int64
+	factUpdateTriggerOID sql.NullInt64
+	factInsertTriggerOID sql.NullInt64
 	markerTriggerOID     int64
 	ackConstraintOID     int64
 	requiredColumnNum    int16
@@ -121,6 +122,7 @@ INSERT INTO fact_records (
 		t.Fatalf("retry migration 088 through ApplyBootstrap(): %v", err)
 	}
 	first := readContainerImageIdentityCutoverCatalogState(t, ctx, schemaDB)
+	assertContainerImageIdentityCutoverRowGuardState(t, first)
 	if got := countContainerImageIdentityCutoverMigrationRows(t, ctx, schemaDB); got != rowsBefore {
 		t.Fatalf("migration 088 fact rows = %d, want %d", got, rowsBefore)
 	}
@@ -159,8 +161,10 @@ func assertContainerImageIdentityCutoverObjectsAbsent(
 		tableExists             bool
 		factFunctionExists      bool
 		markerFunctionExists    bool
+		rowFunctionExists       bool
 		factUpdateTriggerExists bool
 		factInsertTriggerExists bool
+		rowTriggerExists        bool
 		markerTriggerExists     bool
 		ackConstraintExists     bool
 		requiredColumnExists    bool
@@ -183,6 +187,12 @@ SELECT
             current_schema()
         )
     ) IS NOT NULL,
+    to_regprocedure(
+        format(
+            '%I.guard_legacy_container_image_identity_row()',
+            current_schema()
+        )
+    ) IS NOT NULL,
     EXISTS (
         SELECT 1
         FROM pg_trigger
@@ -201,6 +211,16 @@ SELECT
               )
           AND tgname =
               'fact_records_legacy_container_image_identity_cutover_guard_insert_statement'
+          AND NOT tgisinternal
+    ),
+    EXISTS (
+        SELECT 1
+        FROM pg_trigger
+        WHERE tgrelid = to_regclass(
+                format('%I.fact_records', current_schema())
+              )
+          AND tgname =
+              'fact_records_legacy_container_image_identity_cutover_guard_row'
           AND NOT tgisinternal
     ),
     EXISTS (
@@ -243,8 +263,10 @@ SELECT
 		&tableExists,
 		&factFunctionExists,
 		&markerFunctionExists,
+		&rowFunctionExists,
 		&factUpdateTriggerExists,
 		&factInsertTriggerExists,
+		&rowTriggerExists,
 		&markerTriggerExists,
 		&ackConstraintExists,
 		&requiredColumnExists,
@@ -255,19 +277,23 @@ SELECT
 	if tableExists ||
 		factFunctionExists ||
 		markerFunctionExists ||
+		rowFunctionExists ||
 		factUpdateTriggerExists ||
 		factInsertTriggerExists ||
+		rowTriggerExists ||
 		markerTriggerExists ||
 		ackConstraintExists ||
 		requiredColumnExists ||
 		authorizedColumnExists {
 		t.Fatalf(
-			"migration 088 partial objects after lock timeout = table %t fact_function %t marker_function %t fact_update_trigger %t fact_insert_trigger %t marker_trigger %t status_constraint %t required_column %t authorized_column %t, want all false",
+			"migration 088 partial objects after lock timeout = table %t fact_function %t marker_function %t row_function %t fact_update_trigger %t fact_insert_trigger %t row_trigger %t marker_trigger %t status_constraint %t required_column %t authorized_column %t, want all false",
 			tableExists,
 			factFunctionExists,
 			markerFunctionExists,
+			rowFunctionExists,
 			factUpdateTriggerExists,
 			factInsertTriggerExists,
+			rowTriggerExists,
 			markerTriggerExists,
 			ackConstraintExists,
 			requiredColumnExists,
@@ -359,6 +385,31 @@ FROM generate_series(1, 10000) AS series
 	}
 }
 
+// assertContainerImageIdentityCutoverRowGuardState pins the post-513
+// converged shape: the row guard owns fact_records, and 088's statement
+// triggers are gone (their OIDs stay NULL across every bootstrap rerun,
+// which the first/second/third comparisons in the lifecycle test prove).
+func assertContainerImageIdentityCutoverRowGuardState(
+	t *testing.T,
+	state containerImageIdentityCutoverCatalogState,
+) {
+	t.Helper()
+	if state.factUpdateTriggerOID.Valid || state.factInsertTriggerOID.Valid {
+		t.Fatalf(
+			"statement guard triggers still present after migration 513: update=%v insert=%v",
+			state.factUpdateTriggerOID,
+			state.factInsertTriggerOID,
+		)
+	}
+	if state.rowFunctionOID == 0 || state.rowTriggerOID == 0 {
+		t.Fatalf(
+			"row guard missing after migration 513: function OID %d trigger OID %d",
+			state.rowFunctionOID,
+			state.rowTriggerOID,
+		)
+	}
+}
+
 func readContainerImageIdentityCutoverCatalogState(
 	t *testing.T,
 	ctx context.Context,
@@ -369,8 +420,16 @@ func readContainerImageIdentityCutoverCatalogState(
 	if err := db.QueryRowContext(ctx, `
 SELECT
     'container_image_identity_cutovers'::regclass::oid::bigint,
-    'guard_legacy_container_image_identity_statement()'::regprocedure::oid::bigint,
+    'guard_legacy_container_image_identity_row()'::regprocedure::oid::bigint,
     'guard_container_image_identity_cutover_marker()'::regprocedure::oid::bigint,
+    (
+        SELECT oid::bigint
+        FROM pg_trigger
+        WHERE tgrelid = 'fact_records'::regclass
+          AND tgname =
+              'fact_records_legacy_container_image_identity_cutover_guard_row'
+          AND NOT tgisinternal
+    ),
     (
         SELECT oid::bigint
         FROM pg_trigger
@@ -417,8 +476,9 @@ SELECT
     )
 `).Scan(
 		&state.tableOID,
-		&state.factFunctionOID,
+		&state.rowFunctionOID,
 		&state.markerFunctionOID,
+		&state.rowTriggerOID,
 		&state.factUpdateTriggerOID,
 		&state.factInsertTriggerOID,
 		&state.markerTriggerOID,

@@ -861,6 +861,9 @@ var migrationShippedChecksums = map[string]string{
 	"511_fact_records_domain_family_fact_id_uniq.sql": "93a683fd05e4d568138f00491bd1179291844ff692097da449ccf44cc927ee32",
 	// #11944 Stage 2B PR3a: VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk.
 	"512_fact_records_domain_family_matches_kind_validate.sql": "f2d1942adaf1b5a377f9651e8de27e4725d23bdf0a7cf4109be6ac94de1dc99a",
+	// #11944 Stage 2B Pre-PR4: replace 088's transition-table statement
+	// triggers on fact_records with one FOR EACH ROW WHEN trigger.
+	"513_fact_records_container_image_identity_row_guard.sql": "f00ed99c9f29bc5423c2b3e0860d3f44532d4190020e9f35008e189b47592675",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

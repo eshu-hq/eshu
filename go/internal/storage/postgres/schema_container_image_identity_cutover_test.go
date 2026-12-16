@@ -114,3 +114,79 @@ func TestContainerImageIdentityCutoverSchemaCarriesCompatibilityFence(t *testing
 		}
 	}
 }
+
+// TestContainerImageIdentityCutoverRowGuardMigrationSupersedesStatementTriggers
+// pins migration 513 (#11944 Stage 2B Pre-PR4): it must sort after 088, drop
+// 088's two transition-table statement triggers and statement function, and
+// install one FOR EACH ROW trigger whose WHEN clause is exactly 088's
+// legacy-row predicate. 088 itself stays byte-immutable, so this contract
+// lives on 513's own definition rather than on the 088/Go-mirror parity
+// test above.
+func TestContainerImageIdentityCutoverRowGuardMigrationSupersedesStatementTriggers(t *testing.T) {
+	t.Parallel()
+
+	var guard, cutover Definition
+	guardIndex, cutoverIndex := -1, -1
+	for i, definition := range BootstrapDefinitions() {
+		switch definition.Name {
+		case "fact_records_container_image_identity_row_guard":
+			guard, guardIndex = definition, i
+		case "container_image_identity_cutover_guard":
+			cutover, cutoverIndex = definition, i
+		}
+	}
+	if guard.Name == "" {
+		t.Fatal("migration 513 fact_records_container_image_identity_row_guard is missing from BootstrapDefinitions()")
+	}
+	if cutover.Name == "" {
+		t.Fatal("migration 088 container_image_identity_cutover_guard is missing from BootstrapDefinitions()")
+	}
+	if guardIndex < cutoverIndex {
+		t.Fatal("migration 513 must sort after migration 088 so the row guard converges the statement triggers")
+	}
+
+	for _, want := range []string{
+		"DROP TRIGGER IF EXISTS",
+		"fact_records_legacy_container_image_identity_cutover_guard_insert_statement",
+		"fact_records_legacy_container_image_identity_cutover_guard_update_statement",
+		"DROP FUNCTION IF EXISTS",
+		"guard_legacy_container_image_identity_statement()",
+		"CASCADE",
+		"CREATE OR REPLACE FUNCTION guard_legacy_container_image_identity_row()",
+		"CREATE OR REPLACE TRIGGER fact_records_legacy_container_image_identity_cutover_guard_row",
+		"AFTER INSERT OR UPDATE ON fact_records",
+		"FOR EACH ROW",
+		"NEW.fact_kind = 'reducer_container_image_identity'",
+		"COALESCE(NEW.payload->>'identity_format', '') <> 'image_ref_v2'",
+		"EXECUTE FUNCTION guard_legacy_container_image_identity_row()",
+		"NEW.scope_id || E'\\x1f' || NEW.generation_id",
+		"5854",
+		"TG_TABLE_SCHEMA",
+		"ERRCODE = '55000'",
+		"'legacy container image identity writer is incompatible with completed image_ref_v2 cutover'",
+		"'legacy container image identity writes require read committed isolation during image_ref_v2 cutover'",
+		"RETURN NEW",
+	} {
+		if !strings.Contains(guard.SQL, want) {
+			t.Fatalf("migration 513 is missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		// No transition tables anywhere: the file must stay attachable to
+		// a partitioned fact_records and keep the #7961 lock-shape gate
+		// green (an EXECUTE naming UPDATE/DELETE text beside DDL reads as
+		// bulk DML there).
+		"REFERENCING",
+		"FOR EACH STATEMENT",
+		"EXECUTE FUNCTION guard_legacy_container_image_identity_statement",
+		"CREATE OR REPLACE FUNCTION guard_legacy_container_image_identity_statement",
+		"SECURITY DEFINER",
+		// 088 never filtered tombstones, so neither may 513: a legacy
+		// tombstone still fails closed post-cutover (zero drift).
+		"is_tombstone",
+	} {
+		if strings.Contains(guard.SQL, forbidden) {
+			t.Fatalf("migration 513 must not contain %q", forbidden)
+		}
+	}
+}

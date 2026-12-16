@@ -614,9 +614,12 @@ import (
 // 512 (#11944 Stage 2B PR3a) validates
 // fact_records_domain_family_matches_kind_chk (SHARE UPDATE EXCLUSIVE,
 // NULL rows validate cleanly) (538 = 537 + 1).
+// 513 (#11944 Stage 2B Pre-PR4) replaces 088's two transition-table
+// statement triggers on fact_records with one partition-compatible FOR
+// EACH ROW WHEN trigger, dropping the statement function (539 = 538 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "50f569ac4f6be33d5d942629e5962d046e552aa2c01c05fb564d7566409354d3"
-	goldenBootstrapDefinitionsCount  = 538
+	goldenBootstrapDefinitionsDigest = "9a85a51ed1c5b2a1ceb7fce2b471fb86fb60bb7ad3bf8b9a88f35e1265858311"
+	goldenBootstrapDefinitionsCount  = 539
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
