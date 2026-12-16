@@ -95,7 +95,9 @@ export function GenerationLifecycleRows({
             key={generation.generationId}
           >
             <td className="cell-stack">
-              <span className="mono">{generation.generationId}</span>
+              <span className="mono changed-since-gen-id" title={generation.generationId}>
+                {generation.generationId}
+              </span>
               <small>
                 {generation.sourceSystem || "source"} / {generation.collectorKind || "collector"}
               </small>
@@ -115,7 +117,11 @@ export function GenerationLifecycleRows({
               <td>
                 {canSelect ? (
                   <button
-                    className={isSelected ? "btn-ghost active" : "btn-ghost"}
+                    className={
+                      isSelected
+                        ? "btn-ghost active changed-since-action-btn"
+                        : "btn-ghost changed-since-action-btn"
+                    }
                     disabled={isSelected}
                     onClick={() => onSelectBaseline(generation.generationId)}
                     type="button"

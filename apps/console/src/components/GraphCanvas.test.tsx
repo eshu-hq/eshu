@@ -126,4 +126,64 @@ describe("GraphCanvas", () => {
     expect(node).toHaveFocus();
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
+
+  it("clips long node labels and subtitles with exact per-variant bounds and exposes a full tooltip title", () => {
+    const { container } = render(
+      <GraphCanvas
+        graph={{
+          edges: [],
+          nodes: [
+            {
+              col: 0,
+              hero: true,
+              id: "hero-svc",
+              kind: "service",
+              label: "android-github-runner",
+              sub: "workload:repository:r_2136d26e:android-github-runner",
+            },
+            {
+              col: 0,
+              hero: true,
+              id: "hero-vuln",
+              kind: "vuln",
+              label: "CVE-2026-99999-very-long",
+              sub: "critical",
+            },
+            {
+              col: 1,
+              id: "std-svc",
+              kind: "service",
+              label: "checkout-api-service",
+              sub: "service",
+            },
+            {
+              col: 1,
+              id: "std-vuln",
+              kind: "vuln",
+              label: "CVE-2026-11111-very-long",
+              sub: "high",
+            },
+          ],
+        }}
+      />,
+    );
+
+    const gnodes = Array.from(container.querySelectorAll(".gnode"));
+    expect(gnodes).toHaveLength(4);
+    const clipWidthFor = (gnode: Element): number => {
+      const clippedGroup = gnode.querySelector("g[clip-path]");
+      const clipId = clippedGroup?.getAttribute("clip-path")?.match(/url\(#([^)]+)\)/)?.[1];
+      expect(clipId).toBeTruthy();
+      const clipRect = container.querySelector(`clipPath[id="${clipId}"] rect`);
+      return Number(clipRect?.getAttribute("width"));
+    };
+
+    expect(clipWidthFor(gnodes[0]!)).toBe(150);
+    expect(clipWidthFor(gnodes[1]!)).toBe(134);
+    expect(clipWidthFor(gnodes[2]!)).toBe(130);
+    expect(clipWidthFor(gnodes[3]!)).toBe(114);
+    expect(gnodes[0]!.querySelector("title")?.textContent).toBe(
+      "android-github-runner — workload:repository:r_2136d26e:android-github-runner",
+    );
+  });
 });

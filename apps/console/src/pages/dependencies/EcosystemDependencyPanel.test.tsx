@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
@@ -256,6 +259,81 @@ describe("EcosystemDependencyPanel", () => {
   it("renders the unavailable state without a client", () => {
     renderPanel(undefined);
     expect(screen.getByText("Dependency graph unavailable from this source.")).toBeInTheDocument();
+  });
+
+  it("paginates >50 repositories, formats large counts, jumps page on pivot, and applies self-contained horizontal scroll CSS", async () => {
+    const css = readFileSync(resolve(__dirname, "./dependencies.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const repositories = Array.from({ length: 65 }, (_, idx) => {
+        const n = idx + 1;
+        return {
+          id: `repository:repo-${n}`,
+          name: `repo-${n}`,
+          repo_slug: `sample/repo-${n}`,
+          edges:
+            n === 1
+              ? [
+                  {
+                    target: "repo-60",
+                    target_id: "repository:repo-60",
+                    verb: "DEPLOYS_FROM",
+                    source_tool: "argocd",
+                  },
+                ]
+              : Array.from({ length: 20 }, (__, edgeIdx) => ({
+                  target: `dep-${edgeIdx}`,
+                  target_id: `repository:dep-${edgeIdx}`,
+                  verb: "DEPENDS_ON",
+                  source_tool: "terraform",
+                })),
+        };
+      });
+      const client = {
+        get: async () => ({
+          data: {
+            org: "sample",
+            generated_at: "2026-12-12T00:00:00Z",
+            scope: "connected",
+            total_repos: 65,
+            truncated: false,
+            repositories,
+          },
+          error: null,
+          truth,
+        }),
+      } as unknown as EshuApiClient;
+
+      renderPanel(client);
+      expect(await workbench().findByRole("button", { name: "repo-1" })).toBeInTheDocument();
+      expect(screen.getByText("65 / 65")).toBeInTheDocument();
+      expect(screen.getByText("Cross-repo edges").closest(".stat-tile")).toHaveTextContent(
+        "Cross-repo edges1.3ktyped outgoing edges",
+      );
+      expect(screen.getByText("Rows 1–50 of 65")).toBeInTheDocument();
+      expect(workbench().queryByRole("button", { name: "repo-60" })).not.toBeInTheDocument();
+
+      const region = screen.getByRole("region", { name: "Cross-repo dependency graph table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+
+      const pager = screen.getByRole("navigation", {
+        name: "Cross-repo dependency graph pagination",
+      });
+      fireEvent.click(within(pager).getByRole("button", { name: "Next" }));
+      expect(screen.getByText("Rows 51–65 of 65")).toBeInTheDocument();
+      expect(workbench().getByRole("button", { name: "repo-60" })).toBeInTheDocument();
+
+      fireEvent.click(within(pager).getByRole("button", { name: "Previous" }));
+      fireEvent.click(workbench().getByRole("button", { name: "repo-1" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show repo-60 in the graph" }));
+      expect(screen.getByText("Rows 51–65 of 65")).toBeInTheDocument();
+      expect(screen.getByText("Incoming dependents (1)")).toBeInTheDocument();
+    } finally {
+      style.remove();
+    }
   });
 });
 

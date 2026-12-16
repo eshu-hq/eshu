@@ -21,27 +21,37 @@
   font-size: 0.85rem;
 }
 
+.repo-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .repo-table {
+  min-width: 560px;
   width: 100%;
   table-layout: fixed;
 }
 
 .repo-table th:first-child {
-  width: 50%;
+  width: 46%;
 }
 
 .repo-table th:nth-child(2) {
-  width: 28%;
+  width: 29%;
 }
 
 .repo-table th:nth-child(3) {
-  width: 22%;
+  width: 25%;
   white-space: nowrap;
 }
 
 .repo-table td {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.repo-table .badge {
+  white-space: nowrap;
 }
 
 .repo-cell-name {

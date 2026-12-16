@@ -2,6 +2,9 @@
 // Workbench, pagination, recovery, lazy-tab isolation, keyboard navigation,
 // and standalone router-free rendering tests for /changed-since (#12821).
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -570,5 +573,38 @@ describe("ChangedSincePage workbench invariants", () => {
     expect(generationCalls[0]).toBe(
       "/api/v0/freshness/generations?repository=repository%3Acheckout-service&limit=10",
     );
+  });
+
+  it("truncates long generation IDs with a full title, keeps Use baseline nowrap, and applies self-contained horizontal scroll CSS", async () => {
+    const css = readFileSync(resolve(__dirname, "./changedSincePage.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const calls: string[] = [];
+      render(
+        <MemoryRouter
+          initialEntries={[
+            "/changed-since?mode=repository&repository=repository%3Acheckout-service&since_generation_id=gen-checkout-011",
+          ]}
+        >
+          <ChangedSincePage client={wireFixtureClient(calls)} repositories={repositories} />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText("gen-checkout-012")).toBeInTheDocument();
+      const region = screen.getByRole("region", { name: "Generation lifecycle table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+
+      const genId = screen.getByText("gen-checkout-012");
+      expect(genId).toHaveAttribute("title", "gen-checkout-012");
+      expect(getComputedStyle(genId).textOverflow).toBe("ellipsis");
+
+      const baselineBtn = within(region).getAllByRole("button", { name: "Use baseline" })[0];
+      expect(getComputedStyle(baselineBtn).whiteSpace).toBe("nowrap");
+    } finally {
+      style.remove();
+    }
   });
 });

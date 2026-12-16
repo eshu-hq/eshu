@@ -34,44 +34,51 @@ export function RepositoryDirectoryTable({
       title={`${rows.length} repositories`}
       sub="live · catalog-backed, client-windowed"
     >
-      <table className="tbl repo-table">
-        <thead>
-          <tr>
-            <th>Repository</th>
-            <th>Role / Platform</th>
-            <th>Kind</th>
-          </tr>
-        </thead>
-        <tbody>
-          {windowRows.map((r) => (
-            <tr
-              key={r.id}
-              className={activeSelected === r.id ? "is-sel" : undefined}
-              onClick={() => onSelect(r.id)}
-            >
-              <td className="t-name">
-                <span className="repo-cell-name">{r.name}</span>
-                {r.repoSlug !== "" ? (
-                  <span className="repo-cell-slug mono">{r.repoSlug}</span>
-                ) : null}
-              </td>
-              <td>
-                <RolePlatformCell repo={r} />
-              </td>
-              <td>
-                <KindBadge repo={r} />
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 ? (
+      <div
+        aria-label="Repository directory table"
+        className="repo-table-scroll"
+        role="region"
+        tabIndex={0}
+      >
+        <table className="tbl repo-table">
+          <thead>
             <tr>
-              <td colSpan={3} className="empty">
-                {emptyText}
-              </td>
+              <th>Repository</th>
+              <th>Role / Platform</th>
+              <th>Kind</th>
             </tr>
-          ) : null}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {windowRows.map((r) => (
+              <tr
+                key={r.id}
+                className={activeSelected === r.id ? "is-sel" : undefined}
+                onClick={() => onSelect(r.id)}
+              >
+                <td className="t-name">
+                  <span className="repo-cell-name">{r.name}</span>
+                  {r.repoSlug !== "" ? (
+                    <span className="repo-cell-slug mono">{r.repoSlug}</span>
+                  ) : null}
+                </td>
+                <td>
+                  <RolePlatformCell repo={r} />
+                </td>
+                <td>
+                  <KindBadge repo={r} />
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="empty">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
       <PagerRow
         label="Repository directory pagination"
         summary={`Rows ${rows.length === 0 ? 0 : start + 1}–${start + windowRows.length} of ${rows.length}`}
