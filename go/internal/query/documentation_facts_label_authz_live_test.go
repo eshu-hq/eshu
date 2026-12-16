@@ -152,10 +152,10 @@ func TestDocumentationFactsLabelsHonorScopedGrantsLive(t *testing.T) {
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES ('fact:docfacts-ref', $1, $2, 'documentation_document', 'stable:docfacts-ref',
   'proof', 'proof', 'key:docfacts-ref', clock_timestamp(), clock_timestamp(),
-  jsonb_build_object('repository_id', $3::text, 'source_id', 'doc-source:docfacts-ref'))`,
+  jsonb_build_object('repository_id', $3::text, 'source_id', 'doc-source:docfacts-ref'), fact_domain_family('documentation_document'))`,
 			docFactsScopeA, docFactsGenOld, refRepo); err != nil {
 			t.Fatalf("seed fact-granted row: %v", err)
 		}

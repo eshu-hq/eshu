@@ -81,14 +81,14 @@ WHERE g.scope_id = sc.scope_id AND g.status = 'active' AND sc.scope_id LIKE 'aws
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'f-origin-' || n,
        'aws:cloud:20000000000' || (n % 4) || ':us-east-1:s3',
        'gen-origin-' || (n % 4) || CASE WHEN ((n - 1) / 4) % 4 = 0 THEN '-old' ELSE '-new' END,
        'aws_resource', 'f-origin-' || n, '1.0.0', 'aws', 1, 'observed', 'aws', 'f-origin-' || n,
        now(), now(), false,
-       jsonb_build_object('resource_type', 'aws_s3_bucket', 'arn', 'arn:aws:s3:::u-origin-' || n)
+       jsonb_build_object('resource_type', 'aws_s3_bucket', 'arn', 'arn:aws:s3:::u-origin-' || n), fact_domain_family('aws_resource')
 FROM generate_series(1, $1) AS n`, ownerRows)
 	exec(`
 INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
@@ -108,7 +108,7 @@ FROM generate_series(1, $1) AS n`, ownerRows)
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'id-origin-' || n,
        'aws:cloud:20000000000' || (n % 4) || ':us-east-1:s3',
@@ -118,7 +118,7 @@ SELECT 'id-origin-' || n,
        jsonb_build_object(
          'cloud_resource_uid', 'u-origin-' || n,
          'raw_identity', 'arn:aws:s3:::u-origin-' || n,
-         'management_origin', CASE WHEN n % 20 IN (0, 1, 2) THEN 'applied' ELSE 'declared' END)
+         'management_origin', CASE WHEN n % 20 IN (0, 1, 2) THEN 'applied' ELSE 'declared' END), fact_domain_family('reducer_cloud_resource_identity')
 FROM generate_series(1, $1) AS n
 WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1, 2, 3, 4)`, ownerRows)
 	// Tfstate facts for already-applied live owners only (so the group
@@ -129,7 +129,7 @@ WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1, 2, 3, 4)`, ownerRows)
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'tf-origin-' || n,
        'aws:cloud:20000000000' || (n % 4) || ':us-east-1:s3',
@@ -140,7 +140,7 @@ SELECT 'tf-origin-' || n,
          jsonb_build_object('mode', 'managed', 'attributes', jsonb_build_object('arn', 'arn:aws:s3:::u-origin-' || n))
        ELSE
          jsonb_build_object('mode', 'managed', 'attributes', jsonb_build_object('self_link', 'https://www.googleapis.com/compute/v1/projects/p/zones/z/instances/i-' || n))
-       END
+       END, fact_domain_family('terraform_state_resource')
 FROM generate_series(1, $1) AS n
 WHERE ((n - 1) / 4) % 4 <> 0 AND n % 20 IN (0, 1)`, ownerRows)
 	exec(`ANALYZE fact_records`)

@@ -68,8 +68,8 @@ VALUES ($1, $2, 'active', now(), now(), 'snapshot')`, genID, scopeID); err != ni
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'aws_resource', $1, '1.0.0', 'aws', 1, 'observed', 'aws', $1, now(), now(), $4, $5::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'aws_resource', $1, '1.0.0', 'aws', 1, 'observed', 'aws', $1, now(), now(), $4, $5::jsonb, fact_domain_family('aws_resource'))`,
 			factID, scopeID, genID, tombstone, string(payload))
 		return err
 	}

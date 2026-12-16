@@ -256,6 +256,7 @@ CREATE TABLE fact_records (
     scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL,
+    domain_family TEXT NOT NULL,
     stable_fact_key TEXT NOT NULL,
     schema_version TEXT NOT NULL DEFAULT '0.0.0',
     collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -288,17 +289,21 @@ INSERT INTO scope_generations (
 		t.Fatalf("create package-kind proof tables: %v", err)
 	}
 
+	if _, err := db.ExecContext(ctx, storagepostgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")); err != nil {
+		t.Fatalf("install fact_domain_family function: %v", err)
+	}
+
 	insertFact := func(factID, kind, payload string, tombstone bool) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, source_confidence,
-    observed_at, ingested_at, is_tombstone, payload
+    observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES (
     $1, 'pkgkind:s1', 'pkgkind:g1', $2, $1,
     'osv', $1, 'reported',
-    TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $4, $3::jsonb
+    TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $4, $3::jsonb, fact_domain_family($2)
 )`, factID, kind, payload, tombstone); err != nil {
 			t.Fatalf("seed fact %s: %v", factID, err)
 		}
@@ -346,14 +351,14 @@ INSERT INTO fact_records (
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'pkgkind-noise-' || lpad(i::text, 6, '0'),
        'pkgkind:s1', 'pkgkind:g1', 'content_entity',
        'content_entity:pkgkind-noise:' || i,
        'git', 'pkgkind-noise-' || i,
        TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00',
-       '{}'::jsonb
+       '{}'::jsonb, fact_domain_family('content_entity')
 FROM generate_series(1, 20000) AS i;
 `); err != nil {
 		t.Fatalf("seed package-kind noise: %v", err)

@@ -72,11 +72,11 @@ INSERT INTO scope_generations (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
-SELECT fact_id, $3, $4, 'kubernetes_workload', uid,
+SELECT fact_id, $3, $4, 'kubernetes_live.pod_template', uid,
        'kubernetes', 'observed', 'kubernetes', uid,
-       clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb
+       clock_timestamp(), clock_timestamp(), FALSE, '{}'::jsonb, fact_domain_family('kubernetes_live.pod_template')
 FROM UNNEST($1::text[], $2::text[]) AS input(uid, fact_id)
 `, uids, factIDs, kubernetesRuntimePerformanceScope, kubernetesRuntimePerformanceGen); err != nil {
 		t.Fatalf("seed Postgres performance facts: %v", err)

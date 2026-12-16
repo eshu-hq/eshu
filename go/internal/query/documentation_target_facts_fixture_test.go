@@ -78,8 +78,8 @@ func insertTargetFacts(t *testing.T, ctx context.Context, db *sql.DB, rows []tar
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $1, 'proof', 'proof', $1, $5, $5, $6, $7::jsonb)
+  is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, $4, $1, 'proof', 'proof', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))
 `, row.ID, row.Scope, row.Gen, row.Kind, observed, row.Tombstone, string(payload)); err != nil {
 			t.Fatalf("insert fact %s: %v", row.ID, err)
 		}

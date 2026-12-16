@@ -119,17 +119,17 @@ UPDATE fact_records
 SET payload = payload || jsonb_build_object('provider_work_item_id', 'iss-' || (1 + (substring(fact_id from '[0-9]+$')::int % 20000)))
 WHERE scope_id = 'scope:jira:1' AND fact_kind = 'work_item.external_link'`, nil}, {`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'jr:' || g || ':' || n, 'scope:jira:1', 'gen:jira:1:' || g, 'work_item.record',
        'jr:' || g || ':' || n, 'jira', 'jira', 'jr:' || g || ':' || n, clock_timestamp(), clock_timestamp(),
-       jsonb_build_object('provider_work_item_id', 'iss-' || n, 'work_item_key', 'K-' || n)
+       jsonb_build_object('provider_work_item_id', 'iss-' || n, 'work_item_key', 'K-' || n), fact_domain_family('work_item.record')
 FROM generate_series(1, 3) AS g, generate_series(1, 20000) AS n
 WHERE g = 3 OR n % 10 = 0`, nil}, {`
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, collector_kind,
-                          source_system, source_fact_key, observed_at, ingested_at, payload)
+                          source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'jt:' || g || ':' || n, 'scope:jira:1', 'gen:jira:1:' || g, 'work_item.transition',
        'jt:' || g || ':' || n, 'jira', 'jira', 'jt:' || g || ':' || n, clock_timestamp(), clock_timestamp(),
-       jsonb_build_object('provider_work_item_id', 'iss-' || (1 + n % 20000), 'work_item_key', 'K-' || (1 + n % 20000))
+       jsonb_build_object('provider_work_item_id', 'iss-' || (1 + n % 20000), 'work_item_key', 'K-' || (1 + n % 20000)), fact_domain_family('work_item.transition')
 FROM generate_series(1, 3) AS g, generate_series(1, 30000) AS n
 WHERE g = 3 OR n % 10 = 0`, nil}, {`ANALYZE fact_records`, nil}})
 }

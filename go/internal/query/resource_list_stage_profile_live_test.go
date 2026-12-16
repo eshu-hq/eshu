@@ -79,44 +79,44 @@ var cloudResourceStageProfileSeed = []string{
 	 SELECT active_generation_id, scope_id, 'snapshot', now(), now(), 'active' FROM ingestion_scopes
 	 WHERE scope_id LIKE 'aws:account-%' OR scope_id = 'repo:allowed'`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'src-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1), 'aws_resource',
 	        'src-' || v, 'aws', 'src-' || v, now(), now(), false,
 	        jsonb_build_object('resource_type', cr_type(v), 'arn', cr_arn(v),
-	          'attributes', jsonb_build_object('instance_type', 't3.micro', 'state', 'running'))
+	          'attributes', jsonb_build_object('instance_type', 't3.micro', 'state', 'running')), fact_domain_family('aws_resource')
 	 FROM generate_series(1, $2) AS v`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'idn-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1),
 	        'reducer_cloud_resource_identity', 'idn-' || v, 'reducer', 'idn-' || v, now(), now(), false,
 	        jsonb_build_object('cloud_resource_uid', 'uid-' || lpad(v::text, 6, '0'), 'raw_identity', cr_arn(v),
-	          'management_origin', (ARRAY['applied','declared','unmanaged'])[1 + v % 3])
+	          'management_origin', (ARRAY['applied','declared','unmanaged'])[1 + v % 3]), fact_domain_family('reducer_cloud_resource_identity')
 	 FROM generate_series(1, $2) AS v`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'dra-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1),
 	        'reducer_aws_cloud_runtime_drift_finding', 'dra-' || v, 'reducer', 'dra-' || v, now(), now(), false,
 	        jsonb_build_object('arn', cr_arn(v), 'finding_kind', 'orphaned_cloud_resource',
-	          'evidence', jsonb_build_array(jsonb_build_object('evidence_type', 'cloud_resource')))
+	          'evidence', jsonb_build_array(jsonb_build_object('evidence_type', 'cloud_resource'))), fact_domain_family('reducer_aws_cloud_runtime_drift_finding')
 	 FROM generate_series(1, $2) AS v WHERE v % 2 = 0`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'drm-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1),
 	        'reducer_multi_cloud_runtime_drift_finding', 'drm-' || v, 'reducer', 'drm-' || v, now(), now(), false,
-	        jsonb_build_object('cloud_resource_uid', 'uid-' || lpad(v::text, 6, '0'), 'finding_kind', 'unmanaged_cloud_resource')
+	        jsonb_build_object('cloud_resource_uid', 'uid-' || lpad(v::text, 6, '0'), 'finding_kind', 'unmanaged_cloud_resource'), fact_domain_family('reducer_multi_cloud_runtime_drift_finding')
 	 FROM generate_series(1, $2) AS v WHERE v % 2 = 1`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'tfs-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1),
 	        'terraform_state_resource', 'tfs-' || v, 'terraform', 'tfs-' || v, now(), now(), false,
 	        jsonb_build_object('address', 'module.m.aws_instance.r' || v, 'mode', 'managed',
-	          'config_repo_id', 'repository:allowed', 'attributes', jsonb_build_object('arn', cr_arn(v)))
+	          'config_repo_id', 'repository:allowed', 'attributes', jsonb_build_object('arn', cr_arn(v))), fact_domain_family('terraform_state_resource')
 	 FROM generate_series(1, $2) AS v WHERE v % 6 = 0`,
 	`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-	   source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	   source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 	 SELECT 'noise-' || v, 'aws:account-' || lpad((v % $1)::text, 3, '0'), 'gen:aws:' || (v % $1),
 	        'aws_relationship', 'noise-' || v, 'aws', 'noise-' || v, now(), now(), false,
-	        jsonb_build_object('arn', cr_arn(v), 'kind', 'uses')
+	        jsonb_build_object('arn', cr_arn(v), 'kind', 'uses'), fact_domain_family('aws_relationship')
 	 FROM generate_series(1, $2 * 3) AS v`,
 	`INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)
 	 SELECT 'uid-' || lpad(v::text, 6, '0'), 'k', jsonb_build_object(

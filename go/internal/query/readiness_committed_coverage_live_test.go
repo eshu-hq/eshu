@@ -89,9 +89,9 @@ func seedReadinessActiveAdvisoryFact(t *testing.T, ctx context.Context, database
 	}
 	if _, err := database.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.cve', $1, 'vulnerability_intelligence',
-                $1, $4, $4, FALSE, JSONB_BUILD_OBJECT('cve_id', $5::text))`,
+                $1, $4, $4, FALSE, JSONB_BUILD_OBJECT('cve_id', $5::text), fact_domain_family('vulnerability.cve'))`,
 		cveID+"-advisory", scope, generation, now, cveID); err != nil {
 		t.Fatalf("seed active advisory fact: %v", err)
 	}
@@ -238,11 +238,11 @@ func TestSupplyChainImpactReadinessRolledBackGenerationCannotCertifyZeroLive(t *
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ('rolled-back-snapshot', 'rollback-scope', 'rolled-back-generation',
             'vulnerability.source_snapshot', 'rolled-back-snapshot', 'vulnerability_intelligence',
             'rolled-back-snapshot', $1, $1, FALSE,
-            '{"source":"nvd","collector_instance_id":"rollback-instance","complete":true,"result_count":0}')`, now); err != nil {
+            '{"source":"nvd","collector_instance_id":"rollback-instance","complete":true,"result_count":0}', fact_domain_family('vulnerability.source_snapshot'))`, now); err != nil {
 		t.Fatalf("insert rolled-back source snapshot: %v", err)
 	}
 	if err := tx.Rollback(); err != nil {

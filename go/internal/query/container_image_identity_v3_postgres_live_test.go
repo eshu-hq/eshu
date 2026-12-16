@@ -242,7 +242,7 @@ WHERE digest = $1
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, source_confidence, observed_at, ingested_at,
-    is_tombstone, payload
+    is_tombstone, payload, domain_family
 ) VALUES (
     'batch-att-1', $1, 'generation:v3-query-a',
     'reducer_sbom_attestation_attachment', 'batch-att-1', 'reducer', 'batch-att-1',
@@ -253,7 +253,7 @@ INSERT INTO fact_records (
         'repository_ids', jsonb_build_array('repository:example-a'),
         'workload_ids', jsonb_build_array('workload:batch-1'),
         'service_ids', jsonb_build_array('service:batch-1')
-    )
+    ), fact_domain_family('reducer_sbom_attestation_attachment')
 )
 `, scopes[0], digest); err != nil {
 		t.Fatalf("seed batch attachment fact: %v", err)

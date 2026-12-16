@@ -64,6 +64,7 @@ CREATE TABLE fact_records (
     scope_id TEXT NOT NULL,
     generation_id TEXT NOT NULL,
     fact_kind TEXT NOT NULL,
+    domain_family TEXT NOT NULL,
     stable_fact_key TEXT NOT NULL,
     schema_version TEXT NOT NULL DEFAULT '0.0.0',
     collector_kind TEXT NOT NULL DEFAULT 'unknown',
@@ -97,17 +98,21 @@ INSERT INTO scope_generations (
 		t.Fatalf("create impact repo proof tables: %v", err)
 	}
 
+	if _, err := db.ExecContext(ctx, storagepostgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")); err != nil {
+		t.Fatalf("install fact_domain_family function: %v", err)
+	}
+
 	insertFact := func(factID, scopeID, generationID, kind, payload string, tombstone bool) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     source_system, source_fact_key, source_confidence,
-    observed_at, ingested_at, is_tombstone, payload
+    observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES (
     $1, $2, $3, $4, $1,
     'test', $1, 'reported',
-    TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $6, $5::jsonb
+    TIMESTAMPTZ '2026-05-24 12:00:00+00', TIMESTAMPTZ '2026-05-24 12:00:00+00', $6, $5::jsonb, fact_domain_family($4)
 )`, factID, scopeID, generationID, kind, payload, tombstone); err != nil {
 			t.Fatalf("seed fact %s: %v", factID, err)
 		}

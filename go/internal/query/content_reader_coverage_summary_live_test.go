@@ -299,14 +299,14 @@ INSERT INTO scope_generations (
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+    source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 ) VALUES
-    ('f-old-keep',    $1, 'gen-ret-old',    'file',           'keep.go',     'git', 'keep.go',     $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go')),
-    ('f-old-stale',   $1, 'gen-ret-old',    'file',           'stale.py',    'git', 'stale.py',    $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'stale.py')),
-    ('f-act-keep',    $1, 'gen-ret-active', 'file',           'keep.go',     'git', 'keep.go',     $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go')),
-    ('e-old-keep',    $1, 'gen-ret-old',    'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep')),
-    ('e-old-stale',   $1, 'gen-ret-old',    'content_entity', 'e-ret-stale', 'git', 'e-ret-stale', $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-stale')),
-    ('e-act-keep',    $1, 'gen-ret-active', 'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep'))
+    ('f-old-keep',    $1, 'gen-ret-old',    'file',           'keep.go',     'git', 'keep.go',     $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go'), fact_domain_family('file')),
+    ('f-old-stale',   $1, 'gen-ret-old',    'file',           'stale.py',    'git', 'stale.py',    $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'stale.py'), fact_domain_family('file')),
+    ('f-act-keep',    $1, 'gen-ret-active', 'file',           'keep.go',     'git', 'keep.go',     $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'relative_path', 'keep.go'), fact_domain_family('file')),
+    ('e-old-keep',    $1, 'gen-ret-old',    'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep'), fact_domain_family('content_entity')),
+    ('e-old-stale',   $1, 'gen-ret-old',    'content_entity', 'e-ret-stale', 'git', 'e-ret-stale', $2, $2, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-stale'), fact_domain_family('content_entity')),
+    ('e-act-keep',    $1, 'gen-ret-active', 'content_entity', 'e-ret-keep',  'git', 'e-ret-keep',  $3, $3, FALSE, jsonb_build_object('repo_id', $4::text, 'entity_id', 'e-ret-keep'), fact_domain_family('content_entity'))
 `, retScopeID, oldAt, activeAt, retRepoID); err != nil {
 		t.Fatalf("seed retention facts: %v", err)
 	}

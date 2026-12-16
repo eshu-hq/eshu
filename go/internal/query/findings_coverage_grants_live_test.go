@@ -439,17 +439,17 @@ func TestSecurityFindingsCoverageWarningsRestrictedRoleLive(t *testing.T) {
 	`)
 	exec(`
 		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT 'fact-covgrant-' || i || '-' || f,
 			'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
 			'gen-aws-' || i, 'aws_resource', 'sfk-covgrant-' || i || '-' || f,
-			'aws', 'src-covgrant-' || i || '-' || f, now(), now(), FALSE, '{}'::jsonb
+			'aws', 'src-covgrant-' || i || '-' || f, now(), now(), FALSE, '{}'::jsonb, fact_domain_family('aws_resource')
 		FROM generate_series(1, 40) AS i
 		CROSS JOIN generate_series(1, 250) AS f
 	`)
 	exec(`
 		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 		SELECT 'warn-covgrant-' || i,
 			'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
 			'gen-aws-' || i, 'aws_warning', 'w-covgrant-' || i,
@@ -459,7 +459,7 @@ func TestSecurityFindingsCoverageWarningsRestrictedRoleLive(t *testing.T) {
 				'attributes', CASE WHEN i = 1
 					THEN jsonb_build_object('effect', 'loader-failed', 'error_code', 'ClaimBudgetExhausted', 'operation', 'Load')
 					ELSE jsonb_build_object('effect', 'inspector2-findings-cap-truncated', 'operation', 'ListFindings', 'finding_limit', 500)
-				END)
+				END), fact_domain_family('aws_warning')
 		FROM generate_series(1, 8) AS i
 	`)
 	exec(`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`)

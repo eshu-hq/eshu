@@ -259,9 +259,9 @@ func seedReadinessSourceSnapshotFact(t *testing.T, ctx context.Context, db *sql.
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-         source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.source_snapshot', $1,
-                'vulnerability_intelligence', $1, $4, $4, FALSE, $5)`,
+                'vulnerability_intelligence', $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.source_snapshot'))`,
 		scope+"-snapshot", scope, generation, now, payload); err != nil {
 		t.Fatalf("seed source snapshot %s: %v", scope, err)
 	}

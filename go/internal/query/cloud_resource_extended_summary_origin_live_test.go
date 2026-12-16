@@ -88,8 +88,8 @@ VALUES ($1, 'order:' || $1, $2::jsonb, now())`, uid, string(rowJSON)); err != ni
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'observed', $5, $1, now(), now(), false, $6::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, $4, $1, '1.0.0', $5, 1, 'observed', $5, $1, now(), now(), false, $6::jsonb, fact_domain_family($4))`,
 			id, scopeID, genID, kind, coll, string(b)); err != nil {
 			t.Fatalf("insert fact %s: %v", id, err)
 		}
@@ -316,22 +316,22 @@ WITH filler AS (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'filler-src-' || i, $1, 'gen-ec2', 'aws_resource', 'filler-src-' || i, '1.0.0', 'aws', 1, 'observed', 'test', 'filler-' || i, now(), now(), false,
-       jsonb_build_object('resource_type', 'aws_ec2_instance', 'arn', arn)
+       jsonb_build_object('resource_type', 'aws_ec2_instance', 'arn', arn), fact_domain_family('aws_resource')
 FROM filler
 UNION ALL
 SELECT 'filler-id-' || i, $1, 'gen-ec2', 'reducer_cloud_resource_identity', 'filler-id-' || i, '1.0.0', 'aws', 1, 'inferred', 'reducer', 'filler-' || i, now(), now(), false,
-       jsonb_build_object('cloud_resource_uid', uid, 'management_origin', 'observed')
+       jsonb_build_object('cloud_resource_uid', uid, 'management_origin', 'observed'), fact_domain_family('reducer_cloud_resource_identity')
 FROM filler
 UNION ALL
 SELECT 'filler-tsr-' || i, $2, 'gen-state', 'terraform_state_resource', 'filler-tsr-' || i, '1.0.0', 'terraform_state', 1, 'observed', 'tfstate', 'filler-' || i, now(), now(), false,
-       jsonb_build_object('address', 'aws_instance.filler[' || i || ']', 'attributes', jsonb_build_object('arn', arn))
+       jsonb_build_object('address', 'aws_instance.filler[' || i || ']', 'attributes', jsonb_build_object('arn', arn)), fact_domain_family('terraform_state_resource')
 FROM filler
 UNION ALL
 SELECT 'filler-dr-' || i, $1, 'gen-ec2', 'reducer_aws_cloud_runtime_drift_finding', 'filler-dr-' || i, '1.0.0', 'aws', 1, 'inferred', 'reducer', 'filler-' || i, now(), now(), false,
-       jsonb_build_object('arn', arn, 'matched_terraform_state_address', 'aws_instance.filler[' || i || ']')
+       jsonb_build_object('arn', arn, 'matched_terraform_state_address', 'aws_instance.filler[' || i || ']'), fact_domain_family('reducer_aws_cloud_runtime_drift_finding')
 FROM filler`, ec2Scope, stateScope); err != nil {
 		t.Fatalf("seed EXPLAIN filler fact_records: %v", err)
 	}

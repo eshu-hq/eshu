@@ -88,6 +88,8 @@ func applyFindingsCoverageLiveSchema(ctx context.Context, database *sql.DB) erro
 		"003_fact_records.sql",
 		"099_fact_records_keyset_index.sql",
 		"445_ingestion_scopes_aws_account_region_idx.sql",
+		"506_fact_records_domain_family_additive.sql",
+		"509_fact_domain_family_cloudtrail_activity_summary.sql",
 	}
 	byBase := make(map[string]migrations.Definition, len(want))
 	for _, def := range migrations.BootstrapDefinitions() {
@@ -246,51 +248,51 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 	exec("10,000 background non-warning facts", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'fact-bg-' || i || '-' || f,
 			'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
 			'gen-aws-' || i, 'aws_resource', 'sfk-' || i || '-' || f,
-			'aws', 'src-' || i || '-' || f, now(), now(), FALSE, '{}'::jsonb
+			'aws', 'src-' || i || '-' || f, now(), now(), FALSE, '{}'::jsonb, fact_domain_family('aws_resource')
 		FROM generate_series(1, 40) AS i
 		CROSS JOIN generate_series(1, 250) AS f
 	`)
 	exec("5,000 hot scope non-warning facts", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'fact-hot-' || f, 'aws:100000000001:us-east-1:aws', 'gen-aws-1',
-			'cloud_security_finding', 'sfk-hot-' || f, 'aws', 'src-hot-' || f, now(), now(), FALSE, '{}'::jsonb
+			'cloud_security_finding', 'sfk-hot-' || f, 'aws', 'src-hot-' || f, now(), now(), FALSE, '{}'::jsonb, fact_domain_family('cloud_security_finding')
 		FROM generate_series(1, 5000) AS f
 	`)
 	exec("qa warnings (unread, tombstoned, superseded)", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		VALUES (
 			'warn-unread-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_warning', 'w-u-1',
 			'aws', 'w-u-1', now(), now(), FALSE,
-			'{"account_id":"100000000001","region":"us-east-1","service_kind":"securityhub","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb
+			'{"account_id":"100000000001","region":"us-east-1","service_kind":"securityhub","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb, fact_domain_family('aws_warning')
 		),
 		(
 			'warn-tomb-17', 'aws:100000000017:us-east-1:aws', 'gen-aws-17', 'aws_warning', 'w-t-17',
 			'aws', 'w-t-17', now(), now(), TRUE,
-			'{"account_id":"100000000017","region":"us-east-1","service_kind":"guardduty","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb
+			'{"account_id":"100000000017","region":"us-east-1","service_kind":"guardduty","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb, fact_domain_family('aws_warning')
 		),
 		(
 			'warn-old-40', 'aws:100000000040:us-east-1:aws', 'gen-aws-40-old', 'aws_warning', 'w-old-40',
 			'aws', 'w-old-40', now() - interval '1 day', now() - interval '1 day', FALSE,
-			'{"account_id":"100000000040","region":"us-east-1","service_kind":"guardduty","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb
+			'{"account_id":"100000000040","region":"us-east-1","service_kind":"guardduty","warning_kind":"loader_failed","error_class":"network_timeout","attributes":{"effect":"loader-failed","error_code":"ClaimBudgetExhausted","operation":"Load"}}'::jsonb, fact_domain_family('aws_warning')
 		)
 	`)
 	exec("7 inspector2 cap warnings", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'warn-insp-cap-' || i, 'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
@@ -300,13 +302,13 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 				'region', 'us-east-1', 'service_kind', 'inspector2',
 				'warning_kind', 'loader_failed', 'error_class', 'loader_error',
 				'attributes', jsonb_build_object('effect', 'inspector2-findings-cap-truncated', 'operation', 'ListFindings', 'finding_limit', 500)
-			)
+			), fact_domain_family('aws_warning')
 		FROM generate_series(2, 8) AS i
 	`)
 	exec("9 securityhub cap warnings", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'warn-sh-cap-' || i, 'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
@@ -316,13 +318,13 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 				'region', 'us-east-1', 'service_kind', 'securityhub',
 				'warning_kind', 'loader_failed', 'error_class', 'loader_error',
 				'attributes', jsonb_build_object('effect', 'securityhub-findings-cap-truncated', 'operation', 'GetFindings', 'finding_limit', 500)
-			)
+			), fact_domain_family('aws_warning')
 		FROM generate_series(2, 10) AS i
 	`)
 	exec("6 securityhub not-subscribed warnings", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		SELECT
 			'warn-sh-ns-' || i, 'aws:10000000' || lpad(i::text, 4, '0') || ':us-east-1:aws',
@@ -332,21 +334,21 @@ func TestSecurityFindingsCoverageWarningsExplainLive(t *testing.T) {
 				'region', 'us-east-1', 'service_kind', 'securityhub',
 				'warning_kind', 'service_skipped', 'error_class', 'not_found',
 				'attributes', jsonb_build_object('effect', 'securityhub-not-subscribed', 'operation', 'DescribeHub')
-			)
+			), fact_domain_family('aws_warning')
 		FROM generate_series(11, 16) AS i
 	`)
 	exec("aws_service_attempt matrix fixtures (covered, degraded, failed, tombstoned, superseded)", `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
 		)
 		VALUES
-		('att-gd-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-gd-1', 'aws', 'a-gd-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb),
-		('att-cfg-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-cfg-1', 'aws', 'a-cfg-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"config","outcome":"succeeded"}'::jsonb),
-		('att-sh-deg-2', 'aws:100000000002:us-east-1:aws', 'gen-aws-2', 'aws_service_attempt', 'a-sh-2', 'aws', 'a-sh-2', now(), now(), FALSE, '{"account_id":"100000000002","region":"us-east-1","service_kind":"securityhub","outcome":"degraded"}'::jsonb),
-		('att-gd-fail-18', 'aws:100000000018:us-east-1:aws', 'gen-aws-18', 'aws_service_attempt', 'a-gd-18', 'aws', 'a-gd-18', now(), now(), FALSE, '{"account_id":"100000000018","region":"us-east-1","service_kind":"guardduty","outcome":"failed"}'::jsonb),
-		('att-gd-tomb-17', 'aws:100000000017:us-east-1:aws', 'gen-aws-17', 'aws_service_attempt', 'a-gd-17', 'aws', 'a-gd-17', now(), now(), TRUE, '{"account_id":"100000000017","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb),
-		('att-gd-old-40', 'aws:100000000040:us-east-1:aws', 'gen-aws-40-old', 'aws_service_attempt', 'a-gd-40', 'aws', 'a-gd-40', now() - interval '1 day', now() - interval '1 day', FALSE, '{"account_id":"100000000040","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb)
+		('att-gd-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-gd-1', 'aws', 'a-gd-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb, fact_domain_family('aws_service_attempt')),
+		('att-cfg-ok-1', 'aws:100000000001:us-east-1:aws', 'gen-aws-1', 'aws_service_attempt', 'a-cfg-1', 'aws', 'a-cfg-1', now(), now(), FALSE, '{"account_id":"100000000001","region":"us-east-1","service_kind":"config","outcome":"succeeded"}'::jsonb, fact_domain_family('aws_service_attempt')),
+		('att-sh-deg-2', 'aws:100000000002:us-east-1:aws', 'gen-aws-2', 'aws_service_attempt', 'a-sh-2', 'aws', 'a-sh-2', now(), now(), FALSE, '{"account_id":"100000000002","region":"us-east-1","service_kind":"securityhub","outcome":"degraded"}'::jsonb, fact_domain_family('aws_service_attempt')),
+		('att-gd-fail-18', 'aws:100000000018:us-east-1:aws', 'gen-aws-18', 'aws_service_attempt', 'a-gd-18', 'aws', 'a-gd-18', now(), now(), FALSE, '{"account_id":"100000000018","region":"us-east-1","service_kind":"guardduty","outcome":"failed"}'::jsonb, fact_domain_family('aws_service_attempt')),
+		('att-gd-tomb-17', 'aws:100000000017:us-east-1:aws', 'gen-aws-17', 'aws_service_attempt', 'a-gd-17', 'aws', 'a-gd-17', now(), now(), TRUE, '{"account_id":"100000000017","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb, fact_domain_family('aws_service_attempt')),
+		('att-gd-old-40', 'aws:100000000040:us-east-1:aws', 'gen-aws-40-old', 'aws_service_attempt', 'a-gd-40', 'aws', 'a-gd-40', now() - interval '1 day', now() - interval '1 day', FALSE, '{"account_id":"100000000040","region":"us-east-1","service_kind":"guardduty","outcome":"succeeded"}'::jsonb, fact_domain_family('aws_service_attempt'))
 	`)
 	exec("VACUUM ANALYZE", `VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`)
 

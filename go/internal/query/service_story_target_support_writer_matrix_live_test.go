@@ -290,8 +290,8 @@ func seedMatrixFact(
 		t.Fatalf("marshal %s payload: %v", factID, err)
 	}
 	mustExec(ctx, t, db, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, 'matrix', $1, $5, $5, $6, $7::jsonb)`,
+  source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'matrix', $1, $5, $5, $6, $7::jsonb, fact_domain_family($4))`,
 		factID, scopeID, generationID, env.FactKind, at, tombstone, string(raw))
 }
 

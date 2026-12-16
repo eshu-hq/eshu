@@ -118,9 +118,9 @@ func seedReadinessGHSAAdvisoryFacts(t *testing.T, ctx context.Context, db *sql.D
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records
         (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-         source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+         source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
         VALUES ($1, $2, $3, 'vulnerability.cve', $1, 'vulnerability_intelligence',
-                $1, $4, $4, FALSE, $5)`,
+                $1, $4, $4, FALSE, $5, fact_domain_family('vulnerability.cve'))`,
 		"ghsa-cve-"+generation, scope, generation, observedAt, cvePayload); err != nil {
 		t.Fatalf("seed GHSA cve fact: %v", err)
 	}

@@ -242,7 +242,7 @@ FROM generate_series(1, $2) AS g`, docFactsPlanScope, docFactsPlanGenerations); 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
   'fact:docfacts-plan:' || g || ':' || lpad(n::text, 6, '0'),
@@ -253,7 +253,8 @@ SELECT
   'proof', 'proof', 'key:' || g || ':' || n,
   TIMESTAMPTZ '2026-09-01 00:00:00+00' + (g * interval '1 day') + ((n / 7) * interval '1 second'),
   clock_timestamp(),
-  jsonb_build_object('document_id', 'doc:' || (n % 500))
+  jsonb_build_object('document_id', 'doc:' || (n % 500)), fact_domain_family(CASE n % 4 WHEN 0 THEN 'documentation_section' WHEN 1 THEN 'documentation_document'
+             WHEN 2 THEN 'documentation_link' ELSE 'documentation_entity_mention' END)
 FROM generate_series(1, $2) AS g
 CROSS JOIN generate_series(1, $3) AS n`,
 		docFactsPlanScope, docFactsPlanGenerations, docFactsPlanRowsPerGen); err != nil {
@@ -385,7 +386,7 @@ UPDATE ingestion_scopes SET active_generation_id =
 WHERE scope_id LIKE 'scope:docfacts-scale-%';
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:docfacts-scale-' || lpad(s::text, 4, '0') || ':' || g,
   'scope:docfacts-scale-' || lpad(s::text, 4, '0'),
@@ -393,7 +394,7 @@ SELECT 'fact:docfacts-scale-' || lpad(s::text, 4, '0') || ':' || g,
   'documentation_source', 'stable:' || s || ':' || g, 'proof', 'proof', 'key:' || s || ':' || g,
   TIMESTAMPTZ '2026-09-01 00:00:00+00' + (g * interval '1 day') + (s * interval '1 second'),
   clock_timestamp(),
-  jsonb_build_object('source_id', 'doc-source:scale:' || lpad(s::text, 4, '0'))
+  jsonb_build_object('source_id', 'doc-source:scale:' || lpad(s::text, 4, '0')), fact_domain_family('documentation_source')
 FROM generate_series(1, 1500) AS s CROSS JOIN generate_series(1, 8) AS g;
 ANALYZE fact_records; ANALYZE ingestion_scopes; ANALYZE scope_generations;
 `); err != nil {
@@ -566,7 +567,7 @@ UPDATE ingestion_scopes SET active_generation_id =
 WHERE scope_id LIKE 'scope:docfacts-collected-%'`, []any{strconv.Itoa(docFactsCollectedGens)}}, {`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:docfacts-collected:' || s || ':' || g || ':' || n,
   'scope:docfacts-collected-' || lpad(s::text, 4, '0'),
@@ -580,13 +581,13 @@ SELECT 'fact:docfacts-collected:' || s || ':' || g || ':' || n,
     'linked_entities', jsonb_build_array(jsonb_build_object(
       'entity_type', 'repository', 'entity_id', 'repository:decoy-' || ((s * 31 + g * 17 + n) % 2000))),
     'body', (SELECT string_agg(md5('fact:docfacts-collected:' || s || ':' || g || ':' || n || ':' || b), '')
-             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b))
+             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b)), fact_domain_family(CASE n % 3 WHEN 0 THEN 'documentation_document' WHEN 1 THEN 'documentation_section' ELSE 'documentation_link' END)
 FROM generate_series(1, $1::int) AS s
 CROSS JOIN generate_series(1, $2::int) AS g
 CROSS JOIN generate_series(1, $3::int) AS n`, []any{docFactsCollectedScopes, docFactsCollectedGens, docFactsCollectedPerGen}}, {`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:docfacts-target:' || n, '` + docFactsCollectedScope + `',
   (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = '` + docFactsCollectedScope + `'),
@@ -598,11 +599,11 @@ SELECT 'fact:docfacts-target:' || n, '` + docFactsCollectedScope + `',
     'linked_entities', jsonb_build_array(jsonb_build_object(
       'entity_type', 'repository', 'entity_id', '` + docFactsCollectedTarget + `')),
     'body', (SELECT string_agg(md5('fact:docfacts-target:' || n || ':' || b), '')
-             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b))
+             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b)), fact_domain_family('documentation_document')
 FROM generate_series(1, $1::int) AS n`, []any{docFactsCollectedHits}}, {`
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:docfacts-mention:' || n, '` + docFactsCollectedScope + `',
   (SELECT active_generation_id FROM ingestion_scopes WHERE scope_id = '` + docFactsCollectedScope + `'),
@@ -614,7 +615,7 @@ SELECT 'fact:docfacts-mention:' || n, '` + docFactsCollectedScope + `',
     'candidate_refs', jsonb_build_array(jsonb_build_object(
       'kind', 'repository', 'id', '` + docFactsCollectedTarget + `')),
     'body', (SELECT string_agg(md5('fact:docfacts-mention:' || n || ':' || b), '')
-             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b))
+             FROM generate_series(1, ` + strconv.Itoa(docFactsCollectedBodyRepeat) + `) AS b)), fact_domain_family('documentation_entity_mention')
 FROM generate_series(1, $1::int) AS n`, []any{docFactsCollectedMentions}}, {
 		// VACUUM, not just ANALYZE: bulk seeding leaves GIN fastupdate
 		// pending lists and dead tuples that price the GIN out of the plan.
@@ -899,91 +900,91 @@ WHERE scope_id LIKE 'scope:repo-%'`, nil},
 		// 5 active + 2 superseded runbook matches + 50 filler facts in docsrc-04.
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:docsrc-04:runbook:' || n, 'scope:docsrc-04', 'gen:docsrc-04:2',
   'documentation_section', 'st:d4:' || n, 'confluence', 'confluence', 'k:d4:' || n,
   TIMESTAMPTZ '2026-10-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
-  jsonb_build_object('title', 'Incident Runbook ' || n, 'content', 'Production runbook steps ' || n)
+  jsonb_build_object('title', 'Incident Runbook ' || n, 'content', 'Production runbook steps ' || n), fact_domain_family('documentation_section')
 FROM generate_series(1, 5) AS n`, nil},
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:docsrc-04:superseded:' || n, 'scope:docsrc-04', 'gen:docsrc-04:1',
   'documentation_section', 'st:d4:old:' || n, 'confluence', 'confluence', 'k:d4:old:' || n,
   TIMESTAMPTZ '2026-10-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
-  jsonb_build_object('title', 'Superseded Runbook ' || n, 'content', 'Old runbook')
+  jsonb_build_object('title', 'Superseded Runbook ' || n, 'content', 'Old runbook'), fact_domain_family('documentation_section')
 FROM generate_series(1, 2) AS n`, nil},
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:docsrc-04:filler:' || n, 'scope:docsrc-04', 'gen:docsrc-04:2',
   'documentation_section', 'st:d4:f:' || n, 'confluence', 'confluence', 'k:d4:f:' || n,
   TIMESTAMPTZ '2026-09-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
-  jsonb_build_object('title', 'Architecture Overview ' || n, 'content', 'General notes')
+  jsonb_build_object('title', 'Architecture Overview ' || n, 'content', 'General notes'), fact_domain_family('documentation_section')
 FROM generate_series(1, 50) AS n`, nil},
 
 		// 2 active matches in docsrc-03.
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:docsrc-03:runbook:' || n, 'scope:docsrc-03', 'gen:docsrc-03:2',
   'documentation_document', 'st:d3:' || n, 'confluence', 'confluence', 'k:d3:' || n,
   TIMESTAMPTZ '2026-10-02 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
-  jsonb_build_object('title', 'Database Runbook ' || n, 'content', 'Failover runbook')
+  jsonb_build_object('title', 'Database Runbook ' || n, 'content', 'Failover runbook'), fact_domain_family('documentation_document')
 FROM generate_series(1, 2) AS n`, nil},
 
 		// 50 non-matching filler facts in docsrc-02.
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:docsrc-02:filler:' || n, 'scope:docsrc-02', 'gen:docsrc-02:2',
   'documentation_section', 'st:d2:f:' || n, 'confluence', 'confluence', 'k:d2:f:' || n,
   TIMESTAMPTZ '2026-09-01 00:00:00+00' + (n * interval '1 minute'), clock_timestamp(),
-  jsonb_build_object('title', 'Meeting Notes ' || n, 'content', 'Weekly sync')
+  jsonb_build_object('title', 'Meeting Notes ' || n, 'content', 'Weekly sync'), fact_domain_family('documentation_section')
 FROM generate_series(1, 50) AS n`, nil},
 
 		// 2 active matches in docsrc-01 (one linked to repository:r_granted_099).
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES
   ('fact:fleet:docsrc-01:linked', 'scope:docsrc-01', 'gen:docsrc-01:2', 'documentation_document',
    'st:d1:1', 'confluence', 'confluence', 'k:d1:1', TIMESTAMPTZ '2026-10-03 00:02:00+00', clock_timestamp(),
    jsonb_build_object('title', 'Cross-scope Linked Runbook', 'content', 'runbook for granted repo',
-     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_granted_099')))),
+     'linked_entities', jsonb_build_array(jsonb_build_object('entity_type', 'repository', 'entity_id', 'repository:r_granted_099'))), fact_domain_family('documentation_document')),
   ('fact:fleet:docsrc-01:unlinked', 'scope:docsrc-01', 'gen:docsrc-01:2', 'documentation_document',
    'st:d1:2', 'confluence', 'confluence', 'k:d1:2', TIMESTAMPTZ '2026-10-03 00:01:00+00', clock_timestamp(),
-   jsonb_build_object('title', 'Unlinked Runbook', 'content', 'runbook for other repo'))`, nil},
+   jsonb_build_object('title', 'Unlinked Runbook', 'content', 'runbook for other repo'), fact_domain_family('documentation_document'))`, nil},
 
 		// Filler facts across 100 repo scopes + 2 matches in repo-100 and 1 match in repo-099.
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT 'fact:fleet:repo-' || lpad(s::text, 3, '0') || ':filler:' || n,
   'scope:repo-' || lpad(s::text, 3, '0'), 'gen:repo-' || lpad(s::text, 3, '0'),
   'documentation_section', 'st:r:' || s || ':' || n, 'git', 'git', 'k:r:' || s || ':' || n,
   TIMESTAMPTZ '2026-08-01 00:00:00+00' + ((s * 20 + n) * interval '1 second'), clock_timestamp(),
-  jsonb_build_object('title', 'README ' || s, 'content', 'Repository documentation')
+  jsonb_build_object('title', 'README ' || s, 'content', 'Repository documentation'), fact_domain_family('documentation_section')
 FROM generate_series(1, 100) AS s CROSS JOIN generate_series(1, 20) AS n`, nil},
 		{`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload
+  collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES
   ('fact:fleet:repo-100:runbook:1', 'scope:repo-100', 'gen:repo-100', 'documentation_section',
    'st:r100:1', 'git', 'git', 'k:r100:1', TIMESTAMPTZ '2026-10-04 00:02:00+00', clock_timestamp(),
-   jsonb_build_object('title', 'Repo 100 Runbook 1', 'content', 'deploy runbook')),
+   jsonb_build_object('title', 'Repo 100 Runbook 1', 'content', 'deploy runbook'), fact_domain_family('documentation_section')),
   ('fact:fleet:repo-100:runbook:2', 'scope:repo-100', 'gen:repo-100', 'documentation_section',
    'st:r100:2', 'git', 'git', 'k:r100:2', TIMESTAMPTZ '2026-10-04 00:01:00+00', clock_timestamp(),
-   jsonb_build_object('title', 'Repo 100 Runbook 2', 'content', 'rollback runbook')),
+   jsonb_build_object('title', 'Repo 100 Runbook 2', 'content', 'rollback runbook'), fact_domain_family('documentation_section')),
   ('fact:fleet:repo-099:runbook:1', 'scope:repo-099', 'gen:repo-099', 'documentation_section',
    'st:r099:1', 'git', 'git', 'k:r099:1', TIMESTAMPTZ '2026-10-04 00:01:00+00', clock_timestamp(),
-   jsonb_build_object('title', 'Repo 099 Granted Runbook', 'content', 'granted runbook'))`, nil},
+   jsonb_build_object('title', 'Repo 099 Granted Runbook', 'content', 'granted runbook'), fact_domain_family('documentation_section'))`, nil},
 
 		{"VACUUM (ANALYZE) fact_records", nil},
 		{"VACUUM (ANALYZE) ingestion_scopes", nil},

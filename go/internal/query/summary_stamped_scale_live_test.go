@@ -77,7 +77,7 @@ WHERE g.scope_id = sc.scope_id AND g.status = 'active'`)
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
+  observed_at, ingested_at, is_tombstone, payload, domain_family
 )
 SELECT 'f-scale-' || n,
        'aws:cloud:10000000000' || (n % 4) || ':us-east-1:s3',
@@ -86,7 +86,7 @@ SELECT 'f-scale-' || n,
        now(), now(), false,
        jsonb_build_object(
          'resource_type', (ARRAY['aws_s3_bucket','aws_ec2_instance','aws_lambda_function','aws_rds_instance','aws_sqs_queue'])[1 + (n % 5)],
-         'arn', 'arn:aws:s3:::u-scale-' || n)
+         'arn', 'arn:aws:s3:::u-scale-' || n), fact_domain_family('aws_resource')
 FROM generate_series(1, $1) AS n`, ownerRows)
 	exec(`
 INSERT INTO graph_node_owner (uid, source_order_key, winning_row, updated_at)

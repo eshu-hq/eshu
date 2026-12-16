@@ -42,12 +42,12 @@ VALUES ($1, $2, 'synthetic', $3, $3, 'active', $3, '{}'::jsonb)`, generationID, 
 	for _, pkg := range packages {
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload, fencing_token)
+  observed_at, ingested_at, is_tombstone, payload, fencing_token, domain_family)
 VALUES ('os-package:fleet:' || $1 || ':' || $2, $1, $2, 'vulnerability.os_package', $1 || ':' || $3, 'synthetic', $1 || ':' || $3,
   $4::timestamptz, $4::timestamptz, FALSE,
   jsonb_build_object('distro','alpine','distro_version',$5::text,'package_manager','apk','name',$3::text,
     'arch','x86_64','repository_class','vendor','vendor_advisory_source','alpine','installed_version_raw','1.0.0-r0',
-    'purl','pkg:apk/alpine/' || $3::text || '@1.0.0-r0'), 0)`, scopeID, generationID, pkg, now, distroVersion); err != nil {
+    'purl','pkg:apk/alpine/' || $3::text || '@1.0.0-r0'), 0, fact_domain_family('vulnerability.os_package'))`, scopeID, generationID, pkg, now, distroVersion); err != nil {
 			t.Fatalf("seed fleet package %s %s: %v", image, pkg, err)
 		}
 	}

@@ -117,8 +117,8 @@ VALUES ($1, $2, 'active', '2026-06-25T00:00:00Z'::timestamptz, '2026-06-25T00:00
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $6::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, $4, $5, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $6::jsonb, fact_domain_family($4))`,
 				factID, sc.ScopeID, sc.GenerationID, f.FactKind, f.StableFactKey, []byte(f.Payload),
 			); err != nil {
 				t.Fatalf("insert cassette fact %s: %v", f.StableFactKey, err)
@@ -148,9 +148,9 @@ VALUES ($1, $2, 'active', '2026-07-01T00:00:00Z'::timestamptz, '2026-07-01T00:00
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'terraform_state_snapshot', 'snap', '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $4::jsonb),
-         ($5, $2, $3, 'terraform_state_resource', $6, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $5, now(), now(), false, $7::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'terraform_state_snapshot', 'snap', '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $4::jsonb, fact_domain_family('terraform_state_snapshot')),
+         ($5, $2, $3, 'terraform_state_resource', $6, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $5, now(), now(), false, $7::jsonb, fact_domain_family('terraform_state_resource'))`,
 			"snap:"+scopeID, scopeID, genID, snapPayload,
 			"res:"+scopeID+":1", "res:1:"+address, resPayload,
 		); err != nil {
@@ -161,8 +161,8 @@ INSERT INTO fact_records (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, $3, 'terraform_state_resource', $4, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $5::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, $3, 'terraform_state_resource', $4, '1.0.0', 'terraform_state', 1, 'observed', 'terraform_state', $1, now(), now(), false, $5::jsonb, fact_domain_family('terraform_state_resource'))`,
 				"res:"+scopeID+":2", scopeID, genID, "res:2:"+address, resPayload,
 			); err != nil {
 				t.Fatalf("insert duplicate shared fact for %s: %v", scopeID, err)
@@ -300,8 +300,8 @@ VALUES ('gen-repo-live', $1, 'active', now(), now(), 'scheduled')`, repoScope); 
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version,
   collector_kind, fencing_token, source_confidence, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload
-) VALUES ($1, $2, 'gen-repo-live', 'content_entity', $1, '1.0.0', 'git', 1, 'declared', 'git', $1, now(), now(), false, $3::jsonb)`,
+  observed_at, ingested_at, is_tombstone, payload, domain_family
+) VALUES ($1, $2, 'gen-repo-live', 'content_entity', $1, '1.0.0', 'git', 1, 'declared', 'git', $1, now(), now(), false, $3::jsonb, fact_domain_family('content_entity'))`,
 			ent.factID, repoScope, payload); err != nil {
 			t.Fatalf("insert content entity %s: %v", ent.factID, err)
 		}
