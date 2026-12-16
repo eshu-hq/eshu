@@ -103,7 +103,7 @@ func TestSupplyChainImpactRuntimeFilterPlansLive(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  source_system, source_fact_key, observed_at, ingested_at, payload
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
   'fact:5747:perf:`+tc.factPrefix+`:' || sample,
@@ -116,6 +116,7 @@ SELECT
   NOW(),
   NOW(),
   `+tc.payloadSQL+`
+, fact_domain_family($3)
 FROM generate_series(1, 100000) AS sample`,
 			runtimeFilterLiveScopeA,
 			runtimeFilterLiveGenA,

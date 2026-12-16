@@ -143,24 +143,24 @@ UPDATE ingestion_scopes SET active_generation_id = 'fanout-gen' WHERE scope_id =
 	// both matching the target digest — the exact shape that would fan out
 	// vulnerability.os_package's COUNT(*) under a JOIN.
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES
   ('fanout-analysis-1', 'fanout-scope', 'fanout-gen', 'scanner_worker.analysis', 'fanout-analysis-key-1', 'scanner_worker', 'fanout-analysis-1', clock_timestamp(), clock_timestamp(), FALSE,
     jsonb_build_object('analyzer', 'ospkg', 'target_kind', 'image', 'target_locator_hash', md5('fanout-1'), 'analysis_status', 'completed', 'coverage_status', 'supported',
       'result_count', 7, 'fact_count', 7, 'image_reference', 'registry.example.com/team/fanout:prod',
-      'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan')),
+      'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis')),
   ('fanout-analysis-2', 'fanout-scope', 'fanout-gen', 'scanner_worker.analysis', 'fanout-analysis-key-2', 'scanner_worker', 'fanout-analysis-2', clock_timestamp(), clock_timestamp(), FALSE,
     jsonb_build_object('analyzer', 'ospkg-second', 'target_kind', 'image', 'target_locator_hash', md5('fanout-2'), 'analysis_status', 'completed', 'coverage_status', 'supported',
       'result_count', 7, 'fact_count', 7, 'image_reference', 'registry.example.com/team/fanout:prod',
-      'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'))
+      'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis'))
 `, targetDigest); err != nil {
 		t.Fatalf("seed two matching analysis facts: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'fanout-ospkg-' || p, 'fanout-scope', 'fanout-gen', 'vulnerability.os_package', 'fanout-ospkg-key-' || p, 'scanner_worker', 'fanout-ospkg-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-fanout-' || p, 'arch', 'amd64',
-    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 7) AS p;
 ANALYZE fact_records;
 ANALYZE ingestion_scopes;
@@ -243,24 +243,24 @@ UPDATE ingestion_scopes SET active_generation_id = 'scan-gen-superseded-b' WHERE
 	// The sole analysis fact lives in the SUPERSEDED generation — the exact
 	// QA shape (gen 9e230d39) the active-generation join blinds.
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('scan-analysis-superseded', 'scan-scope-superseded', 'scan-gen-superseded-a', 'scanner_worker.analysis', 'scan-analysis-superseded-key', 'scanner_worker', 'scan-analysis-superseded', clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('analyzer', 'image_unpacking', 'target_kind', 'image', 'target_locator_hash', md5('scan-superseded'), 'analysis_status', 'completed', 'coverage_status', 'supported',
     'result_count', 8, 'fact_count', 8, 'image_reference', 'registry.example.com/team/superseded:prod',
-    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'))
+    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis'))
 `, targetDigest); err != nil {
 		t.Fatalf("seed superseded analysis fact: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'scan-ospkg-superseded-' || p, 'scan-scope-superseded', 'scan-gen-superseded-a', 'vulnerability.os_package', 'scan-ospkg-superseded-key-' || p, 'scanner_worker', 'scan-ospkg-superseded-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-superseded-' || p, 'arch', 'amd64',
-    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 3) AS p;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'scan-ospkg-active-' || p, 'scan-scope-superseded', 'scan-gen-superseded-b', 'vulnerability.os_package', 'scan-ospkg-active-key-' || p, 'scanner_worker', 'scan-ospkg-active-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-active-' || p, 'arch', 'amd64',
-    'installed_version_raw', '2.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '2.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 5) AS p;
 ANALYZE fact_records;
 ANALYZE ingestion_scopes;
@@ -318,9 +318,9 @@ SELECT 'noise-scope-' || n, 'gen-noise-' || n, 'sync', clock_timestamp(), clock_
 FROM generate_series(1, 5000) AS n;
 UPDATE ingestion_scopes SET active_generation_id = 'gen-noise-' || substring(scope_id from 13)
 WHERE scope_id LIKE 'noise-scope-%';
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'noise-advisory-' || n, 'noise-scope-' || n, 'gen-noise-' || n, 'vulnerability.cve', 'noise-advisory-key-' || n, 'vulnerability_intelligence', 'noise-advisory-' || n, clock_timestamp(), clock_timestamp(), FALSE,
-  jsonb_build_object('cve_id', 'CVE-2026-' || lpad((10000 + n)::text, 5, '0'))
+  jsonb_build_object('cve_id', 'CVE-2026-' || lpad((10000 + n)::text, 5, '0')), fact_domain_family('vulnerability.cve')
 FROM generate_series(1, 5000) AS n;
 `); err != nil {
 		t.Fatalf("seed noise families: %v", err)
@@ -338,16 +338,16 @@ SELECT 'scan-scope-' || n, 'scan-gen-' || n, 'sync', clock_timestamp(), clock_ti
 FROM generate_series(1, 50) AS n;
 UPDATE ingestion_scopes SET active_generation_id = 'scan-gen-' || substring(scope_id from 12)
 WHERE scope_id LIKE 'scan-scope-%';
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'scan-analysis-' || n, 'scan-scope-' || n, 'scan-gen-' || n, 'scanner_worker.analysis', 'scan-analysis-key-' || n, 'scanner_worker', 'scan-analysis-' || n, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('analyzer', 'ospkg', 'target_kind', 'image', 'target_locator_hash', md5('scan-' || n), 'analysis_status', 'completed', 'coverage_status', 'supported',
     'result_count', 30, 'fact_count', 30, 'image_reference', 'registry.example.com/team/noise:' || n,
-    'image_digest', 'sha256:' || md5('scan-image-' || n), 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan')
+    'image_digest', 'sha256:' || md5('scan-image-' || n), 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis')
 FROM generate_series(1, 50) AS n;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'scan-ospkg-' || n || '-' || p, 'scan-scope-' || n, 'scan-gen-' || n, 'vulnerability.os_package', 'scan-ospkg-key-' || n || '-' || p, 'scanner_worker', 'scan-ospkg-' || n || '-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-' || p, 'arch', 'amd64',
-    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 50) AS n, generate_series(1, 30) AS p;
 `); err != nil {
 		t.Fatalf("seed scan-tier noise scopes: %v", err)
@@ -369,19 +369,19 @@ UPDATE ingestion_scopes SET active_generation_id = 'scan-gen-target' WHERE scope
 		t.Fatalf("seed target scan scope: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ('scan-analysis-target', 'scan-scope-target', 'scan-gen-target', 'scanner_worker.analysis', 'scan-analysis-target-key', 'scanner_worker', 'scan-analysis-target', clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('analyzer', 'ospkg', 'target_kind', 'image', 'target_locator_hash', md5('scan-target'), 'analysis_status', 'completed', 'coverage_status', 'supported',
     'result_count', 500, 'fact_count', 500, 'image_reference', 'registry.example.com/team/api:prod',
-    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'))
+    'image_digest', $1::text, 'evidence_source', 'scanner_worker', 'extraction_reason', 'scheduled_scan'), fact_domain_family('scanner_worker.analysis'))
 `, targetDigest); err != nil {
 		t.Fatalf("seed target scanner_worker.analysis: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'scan-ospkg-target-' || p, 'scan-scope-target', 'scan-gen-target', 'vulnerability.os_package', 'scan-ospkg-target-key-' || p, 'scanner_worker', 'scan-ospkg-target-' || p, clock_timestamp(), clock_timestamp(), FALSE,
   jsonb_build_object('distro', 'debian', 'distro_version', '12', 'package_manager', 'dpkg', 'name', 'pkg-target-' || p, 'arch', 'amd64',
-    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian')
+    'installed_version_raw', '1.0.' || p, 'repository_class', 'vendor', 'vendor_advisory_source', 'debian'), fact_domain_family('vulnerability.os_package')
 FROM generate_series(1, 500) AS p;
 ANALYZE fact_records;
 ANALYZE ingestion_scopes;

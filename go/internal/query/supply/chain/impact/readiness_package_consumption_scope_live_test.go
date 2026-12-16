@@ -212,11 +212,11 @@ func seedReadinessRegistryPackage(t *testing.T, ctx context.Context, db *sql.DB,
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'package_registry.package', $1, 'registry', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object('package_id', $4::text, 'ecosystem', 'npm',
-                           'raw_name', 'lodash', 'normalized_name', 'lodash'))`,
+                           'raw_name', 'lodash', 'normalized_name', 'lodash'), fact_domain_family('package_registry.package'))`,
 		scopeID+"-package", scopeID, scopeID+"-gen", packageID); err != nil {
 		t.Fatalf("seed registry package %s: %v", packageID, err)
 	}
@@ -229,14 +229,14 @@ func seedReadinessAffectedPackage(t *testing.T, ctx context.Context, db *sql.DB)
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ('readiness-affected-package', 'readiness-affected-package',
         'readiness-affected-package-gen', 'vulnerability.affected_package',
         'readiness-affected-package', 'vulnerability_intelligence',
         'readiness-affected-package', clock_timestamp(), clock_timestamp(),
         FALSE, '{"advisory_id":"GHSA-readiness-7088",
                  "cve_id":"CVE-2026-7088", "ecosystem":"npm",
-                 "package_name":"lodash", "purl":"pkg:npm/lodash@4.17.21"}'::jsonb)`); err != nil {
+                 "package_name":"lodash", "purl":"pkg:npm/lodash@4.17.21"}'::jsonb, fact_domain_family('vulnerability.affected_package'))`); err != nil {
 		t.Fatalf("seed PURL-only affected package: %v", err)
 	}
 }
@@ -247,12 +247,12 @@ func seedReadinessAffectedPackageIDOnly(t *testing.T, ctx context.Context, db *s
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ('readiness-affected-package-id-only', 'readiness-affected-package',
         'readiness-affected-package-gen', 'vulnerability.affected_package',
         'readiness-affected-package-id-only', 'vulnerability_intelligence',
         'readiness-affected-package-id-only', clock_timestamp(), clock_timestamp(),
-        FALSE, '{"cve_id":"CVE-2026-7088-ID", "package_id":"npm://registry.npmjs.org/lodash"}'::jsonb)`); err != nil {
+        FALSE, '{"cve_id":"CVE-2026-7088-ID", "package_id":"npm://registry.npmjs.org/lodash"}'::jsonb, fact_domain_family('vulnerability.affected_package'))`); err != nil {
 		t.Fatalf("seed package ID-only affected package: %v", err)
 	}
 }
@@ -272,9 +272,9 @@ func seedReadinessSBOMDocumentAndComponent(t *testing.T, ctx context.Context, db
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, 'readiness-sbom', 'readiness-sbom-gen', $2, $1,
-        'sbom', $1, clock_timestamp(), clock_timestamp(), FALSE, $3::jsonb)`, row.factID, row.kind, row.body); err != nil {
+        'sbom', $1, clock_timestamp(), clock_timestamp(), FALSE, $3::jsonb, fact_domain_family($2))`, row.factID, row.kind, row.body); err != nil {
 			t.Fatalf("seed %s: %v", row.kind, err)
 		}
 	}
@@ -344,7 +344,7 @@ UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scop
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -352,7 +352,7 @@ VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
             'entity_type', 'Variable',
             'entity_name', $5::text,
             'entity_metadata', jsonb_build_object(
-                'config_kind', 'dependency', 'package_manager', 'npm')))`,
+                'config_kind', 'dependency', 'package_manager', 'npm')), fact_domain_family('content_entity'))`,
 			factID, scopeID, generationID, repositoryID, name); err != nil {
 			t.Fatalf("seed manifest %s: %v", factID, err)
 		}
@@ -372,7 +372,7 @@ func seedReadinessTopLevelManifestDependency(
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
      source_system, source_fact_key, observed_at, ingested_at,
-     is_tombstone, payload)
+     is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
         clock_timestamp(), clock_timestamp(), FALSE,
         jsonb_build_object(
@@ -380,7 +380,7 @@ VALUES ($1, $2, $3, 'content_entity', $1, 'git', $1,
             'entity_type', 'Variable',
             'entity_name', $5::text,
             'config_kind', 'dependency',
-            'entity_metadata', jsonb_build_object('package_manager', 'npm')))`,
+            'entity_metadata', jsonb_build_object('package_manager', 'npm')), fact_domain_family('content_entity'))`,
 		scopeID+"-top-level-"+packageName, scopeID, generationID, repositoryID, packageName); err != nil {
 		t.Fatalf("seed top-level manifest dependency %s: %v", packageName, err)
 	}

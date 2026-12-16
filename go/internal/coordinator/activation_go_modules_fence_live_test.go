@@ -54,8 +54,8 @@ func seedSkewedGoRepository(t *testing.T, database *sql.DB, now time.Time) (scop
 		  VALUES ($1, $2, 'snapshot', now(), now(), 'active', $3, now())`, []any{generationID, scopeID, evidenceCommit}},
 		{`UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, []any{generationID, scopeID}},
 		{`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-		    observed_at, ingested_at, payload)
-		  VALUES ('reach-fact', $1, $2, 'vulnerability.go_module_evidence', 'reach-fact', 'scanner_worker', 'reach-fact', now(), now(), '{}'::jsonb)`, []any{scopeID, generationID}},
+		    observed_at, ingested_at, payload, domain_family)
+		  VALUES ('reach-fact', $1, $2, 'vulnerability.go_module_evidence', 'reach-fact', 'scanner_worker', 'reach-fact', now(), now(), '{}'::jsonb, fact_domain_family('vulnerability.go_module_evidence'))`, []any{scopeID, generationID}},
 	} {
 		if _, err := database.ExecContext(t.Context(), step.query, step.args...); err != nil {
 			t.Fatalf("seed %q: %v", step.query, err)

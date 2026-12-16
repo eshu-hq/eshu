@@ -74,25 +74,26 @@ SELECT 'git-repository-scope:` + repoArmTargetRepoID + `', 'gen-old-' || g, 'syn
 FROM generate_series(1, 16) AS g`, `
 UPDATE ingestion_scopes SET active_generation_id = 'gen-active:' || scope_id
 WHERE scope_id LIKE 'git-repository-scope:%'`, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'noise-fill-' || n || '-' || p, scope.scope_id, scope.active_generation_id, 'content_entity', 'noise-fill-' || n || '-' || p, 'git',
        'noise-fill-' || n || '-' || p, now(), now(), FALSE,
        jsonb_build_object('repo_id', scope.source_key, 'entity_type', CASE WHEN p % 3 = 0 THEN 'Variable' ELSE 'Function' END,
-                          'entity_name', 'x' || p, 'entity_metadata', jsonb_build_object('config_kind', 'env'))
+                          'entity_name', 'x' || p, 'entity_metadata', jsonb_build_object('config_kind', 'env')), fact_domain_family('content_entity')
 FROM generate_series(1, ` + strconv.Itoa(repoArmNoiseScopes) + `) AS n
 JOIN ingestion_scopes AS scope ON scope.scope_id = 'git-repository-scope:repository:r_noise_' || n,
      generate_series(1, 300) AS p`, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'target-fill-' || p, scope_id, active_generation_id, 'content_entity', 'target-fill-' || p, 'git', 'target-fill-' || p, now(), now(), FALSE,
        jsonb_build_object('repo_id', source_key, 'entity_type', CASE WHEN p % 3 = 0 THEN 'Variable' ELSE 'Function' END,
-                          'entity_name', 'x' || p, 'entity_metadata', jsonb_build_object('config_kind', 'env'))
+                          'entity_name', 'x' || p, 'entity_metadata', jsonb_build_object('config_kind', 'env')), fact_domain_family('content_entity')
 FROM ingestion_scopes, generate_series(1, 20000) AS p
 WHERE scope_id = 'git-repository-scope:` + repoArmTargetRepoID + `'`, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'target-bulk-' || generation.generation_id || '-' || p, generation.scope_id, generation.generation_id, 'content_entity',
        'target-bulk-' || generation.generation_id || '-' || p, 'git', 'target-bulk-' || generation.generation_id || '-' || p, now(), now(), FALSE,
        jsonb_build_object('repo_id', '` + repoArmTargetRepoID + `', 'entity_type', 'Variable', 'entity_name', 'BULK_' || p,
-                          'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm'))
+                          'entity_metadata', jsonb_build_object('config_kind', 'dependency', 'package_manager', 'npm')),
+       fact_domain_family('content_entity')
 FROM scope_generations AS generation, generate_series(1, 550) AS p
 WHERE generation.scope_id = 'git-repository-scope:` + repoArmTargetRepoID + `'`,
 		// Matching rows of every shape in every active scope (noise scopes get
@@ -102,7 +103,7 @@ WHERE generation.scope_id = 'git-repository-scope:` + repoArmTargetRepoID + `'`,
 		// k 5-6 legacy top-level config_kind (k=5 with an unsupported
 		// lockfile feature), k 7-11 the five gap kinds.
 		`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'dep-' || scope.scope_id || '-' || k || '-' || tomb, scope.scope_id, scope.active_generation_id, 'content_entity',
        'dep-' || scope.scope_id || '-' || k || '-' || tomb, 'git', 'dep-' || scope.scope_id || '-' || k || '-' || tomb,
        timestamptz '2026-10-01 00:00:00+00' + k * interval '1 minute', now(), tomb = 1,
@@ -118,7 +119,7 @@ SELECT 'dep-' || scope.scope_id || '-' || k || '-' || tomb, scope.scope_id, scop
               'entity_metadata', jsonb_build_object('config_kind',
                   (ARRAY['vcs_dependency', 'path_dependency', 'url_dependency', 'editable_dependency', 'unsupported_dependency'])[k - 6],
                   'package_manager', 'npm'))
-       END
+       END, fact_domain_family('content_entity')
 FROM ingestion_scopes AS scope, generate_series(1, 11) AS k, generate_series(0, 1) AS tomb
 WHERE scope.scope_id LIKE 'git-repository-scope:%'
   AND (scope.source_key NOT LIKE 'repository:r_noise_%' OR k IN (1, 5, 7))`,
@@ -217,45 +218,45 @@ UPDATE ingestion_scopes SET active_generation_id = 'adv-target-gen-active' WHERE
 UPDATE ingestion_scopes SET active_generation_id = 'adv-inactive-gen' WHERE scope_id = 'adv-inactive-scope';
 UPDATE ingestion_scopes SET active_generation_id = 'adv-corr-gen' WHERE scope_id = 'adv-corr-scope';`, advIndexArmNoiseScopes),
 		fmt.Sprintf(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'adv-noise-fact-' || s || '-' || k, 'adv-noise-scope-' || s, 'adv-noise-gen-' || s,
        (ARRAY['vulnerability.cve','vulnerability.affected_package','vulnerability.affected_product'])[1 + (k %% 3)],
        'adv-noise-fact-' || s || '-' || k, 'osv', 'adv-noise-fact-' || s || '-' || k,
        timestamptz '2026-01-01 00:00:00+00' + (s * interval '1 second'), now(), FALSE,
        jsonb_build_object('cve_id', 'CVE-2025-' || lpad(((s * 100 + k) %% 90000)::text, 5, '0'),
                           'package_id', 'pkg:npm/noise-' || s || '-' || (k %% 10) || '@1.0.0',
-                          'advisory_id', 'ADV-NOISE-' || s || '-' || k)
+                          'advisory_id', 'ADV-NOISE-' || s || '-' || k), fact_domain_family((ARRAY['vulnerability.cve','vulnerability.affected_package','vulnerability.affected_product'])[1 + (k %% 3)])
 FROM generate_series(1, %d) AS s, generate_series(1, 40) AS k;
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'adv-other-fact-' || s || '-' || k, 'adv-noise-scope-' || s, 'adv-noise-gen-' || s,
        'content_entity', 'adv-other-' || s || '-' || k, 'git', 'adv-other-' || s || '-' || k,
-       now(), now(), FALSE, jsonb_build_object('repo_id', 'repo-noise-' || s)
+       now(), now(), FALSE, jsonb_build_object('repo_id', 'repo-noise-' || s), fact_domain_family('content_entity')
 FROM generate_series(1, %d) AS s, generate_series(1, 10) AS k;`,
 			advIndexArmNoiseScopes, advIndexArmNoiseScopes),
 		fmt.Sprintf(`
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES
   ('adv-t1-cve-pkg', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.cve', 'adv-t1', 'osv', 'adv-t1', '2026-05-01T01:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s', 'advisory_id', 'ADV-12192-A')),
+   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s', 'advisory_id', 'ADV-12192-A'), fact_domain_family('vulnerability.cve')),
   ('adv-t2-affpkg-cve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_package', 'adv-t2', 'ghsa', 'adv-t2', '2026-05-01T02:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa')),
+   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa'), fact_domain_family('vulnerability.affected_package')),
   ('adv-t3-affprod-cve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_product', 'adv-t3', 'nvd', 'adv-t3', '2026-05-01T03:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '%[1]s', 'osv_id', 'OSV-2026-12192')),
+   jsonb_build_object('cve_id', '%[1]s', 'osv_id', 'OSV-2026-12192'), fact_domain_family('vulnerability.affected_product')),
   ('adv-t4-cve-other', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.cve', 'adv-t4', 'osv', 'adv-t4', '2026-05-01T04:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', 'CVE-2026-99999', 'package_id', '%[2]s', 'advisory_id', 'ADV-12192-A')),
+   jsonb_build_object('cve_id', 'CVE-2026-99999', 'package_id', '%[2]s', 'advisory_id', 'ADV-12192-A'), fact_domain_family('vulnerability.cve')),
   ('adv-t5-affpkg-nullcve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_package', 'adv-t5', 'ghsa', 'adv-t5', '2026-05-01T05:00:00Z', now(), FALSE,
-   jsonb_build_object('package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa')),
+   jsonb_build_object('package_id', '%[2]s', 'ghsa_id', 'GHSA-1219-2222-aaaa'), fact_domain_family('vulnerability.affected_package')),
   ('adv-t6-affpkg-pkgb', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_package', 'adv-t6', 'osv', 'adv-t6', '2026-05-01T06:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', 'CVE-2026-88888', 'package_id', '%[3]s', 'osv_id', 'OSV-2026-12192')),
+   jsonb_build_object('cve_id', 'CVE-2026-88888', 'package_id', '%[3]s', 'osv_id', 'OSV-2026-12192'), fact_domain_family('vulnerability.affected_package')),
   ('adv-t7-affprod-emptycve', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.affected_product', 'adv-t7', 'osv', 'adv-t7', '2026-05-01T07:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '', 'package_id', '%[3]s')),
+   jsonb_build_object('cve_id', '', 'package_id', '%[3]s'), fact_domain_family('vulnerability.affected_product')),
   ('adv-t8-tombstone', 'adv-target-scope', 'adv-target-gen-active', 'vulnerability.cve', 'adv-t8', 'osv', 'adv-t8', '2026-05-01T08:00:00Z', now(), TRUE,
-   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s')),
+   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s'), fact_domain_family('vulnerability.cve')),
   ('adv-t9-superseded', 'adv-target-scope', 'adv-target-gen-old', 'vulnerability.affected_package', 'adv-t9', 'osv', 'adv-t9', '2026-05-01T09:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s')),
+   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s'), fact_domain_family('vulnerability.affected_package')),
   ('adv-t10-inactive', 'adv-inactive-scope', 'adv-inactive-gen', 'vulnerability.cve', 'adv-t10', 'osv', 'adv-t10', '2026-05-01T10:00:00Z', now(), FALSE,
-   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s')),
+   jsonb_build_object('cve_id', '%[1]s', 'package_id', '%[2]s'), fact_domain_family('vulnerability.cve')),
   ('adv-corr-1', 'adv-corr-scope', 'adv-corr-gen', 'reducer_package_consumption_correlation', 'adv-corr-1', 'reducer', 'adv-corr-1', '2026-05-01T01:00:00Z', now(), FALSE,
-   jsonb_build_object('repository_id', '%[4]s', 'package_id', '%[2]s', 'ecosystem', 'npm'));
+   jsonb_build_object('repository_id', '%[4]s', 'package_id', '%[2]s', 'ecosystem', 'npm'), fact_domain_family('reducer_package_consumption_correlation'));
 INSERT INTO container_image_identity_support_sets (set_id, scope_id, content_hash, support_count)
 VALUES (sha256('adv-img-set'::bytea), 'adv-corr-scope', sha256('adv-img-content'::bytea), 1);
 INSERT INTO container_image_identity_supports (

@@ -127,9 +127,9 @@ ON CONFLICT (generation_id) DO UPDATE SET status = EXCLUDED.status, activated_at
 		execSQL(`
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-   observed_at, ingested_at, is_tombstone, payload)
+   observed_at, ingested_at, is_tombstone, payload, domain_family)
 VALUES ($1, $2, $3, 'reducer_cloud_resource_identity', $4, 'aws', $4, $5, $5, $6,
-  ('{"cloud_resource_uid": "' || $7 || '"}')::jsonb)`,
+  ('{"cloud_resource_uid": "' || $7 || '"}')::jsonb, fact_domain_family('reducer_cloud_resource_identity'))`,
 			prefix+"-fact-"+key, scopeID, genID, key, now, tombstone, uid)
 	}
 

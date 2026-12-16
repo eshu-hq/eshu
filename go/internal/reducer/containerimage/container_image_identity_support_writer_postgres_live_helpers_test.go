@@ -23,7 +23,7 @@ func insertContainerImageIdentityLegacyLiveFact(
 	_, err := db.Exec(`
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-    source_system, source_fact_key, observed_at, ingested_at, payload
+    source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
     'legacy:v3-live', $1, $2, 'reducer_container_image_identity',
     'container_image_identity:legacy', 'git', 'legacy:intent', $4, $4,
@@ -33,8 +33,7 @@ INSERT INTO fact_records (
         'repository_id', 'repository:legacy',
         'outcome', 'exact_digest',
         'source_repository_ids', jsonb_build_array('repository:legacy')
-    )
-)
+    ), fact_domain_family('reducer_container_image_identity'))
 `, scopeID, generationID, digest, now)
 	return err
 }

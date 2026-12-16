@@ -94,10 +94,10 @@ VALUES ($1, $2, $3, $4, $5, 'content_file',
 	// The hybrid serves curated documents from the reducer fact; statement B
 	// of the purge deletes that fact row.
 	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-    source_fact_key, observed_at, ingested_at, payload)
+    source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ($1, $2, $3, 'reducer_eshu_search_document', $1, 'git', $1, now(), now(),
     jsonb_build_object('repo_id', $4::text, 'document', jsonb_build_object(
-        'ID', $5::text, 'RepoID', $4::text, 'Title', 'yarnrc', 'Path', '.yarnrc.yml', 'ContextText', $6::text)))`,
+        'ID', $5::text, 'RepoID', $4::text, 'Title', 'yarnrc', 'Path', '.yarnrc.yml', 'ContextText', $6::text)), fact_domain_family('reducer_eshu_search_document'))`,
 		factID, scopeID, generation, repoID, docID, "refundable token "+seed)
 
 	embedder, err := searchembed.NewHashEmbedder(searchembed.DefaultDimensions)

@@ -156,24 +156,24 @@ func seedRuntimeEnvironmentEvidenceTruthMatrix(t *testing.T, ctx context.Context
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 ) VALUES
   ('truth:scope-declared', 'scope:allowed', 'generation:allowed', 'reducer_ci_cd_run_correlation', 'truth:scope-declared', 'proof', 'proof', 'truth:scope-declared', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1001), 64, '0'), 'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact')),
+   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1001), 64, '0'), 'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:scope-deploy', 'scope:allowed', 'generation:allowed', 'reducer_ci_cd_run_correlation', 'truth:scope-deploy', 'proof', 'proof', 'truth:scope-deploy', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1001), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'derived')),
+   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1001), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'derived'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:repo', 'scope:repo', 'generation:repo', 'reducer_ci_cd_run_correlation', 'truth:repo', 'proof', 'proof', 'truth:repo', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1002), 64, '0'), 'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact')),
+   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1002), 64, '0'), 'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:denied', 'scope:denied', 'generation:denied', 'reducer_ci_cd_run_correlation', 'truth:denied', 'proof', 'proof', 'truth:denied', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1003), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact')),
+   jsonb_build_object('repository_id', 'repository:r_denied', 'artifact_digest', 'sha256:' || lpad(to_hex(1003), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:stale', 'scope:stale', 'generation:stale-old', 'reducer_ci_cd_run_correlation', 'truth:stale', 'proof', 'proof', 'truth:stale', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1004), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact')),
+   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1004), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:tombstone', 'scope:allowed', 'generation:allowed', 'reducer_ci_cd_run_correlation', 'truth:tombstone', 'proof', 'proof', 'truth:tombstone', clock_timestamp(), clock_timestamp(), TRUE,
-   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1005), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact')),
+   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1005), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:rejected', 'scope:allowed', 'generation:allowed', 'reducer_ci_cd_run_correlation', 'truth:rejected', 'proof', 'proof', 'truth:rejected', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1006), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'rejected')),
+   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1006), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'rejected'), fact_domain_family('reducer_ci_cd_run_correlation')),
   ('truth:provenance', 'scope:allowed', 'generation:allowed', 'reducer_ci_cd_run_correlation', 'truth:provenance', 'proof', 'proof', 'truth:provenance', clock_timestamp(), clock_timestamp(), FALSE,
-   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1007), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact', 'provenance_only', true))`,
+   jsonb_build_object('repository_id', 'repository:r_allowed', 'artifact_digest', 'sha256:' || lpad(to_hex(1007), 64, '0'), 'environment', 'prod', 'environment_evidence', 'deploy_event', 'outcome', 'exact', 'provenance_only', true), fact_domain_family('reducer_ci_cd_run_correlation'))`,
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("seed runtime environment truth matrix: %v", err)
@@ -200,7 +200,7 @@ func seedRuntimeEnvironmentEvidenceHotDigest(t *testing.T, ctx context.Context, 
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 )
 SELECT 'runtime-environment-hot:' || n,
        'scope:runtime-environment-live', 'generation:runtime-environment-live',
@@ -213,12 +213,12 @@ SELECT 'runtime-environment-hot:' || n,
          'environment', 'prod',
          'environment_evidence', CASE WHEN n = 100000 THEN 'deploy_event' ELSE 'declared' END,
          'outcome', 'exact'
-       )
+       ), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(1, 100000) AS n`,
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 )
 SELECT 'runtime-environment-cold:' || n,
        'scope:runtime-environment-live', 'generation:runtime-environment-live',
@@ -229,12 +229,12 @@ SELECT 'runtime-environment-cold:' || n,
          'repository_id', 'repository:r_runtime_environment_live',
          'artifact_digest', 'sha256:' || lpad(to_hex(n), 64, '0'),
          'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact'
-       )
+       ), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(2, 200) AS n`,
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 )
 SELECT 'runtime-environment-background:' || n,
        'scope:runtime-environment-live', 'generation:runtime-environment-live',
@@ -245,7 +245,7 @@ SELECT 'runtime-environment-background:' || n,
          'repository_id', 'repository:r_runtime_environment_live',
          'artifact_digest', 'sha256:background:' || n,
          'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact'
-       )
+       ), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(1, 900000) AS n`,
 		// The query joins fact_records to the active scope/generation pairs, so
 		// the planner needs statistics for all three tables, not only the large one.
@@ -430,7 +430,7 @@ FROM generate_series(1, 900) AS n`,
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 )
 SELECT 'runtime-environment-many:' || d || ':' || s,
        'scope:runtime-environment-many-' || s, 'generation:runtime-environment-many-' || s,
@@ -443,12 +443,12 @@ SELECT 'runtime-environment-many:' || d || ':' || s,
          'environment', 'prod',
          'environment_evidence', CASE WHEN d = 1 THEN 'deploy_event' ELSE 'declared' END,
          'outcome', 'exact'
-       )
+       ), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(1, 200) AS d CROSS JOIN generate_series(1, 10) AS s`,
 		`INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-  is_tombstone, payload
+  is_tombstone, payload, domain_family
 )
 SELECT 'runtime-environment-many-background:' || n,
        'scope:runtime-environment-many-' || ((n - 1) % 900 + 1),
@@ -460,7 +460,7 @@ SELECT 'runtime-environment-many-background:' || n,
          'repository_id', 'repository:r_runtime_environment_many',
          'artifact_digest', 'sha256:background:' || n,
          'environment', 'prod', 'environment_evidence', 'declared', 'outcome', 'exact'
-       )
+       ), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(1, 200000) AS n`,
 		`ANALYZE fact_records`,
 		`ANALYZE ingestion_scopes`,

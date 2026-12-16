@@ -153,9 +153,9 @@ func seedReviewGrantCorpus(t *testing.T, ctx context.Context, db *sql.DB, ids re
 		reviewGrantGenOldLive, reviewGrantScopeOld, now, reviewGrantGenOldDead)
 
 	seedRepoFact := func(factID, scopeID, genID, repoID, slug string, tombstone bool) {
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 			VALUES ($1, $2, $3, 'repository', $1, '1.0.0', 'git', $1, $4, $4, $5,
-				jsonb_build_object('repo_id', $6::text, 'repo_slug', $7::text, 'name', $7::text, 'remote_url', 'https://github.com/' || $7::text))`,
+				jsonb_build_object('repo_id', $6::text, 'repo_slug', $7::text, 'name', $7::text, 'remote_url', 'https://github.com/' || $7::text), fact_domain_family('repository'))`,
 			factID, scopeID, genID, now, tombstone, repoID, slug)
 	}
 	seedRepoFact("fact-repo-a", reviewGrantScopeA, reviewGrantGenA, ids.payments, reviewGrantSlugPayments, false)
@@ -193,17 +193,17 @@ func seedReviewGrantCorpus(t *testing.T, ctx context.Context, db *sql.DB, ids re
 	seedTrigger("trigger-old", reviewGrantSHAOld, reviewGrantSlugOld, "48", "Superseded generation", base)
 
 	seedRecord := func(factID, scopeID, genID, providerID, key string) {
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 			VALUES ($1, $2, $3, 'work_item.record', $1, '1.0.0', 'jira', $1, $4, $4, FALSE,
 				jsonb_build_object('provider', 'jira_cloud', 'provider_work_item_id', $5::text, 'work_item_key', $6::text,
-					'project_id', 'p1', 'status_id', 's1', 'summary', 'seeded'))`,
+					'project_id', 'p1', 'status_id', 's1', 'summary', 'seeded'), fact_domain_family('work_item.record'))`,
 			factID, scopeID, genID, now, providerID, key)
 	}
 	seedLink := func(factID, scopeID, genID, providerID, key, repoID string, tombstone bool) {
-		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 			VALUES ($1, $2, $3, 'work_item.external_link', $1, '1.0.0', 'jira', $1, $4, $4, $5,
 				jsonb_build_object('provider', 'jira_cloud', 'provider_work_item_id', $6::text, 'work_item_key', $7::text,
-					'linked_repository_id', $8::text, 'url', 'https://example.atlassian.net/browse/' || $7::text))`,
+					'linked_repository_id', $8::text, 'url', 'https://example.atlassian.net/browse/' || $7::text), fact_domain_family('work_item.external_link'))`,
 			factID, scopeID, genID, now, tombstone, providerID, key, repoID)
 	}
 	// LIMIT pressure on the work-item read: 26 out-of-grant same-key rows

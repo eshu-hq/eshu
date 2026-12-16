@@ -165,7 +165,7 @@ $block$
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
-    source_fact_key, observed_at, ingested_at, payload
+    source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES (
     'repository-5854-performance', $1, $2, 'repository',
     'repository-5854-performance', '1.0.0', 'git', 'reported', 'git',
@@ -175,8 +175,7 @@ INSERT INTO fact_records (
         'repo_id', $3::text,
         'graph_id', $3::text,
         'remote_url', 'https://github.com/example/performance-team-api'
-    )
-)
+    ), fact_domain_family('repository'))
 `, containerImageIdentityPerfRepoScope, containerImageIdentityPerfRepoGeneration,
 		containerImageIdentityPerfRepositoryID,
 	); err != nil {
@@ -186,7 +185,7 @@ INSERT INTO fact_records (
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
-    source_fact_key, observed_at, ingested_at, payload
+    source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
     'content-5854-performance', $1, $2, 'content_entity',
@@ -207,7 +206,8 @@ SELECT
                 FROM generate_series(1, $3) AS series
             )
         )
-    )
+    ),
+    fact_domain_family('content_entity')
 `, containerImageIdentityPerfRepoScope, containerImageIdentityPerfRepoGeneration,
 		references,
 	); err != nil {
@@ -218,7 +218,7 @@ SELECT
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
-    source_fact_key, observed_at, ingested_at, payload
+    source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
     'tag-observation-5854-performance-' || lpad(series::text, 6, '0'),
@@ -237,7 +237,7 @@ SELECT
         'digest', 'sha256:' || lpad(to_hex(series), 64, '0'),
         'mutated', false,
         'previous_digest', ''
-    )
+    ), fact_domain_family('oci_registry.image_tag_observation')
 FROM generate_series(1, $3) AS series;
 `, containerImageIdentityPerfRegistryScope, containerImageIdentityPerfRegistryGen, references); err != nil {
 		t.Fatalf("seed performance tag observations: %v", err)
@@ -248,7 +248,7 @@ FROM generate_series(1, $3) AS series;
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
-    source_fact_key, observed_at, ingested_at, payload
+    source_fact_key, observed_at, ingested_at, payload, domain_family
 )
 SELECT
     'stale-warning-5854-performance-' || lpad(series::text, 7, '0'),
@@ -262,7 +262,7 @@ SELECT
         'warning_code', 'tag_list_truncated',
         'warning_key', 'tag_list_truncated',
         'repository_id', $1::text
-    )
+    ), fact_domain_family('oci_registry.warning')
 FROM generate_series(1, $3) AS series;
 `, containerImageIdentityPerfRegistryScope, containerImageIdentityPerfStaleRegistryGen,
 			staleWarnings,

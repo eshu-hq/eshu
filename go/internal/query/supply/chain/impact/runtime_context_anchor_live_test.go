@@ -126,8 +126,8 @@ func insertRuntimeAnchorFact(t *testing.T, ctx context.Context, db *sql.DB, fact
 		t.Fatalf("marshal %s: %v", factID, err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-	   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-	 VALUES ($1, $2, $3, $4, $1, 'synthetic', $1, NOW(), NOW(), $5, $6::jsonb)`,
+	   source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+	 VALUES ($1, $2, $3, $4, $1, 'synthetic', $1, NOW(), NOW(), $5, $6::jsonb, fact_domain_family($4))`,
 		factID, scopeID, generationID, kind, tombstone, string(raw)); err != nil {
 		t.Fatalf("insert %s: %v", factID, err)
 	}
@@ -169,19 +169,19 @@ SELECT generation_id, scope_id, 'synthetic', NOW(), NOW(), 'active', NOW(), '{}'
 UPDATE ingestion_scopes SET active_generation_id = 'gen:12445:fill:' || SUBSTRING(scope_id FROM 25)
 WHERE scope_id LIKE 'repository:r\_12445\_fill\_%';
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload)
+  observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'fact:12445:fill:' || i || ':' || k.kind,
        'repository:r_12445_fill_' || (i % 2000 + 1), 'gen:12445:fill:' || (i % 2000 + 1), k.kind,
        'fill:' || i || ':' || k.kind, 'synthetic', 'fill:' || i, NOW(), NOW(), FALSE,
        jsonb_build_object('repository_id', 'repository:r_12445_fill_' || (i % 2000 + 1),
-                          'workload_id', 'workload:fill:' || i, 'outcome', 'exact', 'environment', 'prod')
+                          'workload_id', 'workload:fill:' || i, 'outcome', 'exact', 'environment', 'prod'), fact_domain_family(k.kind)
 FROM generate_series(1, 8000) AS i
 CROSS JOIN (VALUES ('reducer_workload_identity'), ('reducer_platform_materialization')) AS k(kind);
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key,
-  observed_at, ingested_at, is_tombstone, payload)
+  observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'fact:12445:fillci:' || i, 'repository:r_12445_fill_' || (i % 2000 + 1), 'gen:12445:fill:' || (i % 2000 + 1),
        'reducer_ci_cd_run_correlation', 'fillci:' || i, 'synthetic', 'fillci:' || i, NOW(), NOW(), FALSE,
-       jsonb_build_object('repository_id', 'repository:r_12445_ci_' || i, 'outcome', 'exact', 'environment', 'prod')
+       jsonb_build_object('repository_id', 'repository:r_12445_ci_' || i, 'outcome', 'exact', 'environment', 'prod'), fact_domain_family('reducer_ci_cd_run_correlation')
 FROM generate_series(1, 3000) AS i;
 ANALYZE fact_records; ANALYZE ingestion_scopes; ANALYZE scope_generations;`); err != nil {
 		t.Fatalf("seed filler: %v", err)

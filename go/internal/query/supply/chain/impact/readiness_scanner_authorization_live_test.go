@@ -60,42 +60,42 @@ VALUES
   ('read-scan-orphan', 'image://derived/orphan', 'snapshot', now(), now(), 'active');
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'source-fact-' || suffix, 'read-source-' || suffix, 'read-gen-' || suffix,
        'kubernetes_live.pod_template', 'source-' || suffix, 'kubernetes_live',
-       'source-' || suffix, now(), now(), '{"collector_instance_id":"source-read"}'::jsonb
+       'source-' || suffix, now(), now(), '{"collector_instance_id":"source-read"}'::jsonb, fact_domain_family('kubernetes_live.pod_template')
 FROM (VALUES ('a1'), ('a2'), ('b')) AS sources(suffix);
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'analysis-' || suffix, 'read-' || suffix, 'read-scan-' || replace(suffix, 'target-', ''),
        'scanner_worker.analysis', 'analysis-' || suffix, 'scanner_worker',
        'analysis-' || suffix, now(), now(),
        jsonb_build_object('image_digest', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                          'image_reference', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+                          'image_reference', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), fact_domain_family('scanner_worker.analysis')
 FROM (VALUES ('target-a'), ('target-b'), ('static')) AS scans(suffix);
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('analysis-orphan', 'image://derived/orphan', 'read-scan-orphan',
         'scanner_worker.analysis', 'analysis-orphan', 'scanner_worker',
         'analysis-orphan', now(), now(),
-        '{"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'::jsonb);
+        '{"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'::jsonb, fact_domain_family('scanner_worker.analysis'));
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'os-' || suffix, 'read-target-' || suffix, 'read-scan-' || suffix,
        'vulnerability.os_package', 'os-' || suffix, 'scanner_worker',
-       'os-' || suffix, now(), now(), '{}'::jsonb
+       'os-' || suffix, now(), now(), '{}'::jsonb, fact_domain_family('vulnerability.os_package')
 FROM (VALUES ('a'), ('b')) AS scans(suffix);
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-   source_fact_key, observed_at, ingested_at, payload)
+   source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'warning-' || suffix, 'read-target-' || suffix, 'read-scan-' || suffix,
        'scanner_worker.warning', 'warning-' || suffix, 'scanner_worker',
        'warning-' || suffix, now(), now(),
        jsonb_build_object('target_kind', 'image', 'reason', 'analyzer_not_configured',
-                          'image_digest', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+                          'image_digest', 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), fact_domain_family('scanner_worker.warning')
 FROM (VALUES ('a'), ('b')) AS scans(suffix);
 `); err != nil {
 		t.Fatalf("seed active source and scan facts: %v", err)
