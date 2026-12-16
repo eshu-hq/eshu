@@ -160,7 +160,7 @@ export function IacResourcesTab({
         />
         <StatTile
           label="Rows on this page"
-          value={fmt(filtered.length)}
+          value={filtered.length}
           color="var(--teal)"
           sub="bounded server result"
         />

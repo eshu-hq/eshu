@@ -180,8 +180,10 @@ describe("ExposurePathPage multi-tab workbench", () => {
 
     expect(screen.getByText("3.2k")).toBeInTheDocument();
     expect(screen.getByText("1.5k")).toBeInTheDocument();
+    expect(screen.getByText("1.1k exploit+fix · 1.8k w/ exploit")).toBeInTheDocument();
     expect(screen.getByText("2.3k")).toBeInTheDocument();
     expect(screen.getByText("4.2k")).toBeInTheDocument();
+    expect(screen.getByText("OS 1.6k · Kernel 1.4k · App 1.2k")).toBeInTheDocument();
     expect(screen.getByText("12.4k total findings")).toBeInTheDocument();
   });
 
