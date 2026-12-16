@@ -115,7 +115,8 @@ func readDomainFamilyProgress(t *testing.T, ctx context.Context, db *sql.DB) (st
 }
 
 // TestFactRecordsDomainFamilyBackfillLive proves #11944 Stage 2B PR2b on live
-// PostgreSQL 18: zero extra index, fail-closed batch rollback without cursor
+// PostgreSQL 18: no domain_family index other than 511's composite unique
+// index, fail-closed batch rollback without cursor
 // advance, resumable DB-cursor crash recovery, MaxOpenConns=1 safety, two-sweep
 // behind-cursor convergence, advisory lock (5318, 11944), concurrent passes,
 // 10k-row pkey EXPLAIN (no seq scan / no sort), WAL bytes, and VALIDATE CONSTRAINT.
@@ -136,6 +137,7 @@ func TestFactRecordsDomainFamilyBackfillLive(t *testing.T) {
 			LEFT JOIN pg_attribute attr ON attr.attrelid = tbl.oid AND attr.attnum = ANY(ix.indkey) AND attr.attname = 'domain_family'
 			WHERE ns.nspname = current_schema()
 			  AND tbl.relname = 'fact_records'
+			  AND idx.relname <> 'fact_records_domain_family_fact_id_uniq'
 			  AND (
 			    idx.relname ILIKE '%domain_family%'
 			    OR attr.attnum IS NOT NULL

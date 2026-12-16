@@ -376,6 +376,12 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 510 (#11941 Wave 16A PR3) adds the partial concurrent index
 	// over live NVD baseline reducer rows in fact_work_items.
 	"fact_work_items_nvd_baseline_live_idx",
+	// Migration 511 (#11944 Stage 2B PR3a) adds the composite unique index
+	// over fact_records (domain_family, fact_id), built CONCURRENTLY.
+	"fact_records_domain_family_fact_id_uniq",
+	// Migration 512 (#11944 Stage 2B PR3a) validates
+	// fact_records_domain_family_matches_kind_chk (SHARE UPDATE EXCLUSIVE).
+	"fact_records_domain_family_matches_kind_validate",
 }
 
 var orderedBootstrapDefinitionNames = append(

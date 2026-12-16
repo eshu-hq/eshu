@@ -857,6 +857,10 @@ var migrationShippedChecksums = map[string]string{
 	"509_fact_domain_family_cloudtrail_activity_summary.sql": "8c62a400f2d03de65c554df0eb97b06fabcc0c18c70d92ed96eb898c9f44be77",
 	// #11941 Wave 16A (PR3): partial concurrent index over live reducer work items in NVD baseline scopes.
 	"510_fact_work_items_nvd_baseline_live_idx.sql": "f7df9d5522072359ba05111b9fb5e861f49d89603b6c1f97d1daf0c9a517b7e0",
+	// #11944 Stage 2B PR3a: composite unique index over fact_records (domain_family, fact_id).
+	"511_fact_records_domain_family_fact_id_uniq.sql": "93a683fd05e4d568138f00491bd1179291844ff692097da449ccf44cc927ee32",
+	// #11944 Stage 2B PR3a: VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk.
+	"512_fact_records_domain_family_matches_kind_validate.sql": "f2d1942adaf1b5a377f9651e8de27e4725d23bdf0a7cf4109be6ac94de1dc99a",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

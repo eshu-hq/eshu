@@ -608,9 +608,15 @@ import (
 // 510 (#11941 Wave 16A PR3) adds fact_work_items_nvd_baseline_live_idx
 // partial concurrent index for NVD baseline undrained-generation lookups
 // (536 = 535 + 1).
+// 511 (#11944 Stage 2B PR3a) adds fact_records_domain_family_fact_id_uniq
+// composite unique index over fact_records (domain_family, fact_id), built
+// CONCURRENTLY as a sole statement (537 = 536 + 1).
+// 512 (#11944 Stage 2B PR3a) validates
+// fact_records_domain_family_matches_kind_chk (SHARE UPDATE EXCLUSIVE,
+// NULL rows validate cleanly) (538 = 537 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "a25dd5a166c1782d7147be728391f9e45848c8081c16b74e015f8610e5edcbe9"
-	goldenBootstrapDefinitionsCount  = 536
+	goldenBootstrapDefinitionsDigest = "50f569ac4f6be33d5d942629e5962d046e552aa2c01c05fb564d7566409354d3"
+	goldenBootstrapDefinitionsCount  = 538
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
