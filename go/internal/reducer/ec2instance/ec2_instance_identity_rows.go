@@ -144,8 +144,8 @@ func decodeEC2InstanceExtraIdentityAttributes(resource awsv1.Resource) (displayN
 	if len(resource.Attributes) == 0 {
 		return "", "", "", nil
 	}
-	rawNested, exists := resource.Attributes["attributes"]
-	if !exists || rawNested == nil {
+	rawNested := resource.Attributes["attributes"]
+	if rawNested == nil {
 		return "", "", "", nil
 	}
 	switch nested := rawNested.(type) {
@@ -171,8 +171,8 @@ func decodeEC2InstanceExtraIdentityAttributes(resource awsv1.Resource) (displayN
 }
 
 func decodeOptionalStringAttr(attrs map[string]any, key string) (string, error) {
-	raw, exists := attrs[key]
-	if !exists || raw == nil {
+	raw := attrs[key]
+	if raw == nil {
 		return "", nil
 	}
 	str, ok := raw.(string)

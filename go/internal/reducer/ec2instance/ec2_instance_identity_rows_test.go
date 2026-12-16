@@ -284,7 +284,44 @@ func TestExtractEC2InstanceIdentityNodeRowsQuarantinesNonStringExtraAttributes(t
 			if len(rows) != 1 || rows[0]["uid"] != ec2InstanceIdentityUID("i-good") {
 				t.Fatalf("rows = %#v, want valid sibling i-good preserved", rows)
 			}
+			// Directly assert ec2InstanceIdentityNodeRow returns ok=false alongside the error.
+			if row, uid, ok, rowErr := ec2InstanceIdentityNodeRow(envelopes[0]); row != nil || uid != "" || ok || rowErr == nil {
+				t.Fatalf("ec2InstanceIdentityNodeRow(bad) = (%v, %q, %v, %v), want (nil, \"\", false, err)", row, uid, ok, rowErr)
+			}
 		})
+	}
+
+	// Explicit nil nested attributes and nil optional fields are treated as absent, not errors.
+	nilAttrsEnv := facts.Envelope{
+		FactID:   "fact-nil-attrs",
+		FactKind: cloud.AWSResourceFactKind,
+		Payload: map[string]any{
+			"account_id":    testEC2IdentityAccount,
+			"region":        testEC2IdentityRegion,
+			"resource_type": awsv1.ResourceTypeEC2Instance,
+			"resource_id":   "i-nil-fields",
+			"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-nil-fields",
+			"attributes": map[string]any{
+				"ami_id":                 "ami-1",
+				"display_name":           nil,
+				"launch_template_id":     nil,
+				"autoscaling_group_name": nil,
+			},
+		},
+	}
+	rows, quarantined, err := ExtractEC2InstanceIdentityNodeRows([]facts.Envelope{nilAttrsEnv})
+	if err != nil || len(quarantined) != 0 || len(rows) != 1 || rows[0]["ami_id"] != "ami-1" {
+		t.Fatalf("explicit nil optional attrs = rows:%#v quarantined:%+v err:%v", rows, quarantined, err)
+	}
+	if d, lt, asg, err := decodeEC2InstanceExtraIdentityAttributes(awsv1.Resource{
+		Attributes: map[string]any{"collector_instance_id": "c-1", "attributes": nil},
+	}); err != nil || d != "" || lt != "" || asg != "" {
+		t.Fatalf("nil nested attributes = (%q, %q, %q, %v), want empty/nil", d, lt, asg, err)
+	}
+	if _, _, _, err := decodeEC2InstanceExtraIdentityAttributes(awsv1.Resource{
+		Attributes: map[string]any{"attributes": "not-an-object"},
+	}); err == nil {
+		t.Fatal("non-object nested attributes must return error")
 	}
 }
 
