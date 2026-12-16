@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
@@ -266,4 +267,26 @@ type txFakeReducerDB struct {
 
 func (txFakeReducerDB) Begin(context.Context) (db.Transaction, error) {
 	return nil, errors.New("buildReducerService must not begin a transaction")
+}
+
+func TestLoadCrossRepoBackwardEvidenceMaxWait(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		raw  string
+		want time.Duration
+	}{
+		{name: "unset defaults to 2h", raw: "", want: crossrepo.DefaultBackwardEvidenceMaxWait},
+		{name: "valid override", raw: "45m", want: 45 * time.Minute},
+		{name: "invalid falls back to default", raw: "not-a-duration", want: crossrepo.DefaultBackwardEvidenceMaxWait},
+		{name: "non-positive falls back to default", raw: "0s", want: crossrepo.DefaultBackwardEvidenceMaxWait},
+	}
+	for _, tc := range cases {
+		got := loadCrossRepoBackwardEvidenceMaxWait(activationEnv(map[string]string{
+			crossRepoBackwardEvidenceMaxWaitEnv: tc.raw,
+		}))
+		if got != tc.want {
+			t.Fatalf("%s: loadCrossRepoBackwardEvidenceMaxWait(%q) = %v, want %v", tc.name, tc.raw, got, tc.want)
+		}
+	}
 }

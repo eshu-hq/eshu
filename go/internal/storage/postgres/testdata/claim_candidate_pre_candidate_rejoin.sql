@@ -271,7 +271,7 @@ reducer_source_inflight AS MATERIALIZED (
         count(*) AS reducer_source_inflight_count
     FROM live_fence_keys
     WHERE claim_until > $1
-      AND ($2::text[] IS NULL OR cardinality($2::text[]) = 0 OR domain = ANY($2::text[]))
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -444,19 +444,24 @@ reps_ranked AS MATERIALIZED (
         base.*,
         row_number() OVER w_same     AS same_rn,
         row_number() OVER w_fairsame AS fair_same_rn,
-        NOT EXISTS (
-            SELECT 1
-            FROM live_fence_keys
-            WHERE live_fence_keys.conflict_domain = base.conflict_domain
-              AND live_fence_keys.ckey = base.ckey
-              AND live_fence_keys.work_item_id <> base.work_item_id
-        ) AS not_live_fenced
+        (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
     FROM base
+    LEFT JOIN (
+        SELECT
+            conflict_domain,
+            ckey,
+            count(*) AS holder_count,
+            min(work_item_id) AS holder_work_item_id
+        FROM live_fence_keys
+        GROUP BY conflict_domain, ckey
+    ) AS lfk
+      ON lfk.conflict_domain = base.conflict_domain
+     AND lfk.ckey = base.ckey
     WHERE readiness_ok
     WINDOW
-        w_same     AS (PARTITION BY conflict_domain, ckey
+        w_same     AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),
-        w_fairsame AS (PARTITION BY conflict_domain, ckey
+        w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC)
 ),
 reps AS MATERIALIZED (

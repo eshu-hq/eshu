@@ -50,6 +50,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 					ReadinessLookup:              handlers.ReadinessLookup,
 					ReadinessPrefetch:            handlers.ReadinessPrefetch,
 					BackwardEvidenceInapplicable: handlers.BackwardEvidenceInapplicable,
+					BackwardEvidenceMaxWait:      handlers.BackwardEvidenceMaxWait,
 					Tracer:                       handlers.Tracer,
 					Instruments:                  handlers.Instruments,
 				}

@@ -60,11 +60,15 @@ func (fakeWorkloadIdentityResult) RowsAffected() (int64, error) { return 1, nil 
 // the same name (issue #6061).
 type stubFactLoader struct {
 	envelopes []facts.Envelope
+	err       error
 	calls     int
 }
 
 func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Envelope, error) {
 	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
 	return f.envelopes, nil
 }
 

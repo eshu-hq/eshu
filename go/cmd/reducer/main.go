@@ -372,6 +372,7 @@ func buildReducerServiceWithLSNReader(
 		ReadinessLookup:               graphProjectionReadinessLookup,
 		ReadinessPrefetch:             graphProjectionReadinessPrefetch,
 		BackwardEvidenceInapplicable:  backwardEvidenceInapplicableLookup(database),
+		BackwardEvidenceMaxWait:       loadCrossRepoBackwardEvidenceMaxWait(getenv),
 		SemanticEntityWriter:          semanticEntityWriter,
 		SQLRelationshipEdgeWriter:     edgeWriterForHandlers,
 		// Inheritance edges ride the shared-projection intent path (#2867): the

@@ -12,6 +12,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 // EC2 instance-node hold outcomes, logged as ec2_node_hold on completion so an
@@ -23,25 +24,72 @@ const (
 	awsResourceMaterializationPrefix = "aws_resource_materialization:"
 )
 
-// requiresCloudResourceCanonicalNodes reports whether the intent depends on
-// AWS CloudResource nodes committing before running. Observability-only scopes
-// (carrying reason "observability source facts observed" or an entity key
-// outside "aws_resource_materialization:") emit only observability topology
-// nodes and MATCH existing foreign endpoints, so no AWS CloudResource phase
-// will ever publish for them (#12876).
-func requiresCloudResourceCanonicalNodes(intent reducercontract.Intent) bool {
-	if intent.Cause == observabilitySourceFactsReason {
-		return false
-	}
-	if len(intent.EntityKeys) == 0 {
+// hasAWSResourceMaterializationKey reports whether intent's entity keys target
+// an AWS CloudResource acceptance unit (or are empty, failing closed to gated).
+func hasAWSResourceMaterializationKey(entityKeys []string) bool {
+	if len(entityKeys) == 0 {
 		return true
 	}
-	for _, key := range intent.EntityKeys {
+	for _, key := range entityKeys {
 		if strings.HasPrefix(key, awsResourceMaterializationPrefix) {
 			return true
 		}
 	}
 	return false
+}
+
+// requiresCloudResourceCanonicalNodes reports whether the intent depends on
+// AWS CloudResource nodes committing before running (#12876):
+//   - Intents with non-AWS entity keys (such as "observability_topology:<scope>")
+//     emit only observability topology nodes and MATCH existing foreign endpoints,
+//     so no AWS CloudResource phase ever publishes for them.
+//   - Legacy intents carrying Cause "observability source facts observed" with
+//     an "aws_resource_materialization:" entity key (enqueued before #12876
+//     split hybrid and observability-only intents) probe the scope generation's
+//     aws_resource facts: hybrid scopes carrying an AWS observability resource
+//     enforce the CloudResource readiness gate, while observability-only scopes
+//     bypass it cleanly.
+//   - All other AWS observability intents enforce the CloudResource gate.
+func (h ObservabilityCoverageMaterializationHandler) requiresCloudResourceCanonicalNodes(
+	ctx context.Context,
+	intent reducercontract.Intent,
+) (bool, error) {
+	if !hasAWSResourceMaterializationKey(intent.EntityKeys) {
+		return false, nil
+	}
+	if intent.Cause != observabilitySourceFactsReason {
+		return true, nil
+	}
+	return h.scopeCarriesAWSObservabilityResource(ctx, intent)
+}
+
+// scopeCarriesAWSObservabilityResource reports whether the intent's scope
+// generation carries at least one closed-set AWS observability aws_resource
+// fact (CloudWatch alarm/dashboard/log group or X-Ray rule/group).
+func (h ObservabilityCoverageMaterializationHandler) scopeCarriesAWSObservabilityResource(
+	ctx context.Context,
+	intent reducercontract.Intent,
+) (bool, error) {
+	envelopes, err := factload.LoadFactsForKinds(
+		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID,
+		[]string{cloud.AWSResourceFactKind},
+	)
+	if err != nil {
+		return false, fmt.Errorf("load aws resource facts for observability coverage readiness: %w", err)
+	}
+	for _, envelope := range envelopes {
+		if envelope.FactKind != cloud.AWSResourceFactKind {
+			continue
+		}
+		resource, err := schemadecode.DecodeAWSResource(envelope)
+		if err != nil {
+			continue
+		}
+		if _, ok := observabilityResourceSignals[resource.ResourceType]; ok {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // canonicalNodesReady reports whether the #805 PR1 canonical-nodes-committed
@@ -58,7 +106,11 @@ func (h ObservabilityCoverageMaterializationHandler) canonicalNodesReady(
 	if h.ReadinessLookup == nil {
 		return true, ec2NodeHoldSatisfied, nil
 	}
-	if !requiresCloudResourceCanonicalNodes(intent) {
+	requiresAWS, err := h.requiresCloudResourceCanonicalNodes(ctx, intent)
+	if err != nil {
+		return false, "", err
+	}
+	if !requiresAWS {
 		return true, ec2NodeHoldNotRequired, nil
 	}
 	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)

@@ -24,9 +24,11 @@ const (
 
 	// DefaultBackwardEvidenceMaxWait bounds how long one repair cycle defers on
 	// missing backward_evidence_committed before escalating to the counting
-	// CrossRepoBackwardEvidenceStaleFailureClass (#12876). Matches
-	// crossscope.ProducerReadinessMaxWait (60 minutes).
-	DefaultBackwardEvidenceMaxWait = 60 * time.Minute
+	// CrossRepoBackwardEvidenceStaleFailureClass (#12876). Sized at 2 hours to
+	// absorb legitimately slow Phase 1 bootstraps while staying far below the
+	// ~24.7h unbounded deferral cliff. Overridable via
+	// ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT.
+	DefaultBackwardEvidenceMaxWait = 2 * time.Hour
 
 	// CrossRepoBackwardEvidenceStaleFailureClass classifies a cross-repo
 	// resolution whose backward_evidence_committed wait exceeded
@@ -84,12 +86,18 @@ func (e BackwardEvidenceStaleError) FailureDetails() string {
 	return formatBackwardEvidenceDeferralDetails(e.Error(), e.firstDeferredAt, e.cycleStartedAt)
 }
 
+// formatBackwardEvidenceDeferralDetails appends the machine-readable deferral
+// marker to message so subsequent claims recover the cycle's first deferral
+// timestamp from persisted failure_details.
 func formatBackwardEvidenceDeferralDetails(message string, firstDeferredAt, cycleStartedAt time.Time) string {
 	return message + "\n" + backwardEvidenceDeferralMarkerPrefix +
 		firstDeferredAt.UTC().Format(time.RFC3339Nano) +
 		" cycle-started-at=" + cycleStartedAt.UTC().Format(time.RFC3339Nano)
 }
 
+// parseBackwardEvidenceDeferralMarker extracts the cycle's first deferral
+// timestamp from persisted failure_details when it belongs to cycleStartedAt
+// and is not in the future relative to now.
 func parseBackwardEvidenceDeferralMarker(details string, cycleStartedAt, now time.Time) (time.Time, bool) {
 	idx := strings.Index(details, backwardEvidenceDeferralMarkerPrefix)
 	if idx < 0 {
@@ -117,6 +125,8 @@ func parseBackwardEvidenceDeferralMarker(details string, cycleStartedAt, now tim
 	return first.UTC(), true
 }
 
+// backwardEvidenceMaxWait returns the configured bounded deferral cap, falling
+// back to DefaultBackwardEvidenceMaxWait when unset or non-positive.
 func (h *CrossRepoRelationshipHandler) backwardEvidenceMaxWait() time.Duration {
 	if h.BackwardEvidenceMaxWait > 0 {
 		return h.BackwardEvidenceMaxWait
@@ -124,6 +134,9 @@ func (h *CrossRepoRelationshipHandler) backwardEvidenceMaxWait() time.Duration {
 	return DefaultBackwardEvidenceMaxWait
 }
 
+// resolveBackwardEvidenceDeferralStart returns the cycle's first deferral
+// timestamp (recovered from the prior failure marker when valid for the active
+// cycle, otherwise now) along with the cycle start timestamp.
 func resolveBackwardEvidenceDeferralStart(claim *resolutionClaim, now time.Time) (time.Time, time.Time) {
 	if claim == nil {
 		return now, time.Time{}

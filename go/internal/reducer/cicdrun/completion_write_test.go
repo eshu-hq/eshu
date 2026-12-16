@@ -8,6 +8,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -22,12 +25,14 @@ import (
 
 // storedFact is one fact_records row the fake transaction returns.
 type storedFact struct {
+	scopeID   string
 	tombstone bool
 	payload   []byte
 }
 
 // verdictDB is a fake beginner whose transaction serves stored rows by fact id
-// and records upserts, commit and rollback. Each err field fails that step.
+// or by scope live-row lookup, and records upserts, commit and rollback. Each
+// err field fails that step.
 type verdictDB struct {
 	stored                                          map[string]storedFact
 	beginErr, queryErr, rowsErr, execErr, commitErr error
@@ -59,11 +64,34 @@ func (t verdictTx) ExecContext(context.Context, string, ...any) (sql.Result, err
 	return driverResult(1), nil
 }
 
-func (t verdictTx) QueryContext(_ context.Context, _ string, args ...any) (db.Rows, error) {
+func (t verdictTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
 	if t.d.queryErr != nil {
 		return nil, t.d.queryErr
 	}
 	rows := &verdictRows{err: t.d.rowsErr}
+	if query == listScopeLiveCICDRunCorrelationRowsQuery {
+		scopeID := args[0].(string)
+		limit := args[1].(int)
+		ids := make([]string, 0, len(t.d.stored))
+		for id, fact := range t.d.stored {
+			if fact.tombstone {
+				continue
+			}
+			if fact.scopeID != "" && fact.scopeID != scopeID {
+				continue
+			}
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		if len(ids) > limit {
+			ids = ids[:limit]
+		}
+		for _, id := range ids {
+			rows.ids = append(rows.ids, id)
+			rows.facts = append(rows.facts, t.d.stored[id])
+		}
+		return rows, nil
+	}
 	for _, id := range args[0].([]string) {
 		if fact, ok := t.d.stored[id]; ok {
 			rows.ids = append(rows.ids, id)
@@ -157,7 +185,7 @@ func storedAs(t *testing.T, write CICDRunCorrelationWrite) map[string]storedFact
 		if err != nil {
 			t.Fatal(err)
 		}
-		stored[cicdRunCorrelationFactID(write, decision)] = storedFact{payload: payload}
+		stored[cicdRunCorrelationFactID(write, decision)] = storedFact{scopeID: write.ScopeID, payload: payload}
 	}
 	return stored
 }
@@ -329,5 +357,84 @@ func TestClaimedAtOfReturnsTheClaimIdentity(t *testing.T) {
 	}
 	if got := claimedAtOf(reducercontract.Intent{}); !got.IsZero() {
 		t.Fatalf("claimedAtOf(no claim) = %v, want zero", got)
+	}
+}
+
+// TestWriteWithVerdictEmptyPassChecksPriorScopeRows drives the real
+// writeWithVerdict path when a generation produces zero decisions (#12876):
+//   - a scope with no prior live rows is a true no-op (changed=false, no marker);
+//   - a scope with prior-generation live rows detects the deletion and emits
+//     their exact bounded target keys (changed=true, marker recorded);
+//   - a scope whose prior live rows exceed MaxCrossScopeTargetingKeys fails
+//     open to unbounded while exact cap stays bounded;
+//   - a query error during the prior-row lookup fails and rolls back cleanly.
+func TestWriteWithVerdictEmptyPassChecksPriorScopeRows(t *testing.T) {
+	t.Parallel()
+
+	emptyNext := CICDRunCorrelationWrite{
+		IntentID: "intent-empty", ScopeID: "scope-1", GenerationID: "gen-2",
+		SourceSystem: "ci_cd_run", ClaimedAt: gateClaimedAt,
+	}
+
+	// (a) No prior live rows (including only tombstones or other-scope rows) -> no-op.
+	otherScope := gateWrite("prod")
+	otherScope.ScopeID = "scope-other"
+	noPrior := &verdictDB{stored: storedAs(t, otherScope)}
+	noPrior.stored["tombstone-row"] = storedFact{scopeID: "scope-1", tombstone: true, payload: []byte(`{"artifact_digest":"sha256:dead"}`)}
+	marker := &owedMarker{}
+	res, err := writeVerdict(t, noPrior, marker, emptyNext)
+	if err != nil {
+		t.Fatalf("empty no-prior write: %v", err)
+	}
+	if res.CompletionChanged == nil || *res.CompletionChanged || res.ChangedKeys != nil || marker.recorded != 0 || !noPrior.committed {
+		t.Fatalf("empty no-prior = changed=%v keys=%+v marker=%d committed=%v, want false/nil/0/true",
+			res.CompletionChanged, res.ChangedKeys, marker.recorded, noPrior.committed)
+	}
+
+	// (b) Prior generation (gen-1) held live correlation rows -> gen-2 empty pass
+	// detects deletion and extracts bounded deleted keys.
+	priorGen := gateWrite("prod")
+	priorGen.GenerationID = "gen-1"
+	withPrior := &verdictDB{stored: storedAs(t, priorGen)}
+	marker = &owedMarker{}
+	res, err = writeVerdict(t, withPrior, marker, emptyNext)
+	if err != nil {
+		t.Fatalf("empty deletion write: %v", err)
+	}
+	if res.CompletionChanged == nil || !*res.CompletionChanged || res.ChangedKeys == nil || res.ChangedKeys.Unbounded {
+		t.Fatalf("empty deletion = changed=%v keys=%+v, want bounded changed=true", res.CompletionChanged, res.ChangedKeys)
+	}
+	if !reflect.DeepEqual(res.ChangedKeys.Digests, []string{"sha256:a"}) ||
+		!reflect.DeepEqual(res.ChangedKeys.ImageRefs, []string{"img:1"}) ||
+		!reflect.DeepEqual(res.ChangedKeys.RepositoryIDs, []string{"r"}) {
+		t.Fatalf("empty deletion keys = %+v, want [sha256:a]/[img:1]/[r]", res.ChangedKeys)
+	}
+	if marker.recorded != 1 || !withPrior.committed {
+		t.Fatalf("empty deletion marker=%d committed=%v, want 1/true", marker.recorded, withPrior.committed)
+	}
+
+	// (c) Exact cap (MaxCrossScopeTargetingKeys rows) stays bounded; cap+1 rows
+	// sharing the same repo triggers truncation fail-open to unbounded.
+	seedRows := func(n int) *verdictDB {
+		s := make(map[string]storedFact, n)
+		payload := []byte(`{"repository_id":"repository:org/same"}`)
+		for i := range n {
+			s[fmt.Sprintf("fact-%04d", i)] = storedFact{scopeID: "scope-1", payload: payload}
+		}
+		return &verdictDB{stored: s}
+	}
+	atCapRes, err := writeVerdict(t, seedRows(reducercontract.MaxCrossScopeTargetingKeys), nil, emptyNext)
+	if err != nil || atCapRes.CompletionChanged == nil || !*atCapRes.CompletionChanged || atCapRes.ChangedKeys == nil || atCapRes.ChangedKeys.Unbounded {
+		t.Fatalf("at-cap empty deletion = changed=%v keys=%+v err=%v, want bounded changed=true", atCapRes.CompletionChanged, atCapRes.ChangedKeys, err)
+	}
+	overCapRes, err := writeVerdict(t, seedRows(reducercontract.MaxCrossScopeTargetingKeys+1), nil, emptyNext)
+	if err != nil || overCapRes.CompletionChanged == nil || !*overCapRes.CompletionChanged || overCapRes.ChangedKeys == nil || !overCapRes.ChangedKeys.Unbounded {
+		t.Fatalf("over-cap empty deletion = changed=%v keys=%+v err=%v, want unbounded changed=true", overCapRes.CompletionChanged, overCapRes.ChangedKeys, err)
+	}
+
+	// (d) Query error on empty pass rolls back cleanly.
+	failing := &verdictDB{queryErr: errors.New("boom")}
+	if _, err := writeVerdict(t, failing, nil, emptyNext); err == nil || failing.committed {
+		t.Fatalf("failing empty pass = err=%v committed=%v, want error + uncommitted", err, failing.committed)
 	}
 }

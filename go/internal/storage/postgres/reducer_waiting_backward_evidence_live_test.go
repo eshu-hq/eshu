@@ -10,11 +10,14 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -313,4 +316,98 @@ func TestBackwardEvidenceOverlapWithoutRewakeStrandsUntilAuditLive(t *testing.T)
 		t.Fatalf("audit reopened = %d, want 1", reopened)
 	}
 	assertBackwardEvidenceReopened(t, ctx, base, "be-dm-7", 1)
+}
+
+// TestBackwardEvidenceDeferralMarkerRoundTripLive proves end-to-end against
+// live PostgreSQL that BackwardEvidenceNotReadyError.FailureDetails() persists
+// through QueueFailureMetadata -> ReducerQueue.Fail -> fact_work_items.failure_details
+// and round-trips through Claim back into ResolveClaimed so advancing the clock
+// past BackwardEvidenceMaxWait escalates to counting BackwardEvidenceStaleError
+// and dead-letters cleanly within MaxAttempts (#12876).
+func TestBackwardEvidenceDeferralMarkerRoundTripLive(t *testing.T) {
+	ctx := context.Background()
+	base, _ := openWaitingDB(t, ctx)
+	clock := time.Now().UTC().Truncate(time.Microsecond)
+	const scopeID, genID, workID = "git-repository-scope:acme/be-roundtrip", "be-gen-roundtrip", "be-dm-roundtrip"
+	seedBackwardEvidenceScope(t, ctx, base, scopeID, genID, workID, "be-sib-roundtrip", clock)
+
+	queue := newOwnGateQueue(base, &clock, reducer.DomainDeploymentMapping)
+	queue.MaxAttempts = 2
+	queue.RetryDelay = time.Second
+
+	handler := backwardEvidenceHandler(base)
+	handler.BackwardEvidenceMaxWait = 5 * time.Minute
+	handler.Now = func() time.Time { return clock }
+
+	// Attempt 1: claim and defer -> persists deferral marker in failure_details.
+	intent1, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || intent1.IntentID != workID {
+		t.Fatalf("claim 1 = %+v ok=%v err=%v, want %s", intent1, ok, err, workID)
+	}
+	_, err1 := handler.ResolveClaimed(ctx, intent1)
+	if err1 == nil {
+		t.Fatal("attempt 1 succeeded without backward evidence, want BackwardEvidenceNotReadyError")
+	}
+	if err := queue.Fail(ctx, intent1, err1); err != nil {
+		t.Fatalf("fail 1: %v", err)
+	}
+
+	// Verify failure_details persisted durably in Postgres with deferral marker.
+	var storedDetails string
+	if err := base.QueryRowContext(ctx, `SELECT COALESCE(failure_details, '') FROM fact_work_items WHERE work_item_id = $1`, workID).Scan(&storedDetails); err != nil {
+		t.Fatalf("read stored failure_details: %v", err)
+	}
+	if !strings.Contains(storedDetails, "backward-evidence-deferral: first-deferred-at=") {
+		t.Fatalf("persisted failure_details missing deferral marker: %q", storedDetails)
+	}
+
+	// Attempt 2: advance past backstop (10m > 5m max wait), reclaim via Claim,
+	// verify Failure.Details round-tripped and ResolveClaimed escalates to stale.
+	clock = clock.Add(11 * time.Minute)
+	intent2, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || intent2.IntentID != workID {
+		t.Fatalf("claim 2 = %+v ok=%v err=%v, want %s", intent2, ok, err, workID)
+	}
+	if intent2.Failure == nil || intent2.Failure.Details != storedDetails {
+		t.Fatalf("claim 2 Failure = %+v, want Details=%q", intent2.Failure, storedDetails)
+	}
+	_, err2 := handler.ResolveClaimed(ctx, intent2)
+	var staleErr crossrepo.BackwardEvidenceStaleError
+	if !errors.As(err2, &staleErr) {
+		t.Fatalf("attempt 2 err = %v (%T), want BackwardEvidenceStaleError", err2, err2)
+	}
+	if err := queue.Fail(ctx, intent2, err2); err != nil {
+		t.Fatalf("fail 2: %v", err)
+	}
+	var status2, class2 string
+	var attempts2 int
+	if err := base.QueryRowContext(ctx, `SELECT status, failure_class, attempt_count FROM fact_work_items WHERE work_item_id = $1`, workID).Scan(&status2, &class2, &attempts2); err != nil {
+		t.Fatalf("read post-stale row: %v", err)
+	}
+	if status2 != "retrying" || class2 != crossrepo.CrossRepoBackwardEvidenceStaleFailureClass || attempts2 != 1 {
+		t.Fatalf("after first stale failure = status=%q class=%q attempts=%d, want retrying/%s/1",
+			status2, class2, attempts2, crossrepo.CrossRepoBackwardEvidenceStaleFailureClass)
+	}
+
+	// Attempt 3: second counted stale failure exhausts MaxAttempts=2 -> dead_letter.
+	clock = clock.Add(time.Minute)
+	intent3, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || intent3.IntentID != workID {
+		t.Fatalf("claim 3 = %+v ok=%v err=%v, want %s", intent3, ok, err, workID)
+	}
+	_, err3 := handler.ResolveClaimed(ctx, intent3)
+	if !errors.As(err3, &staleErr) {
+		t.Fatalf("attempt 3 err = %v (%T), want BackwardEvidenceStaleError", err3, err3)
+	}
+	if err := queue.Fail(ctx, intent3, err3); err != nil {
+		t.Fatalf("fail 3: %v", err)
+	}
+	var status3, class3 string
+	if err := base.QueryRowContext(ctx, `SELECT status, failure_class FROM fact_work_items WHERE work_item_id = $1`, workID).Scan(&status3, &class3); err != nil {
+		t.Fatalf("read dead_letter row: %v", err)
+	}
+	if status3 != "dead_letter" || class3 != crossrepo.CrossRepoBackwardEvidenceStaleFailureClass {
+		t.Fatalf("after MaxAttempts = status=%q class=%q, want dead_letter/%s",
+			status3, class3, crossrepo.CrossRepoBackwardEvidenceStaleFailureClass)
+	}
 }

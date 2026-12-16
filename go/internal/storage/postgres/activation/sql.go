@@ -133,48 +133,111 @@ SELECT EXISTS (
 )
 `
 
-// wakeQuery makes up to WakeBatchLimit future-deferred deployment_mapping
-// rows of the exact scope generation visible now. It touches only rows that
-// are retrying with the backward-evidence-not-ready class and hold no lease,
-// skips rows another transaction holds, and changes only the three
-// visibility columns, so status, attempts, failure fields and every other
-// domain, generation and scope stay as they were. The UPDATE repeats the
-// row-self predicates for the EvalPlanQual recheck.
+// wakeQuery wakes up to WakeBatchLimit deployment_mapping rows of the exact
+// scope generation once backward evidence commits (or the obligation retires
+// inapplicable):
+//   - future-deferred retrying rows in cross_repo_backward_evidence_not_ready
+//     keep their visibility-only wake (status, attempts, failure fields stay
+//     unchanged);
+//   - stale-retrying rows (cross_repo_backward_evidence_stale) and dead_letter
+//     rows in either backward-evidence class reopen cleanly to pending with
+//     attempt_count = 0, cleared failure fields, and reopened_at stamped so
+//     rows that exceeded BackwardEvidenceMaxWait during a slow Phase 1
+//     automatically self-heal once backward evidence commits (#12876).
+//
+// It skips rows another transaction holds and repeats the row-self predicates
+// in the UPDATE for the EvalPlanQual recheck.
 const wakeQuery = `
 WITH eligible AS (
     SELECT work_item_id FROM fact_work_items AS work
     WHERE scope_id = $1 AND generation_id = $2 AND stage = 'reducer'
-      AND domain = 'deployment_mapping' AND status = 'retrying'
-      AND failure_class = 'cross_repo_backward_evidence_not_ready'
+      AND domain = 'deployment_mapping'
+      AND failure_class IN (
+          'cross_repo_backward_evidence_not_ready',
+          'cross_repo_backward_evidence_stale'
+      )
       AND lease_owner IS NULL AND claim_until IS NULL
-      AND visible_at > clock_timestamp()
+      AND ((status = 'retrying'
+            AND (visible_at > clock_timestamp()
+                 OR failure_class = 'cross_repo_backward_evidence_stale'))
+           OR status = 'dead_letter')
     ORDER BY work_item_id
     LIMIT 32
     FOR NO KEY UPDATE OF work SKIP LOCKED
 )
 UPDATE fact_work_items AS work
-SET visible_at = clock_timestamp(), next_attempt_at = clock_timestamp(),
+SET status = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN 'pending'
+        ELSE work.status
+    END,
+    attempt_count = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN 0
+        ELSE work.attempt_count
+    END,
+    failure_class = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN NULL
+        ELSE work.failure_class
+    END,
+    failure_message = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN NULL
+        ELSE work.failure_message
+    END,
+    failure_details = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN NULL
+        ELSE work.failure_details
+    END,
+    reopened_at = CASE
+        WHEN work.status = 'dead_letter'
+          OR work.failure_class = 'cross_repo_backward_evidence_stale'
+        THEN clock_timestamp()
+        ELSE work.reopened_at
+    END,
+    visible_at = clock_timestamp(),
+    next_attempt_at = clock_timestamp(),
     updated_at = clock_timestamp()
 FROM eligible
 WHERE work.work_item_id = eligible.work_item_id
-  AND work.status = 'retrying' AND work.lease_owner IS NULL AND work.claim_until IS NULL
-  AND work.failure_class = 'cross_repo_backward_evidence_not_ready'
+  AND work.lease_owner IS NULL AND work.claim_until IS NULL
+  AND work.failure_class IN (
+      'cross_repo_backward_evidence_not_ready',
+      'cross_repo_backward_evidence_stale'
+  )
+  AND ((work.status = 'retrying'
+        AND (work.visible_at > clock_timestamp()
+             OR work.failure_class = 'cross_repo_backward_evidence_stale'))
+       OR work.status = 'dead_letter')
 `
 
 // remainingWorkQuery reports whether the generation still has a
 // deployment_mapping handler in flight (it may have read readiness before the
-// phase committed and fail later) or a waiting row the wake did not reach.
-// Either keeps the obligation open.
+// phase committed and fail later) or a waiting/stale/dead-lettered
+// backward-evidence row the wake did not reach. Either keeps the obligation
+// open (#12876).
 const remainingWorkQuery = `
 SELECT EXISTS (
     SELECT 1 FROM fact_work_items
     WHERE scope_id = $1 AND generation_id = $2 AND stage = 'reducer'
       AND domain = 'deployment_mapping'
       AND (status IN ('claimed', 'running')
-           OR (status = 'retrying'
-               AND failure_class = 'cross_repo_backward_evidence_not_ready'
-               AND lease_owner IS NULL AND claim_until IS NULL
-               AND visible_at > clock_timestamp()))
+           OR (lease_owner IS NULL AND claim_until IS NULL
+               AND failure_class IN (
+                   'cross_repo_backward_evidence_not_ready',
+                   'cross_repo_backward_evidence_stale'
+               )
+               AND ((status = 'retrying'
+                     AND (visible_at > clock_timestamp()
+                          OR failure_class = 'cross_repo_backward_evidence_stale'))
+                    OR status = 'dead_letter')))
 )
 `
 

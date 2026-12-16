@@ -5,6 +5,7 @@ package cicdrun
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -115,6 +116,42 @@ func TestCompletionChangedWithKeysSymmetricDiffAndFailOpen(t *testing.T) {
 		!reflect.DeepEqual(keys.ImageRefs, []string{"img:del"}) ||
 		!reflect.DeepEqual(keys.RepositoryIDs, []string{"org/del"}) {
 		t.Fatalf("deleted keys mismatch: %+v", keys)
+	}
+
+	// Single-dimension deleted rows still emit exact bounded keys rather than
+	// failing open to unbounded.
+	for _, tc := range []struct {
+		name      string
+		row       storedCompletionRow
+		wantDig   []string
+		wantRef   []string
+		wantRepos []string
+	}{
+		{
+			name:    "digest only",
+			row:     storedCompletionRow{digest: "d1", artifactDigest: "SHA256:Only"},
+			wantDig: []string{"sha256:only"},
+		},
+		{
+			name:    "image ref only",
+			row:     storedCompletionRow{digest: "d1", imageRef: "Img:Only"},
+			wantRef: []string{"img:only"},
+		},
+		{
+			name:      "repository only",
+			row:       storedCompletionRow{digest: "d1", repositoryID: "repository:Org/Only"},
+			wantRepos: []string{"org/only"},
+		},
+	} {
+		changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{"del": tc.row})
+		if !changed || keys == nil || keys.Unbounded {
+			t.Fatalf("%s: deleted row = changed=%v keys=%+v, want bounded changed=true", tc.name, changed, keys)
+		}
+		if !slices.Equal(keys.Digests, tc.wantDig) ||
+			!slices.Equal(keys.ImageRefs, tc.wantRef) ||
+			!slices.Equal(keys.RepositoryIDs, tc.wantRepos) {
+			t.Fatalf("%s: deleted keys = %+v, want digests=%v refs=%v repos=%v", tc.name, keys, tc.wantDig, tc.wantRef, tc.wantRepos)
+		}
 	}
 
 	// Deletion pass whose live stored row carries no targetable keys fails open to unbounded.

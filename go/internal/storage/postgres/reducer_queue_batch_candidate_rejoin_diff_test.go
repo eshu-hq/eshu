@@ -49,7 +49,7 @@ func TestClaimBatchCandidateReadsRepsWithoutRejoin(t *testing.T) {
 	}
 	for _, want := range []string{
 		"reps.work_item_id",
-		"CASE WHEN reps.domain = 'deployment_mapping' THEN -1 WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority",
+		"CASE WHEN reps.domain = 'eshu_search_document' THEN 1 ELSE 0 END AS reducer_domain_priority",
 		"CASE WHEN reps.work_item_id = source_heads.work_item_id THEN 0 ELSE 1 END AS reducer_source_fair_rank",
 		"reps.updated_at AS updated_at",
 		"live_fence_keys.conflict_domain = reps.conflict_domain",

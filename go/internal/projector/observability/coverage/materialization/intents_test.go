@@ -100,6 +100,12 @@ func TestMaterializationIntentFiresOnAWSObservabilityResource(t *testing.T) {
 	if _, ok := buildIntent(t, []facts.Envelope{awsResourceEnvelope("aws_s3_bucket")}); ok {
 		t.Fatal("non-observability AWS resource must not trigger materialization")
 	}
+	if awsObservabilityResourceTriggerFact(facts.Envelope{
+		FactKind: "repository",
+		Payload:  map[string]any{"resource_type": "aws_cloudwatch_alarm"},
+	}) {
+		t.Fatal("non-aws_resource envelope must not match awsObservabilityResourceTriggerFact")
+	}
 }
 
 // TestMaterializationIntentHybridPrefersAWSObservabilityResource proves that a

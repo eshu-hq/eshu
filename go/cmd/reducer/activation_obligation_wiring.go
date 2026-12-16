@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -40,6 +41,11 @@ const (
 	// claim loops. An unparsable or non-positive value uses the default, as
 	// the other reducer maintenance knobs do.
 	activationObligationWorkersEnv = "ESHU_ACTIVATION_OBLIGATION_WORKERS"
+	// crossRepoBackwardEvidenceMaxWaitEnv overrides how long one repair cycle
+	// of deployment_mapping defers on missing backward_evidence_committed
+	// before escalating to CrossRepoBackwardEvidenceStaleFailureClass (#12876).
+	// An unparsable or non-positive value uses crossrepo.DefaultBackwardEvidenceMaxWait (2h).
+	crossRepoBackwardEvidenceMaxWaitEnv = "ESHU_REDUCER_CROSS_REPO_BACKWARD_EVIDENCE_MAX_WAIT"
 )
 
 // activationObligationRunnerFor builds the activation obligation consumer,
@@ -86,4 +92,11 @@ func backwardEvidenceInapplicableLookup(database db.ExecQueryer) crossrepo.Backw
 	return func(ctx context.Context, scopeID, generationID string) (bool, error) {
 		return activation.IsInapplicable(ctx, database, scopeID, generationID)
 	}
+}
+
+// loadCrossRepoBackwardEvidenceMaxWait returns the configured bounded deferral
+// window for cross-repo backward-evidence readiness, defaulting to
+// crossrepo.DefaultBackwardEvidenceMaxWait (2h).
+func loadCrossRepoBackwardEvidenceMaxWait(getenv func(string) string) time.Duration {
+	return loadDurationOrDefault(getenv, crossRepoBackwardEvidenceMaxWaitEnv, crossrepo.DefaultBackwardEvidenceMaxWait)
 }

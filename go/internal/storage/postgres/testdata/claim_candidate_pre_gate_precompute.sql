@@ -8,7 +8,11 @@
 -- temporary dump test ran the derivation in a clean HEAD worktree and wrote
 -- these bytes verbatim. The "new" side of the differential always derives
 -- from the shipped query at test time, so this file only moves if history
--- is rewritten.
+-- is rewritten. #11891/#11916/#12876: reducer_source_inflight ($2 lane
+-- filter), reps_ranked/reps (not_live_fenced peer exclusion), and source_heads
+-- (admitted representatives) aligned using this snapshot's own correlated
+-- inflight fence so the differential isolates only the #10565 step-1 gate
+-- precompute.
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
         ('aws_relationship_materialization', 'cloud_resource_uid', 'canonical_nodes_committed', 'payload_entity_key', ''),
@@ -266,6 +270,7 @@ reducer_source_inflight AS MATERIALIZED (
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
       AND claim_until > $1
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -403,7 +408,16 @@ reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
         row_number() OVER w_same     AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn
+        row_number() OVER w_fairsame AS fair_same_rn,
+        NOT EXISTS (
+            SELECT 1
+            FROM fact_work_items AS inflight
+            WHERE inflight.stage = 'reducer'
+              AND inflight.conflict_domain = base.conflict_domain
+              AND COALESCE(inflight.conflict_key, inflight.scope_id) = base.ckey
+              AND inflight.work_item_id <> base.work_item_id
+              AND inflight.status IN ('claimed', 'running')
+        ) AS not_live_fenced
     FROM base
     WHERE readiness_ok
     WINDOW
@@ -415,14 +429,14 @@ reps_ranked AS MATERIALIZED (
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),
@@ -432,9 +446,8 @@ reps AS MATERIALIZED (
 -- conflict key's representative" fence directly as reps.same_rn = 1 — no
 -- separate same-representative CTE and no correlated ORDER BY ... LIMIT 1
 -- subquery, which was the #3624 O(N^2) per-candidate re-scan and is removed.
--- source_heads: unchanged in shape from the pre-rewrite query (cheap; one
--- row_number() pass over reps), kept as its own CTE so the planner does not
--- re-inline it into candidate.
+-- source_heads (#11891): filter to admitted representatives using this
+-- snapshot's correlated inflight fence.
 source_heads AS MATERIALIZED (
     SELECT work_item_id
     FROM (
@@ -445,6 +458,18 @@ source_heads AS MATERIALIZED (
                 ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC
             ) AS src_rn
         FROM reps
+        WHERE reps.same_rn = 1
+          AND reps.projector_ok
+          AND reps.semantic_ok
+          AND NOT EXISTS (
+              SELECT 1
+              FROM fact_work_items AS inflight
+              WHERE inflight.stage = 'reducer'
+                AND inflight.conflict_domain = reps.conflict_domain
+                AND COALESCE(inflight.conflict_key, inflight.scope_id) = reps.ckey
+                AND inflight.work_item_id <> reps.work_item_id
+                AND inflight.status IN ('claimed', 'running')
+          )
     ) sh
     WHERE sh.src_rn = 1
 ),

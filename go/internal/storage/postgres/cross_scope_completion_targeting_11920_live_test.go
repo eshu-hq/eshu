@@ -253,9 +253,8 @@ WHERE work_item_id = 'sci_match_digest'`); err != nil {
 		t.Fatalf("scoped union digests = %s, want both old and new", rawScoped)
 	}
 
-	// #12876: In-flight running SCI consumers obey the same targeting predicate
-	// as succeeded rows: disjoint keys are NOT flagged (preventing replay
-	// amplification), while matching keys and first-run unbounded rows ARE flagged.
+	// #12876: In-flight running SCI consumers obey the same targeting predicate:
+	// disjoint keys stay un-flagged; matching keys and first-run unbounded rows flag.
 	seedActiveScopeGen11920(t, ctx, db, "repo:inflight", "gen-inflight", now)
 	seedClaimedWorkItem11920(t, ctx, db, "sci_inflight", "repo:inflight", "gen-inflight", reducer.DomainSupplyChainImpact, owner, 0, now)
 	if _, err := db.ExecContext(ctx, `
@@ -391,8 +390,8 @@ FROM cross_scope_completion_events WHERE status='pending' AND producer_domain='c
 	checkRow("sci_disjoint", "pending", false, "completion_wake")
 	checkRow("sci_pure_vuln", "succeeded", false, "")
 
-	// Unbounded event wakes producer-relevant bounded consumers while keeping
-	// non-relevant consumers (sci_pure_vuln) skipped (#11966).
+	// Unbounded event wakes both relevant consumers (sci_rel_for_unb and disjoint
+	// in-flight sci_inflight, un-flagged earlier per #12876), skipping sci_pure_vuln.
 	ackSCI("sci_rel_for_unb", "repo:rel-for-unb", reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, []string{"sha256:never-hit"}, nil, nil, false))
 	emitIdentity("prod_unb", nil)
 	store.Now = func() time.Time { return now.Add(10 * time.Second) }
@@ -400,10 +399,11 @@ FROM cross_scope_completion_events WHERE status='pending' AND producer_domain='c
 	if err != nil || !ok {
 		t.Fatalf("claim unbounded = %+v ok=%v err=%v", leaseU, ok, err)
 	}
-	if resU, err := store.Fanout(ctx, leaseU, 500); err != nil || resU.IntentsEnqueued != 1 {
-		t.Fatalf("unbounded fanout = %+v err=%v, want 1", resU, err)
+	if resU, err := store.Fanout(ctx, leaseU, 500); err != nil || resU.IntentsEnqueued != 2 {
+		t.Fatalf("unbounded fanout = %+v err=%v, want 2 (sci_rel_for_unb + sci_inflight)", resU, err)
 	}
 	checkRow("sci_rel_for_unb", "pending", false, "completion_wake")
+	checkRow("sci_inflight", "running", true, "completion_wake")
 	checkRow("sci_pure_vuln", "succeeded", false, "")
 }
 

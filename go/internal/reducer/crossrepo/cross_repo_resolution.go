@@ -137,7 +137,7 @@ type CrossRepoRelationshipHandler struct {
 	// BackwardEvidenceMaxWait bounds how long one repair cycle defers on
 	// missing backward_evidence_committed before escalating to the counting
 	// CrossRepoBackwardEvidenceStaleFailureClass (#12876). Non-positive values
-	// default to DefaultBackwardEvidenceMaxWait (60 minutes).
+	// default to DefaultBackwardEvidenceMaxWait (2 hours).
 	BackwardEvidenceMaxWait time.Duration
 	// Now supplies the wall clock for bounded deferral caps (#11875, #12876).
 	// Nil uses time.Now; tests pin it.

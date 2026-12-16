@@ -326,7 +326,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 		t.Fatalf("attempt 1 FailureDetails missing deferral marker: %q", details1)
 	}
 
-	// 2. Within DefaultBackwardEvidenceMaxWait (60m): still non-counting not-ready.
+	// 2. Within DefaultBackwardEvidenceMaxWait (2h): still non-counting not-ready.
 	now = baseTime.Add(DefaultBackwardEvidenceMaxWait - time.Minute)
 	intent.Failure = &reducercontract.FailureRecord{
 		FailureClass: notReady1.FailureClass(),
@@ -336,7 +336,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 	_, err2 := handler.ResolveClaimed(context.Background(), intent)
 	var notReady2 BackwardEvidenceNotReadyError
 	if !errors.As(err2, &notReady2) {
-		t.Fatalf("attempt 2 (+59m) err = %v (%T), want BackwardEvidenceNotReadyError", err2, err2)
+		t.Fatalf("attempt 2 (+119m) err = %v (%T), want BackwardEvidenceNotReadyError", err2, err2)
 	}
 	if got, want := notReady2.FailureDetails(), details1; got != want {
 		t.Fatalf("attempt 2 marker drifted: got %q want %q", got, want)
@@ -355,7 +355,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 	_, err3 := handler.ResolveClaimed(context.Background(), intent)
 	var stale3 BackwardEvidenceStaleError
 	if !errors.As(err3, &stale3) {
-		t.Fatalf("attempt 3 (+61m) err = %v (%T), want BackwardEvidenceStaleError", err3, err3)
+		t.Fatalf("attempt 3 (+121m) err = %v (%T), want BackwardEvidenceStaleError", err3, err3)
 	}
 	var shouldNotMatch BackwardEvidenceNotReadyError
 	if errors.As(err3, &shouldNotMatch) {
@@ -381,11 +381,11 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 	_, err4 := handler.ResolveClaimed(context.Background(), intent)
 	var stale4 BackwardEvidenceStaleError
 	if !errors.As(err4, &stale4) {
-		t.Fatalf("attempt 4 (+62m) err = %v (%T), want BackwardEvidenceStaleError", err4, err4)
+		t.Fatalf("attempt 4 (+122m) err = %v (%T), want BackwardEvidenceStaleError", err4, err4)
 	}
 
 	// 5. Reopened cycle gets a fresh deferral window.
-	now = baseTime.Add(2 * time.Hour)
+	now = baseTime.Add(DefaultBackwardEvidenceMaxWait + time.Hour)
 	intent.CycleStartedAt = now
 	_, err5 := handler.ResolveClaimed(context.Background(), intent)
 	var notReady5 BackwardEvidenceNotReadyError
@@ -396,7 +396,7 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 	// 6. Configurable BackwardEvidenceMaxWait overrides the default.
 	customHandler := handler
 	customHandler.BackwardEvidenceMaxWait = 5 * time.Minute
-	now = baseTime.Add(2*time.Hour + 6*time.Minute)
+	now = now.Add(6 * time.Minute)
 	intent.Failure = &reducercontract.FailureRecord{
 		FailureClass: notReady5.FailureClass(),
 		Message:      notReady5.Error(),
@@ -406,5 +406,51 @@ func TestCrossRepoBackwardEvidenceReadinessBoundedWait(t *testing.T) {
 	var stale6 BackwardEvidenceStaleError
 	if !errors.As(err6, &stale6) {
 		t.Fatalf("custom max wait (+6m > 5m) err = %v (%T), want BackwardEvidenceStaleError", err6, err6)
+	}
+}
+
+func TestParseBackwardEvidenceDeferralMarker(t *testing.T) {
+	t.Parallel()
+
+	cycle := time.Date(2026, time.December, 15, 8, 0, 0, 0, time.UTC)
+	first := time.Date(2026, time.December, 15, 9, 0, 0, 0, time.UTC)
+	now := time.Date(2026, time.December, 15, 10, 0, 0, 0, time.UTC)
+
+	valid := formatBackwardEvidenceDeferralDetails("deferred", first, cycle)
+	if got, ok := parseBackwardEvidenceDeferralMarker(valid, cycle, now); !ok || !got.Equal(first) {
+		t.Fatalf("valid marker = (%v, %v), want (%v, true)", got, ok, first)
+	}
+	if got, ok := parseBackwardEvidenceDeferralMarker(valid, cycle, first); !ok || !got.Equal(first) {
+		t.Fatalf("exact-now marker = (%v, %v), want (%v, true)", got, ok, first)
+	}
+
+	rejectCases := []struct {
+		name    string
+		details string
+		now     time.Time
+	}{
+		{name: "missing prefix", details: "plain failure message", now: now},
+		{name: "too few fields", details: backwardEvidenceDeferralMarkerPrefix + first.Format(time.RFC3339Nano), now: now},
+		{name: "too many fields", details: valid + " extra", now: now},
+		{name: "wrong second field prefix", details: backwardEvidenceDeferralMarkerPrefix + first.Format(time.RFC3339Nano) + " wrong=" + cycle.Format(time.RFC3339Nano), now: now},
+		{name: "invalid first timestamp", details: backwardEvidenceDeferralMarkerPrefix + "not-a-time cycle-started-at=" + cycle.Format(time.RFC3339Nano), now: now},
+		{name: "invalid cycle timestamp", details: backwardEvidenceDeferralMarkerPrefix + first.Format(time.RFC3339Nano) + " cycle-started-at=not-a-time", now: now},
+		{name: "mismatched cycle", details: formatBackwardEvidenceDeferralDetails("deferred", first, cycle.Add(time.Minute)), now: now},
+		{name: "future first-deferred-at", details: valid, now: first.Add(-time.Second)},
+	}
+	for _, tc := range rejectCases {
+		if got, ok := parseBackwardEvidenceDeferralMarker(tc.details, cycle, tc.now); ok || !got.IsZero() {
+			t.Fatalf("%s: parseBackwardEvidenceDeferralMarker = (%v, %v), want (zero, false)", tc.name, got, ok)
+		}
+	}
+
+	// Zero firstDeferredAt falls back to plain Error() text without marker.
+	plainNotReady := BackwardEvidenceNotReadyError{ScopeID: "git:r", GenerationID: "gen-1"}
+	if got := plainNotReady.FailureDetails(); got != plainNotReady.Error() {
+		t.Fatalf("zero-time NotReady FailureDetails = %q, want %q", got, plainNotReady.Error())
+	}
+	plainStale := BackwardEvidenceStaleError{ScopeID: "git:r", GenerationID: "gen-1", Elapsed: 3 * time.Hour, MaxWait: 2 * time.Hour}
+	if got := plainStale.FailureDetails(); got != plainStale.Error() {
+		t.Fatalf("zero-time Stale FailureDetails = %q, want %q", got, plainStale.Error())
 	}
 }

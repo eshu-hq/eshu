@@ -5,6 +5,7 @@ package obscoverage
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -338,10 +339,17 @@ func TestObservabilityCoverageMaterializationSkipsRetractOnFirstGeneration(t *te
 func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObservabilityOnlyScopes(t *testing.T) {
 	t.Parallel()
 
+	nonObsAWS := []facts.Envelope{
+		{FactID: "f-dash", FactKind: facts.ObservabilityObservedDashboardFactKind, Payload: map[string]any{}},
+		{FactID: "f-bad-aws", FactKind: "aws_resource", Payload: map[string]any{}},
+		awsResourceFact("f-s3", "aws_s3_bucket", "b-1", "arn:aws:s3:::b-1", "b-1", false),
+	}
+
 	for _, tc := range []struct {
 		name       string
 		entityKeys []string
 		cause      string
+		envelopes  []facts.Envelope
 		wantReady  bool
 	}{
 		{
@@ -351,10 +359,30 @@ func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObserv
 			wantReady:  true,
 		},
 		{
-			name:       "legacy_observability_only_intent_bypasses_cloud_resource_gate",
+			name:       "non_aws_entity_key_without_legacy_cause_bypasses_cloud_resource_gate",
+			entityKeys: []string{"observability_topology:scope-1"},
+			cause:      "",
+			wantReady:  true,
+		},
+		{
+			name:       "empty_entity_keys_fail_closed_to_gated",
+			entityKeys: nil,
+			cause:      "",
+			wantReady:  false,
+		},
+		{
+			name:       "legacy_observability_only_intent_with_no_aws_observability_facts_bypasses_gate",
 			entityKeys: []string{"aws_resource_materialization:scope-1"},
 			cause:      "observability source facts observed",
+			envelopes:  nonObsAWS,
 			wantReady:  true,
+		},
+		{
+			name:       "legacy_hybrid_intent_with_aws_observability_fact_enforces_cloud_resource_gate",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "observability source facts observed",
+			envelopes:  ec2AlarmCoverageFixture(),
+			wantReady:  false,
 		},
 		{
 			name:       "aws_observability_intent_still_gates_on_cloud_resource_nodes",
@@ -367,7 +395,7 @@ func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObserv
 			t.Parallel()
 			writer := &recordingObservabilityCoverageEdgeWriter{}
 			handler := ObservabilityCoverageMaterializationHandler{
-				FactLoader:           &stubFactLoader{envelopes: []facts.Envelope{}},
+				FactLoader:           &stubFactLoader{envelopes: tc.envelopes},
 				EdgeWriter:           writer,
 				ReadinessLookup:      readyLookup(false, false),
 				PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
@@ -392,5 +420,18 @@ func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObserv
 				t.Fatalf("error must be retryable, got %v", err)
 			}
 		})
+	}
+
+	// FactLoader error during legacy hybrid probe surfaces cleanly instead of bypassing.
+	boom := errors.New("fact store unavailable")
+	errHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader:      &stubFactLoader{err: boom},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	legacyIntent := observabilityCoverageMaterializationIntent()
+	legacyIntent.Cause = observabilitySourceFactsReason
+	if _, err := errHandler.Handle(context.Background(), legacyIntent); !errors.Is(err, boom) {
+		t.Fatalf("Handle(probe error) = %v, want wrapped %v", err, boom)
 	}
 }
