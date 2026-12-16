@@ -172,3 +172,64 @@ func TestExtractEC2InstanceIdentityNodeRowsSkipsTombstones(t *testing.T) {
 		t.Fatalf("rows = %d, want 0 for a tombstoned fact", len(rows))
 	}
 }
+
+func TestExtractEC2InstanceIdentityNodeRowsProjectsDisplayNameAndLaunchMetadata(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			FactID:   "fact-identity-enriched",
+			FactKind: cloud.AWSResourceFactKind,
+			Payload: map[string]any{
+				"account_id":    testEC2IdentityAccount,
+				"region":        testEC2IdentityRegion,
+				"resource_type": awsv1.ResourceTypeEC2Instance,
+				"resource_id":   "i-0000000000000000d",
+				"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-0000000000000000d",
+				"name":          "i-0000000000000000d",
+				"state":         "running",
+				"attributes": map[string]any{
+					"ami_id":                 "ami-0123456789abcdef0",
+					"display_name":           "  asg-web-01  ",
+					"launch_template_id":     " lt-0123456789abcdef0 ",
+					"autoscaling_group_name": " asg-web ",
+				},
+			},
+		},
+		{
+			FactID:   "fact-identity-display-only",
+			FactKind: cloud.AWSResourceFactKind,
+			Payload: map[string]any{
+				"account_id":    testEC2IdentityAccount,
+				"region":        testEC2IdentityRegion,
+				"resource_type": awsv1.ResourceTypeEC2Instance,
+				"resource_id":   "i-0000000000000000e",
+				"arn":           "arn:aws:ec2:us-east-1:123456789012:instance/i-0000000000000000e",
+				"attributes": map[string]any{
+					"display_name": "standalone-web",
+				},
+			},
+		},
+	}
+
+	rows, quarantined, err := ExtractEC2InstanceIdentityNodeRows(envelopes)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(quarantined) != 0 {
+		t.Fatalf("quarantined = %d, want 0", len(quarantined))
+	}
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+	if rows[0]["ami_id"] != "ami-0123456789abcdef0" ||
+		rows[0]["display_name"] != "asg-web-01" ||
+		rows[0]["launch_template_id"] != "lt-0123456789abcdef0" ||
+		rows[0]["autoscaling_group_name"] != "asg-web" {
+		t.Fatalf("enriched row = %#v", rows[0])
+	}
+	if rows[1]["ami_id"] != nil || rows[1]["display_name"] != "standalone-web" ||
+		rows[1]["launch_template_id"] != nil || rows[1]["autoscaling_group_name"] != nil {
+		t.Fatalf("display-only row = %#v", rows[1])
+	}
+}

@@ -67,6 +67,9 @@ func TestEC2InstanceIdentityNodeWriterMergesConfirmedExistingCloudResourceAndSet
 	}
 	for _, want := range []string{
 		"r.ami_id = row.ami_id",
+		"r.display_name = row.display_name",
+		"r.launch_template_id = row.launch_template_id",
+		"r.autoscaling_group_name = row.autoscaling_group_name",
 		"r.ec2_identity_scope_id = row.scope_id",
 		"r.ec2_identity_generation_id = row.generation_id",
 		"r.ec2_identity_evidence_source = row.evidence_source",
@@ -102,6 +105,14 @@ func TestEC2InstanceIdentityNodeWriterNeverCreatesUnconfirmedCloudResource(t *te
 	}
 	if got := writtenRows[0]["uid"]; got != "ec2-uid-a" {
 		t.Fatalf("writtenRows[0][uid] = %v, want ec2-uid-a", got)
+	}
+	// Verify omitted or blank optional keys are normalized to nil so UNWIND
+	// batches remain homogeneous and never stamp empty strings.
+	for _, optKey := range []string{"display_name", "launch_template_id", "autoscaling_group_name"} {
+		val, exists := writtenRows[0][optKey]
+		if !exists || val != nil {
+			t.Fatalf("writtenRows[0][%q] = (%v, exists=%v), want (nil, exists=true)", optKey, val, exists)
+		}
 	}
 }
 
@@ -141,8 +152,15 @@ func TestEC2InstanceIdentityNodeWriterRetractRemovesOnlyReducerOwnedProperties(t
 	if !strings.Contains(cypher, "r.ec2_identity_evidence_source = $evidence_source") {
 		t.Fatalf("retract must scope by reducer evidence source:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "REMOVE r.ami_id") {
-		t.Fatalf("retract must REMOVE the ami_id property:\n%s", cypher)
+	for _, want := range []string{
+		"REMOVE r.ami_id",
+		"r.display_name",
+		"r.launch_template_id",
+		"r.autoscaling_group_name",
+	} {
+		if !strings.Contains(cypher, want) {
+			t.Fatalf("retract missing %q:\n%s", want, cypher)
+		}
 	}
 	if strings.Contains(cypher, "DELETE") || strings.Contains(cypher, "DETACH") {
 		t.Fatalf("retract must not delete CloudResource nodes:\n%s", cypher)

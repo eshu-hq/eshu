@@ -25,7 +25,8 @@ import (
 // inverse of cloudResourceNodeRow's exclusion.
 //
 // Rows carry only the disjoint ec2_identity_* namespace plus the top-level
-// ami_id property; they NEVER carry arn/resource_id/name/state or any other
+// ami_id, display_name, launch_template_id, and autoscaling_group_name
+// properties; they NEVER carry arn/resource_id/name/state or any other
 // property the EC2 instance posture node materialization already owns. This
 // is what makes the write safe to MERGE onto the same uid the posture path
 // created: the two writers' SET clauses touch no property in common.
@@ -100,27 +101,59 @@ func ec2InstanceIdentityNodeRow(env facts.Envelope) (map[string]any, string, boo
 	if err != nil {
 		return nil, "", false, factdecode.AttributeShapeAsFactDecodeError(env.FactKind, err)
 	}
-	// Skip an instance whose identity is incomplete: with no observed ami_id
-	// there is nothing to augment, and stamping ami_id="" onto the
-	// posture-owned CloudResource node would fabricate an empty-but-present
-	// property (a `WHERE r.ami_id IS NOT NULL` reader would falsely match it).
-	// A scope-wide retract-first still removes any stale ami_id, so skipping
-	// the write row is the correct absence, mirroring the uid-invalid skip.
+	// Skip an instance when none of the disjoint identity augment fields are
+	// observed: stamping empty strings onto the posture-owned CloudResource node
+	// would fabricate empty-but-present properties (a `WHERE r.ami_id IS NOT NULL`
+	// reader would falsely match it). A scope-wide retract-first still removes
+	// any stale identity properties, so skipping the write row is the correct
+	// absence, mirroring the uid-invalid skip.
 	amiID := strings.TrimSpace(attrs.AMIID)
-	if amiID == "" {
+	nested := nestedEC2InstanceAttributes(resource.Attributes)
+	displayName := trimmedStringAttr(nested, "display_name")
+	launchTemplateID := trimmedStringAttr(nested, "launch_template_id")
+	asgName := trimmedStringAttr(nested, "autoscaling_group_name")
+	if amiID == "" && displayName == "" && launchTemplateID == "" && asgName == "" {
 		return nil, "", false, nil
 	}
 
 	// The row key is source_fact_id (the shared cross-domain provenance-key
 	// convention every sibling writer's Cypher reads as row.source_fact_id);
 	// the persisted graph property is the disjoint r.ec2_identity_source_fact_id.
+	// Optional augment properties use nil when absent so Cypher SET leaves them
+	// absent/null rather than stamping empty strings.
 	row := map[string]any{
 		"uid":                           uid,
-		"ami_id":                        amiID,
+		"ami_id":                        optionalStringOrNil(amiID),
+		"display_name":                  optionalStringOrNil(displayName),
+		"launch_template_id":            optionalStringOrNil(launchTemplateID),
+		"autoscaling_group_name":        optionalStringOrNil(asgName),
 		"source_fact_id":                env.FactID,
 		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
 	}
 	return row, uid, true, nil
+}
+
+func nestedEC2InstanceAttributes(attrs map[string]any) map[string]any {
+	if len(attrs) == 0 {
+		return nil
+	}
+	nested, _ := attrs["attributes"].(map[string]any)
+	return nested
+}
+
+func trimmedStringAttr(attrs map[string]any, key string) string {
+	if len(attrs) == 0 {
+		return ""
+	}
+	raw, _ := attrs[key].(string)
+	return strings.TrimSpace(raw)
+}
+
+func optionalStringOrNil(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
 }
 
 // ec2InstanceIdentityUIDForResource derives the stable CloudResource node uid

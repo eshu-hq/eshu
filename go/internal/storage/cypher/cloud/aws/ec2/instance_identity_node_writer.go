@@ -6,6 +6,7 @@ package ec2
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -25,13 +26,17 @@ const (
 // matches and never creates.
 //
 // Every SET property here is disjoint from canonicalEC2InstanceUpsertCypher's
-// (instance_node_writer.go) SET list: ami_id and the ec2_identity_*
-// provenance fields never collide with the posture writer's base identity or
-// posture properties, so the two domains' writes to the SAME CloudResource
-// node commute regardless of dispatch order.
+// (instance_node_writer.go) SET list: ami_id, display_name, launch_template_id,
+// autoscaling_group_name, and the ec2_identity_* provenance fields never
+// collide with the posture writer's base identity or posture properties, so the
+// two domains' writes to the SAME CloudResource node commute regardless of
+// dispatch order.
 const canonicalEC2InstanceIdentityUpdateCypher = `UNWIND $rows AS row
 MERGE (r:CloudResource {uid: row.uid})
 SET r.ami_id = row.ami_id,
+    r.display_name = row.display_name,
+    r.launch_template_id = row.launch_template_id,
+    r.autoscaling_group_name = row.autoscaling_group_name,
     r.ec2_identity_scope_id = row.scope_id,
     r.ec2_identity_generation_id = row.generation_id,
     r.ec2_identity_evidence_source = row.evidence_source,
@@ -41,6 +46,9 @@ const retractEC2InstanceIdentityPropertiesCypher = `MATCH (r:CloudResource)
 WHERE r.ec2_identity_scope_id IN $scope_ids
   AND r.ec2_identity_evidence_source = $evidence_source
 REMOVE r.ami_id,
+       r.display_name,
+       r.launch_template_id,
+       r.autoscaling_group_name,
        r.ec2_identity_scope_id,
        r.ec2_identity_generation_id,
        r.ec2_identity_evidence_source,
@@ -85,11 +93,22 @@ func (w *EC2InstanceIdentityNodeWriter) WriteEC2InstanceIdentityNodes(
 
 	annotated := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		annotated = append(annotated, sourcecypher.CloneRowWith(row, map[string]any{
+		cloned := sourcecypher.CloneRowWith(row, map[string]any{
 			"scope_id":        scopeID,
 			"generation_id":   generationID,
 			"evidence_source": evidenceSource,
-		}))
+		})
+		for _, optKey := range []string{"ami_id", "display_name", "launch_template_id", "autoscaling_group_name"} {
+			raw, exists := cloned[optKey]
+			if !exists {
+				cloned[optKey] = nil
+				continue
+			}
+			if str, isStr := raw.(string); isStr && strings.TrimSpace(str) == "" {
+				cloned[optKey] = nil
+			}
+		}
+		annotated = append(annotated, cloned)
 	}
 
 	existing, err := sourcecypher.FilterRowsToExistingCloudResourceUIDs(ctx, w.reader, annotated)

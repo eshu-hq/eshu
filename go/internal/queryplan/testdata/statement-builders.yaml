@@ -90,7 +90,7 @@ builders:
           count: 1
           operation: sourcecypher.OperationCanonicalRetract
           variants:
-            - template: MATCH (r:CloudResource) WHERE r.ec2_identity_scope_id IN $scope_ids AND r.ec2_identity_evidence_source = $evidence_source REMOVE r.ami_id, r.ec2_identity_scope_id, r.ec2_identity_generation_id, r.ec2_identity_evidence_source, r.ec2_identity_source_fact_id
+            - template: MATCH (r:CloudResource) WHERE r.ec2_identity_scope_id IN $scope_ids AND r.ec2_identity_evidence_source = $evidence_source REMOVE r.ami_id, r.display_name, r.launch_template_id, r.autoscaling_group_name, r.ec2_identity_scope_id, r.ec2_identity_generation_id, r.ec2_identity_evidence_source, r.ec2_identity_source_fact_id
           source_sha256: f39332dafcb11fd6bf7ac3148433f4b7f83956831d438564516d0a3d1372be01
           exempt: B-7 differential captures contain zero executions of this retract builder on either backend (pair1+pair2 neo4j+nornicdb); retract path is pinned by leaf unit tests, not the corpus replay
     - file: internal/storage/cypher/cloud/aws/ec2/internet_exposure_node_writer.go

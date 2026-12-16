@@ -167,6 +167,29 @@ func TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant(t *testing.T
 			catalog.RelationshipEC2InstanceUsesAMI,
 		)
 	}
+	if relationshipTypeEC2InstanceUsesLaunchTemplate != catalog.RelationshipEC2InstanceUsesLaunchTemplate {
+		t.Fatalf(
+			"reducer copy %q has drifted from catalog.RelationshipEC2InstanceUsesLaunchTemplate %q; the readiness gate would stop firing silently",
+			relationshipTypeEC2InstanceUsesLaunchTemplate,
+			catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+		)
+	}
+}
+
+func TestAWSRelationshipLaunchTemplateEdgeRequiresEC2InstanceNodePhase(t *testing.T) {
+	t.Parallel()
+
+	ltRel := awsRelationshipEnvelope(map[string]any{
+		"account_id":         "111122223333",
+		"region":             "us-east-1",
+		"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+		"source_resource_id": "i-0000000000000001",
+		"target_resource_id": "lt-0123456789abcdef0",
+		"target_type":        "aws_ec2_launch_template",
+	})
+	if !batchNeedsEC2InstanceNodes(nil, []facts.Envelope{ltRel}) {
+		t.Fatal("ec2_instance_uses_launch_template must require EC2 instance node readiness")
+	}
 }
 
 // alarmObservesEC2RelationshipEnvelope builds the relationship fact the

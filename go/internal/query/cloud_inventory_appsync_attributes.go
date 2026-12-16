@@ -100,7 +100,8 @@ func extractAllowlistedCloudResourceAttributes(resourceType string, raw map[stri
 	case "aws_ec2_instance":
 		for _, k := range []string{
 			"instance_type", "vpc_id", "ami_id", "subnet_id",
-			"display_name", "platform", "platform_details", "architecture",
+			"display_name", "launch_template_id", "autoscaling_group_name",
+			"platform", "platform_details", "architecture",
 			"ami_name", "ami_description", "ami_creation_date", "ami_owner_id", "ami_platform_details",
 		} {
 			copyString(k)
@@ -218,6 +219,9 @@ func mergeGraphCloudResourceAttributes(resourceType string, graphRow map[string]
 	switch strings.TrimSpace(resourceType) {
 	case "aws_ec2_instance":
 		setIfAbsent("ami_id", "ami_id")
+		setIfAbsent("display_name", "display_name")
+		setIfAbsent("launch_template_id", "launch_template_id")
+		setIfAbsent("autoscaling_group_name", "autoscaling_group_name")
 	case "aws_rds_db_instance", "aws_rds_db_cluster":
 		setIfAbsent("engine", "rds_engine")
 		if _, exists := merged["multi_az"]; !exists {

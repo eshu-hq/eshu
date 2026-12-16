@@ -34,6 +34,7 @@ func TestComputeConstantsMatchAWSCloudValues(t *testing.T) {
 		{name: "RelationshipBatchJobDefinitionUsesImage", got: RelationshipBatchJobDefinitionUsesImage, want: "batch_job_definition_uses_image"},
 		{name: "RelationshipBatchJobQueueUsesComputeEnvironment", got: RelationshipBatchJobQueueUsesComputeEnvironment, want: "batch_job_queue_uses_compute_environment"},
 		{name: "RelationshipEC2InstanceUsesAMI", got: RelationshipEC2InstanceUsesAMI, want: "ec2_instance_uses_ami"},
+		{name: "RelationshipEC2InstanceUsesLaunchTemplate", got: RelationshipEC2InstanceUsesLaunchTemplate, want: "ec2_instance_uses_launch_template"},
 		{name: "RelationshipEC2NetworkInterfaceAttachedToResource", got: RelationshipEC2NetworkInterfaceAttachedToResource, want: "ec2_network_interface_attached_to_resource"},
 		{name: "RelationshipEC2NetworkInterfaceInSubnet", got: RelationshipEC2NetworkInterfaceInSubnet, want: "ec2_network_interface_in_subnet"},
 		{name: "RelationshipEC2NetworkInterfaceInVPC", got: RelationshipEC2NetworkInterfaceInVPC, want: "ec2_network_interface_in_vpc"},

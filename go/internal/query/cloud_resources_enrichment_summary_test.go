@@ -263,36 +263,40 @@ func TestExtractAllowlistedCloudResourceAttributesStrictNonSecretAllowlist(t *te
 			name:         "ec2 instance allows display_name platform architecture and AMI metadata while dropping secrets",
 			resourceType: "aws_ec2_instance",
 			raw: map[string]any{
-				"instance_type":        "m6i.large",
-				"vpc_id":               "vpc-123",
-				"ami_id":               "ami-0123456789abcdef0",
-				"subnet_id":            "subnet-123",
-				"display_name":         "payments-worker-01",
-				"platform":             "linux",
-				"platform_details":     "Linux/UNIX",
-				"architecture":         "x86_64",
-				"ami_name":             "al2023-ami-2023.6",
-				"ami_description":      "Amazon Linux 2023",
-				"ami_creation_date":    "2026-10-01T00:00:00.000Z",
-				"ami_owner_id":         "123456789012",
-				"ami_platform_details": "Linux/UNIX",
-				"user_data":            "#!/bin/bash echo secret",
-				"tags":                 map[string]any{"Secret": "drop"},
+				"instance_type":          "m6i.large",
+				"vpc_id":                 "vpc-123",
+				"ami_id":                 "ami-0123456789abcdef0",
+				"subnet_id":              "subnet-123",
+				"display_name":           "payments-worker-01",
+				"launch_template_id":     "lt-0123456789abcdef0",
+				"autoscaling_group_name": "asg-payments",
+				"platform":               "linux",
+				"platform_details":       "Linux/UNIX",
+				"architecture":           "x86_64",
+				"ami_name":               "al2023-ami-2023.6",
+				"ami_description":        "Amazon Linux 2023",
+				"ami_creation_date":      "2026-10-01T00:00:00.000Z",
+				"ami_owner_id":           "123456789012",
+				"ami_platform_details":   "Linux/UNIX",
+				"user_data":              "#!/bin/bash echo secret",
+				"tags":                   map[string]any{"Secret": "drop"},
 			},
 			want: map[string]any{
-				"instance_type":        "m6i.large",
-				"vpc_id":               "vpc-123",
-				"ami_id":               "ami-0123456789abcdef0",
-				"subnet_id":            "subnet-123",
-				"display_name":         "payments-worker-01",
-				"platform":             "linux",
-				"platform_details":     "Linux/UNIX",
-				"architecture":         "x86_64",
-				"ami_name":             "al2023-ami-2023.6",
-				"ami_description":      "Amazon Linux 2023",
-				"ami_creation_date":    "2026-10-01T00:00:00.000Z",
-				"ami_owner_id":         "123456789012",
-				"ami_platform_details": "Linux/UNIX",
+				"instance_type":          "m6i.large",
+				"vpc_id":                 "vpc-123",
+				"ami_id":                 "ami-0123456789abcdef0",
+				"subnet_id":              "subnet-123",
+				"display_name":           "payments-worker-01",
+				"launch_template_id":     "lt-0123456789abcdef0",
+				"autoscaling_group_name": "asg-payments",
+				"platform":               "linux",
+				"platform_details":       "Linux/UNIX",
+				"architecture":           "x86_64",
+				"ami_name":               "al2023-ami-2023.6",
+				"ami_description":        "Amazon Linux 2023",
+				"ami_creation_date":      "2026-10-01T00:00:00.000Z",
+				"ami_owner_id":           "123456789012",
+				"ami_platform_details":   "Linux/UNIX",
 			},
 		},
 		{
@@ -361,6 +365,24 @@ func TestExtractAllowlistedCloudResourceAttributesStrictNonSecretAllowlist(t *te
 		}
 		if !reflect.DeepEqual(merged, want) {
 			t.Fatalf("mergeGraphCloudResourceAttributes(lambda.function) = %#v, want %#v", merged, want)
+		}
+	})
+	t.Run("mergeGraphCloudResourceAttributes merges EC2 identity fields from graph", func(t *testing.T) {
+		t.Parallel()
+		merged := mergeGraphCloudResourceAttributes("aws_ec2_instance", map[string]any{
+			"ami_id":                 "ami-0123456789abcdef0",
+			"display_name":           "asg-web-01",
+			"launch_template_id":     "lt-0123456789abcdef0",
+			"autoscaling_group_name": "asg-web",
+		}, nil)
+		want := map[string]any{
+			"ami_id":                 "ami-0123456789abcdef0",
+			"display_name":           "asg-web-01",
+			"launch_template_id":     "lt-0123456789abcdef0",
+			"autoscaling_group_name": "asg-web",
+		}
+		if !reflect.DeepEqual(merged, want) {
+			t.Fatalf("mergeGraphCloudResourceAttributes(aws_ec2_instance) = %#v, want %#v", merged, want)
 		}
 	})
 }

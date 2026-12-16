@@ -27,13 +27,15 @@ import (
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
-// relationshipTypeEC2InstanceUsesAMI is the AWS relationship whose SOURCE
-// endpoint is an EC2 instance node (pinned to catalog.RelationshipEC2InstanceUsesAMI
-// by TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant).
+// relationshipTypeEC2InstanceUsesAMI and relationshipTypeEC2InstanceUsesLaunchTemplate
+// are the AWS relationships whose SOURCE endpoint is an EC2 instance node
+// (pinned to catalog.RelationshipEC2InstanceUses* by
+// TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant).
 // relationshipTypeECSTaskRunsOnEC2Instance targets an aws_ec2_instance node.
 const (
-	relationshipTypeEC2InstanceUsesAMI       = "ec2_instance_uses_ami"
-	relationshipTypeECSTaskRunsOnEC2Instance = "ecs_task_runs_on_ec2_instance"
+	relationshipTypeEC2InstanceUsesAMI            = "ec2_instance_uses_ami"
+	relationshipTypeEC2InstanceUsesLaunchTemplate = "ec2_instance_uses_launch_template"
+	relationshipTypeECSTaskRunsOnEC2Instance      = "ecs_task_runs_on_ec2_instance"
 )
 
 // ec2InstanceNodeAcceptanceUnitPrefix is the acceptance unit
@@ -56,7 +58,7 @@ type awsRelationshipEC2InstanceNodesNotReadyError struct {
 
 func (e awsRelationshipEC2InstanceNodesNotReadyError) Error() string {
 	return fmt.Sprintf(
-		"ec2 instance nodes not committed for scope %s generation %s; deferring ec2_instance_uses_ami edges rather than writing them against an absent source",
+		"ec2 instance nodes not committed for scope %s generation %s; deferring ec2 instance relationship edges rather than writing them against an absent source",
 		e.scopeID,
 		e.generationID,
 	)
@@ -87,7 +89,8 @@ func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts
 			continue
 		}
 		relType := strings.TrimSpace(resource.RelationshipType)
-		if strings.EqualFold(relType, relationshipTypeEC2InstanceUsesAMI) {
+		if strings.EqualFold(relType, relationshipTypeEC2InstanceUsesAMI) ||
+			strings.EqualFold(relType, relationshipTypeEC2InstanceUsesLaunchTemplate) {
 			return true
 		}
 		if strings.EqualFold(relType, relationshipTypeECSTaskRunsOnEC2Instance) &&
