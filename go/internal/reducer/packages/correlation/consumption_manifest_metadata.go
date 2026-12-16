@@ -36,7 +36,7 @@ func packageManifestObservedVersion(payload map[string]any, packageManager strin
 		return ""
 	}
 	for _, key := range []string{"resolved_version", "value"} {
-		value := packageManifestMetadataString(payload, key)
+		value := sanitizePipRequirementSpecifier(packageManager, packageManifestMetadataString(payload, key))
 		if version, ok := payloadcore.ExactManifestDependencyVersion(value); ok {
 			return version
 		}
@@ -53,12 +53,38 @@ func packageManifestCanObserveExactVersion(packageManager string, lockfile bool)
 	}
 }
 
-func packageManifestRequestedRange(payload map[string]any) string {
-	return payloadcore.FirstNonBlank(
+func packageManifestRequestedRange(payload map[string]any, packageManager string) string {
+	return sanitizePipRequirementSpecifier(packageManager, payloadcore.FirstNonBlank(
 		packageManifestMetadataString(payload, "requested_range"),
 		packageManifestMetadataString(payload, "requested_version"),
 		packageManifestMetadataString(payload, "value"),
-	)
+	))
+}
+
+// sanitizePipRequirementSpecifier strips trailing pip per-requirement flags
+// (such as `--hash=sha256:...` from `pip-compile --generate-hashes`) that
+// older parser runs concatenated onto PyPI requirement values (#12883).
+func sanitizePipRequirementSpecifier(packageManager, raw string) string {
+	if packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(packageManager)) != packageidentity.EcosystemPyPI {
+		return raw
+	}
+	cut := len(raw)
+	for _, flag := range []string{
+		"--hash=",
+		"--global-option=",
+		"--install-option=",
+		"--config-settings=",
+		"--no-binary=",
+		"--only-binary=",
+	} {
+		if idx := strings.Index(raw, flag); idx >= 0 && idx < cut {
+			cut = idx
+		}
+	}
+	if cut == len(raw) {
+		return raw
+	}
+	return strings.TrimSpace(raw[:cut])
 }
 
 func packageManifestMetadataStrings(payload map[string]any, key string) []string {

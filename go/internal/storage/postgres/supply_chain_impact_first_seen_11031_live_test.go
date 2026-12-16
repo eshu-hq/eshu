@@ -9,8 +9,12 @@ package postgres_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -371,4 +375,77 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 			t.Fatalf("scope %s stamp %v != table stamp %v", scope, got, raceTableStamp)
 		}
 	}
+
+	// #12883: claiming a durable first-seen stamp whose stable_fact_key exceeds
+	// the B-tree v4 2,704-byte index-tuple limit (>6 KB high-entropy key)
+	// succeeds without SQLSTATE 54000, stores its stamp under the bounded
+	// sha256:<hex> storage key, maps the returned stamp back to the caller's
+	// raw stable_fact_key, and preserves set-once idempotency across rewrites
+	// while keeping normal <=1024-byte keys verbatim.
+	t.Run("oversized_key_hashed_12883", func(t *testing.T) {
+		var rangeBuf strings.Builder
+		for i := range 220 {
+			h := sha256.Sum256([]byte(fmt.Sprintf("pypi-range-clause-%d", i)))
+			fmt.Fprintf(&rangeBuf, ">=1.%d.0+v%s,<1.%d.1||", i, hex.EncodeToString(h[:8]), i)
+		}
+		oversizedKey := "supply_chain_impact:CVE-2026-12883:CVE-2026-12883:pypi://pypi.org/simple/cryptography:pkg:pypi/cryptography::::" + rangeBuf.String() + ":affected_exact:repository:r_12883:"
+		if len(oversizedKey) <= 6000 {
+			t.Fatalf("len(oversizedKey) = %d, want > 6000 bytes to exceed B-tree v4 limit", len(oversizedKey))
+		}
+		shortKey := "supply_chain_impact:CVE-2026-12883:CVE-2026-12883:pypi://pypi.org/simple/short:pkg:pypi/short:::==1.0.0:affected_exact:repository:r_12883:"
+
+		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		claimOnce := func(now time.Time) map[string]supplychaincore.FirstSeenStamp {
+			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
+			if err != nil {
+				t.Fatalf("BeginSupplyChainImpactTx(): %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			store, ok := tx.(supplychaincore.SupplyChainImpactFirstSeenStore)
+			if !ok {
+				t.Fatalf("tx %T does not implement SupplyChainImpactFirstSeenStore", tx)
+			}
+			stamps, err := store.ClaimSupplyChainImpactFirstSeen(ctx, []supplychaincore.SupplyChainImpactFirstSeenClaim{
+				{StableKey: oversizedKey, OfferedAt: now, PublishSource: "osv"},
+				{StableKey: shortKey, OfferedAt: now, PublishSource: "nvd"},
+			}, now)
+			if err != nil {
+				t.Fatalf("ClaimSupplyChainImpactFirstSeen(): %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("Commit(): %v", err)
+			}
+			return stamps
+		}
+
+		oversizedFirstWrite := time.Date(2026, time.November, 24, 9, 0, 0, 0, time.UTC)
+		stamps1 := claimOnce(oversizedFirstWrite)
+		if got := stamps1[oversizedKey]; !got.FirstSeenAt.Equal(oversizedFirstWrite) || got.PublishSource != "osv" {
+			t.Fatalf("stamps1[oversizedKey] = %+v, want (%v, osv)", got, oversizedFirstWrite)
+		}
+		if got := stamps1[shortKey]; !got.FirstSeenAt.Equal(oversizedFirstWrite) || got.PublishSource != "nvd" {
+			t.Fatalf("stamps1[shortKey] = %+v, want (%v, nvd)", got, oversizedFirstWrite)
+		}
+
+		digest := sha256.Sum256([]byte(oversizedKey))
+		storageKey := "sha256:" + hex.EncodeToString(digest[:])
+		tableStamp, tableSource := firstSeenLiveStampRow(t, ctx, db, storageKey)
+		if !tableStamp.Equal(oversizedFirstWrite) || tableSource != "osv" {
+			t.Fatalf("hashed stamp row = (%v, %q), want (%v, osv)", tableStamp, tableSource, oversizedFirstWrite)
+		}
+		shortStamp, shortSource := firstSeenLiveStampRow(t, ctx, db, shortKey)
+		if !shortStamp.Equal(oversizedFirstWrite) || shortSource != "nvd" {
+			t.Fatalf("inline stamp row = (%v, %q), want (%v, nvd)", shortStamp, shortSource, oversizedFirstWrite)
+		}
+
+		// Rewrite at a later time: set-once stamp must not move and row count stays 1.
+		oversizedSecondWrite := oversizedFirstWrite.Add(30 * time.Minute)
+		stamps2 := claimOnce(oversizedSecondWrite)
+		if got := stamps2[oversizedKey]; !got.FirstSeenAt.Equal(oversizedFirstWrite) || got.PublishSource != "osv" {
+			t.Fatalf("rewrite stamps2[oversizedKey] = %+v, want set-once (%v, osv)", got, oversizedFirstWrite)
+		}
+		if n := firstSeenLiveStampCount(t, ctx, db, storageKey); n != 1 {
+			t.Fatalf("stamp rows for hashed storage key = %d, want 1", n)
+		}
+	})
 }

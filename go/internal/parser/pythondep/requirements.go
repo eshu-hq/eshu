@@ -81,6 +81,10 @@ func ParseRequirements(path string) (map[string]any, error) {
 				continue
 			}
 		}
+		trimmed = stripTrailingPipOptions(trimmed)
+		if trimmed == "" {
+			continue
+		}
 		row := parseRequirementLine(trimmed, raw, section, devScope, startLine)
 		if constraints {
 			row.applyConstraintPolicy()
@@ -144,6 +148,65 @@ func indexOfInlineComment(line string) int {
 		}
 	}
 	return -1
+}
+
+// pipPerRequirementOptions lists the pip per-requirement flags that may trail
+// a requirement on the same logical line (especially after backslash line
+// continuations produced by `pip-compile --generate-hashes` or `uv pip compile
+// --generate-hashes`). They are installer metadata, not part of the PEP 440
+// version specifier or PEP 508 environment marker (#12883).
+var pipPerRequirementOptions = []string{
+	"--hash",
+	"--global-option",
+	"--install-option",
+	"--config-settings",
+	"--no-binary",
+	"--only-binary",
+	"-C",
+}
+
+// stripTrailingPipOptions removes whitespace-separated per-requirement pip
+// options (and everything after the first such option on the logical line)
+// while respecting single- and double-quoted marker literals.
+func stripTrailingPipOptions(line string) string {
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if quote != 0 {
+			if ch == '\\' && i+1 < len(line) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		if ch == '\'' || ch == '"' {
+			quote = ch
+			continue
+		}
+		if i > 0 && (line[i-1] == ' ' || line[i-1] == '\t') && hasPipOptionPrefix(line[i:]) {
+			return strings.TrimSpace(line[:i])
+		}
+	}
+	return line
+}
+
+func hasPipOptionPrefix(rest string) bool {
+	for _, opt := range pipPerRequirementOptions {
+		if !strings.HasPrefix(rest, opt) {
+			continue
+		}
+		if len(rest) == len(opt) {
+			return true
+		}
+		next := rest[len(opt)]
+		if next == '=' || next == ' ' || next == '\t' {
+			return true
+		}
+	}
+	return false
 }
 
 func parseRequirementLine(content string, raw string, section string, dev bool, lineNumber int) rowBuilder {
