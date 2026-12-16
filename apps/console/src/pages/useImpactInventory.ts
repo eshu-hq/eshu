@@ -31,9 +31,18 @@ export function useImpactInventory(client?: EshuApiClient) {
   const [query, setQuery] = useState<QueryState>(initialQuery);
   const { groupBy, profile, offsets } = query;
   const offset = offsets[offsets.length - 1] ?? 0;
+  const queryKey = `${groupBy}|${profile}|${offset}`;
 
-  const resource = useAsyncResource<InventoryPage>(
-    (signal) => loadImpactInventory(client!, { groupBy, profile, offset }, { signal }),
+  const resource = useAsyncResource<{
+    readonly client: EshuApiClient;
+    readonly key: string;
+    readonly page: InventoryPage;
+  }>(
+    async (signal) => ({
+      client: client!,
+      key: queryKey,
+      page: await loadImpactInventory(client!, { groupBy, profile, offset }, { signal }),
+    }),
     [client, groupBy, profile, offset],
     {
       enabled: Boolean(client),
@@ -42,8 +51,13 @@ export function useImpactInventory(client?: EshuApiClient) {
     },
   );
 
-  const page = client ? resource.data : null;
-  const loading = client ? resource.loading : false;
+  // Tag loaded pages by (client, groupBy, profile, offset) so a query switch
+  // clears the previous group's buckets synchronously rather than flashing old
+  // buckets under the new group/profile label for a frame.
+  const isCurrent =
+    resource.data !== null && resource.data.client === client && resource.data.key === queryKey;
+  const page = client && isCurrent ? resource.data.page : null;
+  const loading = client ? resource.loading || (!isCurrent && resource.error === null) : false;
   const error = client ? resource.error : null;
 
   const latestRef = useRef({ loading, nextOffset: page?.nextOffset ?? null });
