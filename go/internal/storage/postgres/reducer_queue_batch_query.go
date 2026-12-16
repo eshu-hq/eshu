@@ -79,6 +79,7 @@ reducer_source_inflight AS MATERIALIZED (
         count(*) AS reducer_source_inflight_count
     FROM live_fence_keys
     WHERE claim_until > $1
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -157,26 +158,38 @@ reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
         row_number() OVER w_same     AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn
+        row_number() OVER w_fairsame AS fair_same_rn,
+        (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
     FROM base
+    LEFT JOIN (
+        SELECT
+            conflict_domain,
+            ckey,
+            count(*) AS holder_count,
+            min(work_item_id) AS holder_work_item_id
+        FROM live_fence_keys
+        GROUP BY conflict_domain, ckey
+    ) AS lfk
+      ON lfk.conflict_domain = base.conflict_domain
+     AND lfk.ckey = base.ckey
     WHERE readiness_ok
     WINDOW
-        w_same     AS (PARTITION BY conflict_domain, ckey
+        w_same     AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),
-        w_fairsame AS (PARTITION BY conflict_domain, ckey
+        w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC)
 ),
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),

@@ -87,15 +87,11 @@ func applySupportPublishChangedKeys(
 		return
 	}
 	if identical {
-		if !publish.PrevHadSemanticHash {
-			result.SupportChanged = false
-			result.ChangedKeysUnbounded = false
-			result.ChangedDigests = nil
-			result.ChangedImageRefs = nil
-			result.ChangedRepositoryIDs = nil
-			return
-		}
-		result.ChangedKeysUnbounded = true
+		result.SupportChanged = false
+		result.ChangedKeysUnbounded = false
+		result.ChangedDigests = nil
+		result.ChangedImageRefs = nil
+		result.ChangedRepositoryIDs = nil
 		return
 	}
 	result.ChangedDigests = diff.Digests

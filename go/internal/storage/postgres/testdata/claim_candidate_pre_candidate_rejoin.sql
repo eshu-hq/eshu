@@ -46,6 +46,10 @@
 -- active-only OFFSET 0 ingestion_scopes subquery matching both
 -- (active_generation_id, scope_id) so oldUpstream == newUpstream stays
 -- byte-identical while isolating only the #10916 rejoin removal.
+-- #12876 re-derivation: upstream CTEs before candidate carry the
+-- observability-only readiness exemption, lane-scoped reducer_source_inflight,
+-- and not_live_fenced peer exclusion in reps_ranked/reps so oldUpstream ==
+-- newUpstream stays byte-identical while isolating only the #10916 rejoin removal.
 
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
@@ -165,6 +169,13 @@ stale_reducer_candidates AS MATERIALIZED (
           SELECT 1
           FROM reducer_claim_readiness_domains AS supersede_readiness_req
           WHERE supersede_readiness_req.domain = stale.domain
+            AND (
+                stale.domain <> 'observability_coverage_materialization'
+                OR (
+                    COALESCE(stale.payload->>'reason', '') <> 'observability source facts observed'
+                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) NOT LIKE 'observability_topology:%'
+                )
+            )
             AND NOT EXISTS (
                 SELECT 1
                 FROM domain_readiness_gates AS supersede_readiness_phase
@@ -183,6 +194,13 @@ stale_reducer_candidates AS MATERIALIZED (
           SELECT 1
           FROM reducer_claim_readiness_domains AS supersede_active_readiness_req
           WHERE supersede_active_readiness_req.domain = stale.domain
+            AND (
+                stale.domain <> 'observability_coverage_materialization'
+                OR (
+                    COALESCE(stale.payload->>'reason', '') <> 'observability source facts observed'
+                    AND COALESCE(NULLIF(stale.payload->>'entity_key', ''), stale.scope_id) NOT LIKE 'observability_topology:%'
+                )
+            )
             AND NOT EXISTS (
                 SELECT 1
                 FROM domain_readiness_gates AS supersede_active_readiness_phase
@@ -253,6 +271,7 @@ reducer_source_inflight AS MATERIALIZED (
         count(*) AS reducer_source_inflight_count
     FROM live_fence_keys
     WHERE claim_until > $1
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -320,7 +339,7 @@ active_reducer_work AS MATERIALIZED (
         updated_at,
         status,
         COALESCE(NULLIF(BTRIM(payload->>'source_system'), ''), 'unknown') AS reducer_source_system,
-        jsonb_build_object('entity_key', payload->>'entity_key') AS payload
+        jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload
     FROM fact_work_items
     WHERE stage = 'reducer'
       AND status IN ('pending', 'retrying', 'claimed', 'running')
@@ -348,6 +367,13 @@ readiness_missing AS MATERIALIZED (
           SELECT 1
           FROM reducer_claim_readiness_domains AS readiness_req
           WHERE readiness_req.domain = w.domain
+            AND (
+                w.domain <> 'observability_coverage_materialization'
+                OR (
+                    COALESCE(w.payload->>'reason', '') <> 'observability source facts observed'
+                    AND COALESCE(NULLIF(w.payload->>'entity_key', ''), w.scope_id) NOT LIKE 'observability_topology:%'
+                )
+            )
             AND NOT EXISTS (
                 SELECT 1
                 FROM domain_readiness_gates AS readiness_phase
@@ -417,26 +443,38 @@ reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
         row_number() OVER w_same     AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn
+        row_number() OVER w_fairsame AS fair_same_rn,
+        (lfk.ckey IS NULL OR (lfk.holder_count = 1 AND lfk.holder_work_item_id = base.work_item_id)) AS not_live_fenced
     FROM base
+    LEFT JOIN (
+        SELECT
+            conflict_domain,
+            ckey,
+            count(*) AS holder_count,
+            min(work_item_id) AS holder_work_item_id
+        FROM live_fence_keys
+        GROUP BY conflict_domain, ckey
+    ) AS lfk
+      ON lfk.conflict_domain = base.conflict_domain
+     AND lfk.ckey = base.ckey
     WHERE readiness_ok
     WINDOW
-        w_same     AS (PARTITION BY conflict_domain, ckey
+        w_same     AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY claimed_running_first ASC, is_search_doc ASC, updated_at ASC, work_item_id ASC),
-        w_fairsame AS (PARTITION BY conflict_domain, ckey
+        w_fairsame AS (PARTITION BY base.conflict_domain, base.ckey
                        ORDER BY is_search_doc ASC, updated_at ASC, work_item_id ASC)
 ),
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),

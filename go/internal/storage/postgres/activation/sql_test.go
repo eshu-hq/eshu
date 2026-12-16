@@ -47,6 +47,34 @@ func TestClaimObligationQueryPrioritizesPendingOverExpiredLeasedRetries(t *testi
 	}
 }
 
+// TestWakeAndRemainingQueriesCoverStaleAndDeadLetterBackwardEvidence pins that
+// both wakeQuery and remainingWorkQuery cover cross_repo_backward_evidence_stale
+// and dead_letter rows so slow Phase 1 completions self-heal dead-lettered
+// deployment_mapping items (#12876).
+func TestWakeAndRemainingQueriesCoverStaleAndDeadLetterBackwardEvidence(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{
+		"'cross_repo_backward_evidence_not_ready'",
+		"'cross_repo_backward_evidence_stale'",
+		"status = 'dead_letter'",
+		"THEN 'pending'",
+		"reopened_at =",
+	} {
+		if !strings.Contains(wakeQuery, want) {
+			t.Fatalf("wakeQuery missing %q:\n%s", want, wakeQuery)
+		}
+	}
+	for _, want := range []string{
+		"'cross_repo_backward_evidence_not_ready'",
+		"'cross_repo_backward_evidence_stale'",
+		"status = 'dead_letter'",
+	} {
+		if !strings.Contains(remainingWorkQuery, want) {
+			t.Fatalf("remainingWorkQuery missing %q:\n%s", want, remainingWorkQuery)
+		}
+	}
+}
+
 type fakeSQLResult int64
 
 func (r fakeSQLResult) LastInsertId() (int64, error) { return 0, nil }

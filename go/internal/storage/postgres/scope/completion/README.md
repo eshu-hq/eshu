@@ -106,6 +106,13 @@ lab run).
   reads no producer output and writes no finding. `manifestMarkerPredicate` is
   the one spelling, shared by the exclusion and the post-commit skipped count,
   which also share the active-generation and consumer-state SQL constants.
+- Bounded key targeting applies equally to settled and in-flight
+  (`claimed`/`running`) `supply_chain_impact` consumers (#12876): an in-flight
+  consumer with bounded `interested_*` keys and `cross_scope_interest_unbounded
+  = FALSE` is flagged for replay only when a bounded event overlaps its keys or
+  when an unbounded event arrives for a `cross_scope_producer_relevant = TRUE`
+  consumer, while a first-run in-flight consumer (default
+  `cross_scope_interest_unbounded = TRUE`) still fails open to replay.
 - Never let two copies of a lock predicate, lease fence, or claim
   transition drift: shared production logic is exported, not duplicated.
   Only test-only seed helpers exist as twin copies (Go test-only symbols

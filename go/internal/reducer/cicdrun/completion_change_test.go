@@ -5,6 +5,7 @@ package cicdrun
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -89,10 +90,87 @@ func TestShouldEmitCompletion(t *testing.T) {
 func TestCompletionChangedWithKeysSymmetricDiffAndFailOpen(t *testing.T) {
 	t.Parallel()
 
-	// Empty rows fails open to unbounded.
+	// True no-op empty pass (empty newRows and empty stored) must not emit an
+	// unbounded completion wake (#12876).
 	changed, keys := completionChangedWithKeys(nil, nil)
+	if changed || keys != nil {
+		t.Fatalf("empty new + empty stored = changed=%v keys=%+v, want changed=false keys=nil", changed, keys)
+	}
+
+	// Empty newRows with only tombstoned stored rows is also a no-op.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"dead": {tombstone: true, artifactDigest: "sha256:dead", imageRef: "img:dead", repositoryID: "org/dead"},
+	})
+	if changed || keys != nil {
+		t.Fatalf("empty new + tombstoned stored = changed=%v keys=%+v, want changed=false keys=nil", changed, keys)
+	}
+
+	// Deletion pass (non-empty live stored, empty newRows) emits exact deleted keys.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"del": {digest: "d1", artifactDigest: "SHA256:Del", imageRef: "Img:Del", repositoryID: "repository:Org/Del"},
+	})
+	if !changed || keys == nil || keys.Unbounded {
+		t.Fatalf("deleted rows = changed=%v keys=%+v, want bounded changed=true", changed, keys)
+	}
+	if !reflect.DeepEqual(keys.Digests, []string{"sha256:del"}) ||
+		!reflect.DeepEqual(keys.ImageRefs, []string{"img:del"}) ||
+		!reflect.DeepEqual(keys.RepositoryIDs, []string{"org/del"}) {
+		t.Fatalf("deleted keys mismatch: %+v", keys)
+	}
+
+	// Single-dimension deleted rows still emit exact bounded keys rather than
+	// failing open to unbounded.
+	for _, tc := range []struct {
+		name      string
+		row       storedCompletionRow
+		wantDig   []string
+		wantRef   []string
+		wantRepos []string
+	}{
+		{
+			name:    "digest only",
+			row:     storedCompletionRow{digest: "d1", artifactDigest: "SHA256:Only"},
+			wantDig: []string{"sha256:only"},
+		},
+		{
+			name:    "image ref only",
+			row:     storedCompletionRow{digest: "d1", imageRef: "Img:Only"},
+			wantRef: []string{"img:only"},
+		},
+		{
+			name:      "repository only",
+			row:       storedCompletionRow{digest: "d1", repositoryID: "repository:Org/Only"},
+			wantRepos: []string{"org/only"},
+		},
+	} {
+		changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{"del": tc.row})
+		if !changed || keys == nil || keys.Unbounded {
+			t.Fatalf("%s: deleted row = changed=%v keys=%+v, want bounded changed=true", tc.name, changed, keys)
+		}
+		if !slices.Equal(keys.Digests, tc.wantDig) ||
+			!slices.Equal(keys.ImageRefs, tc.wantRef) ||
+			!slices.Equal(keys.RepositoryIDs, tc.wantRepos) {
+			t.Fatalf("%s: deleted keys = %+v, want digests=%v refs=%v repos=%v", tc.name, keys, tc.wantDig, tc.wantRef, tc.wantRepos)
+		}
+	}
+
+	// Deletion pass whose live stored row carries no targetable keys fails open to unbounded.
+	changed, keys = completionChangedWithKeys(nil, map[string]storedCompletionRow{
+		"empty-keys": {digest: "d1"},
+	})
 	if !changed || keys == nil || !keys.Unbounded {
-		t.Fatalf("empty rows = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
+		t.Fatalf("deleted row with empty keys = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
+	}
+
+	// Deletion pass overflowing MaxCrossScopeTargetingKeys fails open to unbounded.
+	overStored := make(map[string]storedCompletionRow, reducercontract.MaxCrossScopeTargetingKeys+1)
+	for i := 0; i <= reducercontract.MaxCrossScopeTargetingKeys; i++ {
+		id := string(rune('a'+(i%26))) + "-" + string(rune('0'+(i/26)%10)) + "-" + string(rune('0'+(i/260)%10))
+		overStored[id] = storedCompletionRow{digest: "d", artifactDigest: "sha256:" + id}
+	}
+	changed, keys = completionChangedWithKeys(nil, overStored)
+	if !changed || keys == nil || !keys.Unbounded {
+		t.Fatalf("over-cap deleted rows = changed=%v keys=%+v, want changed=true unbounded", changed, keys)
 	}
 
 	// Modified row emits union of old and new keys; unchanged row emits nothing.
@@ -128,5 +206,44 @@ func TestCompletionChangedWithKeysSymmetricDiffAndFailOpen(t *testing.T) {
 	)
 	if changed || keys != nil {
 		t.Fatalf("unchanged = changed=%v keys=%+v, want false nil", changed, keys)
+	}
+}
+
+// TestWriteWithVerdictEmptyPassGenerationBoundaries verifies unit scenarios (e)
+// and (f) from #12876: an empty pass after an already-empty generation returns
+// (false, nil) even while gen-1 rows remain retained, and retrying the same
+// empty pass yields the identical verdict and keys.
+func TestWriteWithVerdictEmptyPassGenerationBoundaries(t *testing.T) {
+	t.Parallel()
+
+	priorGen := gateWrite("prod")
+	priorGen.GenerationID = "gen-1"
+	emptyGen2 := CICDRunCorrelationWrite{
+		IntentID: "intent-g2", ScopeID: "scope-1", GenerationID: "gen-2",
+		SourceSystem: "ci_cd_run", ClaimedAt: gateClaimedAt,
+	}
+	emptyGen3 := emptyGen2
+	emptyGen3.IntentID, emptyGen3.GenerationID = "intent-g3", "gen-3"
+
+	// (e) gen-3 empty after gen-2 empty, with gen-1 rows still retained -> (false, nil).
+	dbGen3 := &verdictDB{
+		stored:   storedAs(t, priorGen),
+		priorGen: map[string]string{"gen-2": "gen-1", "gen-3": "gen-2"},
+	}
+	marker := &owedMarker{}
+	res, err := writeVerdict(t, dbGen3, marker, emptyGen3)
+	if err != nil || res.CompletionChanged == nil || *res.CompletionChanged || res.ChangedKeys != nil || marker.recorded != 0 {
+		t.Fatalf("empty->empty gen-3 = changed=%v keys=%+v marker=%d err=%v, want false/nil/0/nil",
+			res.CompletionChanged, res.ChangedKeys, marker.recorded, err)
+	}
+
+	// (f) Retrying gen-2 produces the identical deletion verdict and target keys.
+	firstRes, err := writeVerdict(t, &verdictDB{stored: storedAs(t, priorGen), priorGen: map[string]string{"gen-2": "gen-1"}}, nil, emptyGen2)
+	if err != nil || firstRes.CompletionChanged == nil || !*firstRes.CompletionChanged {
+		t.Fatalf("first empty gen-2 = changed=%v err=%v, want changed=true", firstRes.CompletionChanged, err)
+	}
+	retryRes, err := writeVerdict(t, &verdictDB{stored: storedAs(t, priorGen), priorGen: map[string]string{"gen-2": "gen-1"}}, nil, emptyGen2)
+	if err != nil || retryRes.CompletionChanged == nil || !*retryRes.CompletionChanged || !reflect.DeepEqual(retryRes.ChangedKeys, firstRes.ChangedKeys) {
+		t.Fatalf("retry empty gen-2 = changed=%v keys=%+v err=%v, want match %+v", retryRes.CompletionChanged, retryRes.ChangedKeys, err, firstRes.ChangedKeys)
 	}
 }

@@ -5,10 +5,12 @@ package obscoverage
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -332,5 +334,131 @@ func TestObservabilityCoverageMaterializationSkipsRetractOnFirstGeneration(t *te
 	}
 	if writer.writeCalls != 1 {
 		t.Fatalf("writeCalls = %d, want 1 (the exact coverage edge still materializes)", writer.writeCalls)
+	}
+}
+
+func TestObservabilityCoverageMaterializationBypassesCanonicalNodesGateForObservabilityOnlyScopes(t *testing.T) {
+	t.Parallel()
+
+	nonObsAWS := []facts.Envelope{
+		{FactID: "f-dash", FactKind: facts.ObservabilityObservedDashboardFactKind, Payload: map[string]any{}},
+		awsResourceFact("f-s3", "aws_s3_bucket", "b-1", "arn:aws:s3:::b-1", "b-1", false),
+	}
+
+	for _, tc := range []struct {
+		name       string
+		entityKeys []string
+		cause      string
+		envelopes  []facts.Envelope
+		wantReady  bool
+	}{
+		{
+			name:       "new_observability_only_intent_bypasses_cloud_resource_gate",
+			entityKeys: []string{"observability_topology:scope-1"},
+			cause:      "observability source facts observed",
+			wantReady:  true,
+		},
+		{
+			name:       "non_aws_entity_key_without_legacy_cause_bypasses_cloud_resource_gate",
+			entityKeys: []string{"observability_topology:scope-1"},
+			cause:      "",
+			wantReady:  true,
+		},
+		{
+			name:       "empty_entity_keys_fail_closed_to_gated",
+			entityKeys: nil,
+			cause:      "",
+			wantReady:  false,
+		},
+		{
+			name:       "legacy_observability_only_intent_with_no_aws_observability_facts_bypasses_gate",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "observability source facts observed",
+			envelopes:  nonObsAWS,
+			wantReady:  true,
+		},
+		{
+			name:       "legacy_hybrid_intent_with_aws_observability_fact_enforces_cloud_resource_gate",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "observability source facts observed",
+			envelopes:  ec2AlarmCoverageFixture(),
+			wantReady:  false,
+		},
+		{
+			name:       "aws_observability_intent_still_gates_on_cloud_resource_nodes",
+			entityKeys: []string{"aws_resource_materialization:scope-1"},
+			cause:      "aws observability resource facts observed",
+			wantReady:  false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			writer := &recordingObservabilityCoverageEdgeWriter{}
+			handler := ObservabilityCoverageMaterializationHandler{
+				FactLoader:           &stubFactLoader{envelopes: tc.envelopes},
+				EdgeWriter:           writer,
+				ReadinessLookup:      readyLookup(false, false),
+				PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return false, nil },
+			}
+			intent := observabilityCoverageMaterializationIntent()
+			intent.EntityKeys = tc.entityKeys
+			intent.Cause = tc.cause
+			res, err := handler.Handle(context.Background(), intent)
+			if tc.wantReady {
+				if err != nil {
+					t.Fatalf("Handle() error = %v, want nil (observability-only must bypass cloud resource gate)", err)
+				}
+				if res.Status != reducercontract.ResultStatusSucceeded {
+					t.Fatalf("status = %q, want succeeded", res.Status)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("Handle() error = nil, want readiness deferral for AWS observability scope")
+			}
+			if !reducercontract.IsRetryable(err) {
+				t.Fatalf("error must be retryable, got %v", err)
+			}
+		})
+	}
+
+	// FactLoader error during legacy hybrid probe surfaces cleanly instead of bypassing.
+	boom := errors.New("fact store unavailable")
+	errHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader:      &stubFactLoader{err: boom},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	legacyIntent := observabilityCoverageMaterializationIntent()
+	legacyIntent.Cause = observabilitySourceFactsReason
+	if _, err := errHandler.Handle(context.Background(), legacyIntent); !errors.Is(err, boom) {
+		t.Fatalf("Handle(probe error) = %v, want wrapped %v", err, boom)
+	}
+
+	// Quarantined aws_resource payload on a legacy hybrid scope fails closed to gated.
+	quarantinedHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-bad-aws", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource",
+			Payload: map[string]any{"resource_type": "aws_cloudwatch_metric_alarm"},
+		}}},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	if _, err := quarantinedHandler.Handle(context.Background(), legacyIntent); err == nil || !reducercontract.IsRetryable(err) {
+		t.Fatalf("Handle(quarantined aws_resource) = %v, want retryable readiness deferral", err)
+	}
+
+	// Fatal aws_resource decode failure (unsupported schema major) surfaces directly instead of bypassing.
+	fatalHandler := ObservabilityCoverageMaterializationHandler{
+		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{{
+			FactID: "f-fatal-aws", ScopeID: "scope-1", GenerationID: "gen-1", FactKind: "aws_resource",
+			SchemaVersion: "99.0.0",
+			Payload:       map[string]any{"resource_type": "aws_cloudwatch_metric_alarm"},
+		}}},
+		EdgeWriter:      &recordingObservabilityCoverageEdgeWriter{},
+		ReadinessLookup: readyLookup(false, false),
+	}
+	if got, err := fatalHandler.scopeCarriesAWSObservabilityResource(context.Background(), legacyIntent); got || !errors.Is(err, factschema.ErrUnsupportedSchemaMajor) {
+		t.Fatalf("scopeCarriesAWSObservabilityResource(fatal) = (%v, %v), want (false, ErrUnsupportedSchemaMajor)", got, err)
 	}
 }

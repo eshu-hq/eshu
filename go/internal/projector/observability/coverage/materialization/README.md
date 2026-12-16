@@ -5,10 +5,15 @@ canonical `COVERS` graph edges.
 
 ## What this package owns
 
-`BuildObservabilityCoverageMaterializationReducerIntent` fires when the
-generation contains an `aws_resource` fact whose decoded `resource_type` is in
-the `observabilityResourceTypes` closed set, or any `observability.*` source
-fact (#12236 topology) — without an observability object there can be no
+`BuildObservabilityCoverageMaterializationReducerIntent` checks for an
+`aws_resource` fact whose decoded `resource_type` is in the
+`observabilityResourceTypes` closed set first (emitting
+`aws_resource_materialization:<scope>` with reason
+`"aws observability resource facts observed"`, so AWS and hybrid scopes wait on
+canonical CloudResource nodes), and otherwise fires on any `observability.*`
+source fact (#12236 topology, emitting `observability_topology:<scope>` with
+reason `"observability source facts observed"`, bypassing the CloudResource
+readiness gate per #12876) — without an observability object there can be no
 coverage edge or topology node, so there is nothing to enqueue. Unlike the
 sibling correlation trigger, a lone `observability.source_instance` also
 fires here, because it materializes an `ObservabilitySource` node.

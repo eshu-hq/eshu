@@ -8,9 +8,11 @@
 -- temporary dump test ran the derivation in a clean HEAD worktree and wrote
 -- these bytes verbatim. The "new" side of the differential always derives
 -- from the shipped query at test time, so this file only moves if history
--- is rewritten. #11891: source_heads aligned to admitted representatives
--- using this snapshot's own correlated inflight fence so the differential
--- isolates only the #10630 step-2 fence precompute.
+-- is rewritten. #11891/#11916/#12876: reducer_source_inflight ($2 lane
+-- filter), reps_ranked/reps (not_live_fenced peer exclusion), and source_heads
+-- (admitted representatives) aligned using this snapshot's own correlated
+-- inflight fence so the differential isolates only the #10630 step-2 fence
+-- precompute.
 
 WITH reducer_claim_readiness_requirements(domain, keyspace, phase, acceptance_unit_source, acceptance_unit_prefix) AS (
     VALUES
@@ -269,6 +271,7 @@ reducer_source_inflight AS MATERIALIZED (
     WHERE stage = 'reducer'
       AND status IN ('claimed', 'running')
       AND claim_until > $1
+      AND ($2::text[] IS NULL OR domain = ANY($2::text[]))
     GROUP BY reducer_source_system
 ),
 -- #8024: per-domain inflight tally feeding the idle-domain ordering key in
@@ -402,7 +405,16 @@ reps_ranked AS MATERIALIZED (
     SELECT
         base.*,
         row_number() OVER w_same     AS same_rn,
-        row_number() OVER w_fairsame AS fair_same_rn
+        row_number() OVER w_fairsame AS fair_same_rn,
+        NOT EXISTS (
+            SELECT 1
+            FROM fact_work_items AS inflight
+            WHERE inflight.stage = 'reducer'
+              AND inflight.conflict_domain = base.conflict_domain
+              AND COALESCE(inflight.conflict_key, inflight.scope_id) = base.ckey
+              AND inflight.work_item_id <> base.work_item_id
+              AND inflight.status IN ('claimed', 'running')
+        ) AS not_live_fenced
     FROM base
     WHERE readiness_ok
     WINDOW
@@ -414,14 +426,14 @@ reps_ranked AS MATERIALIZED (
 reps AS MATERIALIZED (
     SELECT
         reps_ranked.*,
-        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END AS peer_flag,
+        CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END AS peer_flag,
         (
-            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END) OVER (
+            sum(CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END) OVER (
                 PARTITION BY domain
                 ORDER BY updated_at ASC, work_item_id ASC
                 ROWS UNBOUNDED PRECEDING
             )
-            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok THEN 1 ELSE 0 END
+            - CASE WHEN fair_same_rn = 1 AND projector_ok AND semantic_ok AND not_live_fenced THEN 1 ELSE 0 END
         ) AS reducer_domain_fair_rank
     FROM reps_ranked
 ),

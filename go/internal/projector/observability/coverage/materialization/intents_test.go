@@ -37,8 +37,11 @@ func TestMaterializationIntentFiresOnObservabilityFacts(t *testing.T) {
 	if intent.FactID != "f-dash" {
 		t.Fatalf("intent anchor = %q, want f-dash", intent.FactID)
 	}
-	if intent.EntityKey != "aws_resource_materialization:scope-1" {
-		t.Fatalf("entity key drifted: %q", intent.EntityKey)
+	if intent.Reason != "observability source facts observed" {
+		t.Fatalf("reason = %q, want %q", intent.Reason, "observability source facts observed")
+	}
+	if intent.EntityKey != "observability_topology:scope-1" {
+		t.Fatalf("entity key = %q, want %q", intent.EntityKey, "observability_topology:scope-1")
 	}
 }
 
@@ -91,8 +94,47 @@ func TestMaterializationIntentFiresOnAWSObservabilityResource(t *testing.T) {
 	if intent.Reason != "aws observability resource facts observed" {
 		t.Fatalf("reason = %q, want the AWS observability reason", intent.Reason)
 	}
+	if intent.EntityKey != "aws_resource_materialization:scope-1" {
+		t.Fatalf("entity key = %q, want %q", intent.EntityKey, "aws_resource_materialization:scope-1")
+	}
 	if _, ok := buildIntent(t, []facts.Envelope{awsResourceEnvelope("aws_s3_bucket")}); ok {
 		t.Fatal("non-observability AWS resource must not trigger materialization")
+	}
+	if awsObservabilityResourceTriggerFact(facts.Envelope{
+		FactKind: "repository",
+		Payload:  map[string]any{"resource_type": "aws_cloudwatch_alarm"},
+	}) {
+		t.Fatal("non-aws_resource envelope must not match awsObservabilityResourceTriggerFact")
+	}
+}
+
+// TestMaterializationIntentHybridPrefersAWSObservabilityResource proves that a
+// hybrid scope carrying both observability.* facts and an AWS observability
+// aws_resource fact still anchors to the AWS observability resource with
+// aws_resource_materialization:<scope>, regardless of input order, so the
+// canonical-nodes readiness gate still holds COVERS edge projection (#12876).
+func TestMaterializationIntentHybridPrefersAWSObservabilityResource(t *testing.T) {
+	t.Parallel()
+
+	intent, ok := buildIntent(t, []facts.Envelope{
+		{
+			FactID: "f-dash", FactKind: facts.ObservabilityObservedDashboardFactKind,
+			SchemaVersion: "1.0.0",
+			Payload:       map[string]any{"source_instance_id": "graf-1", "provider_object_uid": "dash-1"},
+		},
+		awsResourceEnvelope("aws_cloudwatch_alarm"),
+	})
+	if !ok {
+		t.Fatal("hybrid observability + AWS generation must trigger materialization")
+	}
+	if intent.FactID != "f-aws" {
+		t.Fatalf("intent anchor = %q, want f-aws", intent.FactID)
+	}
+	if intent.Reason != "aws observability resource facts observed" {
+		t.Fatalf("reason = %q, want %q", intent.Reason, "aws observability resource facts observed")
+	}
+	if intent.EntityKey != "aws_resource_materialization:scope-1" {
+		t.Fatalf("entity key = %q, want %q", intent.EntityKey, "aws_resource_materialization:scope-1")
 	}
 }
 

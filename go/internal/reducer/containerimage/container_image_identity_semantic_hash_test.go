@@ -454,3 +454,47 @@ func TestApplySupportPublishChangedKeysWithoutPrevSemanticHash(t *testing.T) {
 		}
 	})
 }
+
+func TestApplySupportPublishChangedKeysWithPrevSemanticHashIdenticalSuppressesWake(t *testing.T) {
+	t.Parallel()
+
+	supportA := containerImageIdentitySemanticSupport{
+		Digest:       "sha256:aaa",
+		ImageRef:     "ghcr.io/org/app:v1",
+		RepositoryID: "github.com/org/app",
+		Outcome:      "exact_digest",
+	}
+	prevAJSON, err := json.Marshal([]containerImageIdentitySemanticSupport{supportA})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		prevJSON []byte
+		next     []containerImageIdentitySemanticSupport
+	}{
+		{name: "identical_non_empty_with_prev_semantic_hash", prevJSON: prevAJSON, next: []containerImageIdentitySemanticSupport{supportA}},
+		{name: "identical_empty_with_prev_semantic_hash", prevJSON: []byte("[]"), next: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res := containerImageIdentityWriteResult(len(tc.next), 0, 0, true)
+			applySupportPublishChangedKeys(&res, "oci-scope", ContainerImageIdentitySupportPublishResult{
+				ClaimValid:          true,
+				SupportChanged:      true,
+				PrevHadSemanticHash: true,
+				PrevSupportsJSON:    tc.prevJSON,
+			}, tc.next)
+			if res.SupportChanged || res.ChangedKeysUnbounded {
+				t.Fatalf("result = %+v, want SupportChanged=false ChangedKeysUnbounded=false (#12876)", res)
+			}
+			if len(res.ChangedDigests) != 0 || len(res.ChangedImageRefs) != 0 || len(res.ChangedRepositoryIDs) != 0 {
+				t.Fatalf("expected empty changed keys, got %+v", res)
+			}
+			if got := containerImageIdentityChangedKeysFromWrite(res); got != nil {
+				t.Fatalf("changedKeys = %+v, want nil", got)
+			}
+		})
+	}
+}

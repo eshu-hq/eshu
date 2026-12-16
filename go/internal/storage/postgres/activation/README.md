@@ -42,11 +42,18 @@ stall. The publish's wakes are counted on
 `phase_exact_post_commit` wake sites.
 
 Finalize's wake remains the path for a parked row with no exact-phase wait
-row. That covers two cases:
+row, and also self-heals `deployment_mapping` rows that exceeded
+`BackwardEvidenceMaxWait` and entered `cross_repo_backward_evidence_stale`
+retrying or `dead_letter` during a slow Phase 1 (#12876). That covers three
+cases:
 
 - A row parked by an older binary during a rolling deploy. It carries the
   coarse `target_committed` wait, which the exact publish wake cannot match.
 - A row whose wait insert failed after its retry update committed.
+- A row that escalated to `cross_repo_backward_evidence_stale` (retrying or
+  `dead_letter`) or `dead_letter` under `cross_repo_backward_evidence_not_ready`
+  before the phase committed: `wakeQuery` reopens it to `pending` with
+  `attempt_count = 0`, cleared failure fields, and `reopened_at` stamped.
 
 The live proofs here detach the wait row to exercise that path. `publish_wake_overlap_live_test.go` pins the
 overlap itself: the publish wakes the row, Finalize completes with nothing

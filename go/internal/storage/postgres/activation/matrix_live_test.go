@@ -240,3 +240,90 @@ WHERE scope_id = $1 AND generation_id = $2 AND domain = 'deployment_mapping' AND
 	}
 	f.mustClaimable(t, wake)
 }
+
+// TestActivationObligationWakeReopensDeadLetterStaleBackwardEvidenceLive proves
+// that when backward_evidence_committed finally lands for a scope generation,
+// a deployment_mapping row that dead-lettered (or entered stale backoff) under
+// cross_repo_backward_evidence_stale automatically reopens to pending with
+// attempt_count = 0, cleared failure fields, and reopened_at stamped, while a
+// dead-letter row with an unrelated failure class stays untouched (#12876).
+func TestActivationObligationWakeReopensDeadLetterStaleBackwardEvidenceLive(t *testing.T) {
+	f := newActivationMatrix(t, "activation_stale_reopen", true)
+
+	staleDead := f.enqueueClaim(t, reducer.DomainDeploymentMapping, f.scope, f.gen, "stale-dead")
+	if _, err := f.db.ExecContext(f.ctx, `
+UPDATE fact_work_items
+SET status = 'dead_letter', attempt_count = 5, lease_owner = NULL, claim_until = NULL,
+    failure_class = 'cross_repo_backward_evidence_stale',
+    failure_message = 'backward evidence wait expired',
+    failure_details = 'backward-evidence-deferral: first-deferred-at=2026-12-15T00:00:00Z cycle-started-at=2026-12-15T00:00:00Z',
+    reopened_at = NULL
+WHERE work_item_id = $1`, staleDead.IntentID); err != nil {
+		t.Fatalf("seed stale dead_letter row: %v", err)
+	}
+
+	staleRetrying := f.enqueueClaim(t, reducer.DomainDeploymentMapping, f.scope, f.gen, "stale-retrying")
+	if _, err := f.db.ExecContext(f.ctx, `
+UPDATE fact_work_items
+SET status = 'retrying', attempt_count = 3, lease_owner = NULL, claim_until = NULL,
+    visible_at = now() + interval '1 hour', next_attempt_at = now() + interval '1 hour',
+    failure_class = 'cross_repo_backward_evidence_stale',
+    failure_message = 'backward evidence wait expired',
+    failure_details = 'backward-evidence-deferral: first-deferred-at=2026-12-15T00:00:00Z cycle-started-at=2026-12-15T00:00:00Z',
+    reopened_at = NULL
+WHERE work_item_id = $1`, staleRetrying.IntentID); err != nil {
+		t.Fatalf("seed stale retrying row: %v", err)
+	}
+
+	unrelatedDead := f.enqueueClaim(t, reducer.DomainDeploymentMapping, f.scope, f.gen, "unrelated-dead")
+	if _, err := f.db.ExecContext(f.ctx, `
+UPDATE fact_work_items
+SET status = 'dead_letter', attempt_count = 5, lease_owner = NULL, claim_until = NULL,
+    failure_class = 'unrelated_permanent_error',
+    failure_message = 'boom', failure_details = 'detail', reopened_at = NULL
+WHERE work_item_id = $1`, unrelatedDead.IntentID); err != nil {
+		t.Fatalf("seed unrelated dead_letter row: %v", err)
+	}
+	unrelatedFrozen := f.row(t, unrelatedDead.IntentID, false)
+
+	f.maintenance(t)
+	obligation := f.claimObligation(t, "stale-reopen-owner", time.Minute, f.gen)
+	result, err := f.oblig.Finalize(f.ctx, *obligation)
+	if err != nil || result.Outcome != activation.OutcomeCompleted || result.Woken != 2 {
+		t.Fatalf("finalize = %+v err=%v, want completed with woken=2", result, err)
+	}
+
+	for _, id := range []string{staleDead.IntentID, staleRetrying.IntentID} {
+		var status string
+		var attempts int
+		var failureClass, failureMsg, failureDetails *string
+		var reopenedAt *time.Time
+		if err := f.db.QueryRowContext(f.ctx, `
+SELECT status, attempt_count, failure_class, failure_message, failure_details, reopened_at
+FROM fact_work_items WHERE work_item_id = $1`, id).Scan(
+			&status, &attempts, &failureClass, &failureMsg, &failureDetails, &reopenedAt,
+		); err != nil {
+			t.Fatalf("read reopened row %s: %v", id, err)
+		}
+		if status != "pending" || attempts != 0 || failureClass != nil || failureMsg != nil || failureDetails != nil || reopenedAt == nil {
+			t.Fatalf("reopened %s = status=%q attempts=%d class=%v msg=%v details=%v reopened_at=%v, want pending/0/nil/nil/nil/non-nil",
+				id, status, attempts, failureClass, failureMsg, failureDetails, reopenedAt)
+		}
+	}
+	f.mustEqual(t, "unrelated dead_letter", unrelatedDead.IntentID, unrelatedFrozen)
+	// Claim and ack both reopened rows in sequence (they share the scope conflict key).
+	claimed := map[string]bool{}
+	for range 2 {
+		intent, ok, err := f.reducerQ.Claim(f.ctx)
+		if err != nil || !ok {
+			t.Fatalf("native Claim of reopened row: ok=%v err=%v", ok, err)
+		}
+		claimed[intent.IntentID] = true
+		if err := f.reducerQ.Ack(f.ctx, intent, reducercontract.Result{IntentID: intent.IntentID, Domain: intent.Domain}); err != nil {
+			t.Fatalf("ack reopened row %s: %v", intent.IntentID, err)
+		}
+	}
+	if !claimed[staleDead.IntentID] || !claimed[staleRetrying.IntentID] {
+		t.Fatalf("claimed reopened rows = %v, want both %s and %s", claimed, staleDead.IntentID, staleRetrying.IntentID)
+	}
+}

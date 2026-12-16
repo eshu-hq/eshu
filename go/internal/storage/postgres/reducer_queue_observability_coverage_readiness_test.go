@@ -122,3 +122,33 @@ func TestReducerQueueClaimWaitsForObservabilityCoverageReadinessBehavior(t *test
 		t.Fatalf("claimed entity keys = %v, want %v", got, want)
 	}
 }
+
+func TestReducerClaimReadinessGateExemptsObservabilityOnlyScopes(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		query     string
+		workAlias string
+	}{
+		"single": {query: claimReducerWorkQuery, workAlias: "fact_work_items"},
+		"batch":  {query: claimReducerWorkBatchQuery, workAlias: "w"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, want := range []string{
+				tc.workAlias + ".domain <> 'observability_coverage_materialization'",
+				"COALESCE(" + tc.workAlias + ".payload->>'reason', '') <> 'observability source facts observed'",
+				"COALESCE(NULLIF(" + tc.workAlias + ".payload->>'entity_key', ''), " + tc.workAlias + ".scope_id) NOT LIKE 'observability_topology:%'",
+			} {
+				if !strings.Contains(tc.query, want) {
+					t.Fatalf("%s claim query missing observability-only readiness exemption %q:\n%s", name, want, tc.query)
+				}
+			}
+		})
+	}
+
+	activeBody := cteBody(claimReducerWorkBatchQuery, "active_reducer_work AS MATERIALIZED (", "semantic_ranked AS MATERIALIZED")
+	if !strings.Contains(activeBody, "'reason', payload->>'reason'") {
+		t.Fatalf("active_reducer_work must project payload->>'reason' so readiness_missing can evaluate the observability-only exemption:\n%s", activeBody)
+	}
+}

@@ -410,13 +410,23 @@ func TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live(t *testing.T) {
 	ackSCI("sci_relevant_bounded", "repo:rel-bounded", reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, []string{"sha256:other"}, nil, nil, false))
 	ackSCI("sci_unbounded_interest", "repo:unb-interest", reducercontract.BuildCrossScopeInterest(reducercontract.CrossScopeInterestModeReplace, nil, nil, nil, true))
 
-	// In-flight running SCI item must still be flagged even if previously non-relevant.
+	// #12876: In-flight running SCI item with cross_scope_producer_relevant = FALSE
+	// is skipped just like a succeeded non-relevant item; an in-flight unbounded
+	// (first-run) SCI item IS still flagged.
 	seedActiveScopeGen11920(t, ctx, db, "repo:inflight-nonrel", "gen-inflight-nonrel", now)
 	seedClaimedWorkItem11920(t, ctx, db, "sci_inflight_nonrel", "repo:inflight-nonrel", "gen-inflight-nonrel", reducer.DomainSupplyChainImpact, owner, 0, now)
 	if _, err := db.ExecContext(ctx, `
 UPDATE fact_work_items
 SET status = 'running', cross_scope_interest_unbounded = FALSE, cross_scope_producer_relevant = FALSE
 WHERE work_item_id = 'sci_inflight_nonrel'`); err != nil {
+		t.Fatal(err)
+	}
+	seedActiveScopeGen11920(t, ctx, db, "repo:inflight-unb", "gen-inflight-unb", now)
+	seedClaimedWorkItem11920(t, ctx, db, "sci_inflight_unb", "repo:inflight-unb", "gen-inflight-unb", reducer.DomainSupplyChainImpact, owner, 0, now)
+	if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status = 'running', cross_scope_interest_unbounded = TRUE, cross_scope_producer_relevant = TRUE
+WHERE work_item_id = 'sci_inflight_unb'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -460,5 +470,6 @@ FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status, &replay, &reaso
 	check("sci_non_relevant", "succeeded", false, "")
 	check("sci_relevant_bounded", "pending", false, "completion_wake")
 	check("sci_unbounded_interest", "pending", false, "completion_wake")
-	check("sci_inflight_nonrel", "running", true, "completion_wake")
+	check("sci_inflight_nonrel", "running", false, "")
+	check("sci_inflight_unb", "running", true, "completion_wake")
 }

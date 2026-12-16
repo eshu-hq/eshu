@@ -218,6 +218,13 @@ func TestFanoutQuerySemanticTargetingAndSingleLeaseShape(t *testing.T) {
 	if !strings.Contains(consumers, "source.cross_scope_producer_relevant AND ( lease.changed_keys_unbounded") {
 		t.Fatalf("lease.changed_keys_unbounded must be nested inside source.cross_scope_producer_relevant AND (...):\n%s", consumers)
 	}
+	// #12876: supply_chain_impact targeting must apply equally to in-flight
+	// (claimed/running) and succeeded rows — no OR source.status <> 'succeeded'
+	// bypass that turns unrelated producer ACKs into cross_scope_replay storms.
+	wantSCIClause := "( source.domain <> 'supply_chain_impact' OR source.cross_scope_interest_unbounded OR ( source.cross_scope_producer_relevant AND ( lease.changed_keys_unbounded"
+	if !strings.Contains(consumers, wantSCIClause) {
+		t.Fatalf("supply_chain_impact targeting must not bypass on source.status <> 'succeeded' (#12876):\n%s", consumers)
+	}
 }
 
 // TestFanoutQueryAWSResourceRefreshVsDNSWakeupGate verifies that

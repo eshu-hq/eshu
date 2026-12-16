@@ -8,10 +8,13 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 // producerScopeQuiescenceLiveDB opens the live database for this proof, skipping
@@ -249,5 +252,139 @@ func seedAWSCloudRuntimeDriftGeneration(
 		generationID, scopeID, now, status, activatedAt,
 	); err != nil {
 		t.Fatalf("seed scope_generations %s: %v", generationID, err)
+	}
+}
+
+type cicdLiveSQLBeginner struct{ db *sql.DB }
+
+func (b cicdLiveSQLBeginner) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := b.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return cicdLiveSQLTx{tx}, nil
+}
+
+type cicdLiveSQLTx struct{ tx *sql.Tx }
+
+func (t cicdLiveSQLTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return t.tx.ExecContext(ctx, query, args...)
+}
+
+func (t cicdLiveSQLTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return t.tx.QueryContext(ctx, query, args...)
+}
+
+func (t cicdLiveSQLTx) Commit() error   { return t.tx.Commit() }
+func (t cicdLiveSQLTx) Rollback() error { return t.tx.Rollback() }
+
+// TestWriteWithVerdictEmptyPassPriorGenerationLive proves the real PostgreSQL
+// listPriorGenerationCICDRunCorrelationRowsQuery against the full bootstrapped
+// schema across first-empty, deletion, retry, empty->empty with retained older
+// rows, late retry of a superseded generation, and skipped unactivated gens (#12876).
+func TestWriteWithVerdictEmptyPassPriorGenerationLive(t *testing.T) {
+	sqlDB, ctx := producerScopeQuiescenceLiveDB(t)
+
+	const scopeID = "ci_cd_run:12876-empty-prior-live"
+	cleanup := func() {
+		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM fact_records WHERE scope_id = $1`, scopeID)
+		_, _ = sqlDB.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = $1`, scopeID)
+		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM scope_generations WHERE scope_id = $1`, scopeID)
+		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	t0 := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+	mustExec(`INSERT INTO ingestion_scopes
+		(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status)
+		VALUES ($1, 'ci_cd_run', 'ci_cd_run', '12876-live', 'github_actions', '12876-live', $2, $2, 'active')`, scopeID, t0)
+	insertGen := func(genID, status string, at time.Time, activatedAt, supersededAt *time.Time) {
+		mustExec(`INSERT INTO scope_generations
+			(generation_id, scope_id, trigger_kind, is_delta, observed_at, ingested_at, status, activated_at, superseded_at)
+			VALUES ($1, $2, 'poll', false, $3, $3, $4, $5, $6)`,
+			genID, scopeID, at, status, activatedAt, supersededAt)
+	}
+	writer := cicdrun.PostgresCICDRunCorrelationWriter{DB: sqlDB, Beginner: cicdLiveSQLBeginner{sqlDB}}
+	emptyWrite := func(genID string) cicdrun.CICDRunCorrelationWrite {
+		return cicdrun.CICDRunCorrelationWrite{
+			IntentID: "intent-" + genID, ScopeID: scopeID, GenerationID: genID,
+			SourceSystem: "ci_cd_run", ClaimedAt: t0,
+		}
+	}
+	populatedWrite := func(genID string) cicdrun.CICDRunCorrelationWrite {
+		w := emptyWrite(genID)
+		w.Decisions = []cicdrun.CICDRunCorrelationDecision{{
+			Provider: "github_actions", RunID: "run-1", RunAttempt: "1", RepositoryID: "repository:r",
+			ArtifactDigest: "sha256:a", ImageRef: "img:1", Environment: "prod", Outcome: cicdrun.CICDRunCorrelationExact,
+		}}
+		return w
+	}
+
+	// 1. First-ever empty generation -> (false, nil).
+	t1 := t0.Add(time.Minute)
+	insertGen("gen-12876-0", "active", t1, &t1, nil)
+	res, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-0"))
+	if err != nil || res.CompletionChanged == nil || *res.CompletionChanged || res.ChangedKeys != nil {
+		t.Fatalf("first empty gen-0 = changed=%v keys=%+v err=%v, want false/nil/nil", res.CompletionChanged, res.ChangedKeys, err)
+	}
+
+	// 2. gen-1 activates with 1 correlation row.
+	t2 := t0.Add(2 * time.Minute)
+	mustExec(`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE generation_id = $1`, "gen-12876-0", t2)
+	insertGen("gen-12876-1", "active", t2, &t2, nil)
+	if _, err := writer.WriteCICDRunCorrelations(ctx, populatedWrite("gen-12876-1")); err != nil {
+		t.Fatalf("seed gen-1 rows: %v", err)
+	}
+
+	// 3. gen-2 activates empty -> detects deletion of gen-1 rows; retry yields identical result.
+	t3 := t0.Add(3 * time.Minute)
+	mustExec(`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE generation_id = $1`, "gen-12876-1", t3)
+	insertGen("gen-12876-2", "active", t3, &t3, nil)
+	resG2, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-2"))
+	if err != nil || resG2.CompletionChanged == nil || !*resG2.CompletionChanged || resG2.ChangedKeys == nil || resG2.ChangedKeys.Unbounded {
+		t.Fatalf("empty gen-2 after gen-1 = changed=%v keys=%+v err=%v, want bounded changed=true", resG2.CompletionChanged, resG2.ChangedKeys, err)
+	}
+	resG2Retry, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-2"))
+	if err != nil || resG2Retry.CompletionChanged == nil || !*resG2Retry.CompletionChanged || !reflect.DeepEqual(resG2Retry.ChangedKeys, resG2.ChangedKeys) {
+		t.Fatalf("retry empty gen-2 = changed=%v keys=%+v err=%v, want identical %+v", resG2Retry.CompletionChanged, resG2Retry.ChangedKeys, err, resG2.ChangedKeys)
+	}
+
+	// 4. gen-3 activates empty while gen-1 rows remain retained -> compares against empty gen-2 -> (false, nil).
+	t4 := t0.Add(4 * time.Minute)
+	mustExec(`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE generation_id = $1`, "gen-12876-2", t4)
+	insertGen("gen-12876-3", "active", t4, &t4, nil)
+	resG3, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-3"))
+	if err != nil || resG3.CompletionChanged == nil || *resG3.CompletionChanged || resG3.ChangedKeys != nil {
+		t.Fatalf("empty gen-3 after empty gen-2 (gen-1 retained) = changed=%v keys=%+v err=%v, want false/nil/nil", resG3.CompletionChanged, resG3.ChangedKeys, err)
+	}
+
+	// 5. Late retry of superseded gen-2 still compares against gen-1 (not active gen-3).
+	resG2Late, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-2"))
+	if err != nil || resG2Late.CompletionChanged == nil || !*resG2Late.CompletionChanged || !reflect.DeepEqual(resG2Late.ChangedKeys, resG2.ChangedKeys) {
+		t.Fatalf("late retry gen-2 = changed=%v keys=%+v err=%v, want identical %+v", resG2Late.CompletionChanged, resG2Late.ChangedKeys, err, resG2.ChangedKeys)
+	}
+
+	// 6. Never-activated superseded gen between populated gen-4 and empty gen-6 is skipped.
+	t5 := t0.Add(5 * time.Minute)
+	mustExec(`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE generation_id = $1`, "gen-12876-3", t5)
+	insertGen("gen-12876-4", "active", t5, &t5, nil)
+	if _, err := writer.WriteCICDRunCorrelations(ctx, populatedWrite("gen-12876-4")); err != nil {
+		t.Fatalf("seed gen-4 rows: %v", err)
+	}
+	t6 := t0.Add(6 * time.Minute)
+	t7 := t0.Add(7 * time.Minute)
+	mustExec(`UPDATE scope_generations SET status = 'superseded', superseded_at = $2 WHERE generation_id = $1`, "gen-12876-4", t7)
+	insertGen("gen-12876-5-unactivated", "superseded", t6, nil, &t7)
+	insertGen("gen-12876-6", "active", t7, &t7, nil)
+	resG6, err := writer.WriteCICDRunCorrelations(ctx, emptyWrite("gen-12876-6"))
+	if err != nil || resG6.CompletionChanged == nil || !*resG6.CompletionChanged || resG6.ChangedKeys == nil || resG6.ChangedKeys.Unbounded {
+		t.Fatalf("empty gen-6 skipping unactivated gen-5 = changed=%v keys=%+v err=%v, want bounded changed=true", resG6.CompletionChanged, resG6.ChangedKeys, err)
 	}
 }

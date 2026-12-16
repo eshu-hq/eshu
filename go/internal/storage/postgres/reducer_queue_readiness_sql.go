@@ -406,11 +406,26 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 // triggers on graph_projection_phase_state (migrations 415-416), collapsing
 // multi-keyspace and dual-prefix requirements into a single covering PK probe
 // across 4 equivalence classes.
+//
+// For observability_coverage_materialization, the cloud_resource_uid gate only
+// applies to AWS/hybrid or unknown intents (reason <> 'observability source facts observed'
+// AND entity_key NOT LIKE 'observability_topology:%') so observability-only
+// scopes — both new observability_topology:<scope> rows and legacy pending
+// rows with reason = 'observability source facts observed' — are immediately
+// claimable without deadlocking on a CloudResource phase that never publishes,
+// while empty or unknown entity_keys fail closed to gated (#12876).
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1
           FROM reducer_claim_readiness_domains AS ` + requirementAlias + `
           WHERE ` + requirementAlias + `.domain = ` + workAlias + `.domain
+            AND (
+                ` + workAlias + `.domain <> 'observability_coverage_materialization'
+                OR (
+                    COALESCE(` + workAlias + `.payload->>'reason', '') <> 'observability source facts observed'
+                    AND COALESCE(NULLIF(` + workAlias + `.payload->>'entity_key', ''), ` + workAlias + `.scope_id) NOT LIKE 'observability_topology:%'
+                )
+            )
             AND NOT EXISTS (
                 SELECT 1
                 FROM domain_readiness_gates AS ` + phaseAlias + `

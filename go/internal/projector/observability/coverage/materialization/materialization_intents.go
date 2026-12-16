@@ -28,70 +28,84 @@ var observabilityResourceTypes = map[string]struct{}{
 
 // BuildObservabilityCoverageMaterializationReducerIntent enqueues one reducer
 // intent that projects the scope generation's exact observability coverage
-// decisions into canonical COVERS graph edges (issue #391 PR3) and, since
+// decisions into canonical COVERS graph edges (issue #391) and, since
 // #12236, its observability topology into Neo4j. The intent fires when any
 // observability aws_resource fact is present (the only way a COVERS edge can
 // exist) or when any observability.* source fact is present (the only way a
-// topology node or bridge can exist). It is anchored to the earliest trigger
-// fact in input order so the reducer claim is stable across reprojections
-// of the same generation.
+// topology node or bridge can exist).
 //
-// The entity key intentionally matches the AWS resource materialization intent
-// ("aws_resource_materialization:<scope>") so the coverage edge handler's
-// readiness gate resolves the exact GraphProjectionPhaseCanonicalNodesCommitted
-// row that #805 PR1 publishes for the same acceptance unit — coverage edges
-// never project before the CloudResource nodes commit. Topology writes do
-// not need that phase (their foreign endpoints are MATCHed, never created),
-// and observability-only scopes are also covered by the correlation
-// handler's topology path, whose claim carries no canonical-nodes gate.
+// AWS observability aws_resource facts are checked first so hybrid scopes
+// carrying both aws_resource observability objects and observability.* facts
+// emit Reason "aws observability resource facts observed" and EntityKey
+// "aws_resource_materialization:<scope>", waiting on the
+// GraphProjectionPhaseCanonicalNodesCommitted row that #805 PR1 publishes for
+// the same acceptance unit so coverage edges never project before CloudResource
+// nodes commit.
+//
+// Observability-only scopes (only observability.* facts, zero AWS
+// observability aws_resource facts) emit Reason
+// "observability source facts observed" and EntityKey
+// "observability_topology:<scope>", bypassing the CloudResource readiness gate
+// because no AWS resource phase ever publishes for them (#12876).
 func BuildObservabilityCoverageMaterializationReducerIntent(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,
 	lookup projectorintent.FactLookup,
 ) (projectorintent.ReducerIntent, bool) {
+	if envelope, ok := lookup.FirstOfKindMatching(
+		cloud.AWSResourceFactKind,
+		awsObservabilityResourceTriggerFact,
+	); ok {
+		return projectorintent.ReducerIntent{
+			ScopeID:      scopeValue.ScopeID,
+			GenerationID: generation.GenerationID,
+			Domain:       reducer.DomainObservabilityCoverageMaterialization,
+			EntityKey:    "aws_resource_materialization:" + scopeValue.ScopeID,
+			Reason:       "aws observability resource facts observed",
+			FactID:       envelope.FactID,
+			SourceSystem: projectorintent.SourceSystem(envelope),
+		}, true
+	}
 	envelope, ok := lookup.FirstMatchingKindPredicate(
-		observabilityMaterializationCandidateFactKind,
-		observabilityMaterializationTriggerFact,
+		observabilitySourceCandidateFactKind,
+		observabilitySourceTriggerFact,
 	)
 	if !ok {
 		return projectorintent.ReducerIntent{}, false
-	}
-	reason := "observability source facts observed"
-	if envelope.FactKind == cloud.AWSResourceFactKind {
-		reason = "aws observability resource facts observed"
 	}
 	return projectorintent.ReducerIntent{
 		ScopeID:      scopeValue.ScopeID,
 		GenerationID: generation.GenerationID,
 		Domain:       reducer.DomainObservabilityCoverageMaterialization,
-		EntityKey:    "aws_resource_materialization:" + scopeValue.ScopeID,
-		Reason:       reason,
+		EntityKey:    "observability_topology:" + scopeValue.ScopeID,
+		Reason:       "observability source facts observed",
 		FactID:       envelope.FactID,
 		SourceSystem: projectorintent.SourceSystem(envelope),
 	}, true
 }
 
-// observabilityMaterializationCandidateFactKind reports whether kind can
-// ever satisfy the trigger: an aws_resource (still decoded per envelope) or
-// any observability.* kind, including source_instance — a lone source
+// awsObservabilityResourceTriggerFact reports whether an aws_resource envelope
+// is one of the closed-set AWS-native observability object resource types.
+func awsObservabilityResourceTriggerFact(envelope facts.Envelope) bool {
+	if envelope.FactKind != cloud.AWSResourceFactKind {
+		return false
+	}
+	_, ok := observabilityResourceTypes[awsResourceTypeForEnvelope(envelope)]
+	return ok
+}
+
+// observabilitySourceCandidateFactKind reports whether kind is any
+// observability.* fact kind, including source_instance — a lone source
 // instance materializes an ObservabilitySource node even though it proves
 // no coverage signal, unlike the sibling correlation trigger.
-func observabilityMaterializationCandidateFactKind(kind string) bool {
-	if kind == cloud.AWSResourceFactKind {
-		return true
-	}
+func observabilitySourceCandidateFactKind(kind string) bool {
 	_, ok := facts.ObservabilitySchemaVersion(kind)
 	return ok
 }
 
-// observabilityMaterializationTriggerFact is the final per-envelope accept
-// check: the AWS branch requires a closed-set observability resource type;
-// every observability.* fact triggers topology materialization.
-func observabilityMaterializationTriggerFact(envelope facts.Envelope) bool {
-	if envelope.FactKind == cloud.AWSResourceFactKind {
-		_, ok := observabilityResourceTypes[awsResourceTypeForEnvelope(envelope)]
-		return ok
-	}
+// observabilitySourceTriggerFact accepts any observability.* envelope to
+// trigger topology materialization.
+func observabilitySourceTriggerFact(envelope facts.Envelope) bool {
 	_, ok := facts.ObservabilitySchemaVersion(envelope.FactKind)
 	return ok
 }

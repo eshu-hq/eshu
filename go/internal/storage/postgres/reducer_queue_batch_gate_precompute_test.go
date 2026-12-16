@@ -134,7 +134,7 @@ func TestClaimBatchScanConsolidationPR1Shape(t *testing.T) {
 
 			for _, want := range []string{
 				"active_reducer_work AS MATERIALIZED (",
-				"jsonb_build_object('entity_key', payload->>'entity_key') AS payload",
+				"jsonb_build_object('entity_key', payload->>'entity_key', 'reason', payload->>'reason') AS payload",
 				"CASE\n            WHEN ($5 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
 				"CASE\n            WHEN ($5 AND $6 > 0 AND ($2::text[] IS NULL OR 'semantic_entity_materialization' = ANY($2::text[])))",
 				"LIMIT $6\n                ) AS proj_done_capped",

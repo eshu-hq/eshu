@@ -13,6 +13,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -23,6 +24,59 @@ const listStoredCICDRunCorrelationRowsQuery = `
 SELECT fact_id, is_tombstone, payload
 FROM fact_records
 WHERE fact_id = ANY($1::text[])
+`
+
+// listPriorGenerationCICDRunCorrelationRowsQuery reads up to $3 live
+// reducer_ci_cd_run_correlation rows from the immediately preceding activated
+// generation of $1 before $2, distinguishing a true no-op empty pass (first
+// empty generation, or empty pass following an already-empty generation even
+// while older generations' rows remain retained) from a deletion pass whose
+// immediately preceding consumer-visible generation held correlations (#12876).
+// Arguments: $1 scope_id, $2 generation_id, $3 row limit (MaxCrossScopeTargetingKeys+1).
+const listPriorGenerationCICDRunCorrelationRowsQuery = `
+WITH current_gen AS (
+	SELECT status,
+	       COALESCE(activated_at, ingested_at) AS cutoff_at,
+	       ingested_at AS current_ingested_at,
+	       superseded_at AS current_superseded_at
+	FROM scope_generations
+	WHERE scope_id = $1
+	  AND generation_id = $2
+),
+prior_gen AS (
+	SELECT g.generation_id
+	FROM scope_generations AS g
+	LEFT JOIN current_gen AS cur ON TRUE
+	WHERE g.scope_id = $1
+	  AND g.generation_id <> $2
+	  AND g.status IN ('active', 'superseded')
+	  AND g.activated_at IS NOT NULL
+	  AND (
+		  cur.status IS NULL
+		  OR (cur.status = 'active' AND g.status = 'superseded')
+		  OR (cur.status = 'pending' AND g.status IN ('active', 'superseded'))
+		  OR (
+			  g.status = 'superseded'
+			  AND (COALESCE(g.superseded_at, g.activated_at), g.activated_at, g.ingested_at, g.generation_id)
+				< (COALESCE(cur.current_superseded_at, cur.cutoff_at), cur.cutoff_at, cur.current_ingested_at, $2)
+		  )
+	  )
+	ORDER BY
+		CASE WHEN g.status = 'active' THEN 0 ELSE 1 END,
+		g.superseded_at DESC NULLS LAST,
+		g.activated_at DESC,
+		g.ingested_at DESC,
+		g.generation_id DESC
+	LIMIT 1
+)
+SELECT f.fact_id, f.is_tombstone, f.payload
+FROM fact_records AS f
+JOIN prior_gen AS pg ON pg.generation_id = f.generation_id
+WHERE f.scope_id = $1
+  AND f.fact_kind = 'reducer_ci_cd_run_correlation'
+  AND f.is_tombstone = FALSE
+ORDER BY f.observed_at DESC, f.fact_id ASC
+LIMIT $3
 `
 
 // writeWithVerdict upserts rows in one transaction that first reads the rows
@@ -57,40 +111,29 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 		}
 		factIDs = append(factIDs, row.FactID)
 	}
-	stored := make(map[string]storedCompletionRow, len(rows))
+	var (
+		changed     bool
+		changedKeys *reducercontract.CrossScopeChangedKeys
+	)
 	if len(factIDs) > 0 {
-		result, err := tx.QueryContext(ctx, listStoredCICDRunCorrelationRowsQuery, factIDs)
+		stored, err := readStoredCICDRunCorrelationRows(ctx, tx, listStoredCICDRunCorrelationRowsQuery, factIDs)
 		if err != nil {
-			return false, nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+			return false, nil, err
 		}
-		defer func() { _ = result.Close() }()
-		for result.Next() {
-			var (
-				factID    string
-				tombstone bool
-				raw       []byte
-			)
-			if err := result.Scan(&factID, &tombstone, &raw); err != nil {
-				return false, nil, fmt.Errorf("scan stored ci/cd run correlation: %w", err)
-			}
-			var payload map[string]any
-			if err := json.Unmarshal(raw, &payload); err != nil {
-				return false, nil, fmt.Errorf("decode stored ci/cd run correlation %s: %w", factID, err)
-			}
-			artDigest, imgRef, repoID := completionRowKeys(payload)
-			stored[factID] = storedCompletionRow{
-				tombstone:      tombstone,
-				digest:         completionDigest(payload),
-				artifactDigest: artDigest,
-				imageRef:       imgRef,
-				repositoryID:   repoID,
-			}
+		changed, changedKeys = completionChangedWithKeys(newRows, stored)
+	} else {
+		const priorLimit = reducercontract.MaxCrossScopeTargetingKeys + 1
+		stored, err := readStoredCICDRunCorrelationRows(ctx, tx, listPriorGenerationCICDRunCorrelationRowsQuery, write.ScopeID, write.GenerationID, priorLimit)
+		if err != nil {
+			return false, nil, err
 		}
-		if err := result.Err(); err != nil {
-			return false, nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+		if len(stored) > reducercontract.MaxCrossScopeTargetingKeys {
+			changed = true
+			changedKeys = reducercontract.BuildCrossScopeChangedKeys(nil, nil, nil, true)
+		} else {
+			changed, changedKeys = completionChangedWithKeys(newRows, stored)
 		}
 	}
-	changed, changedKeys := completionChangedWithKeys(newRows, stored)
 
 	if err := factwrite.BatchInsertFacts(ctx, tx, rows); err != nil {
 		return false, nil, fmt.Errorf("write ci/cd run correlation fact: %w", err)
@@ -104,6 +147,49 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 		return false, nil, fmt.Errorf("commit ci/cd run correlation write: %w", err)
 	}
 	return changed, changedKeys, nil
+}
+
+// readStoredCICDRunCorrelationRows executes one stored-row lookup query inside
+// the write transaction and decodes each row's consumer-read digest and
+// cross-scope targeting keys.
+func readStoredCICDRunCorrelationRows(
+	ctx context.Context,
+	tx db.Transaction,
+	query string,
+	args ...any,
+) (map[string]storedCompletionRow, error) {
+	result, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+	}
+	defer func() { _ = result.Close() }()
+	stored := map[string]storedCompletionRow{}
+	for result.Next() {
+		var (
+			factID    string
+			tombstone bool
+			raw       []byte
+		)
+		if err := result.Scan(&factID, &tombstone, &raw); err != nil {
+			return nil, fmt.Errorf("scan stored ci/cd run correlation: %w", err)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return nil, fmt.Errorf("decode stored ci/cd run correlation %s: %w", factID, err)
+		}
+		artDigest, imgRef, repoID := completionRowKeys(payload)
+		stored[factID] = storedCompletionRow{
+			tombstone:      tombstone,
+			digest:         completionDigest(payload),
+			artifactDigest: artDigest,
+			imageRef:       imgRef,
+			repositoryID:   repoID,
+		}
+	}
+	if err := result.Err(); err != nil {
+		return nil, fmt.Errorf("read stored ci/cd run correlations: %w", err)
+	}
+	return stored, nil
 }
 
 // claimedAtOf returns the intent's claim identity, or the zero time.

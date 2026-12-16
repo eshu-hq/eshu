@@ -70,7 +70,6 @@ WITH lease AS MATERIALIZED (
       )
       AND (
             source.domain <> '` + string(reducer.DomainSupplyChainImpact) + `'
-         OR source.status <> 'succeeded'
          OR source.cross_scope_interest_unbounded
          OR (
                source.cross_scope_producer_relevant

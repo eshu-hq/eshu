@@ -3,7 +3,8 @@
     "group": "completion",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion",
     "tests": [
-      "TestProducerScopeQuiescenceLive"
+      "TestProducerScopeQuiescenceLive",
+      "TestWriteWithVerdictEmptyPassPriorGenerationLive"
     ]
   }
 }
