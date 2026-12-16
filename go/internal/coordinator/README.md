@@ -107,7 +107,8 @@ projected by the protected reconcile instead (migration 368).
 - `Store` — the narrow durable interface `Service` depends on:
   `ReconcileCollectorInstances`, `ListCollectorInstances`, `CreateRun`,
   `CreateRunWithWorkItemsIfNoOpenTargets`, `EnqueueWorkItems`,
-  `ReapExpiredClaims`, `ExpireStaleOpenRuns`, and `ReconcileWorkflowRuns`
+  `ReapExpiredClaims`, `ExpireStaleOpenRuns`,
+  `RetireUnclaimedNonClaimingWorkItems`, and `ReconcileWorkflowRuns`
   (implemented by `storage/postgres.WorkflowControlStore`).
 - `Service` — the long-running loop; wire `Config`, `Store`, `Metrics`, and
   `Logger` then call `Service.Run`.

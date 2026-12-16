@@ -4,10 +4,12 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,8 +28,9 @@ import (
 var ErrWorkflowRetireUnknownInstance = errors.New("retire unclaimed workflow work items: unknown collector instance")
 
 // ErrWorkflowRetireInstanceActive fails a never-claimed retirement while
-// the instance row is still enabled and not deactivated. A live collector
-// may still claim those pending rows, so the disposition is not valid yet.
+// the instance row is still enabled, claim-enabled, and not deactivated. A
+// live collector may still claim those pending rows, so the disposition is not
+// valid yet.
 var ErrWorkflowRetireInstanceActive = errors.New("retire unclaimed workflow work items: collector instance still configured")
 
 // RetiredUnclaimedItem names one work item the sanctioned never-claimed
@@ -51,10 +54,10 @@ const retireUnclaimedOperatorNoteLimit = 500
 // (eshu-hq/eshu#10532).
 //
 // The instance gate runs first: an unknown pair fails closed with
-// ErrWorkflowRetireUnknownInstance and a still-enabled, non-deactivated
-// pair fails closed with ErrWorkflowRetireInstanceActive. Only a known,
-// deconfigured instance proceeds. The gate and the retire are autocommit
-// statements, mirroring the admin skip, and the retire statement rechecks
+// ErrWorkflowRetireUnknownInstance and a still-enabled, claim-enabled,
+// non-deactivated pair fails closed with ErrWorkflowRetireInstanceActive.
+// Only a known, non-claiming or deconfigured instance proceeds. Gate and
+// retire are autocommit statements, mirroring admin skip; the retire rechecks
 // the deconfiguration in the same snapshot as its row locks: a
 // reactivation that commits between the gate and the retire retires
 // nothing (the operator retries into a 409) instead of retiring rows
@@ -115,6 +118,73 @@ func (s *WorkflowControlStore) RetireUnclaimedWorkItems(
 	return retired, nil
 }
 
+// RetireUnclaimedNonClaimingWorkItems retires up to 100 never-claimed pending
+// workflow work items whose registered collector_instances row is non-claiming
+// (enabled = FALSE, claims_enabled = FALSE, or deactivated_at IS NOT NULL)
+// (eshu-hq/eshu#12884). An empty result with a nil error is a safe no-op;
+// repeated coordinator maintenance passes drain any residue without stalling
+// coordinator health on paused zero-replica collector instances.
+func (s *WorkflowControlStore) RetireUnclaimedNonClaimingWorkItems(
+	ctx context.Context,
+	now time.Time,
+) (int, error) {
+	if s.database == nil {
+		return 0, fmt.Errorf("workflow control store database is required")
+	}
+	const message = "retired automatically: never-claimed pending item for non-claiming collector instance"
+	rows, err := s.database.QueryContext(
+		ctx,
+		retireUnclaimedNonClaimingInstancesQuery,
+		now.UTC(),
+		workflow.FailureClassOperatorRetiredUnclaimed,
+		message,
+		workflow.FailureOperationOperatorRetire,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type instanceKey struct {
+		kind       string
+		instanceID string
+	}
+	counts := make(map[instanceKey]int)
+	total := 0
+	for rows.Next() {
+		var workItemID string
+		var scopeID string
+		var collectorKind string
+		var instanceID string
+		if err := rows.Scan(&workItemID, &scopeID, &collectorKind, &instanceID); err != nil {
+			return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+		}
+		counts[instanceKey{kind: collectorKind, instanceID: instanceID}]++
+		total++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("retire unclaimed non-claiming workflow work items: %w", err)
+	}
+	if total == 0 {
+		return 0, nil
+	}
+
+	keys := make([]instanceKey, 0, len(counts))
+	for key := range counts {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b instanceKey) int {
+		return cmp.Or(
+			cmp.Compare(a.kind, b.kind),
+			cmp.Compare(a.instanceID, b.instanceID),
+		)
+	})
+	for _, key := range keys {
+		s.recordUnclaimedRetiredWithTrigger(ctx, key.kind, key.instanceID, counts[key], "automatic")
+	}
+	return total, nil
+}
+
 // retireUnclaimedEligible runs the retire statement on queryer and returns
 // what it transitioned. Queryer is the store's database on the admin path;
 // tests pass a transaction or the database directly to prove the statement's
@@ -159,7 +229,7 @@ func (s *WorkflowControlStore) retireUnclaimedEligible(
 
 // probeRetireUnclaimedInstance reports whether any collector_instances row
 // names the pair (known) and whether that row is still an enabled,
-// non-deactivated configuration (active).
+// claim-enabled, non-deactivated configuration (active).
 func (s *WorkflowControlStore) probeRetireUnclaimedInstance(
 	ctx context.Context,
 	collectorKind string,
@@ -199,9 +269,22 @@ func (s *WorkflowControlStore) recordUnclaimedRetired(
 	instanceID string,
 	count int,
 ) {
+	s.recordUnclaimedRetiredWithTrigger(ctx, collectorKind, instanceID, count, "operator")
+}
+
+func (s *WorkflowControlStore) recordUnclaimedRetiredWithTrigger(
+	ctx context.Context,
+	collectorKind string,
+	instanceID string,
+	count int,
+	trigger string,
+) {
 	// A zero-count call retired nothing, so it logs without touching the
 	// counter: a Sum data point with value 0 would claim work moved that
-	// never moved.
+	// never moved. Metric labels stay frozen at (collector_kind,
+	// collector_instance_id); the structured log carries trigger
+	// ("operator" vs "automatic") so operators can separate manual retirements
+	// from coordinator maintenance passes (#12884).
 	if count > 0 && s.Instruments != nil && s.Instruments.WorkflowUnclaimedRetired != nil {
 		s.Instruments.WorkflowUnclaimedRetired.Add(ctx, int64(count), metric.WithAttributes(
 			telemetry.AttrCollectorKind(collectorKind),
@@ -211,6 +294,7 @@ func (s *WorkflowControlStore) recordUnclaimedRetired(
 	slog.InfoContext(ctx, "workflow unclaimed work items retired",
 		slog.String(telemetry.LogKeyCollectorKind, collectorKind),
 		slog.String("collector_instance_id", instanceID),
+		slog.String("trigger", trigger),
 		slog.Int("retired_count", count),
 	)
 }

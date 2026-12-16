@@ -45,7 +45,7 @@ var workflowRetireUnclaimedGrants = []Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "collector_instances", Privilege: PrivilegeSelect,
-		Columns: []string{"collector_kind", "deactivated_at", "enabled", "instance_id"},
+		Columns: []string{"claims_enabled", "collector_kind", "deactivated_at", "enabled", "instance_id"},
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "workflow_work_items", Privilege: PrivilegeSelect,

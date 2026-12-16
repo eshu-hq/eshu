@@ -47,6 +47,7 @@ var relationShapes = []columnShape{
 	{Schema: "public", Relation: "code_root_verdicts", Column: "scope_id", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "code_root_verdicts", Column: "verdict", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "collector_generation_dead_letters", Column: "scope_id", Type: "pg_catalog.text"},
+	{Schema: "public", Relation: "collector_instances", Column: "claims_enabled", Type: "pg_catalog.bool"},
 	{Schema: "public", Relation: "collector_instances", Column: "collector_kind", Type: "pg_catalog.text"},
 	{Schema: "public", Relation: "collector_instances", Column: "deactivated_at", Type: "pg_catalog.timestamptz"},
 	{Schema: "public", Relation: "collector_instances", Column: "enabled", Type: "pg_catalog.bool"},

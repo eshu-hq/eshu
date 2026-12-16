@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10532 sanctioned never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals, claim-versus-retire race with exactly-once and no deadlock, held-row SKIP LOCKED, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally
+//eshu:readiness:reason #10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally
 //eshu:readiness:env ESHU_POSTGRES_DISPOSABLE ESHU_POSTGRES_DSN
 
 import (
@@ -54,7 +54,7 @@ func seedRetireUnclaimedInstance(t *testing.T, ctx context.Context, database *sq
 INSERT INTO collector_instances (
     instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
     configuration, last_observed_at, deactivated_at, created_at, updated_at
-) VALUES ($1, $2, 'scheduled', $3, FALSE, FALSE, '{}'::jsonb, $4, $5, $4, $4)`,
+) VALUES ($1, $2, 'scheduled', $3, FALSE, $3, '{}'::jsonb, $4, $5, $4, $4)`,
 		instance, string(retireUnclaimedLiveKind), enabled, now, deactivated,
 	); err != nil {
 		t.Fatalf("seed collector instance %s: %v", instance, err)
@@ -853,7 +853,7 @@ func TestRetireUnclaimedLiveRecheckAfterReactivation(t *testing.T) {
 	// The reactivation lands between the gate probe and the retire step.
 	now := time.Now().UTC()
 	if _, err := database.ExecContext(ctx, `
-UPDATE collector_instances SET enabled = TRUE, deactivated_at = NULL, updated_at = $3
+UPDATE collector_instances SET enabled = TRUE, claims_enabled = TRUE, deactivated_at = NULL, updated_at = $3
 WHERE instance_id = $1 AND collector_kind = $2`, instance, string(retireUnclaimedLiveKind), now); err != nil {
 		t.Fatalf("reactivate instance: %v", err)
 	}
@@ -871,4 +871,223 @@ WHERE instance_id = $1 AND collector_kind = $2`, instance, string(retireUnclaime
 			t.Fatalf("%s status = %q, want pending (reactivated instance keeps its rows)", id, status)
 		}
 	}
+
+	// #12884: paused (enabled=true, claims_enabled=false), disabled
+	// (enabled=false), and deactivated (deactivated_at IS NOT NULL) instances
+	// are all eligible for explicit RetireUnclaimedWorkItems and automatic
+	// RetireUnclaimedNonClaimingWorkItems, while an active claiming instance
+	// and an unregistered instance stay untouched. Also proves the LATERAL
+	// EXPLAIN plan over a 500-row active backlog never scans active instances'
+	// rows, and a concurrent ClaimWork racing RetireUnclaimedNonClaimingWorkItems
+	// yields exactly one winner with zero deadlocks.
+	t.Run("paused_claims_disabled_and_auto_retire_12884", func(t *testing.T) {
+		pausedExplicit := retireUnclaimedLiveInstance(t) + "-paused-explicit"
+		pausedAuto := retireUnclaimedLiveInstance(t) + "-paused-auto"
+		disabledAuto := retireUnclaimedLiveInstance(t) + "-disabled-auto"
+		deactivatedAuto := retireUnclaimedLiveInstance(t) + "-deactivated-auto"
+		activeClaiming := retireUnclaimedLiveInstance(t) + "-active-claiming"
+		unknownInst := retireUnclaimedLiveInstance(t) + "-unknown"
+
+		for _, inst := range []string{pausedExplicit, pausedAuto} {
+			if _, err := database.ExecContext(ctx, `
+INSERT INTO collector_instances (
+    instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
+    configuration, last_observed_at, deactivated_at, created_at, updated_at
+) VALUES ($1, $2, 'scheduled', TRUE, FALSE, FALSE, '{}'::jsonb, $3, NULL, $3, $3)`,
+				inst, string(retireUnclaimedLiveKind), now); err != nil {
+				t.Fatalf("seed paused instance %s: %v", inst, err)
+			}
+		}
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO collector_instances (
+    instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
+    configuration, last_observed_at, deactivated_at, created_at, updated_at
+) VALUES ($1, $2, 'scheduled', FALSE, FALSE, TRUE, '{}'::jsonb, $3, NULL, $3, $3)`,
+			disabledAuto, string(retireUnclaimedLiveKind), now); err != nil {
+			t.Fatalf("seed disabled instance %s: %v", disabledAuto, err)
+		}
+		seedRetireUnclaimedInstance(t, ctx, database, deactivatedAuto, false)
+		seedRetireUnclaimedInstance(t, ctx, database, activeClaiming, true)
+
+		pausedRunID := "retire-paused-12884-run"
+		seedRetireUnclaimedRun(t, ctx, database, pausedRunID, "collection_active")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-explicit", pausedRunID, pausedExplicit, "scope-12884-explicit")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-auto", pausedRunID, pausedAuto, "scope-12884-auto")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-disabled", pausedRunID, disabledAuto, "scope-12884-disabled")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-deactivated", pausedRunID, deactivatedAuto, "scope-12884-deactivated")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-active", pausedRunID, activeClaiming, "scope-12884-active")
+		seedRetireUnclaimedItem(t, ctx, database, "retire-12884-unknown", pausedRunID, unknownInst, "scope-12884-unknown")
+
+		// Explicit operator retirement succeeds on enabled=true, claims_enabled=false.
+		explicitRetired, err := store.RetireUnclaimedWorkItems(ctx, retireUnclaimedLiveKind, pausedExplicit, "paused zero-replica instance")
+		if err != nil {
+			t.Fatalf("RetireUnclaimedWorkItems(pausedExplicit) error = %v, want nil", err)
+		}
+		if len(explicitRetired) != 1 || explicitRetired[0].WorkItemID != "retire-12884-explicit" {
+			t.Fatalf("explicitRetired = %+v, want [retire-12884-explicit]", explicitRetired)
+		}
+
+		// Automatic coordinator retirement retires paused, disabled, and deactivated rows; active and unknown stay pending.
+		autoCount, err := store.RetireUnclaimedNonClaimingWorkItems(ctx, now)
+		if err != nil {
+			t.Fatalf("RetireUnclaimedNonClaimingWorkItems() error = %v, want nil", err)
+		}
+		if autoCount != 3 {
+			t.Fatalf("autoCount = %d, want 3 (paused, disabled, deactivated)", autoCount)
+		}
+		for _, retiredID := range []string{"retire-12884-auto", "retire-12884-disabled", "retire-12884-deactivated"} {
+			if st, cls, op, term := retireUnclaimedItemStatus(t, ctx, database, retiredID); st != "failed_terminal" || cls != workflow.FailureClassOperatorRetiredUnclaimed || op != workflow.FailureOperationOperatorRetire || !term {
+				t.Fatalf("%s = (%q, %q, %q, %t), want failed_terminal/%s/%s/true", retiredID, st, cls, op, term, workflow.FailureClassOperatorRetiredUnclaimed, workflow.FailureOperationOperatorRetire)
+			}
+		}
+		for _, stayPending := range []string{"retire-12884-active", "retire-12884-unknown"} {
+			if st, _, _, _ := retireUnclaimedItemStatus(t, ctx, database, stayPending); st != "pending" {
+				t.Fatalf("%s status = %q, want pending", stayPending, st)
+			}
+		}
+
+		// Second call is an idempotent no-op.
+		secondAuto, err := store.RetireUnclaimedNonClaimingWorkItems(ctx, now.Add(time.Minute))
+		if err != nil || secondAuto != 0 {
+			t.Fatalf("second RetireUnclaimedNonClaimingWorkItems() = (%d, %v), want (0, nil)", secondAuto, err)
+		}
+
+		// Plan proof (#12884 P1-1): bulk-seed a production-shaped fleet across
+		// 20 active claiming instances (10,000 rows: 9,000 completed + 1,000
+		// open pending across the 20 active instances), ANALYZE, and prove the
+		// LATERAL query probes workflow_work_items through the composite
+		// (collector_kind, collector_instance_id, status) index with zero
+		// Seq Scan on workflow_work_items and zero rows returned.
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO workflow_work_items (
+    work_item_id, run_id, collector_kind, collector_instance_id, source_system,
+    scope_id, acceptance_unit_id, source_run_id, generation_id, status,
+    attempt_count, current_claim_id, current_owner_id, created_at, updated_at
+)
+SELECT
+    'retire-12884-backlog-' || gs::text,
+    $1,
+    $2,
+    $3 || '-' || (gs % 20)::text,
+    $2,
+    'scope-12884-backlog-' || gs::text,
+    'unit-12884-backlog-' || gs::text,
+    'gen-12884-backlog-' || gs::text,
+    'gen-12884-backlog-' || gs::text,
+    CASE WHEN gs % 10 = 0 THEN 'pending' ELSE 'complete' END,
+    CASE WHEN gs % 10 = 0 THEN 0 ELSE 1 END,
+    NULL,
+    NULL,
+    $4,
+    $4
+FROM generate_series(1, 10000) AS gs`,
+			pausedRunID, string(retireUnclaimedLiveKind), activeClaiming, now,
+		); err != nil {
+			t.Fatalf("bulk-seed active backlog: %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `ANALYZE collector_instances; ANALYZE workflow_work_items;`); err != nil {
+			t.Fatalf("ANALYZE: %v", err)
+		}
+		var planJSON string
+		if err := database.QueryRowContext(
+			ctx,
+			"EXPLAIN (ANALYZE, FORMAT JSON) "+retireUnclaimedNonClaimingInstancesQuery,
+			now.Add(2*time.Minute),
+			workflow.FailureClassOperatorRetiredUnclaimed,
+			"plan proof",
+			workflow.FailureOperationOperatorRetire,
+		).Scan(&planJSON); err != nil {
+			t.Fatalf("EXPLAIN ANALYZE non-claiming retire: %v", err)
+		}
+		if strings.Contains(planJSON, `"Node Type": "Seq Scan"`) && strings.Contains(planJSON, `"Relation Name": "workflow_work_items"`) {
+			// Verify no Seq Scan node targets workflow_work_items specifically
+			// (collector_instances is tiny and legitimately Seq Scanned).
+			if strings.Contains(planJSON, "\"Node Type\": \"Seq Scan\",\n") {
+				for _, chunk := range strings.Split(planJSON, `"Node Type": "Seq Scan"`) {
+					if len(chunk) > 260 {
+						chunk = chunk[:260]
+					}
+					if strings.Contains(chunk, `"Relation Name": "workflow_work_items"`) {
+						t.Fatalf("non-claiming retire plan used Seq Scan on workflow_work_items: %s", planJSON)
+					}
+				}
+			}
+		}
+		if !strings.Contains(planJSON, `"workflow_work_items_claimable_idx"`) && !strings.Contains(planJSON, `"workflow_work_items_fair_claim_idx"`) {
+			t.Fatalf("non-claiming retire plan did not seek a (collector_kind, collector_instance_id, status) index on workflow_work_items: %s", planJSON)
+		}
+
+		// Concurrent claim-versus-automatic-retire race (#12884 P2-2): a
+		// collector claiming a row on a freshly-paused instance races
+		// RetireUnclaimedNonClaimingWorkItems; exactly one wins per row, zero
+		// deadlocks.
+		raceInst := retireUnclaimedLiveInstance(t) + "-auto-race"
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO collector_instances (
+    instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
+    configuration, last_observed_at, deactivated_at, created_at, updated_at
+) VALUES ($1, $2, 'scheduled', TRUE, FALSE, FALSE, '{}'::jsonb, $3, NULL, $3, $3)`,
+			raceInst, string(retireUnclaimedLiveKind), now); err != nil {
+			t.Fatalf("seed race instance: %v", err)
+		}
+		const raceItems = 8
+		for i := range raceItems {
+			seedRetireUnclaimedItem(t, ctx, database, fmt.Sprintf("retire-12884-race-%02d", i), pausedRunID, raceInst, fmt.Sprintf("scope-12884-race-%02d", i))
+		}
+		var wg sync.WaitGroup
+		var claimWins atomic.Int64
+		var retireWins atomic.Int64
+		var raceErrs []error
+		var raceMu sync.Mutex
+		recordErr := func(err error) {
+			if err == nil {
+				return
+			}
+			raceMu.Lock()
+			raceErrs = append(raceErrs, err)
+			raceMu.Unlock()
+		}
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			for i := range raceItems {
+				_, _, ok, err := store.ClaimNextEligible(ctx, workflow.ClaimSelector{
+					CollectorKind:       retireUnclaimedLiveKind,
+					CollectorInstanceID: raceInst,
+					OwnerID:             "auto-race-owner",
+					ClaimID:             fmt.Sprintf("auto-race-claim-%d", i),
+					RotationSalt:        "auto-race-salt",
+				}, now.Add(3*time.Minute), workflow.DefaultClaimLeaseTTL())
+				if err != nil {
+					recordErr(err)
+					return
+				}
+				if ok {
+					claimWins.Add(1)
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			for range 3 {
+				n, err := store.RetireUnclaimedNonClaimingWorkItems(ctx, now.Add(3*time.Minute))
+				if err != nil {
+					recordErr(err)
+					return
+				}
+				retireWins.Add(int64(n))
+			}
+		}()
+		close(start)
+		wg.Wait()
+		if len(raceErrs) != 0 {
+			t.Fatalf("claim-vs-auto-retire race errors: %v", raceErrs)
+		}
+		if got := claimWins.Load() + retireWins.Load(); got != raceItems {
+			t.Fatalf("claimWins (%d) + retireWins (%d) = %d, want exactly %d", claimWins.Load(), retireWins.Load(), got, raceItems)
+		}
+	})
 }

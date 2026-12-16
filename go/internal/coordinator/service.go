@@ -37,6 +37,11 @@ type Store interface {
 	// non-terminal runs older than maxAge (eshu-hq/eshu#10791), so one
 	// stuck-open run cannot hold its targets' open-target guard forever.
 	ExpireStaleOpenRuns(context.Context, time.Time, time.Duration) ([]workflow.ExpiredStaleRunItem, error)
+	// RetireUnclaimedNonClaimingWorkItems terminal-fails never-claimed pending
+	// work items whose registered collector_instances row is non-claiming
+	// (enabled=false, claims_enabled=false, or deactivated_at IS NOT NULL)
+	// (eshu-hq/eshu#12884), so paused instances cannot stall coordinator health.
+	RetireUnclaimedNonClaimingWorkItems(context.Context, time.Time) (int, error)
 }
 
 // GovernanceAuditAppender records validation-safe hosted governance audit events.
@@ -265,6 +270,9 @@ func (s Service) Run(ctx context.Context) error {
 	if s.Config.DeploymentMode == deploymentModeActive {
 		if err := s.runReapExpiredClaims(ctx); err != nil {
 			return fmt.Errorf("initial expired-claim reap: %w", err)
+		}
+		if err := s.runRetireUnclaimedNonClaimingWorkItems(ctx); err != nil {
+			return fmt.Errorf("initial non-claiming unclaimed work-item retirement: %w", err)
 		}
 		if err := s.runWorkflowReconciliation(ctx); err != nil {
 			return fmt.Errorf("initial workflow run reconciliation: %w", err)
