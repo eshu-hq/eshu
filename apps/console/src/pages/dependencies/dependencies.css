@@ -1,5 +1,11 @@
 /* Dependencies workbench (issue #12691): Repository Graph tab layout. */
+.dep-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .dep-graph-table {
+  min-width: 660px;
   width: 100%;
   table-layout: fixed;
 }
@@ -9,13 +15,22 @@
 }
 
 .dep-graph-table th:first-child {
-  width: 48%;
+  width: 40%;
 }
 
 .dep-graph-table th:nth-child(2),
 .dep-graph-table th:nth-child(3) {
-  width: 15%;
+  width: 18%;
   text-align: right;
+}
+
+.dep-graph-table th:nth-child(4) {
+  width: 24%;
+}
+
+.dep-pager-meta {
+  font-size: 0.78rem;
+  margin-right: auto;
 }
 
 .dep-graph-table td:first-child {

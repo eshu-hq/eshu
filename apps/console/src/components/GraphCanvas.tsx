@@ -1,5 +1,5 @@
 // components/GraphCanvas.tsx
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import type { GraphModel, GraphNode } from "../console/types";
 import { LAYER_COLOR, KIND_COLOR } from "../console/types";
@@ -90,6 +90,12 @@ export function GraphCanvas({
   readonly onSelect?: (n: GraphNode) => void;
   readonly selectedId?: string;
 }): React.JSX.Element {
+  const clipIdBase = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const clipHero = `${clipIdBase}-hero`;
+  const clipHeroVuln = `${clipIdBase}-hero-vuln`;
+  const clipStd = `${clipIdBase}-std`;
+  const clipStdVuln = `${clipIdBase}-std-vuln`;
+
   const [vt, setVt] = useState({ x: 0, y: 0, k: 1 });
   const [hover, setHover] = useState<string | null>(null);
   const [pan, setPan] = useState<{ ox: number; oy: number; sx: number; sy: number } | null>(null);
@@ -204,6 +210,18 @@ export function GraphCanvas({
             >
               <path d="M0 0 L8 4 L0 8 Z" fill="var(--teal)" />
             </marker>
+            <clipPath id={clipHero}>
+              <rect x="36" y="0" width="150" height="64" />
+            </clipPath>
+            <clipPath id={clipHeroVuln}>
+              <rect x="36" y="0" width="134" height="64" />
+            </clipPath>
+            <clipPath id={clipStd}>
+              <rect x="36" y="0" width="130" height="56" />
+            </clipPath>
+            <clipPath id={clipStdVuln}>
+              <rect x="36" y="0" width="114" height="56" />
+            </clipPath>
           </defs>
           <g transform={`translate(${vt.x} ${vt.y}) scale(${vt.k})`}>
             {graph.edges.map((e, i) => {
@@ -273,17 +291,30 @@ export function GraphCanvas({
                     onSelect?.(n);
                   }}
                 >
+                  <title>{n.sub ? `${n.label} — ${n.sub}` : n.label}</title>
                   <rect className="gnode-box" width={w} height={h} rx="12" />
                   <rect className="gnode-accent" width="4" height={h} rx="2" />
                   <circle className="gnode-dot" cx="22" cy={h / 2} r="6" />
-                  <text className="gnode-label" x="38" y={n.sub ? h / 2 - 4 : h / 2 + 5}>
-                    {n.label}
-                  </text>
-                  {n.sub ? (
-                    <text className="gnode-sub" x="38" y={h / 2 + 14}>
-                      {n.sub}
+                  <g
+                    clipPath={`url(#${
+                      n.hero
+                        ? n.kind === "vuln"
+                          ? clipHeroVuln
+                          : clipHero
+                        : n.kind === "vuln"
+                          ? clipStdVuln
+                          : clipStd
+                    })`}
+                  >
+                    <text className="gnode-label" x="38" y={n.sub ? h / 2 - 4 : h / 2 + 5}>
+                      {n.label}
                     </text>
-                  ) : null}
+                    {n.sub ? (
+                      <text className="gnode-sub" x="38" y={h / 2 + 14}>
+                        {n.sub}
+                      </text>
+                    ) : null}
+                  </g>
                   {n.kind === "vuln" ? (
                     <text className="gnode-flag" x={w - 15} y={h / 2 + 5}>
                       !

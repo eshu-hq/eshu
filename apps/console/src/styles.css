@@ -295,7 +295,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -0.02em; font-weight: 700; }
 .gnode.is-hero .gnode-box { fill: color-mix(in oklab, var(--nc) 12%, var(--bg-raised)); stroke: var(--nc); stroke-width: 1.6; }
 .gnode-accent { fill: var(--nc); }
 .gnode-dot { fill: var(--nc); }
-.gnode-label { fill: var(--bone); font-size: 15px; font-weight: 650; font-family: var(--mono); }
+.gnode-label { fill: var(--bone); font-size: 13px; font-weight: 650; font-family: var(--mono); }
 .gnode-sub { fill: var(--subtle); font-size: 11px; }
 .gnode-flag { fill: var(--crit); font-size: 16px; font-weight: 800; text-anchor: middle; }
 

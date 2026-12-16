@@ -96,8 +96,16 @@ export function ChangedSinceGenerationsPanel({
 
       {generations ? (
         <>
-          <div className="table-scroll" tabIndex={0}>
-            <table className="tbl wide" data-testid="changed-since-generations-table">
+          <div
+            aria-label="Generation lifecycle table"
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+          >
+            <table
+              className="tbl changed-since-gen-table"
+              data-testid="changed-since-generations-table"
+            >
               <thead>
                 <tr>
                   <th>Generation</th>

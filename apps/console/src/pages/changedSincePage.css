@@ -188,6 +188,28 @@
   overflow-x: auto;
 }
 
+.changed-since-page .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.changed-since-gen-table {
+  min-width: 560px;
+  width: 100%;
+}
+
+.changed-since-gen-id {
+  display: block;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changed-since-action-btn {
+  white-space: nowrap;
+}
+
 .changed-since-summary {
   align-items: center;
   display: flex;

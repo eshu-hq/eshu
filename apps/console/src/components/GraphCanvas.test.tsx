@@ -126,4 +126,35 @@ describe("GraphCanvas", () => {
     expect(node).toHaveFocus();
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
+
+  it("clips long node labels and subtitles inside node box bounds and exposes a full tooltip title", () => {
+    const { container } = render(
+      <GraphCanvas
+        graph={{
+          edges: [],
+          nodes: [
+            {
+              col: 0,
+              hero: true,
+              id: "workload:repository:r_2136d26e:android-github-runner",
+              kind: "service",
+              label: "android-github-runner",
+              sub: "workload:repository:r_2136d26e:android-github-runner",
+            },
+          ],
+        }}
+      />,
+    );
+
+    const gnode = container.querySelector(".gnode");
+    const clippedGroup = gnode?.querySelector("g[clip-path]");
+    expect(clippedGroup).not.toBeNull();
+    const clipId = clippedGroup?.getAttribute("clip-path")?.match(/url\(#([^)]+)\)/)?.[1];
+    expect(clipId).toBeTruthy();
+    const clipRect = container.querySelector(`clipPath[id="${clipId}"] rect`);
+    expect(Number(clipRect?.getAttribute("width"))).toBeLessThan(196);
+    expect(gnode?.querySelector("title")?.textContent).toBe(
+      "android-github-runner — workload:repository:r_2136d26e:android-github-runner",
+    );
+  });
 });

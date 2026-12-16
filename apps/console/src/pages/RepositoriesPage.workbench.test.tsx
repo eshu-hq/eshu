@@ -6,6 +6,9 @@
 //   (c) a fast selection switch never shows the previous repository's detail;
 //   (e) a ready boot catalog means zero /api/v0/repositories requests;
 // plus: inactive workbench tabs issue zero requests.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
@@ -170,6 +173,26 @@ describe("Repository Directory (catalog-backed, client-windowed)", () => {
     await act(async () => pending.get("repository:repo-2")?.(stats("repository:repo-2", 222)));
     expect(await screen.findAllByText("222")).not.toHaveLength(0);
     expect(screen.queryByText("111")).not.toBeInTheDocument();
+  });
+
+  it("wraps the repository directory table in a keyboard-focusable horizontal scroll region with real CSS overflow", async () => {
+    const css = readFileSync(resolve(__dirname, "./repositories.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const { client } = recordingClient();
+      render(
+        <RepositoriesPage client={client} model={demoModel} repositoryCatalog={readyCatalog(6)} />,
+        { wrapper: MemoryRouter },
+      );
+      expect(await screen.findByText("6 repositories")).toBeInTheDocument();
+      const region = screen.getByRole("region", { name: "Repository directory table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      style.remove();
+    }
   });
 });
 

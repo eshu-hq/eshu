@@ -20,6 +20,7 @@ import {
 } from "../../api/eshuEcosystemGraph";
 import type { EcosystemGraph, EcosystemScope } from "../../api/eshuEcosystemGraph";
 import { Badge, FreshDot, Panel, StatTile, TruthChip } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 import "../liveInventory.css";
 import "../repositories.css";
@@ -32,6 +33,7 @@ const SCOPES: ReadonlyArray<{ readonly id: EcosystemScope; readonly label: strin
 ];
 
 const LANGUAGE_BADGES = 3;
+const DEP_GRAPH_PAGE_SIZE = 50;
 
 // ecosystemEmptyMessage explains an empty table honestly for the scope.
 export function ecosystemEmptyMessage(scope: EcosystemScope, filtered: boolean, q: string): string {
@@ -59,6 +61,7 @@ export default function EcosystemDependencyPanel({
   const [scope, setScope] = useState<EcosystemScope>("connected");
   const [query, setQuery] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const loaded = useAsyncResource<EcosystemGraph>(
     () => loadEcosystemDependencyGraph(client as EshuApiClient, { scope }),
     [client, scope],
@@ -75,6 +78,10 @@ export default function EcosystemDependencyPanel({
   const repos = useMemo(() => graph?.repositories ?? [], [graph]);
   const incoming = useMemo(() => incomingEdgesByTarget(repos), [repos]);
   const visible = filterEcosystemRepositories(repos, query);
+  const pageCount = Math.max(1, Math.ceil(visible.length / DEP_GRAPH_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageStart = safePage * DEP_GRAPH_PAGE_SIZE;
+  const pageRows = visible.slice(pageStart, pageStart + DEP_GRAPH_PAGE_SIZE);
   const selected = visible.find((repo) => ecosystemRepoKey(repo) === selectedKey) ?? null;
   const pending = Boolean(client) && (loaded.loading || (graph === null && loaded.error === null));
   const failed = !pending && loaded.error !== null;
@@ -83,10 +90,12 @@ export default function EcosystemDependencyPanel({
     if (next === scope) return;
     setScope(next);
     setSelectedKey(null);
+    setPage(0);
   };
 
   const changeQuery = (next: string): void => {
     setQuery(next);
+    setPage(0);
     if (selectedKey === null) return;
     const stillVisible = filterEcosystemRepositories(repos, next).some(
       (repo) => ecosystemRepoKey(repo) === selectedKey,
@@ -95,9 +104,16 @@ export default function EcosystemDependencyPanel({
   };
 
   // pivot selects a repository from the detail pane, clearing a filter that
-  // would otherwise hide it.
+  // would otherwise hide it and jumping to the page holding the target row.
   const pivot = (key: string): void => {
-    if (!visible.some((repo) => ecosystemRepoKey(repo) === key)) setQuery("");
+    const inVisible = visible.findIndex((repo) => ecosystemRepoKey(repo) === key);
+    if (inVisible === -1) {
+      setQuery("");
+      const inAll = repos.findIndex((repo) => ecosystemRepoKey(repo) === key);
+      setPage(inAll >= 0 ? Math.floor(inAll / DEP_GRAPH_PAGE_SIZE) : 0);
+    } else {
+      setPage(Math.floor(inVisible / DEP_GRAPH_PAGE_SIZE));
+    }
     setSelectedKey(key);
   };
 
@@ -141,19 +157,19 @@ export default function EcosystemDependencyPanel({
       <div className="grid g-4">
         <StatTile
           label="Repositories"
-          value={graph ? `${visible.length} / ${graph.totalRepos}` : "—"}
+          value={graph ? `${fmt(visible.length)} / ${fmt(graph.totalRepos)}` : "—"}
           color="var(--blue)"
           sub={graph?.truncated ? "graph truncated by server cap" : "shown / in scope"}
         />
         <StatTile
           label="Cross-repo edges"
-          value={graph ? ecosystemEdgeCount(repos) : "—"}
+          value={graph ? fmt(ecosystemEdgeCount(repos)) : "—"}
           color="var(--teal)"
           sub="typed outgoing edges"
         />
         <StatTile
           label="Depended on"
-          value={graph ? dependedOnCount(repos, incoming) : "—"}
+          value={graph ? fmt(dependedOnCount(repos, incoming)) : "—"}
           color="var(--violet)"
           sub="repos with a dependent"
         />
@@ -190,66 +206,104 @@ export default function EcosystemDependencyPanel({
               <p>Loading dependency graph…</p>
             </div>
           ) : (
-            <table className="tbl repo-table dep-graph-table">
-              <thead>
-                <tr>
-                  <th>Repository</th>
-                  <th>Depends on</th>
-                  <th>Dependents</th>
-                  <th>Languages</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((repo) => {
-                  const key = ecosystemRepoKey(repo);
-                  const dependents = incoming.get(key)?.length ?? 0;
-                  return (
-                    <tr
-                      key={key}
-                      className={selected !== null && key === selectedKey ? "is-sel" : undefined}
-                      onClick={() => setSelectedKey(key)}
-                    >
-                      <td className="t-name">
-                        <button
-                          type="button"
-                          className="dep-row-select"
-                          aria-pressed={key === selectedKey}
+            <>
+              <div
+                aria-label="Cross-repo dependency graph table"
+                className="dep-table-scroll"
+                role="region"
+                tabIndex={0}
+              >
+                <table className="tbl repo-table dep-graph-table">
+                  <thead>
+                    <tr>
+                      <th>Repository</th>
+                      <th>Depends on</th>
+                      <th>Dependents</th>
+                      <th>Languages</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((repo) => {
+                      const key = ecosystemRepoKey(repo);
+                      const dependents = incoming.get(key)?.length ?? 0;
+                      return (
+                        <tr
+                          key={key}
+                          className={
+                            selected !== null && key === selectedKey ? "is-sel" : undefined
+                          }
                           onClick={() => setSelectedKey(key)}
                         >
-                          <span className="repo-cell-name">{repo.name || repo.repoSlug}</span>
-                        </button>
-                        {repo.repoSlug !== "" ? (
-                          <span className="repo-cell-slug mono">{repo.repoSlug}</span>
-                        ) : null}
-                      </td>
-                      <td className="mono">{repo.edges.length}</td>
-                      <td className="mono">{dependents}</td>
-                      <td>
-                        <span className="repo-cell-badges">
-                          {repo.languages.slice(0, LANGUAGE_BADGES).map((language) => (
-                            <Badge key={language} tone="neutral">
-                              {language}
-                            </Badge>
-                          ))}
-                          {repo.languages.length === 0 ? <span className="t-mut">—</span> : null}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {visible.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="empty">
-                      {failed
-                        ? `Failed to load: ${loaded.error ?? ""}`
-                        : !client
-                          ? "Dependency graph unavailable from this source."
-                          : ecosystemEmptyMessage(scope, repos.length > 0, query)}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
+                          <td className="t-name">
+                            <button
+                              type="button"
+                              className="dep-row-select"
+                              aria-pressed={key === selectedKey}
+                              onClick={() => setSelectedKey(key)}
+                            >
+                              <span className="repo-cell-name">{repo.name || repo.repoSlug}</span>
+                            </button>
+                            {repo.repoSlug !== "" ? (
+                              <span className="repo-cell-slug mono">{repo.repoSlug}</span>
+                            ) : null}
+                          </td>
+                          <td className="mono">{repo.edges.length}</td>
+                          <td className="mono">{dependents}</td>
+                          <td>
+                            <span className="repo-cell-badges">
+                              {repo.languages.slice(0, LANGUAGE_BADGES).map((language) => (
+                                <Badge key={language} tone="neutral">
+                                  {language}
+                                </Badge>
+                              ))}
+                              {repo.languages.length === 0 ? (
+                                <span className="t-mut">—</span>
+                              ) : null}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {visible.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="empty">
+                          {failed
+                            ? `Failed to load: ${loaded.error ?? ""}`
+                            : !client
+                              ? "Dependency graph unavailable from this source."
+                              : ecosystemEmptyMessage(scope, repos.length > 0, query)}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+              {visible.length > DEP_GRAPH_PAGE_SIZE ? (
+                <nav aria-label="Cross-repo dependency graph pagination" className="pager-row">
+                  <span className="t-mut dep-pager-meta">
+                    Rows {(pageStart + 1).toLocaleString()}–
+                    {(pageStart + pageRows.length).toLocaleString()} of{" "}
+                    {visible.length.toLocaleString()}
+                  </span>
+                  <button
+                    className="btn-ghost"
+                    disabled={safePage <= 0}
+                    onClick={() => setPage(safePage - 1)}
+                    type="button"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    className="btn-ghost"
+                    disabled={safePage >= pageCount - 1}
+                    onClick={() => setPage(safePage + 1)}
+                    type="button"
+                  >
+                    Next
+                  </button>
+                </nav>
+              ) : null}
+            </>
           )}
         </Panel>
 
