@@ -429,3 +429,48 @@ func (executor schemaConnectionExecutor) applyTrackedMigration(
 	)
 	return nil
 }
+
+const (
+	domainFamilyNotNullValidateMigrationPath      = "go/internal/storage/postgres/migrations/516_fact_records_domain_family_not_null_validate.sql"
+	factRecordsPartitionDeltaTriggerMigrationPath = "go/internal/storage/postgres/migrations/517b_fact_records_partition_delta_trigger.sql"
+)
+
+func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {
+	return migrationPath == domainFamilyNotNullValidateMigrationPath ||
+		migrationPath == factRecordsPartitionDeltaTriggerMigrationPath
+}
+
+// factRecordsHasNullDomainFamilyForDeferral checks whether migrations 516
+// (VALIDATE CONSTRAINT fact_records_domain_family_not_null) and 517b
+// (fact_records_capture_partition_delta trigger writing OLD.domain_family to a
+// NOT NULL delta column) must defer while the online domain_family backfill
+// drains pre-existing NULL rows (#12911). Checks the O(1) completion marker
+// first so converged clusters never scan fact_records.
+func (executor schemaConnectionExecutor) factRecordsHasNullDomainFamilyForDeferral(ctx context.Context) (bool, error) {
+	var ready bool
+	if err := executor.conn.QueryRowContext(ctx, `
+		SELECT CASE
+			WHEN to_regclass('fact_records_domain_family_backfill_markers') IS NULL THEN FALSE
+			ELSE EXISTS (
+				SELECT 1
+				FROM fact_records_domain_family_backfill_markers
+				WHERE marker_name = $1
+			)
+		END`, FactRecordsDomainFamilyBackfillMarker).Scan(&ready); err != nil {
+		return false, fmt.Errorf("probe fact_records_domain_family_backfill_markers for bootstrap deferral: %w", err)
+	}
+	if ready {
+		return false, nil
+	}
+	var hasNull bool
+	if err := executor.conn.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM fact_records
+			WHERE domain_family IS NULL
+			LIMIT 1
+		)`).Scan(&hasNull); err != nil {
+		return false, fmt.Errorf("probe fact_records.domain_family NULL rows for bootstrap deferral: %w", err)
+	}
+	return hasNull, nil
+}

@@ -150,3 +150,29 @@ func (e *recordingLockTimeoutExecutor) execContextWithLockTimeout(
 	e.lockTimeouts = append(e.lockTimeouts, lockTimeout)
 	return result{}, nil
 }
+
+func TestIsDomainFamilyNotNullDependentMigration(t *testing.T) {
+	t.Parallel()
+
+	defs := BootstrapDefinitions()
+	deferred := map[string]bool{}
+	for _, def := range defs {
+		if isDomainFamilyNotNullDependentMigration(def.Path) {
+			deferred[def.Path] = true
+		}
+	}
+	if len(deferred) != 2 ||
+		!deferred[domainFamilyNotNullValidateMigrationPath] ||
+		!deferred[factRecordsPartitionDeltaTriggerMigrationPath] {
+		t.Fatalf("deferred migrations = %v, want exact set {516, 517b}", deferred)
+	}
+	for _, mustApply := range []string{
+		"go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql",
+		"go/internal/storage/postgres/migrations/515_fact_records_domain_family_not_null_not_valid.sql",
+		"go/internal/storage/postgres/migrations/517_fact_records_partition_shadow.sql",
+	} {
+		if isDomainFamilyNotNullDependentMigration(mustApply) {
+			t.Fatalf("migration %q must not be deferred when domain_family NULL rows exist", mustApply)
+		}
+	}
+}

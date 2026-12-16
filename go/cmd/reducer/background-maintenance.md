@@ -143,22 +143,24 @@ Signals:
 ## `fact_records.domain_family` online backfill
 
 `startFactRecordsDomainFamilyBackfill` (`fact_records_domain_family_backfill.go`,
-#11944 Stage 2B PR2b) runs inside `startGeneralMaintenanceLoops` under session
-advisory lock `(5318, 11944)` on a dedicated connection. Each bounded pass
-calls `postgres.RunFactRecordsDomainFamilyBackfillPass` with
-`batchesPerPass=25`, `pageSize=1000`, and a `1m` pass budget: when
-`fact_records_domain_family_v1` is already present it returns without scanning
-`fact_records`; otherwise each short transaction reads and locks the persistent
-cursor in `fact_records_domain_family_backfill_progress`, keyset-pages
-`fact_records_pkey` (`fact_id > $cursor AND domain_family IS NULL`), resolves
+#11944 Stage 2B PR2b, #12911) runs inside `startGeneralMaintenanceLoops` under
+session advisory lock `(5318, 11944)` on a dedicated connection. Each bounded
+pass calls `family.RunPass` (`go/internal/storage/postgres/backfill/domain/family`)
+with `batchesPerPass=25`, `pageSize=1000`, `blocksPerBatch=512` (4 MB sequential
+heap blocks), and a `1m` pass budget: when `fact_records_domain_family_v1` is
+already present it returns without scanning `fact_records`; otherwise each short
+transaction reads and locks the persistent `"ctid:(block,offset)"` cursor in
+`fact_records_domain_family_backfill_progress` (restarting legacy hex `fact_id`
+cursors from `ctid:(0,0)`), scans sequential heap page ranges via `Tid Range Scan`
+(`ctid > $cursor AND ctid < ($endBlock,1) AND domain_family IS NULL`), resolves
 each `fact_kind` fail-closed via `facts.DomainFamilyForFactKind` (rolling back
-without advancing the cursor on an unmapped kind), executes a guarded
-`unnest` `UPDATE` (`AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`),
+without advancing the cursor on an unmapped kind), executes a direct `Tid Scan`
+`unnest` `UPDATE` (`f.ctid = v.row_ctid AND f.fact_id = v.fact_id AND f.domain_family IS NULL AND f.fact_kind = v.fact_kind`),
 and updates the cursor in the same transaction. Two-sweep completion: hitting
-EOF with `sweep_rows_updated > 0` resets `cursor_fact_id=''` and
+EOF with `sweep_rows_updated > 0` resets the cursor to `ctid:(0,0)` and
 `sweep_rows_updated=0`, increments `sweep_number`, and sleeps at
 `IdlePollInterval` before running a clean verification sweep; only a full sweep
-from `''` to EOF with `sweep_rows_updated == 0` stamps
+from `ctid:(0,0)` to EOF with `sweep_rows_updated == 0` stamps
 `fact_records_domain_family_v1`. Signals:
 `eshu_dp_fact_records_domain_family_backfill_passes_total`,
 `eshu_dp_fact_records_domain_family_backfill_duration_seconds`,

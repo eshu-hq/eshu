@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/domain/family"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -137,16 +138,16 @@ func runFactRecordsDomainFamilyBackfill(
 		started := time.Now()
 		ran, err := withFactRecordsDomainFamilyBackfillLeadership(ctx, database, func(passCtx context.Context, conn *sql.Conn) error {
 			bound := packageManifestBackfillConn{conn: conn}
-			var passErr error
-			report, passErr = postgres.RunFactRecordsDomainFamilyBackfillPass(
+			ctidReport, passErr := family.RunPass(
 				passCtx,
 				bound,
-				postgres.FactRecordsDomainFamilyBackfillOptions{
+				family.Options{
 					BatchesPerPass: cfg.BatchesPerPass,
 					PageSize:       cfg.PageSize,
 					PassBudget:     factRecordsDomainFamilyBackfillPassBudget,
 				},
 			)
+			report = mapDomainFamilyCTIDReport(ctidReport)
 			return passErr
 		})
 		if ctx.Err() != nil {
@@ -189,6 +190,19 @@ func runFactRecordsDomainFamilyBackfill(
 			return ctx.Err()
 		case <-timer.C:
 		}
+	}
+}
+
+func mapDomainFamilyCTIDReport(r family.Report) postgres.FactRecordsDomainFamilyBackfillReport {
+	return postgres.FactRecordsDomainFamilyBackfillReport{
+		RowsUpdated:   r.RowsUpdated,
+		BatchesRun:    r.BatchesRun,
+		SweepComplete: r.SweepComplete,
+		Ready:         r.Ready,
+		AlreadyReady:  r.AlreadyReady,
+		MarkedReady:   r.MarkedReady,
+		CursorFactID:  r.Cursor,
+		SweepNumber:   r.SweepNumber,
 	}
 }
 
