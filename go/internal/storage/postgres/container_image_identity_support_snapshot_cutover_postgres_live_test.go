@@ -6,11 +6,13 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -315,4 +317,171 @@ FROM generate_series(1, $4::integer) AS n
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit legacy-cutover snapshot seed: %v", err)
 	}
+}
+
+// TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive proves
+// on live PG18 (full ApplyBootstrap schema) that the rewritten SBOM query keeps
+// 0/0 EXCEPT ALL parity, respects protectedImpactStaticFactSQL, filters
+// ingestion_scopes by collector_kind, and uses fact_records_scope_generation_idx
+// (never fact_records_scope_generation_keyset_idx) in auto and generic plans (#12901).
+func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *testing.T) {
+	dsn := ""
+	for _, key := range []string{"ESHU_POSTGRES_TEST_DSN", "ESHU_TEST_POSTGRES_DSN", "ESHU_POSTGRES_DSN"} {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			dsn = v
+			break
+		}
+	}
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN or ESHU_TEST_POSTGRES_DSN to run the SBOM EXPLAIN/parity proof")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	database, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := ApplyBootstrap(ctx, SQLDB{DB: database}); err != nil {
+		t.Fatalf("apply bootstrap: %v", err)
+	}
+	cleanup := func(c context.Context) {
+		_, _ = database.ExecContext(c, `DELETE FROM ingestion_scopes WHERE scope_id LIKE 'sbom-12901-%' OR scope_id = 'image://derived/sbom-12901'`)
+	}
+	cleanup(ctx)
+	t.Cleanup(func() { c, fn := context.WithTimeout(context.Background(), 15*time.Second); defer fn(); cleanup(c) })
+
+	const (
+		digest = "sha256:1290112901129011290112901129011290112901129011290112901129011290"
+		docID  = "doc:sbom-12901"
+		stmtID = "stmt:sbom-12901"
+	)
+	seedTx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin sbom seed: %v", err)
+	}
+	defer func() { _ = seedTx.Rollback() }()
+	for _, stmt := range []string{
+		`SET LOCAL synchronous_commit = on`,
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+		 SELECT id, kind, ck, id, ck, id, NOW(), NOW(), 'active', '{}'::jsonb FROM (
+		   SELECT 'sbom-12901-noise-' || g AS id, 'repository' AS kind, CASE WHEN g <= 300 THEN 'vulnerability_intelligence' ELSE 'git' END AS ck FROM generate_series(1, 400) AS g
+		   UNION ALL SELECT 'sbom-12901-oci-' || g, 'oci_registry', 'oci_registry' FROM generate_series(1, 10) AS g
+		   UNION ALL VALUES ('sbom-12901-sbom', 'sbom_attestation', 'sbom_attestation'), ('sbom-12901-scan', 'scanner_worker', 'scanner_worker'), ('sbom-12901-synth', 'repository', 'synthetic'), ('image://derived/sbom-12901', 'repository', 'synthetic')
+		 ) AS s`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+		 SELECT 'gen:' || scope_id, scope_id, 'test', NOW(), NOW(), 'active', '{}'::jsonb FROM ingestion_scopes WHERE scope_id LIKE 'sbom-12901-%' OR scope_id = 'image://derived/sbom-12901'`,
+		`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || scope_id WHERE scope_id LIKE 'sbom-12901-%' OR scope_id = 'image://derived/sbom-12901'`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload) VALUES ('gen:sbom-12901-superseded', 'sbom-12901-sbom', 'test', NOW(), NOW(), 'superseded', '{}'::jsonb)`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'sbom-12901-noise-fact-' || g, 'sbom-12901-noise-' || (1 + (g % 400)), 'gen:sbom-12901-noise-' || (1 + (g % 400)),
+		        CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability.cve' ELSE 'file' END, fact_domain_family(CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability.cve' ELSE 'file' END),
+		        'noise-' || g, CASE WHEN (1 + (g % 400)) <= 300 THEN 'vulnerability_intelligence' ELSE 'git' END, 'test', 'noise-' || g, NOW(), NOW(), jsonb_build_object('padding', repeat('x', 120)) FROM generate_series(1, 4000) AS g`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, payload)
+		 SELECT 'sbom-12901-oci-manifest-' || g, 'sbom-12901-oci-' || (1 + (g % 10)), 'gen:sbom-12901-oci-' || (1 + (g % 10)), 'oci_registry.image_manifest', fact_domain_family('oci_registry.image_manifest'), 'manifest-' || g,
+		        'oci_registry', 'oci_registry', 'manifest-' || g, NOW(), NOW(), jsonb_build_object('digest', 'sha256:other-' || g) FROM generate_series(1, 2000) AS g`,
+	} {
+		if _, err := seedTx.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed sbom fixture: %v", err)
+		}
+	}
+	for i, r := range []struct {
+		id, scope, gen, kind, ck, field, val string
+		tomb                                 bool
+	}{
+		{"k1", "sbom-12901-oci-1", "gen:sbom-12901-oci-1", "oci_registry.image_referrer", "oci_registry", "subject_digest", digest, false},
+		{"k2", "sbom-12901-sbom", "gen:sbom-12901-sbom", "sbom.document", "sbom_attestation", "document_digest", digest, false},
+		{"k3", "sbom-12901-scan", "gen:sbom-12901-scan", "sbom.component", "scanner_worker", "document_id", docID, false},
+		{"k4", "sbom-12901-sbom", "gen:sbom-12901-sbom", "sbom.dependency_relationship", "sbom_attestation", "document_id", docID, false},
+		{"k5", "sbom-12901-sbom", "gen:sbom-12901-sbom", "sbom.external_reference", "sbom_attestation", "digest", digest, false},
+		{"k6", "sbom-12901-sbom", "gen:sbom-12901-sbom", "attestation.statement", "sbom_attestation", "statement_id", stmtID, false},
+		{"k7", "sbom-12901-sbom", "gen:sbom-12901-sbom", "attestation.signature_verification", "sbom_attestation", "statement_digest", digest, false},
+		{"k8", "sbom-12901-synth", "gen:sbom-12901-synth", "attestation.slsa_provenance", "synthetic", "payload_digest", digest, false},
+		{"k9", "sbom-12901-scan", "gen:sbom-12901-scan", "sbom.warning", "scanner_worker", "referrer_digest", digest, false},
+		{"derived", "image://derived/sbom-12901", "gen:image://derived/sbom-12901", "sbom.document", "synthetic", "subject_digest", digest, false},
+		{"tomb", "sbom-12901-sbom", "gen:sbom-12901-sbom", "sbom.document", "sbom_attestation", "subject_digest", digest, true},
+		{"old", "sbom-12901-sbom", "gen:sbom-12901-superseded", "sbom.document", "sbom_attestation", "subject_digest", digest, false},
+	} {
+		if _, err := seedTx.ExecContext(ctx, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload) VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, $5, $5, $1, NOW(), NOW(), $6, jsonb_build_object($7::text, $8::text))`,
+			fmt.Sprintf("sbom-12901-%02d-%s", i, r.id), r.scope, r.gen, r.kind, r.ck, r.tomb, r.field, r.val); err != nil {
+			t.Fatalf("seed sbom row %s: %v", r.id, err)
+		}
+	}
+	if err := seedTx.Commit(); err != nil {
+		t.Fatalf("commit sbom seed: %v", err)
+	}
+	for _, table := range []string{"ingestion_scopes", "scope_generations", "fact_records"} {
+		if _, err := database.ExecContext(ctx, "VACUUM ANALYZE "+table); err != nil {
+			t.Fatalf("vacuum analyze %s: %v", table, err)
+		}
+	}
+
+	const refQuery = `SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind, fact.stable_fact_key, fact.schema_version, fact.collector_kind, fact.fencing_token, fact.source_confidence, fact.source_system, fact.source_fact_key, COALESCE(fact.source_uri, ''), COALESCE(fact.source_record_id, ''), fact.observed_at, fact.is_tombstone, fact.payload FROM fact_records AS fact JOIN ingestion_scopes AS scope ON scope.scope_id = fact.scope_id AND scope.active_generation_id = fact.generation_id JOIN scope_generations AS generation ON generation.scope_id = fact.scope_id AND generation.generation_id = fact.generation_id WHERE fact.fact_kind IN ('oci_registry.image_referrer','sbom.document','sbom.component','sbom.dependency_relationship','sbom.external_reference','attestation.statement','attestation.signature_verification','attestation.slsa_provenance','sbom.warning') AND fact.is_tombstone = FALSE AND generation.status = 'active' AND (fact.payload->>'subject_digest' = ANY($1::text[]) OR fact.payload->>'digest' = ANY($1::text[]) OR fact.payload->>'referrer_digest' = ANY($1::text[]) OR fact.payload->>'document_digest' = ANY($1::text[]) OR fact.payload->>'document_id' = ANY($1::text[]) OR fact.payload->>'statement_digest' = ANY($1::text[]) OR fact.payload->>'payload_digest' = ANY($1::text[]) OR fact.payload->>'statement_id' = ANY($1::text[])) AND ($2 = '' OR convert_to(fact.fact_id, 'UTF8') > convert_to($2, 'UTF8')) ORDER BY convert_to(fact.fact_id, 'UTF8') ASC LIMIT $3`
+	keys := array.StringArray{digest, docID, stmtID}
+	protectedSQL, err := (FactStore{impactStaticSnapshot: true}).protectedImpactStaticFactSQL(listActiveSBOMAttestationAttachmentFactsQuery)
+	if err != nil {
+		t.Fatalf("protectedImpactStaticFactSQL: %v", err)
+	}
+	var gotCount, refMinusNew, newMinusRef, protectedCount int
+	for _, check := range []struct {
+		sql  string
+		dest *int
+	}{
+		{"SELECT count(*) FROM (" + listActiveSBOMAttestationAttachmentFactsQuery + ") AS q", &gotCount},
+		{"SELECT count(*) FROM ((" + refQuery + ") EXCEPT ALL (" + listActiveSBOMAttestationAttachmentFactsQuery + ")) AS d", &refMinusNew},
+		{"SELECT count(*) FROM ((" + listActiveSBOMAttestationAttachmentFactsQuery + ") EXCEPT ALL (" + refQuery + ")) AS d", &newMinusRef},
+		{"SELECT count(*) FROM (" + protectedSQL + ") AS q", &protectedCount},
+	} {
+		if err := database.QueryRowContext(ctx, check.sql, keys, "", 500).Scan(check.dest); err != nil {
+			t.Fatalf("parity query: %v", err)
+		}
+	}
+	if gotCount != 10 || refMinusNew != 0 || newMinusRef != 0 || protectedCount != 9 {
+		t.Fatalf("SBOM parity mismatch: count=%d ref-new=%d new-ref=%d protected=%d (want 10,0,0,9)", gotCount, refMinusNew, newMinusRef, protectedCount)
+	}
+
+	assertSBOMPlan := func(mode string) {
+		t.Helper()
+		tx, err := database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			t.Fatalf("begin sbom explain tx (%s): %v", mode, err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, "SET LOCAL plan_cache_mode = "+mode); err != nil {
+			t.Fatalf("set plan_cache_mode=%s: %v", mode, err)
+		}
+		var planJSON string
+		if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+listActiveSBOMAttestationAttachmentFactsQuery, keys, "", 500).Scan(&planJSON); err != nil {
+			t.Fatalf("EXPLAIN sbom (%s): %v", mode, err)
+		}
+		if !strings.Contains(planJSON, "collector_kind") {
+			t.Fatalf("SBOM query (%s) plan lacks collector_kind filter:\n%s", mode, planJSON)
+		}
+		sawScopeGenIdx := false
+		for _, node := range flattenExplainPlanNodes(t, planJSON) {
+			if node.IndexName == "fact_records_scope_generation_idx" {
+				sawScopeGenIdx = true
+			}
+			if node.IndexName == "fact_records_scope_generation_keyset_idx" || (node.NodeType == "Seq Scan" && node.RelationName == "fact_records") {
+				t.Fatalf("SBOM query (%s) chose forbidden access %s/%s:\n%s", mode, node.NodeType, node.IndexName, planJSON)
+			}
+		}
+		if !sawScopeGenIdx {
+			t.Fatalf("SBOM query (%s) did not use fact_records_scope_generation_idx:\n%s", mode, planJSON)
+		}
+		rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+listActiveSBOMAttestationAttachmentFactsQuery, keys, "", 500)
+		if err != nil {
+			t.Fatalf("EXPLAIN sbom text (%s): %v", mode, err)
+		}
+		defer func() { _ = rows.Close() }()
+		var lines []string
+		for rows.Next() {
+			var line string
+			_ = rows.Scan(&line)
+			lines = append(lines, line)
+		}
+		t.Logf("listActiveSBOMAttestationAttachmentFactsQuery (%s):\n%s", mode, strings.Join(lines, "\n"))
+	}
+	assertSBOMPlan("auto")
+	assertSBOMPlan("force_generic_plan")
 }

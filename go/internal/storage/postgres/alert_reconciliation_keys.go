@@ -266,14 +266,48 @@ ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
 `
 
 // listActiveSecurityAlertReconciliationFactsKeyedQuery is the keyed form of
-// listActiveSecurityAlertReconciliationFactsQuery (issue #10875). It selects
-// the same fact surface through the sidecar with one EXISTS semi-join per
-// legacy arm instead of six payload predicates. EXISTS — never a bare JOIN:
-// a fact carries several keys, so a join would duplicate its row and corrupt
-// the ORDER BY fact_id ASC / LIMIT cursor paging the caller relies on. The
-// kind surface, tombstone and generation-status gates, empty-filter early
-// return, and ($5, $6) cursor paging are unchanged from the legacy query.
+// listActiveSecurityAlertReconciliationFactsQuery (issue #10875, #12901). It
+// drives from security_alert_reconciliation_keys via four UNION arms over
+// security_alert_reconciliation_keys_lookup_idx (key_kind, key_value,
+// scope_id, generation_id, fact_id), deduplicates active (fact_id, scope_id,
+// generation_id) candidates in active_candidates AS MATERIALIZED with cursor
+// pushdown and fact_id ASC ordering, and probes fact_records by primary key.
+// Driving from the sidecar instead of OR-ed correlated EXISTS subqueries lets
+// PostgreSQL execute Index Only Scans on security_alert_reconciliation_keys_lookup_idx
+// rather than scanning every active scope in fact_records_scope_generation_idx
+// with correlated SubPlans, while SELECT DISTINCT guarantees multi-key facts
+// never duplicate rows or corrupt ORDER BY fact_id ASC / LIMIT cursor paging.
 const listActiveSecurityAlertReconciliationFactsKeyedQuery = `
+WITH candidate_keys AS (
+    SELECT keys.fact_id, keys.scope_id, keys.generation_id
+    FROM security_alert_reconciliation_keys AS keys
+    WHERE keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])
+    UNION
+    SELECT keys.fact_id, keys.scope_id, keys.generation_id
+    FROM security_alert_reconciliation_keys AS keys
+    WHERE keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])
+    UNION
+    SELECT keys.fact_id, keys.scope_id, keys.generation_id
+    FROM security_alert_reconciliation_keys AS keys
+    WHERE keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])
+    UNION
+    SELECT keys.fact_id, keys.scope_id, keys.generation_id
+    FROM security_alert_reconciliation_keys AS keys
+    WHERE keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[])
+),
+active_candidates AS MATERIALIZED (
+    SELECT DISTINCT ck.fact_id, ck.scope_id, ck.generation_id
+    FROM candidate_keys AS ck
+    JOIN ingestion_scopes AS scope
+      ON scope.scope_id = ck.scope_id
+     AND scope.active_generation_id = ck.generation_id
+    JOIN scope_generations AS generation
+      ON generation.scope_id = ck.scope_id
+     AND generation.generation_id = ck.generation_id
+    WHERE generation.status = 'active'
+      AND ($5 = '' OR ck.fact_id > $5)
+    ORDER BY ck.fact_id ASC
+)
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -292,49 +326,15 @@ SELECT
     fact.is_tombstone,
     fact.payload
 FROM fact_records AS fact
-JOIN ingestion_scopes AS scope
-  ON scope.scope_id = fact.scope_id
- AND scope.active_generation_id = fact.generation_id
-JOIN scope_generations AS generation
-  ON generation.scope_id = fact.scope_id
- AND generation.generation_id = fact.generation_id
+JOIN active_candidates AS candidate
+  ON candidate.fact_id = fact.fact_id
+ AND candidate.scope_id = fact.scope_id
+ AND candidate.generation_id = fact.generation_id
 WHERE fact.fact_kind IN (
     'security_alert.repository_alert',
     'reducer_package_consumption_correlation'
 )
   AND fact.is_tombstone = FALSE
-  AND generation.status = 'active'
-  AND (
-      EXISTS (
-          SELECT 1 FROM security_alert_reconciliation_keys AS keys
-          WHERE keys.fact_id = fact.fact_id
-            AND keys.scope_id = fact.scope_id
-            AND keys.generation_id = fact.generation_id
-            AND keys.key_kind = 'repository' AND keys.key_value = ANY($1::text[])
-      )
-      OR EXISTS (
-          SELECT 1 FROM security_alert_reconciliation_keys AS keys
-          WHERE keys.fact_id = fact.fact_id
-            AND keys.scope_id = fact.scope_id
-            AND keys.generation_id = fact.generation_id
-            AND keys.key_kind = 'package' AND keys.key_value = ANY($2::text[])
-      )
-      OR EXISTS (
-          SELECT 1 FROM security_alert_reconciliation_keys AS keys
-          WHERE keys.fact_id = fact.fact_id
-            AND keys.scope_id = fact.scope_id
-            AND keys.generation_id = fact.generation_id
-            AND keys.key_kind = 'cve' AND keys.key_value = ANY($3::text[])
-      )
-      OR EXISTS (
-          SELECT 1 FROM security_alert_reconciliation_keys AS keys
-          WHERE keys.fact_id = fact.fact_id
-            AND keys.scope_id = fact.scope_id
-            AND keys.generation_id = fact.generation_id
-            AND keys.key_kind = 'advisory' AND keys.key_value = ANY($4::text[])
-      )
-  )
-  AND ($5 = '' OR fact.fact_id > $5)
 ORDER BY fact.fact_id ASC
 LIMIT $6
 `
