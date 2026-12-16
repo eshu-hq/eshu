@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -27,9 +28,9 @@ var allEightFactRecordPartitions = []string{
 // TestFactRecordsCoreReaderPruningAndRetentionProbeLive proves #11944 Stage 2B
 // PR4a part 1 on live PostgreSQL 18:
 //   - generationRetentionKeyIndexesQuery accepts leaf-local fact_records key
-//     indexes attached to a direct child partition via pg_inherits
-//     (fact_records_code) and fails closed when either index is missing,
-//     indisvalid = false, or attached to an unrelated table;
+//     indexes on the fact_records_code child partition via pg_inherits and
+//     fails closed when either index is missing, invalid, unrelated, or on
+//     a sibling partition only (fact_records_operations must not satisfy it);
 //   - every updated core-only reader in facts_filtered.go,
 //     generation_retention_sql.go, supply_chain_impact_winners_keyed_sql.go, and
 //     advisory/rollup/sql_recompute.go achieves plan-time 1-of-8 (or exact
@@ -316,13 +317,42 @@ func verifyRetentionProbeOnPartitionedFactRecords(t *testing.T, ctx context.Cont
 	if got := queryUnavailableRetentionIndexes(t, ctx, db); len(got) != 0 {
 		t.Fatalf("restored partitioned leaf-local indexes unavailable = %v, want empty", got)
 	}
+
+	// 7. A valid same-named index on sibling fact_records_operations does not
+	// satisfy the code-only probe: it must still report unavailable, or the
+	// code-partition retention probes would seq-scan while the probe passes
+	// (#12899 P2).
+	mustExec(`DROP INDEX fact_records_file_key_idx`)
+	mustExec(`CREATE INDEX fact_records_file_key_idx ON fact_records_operations ((payload->>'repo_id'), (payload->>'relative_path')) WHERE fact_kind = 'file' AND is_tombstone = FALSE`)
+	var siblingValid bool
+	var siblingTable string
+	if err := db.QueryRowContext(ctx, `SELECT indisvalid, indrelid::regclass::text FROM pg_index WHERE indexrelid = to_regclass('fact_records_file_key_idx')`).Scan(&siblingValid, &siblingTable); err != nil {
+		t.Fatalf("check sibling index catalog entry: %v", err)
+	}
+	if !siblingValid || !strings.HasSuffix(siblingTable, "fact_records_operations") {
+		t.Fatalf("sibling index valid=%v on %s, want valid on fact_records_operations", siblingValid, siblingTable)
+	}
+	if got, want := queryUnavailableRetentionIndexes(t, ctx, db), []string{"fact_records_file_key_idx"}; !slices.Equal(got, want) {
+		t.Fatalf("sibling-partition index unavailable = %v, want %v", got, want)
+	}
+
+	// 8. Restoring the code-partition file index passes cleanly again.
+	mustExec(`DROP INDEX fact_records_file_key_idx`)
+	mustExec(recreateFileLeafIdx)
+	if got := queryUnavailableRetentionIndexes(t, ctx, db); len(got) != 0 {
+		t.Fatalf("restored code-partition file index unavailable = %v, want empty", got)
+	}
 }
 
 func verifyCoreReaderPartitionPruningPlans(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 
 	cursorTime := time.Date(2026, time.December, 16, 12, 0, 0, 0, time.UTC)
-	runExplain := func(name string, wantPartitions []string, setup []string, query string, args ...any) {
+	// forbidSeqScan proves an index path is eligible for every fact_records
+	// access: with enable_seqscan off the planner still seq scans when none
+	// exists, so a Seq Scan here is a missing-index bug, not a small-corpus
+	// plan choice. It covers the facts_filtered and retention readers only.
+	runExplain := func(name string, wantPartitions []string, forbidSeqScan bool, setup []string, query string, args ...any) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			tx, err := db.BeginTx(ctx, nil)
@@ -330,6 +360,11 @@ func verifyCoreReaderPartitionPruningPlans(t *testing.T, ctx context.Context, db
 				t.Fatalf("begin tx: %v", err)
 			}
 			defer func() { _ = tx.Rollback() }()
+			if forbidSeqScan {
+				if _, err := tx.ExecContext(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
+					t.Fatalf("disable seqscan for %s: %v", name, err)
+				}
+			}
 			for _, stmt := range setup {
 				if _, err := tx.ExecContext(ctx, stmt); err != nil {
 					t.Fatalf("setup %q: %v", stmt, err)
@@ -339,37 +374,40 @@ func verifyCoreReaderPartitionPruningPlans(t *testing.T, ctx context.Context, db
 			if err := tx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&rawJSON); err != nil {
 				t.Fatalf("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) %s: %v", name, err)
 			}
-			gotPartitions, execMS, sharedHits, err := parseCoreReaderPruningPlan(rawJSON)
+			gotPartitions, execMS, sharedHits, seqScans, err := parseCoreReaderPruningPlan(rawJSON)
 			if err != nil {
 				t.Fatalf("parse EXPLAIN JSON for %s: %v\n%s", name, err, string(rawJSON))
 			}
 			wantSorted := slices.Clone(wantPartitions)
 			slices.Sort(wantSorted)
-			t.Logf("%s: partitions=%v (want %v) exec_ms=%.3f shared_hit_blocks=%d", name, gotPartitions, wantSorted, execMS, sharedHits)
+			t.Logf("%s: partitions=%v (want %v) exec_ms=%.3f shared_hit_blocks=%d seq_scans=%v", name, gotPartitions, wantSorted, execMS, sharedHits, seqScans)
 			if !slices.Equal(gotPartitions, wantSorted) {
 				t.Fatalf("%s scanned fact_records partitions = %v, want exact plan-time pruned %v\nplan:\n%s", name, gotPartitions, wantSorted, string(rawJSON))
+			}
+			if forbidSeqScan && len(seqScans) != 0 {
+				t.Fatalf("%s seq-scans fact_records relations %v with enable_seqscan=off: no index path is eligible\nplan:\n%s", name, seqScans, string(rawJSON))
 			}
 		})
 	}
 
 	// 1. facts_filtered.go readers
-	runExplain("facts_filtered/listFactsByKind_single_family", []string{"fact_records_code"}, nil,
+	runExplain("facts_filtered/listFactsByKind_single_family", []string{"fact_records_code"}, true, nil,
 		listFactsByKindQuery, "scope:code", "gen:code:active", []string{"code"}, []string{"file", "content_entity"}, 500)
-	runExplain("facts_filtered/listFactsByKindCursor_single_family", []string{"fact_records_code"}, nil,
+	runExplain("facts_filtered/listFactsByKindCursor_single_family", []string{"fact_records_code"}, true, nil,
 		listFactsByKindCursorQuery, "scope:code", "gen:code:active", []string{"code"}, []string{"file"}, cursorTime, "fact:0", 500)
-	runExplain("facts_filtered/listFactsByKind_multi_family_2_of_8", []string{"fact_records_code", "fact_records_documentation"}, nil,
+	runExplain("facts_filtered/listFactsByKind_multi_family_2_of_8", []string{"fact_records_code", "fact_records_documentation"}, true, nil,
 		listFactsByKindQuery, "scope:code", "gen:code:active", []string{"code", "documentation"}, []string{"file", "documentation_document"}, 500)
-	runExplain("facts_filtered/listFactsByKindAndPayloadValue", []string{"fact_records_code"}, nil,
+	runExplain("facts_filtered/listFactsByKindAndPayloadValue", []string{"fact_records_code"}, true, nil,
 		listFactsByKindAndPayloadValueQuery, "scope:code", "gen:code:active", "code", "content_entity", "repo_id", []string{"repo-1"}, 500)
-	runExplain("facts_filtered/listFactsByKindAndPayloadValueCursor", []string{"fact_records_code"}, nil,
+	runExplain("facts_filtered/listFactsByKindAndPayloadValueCursor", []string{"fact_records_code"}, true, nil,
 		listFactsByKindAndPayloadValueCursorQuery, "scope:code", "gen:code:active", "code", "content_entity", "repo_id", []string{"repo-1"}, cursorTime, "fact:0", 500)
 
 	// 2. generation_retention_sql.go prune statements
-	runExplain("generation_retention/pruneContentFileReferences", []string{"fact_records_code"}, nil,
+	runExplain("generation_retention/pruneContentFileReferences", []string{"fact_records_code"}, true, nil,
 		pruneContentFileReferencesForGenerationsQuery, []string{"gen:code:old"})
-	runExplain("generation_retention/pruneContentEntities", []string{"fact_records_code"}, nil,
+	runExplain("generation_retention/pruneContentEntities", []string{"fact_records_code"}, true, nil,
 		pruneContentEntitiesForGenerationsQuery, []string{"gen:code:old"})
-	runExplain("generation_retention/pruneContentFiles", []string{"fact_records_code"}, nil,
+	runExplain("generation_retention/pruneContentFiles", []string{"fact_records_code"}, true, nil,
 		pruneContentFilesForGenerationsQuery, []string{"gen:code:old"})
 
 	// 3. supply_chain_impact_winners_keyed_sql.go statements
@@ -377,42 +415,46 @@ func verifyCoreReaderPartitionPruningPlans(t *testing.T, ctx context.Context, db
 		createWinnersKeyedConsumedSQL,
 		`INSERT INTO winners_keyed_consumed (seq, kind, source, scope_id, generation_id, captured_at, dirty_version) VALUES (1, 'scope', 'test', 'scope:reducer', 'gen:red:active', now(), 1)`,
 	}
-	runExplain("winners_keyed/winnersScopeExpansionSelect", []string{"fact_records_reducer_derived"}, winnersScopeSetup, winnersScopeExpansionSelect(winnersKeyedConsumedTable))
-	runExplain("winners_keyed/buildWinnersKeyedScopeIdents", []string{"fact_records_reducer_derived"}, winnersScopeSetup, buildWinnersKeyedScopeIdentsSQL)
+	runExplain("winners_keyed/winnersScopeExpansionSelect", []string{"fact_records_reducer_derived"}, false, winnersScopeSetup, winnersScopeExpansionSelect(winnersKeyedConsumedTable))
+	runExplain("winners_keyed/buildWinnersKeyedScopeIdents", []string{"fact_records_reducer_derived"}, false, winnersScopeSetup, buildWinnersKeyedScopeIdentsSQL)
 	winnersIdentsSetup := []string{
 		`CREATE TEMP TABLE winners_keyed_idents (package_id text, repository_id text, subject_digest text, c0 text, advisory_id text) ON COMMIT DROP`,
 		`INSERT INTO winners_keyed_idents VALUES ('pkg:golang/example.com/mod', 'repo-1', '', 'CVE-2026-0001', 'GHSA-aaaa-bbbb-cccc')`,
 	}
-	runExplain("winners_keyed/buildWinnersKeyedNarrow", []string{"fact_records_reducer_derived"}, winnersIdentsSetup, buildWinnersKeyedNarrowSQL)
+	runExplain("winners_keyed/buildWinnersKeyedNarrow", []string{"fact_records_reducer_derived"}, false, winnersIdentsSetup, buildWinnersKeyedNarrowSQL)
 	winnersNarrowSetup := []string{
 		createWinnersKeyedNarrowSQL,
 		`INSERT INTO winners_keyed_narrow VALUES ('fact:red:impact:1', 'scope:reducer', 'gen:red:active')`,
 	}
-	runExplain("winners_keyed/buildWinnersKeyedActiveFacts", []string{"fact_records_reducer_derived"}, winnersNarrowSetup, buildWinnersKeyedActiveFactsSQL)
+	runExplain("winners_keyed/buildWinnersKeyedActiveFacts", []string{"fact_records_reducer_derived"}, false, winnersNarrowSetup, buildWinnersKeyedActiveFactsSQL)
 	winnersActiveSetup := append(slices.Clone(winnersNarrowSetup), buildWinnersKeyedActiveFactsSQL)
-	runExplain("winners_keyed/addWinnersKeyedOperatorFacts", []string{"fact_records_reducer_derived"}, winnersActiveSetup, addWinnersKeyedOperatorFactsSQL)
+	runExplain("winners_keyed/addWinnersKeyedOperatorFacts", []string{"fact_records_reducer_derived"}, false, winnersActiveSetup, addWinnersKeyedOperatorFactsSQL)
 
 	// 4. advisory/rollup/sql_recompute.go statements
-	runExplain("advisory_rollup/RecomputeKeysQuery", []string{"fact_records_supply_chain"}, nil, rollup.RecomputeKeysQuery, []string{"CVE-2026-0001"})
-	runExplain("advisory_rollup/FullSweepStreamQuery", []string{"fact_records_supply_chain"}, nil, rollup.FullSweepStreamQuery, "")
+	runExplain("advisory_rollup/RecomputeKeysQuery", []string{"fact_records_supply_chain"}, false, nil, rollup.RecomputeKeysQuery, []string{"CVE-2026-0001"})
+	runExplain("advisory_rollup/FullSweepStreamQuery", []string{"fact_records_supply_chain"}, false, nil, rollup.FullSweepStreamQuery, "")
 }
 
-func parseCoreReaderPruningPlan(rawJSON []byte) (partitions []string, execMS float64, sharedHits int64, err error) {
+func parseCoreReaderPruningPlan(rawJSON []byte) (partitions []string, execMS float64, sharedHits int64, seqScans []string, err error) {
 	var docs []map[string]any
 	if err := json.Unmarshal(rawJSON, &docs); err != nil {
-		return nil, 0, 0, fmt.Errorf("unmarshal EXPLAIN JSON: %w", err)
+		return nil, 0, 0, nil, fmt.Errorf("unmarshal EXPLAIN JSON: %w", err)
 	}
 	if len(docs) == 0 {
-		return nil, 0, 0, fmt.Errorf("empty EXPLAIN JSON array")
+		return nil, 0, 0, nil, fmt.Errorf("empty EXPLAIN JSON array")
 	}
 	if v, ok := docs[0]["Execution Time"].(float64); ok {
 		execMS = v
 	}
 	seen := map[string]struct{}{}
+	seqSeen := map[string]struct{}{}
 	var walk func(node map[string]any)
 	walk = func(node map[string]any) {
 		if rel, ok := node["Relation Name"].(string); ok && strings.HasPrefix(rel, "fact_records") {
 			seen[rel] = struct{}{}
+			if nodeType, _ := node["Node Type"].(string); nodeType == "Seq Scan" {
+				seqSeen[rel] = struct{}{}
+			}
 		}
 		if hits, ok := node["Shared Hit Blocks"].(float64); ok && int64(hits) > sharedHits {
 			sharedHits = int64(hits)
@@ -431,12 +473,9 @@ func parseCoreReaderPruningPlan(rawJSON []byte) (partitions []string, execMS flo
 		}
 		walk(root)
 	}
-	partitions = make([]string, 0, len(seen))
-	for rel := range seen {
-		partitions = append(partitions, rel)
-	}
-	slices.Sort(partitions)
-	return partitions, execMS, sharedHits, nil
+	partitions = slices.Sorted(maps.Keys(seen))
+	seqScans = slices.Sorted(maps.Keys(seqSeen))
+	return partitions, execMS, sharedHits, seqScans, nil
 }
 
 func assertAllEightFactRecordPartitionsMatchesCanonical(t *testing.T) {

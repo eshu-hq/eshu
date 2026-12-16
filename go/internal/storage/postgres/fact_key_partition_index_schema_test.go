@@ -98,8 +98,10 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 // TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #11944 PR4a:
 // the three fixed-kind content prune statements carry domain_family = 'code'
 // on both candidate_keys and doomed fact_records scans, and the retention key
-// index readiness probe accepts either fact_records itself or any direct child
-// partition via pg_inherits.
+// index readiness probe accepts fact_records itself or its attached
+// fact_records_code child partition via pg_inherits. A same-named index on a
+// sibling partition must not satisfy the probe: the statements only ever read
+// the code partition.
 func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	t.Parallel()
 
@@ -127,6 +129,7 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 		"FROM pg_inherits AS inh",
 		"inh.inhparent = to_regclass('fact_records')",
 		"inh.inhrelid = index_state.indrelid",
+		"inh.inhrelid = to_regclass('fact_records_code')",
 	} {
 		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
 			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)

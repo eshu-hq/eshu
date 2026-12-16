@@ -221,8 +221,12 @@ WHERE generation_id = ANY($1::text[])
 // and pre-delete lock, and the supports index (#10880, migration 338) behind its count arm.
 // Without one, its statements scan the table. It reads only pg_catalog, so it takes no lock on
 // fact_records. to_regclass resolves names through the session's search_path, as retention does.
-// For fact_records key indexes, indrelid may be either fact_records itself (unpartitioned) or any
-// direct child partition via pg_inherits (leaf-local indexes on fact_records_code under #11944).
+// For fact_records key indexes, indrelid may be either fact_records itself (unpartitioned) or its
+// attached fact_records_code child partition via pg_inherits (leaf-local indexes under #11944).
+// A same-named index on a sibling partition is rejected: every retention statement filters
+// domain_family = 'code', so only the code partition's indexes keep the probes off a sequential
+// scan. The pg_inherits arm still requires the parent link, so an unattached table that happens
+// to be named fact_records_code does not satisfy it either.
 const generationRetentionKeyIndexesQuery = `
 WITH generation_retention_key_indexes(index_name, key_column, fact_kind) AS (
     VALUES
@@ -244,6 +248,7 @@ WHERE NOT EXISTS (
               FROM pg_inherits AS inh
               WHERE inh.inhparent = to_regclass('fact_records')
                 AND inh.inhrelid = index_state.indrelid
+                AND inh.inhrelid = to_regclass('fact_records_code')
           )
       )
       AND access_method.amname = 'btree'
