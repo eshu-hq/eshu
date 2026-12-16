@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -298,5 +301,44 @@ describe("SBOM & Attestations Workbench", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("doc:page-2")).toBeInTheDocument();
     expect(screen.getByText("doc:page-1")).toBeInTheDocument();
+  });
+
+  it("wraps SBOM subjects table in a keyboard-focusable horizontal scroll region backed by sbomPage.css", async () => {
+    const css = readFileSync(resolve(__dirname, "../sbomPage.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const client = {
+        get: async (path: string) => {
+          const truth = {
+            profile: "production",
+            level: "exact" as const,
+            capability: "sbom",
+            freshness: { state: "fresh" as const },
+          };
+          if (path.includes("/attachments/count")) {
+            return { data: { total_attachments: 1 }, error: null, truth };
+          }
+          return {
+            data: {
+              group_by: "subject_digest",
+              truncated: false,
+              buckets: [{ dimension: "subject_digest", value: "sha256:scroll1", count: 1 }],
+            },
+            error: null,
+            truth,
+          };
+        },
+      } as unknown as EshuApiClient;
+
+      renderInRouter(client);
+      await screen.findByText("sha256:scroll1");
+      const region = screen.getByRole("region", { name: "SBOM subjects table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      style.remove();
+    }
   });
 });

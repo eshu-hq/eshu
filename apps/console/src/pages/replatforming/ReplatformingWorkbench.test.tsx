@@ -282,6 +282,46 @@ describe("Replatforming workbench tabs", () => {
     expect(await screen.findByRole("checkbox", { name: /Include ephemeral/i })).not.toBeChecked();
     expect(searchBox).toHaveValue("");
   });
+
+  it("formats large replatforming rollup counts with compact fmt notation and uses em-dash placeholders", async () => {
+    const bigRollup = replatformingRollupsWire();
+    const client = {
+      get: vi.fn(async () => ({
+        data: replatformingSelectorWire(),
+        error: null,
+        truth: replatformingTruth("replatforming.selector_inventory"),
+      })),
+      post: vi.fn(async () => ({
+        data: {
+          ...bigRollup,
+          total_findings_count: 2660,
+          readiness_totals: {
+            import_ready: 1500,
+            needs_review: 1100,
+            refused: 1200,
+          },
+        },
+        error: null,
+        truth: replatformingTruth("replatforming.rollups"),
+      })),
+    } as unknown as EshuApiClient;
+
+    const { container } = render(
+      <MemoryRouter
+        initialEntries={["/replatforming?tab=rollups&scope_kind=account&account_id=123456789012"]}
+      >
+        <ReplatformingPage client={client} model={modelFromSnapshot(emptySnapshot())} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("2.7k")).toBeInTheDocument();
+    const tiles = Array.from(container.querySelectorAll(".stat-tile")).map(
+      (el) => el.textContent ?? "",
+    );
+    expect(tiles.some((t) => t.includes("Import ready") && t.includes("1.5k"))).toBe(true);
+    expect(tiles.some((t) => t.includes("Needs review") && t.includes("1.1k"))).toBe(true);
+    expect(tiles.some((t) => t.includes("Refused") && t.includes("1.2k"))).toBe(true);
+  });
 });
 
 function LocationProbe(): React.JSX.Element {

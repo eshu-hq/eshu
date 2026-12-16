@@ -14,7 +14,7 @@ import {
 import type { EshuApiClient } from "../../api/client";
 import { loadSecurityGroupsPage } from "../../api/exposureWorkbench";
 import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
-import { uiTruth } from "../../console/types";
+import { fmt, uiTruth } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface ExposureSecurityGroupsTabProps {
@@ -173,19 +173,19 @@ export function ExposureSecurityGroupsTab({
           color="var(--crit)"
           label="Flagged on page"
           sub="with active risk flags"
-          value={data ? riskyCount : "—"}
+          value={data ? fmt(riskyCount) : "—"}
         />
         <StatTile
           color="var(--med)"
           label="Internet ingress"
           sub="groups w/ 0.0.0.0/0 or ::/0"
-          value={data ? internetIngressGroups : "—"}
+          value={data ? fmt(internetIngressGroups) : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="Unused on page"
           sub="zero ENI attachments"
-          value={data ? unusedGroups : "—"}
+          value={data ? fmt(unusedGroups) : "—"}
         />
       </div>
 

@@ -270,43 +270,50 @@ function DerivedNodesTable({
   readonly nodes: readonly VisualizationNode[];
 }): React.JSX.Element {
   return (
-    <table className="tbl">
-      <thead>
-        <tr>
-          <th>Node</th>
-          <th>Lane</th>
-          <th>Type</th>
-          <th>Role</th>
-          <th>Truth</th>
-        </tr>
-      </thead>
-      <tbody>
-        {nodes.map((node) => (
-          <tr key={node.id}>
-            <td className="t-name">
-              <span className="mono">{node.label || node.id}</span>
-            </td>
-            <td>{SERVICE_STORY_LANES[serviceStoryLaneIndex(node)]?.label ?? "Uncategorized"}</td>
-            <td>{node.type || "—"}</td>
-            <td>{node.role ? node.role.replaceAll("_", " ") : "—"}</td>
-            <td>
-              {node.truthLabel ? (
-                <Badge tone={truthTone(node.truthLabel)}>{uiTruth(node.truthLabel)}</Badge>
-              ) : (
-                "—"
-              )}
-            </td>
-          </tr>
-        ))}
-        {nodes.length === 0 ? (
+    <div
+      aria-label="Derived nodes table"
+      className="topology-table-scroll"
+      role="region"
+      tabIndex={0}
+    >
+      <table className="tbl">
+        <thead>
           <tr>
-            <td className="empty" colSpan={5}>
-              No derived nodes match this lane filter.
-            </td>
+            <th>Node</th>
+            <th>Lane</th>
+            <th>Type</th>
+            <th>Role</th>
+            <th>Truth</th>
           </tr>
-        ) : null}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {nodes.map((node) => (
+            <tr key={node.id}>
+              <td className="t-name">
+                <span className="mono">{node.label || node.id}</span>
+              </td>
+              <td>{SERVICE_STORY_LANES[serviceStoryLaneIndex(node)]?.label ?? "Uncategorized"}</td>
+              <td>{node.type || "—"}</td>
+              <td>{node.role ? node.role.replaceAll("_", " ") : "—"}</td>
+              <td>
+                {node.truthLabel ? (
+                  <Badge tone={truthTone(node.truthLabel)}>{uiTruth(node.truthLabel)}</Badge>
+                ) : (
+                  "—"
+                )}
+              </td>
+            </tr>
+          ))}
+          {nodes.length === 0 ? (
+            <tr>
+              <td className="empty" colSpan={5}>
+                No derived nodes match this lane filter.
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -318,40 +325,47 @@ function DerivedEdgesTable({
   readonly labelById: ReadonlyMap<string, string>;
 }): React.JSX.Element {
   return (
-    <table className="tbl">
-      <thead>
-        <tr>
-          <th>Source</th>
-          <th>Relationship</th>
-          <th>Target</th>
-          <th>Truth</th>
-        </tr>
-      </thead>
-      <tbody>
-        {edges.map((edge, idx) => (
-          <tr key={edge.id || `${edge.source}->${edge.target}:${edge.relationship}:${idx}`}>
-            <td className="mono">{labelById.get(edge.source) ?? edge.source}</td>
-            <td>
-              <Badge tone="violet">{edge.relationship || "RELATED"}</Badge>
-            </td>
-            <td className="mono">{labelById.get(edge.target) ?? edge.target}</td>
-            <td>
-              {edge.truthLabel ? (
-                <Badge tone={truthTone(edge.truthLabel)}>{uiTruth(edge.truthLabel)}</Badge>
-              ) : (
-                "—"
-              )}
-            </td>
-          </tr>
-        ))}
-        {edges.length === 0 ? (
+    <div
+      aria-label="Derived edges table"
+      className="topology-table-scroll"
+      role="region"
+      tabIndex={0}
+    >
+      <table className="tbl">
+        <thead>
           <tr>
-            <td className="empty" colSpan={4}>
-              No derived edges match this filter.
-            </td>
+            <th>Source</th>
+            <th>Relationship</th>
+            <th>Target</th>
+            <th>Truth</th>
           </tr>
-        ) : null}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {edges.map((edge, idx) => (
+            <tr key={edge.id || `${edge.source}->${edge.target}:${edge.relationship}:${idx}`}>
+              <td className="mono">{labelById.get(edge.source) ?? edge.source}</td>
+              <td>
+                <Badge tone="violet">{edge.relationship || "RELATED"}</Badge>
+              </td>
+              <td className="mono">{labelById.get(edge.target) ?? edge.target}</td>
+              <td>
+                {edge.truthLabel ? (
+                  <Badge tone={truthTone(edge.truthLabel)}>{uiTruth(edge.truthLabel)}</Badge>
+                ) : (
+                  "—"
+                )}
+              </td>
+            </tr>
+          ))}
+          {edges.length === 0 ? (
+            <tr>
+              <td className="empty" colSpan={4}>
+                No derived edges match this filter.
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
   );
 }

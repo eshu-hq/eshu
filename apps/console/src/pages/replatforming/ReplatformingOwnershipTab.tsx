@@ -17,6 +17,7 @@ import {
 import { useReplatformingSection } from "./useReplatformingSection";
 import { loadReplatformingOwnership, REPLATFORMING_PATHS } from "../../api/replatforming";
 import { Panel, StatTile } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { formatLabel, shortStableId } from "../replatformingPageModel";
 
 export function ReplatformingOwnershipTab({
@@ -43,25 +44,25 @@ export function ReplatformingOwnershipTab({
           color="var(--violet)"
           label="Ownership packets"
           sub="candidate owners, this page"
-          value={ownership ? ownership.packetsCount : "-"}
+          value={ownership ? fmt(ownership.packetsCount) : "—"}
         />
         <StatTile
           color="var(--med)"
           label="Ambiguous"
           sub="competing candidates"
-          value={ownership ? ownership.ambiguousCount : "-"}
+          value={ownership ? fmt(ownership.ambiguousCount) : "—"}
         />
         <StatTile
           color="var(--ember)"
           label="Unattributed"
           sub="no candidate"
-          value={ownership ? ownership.unattributedCount : "-"}
+          value={ownership ? fmt(ownership.unattributedCount) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Refused"
           sub="safety gate"
-          value={ownership ? ownership.rejectedCount : "-"}
+          value={ownership ? fmt(ownership.rejectedCount) : "—"}
         />
       </div>
 

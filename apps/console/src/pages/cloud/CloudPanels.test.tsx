@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -270,5 +273,56 @@ describe("CloudResourcesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Prev/ }));
     await screen.findByRole("button", { name: "role-page-1" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("wraps resource attributes table in a keyboard-focusable horizontal scroll region backed by cloud.css", async () => {
+    const css = readFileSync(resolve(__dirname, "./cloud.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const get = vi.fn(async (path: string) => {
+        if (path.includes("/api/v0/cloud/resources/summary")) {
+          const groupBy = new URL(path, "http://x").searchParams.get("group_by") ?? "resource_type";
+          return summary(groupBy, [{ key: "aws_iam_role", count: 1 }]);
+        }
+        return {
+          data: {
+            resources: [
+              {
+                id: "r1",
+                resource_type: "aws_iam_role",
+                name: "role-with-attrs",
+                attributes: {
+                  assume_role_policy_arn:
+                    "arn:aws:iam::123456789012:role/very-long-service-linked-role-name-for-scroll-test",
+                },
+              },
+            ],
+            count: 1,
+            limit: 50,
+            truncated: false,
+          },
+          error: null,
+          truth,
+        };
+      });
+      render(
+        <MemoryRouter>
+          <CloudResourcesPanel
+            client={{ get } as unknown as EshuApiClient}
+            filters={EMPTY_CLOUD_FILTERS}
+            filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+            onToggleFilter={() => undefined}
+          />
+        </MemoryRouter>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "role-with-attrs" }));
+      const region = await screen.findByRole("region", { name: "Resource attributes table" });
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(region).overflowX).toBe("auto");
+    } finally {
+      style.remove();
+    }
   });
 });

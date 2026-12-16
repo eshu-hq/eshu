@@ -261,6 +261,11 @@
   font-size: 0.72rem;
 }
 
+.cloud-attributes-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .cloud-attributes th {
   width: 40%;
   color: var(--muted);

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -447,5 +450,127 @@ describe("TopologyNetworkTab & TopologyDependenciesTab controls", () => {
         expect.anything(),
       ),
     );
+  });
+
+  it("wraps derived nodes and edges tables in keyboard-focusable horizontal scroll regions and formats large network stats", async () => {
+    const css = readFileSync(resolve(__dirname, "./topologyWorkbench.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    try {
+      const packetFn = vi.fn(async () => ({
+        data: {
+          visualization_packet: {
+            edges: [
+              {
+                id: "e1",
+                relationship: "CALLS",
+                source: "n1",
+                target: "n2",
+                truth_label: "exact",
+              },
+            ],
+            limitations: [],
+            limits: {
+              edge_count: 1,
+              max_edges: 120,
+              max_nodes: 60,
+              node_count: 2,
+              ordering: "stable_id",
+            },
+            nodes: [
+              {
+                category: "service",
+                id: "n1",
+                label: "checkout-api",
+                role: "workload",
+                truth_label: "exact",
+                type: "service",
+              },
+              {
+                category: "service",
+                id: "n2",
+                label: "payments-api",
+                role: "workload",
+                truth_label: "exact",
+                type: "service",
+              },
+            ],
+            supported: true,
+            title: "checkout-api",
+            truncation: { dropped_edge_count: 0, dropped_node_count: 0, truncated: false },
+            view: "service_story",
+          },
+        },
+        error: null,
+        truth: { ...freshTruth, capability: "visualization.packet_derivation" },
+      }));
+      const derivedClient = { get: packetFn, post: packetFn } as unknown as EshuApiClient;
+
+      const { rerender, unmount } = render(
+        <TopologyDerivedTab
+          client={derivedClient}
+          searchParams={new URLSearchParams()}
+          serviceName="checkout-api"
+          setSearchParams={vi.fn()}
+        />,
+      );
+
+      expect(await screen.findByText("checkout-api")).toBeInTheDocument();
+      const nodesRegion = screen.getByRole("region", { name: "Derived nodes table" });
+      expect(nodesRegion).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(nodesRegion).overflowX).toBe("auto");
+
+      rerender(
+        <TopologyDerivedTab
+          client={derivedClient}
+          searchParams={new URLSearchParams("list=edges")}
+          serviceName="checkout-api"
+          setSearchParams={vi.fn()}
+        />,
+      );
+      const edgesRegion = await screen.findByRole("region", { name: "Derived edges table" });
+      expect(edgesRegion).toHaveAttribute("tabindex", "0");
+      expect(getComputedStyle(edgesRegion).overflowX).toBe("auto");
+      unmount();
+
+      const netClient = {
+        get: vi.fn(async () => ({
+          data: {
+            cloud_resources: [],
+            entrypoint_candidates: [],
+            ingress_posture: {
+              edge_count: 1400,
+              reason: "observed",
+              tls_terminated: 1400,
+              tls_termination: "full",
+              waf_coverage: "full",
+              waf_protected: 1400,
+            },
+            instances: [],
+            network_paths: [],
+            result_limits: { instance_count: 2300, limit: 1500, truncated: false },
+            service_identity: { service_name: "checkout-api" },
+          },
+          error: null,
+          truth: freshTruth,
+        })),
+      } as unknown as EshuApiClient;
+
+      render(
+        <TopologyNetworkTab
+          client={netClient}
+          searchParams={new URLSearchParams()}
+          serviceName="checkout-api"
+          setSearchParams={vi.fn()}
+        />,
+      );
+
+      expect(await screen.findByText("1.4k")).toBeInTheDocument();
+      expect(screen.getByText("2.3k")).toBeInTheDocument();
+      expect(screen.getByText("server cap 1.5k")).toBeInTheDocument();
+    } finally {
+      style.remove();
+    }
   });
 });

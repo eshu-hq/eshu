@@ -225,4 +225,33 @@ describe("IaC resources kinds and inspector", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("formats large resource type and module summary selector counts with compact fmt notation", async () => {
+    const types = Array.from({ length: 1200 }, (_, i) => ({
+      count: 1,
+      kind: "resource",
+      value: `aws_type_${i}`,
+    }));
+    const modules = Array.from({ length: 1500 }, (_, i) => ({
+      count: 1,
+      value: `mod_${i}`,
+    }));
+    const base = authoritativeIacEnvelope([]);
+    const get = vi.fn(async () => ({
+      ...base,
+      data: {
+        ...base.data,
+        summary: {
+          ...base.data.summary,
+          modules,
+          truncated: { types: true },
+          types,
+        },
+      },
+    }));
+    renderIacPage(<IacPage client={{ get } as unknown as EshuApiClient} model={emptyModel} />);
+
+    expect(await screen.findByText("1.2k+")).toBeInTheDocument();
+    expect(screen.getByText("1.5k")).toBeInTheDocument();
+  });
 });

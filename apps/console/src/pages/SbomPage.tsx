@@ -18,6 +18,7 @@ import {
   type SbomSectionPage,
 } from "../api/sbomWorkbench";
 import { StatTile } from "../components/atoms";
+import { fmt } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { SbomSubjectsTab } from "./sbom/SbomSubjectsTab";
 import {
@@ -203,25 +204,25 @@ function SbomPageContent({
           color="var(--teal)"
           label="Attachments"
           sub={summaryUnavailable ? "API not available" : "subject attachments"}
-          value={summaryUnavailable ? "—" : total}
+          value={summaryUnavailable ? "—" : fmt(total)}
         />
         <StatTile
           color="var(--blue)"
           label="Verified"
           sub="attached_verified"
-          value={summaryUnavailable ? "—" : `${verified}/${total || 0}`}
+          value={summaryUnavailable ? "—" : `${fmt(verified)}/${fmt(total || 0)}`}
         />
         <StatTile
           color="var(--violet)"
           label="SBOM docs"
           sub="artifact_kind=sbom"
-          value={summaryUnavailable ? "—" : sbomCount}
+          value={summaryUnavailable ? "—" : fmt(sbomCount)}
         />
         <StatTile
           color="var(--ember)"
           label="Attestations"
           sub="artifact_kind=attestation"
-          value={summaryUnavailable ? "—" : attestCount}
+          value={summaryUnavailable ? "—" : fmt(attestCount)}
         />
       </div>
 

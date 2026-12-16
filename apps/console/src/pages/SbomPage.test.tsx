@@ -133,4 +133,33 @@ describe("SbomPage", () => {
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getAllByText("API not available").length).toBeGreaterThan(0);
   });
+
+  it("formats large SBOM attachment totals with compact fmt notation", async () => {
+    const bigClient = {
+      get: async (path: string) => {
+        if (path.includes("/attachments/count")) {
+          return {
+            data: {
+              total_attachments: 2660,
+              by_attachment_status: { attached_verified: 1500 },
+              by_artifact_kind: { sbom: 1800, attestation: 1200 },
+            },
+            error: null,
+            truth,
+          };
+        }
+        return {
+          data: { group_by: "subject_digest", truncated: false, buckets: [] },
+          error: null,
+          truth,
+        };
+      },
+    } as unknown as EshuApiClient;
+
+    render(<SbomPage client={bigClient} />);
+    expect(await screen.findByText("2.7k")).toBeInTheDocument();
+    expect(screen.getByText("1.5k/2.7k")).toBeInTheDocument();
+    expect(screen.getByText("1.8k")).toBeInTheDocument();
+    expect(screen.getByText("1.2k")).toBeInTheDocument();
+  });
 });

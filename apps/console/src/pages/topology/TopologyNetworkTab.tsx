@@ -21,6 +21,7 @@ import {
   type TopologyNetworkSectionId,
 } from "../../api/topologyWorkbench";
 import { Badge, Panel, StatTile } from "../../components/atoms";
+import { fmt } from "../../console/types";
 import { useAsyncResource } from "../../hooks/useAsyncResource";
 
 export interface TopologyNetworkTabProps {
@@ -159,13 +160,13 @@ export function TopologyNetworkTab({
                 color="var(--ember)"
                 label="Edge resources"
                 sub={data.ingressPosture.reason || "observed edge resources"}
-                value={data.ingressPosture.edgeCount}
+                value={fmt(data.ingressPosture.edgeCount)}
               />
               <StatTile
                 color="var(--violet)"
                 label="Runtime instances"
-                sub={`server cap ${data.truncation.serverRowCap}`}
-                value={data.counts.instances}
+                sub={`server cap ${fmt(data.truncation.serverRowCap)}`}
+                value={fmt(data.counts.instances)}
               />
             </div>
           ) : null}

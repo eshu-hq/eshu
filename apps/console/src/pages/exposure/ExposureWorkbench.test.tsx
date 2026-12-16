@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { ExposureComputeSummaryPanel } from "./ExposureComputeSummaryPanel";
 import type { EshuApiClient } from "../../api/client";
 import { demoExposureResponse } from "../../api/demoExposureFixtures";
 import { ExposurePathPage } from "../ExposurePathPage";
@@ -122,5 +123,55 @@ describe("ExposurePathPage multi-tab workbench", () => {
     expect(
       within(wafInspector).getByText(/raw WAF filter expressions are redacted/i),
     ).toBeInTheDocument();
+  });
+
+  it("formats large compute exposure KPI counts with compact fmt notation", () => {
+    render(
+      <ExposureComputeSummaryPanel
+        activeFilterValue=""
+        error={null}
+        groupBy="account_id"
+        loading={false}
+        offset={0}
+        onChangeGroupBy={vi.fn()}
+        onNext={vi.fn()}
+        onPrev={vi.fn()}
+        onRetry={vi.fn()}
+        onSelectBucket={vi.fn()}
+        page={{
+          data: {
+            groupBy: "account_id",
+            groups: [],
+            nextOffset: null,
+            totals: {
+              criticalCount: 1500,
+              criticalWithExploitAndFixCount: 1100,
+              eolResources: 2300,
+              fixAppDep: 1200,
+              fixKernelReboot: 1400,
+              fixOsUpdate: 1600,
+              totalFindingsCount: 12400,
+              totalResources: 3200,
+              withFixAvailable: 4200,
+              withPublicExploit: 1800,
+            },
+            truncated: false,
+          },
+          truth: {
+            basis: "authoritative_graph",
+            capability: "exposure.compute",
+            freshness: { state: "fresh" },
+            level: "exact",
+            profile: "production",
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("3.2k")).toBeInTheDocument();
+    expect(screen.getByText("1.5k")).toBeInTheDocument();
+    expect(screen.getByText("2.3k")).toBeInTheDocument();
+    expect(screen.getByText("4.2k")).toBeInTheDocument();
+    expect(screen.getByText("12.4k total findings")).toBeInTheDocument();
   });
 });

@@ -47,25 +47,25 @@ export function ReplatformingPlansTab({
           color="var(--teal)"
           label="Findings"
           sub="exact total for scope"
-          value={plan ? plan.totalFindingsCount : "-"}
+          value={plan ? fmt(plan.totalFindingsCount) : "—"}
         />
         <StatTile
           color="var(--violet)"
           label="Packet items"
           sub="this page"
-          value={plan ? plan.itemsCount : "-"}
+          value={plan ? fmt(plan.itemsCount) : "—"}
         />
         <StatTile
           color="var(--blue)"
           label="Ready imports"
           sub="planning only"
-          value={plan ? plan.readyImportCount : "-"}
+          value={plan ? fmt(plan.readyImportCount) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Refused imports"
           sub="safety gate"
-          value={plan ? plan.refusedImportCount : "-"}
+          value={plan ? fmt(plan.refusedImportCount) : "—"}
         />
       </div>
 

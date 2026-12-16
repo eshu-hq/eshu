@@ -52,25 +52,25 @@ export function ReplatformingRollupsTab({
           color="var(--teal)"
           label="Findings"
           sub="exact total for scope"
-          value={rollups ? rollups.totalFindingsCount : "-"}
+          value={rollups ? fmt(rollups.totalFindingsCount) : "—"}
         />
         <StatTile
           color="var(--blue)"
           label="Import ready"
           sub="this page"
-          value={rollups ? rollups.readinessTotals.importReady : "-"}
+          value={rollups ? fmt(rollups.readinessTotals.importReady) : "—"}
         />
         <StatTile
           color="var(--med)"
           label="Needs review"
           sub="this page"
-          value={rollups ? rollups.readinessTotals.needsReview : "-"}
+          value={rollups ? fmt(rollups.readinessTotals.needsReview) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Refused"
           sub="safety gate, this page"
-          value={rollups ? rollups.readinessTotals.refused : "-"}
+          value={rollups ? fmt(rollups.readinessTotals.refused) : "—"}
         />
       </div>
 

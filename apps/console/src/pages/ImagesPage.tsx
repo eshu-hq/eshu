@@ -17,6 +17,7 @@ import {
   type ImagesListPageData,
 } from "../api/imageWorkbench";
 import { StatTile } from "../components/atoms";
+import { fmt } from "../console/types";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { ImagesInventoryTab } from "./images/ImagesInventoryTab";
 import {
@@ -166,25 +167,25 @@ export function ImagesPage({
                   color="var(--teal)"
                   label="Images loaded"
                   sub="bounded page from OCI inventory"
-                  value={kpiUnavailable || imageRows === null ? "—" : displayRows.length}
+                  value={kpiUnavailable || imageRows === null ? "—" : fmt(displayRows.length)}
                 />
                 <StatTile
                   color="var(--blue)"
                   label="Registries"
                   sub="distinct in this page"
-                  value={kpiUnavailable || imageRows === null ? "—" : registryCount}
+                  value={kpiUnavailable || imageRows === null ? "—" : fmt(registryCount)}
                 />
                 <StatTile
                   color="var(--violet)"
                   label="Repositories"
                   sub="image repositories"
-                  value={kpiUnavailable || imageRows === null ? "—" : repositoryCount}
+                  value={kpiUnavailable || imageRows === null ? "—" : fmt(repositoryCount)}
                 />
                 <StatTile
                   color="var(--ember)"
                   label="Tagged"
                   sub="rows with tags"
-                  value={kpiUnavailable || imageRows === null ? "—" : taggedCount}
+                  value={kpiUnavailable || imageRows === null ? "—" : fmt(taggedCount)}
                 />
               </div>
               <div className="mt">

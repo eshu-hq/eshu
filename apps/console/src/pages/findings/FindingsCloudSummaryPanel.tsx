@@ -11,7 +11,7 @@ import type {
   SecurityFindingSummaryGroupBy,
 } from "../../api/findingsWorkbench";
 import { Badge, Panel, StatTile, TruthChip } from "../../components/atoms";
-import { uiTruth } from "../../console/types";
+import { fmt, uiTruth } from "../../console/types";
 
 interface FindingsCloudSummaryPanelProps {
   readonly canPrev: boolean;
@@ -55,25 +55,25 @@ export function FindingsCloudSummaryPanel({
           color="var(--ember)"
           label="Cloud findings"
           sub={`grouped by ${groupBy}`}
-          value={data ? data.totalFindings : "—"}
+          value={data ? fmt(data.totalFindings) : "—"}
         />
         <StatTile
           color="var(--crit)"
           label="Exploit available"
           sub="known exploit signal"
-          value={data ? data.totals.exploitAvailable : "—"}
+          value={data ? fmt(data.totals.exploitAvailable) : "—"}
         />
         <StatTile
           color="var(--teal)"
           label="Fix available"
           sub="remediation published"
-          value={data ? data.totals.fixAvailable : "—"}
+          value={data ? fmt(data.totals.fixAvailable) : "—"}
         />
         <StatTile
           color="var(--blue)"
           label="Cross-tool deduped"
           sub="multi-product matches"
-          value={data ? data.totals.crossToolDeduped : "—"}
+          value={data ? fmt(data.totals.crossToolDeduped) : "—"}
         />
       </div>
 
