@@ -87,7 +87,7 @@ import (
 // and reducerClaimBatchFunnelQuery compose; the single-claim statement is
 // untouched. The batch digest moves for #11941 Wave 16A (PR3): adding the
 // static NVD baseline prefix predicate to NVDBaselineUndrainedGenerationRowsSQL
-// inside gate_waited_generations matches migration 509's partial index; single
+// inside gate_waited_generations matches migration 510's partial index; single
 // and funnel are untouched.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"

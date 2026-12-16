@@ -373,7 +373,7 @@ tests:
   - file: go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#11941 Wave 16A (PR3): postgres-scheduled claim group; proves migration 509 fact_work_items_nvd_baseline_live_idx bidirectional parity (incomplete/completed year, last_generation_id, empty generation_id, terminal statuses, literal %/_ in baseline_run_id) and EXPLAIN (ANALYZE, BUFFERS) Index Only Scan with <= 50 shared buffers over 6000 non-baseline active fact_work_items on live PostgreSQL"
+    reason: "#11941 Wave 16A (PR3): postgres-scheduled claim group; proves migration 510 fact_work_items_nvd_baseline_live_idx bidirectional parity (incomplete/completed year, last_generation_id, empty generation_id, terminal statuses, literal %/_ in baseline_run_id) and EXPLAIN (ANALYZE, BUFFERS) Index Only Scan with <= 50 shared buffers over 6000 non-baseline active fact_work_items on live PostgreSQL"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/reducer_claim_stale_gate_11234_diff_live_test.go
     tag: ~
